@@ -15,7 +15,9 @@
  */
 package com.integrallis.memory.core.okf;
 
+import com.integrallis.memory.api.temporal.StaleAfter;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -38,6 +40,15 @@ import java.util.regex.Pattern;
  * --stale-within} are not ported. It is a port, not the tool: the fixture has not been run through
  * the {@code okf} binary itself, and a port can drift from its source, which is why {@code
  * ProjectionFormatTest} also proves each ported rule fires on a broken copy of the fixture.
+ *
+ * <p><b>Where it follows the normative text instead (#367).</b> okf-agent-memory froze its reading
+ * of v0.2 before {@code GoogleCloudPlatform/knowledge-catalog/okf/SPEC.md} changed at {@code
+ * 62432a0}, which made every timestamp an ISO 8601 datetime with an explicit offset and kept the
+ * version at 0.2. Here, {@code stale_after} and {@code sources[].last_modified} are accepted in
+ * that form as well as the older {@code YYYY-MM-DD}, {@code stale_after} is judged as {@code now >=
+ * stale_after} on its instant, and a verification older than {@code generated.at} is not reported,
+ * because the spec makes the two independent. {@code log.md} headings stay {@code YYYY-MM-DD}, as
+ * the spec still requires (SPEC.md:550).
  *
  * <p>Translated from okf-agent-memory, Copyright (c) 2026 sknr and the OKF Memory Contributors,
  * under the MIT License: permission is granted, free of charge, to deal in the Software without
@@ -75,6 +86,14 @@ public final class OkfValidator {
   }
 
   private static final Pattern ISO_DATE = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
+
+  /**
+   * The finding for a timestamp that is neither form: the normative text's ISO 8601 datetime with
+   * an explicit offset (SPEC.md:284-285), nor okf-agent-memory's {@code YYYY-MM-DD} date.
+   */
+  private static final String NOT_A_TIMESTAMP =
+      "is neither an ISO 8601 datetime with an offset nor YYYY-MM-DD";
+
   private static final Pattern ACTOR =
       Pattern.compile("^(?:[a-zA-Z][\\w.-]*:\\S+|[^\\s/]+/[^\\s/]+)$");
   private static final Pattern FENCE = Pattern.compile("(?s)```.*?```");
@@ -88,16 +107,25 @@ public final class OkfValidator {
 
   private OkfValidator() {}
 
-  /** Validates against today's date (UTC); see {@link #validate(Path, LocalDate)}. */
+  /** Validates against the wall clock; see {@link #validate(Path, Instant)}. */
   public static Result validate(Path root) {
-    return validate(root, LocalDate.now(ZoneOffset.UTC));
+    return validate(root, Instant.now());
   }
 
   /**
-   * Validates the bundle at {@code root}, judging {@code stale_after} against {@code today}, so a
-   * caller that must be reproducible (a test, a recorded check) can pin the date.
+   * Validates as at the start of {@code today}, UTC: the reading okf-agent-memory's {@code today >=
+   * stale_after} gives a date, kept so a caller pinned to a date still means the same thing.
    */
   public static Result validate(Path root, LocalDate today) {
+    return validate(root, today.atStartOfDay(ZoneOffset.UTC).toInstant());
+  }
+
+  /**
+   * Validates the bundle at {@code root}, judging {@code stale_after} against {@code now} as the
+   * normative text does ({@code now >= stale_after}, SPEC.md §5.5), so a caller that must be
+   * reproducible (a test, a recorded check) can pin the instant.
+   */
+  public static Result validate(Path root, Instant now) {
     var bundle = OkfBundle.load(root);
     var concepts = bundle.concepts();
     var indexes = bundle.indexes();
@@ -130,6 +158,7 @@ public final class OkfValidator {
       }
     }
 
+    bundle.unreadable().forEach((path, reason) -> errors.add(path + ": unreadable: " + reason));
     for (var c : concepts.values()) {
       var at = c.path();
       if (!c.parsed()) {
@@ -171,9 +200,13 @@ public final class OkfValidator {
           warnings.add(at + ": sources[" + i + "].author '" + author + "' is not a valid actor");
         }
         var modified = s.getOrDefault("last_modified", "");
-        if (!modified.isEmpty() && !ISO_DATE.matcher(modified).matches()) {
+        if (!modified.isEmpty() && StaleAfter.parse(modified).isEmpty()) {
           warnings.add(
-              at + ": sources[" + i + "].last_modified '" + modified + "' is not YYYY-MM-DD");
+              at
+                  + ": sources["
+                  + i
+                  + "].last_modified "
+                  + StaleAfter.problem(modified).orElse(NOT_A_TIMESTAMP));
         }
       }
       if (!sourceIds.isEmpty()) {
@@ -196,7 +229,10 @@ public final class OkfValidator {
         if (genAt.isEmpty()) {
           warnings.add(at + ": 'generated' has no 'at' timestamp");
         } else if (OkfBundle.parseTimestamp(genAt) == null) {
-          warnings.add(at + ": generated.at '" + genAt + "' is not a valid ISO 8601 timestamp");
+          warnings.add(
+              at
+                  + ": generated.at is not a valid ISO 8601 timestamp: "
+                  + OkfBundle.timestampProblem(genAt));
         }
       }
       for (var i = 0; i < c.verified().size(); i++) {
@@ -207,28 +243,20 @@ public final class OkfValidator {
         } else if (!isValidActor(by)) {
           warnings.add(at + ": verified[" + i + "].by '" + by + "' is not a valid actor");
         }
+        // A verification older than generated.at is not a finding: the normative text makes
+        // verified independent of generated.at (SPEC.md:392-393), and its own worked example
+        // verifies before it regenerates (SPEC.md:937-938). okf-agent-memory gates it as a
+        // "superseded verification"; that rule is not ported (#367).
         var vAt = v.getOrDefault("at", "");
         if (vAt.isEmpty()) {
           warnings.add(at + ": verified[" + i + "] has no 'at' timestamp");
-        } else {
-          var vT = OkfBundle.parseTimestamp(vAt);
-          if (vT == null) {
-            warnings.add(
-                at + ": verified[" + i + "].at '" + vAt + "' is not a valid ISO 8601 timestamp");
-          } else if (generated != null && !generated.getOrDefault("at", "").isEmpty()) {
-            var genT = OkfBundle.parseTimestamp(generated.get("at"));
-            if (genT != null && vT.isBefore(genT)) {
-              gates.add(
-                  at
-                      + ": verified["
-                      + i
-                      + "].at '"
-                      + vAt
-                      + "' predates generated.at '"
-                      + generated.get("at")
-                      + "' (superseded verification)");
-            }
-          }
+        } else if (OkfBundle.parseTimestamp(vAt) == null) {
+          warnings.add(
+              at
+                  + ": verified["
+                  + i
+                  + "].at is not a valid ISO 8601 timestamp: "
+                  + OkfBundle.timestampProblem(vAt));
         }
       }
       if (!c.governance().isEmpty() && !GOVERNANCES.contains(c.governance().toLowerCase())) {
@@ -250,11 +278,13 @@ public final class OkfValidator {
         gates.add(at + ": status '" + c.status() + "' is not draft|stable|deprecated");
       }
       if (!c.staleAfter().isEmpty()) {
-        if (!ISO_DATE.matcher(c.staleAfter()).matches()) {
-          warnings.add(at + ": stale_after '" + c.staleAfter() + "' is not YYYY-MM-DD");
-        } else if (today.toString().compareTo(c.staleAfter()) >= 0) {
+        var due = StaleAfter.parse(c.staleAfter());
+        if (due.isEmpty()) {
           warnings.add(
-              at + ": concept is stale (stale_after " + c.staleAfter() + " <= " + today + ")");
+              at + ": stale_after " + StaleAfter.problem(c.staleAfter()).orElse(NOT_A_TIMESTAMP));
+        } else if (!now.isBefore(due.get())) {
+          warnings.add(
+              at + ": concept is stale (stale_after " + c.staleAfter() + " <= " + now + ")");
         }
       }
     }

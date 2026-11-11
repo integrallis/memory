@@ -31,7 +31,6 @@ import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +48,6 @@ class AuthoredLifecycleTest {
 
   private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
   private static final Instant T0 = Instant.parse("2026-03-01T09:00:00Z");
-  private static final LocalDate DUE = LocalDate.parse("2026-06-01");
   private static final Instant DUE_AT = Instant.parse("2026-06-01T00:00:00Z");
   private static final float[] VECTOR = {1, 0, 0};
 
@@ -109,7 +107,7 @@ class AuthoredLifecycleTest {
     assertThat(StaleAfter.KEY).isEqualTo("stale_after");
     assertThat(AuthoredStatus.of(metadata)).contains(AuthoredStatus.DEPRECATED);
     assertThat(AuthoredStatus.DRAFT.declared()).isEqualTo("draft");
-    assertThat(StaleAfter.of(metadata)).contains(DUE);
+    assertThat(StaleAfter.declared(metadata)).contains("2026-06-01");
     // OKF's reading: stale when today >= stale_after, so from the start of the date, UTC.
     assertThat(StaleAfter.staleAt(metadata)).contains(DUE_AT);
     assertThat(StaleAfter.isStaleAt(metadata, DUE_AT.minusSeconds(1))).isFalse();
@@ -120,9 +118,36 @@ class AuthoredLifecycleTest {
   void anAbsentOrUnreadableDeclarationIsEmptyNeverAGuess() {
     assertThat(AuthoredStatus.of(Map.of())).isEmpty();
     assertThat(AuthoredStatus.of(Map.of(AuthoredStatus.KEY, "retired"))).isEmpty();
-    assertThat(StaleAfter.of(Map.of())).isEmpty();
-    assertThat(StaleAfter.of(Map.of(StaleAfter.KEY, "next spring"))).isEmpty();
+    assertThat(StaleAfter.staleAt(Map.of())).isEmpty();
+    assertThat(StaleAfter.staleAt(Map.of(StaleAfter.KEY, "next spring"))).isEmpty();
     assertThat(StaleAfter.isStaleAt(Map.of(StaleAfter.KEY, "next spring"), Instant.MAX)).isFalse();
+  }
+
+  /**
+   * #367: the normative OKF v0.2 text (SPEC.md at 62432a0, §5.5) writes {@code stale_after} as an
+   * ISO 8601 datetime with an offset; okf-agent-memory writes a date. Both are read, the instant is
+   * derived, and the author's text is what is stored.
+   */
+  @Test
+  void anOkfDatetimeIsItsInstantAndItsTextIsKeptAsWritten() {
+    var utc = authored(null, "2026-06-01T12:30:00Z");
+    var offset = authored(null, "2026-06-01T12:30:00+00:00");
+    var east = authored(null, "2026-06-01T14:30:00+02:00");
+    var noon = Instant.parse("2026-06-01T12:30:00Z");
+
+    for (var metadata : List.of(utc, offset, east)) {
+      assertThat(StaleAfter.staleAt(metadata)).contains(noon);
+      assertThat(StaleAfter.isStaleAt(metadata, noon.minusSeconds(1))).isFalse();
+      assertThat(StaleAfter.isStaleAt(metadata, noon)).isTrue();
+    }
+    // The spelling is not rewritten: +00:00 stays +00:00, so an export writes back what was read.
+    assertThat(StaleAfter.declared(offset)).contains("2026-06-01T12:30:00+00:00");
+    assertThat(StaleAfter.declared(" 2026-06-01T12:30:00Z ")).contains("2026-06-01T12:30:00Z");
+    // No offset: the spec requires one, and assuming UTC would move the instant.
+    assertThat(StaleAfter.parse("2026-06-01T12:30:00")).isEmpty();
+    assertThat(StaleAfter.declared("2026-06-01T12:30:00")).isEmpty();
+    // The older date form still reads, as the start of the date, UTC.
+    assertThat(StaleAfter.parse("2026-06-01")).contains(DUE_AT);
   }
 
   @Test

@@ -1038,6 +1038,7 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(record, "record");
     Objects.requireNonNull(embedding, "embedding");
     synchronized (writeLock) {
+      requireOwnedSupersessionMarker(record);
       recordConstruction(record.scope(), record.validity().recordedAt());
       write(record, embedding);
       commitIndexes();
@@ -1099,6 +1100,7 @@ public final class MemoryStore implements AutoCloseable {
     }
     String reasserted = null;
     synchronized (writeLock) {
+      requireOwnedSupersessionMarker(candidate);
       recordConstruction(candidate.scope(), now);
       decision = decide(candidate, embedding, settings, policy, now);
       // Read under the lock, so the closed reading named is the one this decision saw; and only
@@ -2094,6 +2096,7 @@ public final class MemoryStore implements AutoCloseable {
       String writerId) {
     Objects.requireNonNull(replacement, "replacement");
     synchronized (writeLock) {
+      requireOwnedSupersessionMarker(replacement);
       var current = requireCurrent(scope, id, expectedHash, replacement, now);
       // Every reason the replacement might not be stored is settled BEFORE the old version is
       // closed (#15). Closing first and admitting second left a refused replacement with the
@@ -3689,6 +3692,254 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Runs {@code work} under this store's write lock, so a read-decide-write sequence made of
+   * several calls is one step to every other writer (#367).
+   *
+   * <p>The calls inside take the same lock again, which they may: it is reentrant. A caller that
+   * reads the segment, compares, then admits and supersedes, as {@code OkfImport} does per concept,
+   * would otherwise race another writer between the read and the write, and two imports of one
+   * concept could each admit a reading without seeing the other's.
+   */
+  public <T> T atomically(java.util.function.Supplier<T> work) {
+    Objects.requireNonNull(work, "work");
+    synchronized (writeLock) {
+      return work.get();
+    }
+  }
+
+  /**
+   * Closes one current reading of a claim in favour of another stored reading of it, with the
+   * checks admission applies to a contradiction, in admission's order (#367).
+   *
+   * <p>Admission compares two claims on one key only when their text differs, so a reading whose
+   * metadata changed and whose text did not is stored beside the incumbent, both current. This is
+   * how a caller that knows the two are readings of one statement (an OKF re-import whose front
+   * matter changed) settles them as admission would ({@code decide}), step for step:
+   *
+   * <ol>
+   *   <li>when the superseding reading's {@code validFrom} is earlier than the incumbent's, it is
+   *       history: it is bounded where the incumbent begins, with an {@link
+   *       InvalidationReason#SUPERSEDED} claim, and the incumbent stays open. This closes nothing
+   *       the incumbent holds, so it needs no supersede right and no trust, as in admission;
+   *   <li>otherwise its trust must be at least the incumbent's, or the result is {@link
+   *       AdmissionDecision.ContradictsUntrusted} and nothing changes;
+   *   <li>then the scope's write policy must let its authority supersede, or the result is {@link
+   *       AdmissionDecision.SupersessionDenied} and nothing changes;
+   *   <li>then the incumbent is closed at the superseding reading's {@code validFrom}, and both
+   *       carry admission's pointers: {@link #SUPERSEDED_BY_KEY} on the incumbent, {@link
+   *       #SUPERSEDES_KEY} on the superseding reading.
+   * </ol>
+   *
+   * <p>A bounded or closing result is {@link AdmissionDecision.Contradicts}, whose candidate is the
+   * superseding reading as stored afterwards (closed when it was bounded as history).
+   *
+   * @return the decision; {@link AdmissionDecision.Admitted} when either reading is no longer open
+   * @throws IllegalArgumentException when either id names no stored record
+   */
+  public AdmissionDecision supersedeReading(
+      MemoryScope scope,
+      String incumbentId,
+      String supersedingId,
+      AdmissionSettings settings,
+      Instant now) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(settings, "settings");
+    Objects.requireNonNull(now, "now");
+    synchronized (writeLock) {
+      return supersedeReadingLocked(scope, incumbentId, supersedingId, settings, now);
+    }
+  }
+
+  /**
+   * {@link #supersedeReading}'s body, under the write lock: a caller that must check something
+   * first under the same lock (an erasure-epoch check, for one) calls it after that check.
+   */
+  private AdmissionDecision supersedeReadingLocked(
+      MemoryScope scope,
+      String incumbentId,
+      String supersedingId,
+      AdmissionSettings settings,
+      Instant now) {
+    var incumbent =
+        get(scope, incumbentId)
+            .orElseThrow(() -> new IllegalArgumentException("no record " + incumbentId));
+    var superseding =
+        get(scope, supersedingId)
+            .orElseThrow(() -> new IllegalArgumentException("no record " + supersedingId));
+    if (!incumbent.validity().isOpenValidity() || !superseding.validity().isOpenValidity()) {
+      return new AdmissionDecision.Admitted(superseding);
+    }
+    // 1. History first, with no gate: an earlier reading arriving late closes nothing.
+    if (superseding.validity().validFrom().isBefore(incumbent.validity().validFrom())) {
+      invalidate(
+          scope,
+          supersedingId,
+          InvalidationClaim.causedBy(
+              incumbent.validity().validFrom(),
+              InvalidationReason.SUPERSEDED,
+              incumbent.contentHash(),
+              settings.writerId(),
+              now));
+      return new AdmissionDecision.Contradicts(
+          get(scope, supersedingId).orElseThrow(), incumbentId);
+    }
+    // 2. Trust, then 3. the write policy: decide()'s order.
+    var supersedingTrust = Trust.of(superseding.metadata());
+    var incumbentTrust = Trust.of(incumbent.metadata());
+    if (!trustAllowsRetiring(supersedingTrust, incumbentTrust)) {
+      return new AdmissionDecision.ContradictsUntrusted(
+          superseding, incumbentId, supersedingTrust, incumbentTrust);
+    }
+    var writer = com.integrallis.memory.api.provenance.WriteAuthority.of(superseding.metadata());
+    if (writer.isPresent() && !writePolicies.forScope(scope).maySupersede(writer.get())) {
+      return new AdmissionDecision.SupersessionDenied(superseding, incumbentId, writer.get());
+    }
+    // 4. Close the incumbent, with pointers at both ends as decide() writes them. The superseding
+    // reading is rebuilt with its pointer before the claim is made, because its content hash
+    // covers its metadata and the claim names that hash.
+    var pointed = superseding.withMetadata(SUPERSEDES_KEY, incumbentId);
+    writeWithExistingEmbedding(pointed);
+    writeWithExistingEmbedding(incumbent.withMetadata(SUPERSEDED_BY_KEY, pointed.id()));
+    invalidate(
+        scope,
+        incumbentId,
+        InvalidationClaim.causedBy(
+            pointed.validity().validFrom(),
+            InvalidationReason.SUPERSEDED,
+            pointed.contentHash(),
+            settings.writerId(),
+            now));
+    return new AdmissionDecision.Contradicts(get(scope, supersedingId).orElseThrow(), incumbentId);
+  }
+
+  /**
+   * Reserved metadata key set by {@link #admitForSupersession} on the first of two writes, the
+   * second being {@link #supersedeReading} (#367): while it is present, the reading's supersession
+   * is unfinished. A write that fails between the two leaves the key behind, which is how a later
+   * run tells an orphan of its own failed write from a reading a gate decision left current on
+   * purpose, and finishes only the former. Not part of what a reading says to an OKF import's
+   * comparison.
+   */
+  public static final String SUPERSESSION_PENDING_KEY = "supersessionPending";
+
+  // Only explicit supersession admission can create the reserved marker. Guarded by writeLock.
+  private MemoryRecord pendingAdmission;
+
+  /**
+   * Admits a reading whose caller will finish a gated supersession under {@link #atomically}. The
+   * durable pending marker is store-owned: ordinary admit/remember and other new-record writes
+   * refuse it. A failed write leaves it for the next import; settling removes it.
+   */
+  public AdmissionDecision admitForSupersession(
+      MemoryRecord candidate, float[] embedding, AdmissionSettings settings, Instant now) {
+    Objects.requireNonNull(candidate, "candidate");
+    synchronized (writeLock) {
+      if (candidate.metadata().containsKey(SUPERSESSION_PENDING_KEY)) {
+        throw new IllegalArgumentException("reserved metadata: " + SUPERSESSION_PENDING_KEY);
+      }
+      var previous = pendingAdmission;
+      var marked = candidate.withMetadata(SUPERSESSION_PENDING_KEY, "okf-import");
+      pendingAdmission = marked;
+      try {
+        return admit(marked, embedding, settings, d -> {}, now);
+      } finally {
+        pendingAdmission = previous;
+      }
+    }
+  }
+
+  private void requireOwnedSupersessionMarker(MemoryRecord record) {
+    requireWriteLock();
+    if (record.metadata().containsKey(SUPERSESSION_PENDING_KEY)
+        && (pendingAdmission == null
+            || !record.id().equals(pendingAdmission.id())
+            || !record.scope().equals(pendingAdmission.scope()))) {
+      throw new IllegalArgumentException("reserved metadata: " + SUPERSESSION_PENDING_KEY);
+    }
+  }
+
+  /**
+   * Removes {@link #SUPERSESSION_PENDING_KEY} from a stored reading once its supersession is
+   * settled, whatever the outcome (closed, bounded as history, or refused by a gate).
+   *
+   * @return the updated reading, or empty if there is none with that id
+   */
+  public Optional<MemoryRecord> settleSupersession(MemoryScope scope, String id) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(id, "id");
+    synchronized (writeLock) {
+      return settleSupersessionLocked(scope, id);
+    }
+  }
+
+  /** {@link #settleSupersession}'s body, under the write lock. */
+  private Optional<MemoryRecord> settleSupersessionLocked(MemoryScope scope, String id) {
+    var existing = get(scope, id);
+    if (existing.isEmpty() || !existing.get().metadata().containsKey(SUPERSESSION_PENDING_KEY)) {
+      return existing;
+    }
+    var settled = existing.get().withoutMetadata(SUPERSESSION_PENDING_KEY);
+    writeWithExistingEmbedding(settled);
+    commitIndexes();
+    return Optional.of(settled);
+  }
+
+  /**
+   * Adds verification events carried in from outside, such as an OKF re-import's re-confirmation of
+   * unchanged content (#367), to a stored memory.
+   *
+   * <p>Not {@link #verify}: these are evidence of checks made elsewhere, before the store learned
+   * of them, so they may predate the memory's {@code recordedAt}, and they confer no trust here, as
+   * an import's verifications on a first admission confer none. Each event is journalled.
+   *
+   * @return the updated memory, or empty if there is none with that id
+   */
+  public Optional<MemoryRecord> addVerifications(
+      MemoryScope scope, String id, List<Verification> verifications) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(id, "id");
+    Objects.requireNonNull(verifications, "verifications");
+    synchronized (writeLock) {
+      return addVerificationsLocked(scope, id, verifications);
+    }
+  }
+
+  /**
+   * {@link #addVerifications}'s body, under the write lock: a caller that must check something
+   * first under the same lock (an erasure-epoch check, for one) calls it after that check.
+   */
+  private Optional<MemoryRecord> addVerificationsLocked(
+      MemoryScope scope, String id, List<Verification> verifications) {
+    var existing = get(scope, id);
+    if (existing.isEmpty()) {
+      return Optional.empty();
+    }
+    var events = new ArrayList<>(Verification.allOf(existing.get().metadata()));
+    events.addAll(verifications);
+    var updated =
+        existing.get().withMetadata(Verification.VERIFIED_KEY, Verification.encode(events));
+    writeWithExistingEmbedding(updated);
+    commitIndexes();
+    var journalling = journal;
+    if (journalling != null) {
+      for (var verification : verifications) {
+        journalling.record(
+            entryFor(
+                updated,
+                AdmissionJournal.Outcome.VERIFIED,
+                null,
+                "verification carried in: "
+                    + verification.by()
+                    + " at "
+                    + verification.at()
+                    + verification.note().map(note -> "; " + note).orElse(""),
+                verification.at()));
+      }
+    }
+    return Optional.of(updated);
+  }
+
+  /**
    * Records that someone checked a memory, and lifts its trust if the check earned it.
    *
    * <p>A2. {@link Trust} is a scalar and answers "how much is this believed"; compliance asks
@@ -3702,10 +3953,17 @@ public final class MemoryStore implements AutoCloseable {
    * invalidation, which is a different operation with a different audit meaning, and conflating the
    * two would let "I checked this and it is wrong" be recorded as a slightly weaker endorsement.
    *
-   * <p><b>The consistency rule is OKF's, and it is free.</b> A verification that predates the
-   * memory's {@code recordedAt} is refused: nobody checked a fact before the system had it. This
-   * catches the ordinary clock and backfill errors that otherwise turn an audit trail into a
-   * confidently wrong one, and it costs one comparison.
+   * <p><b>The consistency rule is this store's own, and it is free.</b> A verification that
+   * predates the memory's {@code recordedAt} is refused: nobody checked a fact here before this
+   * store had it. This catches the ordinary clock and backfill errors that otherwise turn an audit
+   * trail into a confidently wrong one, and it costs one comparison.
+   *
+   * <p>It is not an OKF rule (#367). It compares a live check with {@code recordedAt}, when this
+   * store learned the fact, not with {@code validFrom}. okf-agent-memory gates a verification older
+   * than {@code generated.at}, but the normative OKF v0.2 text makes {@code verified} independent
+   * of {@code generated.at} (SPEC.md:392-393 at {@code 62432a0}). An OKF import carries a bundle's
+   * verifications as part of the concept it admits; they record checks made before the import, so
+   * they always predate its {@code recordedAt}, and they never pass through this method.
    *
    * @param scope the segment the memory lives in
    * @param id the memory's id
@@ -4082,6 +4340,7 @@ public final class MemoryStore implements AutoCloseable {
   private void write(MemoryRecord record, float[] embedding) {
     requireWriteLock();
     requireDerivationWithinSegment(record);
+    requireOwnedSupersessionMarker(record);
     documents.put(keyOf(record.scope(), record.id()), MemoryRecordCodec.encode(record));
     reindexLookups(record);
     index.upsert(record, embedding);

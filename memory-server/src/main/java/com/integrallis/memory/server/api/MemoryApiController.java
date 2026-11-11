@@ -1152,8 +1152,9 @@ public class MemoryApiController {
   /**
    * The authored lifecycle a request declares (#58), validated before anything runs. A value that
    * is not one OKF defines is refused rather than stored: a misspelt status would be surfaced as if
-   * the author had said it, and a date that does not parse would silently never retire anything.
-   * Absent leaves the metadata as it is, which on an update keeps the old reading's values.
+   * the author had said it, and a stale_after that does not parse would silently never retire
+   * anything. Absent leaves the metadata as it is, which on an update keeps the old reading's
+   * values.
    */
   private static void putLifecycle(Map<String, String> metadata, MemoryRequest request) {
     if (request.status() != null && !request.status().isBlank()) {
@@ -1166,13 +1167,15 @@ public class MemoryApiController {
       metadata.put(AuthoredStatus.KEY, status.declared());
     }
     if (request.staleAfter() != null && !request.staleAfter().isBlank()) {
-      var date =
-          StaleAfter.parse(request.staleAfter())
+      var declared =
+          StaleAfter.declared(request.staleAfter())
               .orElseThrow(
                   () ->
                       new IllegalArgumentException(
-                          "staleAfter must be a YYYY-MM-DD date: " + request.staleAfter()));
-      metadata.put(StaleAfter.KEY, StaleAfter.declared(date));
+                          "staleAfter must be an ISO 8601 datetime with an offset or a YYYY-MM-DD"
+                              + " date: "
+                              + StaleAfter.problem(request.staleAfter()).orElse("")));
+      metadata.put(StaleAfter.KEY, declared);
     }
   }
 
