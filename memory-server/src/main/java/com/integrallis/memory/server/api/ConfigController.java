@@ -274,6 +274,8 @@ public class ConfigController {
     // Staged memories a segment erasure removed (#300): counted here, never journalled.
     config.put("sessionStagedErased", String.valueOf(discards.stagedErased()));
     config.put("sessionStagedFailedTurn", String.valueOf(discards.stagedFailedTurn()));
+    // Staged memories extracted from a turn a framework then hid (#349).
+    config.put("sessionStagedHiddenTurn", String.valueOf(discards.stagedHiddenTurn()));
     // The embedder's window is handled, not relayed as a refusal (#65): the policy's name and how
     // often it has been hit, so an arm can report what fraction of its texts were pooled.
     var longTexts = memory.longTexts();

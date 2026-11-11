@@ -81,6 +81,12 @@ public interface WorkingMemoryListener {
      * user turn of that call, and the call then failed (#296). Nothing extracted from an unanswered
      * question survives; the pass's other turns are offered to extraction again.
      */
-    FAILED_TURN
+    FAILED_TURN,
+    /**
+     * They were extracted from a pass that was offered a turn a framework then hid (#349: an answer
+     * an output guardrail rejected, a cleared chat memory). Nothing extracted from a hidden turn
+     * survives; the pass's other turns are offered to extraction again.
+     */
+    HIDDEN_TURN
   }
 }

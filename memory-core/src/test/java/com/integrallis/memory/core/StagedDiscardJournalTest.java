@@ -123,6 +123,19 @@ class StagedDiscardJournalTest {
   }
 
   /** A session idle-expiring after {@link #TTL} with two staged candidates. */
+  private static WorkingMemory bare(MemoryScope scope) {
+    return new WorkingMemory(
+        scope,
+        List.of(),
+        Optional.empty(),
+        List.of(),
+        Map.of(),
+        WorkingMemory.DEFAULT_MAX_TOKENS,
+        TTL,
+        T0,
+        T0);
+  }
+
   private static WorkingMemory sessionWithTwoStaged(MemoryScope scope) {
     return new WorkingMemory(
         scope,
@@ -366,7 +379,7 @@ class StagedDiscardJournalTest {
     assertThat(heard).isEmpty();
     assertThat(retired()).isEmpty();
     assertThat(sessions.discards())
-        .isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0, 0, 0, 0, 0, 0));
+        .isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
   }
 
   @Test
@@ -420,6 +433,75 @@ class StagedDiscardJournalTest {
     assertThat(lines).extracting(AdmissionJournal.Entry::recordId).contains("x-a", "x-b");
     assertThat(heard).isEmpty();
     assertThat(sessions.discards())
-        .isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0, 0, 0, 0, 0, 0));
+        .isEqualTo(new WorkingMemorySessions.Discards(0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+  }
+
+  /**
+   * #349: an adapter that keeps something derived from a session is told when the session leaves,
+   * whether it held staged memories or not: deleted, expired, erased with its segment. Overwriting
+   * or failing a turn leaves the session in place and tells nobody.
+   */
+  @Test
+  void everySessionThatLeavesIsAnnouncedOnce() {
+    var gone = Collections.synchronizedList(new ArrayList<MemoryScope>());
+    sessions.onSessionGone(gone::add);
+    sessions.onSessionGone(
+        scope -> {
+          throw new IllegalStateException("a failing callback stops nothing");
+        });
+    var deleted = SEGMENT.withSession("deleted");
+    var expired = SEGMENT.withSession("expired");
+    var erased = SEGMENT.withSession("erased");
+    sessions.save(bare(deleted));
+    sessions.save(sessionWithTwoStaged(expired));
+    sessions.save(bare(erased));
+
+    sessions.delete(deleted, T0);
+    assertThat(gone).containsExactly(deleted);
+
+    sessions.save(sessionWithTwoStaged(expired));
+    assertThat(gone).containsExactly(deleted);
+
+    var later = T0.plusSeconds(1);
+    clock.set(later);
+    sessions.get(expired, later);
+    sessions.get(expired, later.plusSeconds(1));
+    assertThat(gone).containsExactly(deleted, expired);
+
+    sessions.erase(SEGMENT, later);
+    assertThat(gone).contains(erased).doesNotHaveDuplicates();
+  }
+
+  /**
+   * #349: a session's attachments are kept once per content and leave with it, deleted, expired or
+   * erased; another session's stay until it leaves.
+   */
+  @Test
+  void attachmentsLeaveWithTheirSession() {
+    var deleted = SEGMENT.withSession("deleted");
+    var expired = SEGMENT.withSession("expired");
+    var erased = SEGMENT.withSession("erased");
+    var other = MemoryScope.of("acme", "riley").withSession("kept");
+    for (var session : List.of(deleted, expired, erased, other)) {
+      sessions.save(bare(session));
+    }
+    var id = sessions.putAttachment(deleted, "big data");
+    assertThat(sessions.putAttachment(deleted, "big data")).isEqualTo(id);
+    for (var session : List.of(expired, erased, other)) {
+      assertThat(sessions.putAttachment(session, "big data")).isEqualTo(id);
+    }
+
+    sessions.delete(deleted, T0);
+    assertThat(sessions.attachment(deleted, id)).isEmpty();
+    assertThat(sessions.attachment(expired, id)).contains("big data");
+
+    var later = T0.plusSeconds(1);
+    clock.set(later);
+    sessions.get(expired, later);
+    assertThat(sessions.attachment(expired, id)).isEmpty();
+
+    sessions.erase(SEGMENT, later);
+    assertThat(sessions.attachment(erased, id)).isEmpty();
+    assertThat(sessions.attachment(other, id)).contains("big data");
   }
 }

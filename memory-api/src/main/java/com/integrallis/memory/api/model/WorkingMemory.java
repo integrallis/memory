@@ -66,9 +66,10 @@ public record WorkingMemory(
     if (scope.sessionId().isEmpty()) {
       throw new IllegalArgumentException("working memory requires a session id on its scope");
     }
-    messages = List.copyOf(messages);
+    var assigned = new java.util.LinkedHashMap<>(data);
+    messages = List.copyOf(withTurnIds(messages, assigned));
     staged = List.copyOf(staged);
-    data = Map.copyOf(data);
+    data = Map.copyOf(assigned);
     Objects.requireNonNull(summary, "summary");
     Objects.requireNonNull(ttl, "ttl");
     Objects.requireNonNull(createdAt, "createdAt");
@@ -82,6 +83,106 @@ public record WorkingMemory(
             "staged memory " + record.id() + " belongs to another segment");
       }
     }
+  }
+
+  /**
+   * The messages, each with a turn id (#349): one already given is kept; a message without one gets
+   * its time ({@code createdAt.toString()}), or its time and {@code #2}, {@code #3}, ... when
+   * another turn of the session already has that id. Deterministic, so a session stored before
+   * turns had ids reads back with the ids its time-keyed data already used; unique, so two turns
+   * sharing a time never share a mark.
+   */
+  private static List<MemoryMessage> withTurnIds(List<MemoryMessage> messages) {
+    return withTurnIds(messages, new java.util.HashMap<>());
+  }
+
+  /**
+   * As {@link #withTurnIds(List)}, never reissuing an id the session retired (#349): a turn without
+   * an id whose time is not after {@link #RETIRED_KEY} (the latest time of a turn compaction folded
+   * or a saved window dropped) gets its time, {@code ~} and the session's next sequence number
+   * ({@link #ID_SEQUENCE_KEY}, advanced in {@code data}), so a turn restored with an earlier turn's
+   * time never takes that turn's id, its marks or what was extracted from it.
+   */
+  private static List<MemoryMessage> withTurnIds(
+      List<MemoryMessage> messages, Map<String, String> data) {
+    var copy = List.copyOf(messages);
+    if (copy.stream().allMatch(message -> message.id() != null)) {
+      return copy;
+    }
+    var retired = data.containsKey(RETIRED_KEY) ? Instant.parse(data.get(RETIRED_KEY)) : null;
+    var sequence = Long.parseLong(data.getOrDefault(ID_SEQUENCE_KEY, "0"));
+    var taken = new java.util.HashSet<String>();
+    for (var message : copy) {
+      if (message.id() != null) {
+        taken.add(message.id());
+      }
+    }
+    var out = new java.util.ArrayList<MemoryMessage>(copy.size());
+    for (var message : copy) {
+      if (message.id() != null) {
+        out.add(message);
+        continue;
+      }
+      var base = message.createdAt().toString();
+      String id;
+      if (retired != null && !message.createdAt().isAfter(retired)) {
+        do {
+          id = base + "~" + ++sequence;
+        } while (taken.contains(id));
+        data.put(ID_SEQUENCE_KEY, Long.toString(sequence));
+      } else {
+        id = base;
+        for (var n = 2; taken.contains(id); n++) {
+          id = base + "#" + n;
+        }
+      }
+      taken.add(id);
+      out.add(message.withId(id));
+    }
+    return List.copyOf(out);
+  }
+
+  /**
+   * Session data: the latest time of a turn the session retired (folded by compaction, dropped by a
+   * saved window), at or before which a new turn's id is drawn from {@link #ID_SEQUENCE_KEY}.
+   */
+  public static final String RETIRED_KEY = "wm.retiredThrough";
+
+  /** Session data: the last sequence number given to a turn id (see {@link #RETIRED_KEY}). */
+  public static final String ID_SEQUENCE_KEY = "wm.idSequence";
+
+  /** This session with {@code turns} recorded as retired: their ids are never given again. */
+  public WorkingMemory retiring(List<MemoryMessage> turns) {
+    if (turns.isEmpty()) {
+      return this;
+    }
+    var latest = data.containsKey(RETIRED_KEY) ? Instant.parse(data.get(RETIRED_KEY)) : null;
+    for (var turn : turns) {
+      if (latest == null || turn.createdAt().isAfter(latest)) {
+        latest = turn.createdAt();
+      }
+    }
+    return withData(RETIRED_KEY, latest.toString());
+  }
+
+  /**
+   * Whether every turn's id is the one {@link #withTurnIds} would derive for the same turns without
+   * ids: then a store need not keep the ids, since reading derives them again.
+   */
+  public static boolean turnIdsAreDerived(List<MemoryMessage> messages) {
+    var stripped = messages.stream().map(message -> message.withId(null)).toList();
+    var derived = withTurnIds(stripped);
+    for (var i = 0; i < messages.size(); i++) {
+      if (!derived.get(i).id().equals(messages.get(i).turnId())) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** The session-data key that marks {@code message} hidden ({@link #HIDDEN_PREFIX}). */
+  public static String hiddenKey(MemoryMessage message) {
+    return HIDDEN_PREFIX + message.turnId();
   }
 
   /** A fresh, empty session at {@code at}. */
@@ -238,22 +339,41 @@ public record WorkingMemory(
   }
 
   /**
+   * Session data key, followed by a turn's time, that marks the turn hidden (#349): a framework
+   * took it out of the conversation (LangChain4j's output guardrail removing a rejected answer, or
+   * a chat memory's {@code clear()}). A hidden turn stays in the transcript, for erasure and audit,
+   * and is treated as a failed one is: out of {@link #contextMessages()} and {@link
+   * #unpersistedMessages()}, so neither handed back to a model nor extracted; compaction may fold
+   * it, and leaves it out of the summary. The mark names a turn by its id ({@link
+   * MemoryMessage#id()}), unique in the session, so two turns sharing a time never share it.
+   */
+  public static final String HIDDEN_PREFIX = "wm.hidden:";
+
+  /** Whether {@code message} is marked hidden in this session's data ({@link #HIDDEN_PREFIX}). */
+  public boolean isHidden(MemoryMessage message) {
+    return data.containsKey(hiddenKey(message));
+  }
+
+  /**
    * The turns extraction has not consumed yet, in order. A failed turn (#296) is never among them:
-   * a question nobody answered is not conversation to learn from.
+   * a question nobody answered is not conversation to learn from; nor is a hidden turn (#349),
+   * which a framework took out of the conversation. A hidden turn shown again is offered then.
    */
   public List<MemoryMessage> unpersistedMessages() {
     return messages.stream()
-        .filter(message -> !message.isPersisted() && !message.isFailed())
+        .filter(message -> !message.isPersisted() && !message.isFailed() && !isHidden(message))
         .toList();
   }
 
   /**
-   * The transcript as conversation, in order: every turn except the failed ones (#296). This is
-   * what any surface that hands earlier turns back to a model, or reads them as what was said,
-   * reads; {@link #messages()} is the full transcript, failed turns included and marked.
+   * The transcript as conversation, in order: every turn except the failed ones (#296) and the
+   * hidden ones (#349). This is what any surface that hands earlier turns back to a model, or reads
+   * them as what was said, reads; {@link #messages()} is the full transcript, failed and hidden
+   * turns included, and a surface showing it marks them ({@link MemoryMessage#isFailed()}, {@link
+   * #isHidden}).
    */
   public List<MemoryMessage> contextMessages() {
-    return messages.stream().filter(message -> !message.isFailed()).toList();
+    return messages.stream().filter(message -> !message.isFailed() && !isHidden(message)).toList();
   }
 
   /**

@@ -35,6 +35,13 @@ import org.junit.jupiter.api.Test;
  * turns marked. A reader that calls {@code messages()} without doing either hands an unanswered
  * question back as conversation, which is the defect #296 fixed.
  *
+ * <p>Hidden turns (#349, owner decision 2026-11-10) take the same path: a turn a framework took out
+ * of the conversation (a guardrail's rejected answer, a cleared chat memory) stays in the
+ * transcript for erasure and audit, and {@code contextMessages()} and {@code unpersistedMessages()}
+ * leave it out, so it is neither handed back nor extracted. Every reviewed reader below either
+ * reads only those, or shows hidden turns marked as it shows failed ones, or reads no conversation
+ * at all.
+ *
  * <p>The test scans every {@code src/main/java} tree in the repository, every module and demo, for
  * {@code .messages()} and {@code ::messages} outside comments, and requires the files and counts to
  * be exactly the reviewed list below. A new call, in a new file or an old one, fails the test until
@@ -52,9 +59,9 @@ class TranscriptReadersTest {
 
   /** Why a file may call {@code messages()}. */
   private enum Kind {
-    /** Shows the full transcript to a person, with each failed turn marked. */
+    /** Shows the full transcript to a person, with each failed and each hidden turn marked. */
     SHOWS_FAILED_MARKED,
-    /** Stores the transcript, the failed mark included. */
+    /** Stores the transcript, the failed mark included (the hidden mark is session data). */
     STORES_THE_MARK,
     /** Working memory's own read-modify-write of a session, not a reader of conversation. */
     SESSION_LIFECYCLE,
@@ -72,19 +79,21 @@ class TranscriptReadersTest {
           new Reviewed(
               1,
               Kind.SHOWS_FAILED_MARKED,
-              "the session response lists every turn with its `failed` flag",
-              "m.isFailed()"),
+              "the session response lists every turn with its `failed` and `hidden` flags",
+              "session.isHidden(m)"),
           "memory-core/src/main/java/com/integrallis/memory/core/codec/WorkingMemoryCodec.java",
           new Reviewed(
-              3,
+              4,
               Kind.STORES_THE_MARK,
-              "encodes the transcript; v2 carries the failed flag per message",
+              "encodes the transcript; v2 carries the failed flag per message, v3 the turn id"
+                  + " when it is not derivable",
               "isFailed()"),
           "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
           new Reviewed(
-              18,
+              29,
               Kind.SESSION_LIFECYCLE,
-              "append, compaction, replaceMessages, extraction's commit, marking and settling;"
+              "append, appendTurn, setSystemMessage, hideTurns, showTurn and unmarkTurnFailed"
+                  + " (#349), compaction, replaceMessages, extraction's commit, marking and settling;"
                   + " extraction is offered unpersistedMessages(), which excludes failed turns;"
                   + " the per-turn erasure stamps (#317) pair every stored turn, failed or not,"
                   + " with its stamp",
@@ -107,6 +116,16 @@ class TranscriptReadersTest {
               Kind.NOT_A_TRANSCRIPT,
               "an HTTP chat request's messages, not working memory",
               "request.messages()"),
+          "memory-langchain4j/src/main/java/com/integrallis/memory/langchain4j/MemoryChatMemory.java",
+          new Reviewed(
+              6,
+              Kind.SESSION_LIFECYCLE,
+              "keeps what was stored for every turn still in the session, failed or hidden, marks"
+                  + " turns hidden (never removes them), copies the session with new data, and"
+                  + " inserts a replacement after the turn it replaces (#349), and reads the whole transcript"
+                  + " only to show the rejecting invocation its own rejected answer; the view LangChain4j"
+                  + " is shown reads contextMessages()",
+              "memory.contextMessages()"),
           "demos/src/main/java/com/integrallis/memory/demos/WorkbenchScenarios.java",
           new Reviewed(
               1,
@@ -123,6 +142,8 @@ class TranscriptReadersTest {
           "memory-mcp/src/main/java/com/integrallis/memory/mcp/MemoryTools.java",
           // LangChain4j's history window.
           "memory-langchain4j/src/main/java/com/integrallis/memory/langchain4j/MemoryChatMemoryStore.java",
+          // LangChain4j's chat memory (#349).
+          "memory-langchain4j/src/main/java/com/integrallis/memory/langchain4j/MemoryChatMemory.java",
           // The workbench demo's working-memory tool.
           "demos/workbench/src/main/java/com/integrallis/memory/workbench/MemoryRig.java");
 
