@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Session attachments now carry erasure epochs: the write-ahead step hides old attachments,
+  and restore/purge removes them even when their session is missing. Fresh uploads survive,
+  including an explicit re-upload of identical bytes. Erasure also releases adapter views through
+  the session-gone hook (#365, #364).
+
 - **OKF imports honor erasure epochs (#365, #369).** Mapping and embedding capture a read epoch;
   admitting, adding verification events, superseding and settling repair intents require that
   epoch under the write lock. An erasure during a concept's import produces a `FAILED` outcome

@@ -1432,7 +1432,11 @@ public final class WorkingMemorySessions {
                           }
                           var stamped = decodeStamped(stored);
                           if (stamped.session() < epoch) {
-                            return remove(key);
+                            if (remove(key)) {
+                              announceSessionGone(stamped.memory().scope());
+                              return true;
+                            }
+                            return false;
                           }
                           // A turn or staged memory below the epoch in a session created at or
                           // above it: removed, every other element keeping its own stamp.
@@ -1449,6 +1453,12 @@ public final class WorkingMemorySessions {
               removed++;
             }
           }
+          // Orphaned attachments can outlive a restored session entry. Sweep by segment,
+          // retaining uploads made at or after the erasure, including identical fresh uploads.
+          removed +=
+              deleteAttachments(
+                  ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP,
+                  stored -> MemoryStore.stampOf(stored) < epoch);
           for (var key : documents.keysWithPrefix(settledPrefix)) {
             var stored = documents.get(key).orElse(null);
             if (stored != null && MemoryStore.stampOf(stored) < epoch) {
@@ -1516,10 +1526,7 @@ public final class WorkingMemorySessions {
             }
           }
           // Attachments of sessions whose entry was already gone go with the segment too.
-          for (var key :
-              documents.keysWithPrefix(ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP)) {
-            documents.delete(key);
-          }
+          deleteAttachments(ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP, stored -> true);
           var settledPrefix = SETTLED_KIND + SEP + segment.segmentKey() + SEP;
           for (var key : documents.keysWithPrefix(settledPrefix)) {
             var sessionKey = segmentPrefix(segment) + key.substring(settledPrefix.length());
@@ -1647,20 +1654,8 @@ public final class WorkingMemorySessions {
         && reason != Discard.HIDDEN_TURN) {
       // The session itself is gone (cleared, expired, erased, or a task's scope ended): so are its
       // attachments.
-      for (var key : documents.keysWithPrefix(attachmentPrefix(session))) {
-        documents.delete(key);
-      }
-      for (var gone : sessionGone) {
-        announce(
-            () -> {
-              try {
-                gone.accept(session);
-              } catch (RuntimeException failure) {
-                System.getLogger(WorkingMemorySessions.class.getName())
-                    .log(System.Logger.Level.WARNING, "a session-gone callback failed", failure);
-              }
-            });
-      }
+      deleteAttachments(attachmentPrefix(session), stored -> true);
+      announceSessionGone(session);
     }
     if (dropped.isEmpty()) {
       return;
@@ -1947,6 +1942,31 @@ public final class WorkingMemorySessions {
             memory.lastAccessedAt()),
         messageStamps.stream().mapToLong(Long::longValue).toArray(),
         stagedStamps.stream().mapToLong(Long::longValue).toArray());
+  }
+
+  private int deleteAttachments(String prefix, java.util.function.Predicate<String> erase) {
+    var removed = 0;
+    for (var key : documents.keysWithPrefix(prefix)) {
+      var stored = documents.get(key).orElse(null);
+      if (stored != null && erase.test(stored) && documents.delete(key)) {
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  private void announceSessionGone(MemoryScope session) {
+    for (var gone : sessionGone) {
+      announce(
+          () -> {
+            try {
+              gone.accept(session);
+            } catch (RuntimeException failure) {
+              System.getLogger(WorkingMemorySessions.class.getName())
+                  .log(System.Logger.Level.WARNING, "a session-gone callback failed", failure);
+            }
+          });
+    }
   }
 
   /** Removes the session's entry, under its lock; whether a live entry was removed. */
@@ -2304,8 +2324,10 @@ public final class WorkingMemorySessions {
     serialized(
         session,
         () -> {
-          if (!documents.contains(key)) {
-            documents.put(key, content);
+          var epoch = longTerm.erasureEpoch(session);
+          var stored = documents.get(key).orElse(null);
+          if (stored == null || MemoryStore.stampOf(stored) < epoch) {
+            documents.put(key, MemoryStore.stamp(epoch, content));
           }
           return null;
         });
@@ -2317,6 +2339,9 @@ public final class WorkingMemorySessions {
    */
   public Optional<String> attachment(MemoryScope session, String id) {
     Objects.requireNonNull(id, "id");
-    return documents.get(attachmentPrefix(session) + id);
+    return documents
+        .get(attachmentPrefix(session) + id)
+        .filter(stored -> MemoryStore.stampOf(stored) >= longTerm.erasureEpoch(session))
+        .map(MemoryStore::unstamped);
   }
 }
