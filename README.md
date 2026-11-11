@@ -145,10 +145,15 @@ ChatClient chatClient(ChatClient.Builder chat, ConversationCaptureAdvisor captur
 }
 ```
 
-Your chat-memory advisor keeps the conversation history; the capture advisor records each turn as
+Your chat-memory advisor (or Spring AI 2.1 session advisors) keeps the conversation history; the capture advisor records each turn as
 working memory, which `Memory.extract` and `Memory.promote` turn into long-term memories through
 admission. `integrallis.memory.data-dir`
 persists it, and `integrallis.memory.tenant` and `integrallis.memory.subject` name whose it is.
+
+Capture and recall default to running once around Spring AI’s tool loop, so a tool round does not
+record the question again or repeat retrieval. Boot beans inherit these defaults; no order override
+is needed with Spring’s default advisors. See [advisor ordering](docs/framework-compatibility.md#spring-ai-advisor-ordering)
+for custom chains.
 
 ### LangChain4j
 

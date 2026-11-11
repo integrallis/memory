@@ -38,3 +38,21 @@ dependencies {
     // with it is the prose in this version's @Tool descriptions, which the test reads from the jar.
     testImplementation("org.springaicommunity:spring-ai-agent-utils:0.13.0")
 }
+
+// SessionAdvisors is the 2.1 session recipe. Keep its dependency and integration fixtures
+// test-only so the same production artifact still compiles on the 1.1 and 2.0 lines.
+if (springAiVersion.startsWith("2.1.")) {
+    dependencies {
+        testImplementation("org.springframework.ai:spring-ai-session-advisor:$springAiVersion")
+    }
+    sourceSets.test {
+        java.srcDir("src/sessionTest/java")
+    }
+}
+
+// Format the version-specific fixtures even in the baseline build, which does not compile them.
+configure<com.diffplug.gradle.spotless.SpotlessExtension> {
+    java {
+        target("src/**/*.java")
+    }
+}

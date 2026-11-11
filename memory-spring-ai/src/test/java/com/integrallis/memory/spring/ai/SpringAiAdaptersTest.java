@@ -426,7 +426,7 @@ class SpringAiAdaptersTest {
   }
 
   @Test
-  void recalledMemoriesFollowTheApplicationsSystemPromptRatherThanDisplacingIt() {
+  void recalledMemoriesExtendTheApplicationsSystemPromptWithoutDisplacingItsPrefix() {
     remember("m1", "Jordan prefers window seats when flying.");
     var request =
         ChatClientRequest.builder()
@@ -440,13 +440,40 @@ class SpringAiAdaptersTest {
     var advised = recallAs(SELF).before(request, null);
 
     // The application's system prompt is the stable, cacheable prefix: it stays first and
-    // unchanged; the memories come after it; the user's message stays last.
+    // its text stays the prefix, with memories appended in the same message for tool loops.
     List<Message> messages = advised.prompt().getInstructions();
+    assertThat(messages).hasSize(2);
+    assertThat(messages.get(0).getMessageType()).isEqualTo(MessageType.SYSTEM);
+    assertThat(messages.get(0).getText())
+        .startsWith("You are a travel agent.\n\n")
+        .contains("window seats when flying");
+    assertThat(messages.get(1).getText()).isEqualTo("window seats");
+    assertThat(request.prompt().getSystemMessage().getText()).isEqualTo("You are a travel agent.");
+  }
+
+  @Test
+  void extendingTheFirstSystemMessagePreservesItsMetadataAndOtherInstructions() {
+    remember("m1", "Jordan prefers window seats when flying.");
+    var first =
+        SystemMessage.builder()
+            .text("You are a travel agent.")
+            .metadata(Map.of("cache_control", "stable-prefix"))
+            .build();
+    var second = new SystemMessage("Use metric units.");
+    var user = new UserMessage("window seats");
+    var request =
+        ChatClientRequest.builder().prompt(new Prompt(List.of(first, second, user))).build();
+
+    var messages = recallAs(SELF).before(request, null).prompt().getInstructions();
+
     assertThat(messages).hasSize(3);
-    assertThat(messages.get(0).getText()).isEqualTo("You are a travel agent.");
-    assertThat(messages.get(1).getMessageType()).isEqualTo(MessageType.SYSTEM);
-    assertThat(messages.get(1).getText()).contains("window seats when flying");
-    assertThat(messages.get(2).getText()).isEqualTo("window seats");
+    assertThat(messages.getFirst().getMetadata()).isEqualTo(first.getMetadata());
+    assertThat(messages.getFirst().getText())
+        .startsWith(first.getText() + "\n\n")
+        .contains("window seats when flying");
+    assertThat(messages.get(1)).isSameAs(second);
+    assertThat(messages.get(2)).isSameAs(user);
+    assertThat(first.getText()).isEqualTo("You are a travel agent.");
   }
 
   @Test
