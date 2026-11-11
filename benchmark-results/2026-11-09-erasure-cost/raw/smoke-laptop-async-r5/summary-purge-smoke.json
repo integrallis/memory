@@ -1,0 +1,389 @@
+{
+  "tier": "purge-smoke",
+  "cells": {
+    "1000x10": {
+      "baseline": {
+        "arm": {
+          "document_store_compact_spi": false,
+          "kind": "baseline (no compaction on erasure)",
+          "encrypting_document_store": false,
+          "memory_core": "memory-core-0.0.1-SNAPSHOT.jar",
+          "purge_call": "none (this arm has no purge)"
+        },
+        "pulses": 2,
+        "aborted": null,
+        "open_ms": 575,
+        "open_reembedded": 0,
+        "ops_failed": {
+          "memory_write": 0,
+          "session_write": 0,
+          "recall": 0,
+          "probe_memory_write": 0,
+          "probe_session_write": 0,
+          "probe_recall": 0,
+          "probe_erase": 0
+        },
+        "hide_failures": 0,
+        "hides": 2,
+        "hidden_immediately": 2,
+        "purge_failures": 0,
+        "purge_completions": [
+          "no purge on this arm"
+        ],
+        "residue_occurrences": 340,
+        "kept_plaintext_occurrences": 1157,
+        "erase_call_ms": {
+          "all": {
+            "n": 2,
+            "p50": 178.303,
+            "p95": 292.649,
+            "max": 292.649
+          },
+          "during_purge": {
+            "n": 2,
+            "p50": 353.902,
+            "p95": 500.183,
+            "max": 500.183
+          },
+          "quiet_and_during_purge": {
+            "n": 4,
+            "p50": 292.649,
+            "p95": 500.183,
+            "max": 500.183
+          },
+          "1": {
+            "n": 2,
+            "p50": 178.303,
+            "p95": 292.649,
+            "max": 292.649
+          }
+        },
+        "purge_ms": {
+          "1": {
+            "n": 2,
+            "p50": 0.103,
+            "p95": 0.12,
+            "max": 0.12
+          }
+        },
+        "probe_during_purge_ms": {
+          "1": {
+            "probe_memory_write": {
+              "n": 2,
+              "p50": 168.854,
+              "p95": 328.85,
+              "max": 328.85
+            },
+            "probe_session_write": {
+              "n": 2,
+              "p50": 0.53,
+              "p95": 0.592,
+              "max": 0.592
+            },
+            "probe_recall": {
+              "n": 2,
+              "p50": 358.628,
+              "p95": 502.536,
+              "max": 502.536
+            }
+          }
+        },
+        "probe_during_erase_call_ms": {
+          "probe_memory_write": {
+            "n": 2,
+            "p50": 275.145,
+            "p95": 390.023,
+            "max": 390.023
+          },
+          "probe_session_write": {
+            "n": 2,
+            "p50": 2.645,
+            "p95": 15.485,
+            "max": 15.485
+          },
+          "probe_recall": {
+            "n": 2,
+            "p50": 279.679,
+            "p95": 392.461,
+            "max": 392.461
+          }
+        },
+        "probe_quiet_ms": {
+          "probe_memory_write": {
+            "n": 20,
+            "p50": 160.199,
+            "p95": 533.802,
+            "max": 712.176
+          },
+          "probe_session_write": {
+            "n": 20,
+            "p50": 0.489,
+            "p95": 19.433,
+            "max": 21.548
+          },
+          "probe_recall": {
+            "n": 20,
+            "p50": 161.385,
+            "p95": 539.316,
+            "max": 719.793
+          }
+        },
+        "disk_bytes": {
+          "before": {
+            "memories_log": 521018,
+            "sessions_log": 1916712,
+            "vectors": 3532701,
+            "total": 5971557,
+            "vector_generations": 2
+          },
+          "after": {
+            "memories_log": 749029,
+            "sessions_log": 2799480,
+            "vectors": 7331712,
+            "total": 10881347,
+            "vector_generations": 2
+          }
+        },
+        "disk_per_p": {
+          "1": [
+            {
+              "disk_before_hide": 13344180,
+              "disk_after_hide": 20544822,
+              "disk_after_purge": -1
+            },
+            {
+              "disk_before_hide": 9905957,
+              "disk_after_hide": 17117280,
+              "disk_after_purge": 27956499
+            }
+          ]
+        },
+        "fixture_disk_total": 5970431,
+        "end_to_end_ms": {
+          "1": 292.769
+        },
+        "probe_erases": 2,
+        "probe_erases_hidden_immediately": 2,
+        "probe_erase_failures": 0,
+        "drain_completion": ""
+      },
+      "candidate": {
+        "arm": {
+          "document_store_compact_spi": true,
+          "kind": "rewrite (#325)",
+          "encrypting_document_store": false,
+          "memory_core": "memory-core-0.0.1-SNAPSHOT.jar",
+          "purge_call": "com.integrallis.memory.facade.Memory#purgePending"
+        },
+        "pulses": 4,
+        "aborted": null,
+        "open_ms": 586,
+        "open_reembedded": 0,
+        "ops_failed": {
+          "memory_write": 0,
+          "session_write": 0,
+          "recall": 0,
+          "probe_memory_write": 0,
+          "probe_session_write": 0,
+          "probe_recall": 0,
+          "probe_erase": 0
+        },
+        "hide_failures": 0,
+        "hides": 22,
+        "hidden_immediately": 22,
+        "purge_failures": 0,
+        "purge_completions": [
+          "[ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000010, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-10, erasedAt=2026-11-10T13:15:20.350860Z, recordsErased=10,",
+          "[ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000035, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-35, erasedAt=2026-11-10T13:15:30.884541Z, recordsErased=10,",
+          "[ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000042, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-probe-42, erasedAt=2026-11-10T13:15:34.950737Z, recordsEras",
+          "[ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000096, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-96, erasedAt=2026-11-10T13:15:23.731197Z, recordsErased=10,"
+        ],
+        "residue_occurrences": 0,
+        "kept_plaintext_occurrences": 407,
+        "erase_call_ms": {
+          "all": {
+            "n": 22,
+            "p50": 205.875,
+            "p95": 531.464,
+            "max": 581.072
+          },
+          "during_purge": {
+            "n": 14,
+            "p50": 516.919,
+            "p95": 1134.797,
+            "max": 1134.797
+          },
+          "quiet_and_during_purge": {
+            "n": 36,
+            "p50": 340.757,
+            "p95": 982.796,
+            "max": 1134.797
+          },
+          "1": {
+            "n": 2,
+            "p50": 185.17,
+            "p95": 498.397,
+            "max": 498.397
+          },
+          "10": {
+            "n": 20,
+            "p50": 205.875,
+            "p95": 531.464,
+            "max": 581.072
+          }
+        },
+        "purge_ms": {
+          "1": {
+            "n": 2,
+            "p50": 1723.604,
+            "p95": 2606.999,
+            "max": 2606.999
+          },
+          "10": {
+            "n": 2,
+            "p50": 1737.858,
+            "p95": 1897.828,
+            "max": 1897.828
+          }
+        },
+        "probe_during_purge_ms": {
+          "1": {
+            "probe_memory_write": {
+              "n": 8,
+              "p50": 232.747,
+              "p95": 334.064,
+              "max": 334.064
+            },
+            "probe_session_write": {
+              "n": 8,
+              "p50": 0.486,
+              "p95": 38.397,
+              "max": 38.397
+            },
+            "probe_recall": {
+              "n": 8,
+              "p50": 304.255,
+              "p95": 664.434,
+              "max": 664.434
+            }
+          },
+          "10": {
+            "probe_memory_write": {
+              "n": 6,
+              "p50": 234.728,
+              "p95": 514.051,
+              "max": 514.051
+            },
+            "probe_session_write": {
+              "n": 6,
+              "p50": 0.353,
+              "p95": 58.049,
+              "max": 58.049
+            },
+            "probe_recall": {
+              "n": 6,
+              "p50": 384.905,
+              "p95": 534.008,
+              "max": 534.008
+            }
+          }
+        },
+        "probe_during_erase_call_ms": {
+          "probe_memory_write": {
+            "n": 22,
+            "p50": 307.227,
+            "p95": 350.912,
+            "max": 361.11
+          },
+          "probe_session_write": {
+            "n": 22,
+            "p50": 12.007,
+            "p95": 50.897,
+            "max": 146.086
+          },
+          "probe_recall": {
+            "n": 22,
+            "p50": 302.253,
+            "p95": 352.344,
+            "max": 363.486
+          }
+        },
+        "probe_quiet_ms": {
+          "probe_memory_write": {
+            "n": 20,
+            "p50": 204.91,
+            "p95": 369.903,
+            "max": 757.263
+          },
+          "probe_session_write": {
+            "n": 20,
+            "p50": 0.723,
+            "p95": 17.488,
+            "max": 35.021
+          },
+          "probe_recall": {
+            "n": 20,
+            "p50": 205.782,
+            "p95": 369.964,
+            "max": 765.44
+          }
+        },
+        "disk_bytes": {
+          "before": {
+            "memories_log": 521018,
+            "sessions_log": 1916712,
+            "vectors": 3532701,
+            "total": 5971557,
+            "vector_generations": 2
+          },
+          "after": {
+            "memories_log": 394442,
+            "sessions_log": 361677,
+            "vectors": 7650846,
+            "total": 8435241,
+            "vector_generations": 3
+          }
+        },
+        "disk_per_p": {
+          "1": [
+            {
+              "disk_before_hide": 13345300,
+              "disk_after_hide": 20549974,
+              "disk_after_purge": 15117846
+            },
+            {
+              "disk_before_hide": 6372118,
+              "disk_after_hide": 9215171,
+              "disk_after_purge": 13963219
+            }
+          ],
+          "10": [
+            {
+              "disk_before_hide": 7885377,
+              "disk_after_hide": 25818764,
+              "disk_after_purge": 16709646
+            },
+            {
+              "disk_before_hide": 10103468,
+              "disk_after_hide": 10596425,
+              "disk_after_purge": 17295797
+            }
+          ]
+        },
+        "fixture_disk_total": 5970431,
+        "end_to_end_ms": {
+          "1": 2792.169,
+          "10": 4590.713
+        },
+        "probe_erases": 14,
+        "probe_erases_hidden_immediately": 14,
+        "probe_erase_failures": 0,
+        "drain_completion": "[ErasureCertificate[segment=MemoryScope[tenantId=bench, scopeId=u0000092, agentId=Optional.empty, sessionId=Optional.empty], requestId=bench-probe-92, erasedAt=2026-11-10T13:15:38.410519Z, recordsEras"
+      }
+    }
+  },
+  "decision": {
+    "applied": false,
+    "reason": "no thresholded cell in this tier"
+  }
+}
