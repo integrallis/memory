@@ -41,6 +41,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -107,6 +108,12 @@ public final class WorkingMemorySessions {
    */
   private static final String SETTLED_KIND = "wm-settled";
 
+  /**
+   * Kind of a session's attachment entries (#349): large values kept out of the session's own
+   * document, keyed by session and content hash, deleted with the session.
+   */
+  private static final String ATTACHMENT_KIND = "wm-attachment";
+
   /** How many locks the sessions share; two sessions on one stripe wait for each other. */
   private static final int STRIPES = 64;
 
@@ -139,6 +146,31 @@ public final class WorkingMemorySessions {
   private final AtomicLong stagedUnverified = new AtomicLong();
   private final AtomicLong stagedErased = new AtomicLong();
   private final AtomicLong stagedFailedTurn = new AtomicLong();
+  private final AtomicLong stagedHiddenTurn = new AtomicLong();
+
+  /**
+   * Prefixes of session-data keys that hold something about one turn, followed by its turn id
+   * (#349): removed with the turn when compaction folds it, so a mark never outlives its turn.
+   */
+  private final List<ExtractionGate> extractionGates =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
+
+  /**
+   * A gate extraction asks of every unconsumed turn (#349): {@link #beforePass} once per pass, then
+   * {@link #eligible} per turn; a turn it answers false for is not offered and stays unconsumed.
+   */
+  @FunctionalInterface
+  public interface ExtractionGate {
+
+    /** Called once before a pass over {@code session}'s turns asks {@link #eligible}. */
+    default void beforePass(MemoryScope session) {}
+
+    /** Whether {@code turn} of {@code session} may be offered to extraction now. */
+    boolean eligible(MemoryScope session, MemoryMessage turn);
+  }
+
+  private final java.util.Set<String> turnDataPrefixes =
+      new java.util.concurrent.CopyOnWriteArraySet<>(List.of(WorkingMemory.HIDDEN_PREFIX));
 
   /**
    * What working memory has dropped without promoting since this instance started (#294).
@@ -154,6 +186,8 @@ public final class WorkingMemorySessions {
    * @param stagedErased staged memories dropped by a segment erasure (#300)
    * @param stagedFailedTurn staged memories dropped because they were extracted from a turn whose
    *     model call then failed (#296)
+   * @param stagedHiddenTurn staged memories dropped because they were extracted from a turn a
+   *     framework then hid (#349)
    */
   public record Discards(
       long sessionsExpired,
@@ -164,7 +198,8 @@ public final class WorkingMemorySessions {
       long stagedAbandoned,
       long stagedUnverified,
       long stagedErased,
-      long stagedFailedTurn) {}
+      long stagedFailedTurn,
+      long stagedHiddenTurn) {}
 
   /**
    * What one {@link #expireIdle} pass removed.
@@ -176,6 +211,22 @@ public final class WorkingMemorySessions {
 
   public WorkingMemorySessions(DocumentStore documents, MemoryStore longTerm) {
     this(documents, longTerm, WorkingMemoryListener.NONE);
+  }
+
+  /**
+   * Called with each session that leaves: cleared, expired, erased, or ended with a task (#349).
+   */
+  private final List<java.util.function.Consumer<MemoryScope>> sessionGone =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
+
+  /**
+   * Registers {@code onGone}, called with each session that leaves working memory: deleted (a
+   * clear, or a task scope that ended), expired, or erased with its segment (#349). An adapter that
+   * keeps anything derived from a session (a framework's view of its messages) drops it here, so
+   * erased text does not outlive the session. A failure in {@code onGone} is logged, not thrown.
+   */
+  public void onSessionGone(java.util.function.Consumer<MemoryScope> onGone) {
+    sessionGone.add(Objects.requireNonNull(onGone, "onGone"));
   }
 
   /** With an observer on the working-memory boundary — the seam curation pipelines listen at. */
@@ -449,6 +500,312 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * Appends one turn as {@link #append} does, and answers with the turn as stored: its time is
+   * moved just past the session's latest turn when it would not otherwise be later (#349). So every
+   * turn a caller appends this way has a time no other turn in the session has, and the stored turn
+   * names exactly one turn for {@link #markTurnFailed}, whatever its words: two turns with the same
+   * words appended in one instant are still two.
+   */
+  public MemoryMessage appendTurn(MemoryScope session, MemoryMessage message, Instant now) {
+    return appendTurn(session, message, now, (stored, memory) -> memory.data());
+  }
+
+  /**
+   * {@link #appendTurn(MemoryScope, MemoryMessage, Instant)}, setting the session's data in the
+   * same step to what {@code data} answers for the stored turn and the session as it was (#349): a
+   * framework adapter keeps there what it needs to rebuild the message faithfully, keyed by the
+   * stored turn.
+   */
+  public MemoryMessage appendTurn(
+      MemoryScope session,
+      MemoryMessage message,
+      Instant now,
+      java.util.function.BiFunction<MemoryMessage, WorkingMemory, Map<String, String>> data) {
+    Objects.requireNonNull(session, "session");
+    Objects.requireNonNull(message, "message");
+    Objects.requireNonNull(data, "data");
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
+          var latest = message.createdAt();
+          for (var turn : current.messages()) {
+            if (!turn.createdAt().isBefore(latest)) {
+              latest = turn.createdAt().plusNanos(1);
+            }
+          }
+          var stored =
+              latest.equals(message.createdAt())
+                  ? message
+                  : new MemoryMessage(
+                      message.role(),
+                      message.content(),
+                      latest,
+                      message.persistedAt(),
+                      message.isFailed());
+          var appended = current.append(stored);
+          var withId = appended.messages().getLast();
+          var nextData = Objects.requireNonNull(data.apply(withId, current), "data");
+          write(withData(appended, nextData).touched(now));
+          announce(() -> listener.messageAppended(session, withId));
+          return withId;
+        });
+  }
+
+  private static WorkingMemory withData(WorkingMemory memory, Map<String, String> data) {
+    return new WorkingMemory(
+        memory.scope(),
+        memory.messages(),
+        memory.summary(),
+        memory.staged(),
+        data,
+        memory.maxTokens(),
+        memory.ttl(),
+        memory.createdAt(),
+        memory.lastAccessedAt());
+  }
+
+  /**
+   * Sets the session's system message (#349): an unfailed system turn with the same words already
+   * first leaves the session as it is; otherwise every unfailed system turn is removed and this one
+   * is put first. A framework's chat memory replaces its system message the same way, keeping one;
+   * this keeps it first, where model APIs expect it.
+   *
+   * @return whether the session changed
+   */
+  public boolean setSystemMessage(MemoryScope session, MemoryMessage system, Instant now) {
+    Objects.requireNonNull(system, "system");
+    if (system.role() != MemoryMessage.Role.SYSTEM) {
+      throw new IllegalArgumentException("not a system message: " + system.role());
+    }
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
+          var turns = current.messages();
+          if (!turns.isEmpty()
+              && turns.getFirst().role() == MemoryMessage.Role.SYSTEM
+              && !turns.getFirst().isFailed()
+              && turns.getFirst().content().equals(system.content())
+              && turns.stream()
+                      .filter(t -> t.role() == MemoryMessage.Role.SYSTEM && !t.isFailed())
+                      .count()
+                  == 1) {
+            return false;
+          }
+          var next = new ArrayList<MemoryMessage>(turns.size() + 1);
+          next.add(system);
+          var replaced = new ArrayList<MemoryMessage>();
+          for (var turn : turns) {
+            if (turn.role() != MemoryMessage.Role.SYSTEM || turn.isFailed()) {
+              next.add(turn);
+            } else {
+              replaced.add(turn);
+            }
+          }
+          // The replaced system turns are retired: their ids are never given again (#349).
+          write(current.retiring(replaced).withMessages(next).touched(now));
+          announce(() -> listener.messageAppended(session, system));
+          return true;
+        });
+  }
+
+  private final java.util.concurrent.ConcurrentHashMap<Class<?>, Object> extensions =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * State a framework adapter keeps with this instance (#349), one per {@code type}: it lives
+   * exactly as long as this instance, so an adapter's state that refers back to it never keeps a
+   * discarded instance (and its stores) reachable.
+   *
+   * <p>{@code create} runs outside any lock, so it may itself call this method; two callers racing
+   * may both run it, and the one that loses is discarded. So {@code create} must be free of side
+   * effects: an adapter registers callbacks after it has the instance this method answers, once. A
+   * {@code create} that throws leaves nothing behind.
+   */
+  public <T> T extension(Class<T> type, java.util.function.Supplier<? extends T> create) {
+    Objects.requireNonNull(type, "type");
+    Objects.requireNonNull(create, "create");
+    var existing = extensions.get(type);
+    if (existing != null) {
+      return type.cast(existing);
+    }
+    T created = Objects.requireNonNull(create.get(), "created");
+    var winner = extensions.putIfAbsent(type, created);
+    return winner == null ? created : type.cast(winner);
+  }
+
+  /**
+   * Registers {@code prefix} as a session-data key prefix that holds something about one turn,
+   * followed by its turn id (#349): compaction removes such a key with the turn it folds. Working
+   * memory's own hidden mark is registered already.
+   */
+  public void registerTurnData(String prefix) {
+    turnDataPrefixes.add(Objects.requireNonNull(prefix, "prefix"));
+  }
+
+  /**
+   * Adds a gate extraction asks of every unconsumed turn (#349): a turn it answers false for is not
+   * offered, and stays unconsumed for a later pass. A framework adapter holds back the turns of an
+   * invocation still running, whose answer a guardrail may yet reject.
+   */
+  public void addExtractionGate(ExtractionGate gate) {
+    extractionGates.add(Objects.requireNonNull(gate, "gate"));
+  }
+
+  /**
+   * Hides these turns (#349), under the session's lock: each, found by {@link
+   * MemoryMessage#isSameTurnAs}, is marked {@link WorkingMemory#HIDDEN_PREFIX} and from then on is
+   * left out of {@link WorkingMemory#contextMessages()} and of extraction, as a failed turn is, and
+   * stays in the transcript for erasure and audit. A system turn is never hidden.
+   *
+   * <p>With {@code withdraw}, the turns' content must never become memory (an answer an output
+   * guardrail rejected): like {@link #markTurnFailed}, if an extraction pass consumed one of them,
+   * nothing that pass extracted survives: every memory it staged is dropped through the #294
+   * discard step as {@link Discard#HIDDEN_TURN}, and the pass's other turns are marked unconsumed
+   * again. Without it (a chat memory cleared), what was already staged from the turns stays: it was
+   * extracted from conversation that happened.
+   *
+   * @return how many turns were newly hidden
+   */
+  public int hideTurns(
+      MemoryScope session, Collection<MemoryMessage> turns, boolean withdraw, Instant now) {
+    Objects.requireNonNull(turns, "turns");
+    if (turns.isEmpty()) {
+      return 0;
+    }
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElse(null);
+          if (current == null) {
+            return 0;
+          }
+          var data = new java.util.LinkedHashMap<>(current.data());
+          var hidden = new ArrayList<MemoryMessage>();
+          for (var stored : current.messages()) {
+            if (stored.role() != MemoryMessage.Role.SYSTEM
+                && turns.stream().anyMatch(stored::isSameTurnAs)
+                && data.put(WorkingMemory.hiddenKey(stored), "1") == null) {
+              hidden.add(stored);
+            }
+          }
+          if (hidden.isEmpty()) {
+            return 0;
+          }
+          var dropped = new ArrayList<MemoryRecord>();
+          var pass = new java.util.HashSet<String>();
+          for (var record : current.staged()) {
+            var from = extractedFrom(record);
+            if (withdraw
+                && hidden.stream().anyMatch(turn -> turn.isPersisted() && names(from, turn))) {
+              dropped.add(record);
+              pass.addAll(from);
+            }
+          }
+          var messages = new ArrayList<MemoryMessage>(current.messages().size());
+          for (var message : current.messages()) {
+            var reoffer =
+                message.isPersisted()
+                    && names(pass, message)
+                    && hidden.stream().noneMatch(message::isSameTurnAs);
+            messages.add(
+                reoffer
+                    ? new MemoryMessage(
+                        message.role(),
+                        message.content(),
+                        message.createdAt(),
+                        Optional.empty(),
+                        message.isFailed(),
+                        message.id())
+                    : message);
+          }
+          var ids = new java.util.HashSet<String>();
+          dropped.forEach(record -> ids.add(record.id()));
+          var updated = withData(current.withMessages(messages), data);
+          if (!ids.isEmpty()) {
+            updated = updated.withoutStaged(ids);
+          }
+          write(updated.touched(now));
+          discard(
+              session, Discard.HIDDEN_TURN, dropped, "extracted from a turn that was hidden", now);
+          return hidden.size();
+        });
+  }
+
+  /**
+   * Takes the failed mark off a turn (#349): a framework adapter that marked an unanswered question
+   * failed because its invocation went silent, and then saw the invocation succeed after all.
+   * Answers whether a failed copy of the turn was found.
+   */
+  public boolean unmarkTurnFailed(MemoryScope session, MemoryMessage turn, Instant now) {
+    Objects.requireNonNull(turn, "turn");
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElse(null);
+          if (current == null) {
+            return false;
+          }
+          var messages = new ArrayList<>(current.messages());
+          for (var i = messages.size() - 1; i >= 0; i--) {
+            var message = messages.get(i);
+            if (message.isFailed() && message.isSameTurnAs(turn)) {
+              messages.set(
+                  i,
+                  new MemoryMessage(
+                      message.role(),
+                      message.content(),
+                      message.createdAt(),
+                      message.persistedAt(),
+                      false,
+                      message.id()));
+              write(current.withMessages(messages).touched(now));
+              return true;
+            }
+          }
+          return false;
+        });
+  }
+
+  /**
+   * Shows a hidden turn again (#349): its mark is removed, and it is offered to extraction if
+   * extraction had not consumed it. Answers whether it was hidden.
+   */
+  public boolean showTurn(MemoryScope session, MemoryMessage turn, Instant now) {
+    Objects.requireNonNull(turn, "turn");
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElse(null);
+          if (current == null) {
+            return false;
+          }
+          for (var stored : current.messages()) {
+            if (stored.isSameTurnAs(turn) && current.isHidden(stored)) {
+              var data = new java.util.LinkedHashMap<>(current.data());
+              data.remove(WorkingMemory.hiddenKey(stored));
+              write(withData(current, data).touched(now));
+              return true;
+            }
+          }
+          return false;
+        });
+  }
+
+  /** The id {@link #putAttachment} gives {@code content}: its SHA-256, in hex. */
+  public static String attachmentId(String content) {
+    try {
+      return java.util.HexFormat.of()
+          .formatHex(
+              java.security.MessageDigest.getInstance("SHA-256")
+                  .digest(content.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    } catch (java.security.NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
+
+  /**
    * Metadata key on a staged memory naming the turns its extraction pass was offered (#296), as
    * {@link #turnKey} digests separated by commas. A turn marked failed after extraction consumed it
    * uses it to find what was extracted from it. It is removed before promotion, so it never reaches
@@ -497,18 +854,17 @@ public final class WorkingMemorySessions {
           messages.set(index, failed.markFailed());
           var dropped = new ArrayList<MemoryRecord>();
           if (failed.isPersisted()) {
-            var key = turnKey(failed);
             var pass = new java.util.HashSet<String>();
             for (var record : current.staged()) {
               var from = extractedFrom(record);
-              if (from.contains(key)) {
+              if (names(from, failed)) {
                 dropped.add(record);
                 pass.addAll(from);
               }
             }
             for (var i = 0; i < messages.size(); i++) {
               var message = messages.get(i);
-              if (i != index && message.isPersisted() && pass.contains(turnKey(message))) {
+              if (i != index && message.isPersisted() && names(pass, message)) {
                 messages.set(
                     i,
                     new MemoryMessage(
@@ -516,7 +872,8 @@ public final class WorkingMemorySessions {
                         message.content(),
                         message.createdAt(),
                         Optional.empty(),
-                        message.isFailed()));
+                        message.isFailed(),
+                        message.id()));
               }
             }
           }
@@ -564,7 +921,8 @@ public final class WorkingMemorySessions {
                         message.content(),
                         message.createdAt(),
                         message.persistedAt(),
-                        false));
+                        false,
+                        message.id()));
                 write(current.withMessages(messages).touched(now));
                 revived = true;
                 break;
@@ -578,14 +936,29 @@ public final class WorkingMemorySessions {
         });
   }
 
-  /** A short digest of a turn's role, time and words: how {@link #EXTRACTED_FROM} names it. */
+  /**
+   * How {@link #EXTRACTED_FROM} names a turn: a short digest of its turn id (#349), so two turns
+   * sharing a time, role and words are still two.
+   */
   private static String turnKey(MemoryMessage message) {
+    return digest("id" + SEP + message.turnId());
+  }
+
+  /** How {@link #EXTRACTED_FROM} named a turn before turns had ids: its role, time and words. */
+  private static String legacyTurnKey(MemoryMessage message) {
+    return digest(message.role().name() + SEP + message.createdAt() + SEP + message.content());
+  }
+
+  /** Whether {@code keys}, an {@link #EXTRACTED_FROM} set, names {@code message}. */
+  private static boolean names(java.util.Set<String> keys, MemoryMessage message) {
+    return keys.contains(turnKey(message)) || keys.contains(legacyTurnKey(message));
+  }
+
+  private static String digest(String text) {
     try {
       var digest =
           java.security.MessageDigest.getInstance("SHA-256")
-              .digest(
-                  (message.role().name() + SEP + message.createdAt() + SEP + message.content())
-                      .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+              .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
       return java.util.HexFormat.of().formatHex(digest, 0, 8);
     } catch (java.security.NoSuchAlgorithmException e) {
       throw new IllegalStateException("SHA-256 unavailable", e);
@@ -632,10 +1005,13 @@ public final class WorkingMemorySessions {
     var messages = memory.messages();
     var foldable = Math.max(0, messages.size() - keepRecent);
     var folded = 0;
-    // A failed turn (#296) is never consumed, because extraction is never offered it; it folds
-    // like a consumed one, so it cannot hold compaction back, and is left out of the summary.
+    // A failed turn (#296) or a hidden one (#349) is never consumed, because extraction is never
+    // offered it; it folds like a consumed one, so it cannot hold compaction back, and is left out
+    // of the summary, so its content is never promoted through it.
     while (folded < foldable
-        && (messages.get(folded).isPersisted() || messages.get(folded).isFailed())) {
+        && (messages.get(folded).isPersisted()
+            || messages.get(folded).isFailed()
+            || memory.isHidden(messages.get(folded)))) {
       folded++;
     }
     if (folded == 0) {
@@ -645,7 +1021,7 @@ public final class WorkingMemorySessions {
     memory.summary().ifPresent(existing -> transcript.append(existing).append("\n\n"));
     for (var i = 0; i < folded; i++) {
       var message = messages.get(i);
-      if (message.isFailed()) {
+      if (message.isFailed() || memory.isHidden(message)) {
         continue;
       }
       transcript.append(message.role()).append(": ").append(message.content()).append('\n');
@@ -676,7 +1052,14 @@ public final class WorkingMemorySessions {
               || !current.summary().equals(memory.summary())) {
             return 0;
           }
-          write(current.compacted(count, summary).touched(now));
+          var compacted = current.compacted(count, summary).retiring(summarized);
+          var data = new java.util.LinkedHashMap<>(compacted.data());
+          for (var turn : summarized) {
+            for (var prefix : turnDataPrefixes) {
+              data.remove(prefix + turn.turnId());
+            }
+          }
+          write(withData(compacted, data).touched(now));
           return count;
         });
   }
@@ -806,11 +1189,20 @@ public final class WorkingMemorySessions {
               next.add(match);
             }
           }
+          // A failed (#296) or hidden (#349) turn is never in a framework's window: keep it.
           var failed =
               current.messages().stream()
-                  .filter(message -> message.isFailed() && !kept.contains(message))
+                  .filter(
+                      message ->
+                          (message.isFailed() || current.isHidden(message))
+                              && !kept.contains(message))
                   .toList();
-          var updated = current.withMessages(withFailedTurns(next, failed)).touched(now);
+          var dropped =
+              current.messages().stream()
+                  .filter(message -> !kept.contains(message) && !failed.contains(message))
+                  .toList();
+          var updated =
+              current.retiring(dropped).withMessages(withFailedTurns(next, failed)).touched(now);
           write(updated);
           for (var message : fresh) {
             announce(() -> listener.messageAppended(scope, message));
@@ -1040,6 +1432,11 @@ public final class WorkingMemorySessions {
               stagedCount += erased;
             }
           }
+          // Attachments of sessions whose entry was already gone go with the segment too.
+          for (var key :
+              documents.keysWithPrefix(ATTACHMENT_KIND + SEP + segment.segmentKey() + SEP)) {
+            documents.delete(key);
+          }
           var settledPrefix = SETTLED_KIND + SEP + segment.segmentKey() + SEP;
           for (var key : documents.keysWithPrefix(settledPrefix)) {
             var sessionKey = segmentPrefix(segment) + key.substring(settledPrefix.length());
@@ -1109,7 +1506,8 @@ public final class WorkingMemorySessions {
         stagedAbandoned.get(),
         stagedUnverified.get(),
         stagedErased.get(),
-        stagedFailedTurn.get());
+        stagedFailedTurn.get(),
+        stagedHiddenTurn.get());
   }
 
   private Sweep sweep(String prefix, Instant now) {
@@ -1161,6 +1559,26 @@ public final class WorkingMemorySessions {
   /** Journals, counts and announces staged memories dropped unpromoted; nothing when none were. */
   private void discard(
       MemoryScope session, Discard reason, List<MemoryRecord> dropped, String why, Instant now) {
+    if (reason != Discard.OVERWRITTEN
+        && reason != Discard.FAILED_TURN
+        && reason != Discard.HIDDEN_TURN) {
+      // The session itself is gone (cleared, expired, erased, or a task's scope ended): so are its
+      // attachments.
+      for (var key : documents.keysWithPrefix(attachmentPrefix(session))) {
+        documents.delete(key);
+      }
+      for (var gone : sessionGone) {
+        announce(
+            () -> {
+              try {
+                gone.accept(session);
+              } catch (RuntimeException failure) {
+                System.getLogger(WorkingMemorySessions.class.getName())
+                    .log(System.Logger.Level.WARNING, "a session-gone callback failed", failure);
+              }
+            });
+      }
+    }
     if (dropped.isEmpty()) {
       return;
     }
@@ -1188,6 +1606,7 @@ public final class WorkingMemorySessions {
           case UNVERIFIED -> stagedUnverified;
           case ERASED -> stagedErased;
           case FAILED_TURN -> stagedFailedTurn;
+          case HIDDEN_TURN -> stagedHiddenTurn;
         };
     counter.addAndGet(dropped.size());
     var announced = List.copyOf(dropped);
@@ -1419,11 +1838,25 @@ public final class WorkingMemorySessions {
   public List<MemoryRecord> extractAndStage(
       MemoryScope scope, MemoryExtractor extractor, Instant now) {
     Objects.requireNonNull(extractor, "extractor");
+    // Before the session is read: what a gate's pass marks or hides is then already excluded.
+    for (var gate : extractionGates) {
+      try {
+        gate.beforePass(scope);
+      } catch (Throwable failure) {
+        // One gate's preparation cannot abort the pass; its eligible() still decides per turn.
+        System.getLogger(WorkingMemorySessions.class.getName())
+            .log(System.Logger.Level.WARNING, "an extraction gate's beforePass failed", failure);
+      }
+    }
     var memory = get(scope, now).orElse(null);
     if (memory == null) {
       return List.of();
     }
-    var unconsumed = memory.unpersistedMessages();
+    var unconsumed =
+        memory.unpersistedMessages().stream()
+            .filter(
+                message -> extractionGates.stream().allMatch(gate -> gate.eligible(scope, message)))
+            .toList();
     if (unconsumed.isEmpty()) {
       return List.of();
     }
@@ -1461,13 +1894,36 @@ public final class WorkingMemorySessions {
           if (current == null) {
             return List.<MemoryRecord>of();
           }
-          var offered = new HashMap<MemoryMessage, Integer>();
-          unconsumed.forEach(message -> offered.merge(message, 1, Integer::sum));
+          var offered = new java.util.HashSet<String>();
+          unconsumed.forEach(message -> offered.add(message.turnId()));
+          // A turn offered to this pass that has since failed (#296) or been hidden (#349) while
+          // the extractor ran: nothing this pass found survives, and its other turns stay
+          // unconsumed for the next pass, which is not offered that turn.
+          Discard withdrawn = null;
+          for (var message : current.messages()) {
+            if (offered.contains(message.turnId())) {
+              if (current.isHidden(message)) {
+                withdrawn = Discard.HIDDEN_TURN;
+                break;
+              }
+              if (message.isFailed()) {
+                withdrawn = Discard.FAILED_TURN;
+              }
+            }
+          }
+          if (withdrawn != null) {
+            discard(
+                scope,
+                withdrawn,
+                staged,
+                "extracted from a pass offered a turn that was then "
+                    + (withdrawn == Discard.HIDDEN_TURN ? "hidden" : "failed"),
+                now);
+            return List.<MemoryRecord>of();
+          }
           var marked = new ArrayList<MemoryMessage>(current.messages().size());
           for (var message : current.messages()) {
-            var left = offered.getOrDefault(message, 0);
-            if (left > 0) {
-              offered.put(message, left - 1);
+            if (offered.contains(message.turnId()) && !message.isPersisted()) {
               marked.add(message.markPersisted(now));
             } else {
               marked.add(message);
@@ -1524,5 +1980,46 @@ public final class WorkingMemorySessions {
 
   private static String segmentPrefix(MemoryScope scope) {
     return KEY_KIND + SEP + scope.segmentKey() + SEP;
+  }
+
+  private static String attachmentPrefix(MemoryScope session) {
+    keyOf(session); // the same requirement: a session id
+    return ATTACHMENT_KIND
+        + SEP
+        + session.segmentKey()
+        + SEP
+        + session.sessionId().orElseThrow()
+        + SEP;
+  }
+
+  /**
+   * Keeps {@code content} as an attachment of {@code session}, out of the session's own document,
+   * and answers its id: the SHA-256 of the content, so the same content is kept once (#349). A
+   * framework adapter keeps large message parts (an image's base64 data) here, so appending a turn
+   * does not rewrite them. Attachments are deleted with their session, whether it is cleared,
+   * expires, is erased with its segment or ends with a task; until then an attachment no turn
+   * refers to any more stays.
+   */
+  public String putAttachment(MemoryScope session, String content) {
+    Objects.requireNonNull(content, "content");
+    var id = attachmentId(content);
+    var key = attachmentPrefix(session) + id;
+    serialized(
+        session,
+        () -> {
+          if (!documents.contains(key)) {
+            documents.put(key, content);
+          }
+          return null;
+        });
+    return id;
+  }
+
+  /**
+   * The attachment {@link #putAttachment} kept for {@code session} as {@code id}, if it still is.
+   */
+  public Optional<String> attachment(MemoryScope session, String id) {
+    Objects.requireNonNull(id, "id");
+    return documents.get(attachmentPrefix(session) + id);
   }
 }
