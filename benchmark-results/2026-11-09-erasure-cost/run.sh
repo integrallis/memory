@@ -9,7 +9,7 @@
 #   ./run.sh runs <tier>             # every cell x arm of the tier -> $RESULTS/<cell>/<arm>/run.json
 #   ./run.sh summarize <tier>        # -> $RESULTS/summary-<tier>.{json,md}
 #
-# Arms: `baseline` is main where the candidate branched (merge-base, or BASELINE_COMMIT);
+# Arms: `baseline` is the frozen pre-erasure main commit (or an explicit BASELINE_COMMIT);
 # `candidate` is this checkout's HEAD, which is the async-purge branch plus the bench commits once
 # this branch is rebased onto it.
 #
@@ -35,7 +35,7 @@
 #   CONTENT  LongMemEval-S json (sha256 d6f21ea9...a3c442)
 #   HEAP     JVM -Xmx, the same for every arm      (default: 24g)
 #   SEED     segment order, pulse order, arm order  (default: 1)
-#   BASELINE_COMMIT  default: git merge-base origin/main HEAD
+#   BASELINE_COMMIT  default: frozen pre-erasure main 7425ebfe1acf3f6ec9454e822410dc5a6626720a
 #   PURGE_CALL       the candidate's purge entry point, Class#method on the Memory facade
 #                    (required for the candidate in every purge tier but purge-smoke)
 #   KEYS_COMMIT      the #328 prototype; when set, `prepare` also builds the `keys` arm
@@ -52,7 +52,7 @@ CONTENT="${CONTENT:-$WORK/longmemeval-s.json}"
 CONTENT_SHA256="d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442"
 HEAP="${HEAP:-24g}"
 SEED="${SEED:-1}"
-BASELINE_COMMIT="${BASELINE_COMMIT:-$(cd "$repo" && git merge-base origin/main HEAD)}"
+BASELINE_COMMIT="${BASELINE_COMMIT:-7425ebfe1acf3f6ec9454e822410dc5a6626720a}"
 PURGE_CALL="${PURGE_CALL:-}"
 KEYS_PURGE_CALL="${KEYS_PURGE_CALL:-}"
 KEYS_COMMIT="${KEYS_COMMIT:-}"
