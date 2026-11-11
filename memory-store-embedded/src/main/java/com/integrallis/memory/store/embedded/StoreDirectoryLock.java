@@ -29,11 +29,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * One writer at a time on an embedded store, shared by the facade and CLI (#249).
  *
  * <p>An operating-system lock on {@value #FILE} in the store directory, held for the whole of a
- * command that writes or indexes. A second such command, in this process or another, is refused at
- * once with a message naming the lock file; nothing waits. The lock is the operating system's, so a
- * writer that dies releases it and no stale lock file has to be cleaned up. Nothing is written into
- * the file, so a command that changes nothing in the store (a recall without {@code --touch})
- * leaves every file in it byte-identical.
+ * facade or embedded command, including reads whose startup maintenance can write. A second open,
+ * in this process or another, is refused at once with a message naming the lock file; nothing
+ * waits. The lock is the operating system's, so a writer that dies releases it and no stale lock
+ * file has to be cleaned up. Nothing is written into the file, so a command that changes nothing in
+ * the store (a recall without {@code --touch}) leaves every file in it byte-identical.
  *
  * <p>This is deliberately not a multi-writer design: the record log, the journal and the vector
  * index are each written by one process, and concurrent use belongs to memory-server.

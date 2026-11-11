@@ -118,8 +118,8 @@ try (var embedder = ModelJarsEmbedder.open("org.modeljars.huggingface:second-sta
 The model's weights download once, on first use, and are verified against the marker's checksum.
 `Memory.builder().persistentIn(dir)` keeps memories across restarts. A persistent instance holds
 `writer.lock` until it closes; a second library, server, MCP server or CLI writer on that directory
-is refused. Use memory-server for concurrent clients. CLI commands that only read the logs may
-still inspect the directory.
+is refused. This includes CLI reads, since opening the store can run restart maintenance. Use
+memory-server and the CLI's `--server` mode for concurrent clients.
 
 ### Spring AI
 
