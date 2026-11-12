@@ -144,4 +144,30 @@ class PersistentVectorIndexTest {
           .isPresent();
     }
   }
+
+  @Test
+  @DisplayName("record text is not stored in the vector collection (#330)")
+  void textIsNotStoredOnDisk(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("segments");
+    var sensitive = "vault code Ravenmoor11";
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(record("a", sensitive, Map.of()), new float[] {1, 0, 0});
+      index.commit();
+    }
+
+    try (var entries = Files.walk(root)) {
+      for (var file : entries.filter(Files::isRegularFile).toList()) {
+        var bytes = Files.readAllBytes(file);
+        var asString = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertThat(asString)
+            .as("no file in the vector collection should contain record text")
+            .doesNotContain(sensitive);
+      }
+    }
+
+    // Search still works because vectors and metadata are intact.
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
+      assertThat(ids(reopened.search(new float[] {1, 0, 0}, 10, MemoryFilter.any()))).contains("a");
+    }
+  }
 }

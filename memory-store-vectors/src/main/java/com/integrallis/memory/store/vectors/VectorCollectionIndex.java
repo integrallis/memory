@@ -1028,7 +1028,8 @@ public final class VectorCollectionIndex implements VectorIndex {
     }
     var unit = normalised(vector);
     collection.upsert(
-        new Document(record.id(), unit, record.content(), MemoryFilters.metadataOf(record)));
+        Document.withHash(
+            record.id(), unit, record.contentHash(), MemoryFilters.metadataOf(record)));
     vectors.put(record.id(), unit);
   }
 
@@ -1050,7 +1051,8 @@ public final class VectorCollectionIndex implements VectorIndex {
       return false;
     }
     collection.upsert(
-        new Document(record.id(), existing, record.content(), MemoryFilters.metadataOf(record)));
+        Document.withHash(
+            record.id(), existing, record.contentHash(), MemoryFilters.metadataOf(record)));
     return true;
   }
 
