@@ -104,6 +104,12 @@ class TranscriptReadersTest {
               Kind.DREAMING_TRANSCRIPT,
               "bounds-checks a proposal span against a Transcript",
               "transcript.messages()"),
+          "memory-core/src/main/java/com/integrallis/memory/core/dreaming/DreamStages.java",
+          new Reviewed(
+              4,
+              Kind.DREAMING_TRANSCRIPT,
+              "each stage reads transcript messages to match text against records; not a working-memory transcript",
+              "transcript.messages()"),
           "memory-core/src/main/java/com/integrallis/memory/core/dreaming/ProposalJson.java",
           new Reviewed(
               1,
