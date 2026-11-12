@@ -1605,6 +1605,8 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(record, "record");
     Objects.requireNonNull(embedding, "embedding");
     synchronized (writeLock) {
+      requireDerivationWithinSegment(record);
+      requireNotAllSourcesAbsent(record);
       rememberLocked(record, embedding);
     }
   }
@@ -1723,6 +1725,9 @@ public final class MemoryStore implements AutoCloseable {
     synchronized (writeLock) {
       if (readEpoch != null) {
         requireEpoch(candidate.scope(), readEpoch);
+      } else {
+        requireDerivationWithinSegment(candidate);
+        requireNotAllSourcesAbsent(candidate);
       }
       requireOwnedSupersessionMarker(candidate);
       recordConstruction(candidate.scope(), now);
@@ -5357,10 +5362,17 @@ public final class MemoryStore implements AutoCloseable {
    *
    * <p><b>Why absent sources are allowed.</b> Three states are distinguishable and only one is a
    * violation: a source in this segment is fine; a source that resolves nowhere is a source that
-   * was legitimately forgotten or erased, and refusing that would break compaction over retired
-   * memories; a source that exists but is <em>not</em> in this segment is the leak. {@code
-   * VectorIndex.contains} answers the middle question globally in constant time, so the check costs
-   * a lookup per source rather than a scan.
+   * was legitimately forgotten or erased, and refusing every absent source would break compaction
+   * over retired memories; a source that exists but is <em>not</em> in this segment is the leak.
+   * {@code VectorIndex.contains} answers the middle question globally in constant time, so the
+   * cross-segment check costs a lookup per source rather than a scan.
+   *
+   * <p><b>Why all-absent sources are refused (#340).</b> A derivation whose <em>every</em> source
+   * is absent was likely computed before an erasure removed them, or before a forget that cascaded.
+   * Allowing it would let post-erasure restatement slip through whenever the caller did not pass a
+   * readEpoch. A derivation whose evidence was all individually forgotten is also refused, which is
+   * the intended semantic change: a decision with no surviving evidence must be recomputed from
+   * current sources, not re-stored.
    *
    * <p>Applied on admission only, not on the rewrite paths that bound validity or touch access
    * times — admission is where a derivation enters the store, and re-checking an already-admitted
@@ -5386,6 +5398,42 @@ public final class MemoryStore implements AutoCloseable {
               + sourceId
               + ", which exists in another segment; a derived memory must live in the same segment"
               + " as its sources, or erasing that segment would leave this one restating it");
+    }
+  }
+
+  /**
+   * Refuses a derived memory whose every source is absent from its segment (#340).
+   *
+   * <p>A safety net for paths that do not pass a {@code readEpoch}: when every source a derivation
+   * names is gone, the derivation was likely computed before an erasure removed them, or before a
+   * forget that cascaded. Allowing it would let post-erasure restatement slip through. A derivation
+   * whose evidence was all individually forgotten is also refused, which is the intended semantic
+   * change: a decision with no surviving evidence must be recomputed from current sources, not
+   * re-stored.
+   */
+  private void requireNotAllSourcesAbsent(MemoryRecord record) {
+    var sources = com.integrallis.memory.api.model.Derivation.sourceIdsOf(record);
+    if (sources.isEmpty()) {
+      return;
+    }
+    // #340: only decision-log records (which cite evidence read beforehand) are refused when
+    // all their sources are absent. External references (tickets, documents) that never lived in
+    // the store are still allowed, because they are not erasure-sensitive in the same way.
+    if (!record
+        .metadata()
+        .containsKey(com.integrallis.memory.core.types.DecisionLog.RATIONALE_KEY)) {
+      return;
+    }
+    var anyPresent =
+        sources.stream().anyMatch(id -> rawDocuments.contains(keyOf(record.scope(), id)));
+    if (!anyPresent) {
+      throw new IllegalArgumentException(
+          "derived memory "
+              + record.id()
+              + " in segment "
+              + record.scope().segmentKey()
+              + " cites only sources that are absent from that segment; every source it names"
+              + " was erased, forgotten, or never stored, so the derivation cannot be admitted");
     }
   }
 
