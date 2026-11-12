@@ -90,13 +90,13 @@ class TranscriptReadersTest {
               "isFailed()"),
           "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
           new Reviewed(
-              29,
+              30,
               Kind.SESSION_LIFECYCLE,
               "append, appendTurn, setSystemMessage, hideTurns, showTurn and unmarkTurnFailed"
                   + " (#349), compaction, replaceMessages, extraction's commit, marking and settling;"
                   + " extraction is offered unpersistedMessages(), which excludes failed turns;"
                   + " the per-turn erasure stamps (#317) pair every stored turn, failed or not,"
-                  + " with its stamp",
+                  + " with its stamp; promotion maps EXTRACTED_FROM digests back to turns (#278)",
               "unpersistedMessages()"),
           "memory-core/src/main/java/com/integrallis/memory/core/dreaming/StagedDream.java",
           new Reviewed(
