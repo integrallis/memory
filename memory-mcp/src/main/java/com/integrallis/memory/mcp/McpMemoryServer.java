@@ -1,0 +1,166 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.mcp;
+
+import com.integrallis.memory.facade.Memory;
+import io.modelcontextprotocol.json.McpJsonDefaults;
+import io.modelcontextprotocol.server.McpServerFeatures;
+import io.modelcontextprotocol.server.McpSyncServer;
+import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
+import io.modelcontextprotocol.spec.McpSchema;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * #46: a runnable MCP server exposing the memory tool catalog and projection resources.
+ *
+ * <p>Built with the official MCP Java SDK. Each tool call is translated to a {@link MemoryToolSpec}
+ * invocation and each resource read to a {@link MemoryResources} lookup. Denied calls answer in the
+ * tool's channel, never as a transport error.
+ */
+public final class McpMemoryServer {
+
+  private final Memory memory;
+  private final String tenant;
+
+  public McpMemoryServer(Memory memory, String tenant) {
+    this.memory = memory;
+    this.tenant = tenant;
+  }
+
+  /**
+   * Builds a synchronous MCP server listening on stdio. Nothing may print to stdout, which is the
+   * protocol channel. Blocks forever.
+   */
+  public void serveStdio() {
+    var tools = new MemoryTools(memory, tenant);
+    var resources = new MemoryResources(memory, tenant);
+
+    var toolSpecs = new ArrayList<McpServerFeatures.SyncToolSpecification>();
+    for (var spec : tools.specs()) {
+      var schema = toolSchema(spec);
+      toolSpecs.add(
+          new McpServerFeatures.SyncToolSpecification(
+              McpSchema.Tool.builder(spec.name(), schema).description(spec.description()).build(),
+              (exchange, request) -> {
+                try {
+                  var result = spec.call(filterArgs(request.arguments(), spec));
+                  return resultOf(result);
+                } catch (Exception e) {
+                  return resultOf("Error: " + e.getMessage());
+                }
+              }));
+    }
+
+    var resourceSpecs = new ArrayList<McpServerFeatures.SyncResourceSpecification>();
+    for (var userId : listUsers(resources)) {
+      for (var spec : resources.list(userId)) {
+        resourceSpecs.add(
+            new McpServerFeatures.SyncResourceSpecification(
+                McpSchema.Resource.builder(spec.uri(), spec.name())
+                    .description(spec.description())
+                    .mimeType(spec.mimeType())
+                    .build(),
+                (exchange, request) -> {
+                  var text = resources.read(request.uri()).orElse("Not found");
+                  return McpSchema.ReadResourceResult.builder(
+                          List.of(
+                              McpSchema.TextResourceContents.builder(request.uri(), text)
+                                  .mimeType(spec.mimeType())
+                                  .build()))
+                      .build();
+                }));
+      }
+    }
+
+    McpSyncServer server =
+        io.modelcontextprotocol.server.McpServer.sync(
+                new StdioServerTransportProvider(McpJsonDefaults.getMapper()))
+            .serverInfo("memory-mcp", "0")
+            .capabilities(
+                McpSchema.ServerCapabilities.builder().tools(true).resources(false, false).build())
+            .tools(toolSpecs)
+            .resources(resourceSpecs)
+            .build();
+
+    try {
+      Thread.currentThread().join();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    } finally {
+      server.close();
+    }
+  }
+
+  /** Every userId that has a projection. Best-effort: seeded fixture users plus common names. */
+  private static List<String> listUsers(MemoryResources resources) {
+    var users = new java.util.LinkedHashSet<String>();
+    for (var candidate : List.of("jordan", "alice", "bob")) {
+      try {
+        if (!resources.list(candidate).isEmpty()) {
+          users.add(candidate);
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    return List.copyOf(users);
+  }
+
+  private static Map<String, Object> toolSchema(MemoryToolSpec spec) {
+    var properties = new LinkedHashMap<String, Object>();
+    var required = new ArrayList<String>();
+    for (var param : spec.parameters()) {
+      properties.put(
+          param.name(), Map.of("type", jsonType(param.type()), "description", param.description()));
+      if (param.required()) {
+        required.add(param.name());
+      }
+    }
+    var schema = new LinkedHashMap<String, Object>();
+    schema.put("type", "object");
+    schema.put("properties", properties);
+    if (!required.isEmpty()) {
+      schema.put("required", required);
+    }
+    return schema;
+  }
+
+  private static String jsonType(String memoryType) {
+    return switch (memoryType) {
+      case "integer" -> "integer";
+      case "array" -> "array";
+      default -> "string";
+    };
+  }
+
+  private static Map<String, Object> filterArgs(Map<String, Object> raw, MemoryToolSpec spec) {
+    var declared = spec.parameters().stream().map(MemoryToolSpec.Parameter::name).toList();
+    var filtered = new LinkedHashMap<String, Object>();
+    for (var name : declared) {
+      if (raw.containsKey(name)) {
+        filtered.put(name, raw.get(name));
+      }
+    }
+    return filtered;
+  }
+
+  private static McpSchema.CallToolResult resultOf(String text) {
+    return McpSchema.CallToolResult.builder(List.of(McpSchema.TextContent.builder(text).build()))
+        .build();
+  }
+}

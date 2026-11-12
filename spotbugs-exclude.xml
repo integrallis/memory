@@ -79,6 +79,13 @@
         <Bug pattern="EI_EXPOSE_REP"/>
     </Match>
     <Match>
+        <!-- The MCP server wraps the memory facade exactly as the advisors do: composing it is
+             the point, and a copy would produce a component no write reaches. -->
+        <Class name="com.integrallis.memory.mcp.McpMemoryServer"/>
+        <Method name="&lt;init&gt;"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
         <!-- The CLI's process environment hands over the process's own stdout and stderr: the
              whole point is that commands write to exactly these streams, so a copy is impossible
              and sharing is the contract. -->

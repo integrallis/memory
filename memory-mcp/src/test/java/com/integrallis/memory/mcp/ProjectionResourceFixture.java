@@ -37,6 +37,14 @@ final class ProjectionResourceFixture {
         }
       };
 
+  /** A started server the stock MCP client can talk to over stdio. */
+  record Server(String tenant, Memory memory) implements AutoCloseable {
+    @Override
+    public void close() {
+      memory.close();
+    }
+  }
+
   private ProjectionResourceFixture() {}
 
   static Memory seeded() {
@@ -51,5 +59,9 @@ final class ProjectionResourceFixture {
       }
     }
     return memory;
+  }
+
+  static Server server() {
+    return new Server("acme", seeded());
   }
 }

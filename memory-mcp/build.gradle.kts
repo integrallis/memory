@@ -1,9 +1,9 @@
 // memory-mcp — the memory system as agent-callable tools, framework-neutral.
-// No MCP SDK, no Spring, no serialization library: adapters bind these specs to their host.
+// #46: MCP SDK is a compile dependency for the runnable server.
 
 dependencies {
     api(project(":memory-facade"))
+    // MCP SDK (MIT) for the runnable server; test-only before #46.
+    implementation("io.modelcontextprotocol.sdk:mcp:2.1.0")
     testImplementation(project(":memory-store-embedded"))
-    // #17: a stock MCP client and server, test scope only (MIT). The module itself stays SDK-free.
-    testImplementation("io.modelcontextprotocol.sdk:mcp:2.1.0")
 }
