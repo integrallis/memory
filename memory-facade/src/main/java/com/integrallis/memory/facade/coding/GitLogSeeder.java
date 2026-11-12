@@ -18,7 +18,6 @@ package com.integrallis.memory.facade.coding;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
-import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -38,8 +37,8 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>Each commit message becomes a {@link MemoryRecord} of type {@link MemoryType#SEMANTIC} with
  * the commit SHA as its id and the commit subject as its content. Merge commits are skipped. The
- * records are admitted as {@link Principal#pipeline} since they are derived from the repository,
- * not authored by a person during the session.
+ * records are admitted as a {@link com.integrallis.memory.api.security.Principal} with id {@code
+ * "git"} since they are derived from the repository, not authored by a person.
  */
 public final class GitLogSeeder {
 

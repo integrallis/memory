@@ -41,7 +41,12 @@ public final class CredentialRedactor {
           // Generic base64-looking long tokens (40+ chars)
           Pattern.compile("\\b[A-Za-z0-9+/]{40,}=?=?\\b"));
 
-  /** Replaces any matched pattern with {@code [REDACTED]}. */
+  /**
+   * Replaces any matched pattern with asterisks.
+   *
+   * @param text the text to scan
+   * @return the text with credentials replaced by asterisks
+   */
   public static String redact(String text) {
     if (text == null || text.isEmpty()) {
       return text;
@@ -60,7 +65,12 @@ public final class CredentialRedactor {
     return result;
   }
 
-  /** Returns {@code true} if any pattern matches in the text. */
+  /**
+   * Returns {@code true} if any pattern matches in the text.
+   *
+   * @param text the text to scan
+   * @return true if a credential-like pattern is found
+   */
   public static boolean mightContainCredential(String text) {
     if (text == null || text.isEmpty()) {
       return false;
