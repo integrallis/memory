@@ -50,6 +50,8 @@ public final class CodingContextFormatter {
   }
 
   /**
+   * Creates a formatter with the given label and cap.
+   *
    * @param label the preamble that tells the model what the block is
    * @param cap maximum characters for the whole block, including the label and bullets
    */
