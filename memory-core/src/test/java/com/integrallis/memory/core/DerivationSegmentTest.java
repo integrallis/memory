@@ -120,17 +120,34 @@ class DerivationSegmentTest {
   }
 
   @Test
-  @DisplayName("a source that no longer exists anywhere does not block the write")
-  void forgottenSourcesAreNotAViolation() {
+  @DisplayName(
+      "a source that no longer exists anywhere is allowed — but not when every source is gone")
+  void allAbsentSourcesAreRefused() {
     try (var store = store()) {
       store.remember(plain("gone", ACME, "something later forgotten"), new float[] {1, 0, 0});
       store.forget(ACME, "gone");
 
-      // The three states are distinguishable and only one is a leak. A source that resolves
-      // nowhere was legitimately forgotten or erased; refusing it would break compaction over
-      // retired memories, which is a normal thing to do and not a privacy problem.
-      assertThatCode(() -> store.remember(derived("sum", ACME, "gone"), new float[] {0, 0, 1}))
-          .doesNotThrowAnyException();
+      // #340: a derivation whose every source is absent was likely computed before an erasure
+      // removed them, or before a forget that cascades. Only decision-log records are refused;
+      // external references (tickets, documents) are still allowed.
+      var decision =
+          MemoryRecord.create(
+              "decision",
+              ACME,
+              MemoryType.SEMANTIC.id(),
+              "Approve because the holder is known",
+              Map.of(
+                  Derivation.DERIVED_FROM_KEY,
+                  "gone",
+                  com.integrallis.memory.core.types.DecisionLog.RATIONALE_KEY,
+                  "the holder is known"),
+              T0);
+      assertThatExceptionOfType(IllegalArgumentException.class)
+          .isThrownBy(() -> store.remember(decision, new float[] {0, 0, 1}))
+          .withMessageContaining("only sources that are absent")
+          .withMessageContaining("erased, forgotten, or never stored");
+
+      assertThat(store.get(ACME, "decision")).isEmpty();
     }
   }
 
@@ -148,6 +165,61 @@ class DerivationSegmentTest {
       assertThat(certificate.recordsErased()).isEqualTo(2);
       assertThat(store.get(ACME, "sum")).isEmpty();
       assertThat(store.get(ACME, "s1")).isEmpty();
+    }
+  }
+
+  @Test
+  @DisplayName("#340: a decision computed from erased sources is refused when it lands late")
+  void postErasureDecisionIsRefusedEvenWithoutReadEpoch() {
+    try (var store = store()) {
+      store.remember(
+          plain("evidence", ACME, "the account holder is Jordan"), new float[] {1, 0, 0});
+
+      // An erasure removes the evidence.
+      store.erase(ACME, "req-1", T0, "dpo@acme");
+      assertThat(store.get(ACME, "evidence")).isEmpty();
+
+      // A decision that read the evidence before the erasure, arriving now without readEpoch
+      // protection, is refused because every source it cites is absent.
+      var decision =
+          MemoryRecord.create(
+              "decision-1",
+              ACME,
+              MemoryType.SEMANTIC.id(),
+              "Approve because the holder is known",
+              Map.of(
+                  Derivation.DERIVED_FROM_KEY,
+                  "evidence",
+                  com.integrallis.memory.core.types.DecisionLog.RATIONALE_KEY,
+                  "the holder is known"),
+              T0);
+      assertThatExceptionOfType(IllegalArgumentException.class)
+          .isThrownBy(() -> store.remember(decision, new float[] {0, 1, 0}))
+          .withMessageContaining("only sources that are absent")
+          .withMessageContaining("erased, forgotten, or never stored");
+
+      assertThat(store.get(ACME, "decision-1")).isEmpty();
+    }
+  }
+
+  @Test
+  @DisplayName("a derivation with one surviving source among erased ones is still allowed")
+  void somePresentSourcesAllowTheWrite() {
+    try (var store = store()) {
+      store.remember(plain("alive", ACME, "account still active"), new float[] {1, 0, 0});
+      store.remember(plain("gone", ACME, "something later erased"), new float[] {0, 1, 0});
+      store.erase(ACME, "req-1", T0, "dpo@acme");
+
+      // Re-seed with one source still present.
+      store.remember(plain("alive", ACME, "account still active"), new float[] {1, 0, 0});
+
+      // A derivation citing both the erased and the present source is allowed because at least
+      // one source is still in the segment.
+      assertThatCode(
+              () ->
+                  store.remember(derived("decision", ACME, "gone", "alive"), new float[] {0, 0, 1}))
+          .doesNotThrowAnyException();
+      assertThat(store.get(ACME, "decision")).isPresent();
     }
   }
 
