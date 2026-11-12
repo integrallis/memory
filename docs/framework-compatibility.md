@@ -82,10 +82,19 @@ and both outside any advisor that retries or repeats the downstream chain. Regis
 bean to override Boot's bean; auto-configuration backs off. Supplying the beans does not install them
 on a `ChatClient`: the application still adds capture and, when enabled, recall to its client.
 
-`SessionRecipeTest` and `SessionToolLoopTest` compose real Spring session and tool advisors with
-our default builders and Boot beans. They run from `src/sessionTest/java` only on the Spring AI 2.1
-line, where that API exists; session dependencies remain test-only. The ordinary adapter and
-failure/cancellation tests run on every supported line.
+`SessionRecipeTest`, `SessionToolLoopTest`, and `SessionBackedMemoryTest` compose real Spring
+session and tool advisors with our default builders and Boot beans. `SessionBackedMemoryTest`
+explicitly verifies that recalled context sits after Session's injected history in the prompt and
+that capture records one user turn per exchange, not the compacted history (#43). The tests run
+from `src/sessionTest/java` only on the Spring AI 2.1 line, where that API exists; session
+dependencies remain test-only. The ordinary adapter and failure/cancellation tests run on every
+supported line.
+
+Spring AI Session does not expose a post-compaction listener, but its `CompactionStrategy` SPI is
+interceptable. `ForwardingCompactionStrategy` (test-only, session-fixture source set) shows how a
+wrapper delegates to the real strategy and delivers covered message events to a
+`Consumer<List<MemoryMessage>>`, so compacted turns can be forwarded to working memory if the
+application chooses.
 
 ## A failed model call (#296)
 
