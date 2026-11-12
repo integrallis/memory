@@ -23,6 +23,7 @@ import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.temporal.InvalidationClaim;
 import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.core.graph.ClaimGraph;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -277,6 +278,7 @@ public final class Compaction {
         validRecords(store, scope, now).stream()
             .filter(record -> record.typeId().equals(typeId))
             .filter(record -> record.validity().recordedAt().isBefore(cutoff))
+            .filter(record -> !isClaim(record))
             .sorted(Comparator.comparing(record -> record.validity().recordedAt()))
             .toList();
     if (old.size() < minimumToFold) {
@@ -365,5 +367,13 @@ public final class Compaction {
       }
     }
     return live;
+  }
+
+  /** A record carrying {@code subject}, {@code predicate} and {@code object} is a claim. */
+  private static boolean isClaim(MemoryRecord record) {
+    var metadata = record.metadata();
+    return metadata.get(ClaimGraph.SUBJECT_KEY) != null
+        && metadata.get(ClaimGraph.PREDICATE_KEY) != null
+        && metadata.get(ClaimGraph.OBJECT_KEY) != null;
   }
 }
