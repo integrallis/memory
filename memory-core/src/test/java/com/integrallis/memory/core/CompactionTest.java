@@ -63,6 +63,22 @@ class CompactionTest {
     remember(id, content, MemoryType.SEMANTIC.id(), at, vector);
   }
 
+  private void rememberClaim(
+      String id, String subject, String predicate, String object, Instant at, float... vector) {
+    store.remember(
+        MemoryRecord.create(
+            id,
+            SCOPE,
+            MemoryType.SEMANTIC.id(),
+            object,
+            Map.of(
+                com.integrallis.memory.core.graph.ClaimGraph.SUBJECT_KEY, subject,
+                com.integrallis.memory.core.graph.ClaimGraph.PREDICATE_KEY, predicate,
+                com.integrallis.memory.core.graph.ClaimGraph.OBJECT_KEY, object),
+            at),
+        vector);
+  }
+
   private void remember(String id, String content, String typeId, Instant at, float... vector) {
     store.remember(MemoryRecord.create(id, SCOPE, typeId, content, Map.of(), at), vector);
   }
@@ -186,6 +202,31 @@ class CompactionTest {
       assertThat(folded.validity().isValidAt(NOW)).isFalse();
       assertThat(folded.content()).contains("standup"); // retired, never destroyed
     }
+  }
+
+  @Test
+  void claimsAreSkippedDuringConsolidation() {
+    remember("e0", "Episode zero", MemoryType.EPISODIC.id(), T0, 1.0f, 0.0f, 0.0f);
+    remember("e1", "Episode one", MemoryType.EPISODIC.id(), T0, 1.0f, 0.0f, 0.0f);
+    rememberClaim(
+        "c0", "Jordan", "preference", "Jordan prefers window seats.", T0, 1.0f, 0.0f, 0.0f);
+
+    var stats =
+        compaction.consolidateOlderThan(
+            store,
+            SCOPE,
+            MemoryType.EPISODIC.id(),
+            Duration.ofDays(30),
+            2,
+            SUMMARIZER,
+            text -> new float[] {0.5f, 0.5f, 0.0f},
+            NOW);
+
+    assertThat(stats.consolidated()).isEqualTo(2);
+    var claim = store.get(SCOPE, "c0").orElseThrow();
+    assertThat(claim.validity().isValidAt(NOW)).isTrue();
+    assertThat(claim.metadata().get(com.integrallis.memory.core.graph.ClaimGraph.SUBJECT_KEY))
+        .isEqualTo("Jordan");
   }
 
   @Test
