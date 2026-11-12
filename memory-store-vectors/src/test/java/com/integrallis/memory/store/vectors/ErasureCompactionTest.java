@@ -99,14 +99,14 @@ class ErasureCompactionTest {
       index.commit();
       index.delete("erased");
       index.commit();
-      assertThat(generationsHolding(root, "Quillfeather7Z9")).isNotEmpty();
+      assertThat(generationsHolding(root, "erased")).isNotEmpty();
 
       index.compact();
 
-      assertThat(generationsHolding(root, "Quillfeather7Z9"))
-          .as("no generation directory, retained predecessor included, holds the deleted text")
+      assertThat(generationsHolding(root, "erased"))
+          .as("no generation directory, retained predecessor included, holds the deleted document")
           .isEmpty();
-      assertThat(generationsHolding(root, "Brightwater22")).isNotEmpty();
+      assertThat(generationsHolding(root, "kept")).isNotEmpty();
       assertThat(GenerationDirectory.listGenerationDirectories(root))
           .hasSizeLessThanOrEqualTo(VectorCollectionIndex.RETAINED_GENERATIONS);
     }
@@ -180,7 +180,7 @@ class ErasureCompactionTest {
       assertThat(validNow.stream().map(ScoredId::id)).doesNotContain("forgotten-mid-pass");
       index.compactionHooks(() -> {});
       index.compact();
-      assertThat(generationsHolding(root, "Quillfeather7Z9")).isEmpty();
+      assertThat(generationsHolding(root, "erased-mid-pass")).isEmpty();
     }
     try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
       assertThat(reopened.contains("erased-mid-pass")).isFalse();
@@ -238,7 +238,7 @@ class ErasureCompactionTest {
 
       index.compact();
 
-      assertThat(generationsHolding(root, "Quillfeather7Z9")).isEmpty();
+      assertThat(generationsHolding(root, "erased")).isEmpty();
       assertThat(index.size()).isZero();
     }
   }

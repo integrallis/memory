@@ -257,8 +257,8 @@ class ErasureLeavesNoBytesOnDiskTest {
         assertThat(hits).as("before erasure: %s", text).isNotEmpty();
       }
       assertThat(DiskScan.find(data().resolve("vectors"), ERASED_MEMORY))
-          .as("the vector collection keeps the memory's text")
-          .isNotEmpty();
+          .as("the vector collection does not keep the memory's text (#330)")
+          .isEmpty();
 
       // The long-term and working-memory segment is default/erased; the structured subject is
       // tenant/erased. Both are erased, the way an operator answers one request about one person.
