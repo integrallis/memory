@@ -31,6 +31,7 @@ import com.integrallis.vectors.db.storage.FileFormat;
 import com.integrallis.vectors.db.storage.GenerationDirectory;
 import com.integrallis.vectors.db.storage.Manifest;
 import com.integrallis.vectors.db.storage.RecipeStore;
+import com.integrallis.vectors.storage.backend.StorageBackend;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -280,6 +281,68 @@ public final class VectorCollectionIndex implements VectorIndex {
       deleteRecursively(storageRoot);
     }
     return adopt(storageRoot, recipe, OpenReport.NOTHING);
+  }
+
+  /**
+   * Persistent over an object store via the vectors library's object-store seam (#61).
+   *
+   * <p>This is the third rung of the mandate's progression (embedded → memory-mapped → object
+   * store). Each scope gets its own key prefix and its vectors are shuffled through the backend
+   * rather than memory-mapped from local files.
+   *
+   * @param backend the storage backend (S3, R2, MinIO, or a local-file backend for testing)
+   * @param keyPrefix a prefix that scopes this collection within the backend; must not conflict
+   *     with other collections
+   * @param localCache a local directory used as a working cache (must be absolute)
+   * @param dimension the embedding dimension
+   */
+  public static VectorCollectionIndex persistentIn(
+      StorageBackend backend, String keyPrefix, Path localCache, int dimension) {
+    Objects.requireNonNull(backend, "backend");
+    Objects.requireNonNull(keyPrefix, "keyPrefix");
+    Objects.requireNonNull(localCache, "localCache");
+    return new VectorCollectionIndex(
+        buildObjectStore(backend, keyPrefix, localCache, dimension, null),
+        dimension,
+        OpenReport.NOTHING);
+  }
+
+  /**
+   * Persistent over an object store, bound to an embedding recipe (#61).
+   *
+   * <p>The recipe is recorded alongside the vectors so a later open with a different recipe can be
+   * refused, exactly as {@link #persistentIn(Path, EmbeddingRecipe)} does for the file-backed form.
+   */
+  public static VectorCollectionIndex persistentIn(
+      StorageBackend backend, String keyPrefix, Path localCache, EmbeddingRecipe recipe) {
+    Objects.requireNonNull(backend, "backend");
+    Objects.requireNonNull(keyPrefix, "keyPrefix");
+    Objects.requireNonNull(localCache, "localCache");
+    Objects.requireNonNull(recipe, "recipe");
+    return new VectorCollectionIndex(
+        buildObjectStore(backend, keyPrefix, localCache, recipe.dimension(), recipe),
+        recipe.dimension(),
+        OpenReport.NOTHING);
+  }
+
+  private static VectorCollection buildObjectStore(
+      StorageBackend backend,
+      String keyPrefix,
+      Path localCache,
+      int dimension,
+      EmbeddingRecipe recipe) {
+    var builder =
+        VectorCollection.builder()
+            .dimension(dimension)
+            .metric(METRIC)
+            .storagePath(localCache)
+            .objectStore(backend, keyPrefix)
+            .backgroundCompaction(PRUNE_INTERVAL)
+            .retainGenerations(RETAINED_GENERATIONS);
+    if (recipe != null) {
+      builder.embeddingRecipe(recipe);
+    }
+    return builder.build();
   }
 
   /**
