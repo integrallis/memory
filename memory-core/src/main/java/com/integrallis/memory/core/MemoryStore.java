@@ -4124,14 +4124,31 @@ public final class MemoryStore implements AutoCloseable {
     var knownAt = filter.knownAt();
 
     var ranked = new ArrayList<Ranked>(hits.size());
+    // #226: normalize retrieval scores to [0, 1] before blending so recency and importance
+    // weights mean the same thing on every route (cosine, RRF, BM25).
+    double maxScore = 0.0;
     for (var hit : hits) {
-      // A hit whose record has vanished is skipped rather than failing the whole recall.
+      var maybe =
+          get(scope, hit.id())
+              .filter(memory -> memory.validity().isValidAt(believedAt))
+              .filter(memory -> knownAt.map(memory.validity()::wasKnownAt).orElse(true))
+              .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)));
+      if (maybe.isPresent()) {
+        maxScore = Math.max(maxScore, hit.score());
+      }
+    }
+    var maxScoreFinal = maxScore;
+    for (var hit : hits) {
       get(scope, hit.id())
           .filter(memory -> memory.validity().isValidAt(believedAt))
           .filter(memory -> knownAt.map(memory.validity()::wasKnownAt).orElse(true))
-          // A candidate awaiting review is not handed out until someone settles it (#84).
           .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)))
-          .ifPresent(memory -> ranked.add(new Ranked(memory, scoreOf(hit.score(), memory, now))));
+          .ifPresent(
+              memory -> {
+                var raw = hit.score();
+                var normalized = maxScoreFinal > 0.0 ? raw / maxScoreFinal : raw;
+                ranked.add(new Ranked(memory, scoreOf(normalized, memory, now)));
+              });
     }
     ranked.sort(
         Comparator.comparingDouble(Ranked::score).reversed().thenComparing(r -> r.memory().id()));
@@ -4220,7 +4237,13 @@ public final class MemoryStore implements AutoCloseable {
       rankings.add(semanticCandidates(queryEmbedding, candidates, scoped));
     }
     if (settings.lexicalEnabled()) {
-      textIndex.ifPresent(text -> rankings.add(text.search(queryText, candidates, scoped)));
+      textIndex.ifPresent(
+          text -> {
+            var textHits = text.search(queryText, candidates, scoped);
+            if (!textHits.isEmpty()) {
+              rankings.add(textHits);
+            }
+          });
     }
     // One retriever needs no fusion, and fusing a single ranking would only add a rounding step.
     var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
