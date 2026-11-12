@@ -29,7 +29,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -41,9 +40,6 @@ import org.junit.jupiter.api.Test;
  * <p>Each case holds the lexical leg empty (the query text matches nothing), so hybrid and
  * semantic-only recall have the same evidence; only the scale the blend sees differs.
  */
-@Disabled(
-    "#226: the fix changes the default hybrid ranking and needs an owner decision and a"
-        + " measurement; this records the defect")
 class BlendScaleTest {
 
   private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
