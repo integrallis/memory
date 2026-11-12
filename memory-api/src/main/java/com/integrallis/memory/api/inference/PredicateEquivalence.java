@@ -159,4 +159,53 @@ public interface PredicateEquivalence {
       return alternatives;
     };
   }
+
+  /**
+   * An equivalence derived from object-domain agreement (#53): two predicates are equivalent if the
+   * Jaccard overlap of their object sets is at or above {@code threshold}.
+   *
+   * <p>The object domain for each predicate is supplied by {@code domainOf}, which maps a predicate
+   * to the set of objects it relates to in the current scope. A predicate not in the map is treated
+   * as having an empty domain — it widens to nothing.
+   *
+   * <p>Typical thresholds to sweep: 0.5 (loose), 0.75 (moderate), 0.9 (strict). The right value is
+   * found by labelling a must-merge / must-not-merge set and choosing the highest threshold that
+   * retains all must-merges with zero false fusions on the must-not-merge set.
+   *
+   * @param domainOf maps each predicate to the objects it relates to; empty for predicates not in
+   *     the map
+   * @param threshold Jaccard similarity floor in [0, 1]; higher means stricter
+   */
+  static PredicateEquivalence fromDomainAgreement(
+      java.util.function.Function<String, java.util.Set<String>> domainOf, double threshold) {
+    Objects.requireNonNull(domainOf, "domainOf");
+    if (!(threshold >= 0.0 && threshold <= 1.0)) {
+      throw new IllegalArgumentException("threshold must be in [0, 1]: " + threshold);
+    }
+    return (predicate, known) -> {
+      var objects = domainOf.apply(predicate);
+      if (objects == null || objects.isEmpty()) {
+        return Set.of();
+      }
+      var alternatives = new java.util.LinkedHashSet<String>();
+      for (var candidate : known) {
+        if (candidate.equals(predicate)) {
+          continue;
+        }
+        var candidateObjects = domainOf.apply(candidate);
+        if (candidateObjects == null || candidateObjects.isEmpty()) {
+          continue;
+        }
+        var intersection = new java.util.HashSet<>(objects);
+        intersection.retainAll(candidateObjects);
+        var union = new java.util.HashSet<>(objects);
+        union.addAll(candidateObjects);
+        var jaccard = union.isEmpty() ? 0.0 : (double) intersection.size() / union.size();
+        if (jaccard >= threshold) {
+          alternatives.add(candidate);
+        }
+      }
+      return alternatives;
+    };
+  }
 }

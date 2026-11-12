@@ -22,6 +22,7 @@ import com.integrallis.memory.api.inference.PredicateVocabulary;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -76,6 +77,60 @@ class PredicateEquivalenceTest {
   @DisplayName("an unknown relation widens to nothing rather than guessing")
   void unknownRelationWidensToNothing() {
     var equivalence = PredicateEquivalence.fromVocabulary(vocabularyOf(Map.of("spouse", "spouse")));
+
+    assertThat(equivalence.alternativesFor("nickname", List.of("spouse", "alias"))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("domain agreement: predicates whose objects overlap above the threshold merge")
+  void domainAgreementMergesWhenObjectsOverlap() {
+    var domains =
+        Map.of(
+            "location",
+            Set.of("Berlin", "Paris", "Tokyo"),
+            "located-in",
+            Set.of("Berlin", "Paris", "London"));
+    var equivalence =
+        PredicateEquivalence.fromDomainAgreement(domains::get, 0.5); // Jaccard = 2/4 = 0.5
+
+    assertThat(equivalence.alternativesFor("location", List.of("located-in")))
+        .containsExactly("located-in");
+  }
+
+  @Test
+  @DisplayName("domain agreement: predicates below the threshold stay separate")
+  void domainAgreementKeepsLowOverlapSeparate() {
+    var domains =
+        Map.of(
+            "location",
+            Set.of("Berlin", "Paris", "Tokyo", "Sydney", "Cairo"),
+            "located-in",
+            Set.of("Berlin", "Paris"));
+    var equivalence =
+        PredicateEquivalence.fromDomainAgreement(domains::get, 0.75); // Jaccard = 2/5 = 0.4
+
+    assertThat(equivalence.alternativesFor("location", List.of("located-in"))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("domain agreement: founded-by and founded-in stay separate (people vs places)")
+  void domainAgreementRejectsTheKillerPair() {
+    var domains =
+        Map.of(
+            "founded-by",
+            Set.of("Ada Lovelace", "Grace Hopper", "Alan Turing"),
+            "founded-in",
+            Set.of("London", "Cambridge", "Princeton"));
+    var equivalence = PredicateEquivalence.fromDomainAgreement(domains::get, 0.1);
+
+    assertThat(equivalence.alternativesFor("founded-by", List.of("founded-in"))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("domain agreement: an unknown predicate widens to nothing rather than guessing")
+  void unknownPredicateWidensToNothing() {
+    var domains = Map.of("spouse", Set.of("Alice", "Bob"));
+    var equivalence = PredicateEquivalence.fromDomainAgreement(domains::get, 0.5);
 
     assertThat(equivalence.alternativesFor("nickname", List.of("spouse", "alias"))).isEmpty();
   }
