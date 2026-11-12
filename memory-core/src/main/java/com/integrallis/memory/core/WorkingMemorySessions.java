@@ -2075,7 +2075,20 @@ public final class WorkingMemorySessions {
     var byType = new HashMap<String, Integer>();
 
     for (var staged : memory.staged()) {
+      var from = extractedFrom(staged);
+      var sourceIds = new ArrayList<String>();
+      for (var message : memory.messages()) {
+        if (names(from, message)) {
+          sourceIds.add(message.turnId());
+        }
+      }
       var promoted = categorize(staged.withoutMetadata(EXTRACTED_FROM));
+      if (!sourceIds.isEmpty()) {
+        promoted =
+            promoted.withMetadata(
+                com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY,
+                String.join(",", sourceIds));
+      }
       if (promoted.metadata().get(com.integrallis.memory.api.provenance.WriteAuthority.KEY)
           == null) {
         // Promotion is a surface (#22): a session's turns are the agent's conversation, so what is
