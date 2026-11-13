@@ -54,11 +54,19 @@ import java.util.Optional;
  * @param extractClaims whether documents of this type are atomised into claims. Unset inherits the
  *     server's fact-extraction setting.
  * @param retrieveNum how many records a search of this type returns. Unset inherits the request.
+ * @param conflictBearing whether memories of this type participate in claim supersession. When
+ *     {@code false}, a candidate with the same subject and predicate as an incumbent is stored
+ *     beside it, not retiring it. Unset defaults to {@code false} for safety: a type that does not
+ *     declare itself conflict-bearing is treated as episodic, which is the conservative default per
+ *     #39.
  */
-public record MemoryTypePolicy(Optional<Boolean> extractClaims, Optional<Integer> retrieveNum) {
+public record MemoryTypePolicy(
+    Optional<Boolean> extractClaims,
+    Optional<Integer> retrieveNum,
+    Optional<Boolean> conflictBearing) {
 
   public MemoryTypePolicy {
-    if (extractClaims == null || retrieveNum == null) {
+    if (extractClaims == null || retrieveNum == null || conflictBearing == null) {
       throw new IllegalArgumentException("policy fields are Optional and must not be null");
     }
     retrieveNum.ifPresent(
@@ -71,20 +79,25 @@ public record MemoryTypePolicy(Optional<Boolean> extractClaims, Optional<Integer
 
   /** Overrides nothing — the server's configuration, unchanged. The default for every built-in. */
   public static MemoryTypePolicy inherit() {
-    return new MemoryTypePolicy(Optional.empty(), Optional.empty());
+    return new MemoryTypePolicy(Optional.empty(), Optional.empty(), Optional.empty());
   }
 
   /** Whether this policy changes anything at all. */
   public boolean inheritsEverything() {
-    return extractClaims.isEmpty() && retrieveNum.isEmpty();
+    return extractClaims.isEmpty() && retrieveNum.isEmpty() && conflictBearing.isEmpty();
   }
 
   public MemoryTypePolicy withExtractClaims(boolean value) {
-    return new MemoryTypePolicy(Optional.of(value), retrieveNum);
+    return new MemoryTypePolicy(Optional.of(value), retrieveNum, conflictBearing);
   }
 
   public MemoryTypePolicy withRetrieveNum(int value) {
-    return new MemoryTypePolicy(extractClaims, Optional.of(value));
+    return new MemoryTypePolicy(extractClaims, Optional.of(value), conflictBearing);
+  }
+
+  /** Whether memories of this type participate in claim supersession (#39). */
+  public MemoryTypePolicy withConflictBearing(boolean value) {
+    return new MemoryTypePolicy(extractClaims, retrieveNum, Optional.of(value));
   }
 
   /**
@@ -99,6 +112,7 @@ public record MemoryTypePolicy(Optional<Boolean> extractClaims, Optional<Integer
     var out = new LinkedHashMap<String, String>();
     extractClaims.ifPresent(v -> out.put("extractClaims", String.valueOf(v)));
     retrieveNum.ifPresent(v -> out.put("retrieveNum", String.valueOf(v)));
+    conflictBearing.ifPresent(v -> out.put("conflictBearing", String.valueOf(v)));
     return out;
   }
 
