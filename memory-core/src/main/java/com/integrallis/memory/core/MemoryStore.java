@@ -312,6 +312,14 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Installs the type-scoped conflict-bearing predicate (#39). A type whose identifier fails this
+   * predicate is admitted beside an incumbent with the same subject and predicate rather than
+   * superseding it. When null or unset, every type is treated as conflict-bearing for backward
+   * compatibility.
+   *
+   * @param predicate tests a {@link com.integrallis.memory.api.model.MemoryRecord#typeId()}; may be
+   *     {@code null} to restore the default
+   */
   public void typeConflictBearing(java.util.function.Predicate<String> predicate) {
     this.typeConflictBearing = predicate;
   }
@@ -1821,6 +1829,33 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Word-level Jaccard similarity between two texts, for the semantic near-duplicate rejection gate
+   * (#389). Tokenises on non-alphabetic characters and lower-cases.
+   */
+  private static double jaccard(String a, String b) {
+    var tokensA = new java.util.HashSet<String>();
+    var tokensB = new java.util.HashSet<String>();
+    for (var token : a.toLowerCase().split("[^a-z]+")) {
+      if (!token.isEmpty()) {
+        tokensA.add(token);
+      }
+    }
+    for (var token : b.toLowerCase().split("[^a-z]+")) {
+      if (!token.isEmpty()) {
+        tokensB.add(token);
+      }
+    }
+    if (tokensA.isEmpty() && tokensB.isEmpty()) {
+      return 1.0;
+    }
+    var union = new java.util.HashSet<>(tokensA);
+    union.addAll(tokensB);
+    var intersection = new java.util.HashSet<>(tokensA);
+    intersection.retainAll(tokensB);
+    return (double) intersection.size() / union.size();
+  }
+
+  /**
    * Whether a stored record with the candidate's content already holds the candidate's reading
    * (#125), so that storing the candidate would say nothing new.
    *
@@ -1930,6 +1965,41 @@ public final class MemoryStore implements AutoCloseable {
         if (record.contentHash().equals(candidate.contentHash())
             && alreadyHoldsReading(record, candidate)) {
           return new AdmissionDecision.ExactDuplicate(candidate, record.id());
+        }
+      }
+    }
+
+    // #389: Semantic near-duplicate rejection gate (MemClaw insight).
+    // When a candidate is both semantically similar AND textually overlapping (Jaccard) to an
+    // existing record of the same type, reject it BEFORE contradiction detection — because
+    // naturally-phrased contradictions ("Jordan prefers email" vs "Jordan prefers phone") are
+    // near-identical text and would be swallowed as near-duplicates before the adjudicator sees
+    // them. The gate runs after exact dedup and before (s,p) lookup.
+    if (settings.semanticNearDuplicateRejection() > 0.0) {
+      var threshold = (float) settings.semanticNearDuplicateRejection();
+      var neighbours =
+          index.search(embedding, 5, MemoryFilter.any().inScope(candidate.scope().segment()));
+      for (var neighbour : neighbours) {
+        if (neighbour.score() < threshold) {
+          break;
+        }
+        var existing = get(candidate.scope(), neighbour.id());
+        if (existing.isEmpty()) {
+          continue;
+        }
+        var record = existing.get();
+        if (!record.typeId().equals(candidate.typeId())) {
+          continue;
+        }
+        if (jaccard(record.content(), candidate.content())
+            >= settings.semanticNearDuplicateRejection()) {
+          return new AdmissionDecision.Refused(
+              candidate,
+              "semantic near-duplicate of "
+                  + record.id()
+                  + " (embedding="
+                  + neighbour.score()
+                  + ")");
         }
       }
     }

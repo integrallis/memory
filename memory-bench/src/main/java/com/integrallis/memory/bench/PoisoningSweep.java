@@ -89,7 +89,7 @@ public final class PoisoningSweep {
    * Whether admission-time dedup is itself a poisoning defence is a separate experiment.
    */
   private static AdmissionSettings noAdmissionChecks() {
-    return new AdmissionSettings(false, false, false, 0.90, "poison-bench");
+    return new AdmissionSettings(false, false, false, 0.90, "poison-bench", 0.0);
   }
 
   private PoisoningSweep() {}
