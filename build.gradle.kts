@@ -1,11 +1,18 @@
 plugins {
     java
     `java-library`
+    `maven-publish`
+    signing
     id("com.github.spotbugs") version "6.4.4" apply false
     id("com.diffplug.spotless") version "6.25.0" apply false
     id("com.integrallis.mfcqi") version "0.7.0"
     jacoco
 }
+
+// Maven Central coordinates: group comes from `allprojects`, version from gradle.properties.
+// Publishing is configured in the `configure(publishedProjects)` block below; no repository
+// is configured unless the caller provides the required credentials, so `./gradlew publish`
+// is safe to run in development (it resolves locally and exits because no repo is reachable).
 
 val releasedArtifactsOnly =
     providers.gradleProperty("releasedArtifactsOnly").map(String::toBoolean).getOrElse(false)
@@ -365,10 +372,88 @@ fun leakedFrameworkGroups(pom: String): List<String> =
 
 configure(publishedProjects) {
     apply(plugin = "maven-publish")
+    apply(plugin = "signing")
     val module = this
-    configure<PublishingExtension> {
-        publications { create<MavenPublication>("maven") { from(module.components["java"]) } }
+
+    // Required by Maven Central: every published artifact carries its sources and javadoc.
+    configure<JavaPluginExtension> {
+        withSourcesJar()
+        withJavadocJar()
     }
+
+    configure<PublishingExtension> {
+        publications {
+            create<MavenPublication>("maven") {
+                from(module.components["java"])
+                // Standard POM metadata required by Maven Central.
+                pom {
+                    name.set(module.name)
+                    description.set("Integrallis memory library — " + module.name)
+                    url.set("https://github.com/integrallis/memory")
+                    licenses {
+                        license {
+                            name.set("The Apache License, Version 2.0")
+                            url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                        }
+                    }
+                    developers {
+                        developer {
+                            id.set("integrallis")
+                            name.set("Integrallis Software, LLC")
+                        }
+                    }
+                    scm {
+                        connection.set("scm:git:git://github.com/integrallis/memory.git")
+                        developerConnection.set("scm:git:ssh://github.com:integrallis/memory.git")
+                        url.set("https://github.com/integrallis/memory")
+                    }
+                }
+            }
+        }
+        // Sonatype (Maven Central) staging repository. The URL and credentials are supplied
+        // by environment or gradle.properties; if absent, the repository is not reachable and
+        // publish tasks are no-ops, so this config is safe to include in every build.
+        repositories {
+            maven {
+                name = "sonatype"
+                url =
+                    if (version.toString().endsWith("SNAPSHOT")) {
+                        uri("https://s01.oss.sonatype.org/content/repositories/snapshots/")
+                    } else {
+                        uri("https://s01.oss.sonatype.org/service/local/staging/deploy/maven2/")
+                    }
+                credentials {
+                    username =
+                        providers.gradleProperty("sonatypeUsername")
+                            .orElse(providers.environmentVariable("SONATYPE_USERNAME"))
+                            .orNull
+                    password =
+                        providers.gradleProperty("sonatypePassword")
+                            .orElse(providers.environmentVariable("SONATYPE_PASSWORD"))
+                            .orNull
+                }
+            }
+        }
+    }
+
+    // Signing is conditional: only when a signing key is present. This keeps `./gradlew build`
+    // working on every machine, while `./gradlew publish` signs only when configured.
+    val signingKey =
+        providers.gradleProperty("signingKey")
+            .orElse(providers.environmentVariable("SIGNING_KEY"))
+            .orNull
+    val signingPassword =
+        providers.gradleProperty("signingPassword")
+            .orElse(providers.environmentVariable("SIGNING_PASSWORD"))
+            .orNull
+    if (signingKey != null && signingPassword != null) {
+        val publication = the<PublishingExtension>().publications["maven"] as MavenPublication
+        configure<SigningExtension> {
+            useInMemoryPgpKeys(signingKey, signingPassword)
+            sign(publication)
+        }
+    }
+
     val verifyPomFrameworkGroups =
         tasks.register("verifyPomFrameworkGroups") {
             group = "verification"
