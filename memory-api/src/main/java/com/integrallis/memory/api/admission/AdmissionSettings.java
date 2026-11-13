@@ -20,9 +20,10 @@ package com.integrallis.memory.api.admission;
  *
  * <p>Every stage can be disabled independently, for the same reason retrieval's stages can: a
  * benchmark that cannot isolate a stage cannot attribute a result to it. The stage <em>order</em>
- * is not a setting — exact dedup, then contradiction detection, then semantic dedup. Running
- * semantic dedup earlier swallows contradictions as near-duplicates (MemClaw, arXiv 2606.24535),
- * and an order knob would exist only to reintroduce that defect.
+ * is not a setting — exact dedup, then near-duplicate rejection, then contradiction detection, then
+ * semantic dedup. Running near-duplicate rejection later would swallow contradictions as
+ * near-duplicates (MemClaw, arXiv 2606.24535), and an order knob would exist only to reintroduce
+ * that defect.
  *
  * @param exactDedup whether identical content within the segment is rejected
  * @param contradictionDetection whether same-subject-and-predicate, different-content candidates
@@ -32,18 +33,26 @@ package com.integrallis.memory.api.admission;
  *     provisional value pending the sweep in the decision register (row 8) — the inherited 0.35
  *     from the reference system was a distance, not a similarity, and transfers nothing
  * @param writerId recorded on invalidation claims this pipeline mints
+ * @param semanticNearDuplicateRejection cosine similarity at or above which a candidate is rejected
+ *     when its text also overlaps the incumbent by Jaccard; {@code 0} disables the gate. The gate
+ *     runs after exact dedup and before contradiction detection (#389).
  */
 public record AdmissionSettings(
     boolean exactDedup,
     boolean contradictionDetection,
     boolean semanticDedup,
     double nearDuplicateSimilarity,
-    String writerId) {
+    String writerId,
+    double semanticNearDuplicateRejection) {
 
   public AdmissionSettings {
     if (!(nearDuplicateSimilarity > 0.0 && nearDuplicateSimilarity <= 1.0)) {
       throw new IllegalArgumentException(
           "nearDuplicateSimilarity must be in (0, 1]: " + nearDuplicateSimilarity);
+    }
+    if (!(semanticNearDuplicateRejection >= 0.0 && semanticNearDuplicateRejection <= 1.0)) {
+      throw new IllegalArgumentException(
+          "semanticNearDuplicateRejection must be in [0, 1]: " + semanticNearDuplicateRejection);
     }
     if (writerId == null || writerId.isBlank()) {
       throw new IllegalArgumentException("writerId must name the admitting process");
@@ -65,30 +74,61 @@ public record AdmissionSettings(
         + contradictionDetection
         + " semanticDedup="
         + semanticDedup
-        + (semanticDedup ? "@" + nearDuplicateSimilarity : "");
+        + (semanticDedup ? "@" + nearDuplicateSimilarity : "")
+        + (semanticNearDuplicateRejection > 0 ? " rejectND=" + semanticNearDuplicateRejection : "");
   }
 
   public static AdmissionSettings defaults() {
-    return new AdmissionSettings(true, true, true, 0.90, "admission");
+    return new AdmissionSettings(true, true, true, 0.90, "admission", 0.0);
   }
 
   public AdmissionSettings withNearDuplicateSimilarity(double similarity) {
     return new AdmissionSettings(
-        exactDedup, contradictionDetection, semanticDedup, similarity, writerId);
+        exactDedup,
+        contradictionDetection,
+        semanticDedup,
+        similarity,
+        writerId,
+        semanticNearDuplicateRejection);
+  }
+
+  public AdmissionSettings withSemanticNearDuplicateRejection(double threshold) {
+    return new AdmissionSettings(
+        exactDedup,
+        contradictionDetection,
+        semanticDedup,
+        nearDuplicateSimilarity,
+        writerId,
+        threshold);
   }
 
   public AdmissionSettings withoutExactDedup() {
     return new AdmissionSettings(
-        false, contradictionDetection, semanticDedup, nearDuplicateSimilarity, writerId);
+        false,
+        contradictionDetection,
+        semanticDedup,
+        nearDuplicateSimilarity,
+        writerId,
+        semanticNearDuplicateRejection);
   }
 
   public AdmissionSettings withoutContradictionDetection() {
     return new AdmissionSettings(
-        exactDedup, false, semanticDedup, nearDuplicateSimilarity, writerId);
+        exactDedup,
+        false,
+        semanticDedup,
+        nearDuplicateSimilarity,
+        writerId,
+        semanticNearDuplicateRejection);
   }
 
   public AdmissionSettings withoutSemanticDedup() {
     return new AdmissionSettings(
-        exactDedup, contradictionDetection, false, nearDuplicateSimilarity, writerId);
+        exactDedup,
+        contradictionDetection,
+        false,
+        nearDuplicateSimilarity,
+        writerId,
+        semanticNearDuplicateRejection);
   }
 }
