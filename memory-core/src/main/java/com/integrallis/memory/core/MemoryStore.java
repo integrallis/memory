@@ -245,6 +245,12 @@ public final class MemoryStore implements AutoCloseable {
    */
   private volatile java.util.function.Predicate<String> typeConflictBearing;
 
+  /**
+   * Typed decision gate (#69). When set, replaces (subject, predicate) supersession with a
+   * model-based classification (duplicate / contradicts / new).
+   */
+  private volatile com.integrallis.memory.api.admission.TypedDecisionGate typedDecisionGate;
+
   /** Composes a memory store with semantic retrieval only. */
   public MemoryStore(DocumentStore documents, VectorIndex index) {
     this(documents, index, null);
@@ -306,16 +312,19 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Installs the type-scoped conflict-bearing predicate (#39). A type whose identifier fails this
-   * predicate is admitted beside an incumbent with the same subject and predicate rather than
-   * superseding it. When null or unset, every type is treated as conflict-bearing for backward
-   * compatibility.
-   *
-   * @param predicate tests a {@link com.integrallis.memory.api.model.MemoryRecord#typeId()}; may be
-   *     {@code null} to restore the default
-   */
   public void typeConflictBearing(java.util.function.Predicate<String> predicate) {
     this.typeConflictBearing = predicate;
+  }
+
+  /**
+   * Installs a typed decision gate (#69) that classifies admission candidates against incumbents as
+   * DUPLICATE, CONTRADICTS, or NEW. When set and confident, this replaces the legacy (subject,
+   * predicate) supersession check.
+   *
+   * @param gate the decision model, or {@code null} to remove
+   */
+  public void typedDecisionGate(com.integrallis.memory.api.admission.TypedDecisionGate gate) {
+    this.typedDecisionGate = gate;
   }
 
   /**
@@ -1962,6 +1971,30 @@ public final class MemoryStore implements AutoCloseable {
             }
           }
         }
+
+        // #69 typed decision gate: model-based classification of candidate vs incumbent.
+        // When the gate is confident, it replaces the (subject, predicate) logic.
+        if (typedDecisionGate != null && !existing.isEmpty()) {
+          var incumbent = existing.getFirst(); // the first match; gate may refine later
+          var result = typedDecisionGate.classify(candidate, incumbent);
+          if (result.confidence() >= 0.7) { // TODO: make threshold configurable (#33)
+            switch (result.decision()) {
+              case DUPLICATE -> {
+                return new AdmissionDecision.ExactDuplicate(candidate, incumbent.id());
+              }
+              case NEW -> {
+                // Gate says unrelated — admit beside.
+                write(candidate, embedding);
+                return new AdmissionDecision.Admitted(candidate);
+              }
+              case CONTRADICTS -> {
+                // Fall through to the legacy (s,p) supersession logic below.
+                break;
+              }
+            }
+          }
+        }
+
         // The most-trusted incumbent, found in ONE pass. Sorting the segment on every admit was
         // O(n log n) per claim and so O(n^2 log n) to ingest one — fine on fixtures and ruinous on
         // a document that extracts twenty thousand facts, which is the shape this actually runs on.
