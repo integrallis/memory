@@ -17,8 +17,12 @@ package com.integrallis.memory.spring.ai;
 
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.packing.ContextPacker;
+import com.integrallis.memory.api.packing.PackingResult;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.text.CharactersPerTokenEstimator;
+import com.integrallis.memory.api.text.TokenEstimator;
 import com.integrallis.memory.security.SecuredMemoryStore;
 import java.time.Clock;
 import java.util.List;
@@ -76,6 +80,9 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
   private final String header;
   private final int order;
   private final Clock clock;
+  private final int budgetTokens;
+  private final ContextPacker packer;
+  private final TokenEstimator estimator;
 
   private MemoryRecallAdvisor(Builder builder) {
     this.store = Objects.requireNonNull(builder.store, "store");
@@ -86,6 +93,12 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
     this.header = builder.header;
     this.order = builder.order;
     this.clock = builder.clock;
+    this.budgetTokens = builder.budgetTokens;
+    this.packer =
+        builder.packer != null
+            ? builder.packer
+            : new com.integrallis.memory.core.packing.GreedyContextPacker();
+    this.estimator = builder.estimator;
   }
 
   public static Builder builder() {
@@ -118,8 +131,26 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
       return request;
     }
 
+    // #73: Budgeted packing. When a budget is set, the packer truncates by dropping the tail,
+    // never silently skipping an item from the middle. The header cost is subtracted first.
+    List<MemoryRecord> selected = recalled;
+    PackingResult result = null;
+    if (budgetTokens > 0) {
+      int headerCost = estimator.estimateTokens(header);
+      int recordBudget = Math.max(0, budgetTokens - headerCost);
+      if (recordBudget > 0) {
+        result = packer.pack(recalled, estimator, recordBudget);
+        selected = result.records();
+      } else {
+        selected = List.of();
+      }
+    }
+    if (selected.isEmpty()) {
+      return request;
+    }
+
     var memories = new StringBuilder(header);
-    for (var memory : recalled) {
+    for (var memory : selected) {
       memories.append("\n- ").append(memory.content());
       // A computed value is marked as one (#59), so the model can weigh a figure a computation
       // produced differently from an opinion; an asserted memory reads exactly as before.
@@ -130,6 +161,18 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
                       .append(" [attested")
                       .append(a.computation().isEmpty() ? "" : ": " + a.computation())
                       .append(']'));
+    }
+    // If a packer produced a result with exact budget hit, append the footer that records the
+    // truncation rule so the model knows the context is bounded.
+    if (result != null) {
+      memories
+          .append("\n[context: ")
+          .append(result.tokensUsed() + estimator.estimateTokens(header))
+          .append("/")
+          .append(budgetTokens)
+          .append(" tokens, ")
+          .append(selected.size())
+          .append(" memories]");
     }
     var messages = new java.util.ArrayList<>(request.prompt().getInstructions());
     appendRecalledContext(messages, memories.toString());
@@ -199,6 +242,11 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
     private int order = DEFAULT_ORDER;
     private Clock clock = Clock.systemUTC();
 
+    // #73: budgeted packing
+    private int budgetTokens = 0;
+    private ContextPacker packer;
+    private TokenEstimator estimator = new CharactersPerTokenEstimator();
+
     public Builder store(SecuredMemoryStore store) {
       this.store = store;
       return this;
@@ -253,6 +301,37 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
 
     public Builder clock(Clock clock) {
       this.clock = Objects.requireNonNull(clock, "clock");
+      return this;
+    }
+
+    /**
+     * Maximum tokens for the recalled-context injection (#73). Zero means unconstrained — the
+     * advisor returns every memory the retrieval limit allows.
+     */
+    public Builder budgetTokens(int budgetTokens) {
+      if (budgetTokens < 0) {
+        throw new IllegalArgumentException("budgetTokens must not be negative: " + budgetTokens);
+      }
+      this.budgetTokens = budgetTokens;
+      return this;
+    }
+
+    /**
+     * Which strategy selects which memories fit inside {@link #budgetTokens}. When none is set but
+     * a budget is supplied, the advisor uses {@link
+     * com.integrallis.memory.core.packing.GreedyContextPacker}.
+     */
+    public Builder packer(ContextPacker packer) {
+      this.packer = packer;
+      return this;
+    }
+
+    /**
+     * How the packer counts tokens. Defaults to {@link CharactersPerTokenEstimator} (4 chars per
+     * token), the same heuristic WorkingMemory uses.
+     */
+    public Builder estimator(TokenEstimator estimator) {
+      this.estimator = Objects.requireNonNull(estimator, "estimator");
       return this;
     }
 
