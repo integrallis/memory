@@ -103,7 +103,7 @@ class AblationTest {
         .isThrownBy(
             () ->
                 new RetrievalSettings(
-                    false, false, 0.0f, 4, 60, true, 0.8, false, 0.7, 0.0, 0, true));
+                    false, false, 0.0f, 4, 60, true, 0.8, false, 0.7, 0.0, 0, true, 0.0f));
   }
 
   @Test
