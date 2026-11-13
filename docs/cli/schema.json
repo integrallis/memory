@@ -157,7 +157,7 @@
       "description" : "Print version information and exit."
     } ],
     "parameters" : [ ],
-    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "task", "config", "profile", "schema", "completion" ]
+    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "task", "config", "profile", "up", "down", "schema", "completion" ]
   }, {
     "path" : "memory remember",
     "description" : "Store a memory through admission: deduplicated, contradiction-checked, and judged by the write policy. Prints the admission decision and the memory it left in place. A refusal exits 3.",
@@ -763,6 +763,74 @@
       "required" : false,
       "description" : "The profile's name; default the current profile."
     } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory up",
+    "description" : "Start a local memory server in the background and report its address. The server's process writes its PID and URL to $MEMORY_HOME, and logs to server.log.",
+    "options" : [ {
+      "names" : [ "--port" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "<port>",
+      "description" : "The port to listen on (omit to pick a free port)."
+    }, {
+      "names" : [ "--data-dir" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "DIR",
+      "description" : "Directory for the store (default: $MEMORY_HOME/data)."
+    }, {
+      "names" : [ "--boot-jar" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "JAR",
+      "description" : "Path to the memory-server boot jar (default: $MEMORY_BOOT_JAR or ~/.memory/server/memory-server.jar)."
+    }, {
+      "names" : [ "--ready-timeout" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "SECONDS",
+      "description" : "How long to wait for the server to become ready (default: 30)."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory down",
+    "description" : "Stop the local memory server started by 'memory up'.",
+    "options" : [ {
+      "names" : [ "--pid-file" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "FILE",
+      "description" : "File holding the server's PID (default: $MEMORY_HOME/server.pid)."
+    }, {
+      "names" : [ "--wait" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "SECONDS",
+      "description" : "How long to wait for the process to exit (default: 10)."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
     "subcommands" : [ ]
   }, {
     "path" : "memory schema",

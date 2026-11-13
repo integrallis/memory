@@ -12,9 +12,9 @@ with `./gradlew :memory-cli:writeCliSchema` and compared byte for byte by the sa
 ## Status
 
 Phases C0 and C1 of #128. C0 is the skeleton and the machine contract: the global options,
-profiles, the effective configuration, the schema and shell completion, and a backend interface
-with an embedded and a remote implementation. C1 puts the store in the terminal: `remember`,
-`recall`, `get`, `list`, `update`, `retract`, `history`, `log` and `blame`, with point-in-time reads
+profiles, the effective configuration, the schema and shell completion, `up` (C0.5, #182) and a
+backend interface with an embedded and a remote implementation. C1 puts the store in the terminal:
+`remember`, `recall`, `get`, `list`, `update`, `retract`, `history`, `log` and `blame`, with point-in-time reads
 (`--as-of`, `--known-at`), recall that writes nothing unless asked (`--touch`), and content-hash
 preconditions (`--if-match`).
 
@@ -396,6 +396,33 @@ Every profile with its settings, the current one marked. List-shaped: one NDJSON
 ### `memory profile show`
 
 One profile; the current one when no name is given. Exit 6 when there is none.
+
+### `memory up`
+
+`memory up` starts the memory-server boot jar as a background process and reports its address. The
+server's stdout and stderr are redirected to `$MEMORY_HOME/server.log`, its PID is written to
+`$MEMORY_HOME/server.pid`, and its URL to `$MEMORY_HOME/server.url`.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--port` PORT | free port on loopback | The port the server listens on; omitted picks a free one. |
+| `--data-dir` DIR | `$MEMORY_HOME/data` | Where the store and token files live. |
+| `--boot-jar` JAR | `$MEMORY_BOOT_JAR`, or `~/.memory/server/memory-server.jar` | The boot jar to run. |
+| `--ready-timeout` SECONDS | 30 | How long to wait for `/actuator/health/readiness` to answer 200. |
+
+The server is started with the same JVM flags the container uses: `add-modules`
+set to `jdk.incubator.vector` and `enable-native-access` set to `ALL-UNNAMED`.
+
+### `memory down`
+
+`memory down` stops the server started by `memory up`. It reads the PID from `$MEMORY_HOME/server.pid`,
+sends SIGTERM, waits up to 10 seconds, and then SIGKILL if necessary. The PID and URL files are
+removed when the process exits.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--pid-file` FILE | `$MEMORY_HOME/server.pid` | Where the PID was written. |
+| `--wait` SECONDS | 10 | How long to wait for the process to exit before SIGKILL. |
 
 ### `memory schema`
 

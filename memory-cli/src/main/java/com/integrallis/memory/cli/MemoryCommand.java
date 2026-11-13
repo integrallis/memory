@@ -45,6 +45,8 @@ import picocli.CommandLine.Spec;
       TaskCommand.class,
       ConfigCommand.class,
       ProfileCommand.class,
+      UpCommand.class,
+      DownCommand.class,
       SchemaCommand.class,
       CompletionCommand.class
     })
