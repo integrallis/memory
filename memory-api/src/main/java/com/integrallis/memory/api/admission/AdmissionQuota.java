@@ -1,0 +1,63 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.api.admission;
+
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.provenance.WriteAuthority;
+
+/**
+ * Whether a writer has exceeded their admission quota for a segment (#56).
+ *
+ * <p>A quota is a last-line defence against injection: even an authority that is allowed to write
+ * by the {@link WritePolicy} can be bounded in how many records it may add, so an attacker that
+ * compromises one writer identity cannot fill the store before anyone notices.
+ *
+ * <p>The default is {@link #none()}: every writer is unbounded. A deployment that sets a quota
+ * chooses the limit and the window. When the quota is exceeded the admission is refused with a
+ * decision the journal records and the review queue may observe, so the refusal is not silent.
+ *
+ * <p>Quotas are checked after the write policy and before the dedup/contradiction stages, so a
+ * record from an over-quota writer is refused before it ever reaches the index. The quota check
+ * itself is lightweight: the store holds the counter under the write lock, so it is exact even when
+ * many threads admit concurrently.
+ */
+public interface AdmissionQuota {
+
+  /**
+   * Whether this quota permits one more admission from {@code authority} into {@code scope}.
+   *
+   * @param authority the authority the candidate carries
+   * @param scope the segment the candidate targets
+   * @return null when the quota is not exceeded; a refusal reason otherwise
+   */
+  String mayAdmit(WriteAuthority authority, MemoryScope scope);
+
+  /** Records that one admission from {@code authority} into {@code scope} was accepted. */
+  void record(WriteAuthority authority, MemoryScope scope);
+
+  /** Every writer is unbounded; the default everywhere. */
+  static AdmissionQuota none() {
+    return new AdmissionQuota() {
+      @Override
+      public String mayAdmit(WriteAuthority authority, MemoryScope scope) {
+        return null;
+      }
+
+      @Override
+      public void record(WriteAuthority authority, MemoryScope scope) {}
+    };
+  }
+}

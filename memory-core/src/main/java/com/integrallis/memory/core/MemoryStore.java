@@ -212,6 +212,10 @@ public final class MemoryStore implements AutoCloseable {
   private volatile com.integrallis.memory.api.admission.WritePolicies writePolicies =
       com.integrallis.memory.api.admission.WritePolicies.permissive();
 
+  /** Admission quota: a last-line defence against a compromised writer flooding the store (#56). */
+  private volatile com.integrallis.memory.api.admission.AdmissionQuota quota =
+      com.integrallis.memory.api.admission.AdmissionQuota.none();
+
   /** See {@link #lastWriteWins(boolean)} — the unconditional revoke-under-key arm. */
   private volatile boolean lastWriteWins;
 
@@ -1585,6 +1589,16 @@ public final class MemoryStore implements AutoCloseable {
     return writePolicies;
   }
 
+  /** Installs the admission quota (#56). */
+  public void admissionQuota(com.integrallis.memory.api.admission.AdmissionQuota value) {
+    this.quota = Objects.requireNonNull(value, "quota");
+  }
+
+  /** The admission quota in force. */
+  public com.integrallis.memory.api.admission.AdmissionQuota admissionQuota() {
+    return quota;
+  }
+
   /** The retrieval configuration in force — part of the evidence for any measurement taken here. */
   public RetrievalSettings settings() {
     return settings;
@@ -1721,6 +1735,15 @@ public final class MemoryStore implements AutoCloseable {
       governor.onAdmission(decision);
       return decision;
     }
+    if (authority.isPresent()) {
+      var quotaRefusal = quota.mayAdmit(authority.get(), candidate.scope());
+      if (quotaRefusal != null) {
+        decision = new AdmissionDecision.Refused(candidate, quotaRefusal);
+        journalOf(decision, now);
+        governor.onAdmission(decision);
+        return decision;
+      }
+    }
     String reasserted = null;
     synchronized (writeLock) {
       if (readEpoch != null) {
@@ -1731,7 +1754,19 @@ public final class MemoryStore implements AutoCloseable {
       }
       requireOwnedSupersessionMarker(candidate);
       recordConstruction(candidate.scope(), now);
+      // Quota is checked again inside the lock so concurrent admissions from the same writer
+      // do not race past the limit; the fast-path check above skips the lock when already over.
+      if (authority.isPresent() && quota.mayAdmit(authority.get(), candidate.scope()) != null) {
+        decision =
+            new AdmissionDecision.Refused(
+                candidate, quota.mayAdmit(authority.get(), candidate.scope()));
+        journalOf(decision, now);
+        return decision;
+      }
       decision = decide(candidate, embedding, settings, policy, now);
+      if (authority.isPresent()) {
+        quota.record(authority.get(), candidate.scope());
+      }
       // Read under the lock, so the closed reading named is the one this decision saw; and only
       // when a journal will carry it, so the hot path with no journal pays nothing.
       if (journal != null && !(decision instanceof AdmissionDecision.ExactDuplicate)) {
