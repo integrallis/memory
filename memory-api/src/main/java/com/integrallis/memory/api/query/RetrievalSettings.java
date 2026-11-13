@@ -52,7 +52,8 @@ public record RetrievalSettings(
     double diversityLambda,
     double importanceWeight,
     int graphHops,
-    boolean narrateExpansion) {
+    boolean narrateExpansion,
+    float difficultyGateThreshold) {
 
   public RetrievalSettings {
     if (importanceWeight < 0.0 || importanceWeight > 1.0) {
@@ -75,6 +76,10 @@ public record RetrievalSettings(
     if (graphHops < 0) {
       throw new IllegalArgumentException("graphHops must not be negative: " + graphHops);
     }
+    if (!Float.isFinite(difficultyGateThreshold)) {
+      throw new IllegalArgumentException(
+          "difficultyGateThreshold must be finite: " + difficultyGateThreshold);
+    }
   }
 
   /**
@@ -90,7 +95,7 @@ public record RetrievalSettings(
    * <p>The remaining values are starting points that measurement has not yet moved.
    */
   public static RetrievalSettings defaults() {
-    return new RetrievalSettings(true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0, 0, true);
+    return new RetrievalSettings(true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0, 0, true, 0.0f);
   }
 
   // --- ablations ------------------------------------------------------------
@@ -123,7 +128,8 @@ public record RetrievalSettings(
         diversityLambda,
         importanceWeight,
         graphHops,
-        narrateExpansion);
+        narrateExpansion,
+        difficultyGateThreshold);
   }
 
   /**
@@ -152,7 +158,8 @@ public record RetrievalSettings(
         diversityLambda,
         importanceWeight,
         hops,
-        narrateExpansion);
+        narrateExpansion,
+        difficultyGateThreshold);
   }
 
   /**
@@ -176,7 +183,8 @@ public record RetrievalSettings(
         diversityLambda,
         importanceWeight,
         graphHops,
-        narrate);
+        narrate,
+        difficultyGateThreshold);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -202,7 +210,8 @@ public record RetrievalSettings(
         diversityLambda,
         importanceWeight,
         graphHops,
-        narrateExpansion);
+        narrateExpansion,
+        difficultyGateThreshold);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -228,7 +237,8 @@ public record RetrievalSettings(
         lambda,
         importanceWeight,
         graphHops,
-        narrateExpansion);
+        narrateExpansion,
+        difficultyGateThreshold);
   }
 
   /** The same settings with a different similarity floor. */
@@ -245,7 +255,8 @@ public record RetrievalSettings(
         diversityLambda,
         importanceWeight,
         graphHops,
-        narrateExpansion);
+        narrateExpansion,
+        difficultyGateThreshold);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
@@ -262,7 +273,8 @@ public record RetrievalSettings(
         diversityLambda,
         importanceWeight,
         graphHops,
-        narrateExpansion);
+        narrateExpansion,
+        difficultyGateThreshold);
   }
 
   /** The same settings with a different over-fetch multiplier. */
@@ -279,7 +291,8 @@ public record RetrievalSettings(
         diversityLambda,
         importanceWeight,
         graphHops,
-        narrateExpansion);
+        narrateExpansion,
+        difficultyGateThreshold);
   }
 
   /**
@@ -302,7 +315,32 @@ public record RetrievalSettings(
         diversityLambda,
         weight,
         graphHops,
-        narrateExpansion);
+        narrateExpansion,
+        difficultyGateThreshold);
+  }
+
+  /**
+   * Configures the difficulty-gated rerank threshold (#289). When the maximum semantic similarity
+   * score among retrieved candidates is at or above {@code threshold}, the rerank stage is skipped
+   * as a fast path. A threshold of {@code 0} or below disables the gate (always rerank). A
+   * threshold above {@code 1} has the same effect as disabling semantic retrieval for reranking
+   * purposes — no natural score reaches it.
+   */
+  public RetrievalSettings withDifficultyGateThreshold(float threshold) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        threshold);
   }
 
   /**
@@ -319,6 +357,7 @@ public record RetrievalSettings(
         graphHops > 0
             ? " graphHops=" + graphHops + (narrateExpansion ? " narrated" : " listed")
             : "";
+    var gate = difficultyGateThreshold > 0 ? " gate=" + difficultyGateThreshold : "";
     return "%s floor=%.2f overFetch=%d rrfK=%d recency=%s diversity=%s"
             .formatted(
                 retrievers,
@@ -328,7 +367,8 @@ public record RetrievalSettings(
                 recencyEnabled ? "w=%.2f".formatted(semanticWeight) : "off",
                 diversityEnabled ? "λ=%.2f".formatted(diversityLambda) : "off")
         + importance
-        + graph;
+        + graph
+        + gate;
   }
 
   private static void requireUnitInterval(double value, String name) {

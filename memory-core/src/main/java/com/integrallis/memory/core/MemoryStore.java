@@ -4288,6 +4288,23 @@ public final class MemoryStore implements AutoCloseable {
     if (reranker.isEmpty() || recalled.size() <= 1) {
       return expandAlongClaims(scope, queryText, recalled, k, now);
     }
+    // Difficulty gate (#289): when first-stage semantic retrieval is already confident
+    // (max raw cosine score at or above threshold), skip the precision stage entirely.
+    // This is a fast path on queries with near-identical embedding matches; the reranker
+    // cannot improve on certainty. A threshold of 0 or below disables the gate.
+    var threshold = settings.difficultyGateThreshold();
+    if (threshold > 0.0f && settings.semanticEnabled() && !rankings.isEmpty()) {
+      float maxSemantic = 0.0f;
+      for (var hit : rankings.getFirst()) {
+        if (hit.score() > maxSemantic) {
+          maxSemantic = hit.score();
+        }
+      }
+      if (maxSemantic >= threshold) {
+        var topK = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
+        return expandAlongClaims(scope, queryText, topK, k, now);
+      }
+    }
     // The precision stage: the reranker orders the survivors, and only its top k return. Note the
     // wider candidate set was touched above — a reranking arm perturbs access times more than a
     // plain one, which is part of its recorded configuration, not a surprise.
