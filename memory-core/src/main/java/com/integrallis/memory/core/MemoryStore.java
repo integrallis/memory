@@ -239,6 +239,12 @@ public final class MemoryStore implements AutoCloseable {
   private final Optional<com.integrallis.memory.api.inference.Reranker> reranker;
   private final int rerankOverFetch;
 
+  /**
+   * Predicate that tests whether a type participates in claim supersession (#39). Null means all
+   * types are conflict-bearing for backward compatibility.
+   */
+  private volatile java.util.function.Predicate<String> typeConflictBearing;
+
   /** Composes a memory store with semantic retrieval only. */
   public MemoryStore(DocumentStore documents, VectorIndex index) {
     this(documents, index, null);
@@ -297,6 +303,19 @@ public final class MemoryStore implements AutoCloseable {
    */
   public void predicateEquivalence(PredicateEquivalence value) {
     this.equivalence = value == null ? PredicateEquivalence.none() : value;
+  }
+
+  /**
+   * Installs the type-scoped conflict-bearing predicate (#39). A type whose identifier fails this
+   * predicate is admitted beside an incumbent with the same subject and predicate rather than
+   * superseding it. When null or unset, every type is treated as conflict-bearing for backward
+   * compatibility.
+   *
+   * @param predicate tests a {@link com.integrallis.memory.api.model.MemoryRecord#typeId()}; may be
+   *     {@code null} to restore the default
+   */
+  public void typeConflictBearing(java.util.function.Predicate<String> predicate) {
+    this.typeConflictBearing = predicate;
   }
 
   /**
@@ -1910,6 +1929,13 @@ public final class MemoryStore implements AutoCloseable {
       var subject = candidate.metadata().get("subject");
       var predicate = candidate.metadata().get("predicate");
       if (subject != null && predicate != null) {
+        // #39: scoped supersession. A type that is not conflict-bearing stores beside the
+        // incumbent rather than retiring it. Default (no predicate set) is backward-compatible:
+        // every type is treated as conflict-bearing.
+        if (typeConflictBearing != null && !typeConflictBearing.test(candidate.typeId())) {
+          write(candidate, embedding);
+          return new AdmissionDecision.Admitted(candidate);
+        }
         var existing =
             lookup(idsByClaimKey, candidate.scope(), subject + KEY_SEPARATOR + predicate);
         // The predicate the lookup matched: the candidate's own, or the equivalent it widened to.
