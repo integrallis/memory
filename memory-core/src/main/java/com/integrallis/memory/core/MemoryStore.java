@@ -312,6 +312,14 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Installs the type-scoped conflict-bearing predicate (#39). A type whose identifier fails this
+   * predicate is admitted beside an incumbent with the same subject and predicate rather than
+   * superseding it. When null or unset, every type is treated as conflict-bearing for backward
+   * compatibility.
+   *
+   * @param predicate tests a {@link com.integrallis.memory.api.model.MemoryRecord#typeId()}; may be
+   *     {@code null} to restore the default
+   */
   public void typeConflictBearing(java.util.function.Predicate<String> predicate) {
     this.typeConflictBearing = predicate;
   }
