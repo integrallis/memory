@@ -58,7 +58,7 @@ final class ShellCommand extends SubCommand {
     var historyFile = home.resolve("shell-history");
     var prompt = buildPrompt(invocation);
 
-    try (var backend = Backend.open(invocation)) {
+    try (var _ = Backend.open(invocation)) {
       var terminal = TerminalBuilder.builder().system(true).build();
 
       var reader =
@@ -73,9 +73,6 @@ final class ShellCommand extends SubCommand {
       if (Files.exists(historyFile)) {
         reader.getHistory().load();
       }
-
-      env.out().println("memory shell — type 'help' for commands, 'exit' to leave.");
-      env.out().println("Backend: " + backend.mode() + " at " + backend.location());
 
       while (true) {
         String line;

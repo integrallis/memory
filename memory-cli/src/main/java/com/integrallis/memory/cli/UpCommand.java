@@ -172,8 +172,10 @@ final class UpCommand extends SubCommand {
       return Path.of(fromEnv).toAbsolutePath().normalize();
     }
     // Default: the server's boot jar built in the same tree, if one exists.
-    var defaultPath = env.home().getParent().resolve("server/memory-server.jar");
-    if (Files.exists(defaultPath)) {
+    var homePath = env.home();
+    var parent = homePath.getParent();
+    var defaultPath = parent != null ? parent.resolve("server/memory-server.jar") : null;
+    if (defaultPath != null && Files.exists(defaultPath)) {
       return defaultPath;
     }
     // Second fallback: a sibling to the CLI jar.
@@ -186,7 +188,7 @@ final class UpCommand extends SubCommand {
         return sibling;
       }
     }
-    return defaultPath;
+    return homePath.resolve("server/memory-server.jar");
   }
 
   /** Finds a free local port. */

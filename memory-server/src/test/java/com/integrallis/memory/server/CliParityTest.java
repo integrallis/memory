@@ -383,6 +383,9 @@ class CliParityTest {
     cases.put(
         "memory completion",
         List.of(List.of("completion", "bash"), List.of("completion", "fish", "-o", "json")));
+    cases.put("memory up", List.of(List.of("up", "--boot-jar", "/nonexistent/server.jar")));
+    cases.put("memory down", List.of(List.of("down", "--pid-file", "/tmp/no.pid")));
+    cases.put("memory shell", List.of(List.of("shell")));
     return cases;
   }
 

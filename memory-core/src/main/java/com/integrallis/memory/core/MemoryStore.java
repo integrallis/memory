@@ -251,6 +251,13 @@ public final class MemoryStore implements AutoCloseable {
    */
   private volatile com.integrallis.memory.api.admission.TypedDecisionGate typedDecisionGate;
 
+  /**
+   * Intent classifier (#391). When set, classifies recall queries by intent and routes them to the
+   * appropriate retrieval strategy: temporal queries skip rerank, entity queries boost graph
+   * expansion. When null (the default), every query is treated as GENERAL.
+   */
+  private volatile com.integrallis.memory.api.inference.IntentClassifier intentClassifier;
+
   /** Composes a memory store with semantic retrieval only. */
   public MemoryStore(DocumentStore documents, VectorIndex index) {
     this(documents, index, null);
@@ -333,6 +340,15 @@ public final class MemoryStore implements AutoCloseable {
    */
   public void typedDecisionGate(com.integrallis.memory.api.admission.TypedDecisionGate gate) {
     this.typedDecisionGate = gate;
+  }
+
+  /**
+   * Installs an intent classifier (#391) that routes recall queries to the appropriate strategy.
+   *
+   * @param classifier the classifier, or {@code null} to remove
+   */
+  public void intentClassifier(com.integrallis.memory.api.inference.IntentClassifier classifier) {
+    this.intentClassifier = classifier;
   }
 
   /**
@@ -4414,8 +4430,22 @@ public final class MemoryStore implements AutoCloseable {
     var fused =
         rankings.size() == 1 ? capped(rankings.getFirst(), wanted) : fusion.fuse(rankings, wanted);
     var recalled = hydrateAndTouch(scope, fused, filter, now, touch);
+
+    // #391: Intent gate. Classify the query and determine routing before the precision stage.
+    var effectiveGraphHops = settings.graphHops();
+    var skipRerankByIntent = false;
+    if (intentClassifier != null) {
+      var intent = intentClassifier.classify(queryText);
+      if (intent.isEntity()) {
+        effectiveGraphHops = Math.max(effectiveGraphHops, 2);
+      }
+      if (intent.skipsRerank()) {
+        skipRerankByIntent = true;
+      }
+    }
+
     if (reranker.isEmpty() || recalled.size() <= 1) {
-      return expandAlongClaims(scope, queryText, recalled, k, now);
+      return expandAlongClaims(scope, queryText, recalled, k, now, effectiveGraphHops);
     }
     // Difficulty gate (#289): when first-stage semantic retrieval is already confident
     // (max raw cosine score at or above threshold), skip the precision stage entirely.
@@ -4431,8 +4461,13 @@ public final class MemoryStore implements AutoCloseable {
       }
       if (maxSemantic >= threshold) {
         var topK = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
-        return expandAlongClaims(scope, queryText, topK, k, now);
+        return expandAlongClaims(scope, queryText, topK, k, now, effectiveGraphHops);
       }
+    }
+    // #391: Intent gate override — temporal and contradiction queries skip rerank.
+    if (skipRerankByIntent) {
+      var topK = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
+      return expandAlongClaims(scope, queryText, topK, k, now, effectiveGraphHops);
     }
     // The precision stage: the reranker orders the survivors, and only its top k return. Note the
     // wider candidate set was touched above — a reranking arm perturbs access times more than a
@@ -4459,17 +4494,12 @@ public final class MemoryStore implements AutoCloseable {
         reranked.add(memory);
       }
     }
-    return expandAlongClaims(scope, queryText, List.copyOf(reranked), k, now);
+    return expandAlongClaims(scope, queryText, List.copyOf(reranked), k, now, effectiveGraphHops);
   }
 
   /**
-   * Adds the memories a claim walk crosses, when {@link RetrievalSettings#graphHops()} allows one.
-   *
-   * <p>Similarity retrieves the hop it can see. A question like "where did the spouse of X die"
-   * names X, so the claim about X's spouse ranks — and the claim about that spouse's death does
-   * not, because the question never names them. No amount of over-fetching fixes that: the second
-   * hop is not similar to the question, it is <em>reachable from</em> the first hop. Walking is how
-   * it arrives.
+   * Adds the memories a claim walk crosses, with an explicit graph-hop limit that may differ from
+   * the configured default (e.g. boosted by an intent gate for entity queries, #391).
    *
    * <p>Seeds come from two places, and both matter. The query names entities the graph holds claims
    * about, and the results just retrieved name more — a walk anchored only to the question misses
@@ -4487,8 +4517,13 @@ public final class MemoryStore implements AutoCloseable {
    * that says whether that index is worth building.
    */
   private List<MemoryRecord> expandAlongClaims(
-      MemoryScope scope, String queryText, List<MemoryRecord> recalled, int k, Instant now) {
-    if (settings.graphHops() < 1) {
+      MemoryScope scope,
+      String queryText,
+      List<MemoryRecord> recalled,
+      int k,
+      Instant now,
+      int effectiveGraphHops) {
+    if (effectiveGraphHops < 1) {
       return recalled;
     }
     // Deliberately not short-circuiting on empty results. Seeding reads the question, not the
@@ -4515,7 +4550,7 @@ public final class MemoryStore implements AutoCloseable {
     // chain is the one worth having, so it goes in ahead of its own prefixes.
     // Depth comes from the question, capped by configuration. graphHops stops meaning "how deep"
     // and starts meaning "no deeper than", which keeps the stage ablatable — 0 still disables it.
-    var depth = graph.depthFor(queryText, settings.graphHops());
+    var depth = graph.depthFor(queryText, effectiveGraphHops);
     var paths = new ArrayList<com.integrallis.memory.core.graph.ClaimGraph.Path>();
     for (var seed : seeds) {
       paths.addAll(graph.walk(seed, depth));
