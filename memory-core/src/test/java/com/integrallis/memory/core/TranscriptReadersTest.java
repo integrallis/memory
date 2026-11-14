@@ -116,6 +116,12 @@ class TranscriptReadersTest {
               Kind.DREAMING_TRANSCRIPT,
               "writes a Transcript's message count into a proposal",
               "transcript.messages()"),
+          "memory-core/src/main/java/com/integrallis/memory/core/dreaming/SessionSummarizerStage.java",
+          new Reviewed(
+              1,
+              Kind.DREAMING_TRANSCRIPT,
+              "matches L0 record content against every transcript message to cluster observations per session (#393)",
+              "transcript.messages()"),
           "memory-bench/src/main/java/com/integrallis/memory/bench/reader/ModelJarsReader.java",
           new Reviewed(
               1,

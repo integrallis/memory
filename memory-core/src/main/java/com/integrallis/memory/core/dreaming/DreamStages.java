@@ -19,6 +19,7 @@ import com.integrallis.memory.api.model.Derivation;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryType;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -299,6 +300,36 @@ public final class DreamStages {
       }
       return List.copyOf(changes);
     }
+  }
+
+  // ------------------------------------------------------------------ 5. learned hierarchy (#393)
+
+  /**
+   * Summarises L0 observations into session-level L1 summaries (#393).
+   *
+   * <p>Not a replacement for the heuristic stages above; an additional tier that learns structure
+   * from transcripts rather than matching exact text.
+   */
+  public DreamStage sessionSummarizer() {
+    return new SessionSummarizerStage(clock);
+  }
+
+  /**
+   * Abstracts L1 session summaries into cross-session L2 beliefs (#393).
+   *
+   * <p>Produces records with {@code tier=L2} whose content does not contain verbatim L0 text.
+   */
+  public DreamStage crossSessionAbstractor() {
+    return new CrossSessionAbstractorStage(clock);
+  }
+
+  /**
+   * Archives unaccessed L0 observations that have aged beyond the threshold (#393).
+   *
+   * @param ageThreshold memories older than this with zero access are candidates
+   */
+  public DreamStage archivalForgetting(Duration ageThreshold) {
+    return new ArchivalForgettingStage(clock, ageThreshold);
   }
 
   // ------------------------------------------------------------------ helpers
