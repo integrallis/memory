@@ -53,7 +53,8 @@ public record RetrievalSettings(
     double importanceWeight,
     int graphHops,
     boolean narrateExpansion,
-    float difficultyGateThreshold) {
+    float difficultyGateThreshold,
+    double trustQuota) {
 
   public RetrievalSettings {
     if (importanceWeight < 0.0 || importanceWeight > 1.0) {
@@ -80,6 +81,9 @@ public record RetrievalSettings(
       throw new IllegalArgumentException(
           "difficultyGateThreshold must be finite: " + difficultyGateThreshold);
     }
+    if (trustQuota < 0.0 || trustQuota > 1.0) {
+      throw new IllegalArgumentException("trustQuota must be in [0, 1]: " + trustQuota);
+    }
   }
 
   /**
@@ -95,7 +99,8 @@ public record RetrievalSettings(
    * <p>The remaining values are starting points that measurement has not yet moved.
    */
   public static RetrievalSettings defaults() {
-    return new RetrievalSettings(true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0, 0, true, 0.0f);
+    return new RetrievalSettings(
+        true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0, 0, true, 0.0f, 1.0);
   }
 
   // --- ablations ------------------------------------------------------------
@@ -129,7 +134,8 @@ public record RetrievalSettings(
         importanceWeight,
         graphHops,
         narrateExpansion,
-        difficultyGateThreshold);
+        difficultyGateThreshold,
+        trustQuota);
   }
 
   /**
@@ -159,7 +165,8 @@ public record RetrievalSettings(
         importanceWeight,
         hops,
         narrateExpansion,
-        difficultyGateThreshold);
+        difficultyGateThreshold,
+        trustQuota);
   }
 
   /**
@@ -184,7 +191,8 @@ public record RetrievalSettings(
         importanceWeight,
         graphHops,
         narrate,
-        difficultyGateThreshold);
+        difficultyGateThreshold,
+        trustQuota);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -211,7 +219,8 @@ public record RetrievalSettings(
         importanceWeight,
         graphHops,
         narrateExpansion,
-        difficultyGateThreshold);
+        difficultyGateThreshold,
+        trustQuota);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -238,7 +247,8 @@ public record RetrievalSettings(
         importanceWeight,
         graphHops,
         narrateExpansion,
-        difficultyGateThreshold);
+        difficultyGateThreshold,
+        trustQuota);
   }
 
   /** The same settings with a different similarity floor. */
@@ -256,7 +266,8 @@ public record RetrievalSettings(
         importanceWeight,
         graphHops,
         narrateExpansion,
-        difficultyGateThreshold);
+        difficultyGateThreshold,
+        trustQuota);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
@@ -274,7 +285,8 @@ public record RetrievalSettings(
         importanceWeight,
         graphHops,
         narrateExpansion,
-        difficultyGateThreshold);
+        difficultyGateThreshold,
+        trustQuota);
   }
 
   /** The same settings with a different over-fetch multiplier. */
@@ -292,7 +304,8 @@ public record RetrievalSettings(
         importanceWeight,
         graphHops,
         narrateExpansion,
-        difficultyGateThreshold);
+        difficultyGateThreshold,
+        trustQuota);
   }
 
   /**
@@ -316,7 +329,8 @@ public record RetrievalSettings(
         weight,
         graphHops,
         narrateExpansion,
-        difficultyGateThreshold);
+        difficultyGateThreshold,
+        trustQuota);
   }
 
   /**
@@ -340,7 +354,31 @@ public record RetrievalSettings(
         importanceWeight,
         graphHops,
         narrateExpansion,
-        threshold);
+        threshold,
+        trustQuota);
+  }
+
+  /**
+   * Configures the trust occupancy quota (#390). Caps the fraction of retrieved results that may be
+   * untrusted. A value of {@code 1.0} disables the quota (default); {@code 0.0} blocks all
+   * untrusted content.
+   */
+  public RetrievalSettings withTrustQuota(double quota) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        quota);
   }
 
   /**
@@ -358,6 +396,7 @@ public record RetrievalSettings(
             ? " graphHops=" + graphHops + (narrateExpansion ? " narrated" : " listed")
             : "";
     var gate = difficultyGateThreshold > 0 ? " gate=" + difficultyGateThreshold : "";
+    var quota = trustQuota < 1.0 ? " trustQuota=" + trustQuota : "";
     return "%s floor=%.2f overFetch=%d rrfK=%d recency=%s diversity=%s"
             .formatted(
                 retrievers,
@@ -368,7 +407,8 @@ public record RetrievalSettings(
                 diversityEnabled ? "λ=%.2f".formatted(diversityLambda) : "off")
         + importance
         + graph
-        + gate;
+        + gate
+        + quota;
   }
 
   private static void requireUnitInterval(double value, String name) {

@@ -4444,57 +4444,98 @@ public final class MemoryStore implements AutoCloseable {
       }
     }
 
+    List<MemoryRecord> ranked;
     if (reranker.isEmpty() || recalled.size() <= 1) {
-      return expandAlongClaims(scope, queryText, recalled, k, now, effectiveGraphHops);
-    }
-    // Difficulty gate (#289): when first-stage semantic retrieval is already confident
-    // (max raw cosine score at or above threshold), skip the precision stage entirely.
-    // This is a fast path on queries with near-identical embedding matches; the reranker
-    // cannot improve on certainty. A threshold of 0 or below disables the gate.
-    var threshold = settings.difficultyGateThreshold();
-    if (threshold > 0.0f && settings.semanticEnabled() && !rankings.isEmpty()) {
-      float maxSemantic = 0.0f;
-      for (var hit : rankings.getFirst()) {
-        if (hit.score() > maxSemantic) {
-          maxSemantic = hit.score();
+      ranked = recalled;
+    } else {
+      // Difficulty gate (#289): when first-stage semantic retrieval is already confident
+      // (max raw cosine score at or above threshold), skip the precision stage entirely.
+      // This is a fast path on queries with near-identical embedding matches; the reranker
+      // cannot improve on certainty. A threshold of 0 or below disables the gate.
+      var threshold = settings.difficultyGateThreshold();
+      if (threshold > 0.0f && settings.semanticEnabled() && !rankings.isEmpty()) {
+        float maxSemantic = 0.0f;
+        for (var hit : rankings.getFirst()) {
+          if (hit.score() > maxSemantic) {
+            maxSemantic = hit.score();
+          }
         }
-      }
-      if (maxSemantic >= threshold) {
-        var topK = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
-        return expandAlongClaims(scope, queryText, topK, k, now, effectiveGraphHops);
+        if (maxSemantic >= threshold) {
+          ranked = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
+        } else if (skipRerankByIntent) {
+          // #391: Intent gate override — temporal and contradiction queries skip rerank.
+          ranked = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
+        } else {
+          // The precision stage: the reranker orders the survivors, and only its top k return.
+          var order =
+              reranker
+                  .get()
+                  .rerank(queryText, recalled.stream().map(MemoryRecord::content).toList());
+          var reranked = new ArrayList<MemoryRecord>(Math.min(k, order.size()));
+          var seen = new java.util.HashSet<Integer>();
+          for (var position : order) {
+            if (position == null
+                || position < 0
+                || position >= recalled.size()
+                || !seen.add(position)) {
+              continue; // a model inventing or repeating indices must not corrupt results
+            }
+            reranked.add(recalled.get(position));
+            if (reranked.size() == k) {
+              break;
+            }
+          }
+          // A reranker that dropped valid candidates still owes the caller k where k exist.
+          for (var memory : recalled) {
+            if (reranked.size() == k) {
+              break;
+            }
+            if (!reranked.contains(memory)) {
+              reranked.add(memory);
+            }
+          }
+          ranked = List.copyOf(reranked);
+        }
+      } else if (skipRerankByIntent) {
+        ranked = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
+      } else {
+        // The precision stage: the reranker orders the survivors, and only its top k return.
+        var order =
+            reranker.get().rerank(queryText, recalled.stream().map(MemoryRecord::content).toList());
+        var reranked = new ArrayList<MemoryRecord>(Math.min(k, order.size()));
+        var seen = new java.util.HashSet<Integer>();
+        for (var position : order) {
+          if (position == null
+              || position < 0
+              || position >= recalled.size()
+              || !seen.add(position)) {
+            continue; // a model inventing or repeating indices must not corrupt results
+          }
+          reranked.add(recalled.get(position));
+          if (reranked.size() == k) {
+            break;
+          }
+        }
+        // A reranker that dropped valid candidates still owes the caller k where k exist.
+        for (var memory : recalled) {
+          if (reranked.size() == k) {
+            break;
+          }
+          if (!reranked.contains(memory)) {
+            reranked.add(memory);
+          }
+        }
+        ranked = List.copyOf(reranked);
       }
     }
-    // #391: Intent gate override — temporal and contradiction queries skip rerank.
-    if (skipRerankByIntent) {
-      var topK = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
-      return expandAlongClaims(scope, queryText, topK, k, now, effectiveGraphHops);
+
+    // #390: Trust occupancy quota — cap the fraction of untrusted content in retrieved results.
+    var trustQuota = settings.trustQuota();
+    if (trustQuota < 1.0) {
+      ranked = com.integrallis.memory.core.retrieval.TrustQuota.apply(ranked, k, trustQuota);
     }
-    // The precision stage: the reranker orders the survivors, and only its top k return. Note the
-    // wider candidate set was touched above — a reranking arm perturbs access times more than a
-    // plain one, which is part of its recorded configuration, not a surprise.
-    var order =
-        reranker.get().rerank(queryText, recalled.stream().map(MemoryRecord::content).toList());
-    var reranked = new ArrayList<MemoryRecord>(Math.min(k, order.size()));
-    var seen = new java.util.HashSet<Integer>();
-    for (var position : order) {
-      if (position == null || position < 0 || position >= recalled.size() || !seen.add(position)) {
-        continue; // a model inventing or repeating indices must not corrupt results
-      }
-      reranked.add(recalled.get(position));
-      if (reranked.size() == k) {
-        break;
-      }
-    }
-    // A reranker that dropped valid candidates still owes the caller k where k exist.
-    for (var memory : recalled) {
-      if (reranked.size() == k) {
-        break;
-      }
-      if (!reranked.contains(memory)) {
-        reranked.add(memory);
-      }
-    }
-    return expandAlongClaims(scope, queryText, List.copyOf(reranked), k, now, effectiveGraphHops);
+
+    return expandAlongClaims(scope, queryText, ranked, k, now, effectiveGraphHops);
   }
 
   /**
