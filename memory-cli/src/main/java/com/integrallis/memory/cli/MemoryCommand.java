@@ -48,6 +48,7 @@ import picocli.CommandLine.Spec;
       UpCommand.class,
       DownCommand.class,
       SchemaCommand.class,
+      ShellCommand.class,
       CompletionCommand.class
     })
 final class MemoryCommand implements Callable<Integer> {

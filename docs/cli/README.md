@@ -19,7 +19,7 @@ backend interface with an embedded and a remote implementation. C1 puts the stor
 preconditions (`--if-match`).
 
 Not here yet: explain and diff (C2), interchange, backup and forgetting (C3), quality gates (C4),
-agent installers (C5), and fish and PowerShell completion. Startup time is not measured: the C0 gate
+agent installers (C5), GraalVM native image (#403), and fish and PowerShell completion. Startup time is not measured: the C0 gate
 asks for it on a bench box, for both the JVM jar and a native image, and neither number exists.
 
 ## Running it
@@ -423,6 +423,12 @@ removed when the process exits.
 | --- | --- | --- |
 | `--pid-file` FILE | `$MEMORY_HOME/server.pid` | Where the PID was written. |
 | `--wait` SECONDS | 10 | How long to wait for the process to exit before SIGKILL. |
+
+### `memory shell`
+
+An interactive REPL that keeps the backend open. JLine 3 provides history (saved to `$MEMORY_HOME/shell-history`),
+tab-completion for commands and options, line editing, and syntax highlighting. Type `exit` or `quit` to leave;
+`Ctrl-C` cancels the current command and returns to the prompt. The prompt shows `tenant/user(agent)> `.
 
 ### `memory schema`
 
