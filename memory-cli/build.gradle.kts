@@ -8,7 +8,7 @@
 
 plugins {
     application
-    id("org.graalvm.buildtools.native") version "0.10.2"
+    id("org.graalvm.buildtools.native") version "0.10.6"
 }
 
 dependencies {
@@ -40,9 +40,22 @@ graalvmNative {
             buildArgs.add("--enable-native-access=ALL-UNNAMED")
             // The embedder loads a native library through JNI; GraalVM needs to see those classes.
             buildArgs.add("-H:+ReportExceptionStackTraces")
-            buildArgs.add("-H:Name=memory")
-            // picocli codegen needs reflection metadata for its annotation-driven parser.
-            buildArgs.add("--initialize-at-build-time=com.integrallis.memory.cli")
+            // picocli has its own native-image reachability metadata; our CLI classes do not need
+            // build-time init (and doing so transitively initializes JLine, which on macOS forces
+            // shared-library mode or causes segfaults on Linux).
+            // buildArgs.add("--initialize-at-build-time=com.integrallis.memory.cli")
+            // buildArgs.add("--initialize-at-run-time=org.jline")
+            // Jackson 3.x is used for JSON and YAML parsing; its mappers hold static caches that
+            // must be resolved at build time or they end up in the heap uninitialized (#409).
+            buildArgs.add("--initialize-at-build-time=tools.jackson.core")
+            buildArgs.add("--initialize-at-build-time=tools.jackson.databind")
+            buildArgs.add("--initialize-at-build-time=tools.jackson.dataformat")
+            // Jackson 2.x annotations are pulled in as a transitive dependency and also populate
+            // the image heap (JsonInclude.Value constants used by the mapper configuration).
+            buildArgs.add("--initialize-at-build-time=com.fasterxml.jackson.annotation")
+            // SnakeYAML engine v2 is used by Jackson YAML dataformat; its enum constants are
+            // referenced statically during mapper setup.
+            buildArgs.add("--initialize-at-build-time=org.snakeyaml.engine")
         }
     }
 }
@@ -54,7 +67,7 @@ val launcherJvmArgs = listOf("--add-modules=jdk.incubator.vector", "--enable-nat
 
 application {
     applicationName = "memory"
-    mainClass = "com.integrallis.memory.cli.MemoryCliMain"
+    mainClass.set("com.integrallis.memory.cli.MemoryCliMain")
     applicationDefaultJvmArgs = launcherJvmArgs
 }
 
