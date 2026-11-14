@@ -8,6 +8,7 @@
 
 plugins {
     application
+    id("org.graalvm.buildtools.native") version "0.10.2"
 }
 
 dependencies {
@@ -24,8 +25,26 @@ dependencies {
         "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2"
     )
     implementation("info.picocli:picocli:4.7.7")
+    // JLine 3: interactive shell with history, completion, line editing (#402). BSD-2, permissive.
+    implementation("org.jline:jline:3.29.0")
     implementation("tools.jackson.core:jackson-databind:3.1.4")
     implementation("tools.jackson.dataformat:jackson-dataformat-yaml:3.1.4")
+}
+
+graalvmNative {
+    binaries {
+        named("main") {
+            imageName.set("memory")
+            mainClass.set("com.integrallis.memory.cli.MemoryCliMain")
+            buildArgs.add("--add-modules=jdk.incubator.vector")
+            buildArgs.add("--enable-native-access=ALL-UNNAMED")
+            // The embedder loads a native library through JNI; GraalVM needs to see those classes.
+            buildArgs.add("-H:+ReportExceptionStackTraces")
+            buildArgs.add("-H:Name=memory")
+            // picocli codegen needs reflection metadata for its annotation-driven parser.
+            buildArgs.add("--initialize-at-build-time=com.integrallis.memory.cli")
+        }
+    }
 }
 
 // The embedder needs the Vector API and native access. The JVM prints its incubator-module warning
@@ -51,6 +70,7 @@ val cliDocs = rootProject.layout.projectDirectory.dir("docs/cli")
 tasks.withType<Test>().configureEach {
     systemProperty("memory.cli.docs", cliDocs.asFile.absolutePath)
     systemProperty("memory.cli.jvmArgs", launcherJvmArgs.joinToString(" "))
+    systemProperty("memory.install.script", rootProject.layout.projectDirectory.file("install.sh").asFile.absolutePath)
     inputs.dir(cliDocs).withPropertyName("cliDocs")
 }
 

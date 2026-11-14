@@ -1,0 +1,55 @@
+name: native-image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+    paths:
+      - "memory-cli/**"
+      - "install.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+            label: linux-x86_64
+          - os: macos-latest
+            arch: aarch64
+            label: darwin-aarch64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: set up JDK 25 (GraalVM)
+        uses: actions/setup-java@v4
+        with:
+          java-version: "25"
+          distribution: "graalvm"
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: build native image
+        run: ./gradlew :memory-cli:nativeCompile --parallel
+
+      - name: smoke test
+        run: |
+          BIN="memory-cli/build/native/nativeCompile/memory"
+          "$BIN" --version
+          "$BIN" --help | grep -q "remember"
+          echo "Smoke test passed for ${{ matrix.label }}"
+
+      - name: upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: memory-${{ matrix.label }}
+          path: memory-cli/build/native/nativeCompile/memory

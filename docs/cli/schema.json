@@ -157,7 +157,7 @@
       "description" : "Print version information and exit."
     } ],
     "parameters" : [ ],
-    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "task", "config", "profile", "up", "down", "schema", "completion" ]
+    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "task", "config", "profile", "up", "down", "schema", "shell", "completion" ]
   }, {
     "path" : "memory remember",
     "description" : "Store a memory through admission: deduplicated, contradiction-checked, and judged by the write policy. Prints the admission decision and the memory it left in place. A refusal exits 3.",
@@ -835,6 +835,22 @@
   }, {
     "path" : "memory schema",
     "description" : "Print the machine-readable command schema, generated from the parser. With -o human the schema is printed as JSON.",
+    "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory shell",
+    "description" : "Start an interactive shell with the backend kept open. Commands are the same as the single-shot CLI. Type 'exit' or 'quit' to leave.",
     "options" : [ {
       "names" : [ "-h", "--help" ],
       "global" : false,

@@ -1,0 +1,36 @@
+name: packaging
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  templates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: validate Homebrew formula template
+        run: |
+          ruby -c packaging/homebrew/memory.rb.template
+          echo "Homebrew formula syntax OK"
+
+      - name: validate Scoop manifest template
+        run: |
+          python3 -c "import json; json.load(open('packaging/scoop/memory.json.template'))"
+          echo "Scoop manifest JSON OK"
+
+      - name: validate install.sh
+        run: |
+          sh -n install.sh
+          echo "install.sh syntax OK"
+
+      - name: install.sh dry-run
+        env:
+          VERSION: v0.0.1-SNAPSHOT
+        run: |
+          sh install.sh --dry-run --version "$VERSION"
