@@ -21,8 +21,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.integrallis.vectors.core.EmbeddingRecipe;
 import com.integrallis.vectors.core.SimilarityFunction;
 import com.integrallis.vectors.db.VectorCollection;
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,11 +34,14 @@ import org.junit.jupiter.api.io.TempDir;
  * Characterises the vectors behaviour {@link VectorCollectionIndex} works around, so the workaround
  * is retired by evidence rather than by memory.
  *
- * <p>A persistent collection built with a recipe anchors the recipe's hash in its manifest at build
- * time, but writes {@code recipe.json} only on a commit that has work. Closed (or killed) before
- * that first commit, it leaves a manifest that anchors a file that does not exist, and every later
- * open fails. If this test starts failing, vectors has fixed the ordering and the sidecar pre-write
- * in {@link VectorCollectionIndex} can be reconsidered.
+ * <p>History. Through vectors 0.1.33 a persistent collection built with a recipe anchored the
+ * recipe's hash in its manifest at build time but wrote {@code recipe.json} only on a commit that
+ * had work; closed before that first commit, it never reopened. vectors 0.1.34 writes the sidecar
+ * at build time, which closes that trap — but writes it before anything has created the storage
+ * root, so building at a path that does not exist yet fails instead (fixed in vectors 0.1.36). This
+ * test pins both facts for the version this build resolves (0.1.34 through modeljars 0.1.78). When
+ * the second one starts failing, the pin has moved past 0.1.36 and the sidecar pre-write in {@link
+ * VectorCollectionIndex} can be reconsidered.
  */
 class RecipeAnchorTrapTest {
 
@@ -53,18 +58,28 @@ class RecipeAnchorTrapTest {
   }
 
   @Test
-  @DisplayName("vectors alone: a recipe collection closed before its first commit does not reopen")
-  void upstreamTrapStillPresent(@TempDir Path dir) {
+  @DisplayName("vectors 0.1.34: a recipe collection closed before its first commit reopens")
+  void emptyRecipeCollectionReopens(@TempDir Path dir) throws IOException {
     var root = dir.resolve("vectors");
+    Files.createDirectories(root);
     open(root).close();
 
-    assertThat(Files.exists(root.resolve("recipe.json"))).isFalse();
+    assertThat(Files.exists(root.resolve("recipe.json"))).isTrue();
+    try (var reopened = open(root)) {
+      assertThat(reopened).isNotNull();
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "vectors 0.1.34: building a recipe collection at a path that does not exist yet fails")
+  void freshStoragePathStillFails(@TempDir Path dir) {
+    var root = dir.resolve("vectors");
+
     assertThatThrownBy(() -> open(root))
         .isInstanceOf(UncheckedIOException.class)
-        .hasRootCauseMessage(
-            "Collection manifest declares an embedding recipe (hash "
-                + RECIPE.recipeHash()
-                + ") but recipe.json is missing. The collection claims provenance it cannot"
-                + " produce; restore the file or rebuild the collection.");
+        .hasMessage("failed to write recipe.json")
+        .rootCause()
+        .isInstanceOf(NoSuchFileException.class);
   }
 }
