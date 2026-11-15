@@ -17,6 +17,7 @@ package com.integrallis.memory.core.graph;
 
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.store.ClaimIndex;
 import com.integrallis.memory.core.MemoryStore;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -168,6 +169,63 @@ public final class ClaimGraph {
       graph.graph.addVertex(from);
       graph.graph.addVertex(to);
       graph.graph.addEdge(from, to, edge);
+    }
+    return graph;
+  }
+
+  /**
+   * #388: Seed-based assembly using a {@link ClaimIndex} instead of a full segment scan.
+   *
+   * <p>Starting from each seed entity, walks outward up to {@code maxDepth} hops using the index,
+   * adding only the traversed edges to the graph. The result is exactly the neighbourhood the
+   * seeded walk would see over a fully assembled graph, minus entities and edges no seed reaches.
+   *
+   * <p>The graph returned is conservative: if a seed is not in the index it produces no edges,
+   * which is the same as an assembled graph where the entity has no claims.
+   */
+  public static ClaimGraph assemble(
+      ClaimIndex index,
+      MemoryScope scope,
+      Instant believedAt,
+      List<String> seedEntities,
+      int maxDepth) {
+    Objects.requireNonNull(index, "index");
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(believedAt, "believedAt");
+    Objects.requireNonNull(seedEntities, "seedEntities");
+    if (maxDepth < 1) {
+      return new ClaimGraph();
+    }
+    var graph = new ClaimGraph();
+    var visited = new LinkedHashSet<String>();
+    var frontier = new ArrayList<String>();
+    for (var seed : seedEntities) {
+      frontier.add(key(seed));
+    }
+    for (var depth = 0; depth < maxDepth && !frontier.isEmpty(); depth++) {
+      var nextFrontier = new ArrayList<String>();
+      for (var entity : frontier) {
+        if (!visited.add(entity)) {
+          continue;
+        }
+        var edges = index.bySubject(scope, entity, believedAt);
+        for (var record : edges) {
+          var subject = record.metadata().get(SUBJECT_KEY);
+          var predicate = record.metadata().get(PREDICATE_KEY);
+          var object = record.metadata().get(OBJECT_KEY);
+          if (subject == null || predicate == null || object == null) {
+            continue;
+          }
+          var from = key(subject);
+          var to = key(object);
+          var edge = new Edge(from, predicate, object, record);
+          graph.graph.addVertex(from);
+          graph.graph.addVertex(to);
+          graph.graph.addEdge(from, to, edge);
+          nextFrontier.add(to);
+        }
+      }
+      frontier = nextFrontier;
     }
     return graph;
   }

@@ -34,6 +34,7 @@ import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.memory.api.recency.RecencyModel;
+import com.integrallis.memory.api.store.ClaimIndex;
 import com.integrallis.memory.api.store.DocumentStore;
 import com.integrallis.memory.api.store.TextIndex;
 import com.integrallis.memory.api.store.VectorIndex;
@@ -167,6 +168,7 @@ public final class MemoryStore implements AutoCloseable {
 
   private final VectorIndex index;
   private final Optional<TextIndex> textIndex;
+  private Optional<ClaimIndex> claimIndex;
   private final ReciprocalRankFusion fusion;
   private final RecencyModel recency = RecencyModel.defaults();
   private final RetrievalSettings settings;
@@ -275,7 +277,18 @@ public final class MemoryStore implements AutoCloseable {
   /** Composes a memory store with explicit retrieval settings, for tuning and measurement. */
   public MemoryStore(
       DocumentStore documents, VectorIndex index, TextIndex textIndex, RetrievalSettings settings) {
-    this(documents, index, textIndex, settings, null, 3);
+    this(documents, index, textIndex, settings, null, 3, null);
+  }
+
+  /** Composes a memory store with explicit retrieval settings and reranker. */
+  public MemoryStore(
+      DocumentStore documents,
+      VectorIndex index,
+      TextIndex textIndex,
+      RetrievalSettings settings,
+      com.integrallis.memory.api.inference.Reranker reranker,
+      int rerankOverFetch) {
+    this(documents, index, textIndex, settings, reranker, rerankOverFetch, null);
   }
 
   /**
@@ -287,6 +300,7 @@ public final class MemoryStore implements AutoCloseable {
    * @param reranker the precision stage, or {@code null} for none
    * @param rerankOverFetch candidates fetched per requested result when reranking (the reference
    *     system used 3)
+   * @param claimIndex entity index for claim graph assembly, or {@code null}
    */
   public MemoryStore(
       DocumentStore documents,
@@ -294,11 +308,13 @@ public final class MemoryStore implements AutoCloseable {
       TextIndex textIndex,
       RetrievalSettings settings,
       com.integrallis.memory.api.inference.Reranker reranker,
-      int rerankOverFetch) {
+      int rerankOverFetch,
+      ClaimIndex claimIndex) {
     this.rawDocuments = Objects.requireNonNull(documents, "documents");
     this.documents = new BelowEpochHidden(documents);
     this.index = Objects.requireNonNull(index, "index");
     this.textIndex = Optional.ofNullable(textIndex);
+    this.claimIndex = Optional.ofNullable(claimIndex);
     this.settings = Objects.requireNonNull(settings, "settings");
     this.fusion = new ReciprocalRankFusion(settings.fusionSmoothing());
     this.reranker = Optional.ofNullable(reranker);
@@ -349,6 +365,17 @@ public final class MemoryStore implements AutoCloseable {
    */
   public void intentClassifier(com.integrallis.memory.api.inference.IntentClassifier classifier) {
     this.intentClassifier = classifier;
+  }
+
+  /**
+   * Installs a claim index (#388) that replaces full-segment scans with entity lookups when
+   * assembling claim graphs. When set, graph expansion seeds from indexed neighbours rather than
+   * scanning the whole segment.
+   *
+   * @param claimIndex the index, or {@code null} to remove
+   */
+  public void claimIndex(ClaimIndex claimIndex) {
+    this.claimIndex = Optional.ofNullable(claimIndex);
   }
 
   /**
@@ -4539,6 +4566,55 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * #388: Team-memory recall. Searches across multiple scopes in order, deduplicating by record id.
+   *
+   * <p>The primary scope's results are ranked and returned first; supplementary scopes backfill
+   * where the primary returned fewer than {@code k} distinct records. Ranking is scope-local:
+   * scores from different segments are not blended, so the order respects each scope's internal
+   * relevance and the primary scope's results always lead.
+   *
+   * @param scopes ordered: first is primary, the rest are supplementary
+   */
+  public List<MemoryRecord> recall(
+      java.util.List<MemoryScope> scopes,
+      String queryText,
+      float[] queryEmbedding,
+      int k,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch) {
+    Objects.requireNonNull(scopes, "scopes");
+    if (scopes.isEmpty()) {
+      throw new IllegalArgumentException("at least one scope must be provided");
+    }
+    if (scopes.size() == 1) {
+      return recall(scopes.getFirst(), queryText, queryEmbedding, k, filter, now, touch);
+    }
+    var have = new java.util.LinkedHashSet<String>();
+    var union = new ArrayList<MemoryRecord>();
+    for (var scope : scopes) {
+      if (union.size() >= k) {
+        break;
+      }
+      var partial =
+          recall(
+              scope,
+              queryText,
+              queryEmbedding,
+              k,
+              filter,
+              now,
+              touch && scope == scopes.getFirst());
+      for (var record : partial) {
+        if (have.add(record.id()) && union.size() < k) {
+          union.add(record);
+        }
+      }
+    }
+    return List.copyOf(union);
+  }
+
+  /**
    * Adds the memories a claim walk crosses, with an explicit graph-hop limit that may differ from
    * the configured default (e.g. boosted by an intent gate for entity queries, #391).
    *
@@ -5604,6 +5680,7 @@ public final class MemoryStore implements AutoCloseable {
     reindexLookups(record);
     index.upsert(record, embedding);
     textIndex.ifPresent(text -> text.index(record));
+    claimIndex.ifPresent(idx -> idx.upsert(record));
   }
 
   /**
