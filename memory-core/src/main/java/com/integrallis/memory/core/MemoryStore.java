@@ -30,6 +30,8 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.Construction;
 import com.integrallis.memory.api.provenance.Trust;
 import com.integrallis.memory.api.provenance.Verification;
+import com.integrallis.memory.api.query.Fusion;
+import com.integrallis.memory.api.query.FusionType;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.api.query.ScoredId;
@@ -41,6 +43,7 @@ import com.integrallis.memory.api.store.VectorIndex;
 import com.integrallis.memory.api.temporal.InvalidationClaim;
 import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.core.codec.MemoryRecordCodec;
+import com.integrallis.memory.core.retrieval.AdditiveNormalisedFusion;
 import com.integrallis.memory.core.retrieval.MaximalMarginalRelevance;
 import com.integrallis.memory.core.retrieval.ReciprocalRankFusion;
 import java.time.Instant;
@@ -169,7 +172,7 @@ public final class MemoryStore implements AutoCloseable {
   private final VectorIndex index;
   private final Optional<TextIndex> textIndex;
   private Optional<ClaimIndex> claimIndex;
-  private final ReciprocalRankFusion fusion;
+  private final Fusion fusion;
   private final RecencyModel recency = RecencyModel.defaults();
   private final RetrievalSettings settings;
 
@@ -316,7 +319,10 @@ public final class MemoryStore implements AutoCloseable {
     this.textIndex = Optional.ofNullable(textIndex);
     this.claimIndex = Optional.ofNullable(claimIndex);
     this.settings = Objects.requireNonNull(settings, "settings");
-    this.fusion = new ReciprocalRankFusion(settings.fusionSmoothing());
+    this.fusion =
+        settings.fusionType() == FusionType.ADDITIVE
+            ? new AdditiveNormalisedFusion()
+            : new ReciprocalRankFusion(settings.fusionSmoothing());
     this.reranker = Optional.ofNullable(reranker);
     if (rerankOverFetch < 1) {
       throw new IllegalArgumentException("rerankOverFetch must be at least 1");

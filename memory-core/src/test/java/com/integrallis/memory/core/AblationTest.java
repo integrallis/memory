@@ -23,6 +23,7 @@ import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.query.FusionType;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
@@ -103,7 +104,21 @@ class AblationTest {
         .isThrownBy(
             () ->
                 new RetrievalSettings(
-                    false, false, 0.0f, 4, 60, true, 0.8, false, 0.7, 0.0, 0, true, 0.0f, 1.0));
+                    false,
+                    false,
+                    0.0f,
+                    4,
+                    60,
+                    true,
+                    0.8,
+                    false,
+                    0.7,
+                    0.0,
+                    0,
+                    true,
+                    0.0f,
+                    1.0,
+                    FusionType.RRF));
   }
 
   @Test
