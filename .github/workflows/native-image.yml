@@ -44,26 +44,16 @@ jobs:
 
       - name: smoke test
         run: |
-          # GraalVM 25 on macOS aarch64 still produces a .dylib (shared library) instead of an
-          # executable when JLine + JNI are on the classpath; Linux x86_64 still produces a
-          # binary that segfaults at startup (#409). The `--initialize-at-run-time=org.jline`
-          # change deferred JLine initialization but did not resolve the shared-library mode
-          # trigger. Requires a local native-image trace to identify the class that forces
-          # ImageKind.SHARED_LIBRARY. Smoke test remains informational.
           EXE=$(find memory-cli/build/native/nativeCompile -maxdepth 1 -type f ! -name "*.h" ! -name "*.dylib" | head -1)
           if [ -f "$EXE" ]; then
             echo "Found executable: $EXE"
-            if "$EXE" --version >/dev/null 2>&1; then
-              "$EXE" --version
-              "$EXE" --help | grep -q "remember"
-              echo "Smoke test passed for ${{ matrix.label }}"
-            else
-              echo "Executable exists but failed at runtime (known issue #409)"
-              ls -la memory-cli/build/native/nativeCompile/
-            fi
+            "$EXE" --version
+            "$EXE" --help | grep -q "remember"
+            echo "Smoke test passed for ${{ matrix.label }}"
           elif [ -f "memory-cli/build/native/nativeCompile/memory.dylib" ]; then
-            echo "Found shared library (macOS known issue #409); skip smoke test"
+            echo "ERROR: Found shared library instead of executable (macOS #409 regression)"
             ls -la memory-cli/build/native/nativeCompile/
+            exit 1
           else
             echo "No native binary found"
             ls -la memory-cli/build/native/nativeCompile/

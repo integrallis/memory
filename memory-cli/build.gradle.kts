@@ -25,8 +25,13 @@ dependencies {
         "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2"
     )
     implementation("info.picocli:picocli:4.7.7")
-    // JLine 3: interactive shell with history, completion, line editing (#402). BSD-2, permissive.
-    implementation("org.jline:jline:3.29.0")
+    // JLine 3: interactive shell (#402). We use only the terminal + reader modules, not the fat
+    // jar that bundles JNI/JNA/Jansi/FFM providers. Native-image includes every provider it finds
+    // via ServiceLoader; the JNI providers register callbacks that force shared-library mode,
+    // producing .dylib on macOS and a .so on Linux instead of an executable (#409). The exec
+    // (dumb) provider is pure Java and sufficient for the CLI shell.
+    implementation("org.jline:jline-terminal:3.29.0")
+    implementation("org.jline:jline-reader:3.29.0")
     implementation("tools.jackson.core:jackson-databind:3.1.4")
     implementation("tools.jackson.dataformat:jackson-dataformat-yaml:3.1.4")
 }
@@ -40,13 +45,9 @@ graalvmNative {
             buildArgs.add("--enable-native-access=ALL-UNNAMED")
             // The embedder loads a native library through JNI; GraalVM needs to see those classes.
             buildArgs.add("-H:+ReportExceptionStackTraces")
-            // JLine loads native libraries (JNI/JNA/FFM) and must NOT be initialized at build
-            // time: doing so causes macOS to produce a .dylib instead of an executable,
-            // and causes Linux to segfault when JLine tries to extract and load its native
-            // library during image generation (#409). JLine ships its own reachability
-            // metadata (reflection, resources, JNI) which handles inclusion; initialization
-            // must be deferred to runtime.
-            buildArgs.add("--initialize-at-run-time=org.jline")
+            // JLine terminal + reader modules are pure Java; the fat jar's bundled JNI/JNA/FFM
+            // providers are excluded. If JLine's auto-discovery still fires, force dumb.
+            buildArgs.add("-Djline.terminal.type=dumb")
             // picocli has its own native-image reachability metadata; our CLI classes do not need
             // build-time init.
             // Jackson 3.x is used for JSON and YAML parsing; its mappers hold static caches that
