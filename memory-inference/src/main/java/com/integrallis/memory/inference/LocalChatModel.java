@@ -189,6 +189,24 @@ public final class LocalChatModel implements ChatModel, AutoCloseable {
     return generate(system, user, maxTokens);
   }
 
+  @Override
+  public java.util.List<String> completeBatch(
+      String system, java.util.List<String> users, int maxTokens) {
+    var results = new java.util.ArrayList<String>(users.size());
+    if (batch == 1) {
+      synchronized (serial) {
+        for (String user : users) {
+          results.add(generate(system, user, maxTokens));
+        }
+      }
+    } else {
+      for (String user : users) {
+        results.add(generate(system, user, maxTokens));
+      }
+    }
+    return results;
+  }
+
   private String generate(String system, String user, int maxTokens) {
     calls.incrementAndGet();
     var prompt =

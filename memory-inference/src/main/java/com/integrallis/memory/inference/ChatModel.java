@@ -44,6 +44,20 @@ public interface ChatModel {
   String complete(String system, String user, int maxTokens);
 
   /**
+   * Batch completions over the same system instruction with multiple user texts.
+   *
+   * <p>The default implementation is sequential per-text calls; a local model may override with a
+   * shared-prefix backend that pre-fills the system prompt once and forks per-text (#32).
+   *
+   * @param users one user text per completion to run
+   * @return answers in the same order as {@code users}
+   */
+  default java.util.List<String> completeBatch(
+      String system, java.util.List<String> users, int maxTokens) {
+    return users.stream().map(u -> complete(system, u, maxTokens)).toList();
+  }
+
+  /**
    * Counts tokens in {@code text} using this model's own tokenizer, for measurements that must
    * agree with what the model counts (#21). A model that cannot tokenise returns zero so the
    * measurement is visibly incomplete rather than silently wrong.
