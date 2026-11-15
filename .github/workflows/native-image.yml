@@ -44,12 +44,9 @@ jobs:
 
       - name: smoke test
         run: |
-          # GraalVM 25 on macOS aarch64 still produces a .dylib (shared library) instead of an
-          # executable when JLine + JNI are on the classpath; Linux x86_64 still produces a
-          # binary that segfaults at startup (#409). The `--initialize-at-run-time=org.jline`
-          # change deferred JLine initialization but did not resolve the shared-library mode
-          # trigger. Requires a local native-image trace to identify the class that forces
-          # ImageKind.SHARED_LIBRARY. Smoke test remains informational.
+          # #409: native-image still produces .dylib/.so despite selective JLine modules.
+          # Excluding jline-native reduced JNI registrations from 72 to 58 types, but did not
+          # eliminate shared-library mode. Root cause unknown — requires local GraalVM trace.
           EXE=$(find memory-cli/build/native/nativeCompile -maxdepth 1 -type f ! -name "*.h" ! -name "*.dylib" | head -1)
           if [ -f "$EXE" ]; then
             echo "Found executable: $EXE"
