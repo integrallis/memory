@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.core.retrieval;
 
+import com.integrallis.memory.api.query.Fusion;
 import com.integrallis.memory.api.query.ScoredId;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -41,7 +42,7 @@ import java.util.Objects;
  *
  * <p>Ties break on identifier, so repeated fusions of the same inputs cannot disagree.
  */
-public final class ReciprocalRankFusion {
+public final class ReciprocalRankFusion implements Fusion {
 
   /** The conventional smoothing constant. */
   public static final int DEFAULT_SMOOTHING = 60;

@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.api.query;
 
+// noinspection JavadocReference — cross-module javadoc links are forbidden by build policy
 /**
  * Every stage of retrieval, expressed as data: which retrievers run, how their results are fused,
  * and which re-ranking stages apply.
@@ -39,6 +40,7 @@ package com.integrallis.memory.api.query;
  * @param semanticWeight relevance against recency, in {@code [0, 1]}; 1 disables recency's effect
  * @param diversityEnabled whether results are re-ordered to reduce near-duplicates
  * @param diversityLambda relevance against variety, in {@code [0, 1]}; 1 is pure relevance
+ * @param fusionType which fusion algorithm to use: RRF (default) or additive normalised
  */
 public record RetrievalSettings(
     boolean semanticEnabled,
@@ -54,7 +56,8 @@ public record RetrievalSettings(
     int graphHops,
     boolean narrateExpansion,
     float difficultyGateThreshold,
-    double trustQuota) {
+    double trustQuota,
+    FusionType fusionType) {
 
   public RetrievalSettings {
     if (importanceWeight < 0.0 || importanceWeight > 1.0) {
@@ -84,6 +87,9 @@ public record RetrievalSettings(
     if (trustQuota < 0.0 || trustQuota > 1.0) {
       throw new IllegalArgumentException("trustQuota must be in [0, 1]: " + trustQuota);
     }
+    if (fusionType == null) {
+      throw new IllegalArgumentException("fusionType must not be null");
+    }
   }
 
   /**
@@ -100,7 +106,7 @@ public record RetrievalSettings(
    */
   public static RetrievalSettings defaults() {
     return new RetrievalSettings(
-        true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0, 0, true, 0.0f, 1.0);
+        true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0, 0, true, 0.0f, 1.0, FusionType.RRF);
   }
 
   // --- ablations ------------------------------------------------------------
@@ -135,7 +141,8 @@ public record RetrievalSettings(
         graphHops,
         narrateExpansion,
         difficultyGateThreshold,
-        trustQuota);
+        trustQuota,
+        fusionType);
   }
 
   /**
@@ -166,7 +173,8 @@ public record RetrievalSettings(
         hops,
         narrateExpansion,
         difficultyGateThreshold,
-        trustQuota);
+        trustQuota,
+        fusionType);
   }
 
   /**
@@ -192,7 +200,8 @@ public record RetrievalSettings(
         graphHops,
         narrate,
         difficultyGateThreshold,
-        trustQuota);
+        trustQuota,
+        fusionType);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -220,7 +229,8 @@ public record RetrievalSettings(
         graphHops,
         narrateExpansion,
         difficultyGateThreshold,
-        trustQuota);
+        trustQuota,
+        fusionType);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -248,7 +258,8 @@ public record RetrievalSettings(
         graphHops,
         narrateExpansion,
         difficultyGateThreshold,
-        trustQuota);
+        trustQuota,
+        fusionType);
   }
 
   /** The same settings with a different similarity floor. */
@@ -267,7 +278,8 @@ public record RetrievalSettings(
         graphHops,
         narrateExpansion,
         difficultyGateThreshold,
-        trustQuota);
+        trustQuota,
+        fusionType);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
@@ -286,7 +298,8 @@ public record RetrievalSettings(
         graphHops,
         narrateExpansion,
         difficultyGateThreshold,
-        trustQuota);
+        trustQuota,
+        fusionType);
   }
 
   /** The same settings with a different over-fetch multiplier. */
@@ -305,7 +318,8 @@ public record RetrievalSettings(
         graphHops,
         narrateExpansion,
         difficultyGateThreshold,
-        trustQuota);
+        trustQuota,
+        fusionType);
   }
 
   /**
@@ -330,7 +344,8 @@ public record RetrievalSettings(
         graphHops,
         narrateExpansion,
         difficultyGateThreshold,
-        trustQuota);
+        trustQuota,
+        fusionType);
   }
 
   /**
@@ -355,7 +370,8 @@ public record RetrievalSettings(
         graphHops,
         narrateExpansion,
         threshold,
-        trustQuota);
+        trustQuota,
+        fusionType);
   }
 
   /**
@@ -378,7 +394,32 @@ public record RetrievalSettings(
         graphHops,
         narrateExpansion,
         difficultyGateThreshold,
-        quota);
+        quota,
+        fusionType);
+  }
+
+  /**
+   * Switch the rank-fusion algorithm (#71).
+   *
+   * @param fusionType RRF (default) or additive normalised fusion
+   */
+  public RetrievalSettings withFusionType(FusionType fusionType) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType);
   }
 
   /**
@@ -397,6 +438,7 @@ public record RetrievalSettings(
             : "";
     var gate = difficultyGateThreshold > 0 ? " gate=" + difficultyGateThreshold : "";
     var quota = trustQuota < 1.0 ? " trustQuota=" + trustQuota : "";
+    var fusion = fusionType != FusionType.RRF ? " fusion=" + fusionType.name().toLowerCase() : "";
     return "%s floor=%.2f overFetch=%d rrfK=%d recency=%s diversity=%s"
             .formatted(
                 retrievers,
@@ -408,7 +450,8 @@ public record RetrievalSettings(
         + importance
         + graph
         + gate
-        + quota;
+        + quota
+        + fusion;
   }
 
   private static void requireUnitInterval(double value, String name) {
