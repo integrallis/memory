@@ -42,12 +42,14 @@ jobs:
       - name: build native image
         run: ./gradlew :memory-cli:nativeCompile --parallel
 
-      - name: smoke test (best effort — native image is experimental, tracked in #409)
+      - name: smoke test
         run: |
-          # GraalVM 25 on macOS aarch64 produces a .dylib (shared library) instead of an
-          # executable when JLine + JNI are on the classpath; Linux x86_64 produces a
-          # binary that segfaults at startup (#409). The build itself passes; the smoke
-          # test is informational only until the root cause is fixed.
+          # GraalVM 25 on macOS aarch64 still produces a .dylib (shared library) instead of an
+          # executable when JLine + JNI are on the classpath; Linux x86_64 still produces a
+          # binary that segfaults at startup (#409). The `--initialize-at-run-time=org.jline`
+          # change deferred JLine initialization but did not resolve the shared-library mode
+          # trigger. Requires a local native-image trace to identify the class that forces
+          # ImageKind.SHARED_LIBRARY. Smoke test remains informational.
           EXE=$(find memory-cli/build/native/nativeCompile -maxdepth 1 -type f ! -name "*.h" ! -name "*.dylib" | head -1)
           if [ -f "$EXE" ]; then
             echo "Found executable: $EXE"

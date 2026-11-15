@@ -59,7 +59,7 @@ final class ShellCommand extends SubCommand {
     var prompt = buildPrompt(invocation);
 
     try (var _ = Backend.open(invocation)) {
-      var terminal = TerminalBuilder.builder().system(true).build();
+      var terminal = TerminalBuilder.builder().system(true).dumb(true).build();
 
       var reader =
           LineReaderBuilder.builder()

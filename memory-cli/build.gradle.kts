@@ -40,11 +40,15 @@ graalvmNative {
             buildArgs.add("--enable-native-access=ALL-UNNAMED")
             // The embedder loads a native library through JNI; GraalVM needs to see those classes.
             buildArgs.add("-H:+ReportExceptionStackTraces")
+            // JLine loads native libraries (JNI/JNA/FFM) and must NOT be initialized at build
+            // time: doing so causes macOS to produce a .dylib instead of an executable,
+            // and causes Linux to segfault when JLine tries to extract and load its native
+            // library during image generation (#409). JLine ships its own reachability
+            // metadata (reflection, resources, JNI) which handles inclusion; initialization
+            // must be deferred to runtime.
+            buildArgs.add("--initialize-at-run-time=org.jline")
             // picocli has its own native-image reachability metadata; our CLI classes do not need
-            // build-time init (and doing so transitively initializes JLine, which on macOS forces
-            // shared-library mode or causes segfaults on Linux).
-            // buildArgs.add("--initialize-at-build-time=com.integrallis.memory.cli")
-            // buildArgs.add("--initialize-at-run-time=org.jline")
+            // build-time init.
             // Jackson 3.x is used for JSON and YAML parsing; its mappers hold static caches that
             // must be resolved at build time or they end up in the heap uninitialized (#409).
             buildArgs.add("--initialize-at-build-time=tools.jackson.core")
