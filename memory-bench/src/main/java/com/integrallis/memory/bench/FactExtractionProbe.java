@@ -91,6 +91,8 @@ public final class FactExtractionProbe {
     var loadStart = System.nanoTime();
     var batch = Integer.parseInt(System.getenv().getOrDefault("PROBE_BATCH", "1"));
     var workers = Integer.parseInt(System.getenv().getOrDefault("PROBE_WORKERS", "1"));
+    var batchSize = Integer.parseInt(System.getenv().getOrDefault("PROBE_BATCH_SIZE", "8"));
+    var batchMode = Boolean.parseBoolean(System.getenv().getOrDefault("PROBE_BATCH_MODE", "false"));
     // Local only, through the bench's one resolver (#255): a bare hosted id or openai: is refused.
     var local = BenchModels.localOnly(BenchModels.resolve("model argument", modelId, Map.of()));
     try (var model = LocalChatModel.open(local.configured(), batch);
@@ -106,24 +108,58 @@ public final class FactExtractionProbe {
       // Extraction runs on `workers` threads, as ingestion does; scoring is sequential and cheap.
       var results = new java.util.concurrent.ConcurrentHashMap<Integer, Object[]>();
       var wallStart = System.nanoTime();
-      try (var pool = java.util.concurrent.Executors.newFixedThreadPool(workers)) {
-        for (var c = 0; c < chunks.size(); c++) {
-          var index = c;
-          pool.submit(
-              () -> {
-                var start = System.nanoTime();
-                try {
-                  var facts = extractor.extract(chunks.get(index));
-                  var ms = (System.nanoTime() - start) / 1_000_000;
-                  results.put(
-                      index, new Object[] {facts, ms, model.lastUsage().orElse(null), null});
-                } catch (RuntimeException | Error e) {
-                  // A submitted task's exception is held in a Future nobody reads: record it per
-                  // chunk, or the run fails later on a missing result and the cause is lost.
-                  var ms = (System.nanoTime() - start) / 1_000_000;
-                  results.put(index, new Object[] {List.<FactExtractor.Fact>of(), ms, null, e});
-                }
-              });
+      if (batchMode) {
+        // Shared-prefix batch extraction: group chunks into batches of `batchSize` and
+        // call extractBatch once per batch. The model's scheduler handles shared-prefix
+        // optimization internally when batch > 1 (#32).
+        for (var b = 0; b < chunks.size(); b += batchSize) {
+          var end = Math.min(b + batchSize, chunks.size());
+          var batchTexts = chunks.subList(b, end);
+          var batchStart = System.nanoTime();
+          try {
+            var factsList = extractor.extractBatch(batchTexts, List.of());
+            var batchMs = (System.nanoTime() - batchStart) / 1_000_000;
+            for (var i = 0; i < factsList.size(); i++) {
+              results.put(
+                  b + i,
+                  new Object[] {
+                    factsList.get(i),
+                    batchMs / factsList.size(),
+                    model.lastUsage().orElse(null),
+                    null
+                  });
+            }
+          } catch (RuntimeException | Error e) {
+            var batchMs = (System.nanoTime() - batchStart) / 1_000_000;
+            for (var i = 0; i < batchTexts.size(); i++) {
+              results.put(
+                  b + i,
+                  new Object[] {
+                    List.<FactExtractor.Fact>of(), batchMs / batchTexts.size(), null, e
+                  });
+            }
+          }
+        }
+      } else {
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(workers)) {
+          for (var c = 0; c < chunks.size(); c++) {
+            var index = c;
+            pool.submit(
+                () -> {
+                  var start = System.nanoTime();
+                  try {
+                    var facts = extractor.extract(chunks.get(index));
+                    var ms = (System.nanoTime() - start) / 1_000_000;
+                    results.put(
+                        index, new Object[] {facts, ms, model.lastUsage().orElse(null), null});
+                  } catch (RuntimeException | Error e) {
+                    // A submitted task's exception is held in a Future nobody reads: record it per
+                    // chunk, or the run fails later on a missing result and the cause is lost.
+                    var ms = (System.nanoTime() - start) / 1_000_000;
+                    results.put(index, new Object[] {List.<FactExtractor.Fact>of(), ms, null, e});
+                  }
+                });
+          }
         }
       }
       var wallMs = (System.nanoTime() - wallStart) / 1_000_000;
@@ -217,6 +253,8 @@ public final class FactExtractionProbe {
       summary.put("wallMs", wallMs);
       summary.put("workers", workers);
       summary.put("batch", batch);
+      summary.put("batchSize", batchSize);
+      summary.put("batchMode", batchMode);
       summary.put("chunksPerHour", wallMs == 0 ? 0.0 : chunks.size() * 3_600_000.0 / wallMs);
       summary.put("dump", dump.getFileName().toString());
       summary.put("javaVersion", System.getProperty("java.version"));

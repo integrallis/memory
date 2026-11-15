@@ -121,6 +121,40 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
   }
 
   @Override
+  public List<List<Fact>> extractBatch(List<String> texts, List<String> knownPredicates) {
+    String system = LlmFactExtractor.instruction(knownPredicates);
+    var users = texts.stream().filter(t -> t != null && !t.isBlank()).toList();
+    if (users.isEmpty()) {
+      return List.of();
+    }
+    List<String> answers;
+    try {
+      answers = model.completeBatch(system, users, maxOutputTokens);
+      calls.addAndGet(users.size());
+    } catch (RuntimeException e) {
+      callFailures.addAndGet(users.size());
+      if (failOnError) {
+        throw new IllegalStateException("Fact extraction batch failed: " + e.getMessage(), e);
+      }
+      return java.util.Collections.nCopies(users.size(), List.of());
+    }
+    var results = new java.util.ArrayList<List<Fact>>(answers.size());
+    for (int i = 0; i < answers.size(); i++) {
+      try {
+        results.add(LlmFactExtractor.parse(answers.get(i), predicates));
+      } catch (RuntimeException e) {
+        callFailures.incrementAndGet();
+        if (failOnError) {
+          throw new IllegalStateException(
+              "Fact extraction failed for text " + i + ": " + e.getMessage(), e);
+        }
+        results.add(List.of());
+      }
+    }
+    return results;
+  }
+
+  @Override
   public void close() throws Exception {
     if (model instanceof AutoCloseable closeable) {
       closeable.close();
