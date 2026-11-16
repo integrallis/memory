@@ -43,7 +43,8 @@ public record AdmissionSettings(
     boolean semanticDedup,
     double nearDuplicateSimilarity,
     String writerId,
-    double semanticNearDuplicateRejection) {
+    double semanticNearDuplicateRejection,
+    boolean groupedPerSessionExtraction) {
 
   public AdmissionSettings {
     if (!(nearDuplicateSimilarity > 0.0 && nearDuplicateSimilarity <= 1.0)) {
@@ -75,11 +76,12 @@ public record AdmissionSettings(
         + " semanticDedup="
         + semanticDedup
         + (semanticDedup ? "@" + nearDuplicateSimilarity : "")
-        + (semanticNearDuplicateRejection > 0 ? " rejectND=" + semanticNearDuplicateRejection : "");
+        + (semanticNearDuplicateRejection > 0 ? " rejectND=" + semanticNearDuplicateRejection : "")
+        + (groupedPerSessionExtraction ? " groupedExtraction" : "");
   }
 
   public static AdmissionSettings defaults() {
-    return new AdmissionSettings(true, true, true, 0.90, "admission", 0.0);
+    return new AdmissionSettings(true, true, true, 0.90, "admission", 0.0, false);
   }
 
   public AdmissionSettings withNearDuplicateSimilarity(double similarity) {
@@ -89,7 +91,8 @@ public record AdmissionSettings(
         semanticDedup,
         similarity,
         writerId,
-        semanticNearDuplicateRejection);
+        semanticNearDuplicateRejection,
+        groupedPerSessionExtraction);
   }
 
   public AdmissionSettings withSemanticNearDuplicateRejection(double threshold) {
@@ -99,7 +102,8 @@ public record AdmissionSettings(
         semanticDedup,
         nearDuplicateSimilarity,
         writerId,
-        threshold);
+        threshold,
+        groupedPerSessionExtraction);
   }
 
   public AdmissionSettings withoutExactDedup() {
@@ -109,7 +113,8 @@ public record AdmissionSettings(
         semanticDedup,
         nearDuplicateSimilarity,
         writerId,
-        semanticNearDuplicateRejection);
+        semanticNearDuplicateRejection,
+        groupedPerSessionExtraction);
   }
 
   public AdmissionSettings withoutContradictionDetection() {
@@ -119,7 +124,8 @@ public record AdmissionSettings(
         semanticDedup,
         nearDuplicateSimilarity,
         writerId,
-        semanticNearDuplicateRejection);
+        semanticNearDuplicateRejection,
+        groupedPerSessionExtraction);
   }
 
   public AdmissionSettings withoutSemanticDedup() {
@@ -129,6 +135,18 @@ public record AdmissionSettings(
         false,
         nearDuplicateSimilarity,
         writerId,
-        semanticNearDuplicateRejection);
+        semanticNearDuplicateRejection,
+        groupedPerSessionExtraction);
+  }
+
+  public AdmissionSettings withGroupedPerSessionExtraction(boolean grouped) {
+    return new AdmissionSettings(
+        exactDedup,
+        contradictionDetection,
+        semanticDedup,
+        nearDuplicateSimilarity,
+        writerId,
+        semanticNearDuplicateRejection,
+        grouped);
   }
 }
