@@ -1,0 +1,57 @@
+# Copyright 2026 Integrallis Software, LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Compose stack for the memory server (#86).
+#
+# Usage:
+#   docker compose up
+#
+# The server starts on port 8080 with the zero-hosted-call default:
+#   - embedder: gemma (in-JVM)
+#   - facts: disabled
+#
+# Environment variables are documented in MemoryServerConfig.java.
+
+services:
+  memory:
+    build:
+      context: .
+      args:
+        VERSION: "${VERSION:-0.0.1-SNAPSHOT}"
+    image: ghcr.io/integrallis/memory-server:${VERSION:-latest}
+    container_name: memory-server
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # Listening address inside the container (always 0.0.0.0).
+      MEMORY_BIND: "0.0.0.0"
+
+      # Data directory inside the container.
+      MEMORY_SERVER_DATA_DIR: "/var/lib/memory/data"
+
+      # Zero-hosted-call defaults.
+      MEMORY_SERVER_EMBEDDER: "gemma"
+      MEMORY_SERVER_FACTS_ENABLED: "false"
+      MEMORY_SERVER_RERANK_ENABLED: "false"
+      MEMORY_SERVER_SUMMARIZER_ENABLED: "false"
+
+      # API token: generate with `openssl rand -hex 32` or leave unset to
+      # auto-generate in the data directory (see README).
+      # MEMORY_TOKEN: ""
+    volumes:
+      - memory-data:/var/lib/memory/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://localhost:8080/actuator/health/readiness"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  memory-data:

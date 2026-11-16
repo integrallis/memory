@@ -79,6 +79,68 @@ gh release create "v${VERSION}" --generate-notes
 Unlike vectors and models, this step is manual for memory (no workflow creates it), matching the
 modeljars pattern until a `github-release.yml` is added.
 
+## Server container image (#86)
+
+The `memory-server` module is also published as an OCI image beside the library release.
+
+### Build locally
+
+```bash
+./gradlew :memory-server:bootJar
+docker build -t memory-server:latest --build-arg VERSION=0.0.1-SNAPSHOT .
+```
+
+### Run with compose
+
+```bash
+docker compose up
+```
+
+The compose file binds port `8080` and mounts a volume for the data directory.
+
+### Environment variables (documented from MemoryServerConfig)
+
+| Variable | Property | Default | Meaning |
+|----------|----------|---------|---------|
+| `MEMORY_BIND` | `memory.server.bind` | `0.0.0.0` (in container) | Listen address |
+| `MEMORY_TOKEN` | `memory.server.token` | auto-generated | API bearer token |
+| `MEMORY_SERVER_DATA_DIR` | `memory.server.data-dir` | `/var/lib/memory/data` | Persistent storage |
+| `MEMORY_SERVER_EMBEDDER` | `memory.server.embedder` | `gemma` | Embedder tier (`gemma`, `minilm`) |
+| `MEMORY_SERVER_FACTS_ENABLED` | `memory.server.facts.enabled` | `false` | Fact extraction |
+| `MEMORY_SERVER_RERANK_ENABLED` | `memory.server.rerank.enabled` | `false` | Reranker stage |
+| `MEMORY_SERVER_SUMMARIZER_ENABLED` | `memory.server.summarizer.enabled` | `false` | Summarizer stage |
+| `MEMORY_SERVER_ERASURE_ENABLED` | `memory.server.erasure.enabled` | `false` | Erasure endpoint |
+| `MEMORY_SERVER_ERASURE_SHARED_SECRET` | `memory.server.erasure.shared-secret` | *(none)* | Erasure credential |
+
+### Publish with a release
+
+The `container.yml` workflow triggers on release tags (`v*`). It builds the image,
+tags it with the version and `latest`, and pushes to `ghcr.io/integrallis/memory-server`.
+
+### Readiness probe
+
+```
+GET /actuator/health/readiness
+```
+
+Returns `200` when the Spring context is up. This is the probe path for orchestrators;
+`/api/v1/config` requires authentication and is not suitable as a readiness probe.
+
+### Image properties
+
+- **Base**: `eclipse-temurin:21-jre` (pinned)
+- **User**: `memory` (uid 1000), non-root
+- **JVM**: `-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0`
+- **Size**: ~190 MB uncompressed (JRE + 52 MB boot jar + model weights cache)
+- **Cold start**: model weights download on first use; pre-pull with `memory up` inside the container
+
+### Failure modes
+
+- **Model weights download on first start** → first cold start can take 30–120 s depending on
+  bandwidth. The health probe `start_period` is 60 s with retries.
+- **Native libraries on non-x86_64** → the ModelJars runtime includes JNI libraries for x86_64
+  Linux only. ARM builds need a separate image or emulation.
+
 ## Published modules
 
 The `publishedModuleNames` set in `build.gradle.kts` is the single source of truth for what ships:
