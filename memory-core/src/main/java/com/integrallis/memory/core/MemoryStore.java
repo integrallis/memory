@@ -661,6 +661,16 @@ public final class MemoryStore implements AutoCloseable {
                   d.unseatedId(),
                   "authority " + d.deniedAuthority() + " may not supersede in this scope",
                   now);
+          case AdmissionDecision.PossibleUpdate p ->
+              entryFor(
+                  p.candidate(),
+                  AdmissionJournal.Outcome.POSSIBLE_UPDATE,
+                  p.incumbentId(),
+                  "possible update (similarity="
+                      + String.format("%.3f", p.similarity())
+                      + "): "
+                      + p.reason(),
+                  now);
           case AdmissionDecision.Refused r ->
               entryFor(r.candidate(), AdmissionJournal.Outcome.REFUSED, null, r.reason(), now);
         };
@@ -1889,6 +1899,7 @@ public final class MemoryStore implements AutoCloseable {
             case AdmissionDecision.NearDuplicate nd -> BatchAdmissionDecision.skip(candidate);
             case AdmissionDecision.Refused r -> BatchAdmissionDecision.skip(candidate);
             case AdmissionDecision.SupersessionDenied s -> BatchAdmissionDecision.store(candidate);
+            case AdmissionDecision.PossibleUpdate p -> BatchAdmissionDecision.store(candidate);
           });
     }
     return results;
@@ -2253,6 +2264,19 @@ public final class MemoryStore implements AutoCloseable {
         }
 
         if (incumbent != null) {
+          // #70: update gate. When the gate is on, a claim that matches an incumbent on the same
+          // entity needs an explicit update signal (e.g., "now works at" vs "works at") to be
+          // allowed to supersede. Without it, the claim is stored as a possible update, routed to
+          // review, and the incumbent keeps its validity.
+          if (settings.updateGate() && !"true".equals(candidate.metadata().get("updateSignal"))) {
+            write(candidate, embedding);
+            return new AdmissionDecision.PossibleUpdate(
+                candidate,
+                incumbent.id(),
+                1.0,
+                "same entity, no explicit update signal in extracted text");
+          }
+
           // Which claim is the correction is decided by when each was TRUE, not by which request
           // arrived first. Arrival order is right for a stream and wrong for anything ingested
           // concurrently: measured 2026-09-06, a document naming Dickens at item 107 and Darwin at
@@ -3885,6 +3909,10 @@ public final class MemoryStore implements AutoCloseable {
       case AdmissionDecision.SupersessionDenied d -> {
         incumbent = d.unseatedId();
         evidence = "authority " + d.deniedAuthority() + " may not supersede in this scope";
+      }
+      case AdmissionDecision.PossibleUpdate p -> {
+        incumbent = p.incumbentId();
+        evidence = "possible update: " + p.reason();
       }
       default -> {
         return;

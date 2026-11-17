@@ -130,6 +130,8 @@ class AdmissionJournalTest {
       journal.record(entry(outcome, "d"));
     }
 
+    // The twentieth is a possible update (#70): stored beside an incumbent because no explicit
+    // update signal was present.
     // The nineteenth is a settled task scope (#292): the line tying together the admission lines
     // of its promoted notes, or the RETIRED lines of its discarded ones.
     // The eighteenth is a derived record left current after a source was retired (#267).
@@ -152,8 +154,8 @@ class AdmissionJournalTest {
     // admission at all: the memory was already stored, and someone checked it. An outcome added
     // without a writer, or a decision added without an outcome, would leave an invisible hole in
     // the trail -- exactly the failure an audit log must not have.
-    assertThat(AdmissionJournal.Outcome.values()).hasSize(19);
-    assertThat(sink).hasSize(19);
+    assertThat(AdmissionJournal.Outcome.values()).hasSize(20);
+    assertThat(sink).hasSize(20);
   }
 
   private static AdmissionJournal.Entry excised(long sequence, String scope) {

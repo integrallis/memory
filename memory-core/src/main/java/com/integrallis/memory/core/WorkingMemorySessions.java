@@ -2128,6 +2128,10 @@ public final class WorkingMemorySessions {
           leftStanding++;
           byType.merge(promoted.typeId(), 1, Integer::sum);
         }
+        case AdmissionDecision.PossibleUpdate ignored -> {
+          leftStanding++;
+          byType.merge(promoted.typeId(), 1, Integer::sum);
+        }
         // Not written: the scope's policy does not let this authority admit.
         case AdmissionDecision.Refused ignored -> refused++;
       }

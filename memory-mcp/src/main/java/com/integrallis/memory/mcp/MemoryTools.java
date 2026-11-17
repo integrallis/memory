@@ -353,6 +353,16 @@ public final class MemoryTools {
                     + ", which still stands: this scope does not let "
                     + denied.deniedAuthority()
                     + " writes replace an existing memory. Both are readable.";
+            case AdmissionDecision.PossibleUpdate pu ->
+                "Stored memory "
+                    + pu.candidate().id()
+                    + " as a possible update to memory "
+                    + pu.incumbentId()
+                    + " (similarity "
+                    + String.format("%.2f", pu.similarity())
+                    + "): "
+                    + pu.reason()
+                    + ". Both are readable.";
             case AdmissionDecision.Refused refused -> "Not stored: " + refused.reason();
           };
         });

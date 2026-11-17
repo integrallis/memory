@@ -72,7 +72,9 @@ class ExtractionPolicyIT {
         AdmissionSettings.defaults()
             .withExtractionPolicy(
                 new ExtractionPolicy(
-                    ExtractionSalience.WORTH_REMEMBERING, ExtractionAttribution.RECORD))
+                    ExtractionSalience.WORTH_REMEMBERING,
+                    ExtractionAttribution.RECORD,
+                    com.integrallis.memory.api.extraction.GroundingPolicy.OFF))
             .describe();
     assertThat(desc).contains("salience=worth_remembering");
     assertThat(desc).contains("attribution=record");
@@ -84,7 +86,9 @@ class ExtractionPolicyIT {
         AdmissionSettings.defaults()
             .withExtractionPolicy(
                 new ExtractionPolicy(
-                    ExtractionSalience.WORTH_REMEMBERING, ExtractionAttribution.RECORD));
+                    ExtractionSalience.WORTH_REMEMBERING,
+                    ExtractionAttribution.RECORD,
+                    com.integrallis.memory.api.extraction.GroundingPolicy.OFF));
     // Should not throw.
     assertThat(settings.extractionPolicy().salience())
         .isEqualTo(ExtractionSalience.WORTH_REMEMBERING);

@@ -701,6 +701,7 @@ final class EmbeddedBackend implements Backend {
               memory
                   .get(principal(), segment(), duplicate.existingId())
                   .orElse(duplicate.candidate());
+          case AdmissionDecision.PossibleUpdate pu -> pu.candidate();
         };
     // Read back as stored, so the version shown is the one the store holds.
     var read = memory.get(principal(), segment(), stored.id()).orElse(stored);

@@ -90,6 +90,15 @@ public sealed interface AdmissionDecision {
       implements AdmissionDecision {}
 
   /**
+   * The candidate resembles an existing memory on the same entity and is similar enough to be an
+   * update, but no explicit update signal was found. It is admitted as a non-superseding candidate
+   * and routed to review (#70).
+   */
+  record PossibleUpdate(
+      MemoryRecord candidate, String incumbentId, double similarity, String reason)
+      implements AdmissionDecision {}
+
+  /**
    * The scope's write policy does not let this authority admit (#22); nothing was stored.
    *
    * <p>The one decision that stores nothing new. It is not a loss of raw memory in the sense the
