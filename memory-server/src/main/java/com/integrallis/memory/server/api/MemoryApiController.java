@@ -466,6 +466,10 @@ public class MemoryApiController {
       // field that looks authoritative and is not. Cardinality belongs to the relation and is
       // declared once, in the vocabulary; see MemoryStore#isMultiValued.
       metadata.put("extractor_single_valued", Boolean.toString(fact.singleValued()));
+      if (memory.admissionSettings().extractionPolicy().attribution()
+          != com.integrallis.memory.api.extraction.ExtractionAttribution.OFF) {
+        metadata.put("assertedBy", "document");
+      }
       var record =
           MemoryRecord.create(
               newId(), scope, request.memoryType(), fact.text(), metadata, occurredAt(request));

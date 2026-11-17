@@ -17,6 +17,7 @@ package com.integrallis.memory.server.extraction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.integrallis.memory.api.extraction.ExtractionSalience;
 import com.integrallis.memory.api.inference.PredicateResolver;
 import com.integrallis.memory.inference.ChatModel;
 import java.util.ArrayList;
@@ -61,7 +62,9 @@ class LocalFactExtractorTest {
         .singleElement()
         .satisfies(
             call -> {
-              assertThat(call[0]).isEqualTo(LlmFactExtractor.instruction(List.of("spouse")));
+              assertThat(call[0])
+                  .isEqualTo(
+                      LlmFactExtractor.instruction(List.of("spouse"), ExtractionSalience.ALL));
               assertThat(call[1]).isEqualTo("Roy Rogers married Dale Evans and liked fishing.");
               assertThat(call[2]).isEqualTo("512");
             });

@@ -17,6 +17,7 @@ package com.integrallis.memory.server.extraction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.integrallis.memory.api.extraction.ExtractionSalience;
 import com.integrallis.memory.api.inference.PredicateResolver;
 import com.integrallis.memory.inference.ChatModel;
 import java.util.ArrayList;
@@ -97,7 +98,8 @@ class LocalBatchExtractionTest {
     // All calls used the same system prompt (shared prefix)
     var systemPrompts = asked.stream().map(a -> a[0]).distinct().collect(Collectors.toList());
     assertThat(systemPrompts).hasSize(1);
-    assertThat(systemPrompts.get(0)).isEqualTo(LlmFactExtractor.instruction(List.of("birthplace")));
+    assertThat(systemPrompts.get(0))
+        .isEqualTo(LlmFactExtractor.instruction(List.of("birthplace"), ExtractionSalience.ALL));
   }
 
   @Test

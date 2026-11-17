@@ -15,27 +15,24 @@
  */
 package com.integrallis.memory.api.admission;
 
+import com.integrallis.memory.api.extraction.ExtractionPolicy;
+
 /**
- * The admission pipeline's stages and thresholds, expressed as data.
+ * How admission evaluates candidates, and how extraction prepares them (#269).
  *
- * <p>Every stage can be disabled independently, for the same reason retrieval's stages can: a
- * benchmark that cannot isolate a stage cannot attribute a result to it. The stage <em>order</em>
- * is not a setting — exact dedup, then near-duplicate rejection, then contradiction detection, then
- * semantic dedup. Running near-duplicate rejection later would swallow contradictions as
- * near-duplicates (MemClaw, arXiv 2606.24535), and an order knob would exist only to reintroduce
- * that defect.
+ * <p>Extraction policy lives here because extraction and admission are a single pipeline in the
+ * controller: the same request is extracted, then admitted, and both stages must agree on what the
+ * claim means.
  *
- * @param exactDedup whether identical content within the segment is rejected
- * @param contradictionDetection whether same-subject-and-predicate, different-content candidates
- *     invalidate their predecessor
- * @param semanticDedup whether near-duplicates are reported (they are always still admitted)
- * @param nearDuplicateSimilarity cosine similarity at or above which a neighbour is reported; a
- *     provisional value pending the sweep in the decision register (row 8) — the inherited 0.35
- *     from the reference system was a distance, not a similarity, and transfers nothing
+ * @param exactDedup whether a candidate whose contentHash already exists is skipped
+ * @param contradictionDetection whether a conflicting claim invalidates its predecessor
+ * @param semanticDedup whether near-duplicate embeddings are skipped
+ * @param nearDuplicateSimilarity cosine threshold for semantic dedup
  * @param writerId recorded on invalidation claims this pipeline mints
  * @param semanticNearDuplicateRejection cosine similarity at or above which a candidate is rejected
- *     when its text also overlaps the incumbent by Jaccard; {@code 0} disables the gate. The gate
- *     runs after exact dedup and before contradiction detection (#389).
+ *     when its text also overlaps the incumbent by Jaccard; {@code 0} disables the gate
+ * @param groupedPerSessionExtraction whether facts are extracted once per session or per turn
+ * @param extractionPolicy salience and attribution rules for claim extraction (#269)
  */
 public record AdmissionSettings(
     boolean exactDedup,
@@ -44,7 +41,8 @@ public record AdmissionSettings(
     double nearDuplicateSimilarity,
     String writerId,
     double semanticNearDuplicateRejection,
-    boolean groupedPerSessionExtraction) {
+    boolean groupedPerSessionExtraction,
+    ExtractionPolicy extractionPolicy) {
 
   public AdmissionSettings {
     if (!(nearDuplicateSimilarity > 0.0 && nearDuplicateSimilarity <= 1.0)) {
@@ -77,11 +75,14 @@ public record AdmissionSettings(
         + semanticDedup
         + (semanticDedup ? "@" + nearDuplicateSimilarity : "")
         + (semanticNearDuplicateRejection > 0 ? " rejectND=" + semanticNearDuplicateRejection : "")
-        + (groupedPerSessionExtraction ? " groupedExtraction" : "");
+        + (groupedPerSessionExtraction ? " groupedExtraction" : "")
+        + " extraction="
+        + extractionPolicy.describe();
   }
 
   public static AdmissionSettings defaults() {
-    return new AdmissionSettings(true, true, true, 0.90, "admission", 0.0, false);
+    return new AdmissionSettings(
+        true, true, true, 0.90, "admission", 0.0, false, ExtractionPolicy.defaults());
   }
 
   public AdmissionSettings withNearDuplicateSimilarity(double similarity) {
@@ -92,7 +93,8 @@ public record AdmissionSettings(
         similarity,
         writerId,
         semanticNearDuplicateRejection,
-        groupedPerSessionExtraction);
+        groupedPerSessionExtraction,
+        extractionPolicy);
   }
 
   public AdmissionSettings withSemanticNearDuplicateRejection(double threshold) {
@@ -103,7 +105,8 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         threshold,
-        groupedPerSessionExtraction);
+        groupedPerSessionExtraction,
+        extractionPolicy);
   }
 
   public AdmissionSettings withoutExactDedup() {
@@ -114,7 +117,8 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
-        groupedPerSessionExtraction);
+        groupedPerSessionExtraction,
+        extractionPolicy);
   }
 
   public AdmissionSettings withoutContradictionDetection() {
@@ -125,7 +129,8 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
-        groupedPerSessionExtraction);
+        groupedPerSessionExtraction,
+        extractionPolicy);
   }
 
   public AdmissionSettings withoutSemanticDedup() {
@@ -136,7 +141,8 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
-        groupedPerSessionExtraction);
+        groupedPerSessionExtraction,
+        extractionPolicy);
   }
 
   public AdmissionSettings withGroupedPerSessionExtraction(boolean grouped) {
@@ -147,6 +153,19 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
-        grouped);
+        grouped,
+        extractionPolicy);
+  }
+
+  public AdmissionSettings withExtractionPolicy(ExtractionPolicy policy) {
+    return new AdmissionSettings(
+        exactDedup,
+        contradictionDetection,
+        semanticDedup,
+        nearDuplicateSimilarity,
+        writerId,
+        semanticNearDuplicateRejection,
+        groupedPerSessionExtraction,
+        policy);
   }
 }
