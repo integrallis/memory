@@ -1,6 +1,6 @@
 {
   "capturedFrom": "main at 10d2dd2245b2e8f0fbe38d1c2a492b409ff9524c, GET /api/v1/config, no properties set, test profile, the 8-dimension toy embedder; type.episodic/type.workflow ttl and forgetting updated to the E119 defaults (#85)",
-  "changedDeliberately": "#201 (local models by default): factsModel, rerankModel and summarizerModel now report the local default coordinate, and the route, evidence and context-bound keys are added with their default values. Every other key is main's value at 10d2dd2.",
+  "changedDeliberately": "#201 (local models by default): factsModel, rerankModel and summarizerModel now report the local default coordinate, and the route, evidence and context-bound keys are added with their default values. #269 (extraction policy): admission now includes salience and attribution. Every other key is main's value at 10d2dd2.",
   "config": {
     "build": "unknown",
     "buildCommit": "10d2dd2245b2e8f0fbe38d1c2a492b409ff9524c",
@@ -86,7 +86,7 @@
     "construction.schema.journal": "1",
     "construction.schema.record": "v3",
     "constructionScopes": "none",
-    "admission": "exactDedup=true contradictionDetection=true semanticDedup=true@0.9",
+    "admission": "exactDedup=true contradictionDetection=true semanticDedup=true@0.9 extraction=salience=all attribution=off",
     "supersede": "true",
     "lastWriteWins": "false",
     "trust": "uniform(REPORTED)",

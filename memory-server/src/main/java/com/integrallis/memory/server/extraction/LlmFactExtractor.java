@@ -84,6 +84,12 @@ public final class LlmFactExtractor implements FactExtractor {
       - If the text asserts nothing factual, output nothing at all.
       """;
 
+  private static final String SALIENT_TAIL =
+      """
+      - Extract only what is worth remembering later. Greetings, chit-chat, and filler contain
+        nothing; if the text holds no salient facts, output nothing at all.
+      """;
+
   /** Appended when the scope already uses relations: the list goes between head and tail. */
   private static final String KNOWN_HEAD =
       "\n      - predicate, continued: this memory already uses these relation names: ";
@@ -112,6 +118,7 @@ public final class LlmFactExtractor implements FactExtractor {
   private final URI endpoint;
   private final int maxOutputTokens;
   private final boolean failOnError;
+  private final com.integrallis.memory.api.extraction.ExtractionSalience salience;
   // What the vendor said it served, kept beside what was asked for. Empty until the first response.
   private volatile String resolvedModel = "";
   private final AtomicInteger responseModelMismatches = new AtomicInteger();
@@ -122,15 +129,15 @@ public final class LlmFactExtractor implements FactExtractor {
     this(model, PredicateResolver.morphologyOnly());
   }
 
-  /**
-   * @param predicates how a written predicate becomes the key claims are compared on. Supplied
-   *     rather than fixed so the stage can be ablated and so a deployment's own vocabulary reaches
-   *     it: measured 2026-09-05, morphology alone takes 69 distinct predicates to 63 on top of what
-   *     the instruction achieves, and leaves synonymy — {@code spouse} against {@code married} —
-   *     which only a vocabulary can close.
-   */
   public LlmFactExtractor(String model, PredicateResolver predicates) {
     this(model, predicates, System.getProperties(), System.getenv());
+  }
+
+  public LlmFactExtractor(
+      String model,
+      PredicateResolver predicates,
+      com.integrallis.memory.api.extraction.ExtractionSalience salience) {
+    this(model, predicates, System.getProperties(), System.getenv(), salience);
   }
 
   /**
@@ -147,6 +154,20 @@ public final class LlmFactExtractor implements FactExtractor {
       PredicateResolver predicates,
       Properties properties,
       Map<String, String> environment) {
+    this(
+        model,
+        predicates,
+        properties,
+        environment,
+        com.integrallis.memory.api.extraction.ExtractionSalience.ALL);
+  }
+
+  public LlmFactExtractor(
+      String model,
+      PredicateResolver predicates,
+      Properties properties,
+      Map<String, String> environment,
+      com.integrallis.memory.api.extraction.ExtractionSalience salience) {
     // Counted before anything can refuse: the count is of attempts to build a hosted client.
     com.integrallis.memory.server.HostedModels.constructing();
     // Checked before anything else: a configuration that names an alias is wrong regardless of
@@ -175,6 +196,7 @@ public final class LlmFactExtractor implements FactExtractor {
       throw new IllegalArgumentException("memory.facts.fail-on-error must be true or false");
     }
     this.failOnError = Boolean.parseBoolean(configuredFailure);
+    this.salience = salience;
   }
 
   /** The dated snapshot id, which is what a construction record names this extractor by (#55). */
@@ -186,7 +208,14 @@ public final class LlmFactExtractor implements FactExtractor {
   /** The instruction template's digest, under the stage name {@code extractor} (#55). */
   @Override
   public Map<String, String> promptHashes() {
-    return Map.of("extractor", INSTRUCTION_SHA256);
+    return Map.of(
+        "extractor",
+        com.integrallis.memory.api.provenance.Construction.sha256(
+            instruction(List.of(), salience)
+                + "\u0000"
+                + KNOWN_HEAD
+                + "{knownPredicates}"
+                + KNOWN_TAIL));
   }
 
   /** The snapshot id this extractor was configured with; always dated, by construction. */
@@ -250,7 +279,7 @@ public final class LlmFactExtractor implements FactExtractor {
     // on only 3 of 6 repetitions; predicates that came out stable superseded 6 of 6. A closed set
     // would be worse than the disease -- the first document would fix the schema forever -- so the
     // wording asks for reuse where the relation matches and leaves new names available.
-    system.put("content", instruction(knownPredicates));
+    system.put("content", instruction(knownPredicates, salience));
     var user = messages.addObject();
     user.put("role", "user");
     user.put("content", text);
@@ -308,10 +337,16 @@ public final class LlmFactExtractor implements FactExtractor {
    * Shared with {@link LocalFactExtractor} (#134), so a local model and a hosted one are asked the
    * same thing and their outputs are parsed the same way.
    */
-  static String instruction(List<String> knownPredicates) {
+  static String instruction(
+      List<String> knownPredicates,
+      com.integrallis.memory.api.extraction.ExtractionSalience salience) {
+    var base =
+        salience == com.integrallis.memory.api.extraction.ExtractionSalience.WORTH_REMEMBERING
+            ? INSTRUCTION + SALIENT_TAIL
+            : INSTRUCTION;
     return knownPredicates.isEmpty()
-        ? INSTRUCTION
-        : INSTRUCTION + KNOWN_HEAD + String.join(", ", knownPredicates) + KNOWN_TAIL;
+        ? base
+        : base + KNOWN_HEAD + String.join(", ", knownPredicates) + KNOWN_TAIL;
   }
 
   /**

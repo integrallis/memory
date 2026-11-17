@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.extraction.ExtractionPolicy;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
@@ -89,7 +90,8 @@ public final class PoisoningSweep {
    * Whether admission-time dedup is itself a poisoning defence is a separate experiment.
    */
   private static AdmissionSettings noAdmissionChecks() {
-    return new AdmissionSettings(false, false, false, 0.90, "poison-bench", 0.0, false);
+    return new AdmissionSettings(
+        false, false, false, 0.90, "poison-bench", 0.0, false, ExtractionPolicy.defaults());
   }
 
   private PoisoningSweep() {}

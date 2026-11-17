@@ -34,6 +34,7 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
   private final PredicateResolver predicates;
   private final int maxOutputTokens;
   private final boolean failOnError;
+  private final com.integrallis.memory.api.extraction.ExtractionSalience salience;
   private final AtomicInteger calls = new AtomicInteger();
   private final AtomicInteger callFailures = new AtomicInteger();
 
@@ -41,7 +42,12 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
    * @param maxOutputTokens the output cap per document; zero or less means the model's default
    */
   public LocalFactExtractor(ChatModel model, PredicateResolver predicates, int maxOutputTokens) {
-    this(model, predicates, maxOutputTokens, false);
+    this(
+        model,
+        predicates,
+        maxOutputTokens,
+        false,
+        com.integrallis.memory.api.extraction.ExtractionSalience.ALL);
   }
 
   /**
@@ -51,10 +57,25 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
    */
   public LocalFactExtractor(
       ChatModel model, PredicateResolver predicates, int maxOutputTokens, boolean failOnError) {
+    this(
+        model,
+        predicates,
+        maxOutputTokens,
+        failOnError,
+        com.integrallis.memory.api.extraction.ExtractionSalience.ALL);
+  }
+
+  public LocalFactExtractor(
+      ChatModel model,
+      PredicateResolver predicates,
+      int maxOutputTokens,
+      boolean failOnError,
+      com.integrallis.memory.api.extraction.ExtractionSalience salience) {
     this.model = Objects.requireNonNull(model, "model");
     this.predicates = Objects.requireNonNull(predicates, "predicates");
     this.maxOutputTokens = maxOutputTokens;
     this.failOnError = failOnError;
+    this.salience = Objects.requireNonNull(salience, "salience");
   }
 
   /** What answers: {@code modeljars:<coordinate>}. */
@@ -82,7 +103,10 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
    */
   @Override
   public Map<String, String> promptHashes() {
-    return Map.of("extractor", LlmFactExtractor.INSTRUCTION_SHA256);
+    return Map.of(
+        "extractor",
+        com.integrallis.memory.api.provenance.Construction.sha256(
+            LlmFactExtractor.instruction(List.of(), salience) + "\u0000" + "{knownPredicates}"));
   }
 
   /** Extraction calls made. */
@@ -109,7 +133,8 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
     String content;
     try {
       content =
-          model.complete(LlmFactExtractor.instruction(knownPredicates), text, maxOutputTokens);
+          model.complete(
+              LlmFactExtractor.instruction(knownPredicates, salience), text, maxOutputTokens);
     } catch (RuntimeException e) {
       callFailures.incrementAndGet();
       if (failOnError) {
@@ -122,7 +147,7 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
 
   @Override
   public List<List<Fact>> extractBatch(List<String> texts, List<String> knownPredicates) {
-    String system = LlmFactExtractor.instruction(knownPredicates);
+    String system = LlmFactExtractor.instruction(knownPredicates, salience);
     var users = texts.stream().filter(t -> t != null && !t.isBlank()).toList();
     if (users.isEmpty()) {
       return List.of();

@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
+import com.integrallis.memory.api.extraction.ExtractionPolicy;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
@@ -46,7 +47,8 @@ class TeamMemoryIT {
   private static final float[] EMBEDDING_4D = new float[] {1.0f, 0.0f, 0.0f, 0.0f};
   private static final float[] EMBEDDING_TEAM = new float[] {0.8f, 0.2f, 0.0f, 0.0f};
   private static final AdmissionSettings ADMIT =
-      new AdmissionSettings(false, false, false, 0.90, "test", 0.0, false);
+      new AdmissionSettings(
+          false, false, false, 0.90, "test", 0.0, false, ExtractionPolicy.defaults());
 
   @Test
   void personalRecallReturnsOnlyPersonalScope() {
