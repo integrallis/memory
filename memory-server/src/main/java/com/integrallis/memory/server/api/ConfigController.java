@@ -243,6 +243,8 @@ public class ConfigController {
     config.put("retrieval", retrieval.describe());
     config.put("graphHops", String.valueOf(retrieval.graphHops()));
     config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));
+    config.put("profileCapTokens", String.valueOf(retrieval.profileCapTokens()));
+    config.put("profileCadence", String.valueOf(retrieval.profileCadence()));
     config.put("embedder", embedder);
     // The pool size the setting resolves to, not the setting: 0 means auto (#240).
     config.put(

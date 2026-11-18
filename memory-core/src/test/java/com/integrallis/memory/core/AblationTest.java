@@ -118,7 +118,9 @@ class AblationTest {
                     true,
                     0.0f,
                     1.0,
-                    FusionType.RRF));
+                    FusionType.RRF,
+                    0,
+                    0));
   }
 
   @Test

@@ -20,6 +20,7 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.packing.ContextPacker;
 import com.integrallis.memory.api.packing.PackingResult;
 import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.query.ProfileLayer;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.text.CharactersPerTokenEstimator;
 import com.integrallis.memory.api.text.TokenEstimator;
@@ -27,6 +28,7 @@ import com.integrallis.memory.security.SecuredMemoryStore;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
@@ -81,6 +83,8 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
   private final int order;
   private final Clock clock;
   private final int budgetTokens;
+  private final ProfileLayer profileLayer;
+  private final String profileHeader;
   private final ContextPacker packer;
   private final TokenEstimator estimator;
 
@@ -94,6 +98,8 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
     this.order = builder.order;
     this.clock = builder.clock;
     this.budgetTokens = builder.budgetTokens;
+    this.profileLayer = builder.profileLayer;
+    this.profileHeader = builder.profileHeader;
     this.packer =
         builder.packer != null
             ? builder.packer
@@ -131,13 +137,24 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
       return request;
     }
 
+    // #270: profile injection. The profile sits after the system prompt and before the hits,
+    // counting against the same budget.
+    Optional<String> profile = Optional.empty();
+    if (profileLayer != null) {
+      profile = profileLayer.profileFor(scopes.apply(request));
+    }
+
     // #73: Budgeted packing. When a budget is set, the packer truncates by dropping the tail,
     // never silently skipping an item from the middle. The header cost is subtracted first.
     List<MemoryRecord> selected = recalled;
+    String profileText = profile.orElse("");
+    int profileCost =
+        profileText.isEmpty() ? 0 : estimator.estimateTokens(profileHeader + profileText);
+    int headerCost = estimator.estimateTokens(header);
     PackingResult result = null;
     if (budgetTokens > 0) {
-      int headerCost = estimator.estimateTokens(header);
-      int recordBudget = Math.max(0, budgetTokens - headerCost);
+      int overhead = headerCost + profileCost;
+      int recordBudget = Math.max(0, budgetTokens - overhead);
       if (recordBudget > 0) {
         result = packer.pack(recalled, estimator, recordBudget);
         selected = result.records();
@@ -149,7 +166,11 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
       return request;
     }
 
-    var memories = new StringBuilder(header);
+    var memories = new StringBuilder();
+    if (!profileText.isEmpty()) {
+      memories.append(profileHeader).append("\n").append(profileText).append("\n\n");
+    }
+    memories.append(header);
     for (var memory : selected) {
       memories.append("\n- ").append(memory.content());
       // A computed value is marked as one (#59), so the model can weigh a figure a computation
@@ -167,7 +188,7 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
     if (result != null) {
       memories
           .append("\n[context: ")
-          .append(result.tokensUsed() + estimator.estimateTokens(header))
+          .append(result.tokensUsed() + headerCost + profileCost)
           .append("/")
           .append(budgetTokens)
           .append(" tokens, ")
@@ -244,6 +265,8 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
 
     // #73: budgeted packing
     private int budgetTokens = 0;
+    private ProfileLayer profileLayer;
+    private String profileHeader = "Profile:";
     private ContextPacker packer;
     private TokenEstimator estimator = new CharactersPerTokenEstimator();
 
@@ -313,6 +336,18 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
         throw new IllegalArgumentException("budgetTokens must not be negative: " + budgetTokens);
       }
       this.budgetTokens = budgetTokens;
+      return this;
+    }
+
+    /** #270: a synthesised profile injected before per-turn hits. Null means none. */
+    public Builder profileLayer(ProfileLayer profileLayer) {
+      this.profileLayer = profileLayer;
+      return this;
+    }
+
+    /** #270: header framing the injected profile. */
+    public Builder profileHeader(String profileHeader) {
+      this.profileHeader = Objects.requireNonNull(profileHeader, "profileHeader");
       return this;
     }
 
