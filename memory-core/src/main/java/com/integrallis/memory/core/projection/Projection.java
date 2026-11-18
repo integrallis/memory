@@ -177,24 +177,34 @@ public final class Projection {
         removed);
   }
 
+  public static SortedMap<String, String> renderTree(
+      List<MemoryRecord> records, Optional<List<AdmissionJournal.Entry>> journal) {
+    return renderTree(records, journal, ProjectionPolicy.unlimited());
+  }
+
   /**
    * The projection's files, relative path to content, for these records and journal entries. Pure:
    * the same arguments give the same map, which is what makes {@link #render} idempotent.
+   *
+   * @param policy controls MEMORY.md capping; {@link ProjectionPolicy#unlimited()} for the default
    */
   public static SortedMap<String, String> renderTree(
-      List<MemoryRecord> records, Optional<List<AdmissionJournal.Entry>> journal) {
+      List<MemoryRecord> records,
+      Optional<List<AdmissionJournal.Entry>> journal,
+      ProjectionPolicy policy) {
     Objects.requireNonNull(records, "records");
     Objects.requireNonNull(journal, "journal");
+    Objects.requireNonNull(policy, "policy");
     var byId = new TreeMap<String, MemoryRecord>();
     for (var record : records) {
       byId.put(record.id(), record);
     }
-    var current = byId.values().stream().filter(r -> !isClosed(r)).toList();
+    var current = byId.values().stream().filter(r -> !isClosed(r)).sorted(orderOf(policy)).toList();
     var closed = byId.values().stream().filter(Projection::isClosed).toList();
 
     var tree = new TreeMap<String, String>();
     tree.put(INDEX, rootIndex(current));
-    tree.put(MEMORY_INDEX, memoryIndex(current));
+    tree.putAll(cappedMemoryIndex(current, policy));
     tree.put(LOG, log(journal));
     tree.put(HISTORY + INDEX, historyIndex(closed));
     tree.put(HISTORY + CLOSED, closedIndex(closed));
@@ -213,6 +223,53 @@ public final class Projection {
           recordFile(record, byId, predecessors.getOrDefault(record.id(), List.of())));
     }
     return tree;
+  }
+
+  private static java.util.Comparator<MemoryRecord> orderOf(ProjectionPolicy policy) {
+    return switch (policy.selector()) {
+      case BY_ID -> java.util.Comparator.comparing(MemoryRecord::id);
+      case MOST_RECENT ->
+          java.util.Comparator.comparing(
+              MemoryRecord::validity, (a, b) -> b.validFrom().compareTo(a.validFrom()));
+    };
+  }
+
+  private static SortedMap<String, String> cappedMemoryIndex(
+      List<MemoryRecord> current, ProjectionPolicy policy) {
+    var tree = new TreeMap<String, String>();
+    if (!policy.isCapped() || current.size() <= policy.maxMemories()) {
+      tree.put(MEMORY_INDEX, memoryIndex(current, Optional.empty()));
+      return tree;
+    }
+    var kept = current.subList(0, policy.maxMemories());
+    var overflow = current.subList(policy.maxMemories(), current.size());
+    int pages = (overflow.size() + policy.maxMemories() - 1) / policy.maxMemories();
+    var firstOverflow = Optional.of(MORE + "0.md");
+    tree.put(MEMORY_INDEX, memoryIndex(kept, firstOverflow));
+    for (int i = 0; i < pages; i++) {
+      var from = i * policy.maxMemories();
+      var to = Math.min((i + 1) * policy.maxMemories(), overflow.size());
+      var pageRecords = overflow.subList(from, to);
+      var prev = i > 0 ? Optional.of(MORE + (i - 1) + ".md") : Optional.<String>empty();
+      var next = i + 1 < pages ? Optional.of(MORE + (i + 1) + ".md") : Optional.<String>empty();
+      tree.put(MORE + i + ".md", morePage(pageRecords, i, prev, next));
+    }
+    tree.put("index.md", rootIndex(current));
+    return tree;
+  }
+
+  private static final String MORE = "MORE-";
+
+  private static String morePage(
+      List<MemoryRecord> records, int page, Optional<String> previous, Optional<String> next) {
+    var out = new StringBuilder();
+    navigationFrontMatter(out, "memory-more", "MORE-" + page, "More memories (page " + page + ").");
+    for (var record : records) {
+      listing(out, record, " — ");
+    }
+    previous.ifPresent(p -> out.append("\n[Previous page](").append(p).append(")\n"));
+    next.ifPresent(n -> out.append("[Next page](").append(n).append(")\n"));
+    return out.toString();
   }
 
   /** Whether a record renders under {@code history/}: its validity or its transaction closed. */
@@ -272,12 +329,19 @@ public final class Projection {
     return out.toString();
   }
 
-  private static String memoryIndex(List<MemoryRecord> current) {
+  private static String memoryIndex(List<MemoryRecord> current, Optional<String> morePage) {
     var out = new StringBuilder();
     navigationFrontMatter(out, "memory-index", "MEMORY", MEMORY_DESCRIPTION);
     for (var record : current) {
       listing(out, record, " — ");
     }
+    morePage.ifPresent(
+        mp ->
+            out.append("\n- [More memories](")
+                .append(mp)
+                .append(") — ")
+                .append("additional entries not shown above")
+                .append('\n'));
     out.append("- [Closed readings](history/CLOSED.md) — ").append(CLOSED_HOOK).append('\n');
     return out.toString();
   }
