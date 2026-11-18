@@ -33,6 +33,7 @@ import com.integrallis.memory.api.extraction.ExtractionPolicy;
  *     when its text also overlaps the incumbent by Jaccard; {@code 0} disables the gate
  * @param groupedPerSessionExtraction whether facts are extracted once per session or per turn
  * @param extractionPolicy salience and attribution rules for claim extraction (#269)
+ * @param sourceLayer whether extracted facts store a sourceId pointing to the raw text (#266)
  */
 public record AdmissionSettings(
     boolean exactDedup,
@@ -42,7 +43,8 @@ public record AdmissionSettings(
     String writerId,
     double semanticNearDuplicateRejection,
     boolean groupedPerSessionExtraction,
-    ExtractionPolicy extractionPolicy) {
+    ExtractionPolicy extractionPolicy,
+    boolean sourceLayer) {
 
   public AdmissionSettings {
     if (!(nearDuplicateSimilarity > 0.0 && nearDuplicateSimilarity <= 1.0)) {
@@ -77,12 +79,13 @@ public record AdmissionSettings(
         + (semanticNearDuplicateRejection > 0 ? " rejectND=" + semanticNearDuplicateRejection : "")
         + (groupedPerSessionExtraction ? " groupedExtraction" : "")
         + " extraction="
-        + extractionPolicy.describe();
+        + extractionPolicy.describe()
+        + (sourceLayer ? " sourceLayer" : "");
   }
 
   public static AdmissionSettings defaults() {
     return new AdmissionSettings(
-        true, true, true, 0.90, "admission", 0.0, false, ExtractionPolicy.defaults());
+        true, true, true, 0.90, "admission", 0.0, false, ExtractionPolicy.defaults(), false);
   }
 
   public AdmissionSettings withNearDuplicateSimilarity(double similarity) {
@@ -94,7 +97,8 @@ public record AdmissionSettings(
         writerId,
         semanticNearDuplicateRejection,
         groupedPerSessionExtraction,
-        extractionPolicy);
+        extractionPolicy,
+        sourceLayer);
   }
 
   public AdmissionSettings withSemanticNearDuplicateRejection(double threshold) {
@@ -106,7 +110,8 @@ public record AdmissionSettings(
         writerId,
         threshold,
         groupedPerSessionExtraction,
-        extractionPolicy);
+        extractionPolicy,
+        sourceLayer);
   }
 
   public AdmissionSettings withoutExactDedup() {
@@ -118,7 +123,8 @@ public record AdmissionSettings(
         writerId,
         semanticNearDuplicateRejection,
         groupedPerSessionExtraction,
-        extractionPolicy);
+        extractionPolicy,
+        sourceLayer);
   }
 
   public AdmissionSettings withoutContradictionDetection() {
@@ -130,7 +136,8 @@ public record AdmissionSettings(
         writerId,
         semanticNearDuplicateRejection,
         groupedPerSessionExtraction,
-        extractionPolicy);
+        extractionPolicy,
+        sourceLayer);
   }
 
   public AdmissionSettings withoutSemanticDedup() {
@@ -142,7 +149,8 @@ public record AdmissionSettings(
         writerId,
         semanticNearDuplicateRejection,
         groupedPerSessionExtraction,
-        extractionPolicy);
+        extractionPolicy,
+        sourceLayer);
   }
 
   public AdmissionSettings withGroupedPerSessionExtraction(boolean grouped) {
@@ -154,7 +162,8 @@ public record AdmissionSettings(
         writerId,
         semanticNearDuplicateRejection,
         grouped,
-        extractionPolicy);
+        extractionPolicy,
+        sourceLayer);
   }
 
   public AdmissionSettings withExtractionPolicy(ExtractionPolicy policy) {
@@ -166,6 +175,20 @@ public record AdmissionSettings(
         writerId,
         semanticNearDuplicateRejection,
         groupedPerSessionExtraction,
-        policy);
+        policy,
+        sourceLayer);
+  }
+
+  public AdmissionSettings withSourceLayer(boolean enabled) {
+    return new AdmissionSettings(
+        exactDedup,
+        contradictionDetection,
+        semanticDedup,
+        nearDuplicateSimilarity,
+        writerId,
+        semanticNearDuplicateRejection,
+        groupedPerSessionExtraction,
+        extractionPolicy,
+        enabled);
   }
 }
