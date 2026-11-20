@@ -57,7 +57,9 @@ public record RetrievalSettings(
     boolean narrateExpansion,
     float difficultyGateThreshold,
     double trustQuota,
-    FusionType fusionType) {
+    FusionType fusionType,
+    int profileCapTokens,
+    int profileCadence) {
 
   public RetrievalSettings {
     if (importanceWeight < 0.0 || importanceWeight > 1.0) {
@@ -90,6 +92,13 @@ public record RetrievalSettings(
     if (fusionType == null) {
       throw new IllegalArgumentException("fusionType must not be null");
     }
+    if (profileCapTokens < 0) {
+      throw new IllegalArgumentException(
+          "profileCapTokens must not be negative: " + profileCapTokens);
+    }
+    if (profileCadence < 0) {
+      throw new IllegalArgumentException("profileCadence must not be negative: " + profileCadence);
+    }
   }
 
   /**
@@ -106,7 +115,23 @@ public record RetrievalSettings(
    */
   public static RetrievalSettings defaults() {
     return new RetrievalSettings(
-        true, true, 0.0f, 4, 1, true, 0.8, false, 0.7, 0.0, 0, true, 0.0f, 1.0, FusionType.RRF);
+        true,
+        true,
+        0.0f,
+        4,
+        1,
+        true,
+        0.8,
+        false,
+        0.7,
+        0.0,
+        0,
+        true,
+        0.0f,
+        1.0,
+        FusionType.RRF,
+        0,
+        0);
   }
 
   // --- ablations ------------------------------------------------------------
@@ -142,7 +167,9 @@ public record RetrievalSettings(
         narrateExpansion,
         difficultyGateThreshold,
         trustQuota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
   }
 
   /**
@@ -174,7 +201,9 @@ public record RetrievalSettings(
         narrateExpansion,
         difficultyGateThreshold,
         trustQuota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
   }
 
   /**
@@ -201,7 +230,9 @@ public record RetrievalSettings(
         narrate,
         difficultyGateThreshold,
         trustQuota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -230,7 +261,9 @@ public record RetrievalSettings(
         narrateExpansion,
         difficultyGateThreshold,
         trustQuota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -259,7 +292,9 @@ public record RetrievalSettings(
         narrateExpansion,
         difficultyGateThreshold,
         trustQuota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
   }
 
   /** The same settings with a different similarity floor. */
@@ -279,7 +314,9 @@ public record RetrievalSettings(
         narrateExpansion,
         difficultyGateThreshold,
         trustQuota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
@@ -299,7 +336,9 @@ public record RetrievalSettings(
         narrateExpansion,
         difficultyGateThreshold,
         trustQuota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
   }
 
   /** The same settings with a different over-fetch multiplier. */
@@ -319,7 +358,9 @@ public record RetrievalSettings(
         narrateExpansion,
         difficultyGateThreshold,
         trustQuota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
   }
 
   /**
@@ -345,7 +386,9 @@ public record RetrievalSettings(
         narrateExpansion,
         difficultyGateThreshold,
         trustQuota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
   }
 
   /**
@@ -371,7 +414,9 @@ public record RetrievalSettings(
         narrateExpansion,
         threshold,
         trustQuota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
   }
 
   /**
@@ -395,7 +440,9 @@ public record RetrievalSettings(
         narrateExpansion,
         difficultyGateThreshold,
         quota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
   }
 
   /**
@@ -419,7 +466,51 @@ public record RetrievalSettings(
         narrateExpansion,
         difficultyGateThreshold,
         trustQuota,
-        fusionType);
+        fusionType,
+        profileCapTokens,
+        profileCadence);
+  }
+
+  public RetrievalSettings withProfileCapTokens(int tokens) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType,
+        tokens,
+        profileCadence);
+  }
+
+  public RetrievalSettings withProfileCadence(int admissions) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType,
+        profileCapTokens,
+        admissions);
   }
 
   /**
@@ -438,6 +529,8 @@ public record RetrievalSettings(
             : "";
     var gate = difficultyGateThreshold > 0 ? " gate=" + difficultyGateThreshold : "";
     var quota = trustQuota < 1.0 ? " trustQuota=" + trustQuota : "";
+    var profile =
+        profileCapTokens > 0 ? " profile=" + profileCapTokens + " cadence=" + profileCadence : "";
     var fusion = fusionType != FusionType.RRF ? " fusion=" + fusionType.name().toLowerCase() : "";
     return "%s floor=%.2f overFetch=%d rrfK=%d recency=%s diversity=%s"
             .formatted(
@@ -451,7 +544,8 @@ public record RetrievalSettings(
         + graph
         + gate
         + quota
-        + fusion;
+        + fusion
+        + profile;
   }
 
   private static void requireUnitInterval(double value, String name) {
