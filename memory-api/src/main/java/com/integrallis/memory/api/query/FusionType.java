@@ -16,15 +16,18 @@
 package com.integrallis.memory.api.query;
 
 /**
- * How ranked results from multiple retrievers are combined into one list (#71).
+ * How ranked results from multiple retrievers are combined into one list (#71, #12).
  *
  * <ul>
  *   <li>{@code RRF} — Reciprocal Rank Fusion: scores by rank position, ignoring retriever scores.
  *   <li>{@code ADDITIVE} — Additive Normalised Fusion: normalises each retriever's scores to [0, 1]
  *       and sums them.
+ *   <li>{@code ADAPTIVE} — Query-dependent weighted fusion: weights each channel by how clearly its
+ *       rank-1 stands apart from the rest of its scores (#12).
  * </ul>
  */
 public enum FusionType {
   RRF,
-  ADDITIVE
+  ADDITIVE,
+  ADAPTIVE
 }
