@@ -18,7 +18,7 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 |----------------------|--------------------------|----------------|-------------|------------------------------|
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 43 tests (2026-11-10)  |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 43 tests (2026-11-10)  |
-| `memory-spring-ai`   | Spring AI 2.1 (pre-GA)   | 2.1.0-RC2      | 4.2.0-RC2   | pass, 56 tests (2026-11-10) |
+| `memory-spring-ai`   | Spring AI 2.1.x          | 2.1.0          | 4.2.0       | pass, 56 tests (2026-11-18)  |
 | `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | covered by the CI matrix |
 | `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | covered by the CI matrix |
 | `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | covered by the CI matrix |
@@ -26,12 +26,10 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 The build job additionally tests the `gradle.properties` baseline (Spring AI 2.0.0 with Spring Boot
 4.1.0, LangChain4j 1.23.0).
 Spring AI 2.1.0-RC1 / Boot 4.2.0-RC1 also passed the session/tool suite locally before advancing
-the CI cell to RC2.
+the CI cell to RC2, and the cell moved to GA on release.
 
 Notes on the cells:
 
-- **Spring AI 2.1 is a release candidate.** The cell tests `2.1.0-RC2`, paired with
-  Boot `4.2.0-RC2` from its published POM; when 2.1.0 ships the cell moves to it.
 - **Spring AI 2.1 deprecates `ChatMemory`.** `org.springframework.ai.chat.memory.ChatMemory` is
   `@Deprecated(since = "2.1.0", forRemoval = true)` in `spring-ai-model-2.1.0-RC1.jar` (read with
   `javap`). The adapter does not implement or use it, so production code compiled unchanged; one

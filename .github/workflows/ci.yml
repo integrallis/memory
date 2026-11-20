@@ -86,9 +86,9 @@ jobs:
             props: -PspringAiVersion=2.0.2 -PspringBootVersion=4.1.2
             expect: spring-ai-client-chat requested=2.0.2 resolved=2.0.2
           - module: memory-spring-ai
-            label: Spring AI 2.1.0-RC2 / Boot 4.2.0-RC2
-            props: -PspringAiVersion=2.1.0-RC2 -PspringBootVersion=4.2.0-RC2
-            expect: spring-ai-client-chat requested=2.1.0-RC2 resolved=2.1.0-RC2
+            label: Spring AI 2.1.0 / Boot 4.2.0
+            props: -PspringAiVersion=2.1.0 -PspringBootVersion=4.2.0
+            expect: spring-ai-client-chat requested=2.1.0 resolved=2.1.0
           - module: memory-langchain4j
             label: LangChain4j 1.6.0
             props: -Plangchain4jVersion=1.6.0
