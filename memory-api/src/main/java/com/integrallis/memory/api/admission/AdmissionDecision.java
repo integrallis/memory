@@ -90,6 +90,17 @@ public sealed interface AdmissionDecision {
       implements AdmissionDecision {}
 
   /**
+   * A candidate on an incumbent's claim key that the update gate did not let supersede: the caller
+   * sent no {@code updateSignal=true} metadata, the incumbent has no stored vector, or the measured
+   * cosine similarity between the two is below the gate's threshold. {@code similarity} is the
+   * measured value, or NaN when the incumbent had no vector. The candidate is written beside the
+   * incumbent, which keeps its validity, and is routed to review (#70).
+   */
+  record PossibleUpdate(
+      MemoryRecord candidate, String incumbentId, double similarity, String reason)
+      implements AdmissionDecision {}
+
+  /**
    * The scope's write policy does not let this authority admit (#22); nothing was stored.
    *
    * <p>The one decision that stores nothing new. It is not a loss of raw memory in the sense the

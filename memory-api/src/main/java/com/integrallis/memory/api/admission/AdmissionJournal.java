@@ -69,6 +69,11 @@ public interface AdmissionJournal {
     /** Stored, but the incumbent was left standing because the candidate was less trusted. */
     SUPERSESSION_REFUSED,
     /**
+     * Stored as a possible update: same entity and similar enough, but no explicit update signal so
+     * the incumbent stays current and the candidate is routed to review (#70).
+     */
+    POSSIBLE_UPDATE,
+    /**
      * Retired by the lifecycle rather than by a competing claim — TTL expiry, relevance forgetting,
      * or an explicit retraction.
      *

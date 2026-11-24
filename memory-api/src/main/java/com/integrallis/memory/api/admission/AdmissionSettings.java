@@ -44,7 +44,9 @@ public record AdmissionSettings(
     double semanticNearDuplicateRejection,
     boolean groupedPerSessionExtraction,
     ExtractionPolicy extractionPolicy,
-    boolean sourceLayer) {
+    boolean sourceLayer,
+    boolean updateGate,
+    double updateGateThreshold) {
 
   public AdmissionSettings {
     if (!(nearDuplicateSimilarity > 0.0 && nearDuplicateSimilarity <= 1.0)) {
@@ -54,6 +56,10 @@ public record AdmissionSettings(
     if (!(semanticNearDuplicateRejection >= 0.0 && semanticNearDuplicateRejection <= 1.0)) {
       throw new IllegalArgumentException(
           "semanticNearDuplicateRejection must be in [0, 1]: " + semanticNearDuplicateRejection);
+    }
+    if (updateGate && !(updateGateThreshold > 0.0 && updateGateThreshold <= 1.0)) {
+      throw new IllegalArgumentException(
+          "updateGateThreshold must be in (0, 1] when gate is enabled: " + updateGateThreshold);
     }
     if (writerId == null || writerId.isBlank()) {
       throw new IllegalArgumentException("writerId must name the admitting process");
@@ -78,6 +84,7 @@ public record AdmissionSettings(
         + (semanticDedup ? "@" + nearDuplicateSimilarity : "")
         + (semanticNearDuplicateRejection > 0 ? " rejectND=" + semanticNearDuplicateRejection : "")
         + (groupedPerSessionExtraction ? " groupedExtraction" : "")
+        + (updateGate ? " updateGate@" + updateGateThreshold : "")
         + " extraction="
         + extractionPolicy.describe()
         + (sourceLayer ? " sourceLayer" : "");
@@ -85,7 +92,17 @@ public record AdmissionSettings(
 
   public static AdmissionSettings defaults() {
     return new AdmissionSettings(
-        true, true, true, 0.90, "admission", 0.0, false, ExtractionPolicy.defaults(), false);
+        true,
+        true,
+        true,
+        0.90,
+        "admission",
+        0.0,
+        false,
+        ExtractionPolicy.defaults(),
+        false,
+        false,
+        0.0);
   }
 
   public AdmissionSettings withNearDuplicateSimilarity(double similarity) {
@@ -98,7 +115,9 @@ public record AdmissionSettings(
         semanticNearDuplicateRejection,
         groupedPerSessionExtraction,
         extractionPolicy,
-        sourceLayer);
+        sourceLayer,
+        updateGate,
+        updateGateThreshold);
   }
 
   public AdmissionSettings withSemanticNearDuplicateRejection(double threshold) {
@@ -111,7 +130,9 @@ public record AdmissionSettings(
         threshold,
         groupedPerSessionExtraction,
         extractionPolicy,
-        sourceLayer);
+        sourceLayer,
+        updateGate,
+        updateGateThreshold);
   }
 
   public AdmissionSettings withoutExactDedup() {
@@ -124,7 +145,9 @@ public record AdmissionSettings(
         semanticNearDuplicateRejection,
         groupedPerSessionExtraction,
         extractionPolicy,
-        sourceLayer);
+        sourceLayer,
+        updateGate,
+        updateGateThreshold);
   }
 
   public AdmissionSettings withoutContradictionDetection() {
@@ -137,7 +160,9 @@ public record AdmissionSettings(
         semanticNearDuplicateRejection,
         groupedPerSessionExtraction,
         extractionPolicy,
-        sourceLayer);
+        sourceLayer,
+        updateGate,
+        updateGateThreshold);
   }
 
   public AdmissionSettings withoutSemanticDedup() {
@@ -150,7 +175,9 @@ public record AdmissionSettings(
         semanticNearDuplicateRejection,
         groupedPerSessionExtraction,
         extractionPolicy,
-        sourceLayer);
+        sourceLayer,
+        updateGate,
+        updateGateThreshold);
   }
 
   public AdmissionSettings withGroupedPerSessionExtraction(boolean grouped) {
@@ -163,7 +190,9 @@ public record AdmissionSettings(
         semanticNearDuplicateRejection,
         grouped,
         extractionPolicy,
-        sourceLayer);
+        sourceLayer,
+        updateGate,
+        updateGateThreshold);
   }
 
   public AdmissionSettings withExtractionPolicy(ExtractionPolicy policy) {
@@ -176,7 +205,24 @@ public record AdmissionSettings(
         semanticNearDuplicateRejection,
         groupedPerSessionExtraction,
         policy,
-        sourceLayer);
+        sourceLayer,
+        updateGate,
+        updateGateThreshold);
+  }
+
+  public AdmissionSettings withUpdateGate(boolean enabled, double threshold) {
+    return new AdmissionSettings(
+        exactDedup,
+        contradictionDetection,
+        semanticDedup,
+        nearDuplicateSimilarity,
+        writerId,
+        semanticNearDuplicateRejection,
+        groupedPerSessionExtraction,
+        extractionPolicy,
+        sourceLayer,
+        enabled,
+        threshold);
   }
 
   public AdmissionSettings withSourceLayer(boolean enabled) {
@@ -189,6 +235,8 @@ public record AdmissionSettings(
         semanticNearDuplicateRejection,
         groupedPerSessionExtraction,
         extractionPolicy,
-        enabled);
+        enabled,
+        updateGate,
+        updateGateThreshold);
   }
 }

@@ -532,6 +532,7 @@ public final class DreamCadence implements AutoCloseable {
       case AdmissionDecision.Contradicts contradicts -> true;
       case AdmissionDecision.ContradictsUntrusted untrusted -> true;
       case AdmissionDecision.SupersessionDenied denied -> true;
+      case AdmissionDecision.PossibleUpdate p -> true;
       case AdmissionDecision.ExactDuplicate duplicate -> false;
       case AdmissionDecision.Refused refused -> false;
     };

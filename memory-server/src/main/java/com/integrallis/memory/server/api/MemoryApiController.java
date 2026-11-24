@@ -270,6 +270,7 @@ public class MemoryApiController {
           // caller unable to address, pin or erase the record it had just created (#64).
           case AdmissionDecision.NearDuplicate near -> near.candidate();
           case AdmissionDecision.Contradicts contradicts -> contradicts.candidate();
+          case AdmissionDecision.PossibleUpdate pu -> pu.candidate();
         };
 
     // Hand the decision to the segment's consolidation tier (no-op when disabled), which decides
@@ -587,6 +588,7 @@ public class MemoryApiController {
           case AdmissionDecision.ContradictsUntrusted unseated -> unseated.candidate();
           case AdmissionDecision.SupersessionDenied denied -> denied.candidate();
           case AdmissionDecision.Refused refused -> replacement;
+          case AdmissionDecision.PossibleUpdate pu -> pu.candidate();
         };
 
     // Refused by the scope's write policy (#22): nothing was closed and nothing written, so the
