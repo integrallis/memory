@@ -90,9 +90,11 @@ public sealed interface AdmissionDecision {
       implements AdmissionDecision {}
 
   /**
-   * The candidate resembles an existing memory on the same entity and is similar enough to be an
-   * update, but no explicit update signal was found. It is admitted as a non-superseding candidate
-   * and routed to review (#70).
+   * A candidate on an incumbent's claim key that the update gate did not let supersede: the caller
+   * sent no {@code updateSignal=true} metadata, the incumbent has no stored vector, or the measured
+   * cosine similarity between the two is below the gate's threshold. {@code similarity} is the
+   * measured value, or NaN when the incumbent had no vector. The candidate is written beside the
+   * incumbent, which keeps its validity, and is routed to review (#70).
    */
   record PossibleUpdate(
       MemoryRecord candidate, String incumbentId, double similarity, String reason)

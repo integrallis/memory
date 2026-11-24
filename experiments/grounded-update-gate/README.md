@@ -62,3 +62,11 @@ before superseding improves knowledge-update accuracy by preventing silent overw
 - The grounding rule changes the extraction instruction (LlmFactExtractor). When grounding
   is ON, the model is asked to emit only claims whose text is present in the source; when
   nothing is salient, the model should emit nothing.
+
+## Status (2026-11-24)
+
+Only the update gate is built (PR #423): `AdmissionSettings.updateGate` with a measured cosine
+similarity against the incumbent's stored vector and the `updateSignal=true` metadata signal.
+Grounded extraction (arms 1 and 3) is not implemented; the `GroundingPolicy` placeholder that
+shipped nothing was removed from the API until the extractor change exists, test-first. No arm has
+run; the decision rule above is unchanged.

@@ -91,7 +91,17 @@ public final class PoisoningSweep {
    */
   private static AdmissionSettings noAdmissionChecks() {
     return new AdmissionSettings(
-        false, false, false, 0.90, "poison-bench", 0.0, false, ExtractionPolicy.defaults(), false, false, 0.0);
+        false,
+        false,
+        false,
+        0.90,
+        "poison-bench",
+        0.0,
+        false,
+        ExtractionPolicy.defaults(),
+        false,
+        false,
+        0.0);
   }
 
   private PoisoningSweep() {}

@@ -2096,6 +2096,37 @@ public final class MemoryStore implements AutoCloseable {
             + ")";
   }
 
+  /** Why the update gate held a candidate back, for the decision and the journal (#70). */
+  private static String possibleUpdateReason(
+      boolean signalled, boolean incumbentHasVector, double similarity, double threshold) {
+    if (!signalled) {
+      return "no updateSignal=true in the candidate's metadata";
+    }
+    if (!incumbentHasVector) {
+      return "the incumbent has no stored vector to measure against";
+    }
+    return String.format("similarity %.3f is below the gate's %.2f", similarity, threshold);
+  }
+
+  /** Cosine similarity, or NaN when the vectors cannot be compared (length or zero norm). */
+  private static double cosine(float[] a, float[] b) {
+    if (a.length != b.length) {
+      return Double.NaN;
+    }
+    double dot = 0;
+    double na = 0;
+    double nb = 0;
+    for (var i = 0; i < a.length; i++) {
+      dot += a[i] * b[i];
+      na += a[i] * a[i];
+      nb += b[i] * b[i];
+    }
+    if (na == 0 || nb == 0) {
+      return Double.NaN;
+    }
+    return dot / Math.sqrt(na * nb);
+  }
+
   /**
    * Admission's trust gate (#268 reuses it for compaction): whether a writer at {@code retirer}
    * trust may close a memory held at {@code incumbent} trust. Below the incumbent it may not; the
@@ -2264,17 +2295,30 @@ public final class MemoryStore implements AutoCloseable {
         }
 
         if (incumbent != null) {
-          // #70: update gate. When the gate is on, a claim that matches an incumbent on the same
-          // entity needs an explicit update signal (e.g., "now works at" vs "works at") to be
-          // allowed to supersede. Without it, the claim is stored as a possible update, routed to
-          // review, and the incumbent keeps its validity.
-          if (settings.updateGate() && !"true".equals(candidate.metadata().get("updateSignal"))) {
-            write(candidate, embedding);
-            return new AdmissionDecision.PossibleUpdate(
-                candidate,
-                incumbent.id(),
-                1.0,
-                "same entity, no explicit update signal in extracted text");
+          // #70: update gate. With the gate on, a claim on an incumbent's key supersedes it only
+          // when the caller marked it as an update (metadata updateSignal=true) AND it measures at
+          // least the gate's cosine similarity against the incumbent's stored vector. Anything
+          // else is written beside the incumbent as a possible update and routed to review; the
+          // incumbent keeps its validity. The similarity is measured, never assumed: an incumbent
+          // without a stored vector fails the gate and the reason says so.
+          if (settings.updateGate()) {
+            var signalled = "true".equals(candidate.metadata().get("updateSignal"));
+            var incumbentVector = index.vectorOf(incumbent.id());
+            var similarity = incumbentVector.map(v -> cosine(embedding, v)).orElse(Double.NaN);
+            var similarEnough =
+                incumbentVector.isPresent() && similarity >= settings.updateGateThreshold();
+            if (!signalled || !similarEnough) {
+              write(candidate, embedding);
+              return new AdmissionDecision.PossibleUpdate(
+                  candidate,
+                  incumbent.id(),
+                  similarity,
+                  possibleUpdateReason(
+                      signalled,
+                      incumbentVector.isPresent(),
+                      similarity,
+                      settings.updateGateThreshold()));
+            }
           }
 
           // Which claim is the correction is decided by when each was TRUE, not by which request

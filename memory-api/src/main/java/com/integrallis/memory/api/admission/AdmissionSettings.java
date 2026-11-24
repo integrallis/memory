@@ -92,7 +92,17 @@ public record AdmissionSettings(
 
   public static AdmissionSettings defaults() {
     return new AdmissionSettings(
-        true, true, true, 0.90, "admission", 0.0, false, ExtractionPolicy.defaults(), false, false, 0.0);
+        true,
+        true,
+        true,
+        0.90,
+        "admission",
+        0.0,
+        false,
+        ExtractionPolicy.defaults(),
+        false,
+        false,
+        0.0);
   }
 
   public AdmissionSettings withNearDuplicateSimilarity(double similarity) {

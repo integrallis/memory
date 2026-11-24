@@ -23,31 +23,24 @@ import java.util.Objects;
  * @param salience whether to keep every factual claim or only salient ones
  * @param attribution whether extracted records carry speaker origin metadata
  */
-public record ExtractionPolicy(
-    ExtractionSalience salience, ExtractionAttribution attribution, GroundingPolicy grounding) {
+public record ExtractionPolicy(ExtractionSalience salience, ExtractionAttribution attribution) {
 
   public ExtractionPolicy {
     Objects.requireNonNull(salience, "salience");
     Objects.requireNonNull(attribution, "attribution");
-    Objects.requireNonNull(grounding, "grounding");
   }
 
-  /** The default: extract all claims, no attribution, no grounding. */
+  /** The default: extract all claims, no attribution. */
   public static ExtractionPolicy defaults() {
-    return new ExtractionPolicy(
-        ExtractionSalience.ALL, ExtractionAttribution.OFF, GroundingPolicy.OFF);
+    return new ExtractionPolicy(ExtractionSalience.ALL, ExtractionAttribution.OFF);
   }
 
   public ExtractionPolicy withSalience(ExtractionSalience salience) {
-    return new ExtractionPolicy(salience, attribution, grounding);
+    return new ExtractionPolicy(salience, attribution);
   }
 
   public ExtractionPolicy withAttribution(ExtractionAttribution attribution) {
-    return new ExtractionPolicy(salience, attribution, grounding);
-  }
-
-  public ExtractionPolicy withGrounding(GroundingPolicy grounding) {
-    return new ExtractionPolicy(salience, attribution, grounding);
+    return new ExtractionPolicy(salience, attribution);
   }
 
   /** A one-line rendering for {@code /config}. */
@@ -55,7 +48,6 @@ public record ExtractionPolicy(
     return "salience="
         + salience.name().toLowerCase()
         + " attribution="
-        + attribution.name().toLowerCase()
-        + (grounding != GroundingPolicy.OFF ? " grounding=" + grounding.name().toLowerCase() : "");
+        + attribution.name().toLowerCase();
   }
 }

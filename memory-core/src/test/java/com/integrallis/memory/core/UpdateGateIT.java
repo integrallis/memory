@@ -38,12 +38,17 @@ class UpdateGateIT {
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
   private static final float[] EMB = new float[] {1.0f, 0.0f, 0.0f};
 
+  private static final float[] SIMILAR = new float[] {0.8f, 0.6f, 0.0f}; // cosine 0.8 to EMB
+  private static final float[] ORTHOGONAL = new float[] {0.0f, 1.0f, 0.0f}; // cosine 0 to EMB
+
+  private BruteForceVectorIndex index;
   private MemoryStore store;
   private AdmissionSettings gateOn;
 
   @BeforeEach
   void setUp() {
-    store = new MemoryStore(new InMemoryDocumentStore(), new BruteForceVectorIndex(3));
+    index = new BruteForceVectorIndex(3);
+    store = new MemoryStore(new InMemoryDocumentStore(), index);
     gateOn =
         AdmissionSettings.defaults()
             .withUpdateGate(true, 0.75)
@@ -89,12 +94,75 @@ class UpdateGateIT {
             "Jordan works at Beta.",
             Map.of("subject", "jordan", "predicate", "employer"),
             T0.plusSeconds(10));
-    var decision = store.admit(candidate, EMB, gateOn, MemoryGovernor.none(), T0.plusSeconds(10));
+    var decision =
+        store.admit(candidate, SIMILAR, gateOn, MemoryGovernor.none(), T0.plusSeconds(10));
 
     assertThat(decision).isInstanceOf(AdmissionDecision.PossibleUpdate.class);
     var pu = (AdmissionDecision.PossibleUpdate) decision;
     assertThat(pu.incumbentId()).isEqualTo("i1");
-    assertThat(pu.reason()).containsIgnoringCase("no explicit update signal");
+    assertThat(pu.reason()).contains("no updateSignal=true");
+    // Measured against the incumbent's stored vector, not assumed.
+    assertThat(pu.similarity()).isCloseTo(0.8, org.assertj.core.data.Offset.offset(1e-6));
+    assertThat(store.get(SCOPE, "i1")).isPresent();
+    assertThat(store.get(SCOPE, "c1")).isPresent();
+  }
+
+  @Test
+  void aSignalledUpdateBelowTheGateSimilarityIsStillAPossibleUpdate() {
+    var incumbent =
+        MemoryRecord.create(
+            "i5",
+            SCOPE,
+            MemoryType.SEMANTIC,
+            "Jordan works at Acme.",
+            Map.of("subject", "jordan", "predicate", "employer"),
+            T0);
+    store.admit(incumbent, EMB, AdmissionSettings.defaults(), MemoryGovernor.none(), T0);
+
+    var candidate =
+        MemoryRecord.create(
+            "c5",
+            SCOPE,
+            MemoryType.SEMANTIC,
+            "Jordan now works at Beta.",
+            Map.of("subject", "jordan", "predicate", "employer", "updateSignal", "true"),
+            T0.plusSeconds(10));
+    var decision =
+        store.admit(candidate, ORTHOGONAL, gateOn, MemoryGovernor.none(), T0.plusSeconds(10));
+
+    assertThat(decision).isInstanceOf(AdmissionDecision.PossibleUpdate.class);
+    var pu = (AdmissionDecision.PossibleUpdate) decision;
+    assertThat(pu.similarity()).isCloseTo(0.0, org.assertj.core.data.Offset.offset(1e-6));
+    assertThat(pu.reason()).contains("below the gate's 0.75");
+  }
+
+  @Test
+  void anIncumbentWithoutAStoredVectorFailsTheGateAndSaysSo() {
+    var incumbent =
+        MemoryRecord.create(
+            "i6",
+            SCOPE,
+            MemoryType.SEMANTIC,
+            "Jordan works at Acme.",
+            Map.of("subject", "jordan", "predicate", "employer"),
+            T0);
+    store.admit(incumbent, EMB, AdmissionSettings.defaults(), MemoryGovernor.none(), T0);
+    assertThat(index.delete("i6")).isTrue();
+
+    var candidate =
+        MemoryRecord.create(
+            "c6",
+            SCOPE,
+            MemoryType.SEMANTIC,
+            "Jordan now works at Beta.",
+            Map.of("subject", "jordan", "predicate", "employer", "updateSignal", "true"),
+            T0.plusSeconds(10));
+    var decision = store.admit(candidate, EMB, gateOn, MemoryGovernor.none(), T0.plusSeconds(10));
+
+    assertThat(decision).isInstanceOf(AdmissionDecision.PossibleUpdate.class);
+    var pu = (AdmissionDecision.PossibleUpdate) decision;
+    assertThat(pu.similarity()).isNaN();
+    assertThat(pu.reason()).contains("no stored vector");
   }
 
   @Test
@@ -157,7 +225,7 @@ class UpdateGateIT {
   }
 
   @Test
-  void gateOffAlloSupersessionWithoutSignal() {
+  void gateOffAllowsSupersessionWithoutSignal() {
     var incumbent =
         MemoryRecord.create(
             "i4",
