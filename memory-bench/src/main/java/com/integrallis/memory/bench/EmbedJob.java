@@ -190,7 +190,7 @@ public final class EmbedJob {
     summary.forEach(System.out::println);
   }
 
-  private static List<String[]> rows(Path manifest) throws IOException {
+  static List<String[]> rows(Path manifest) throws IOException {
     var rows = new ArrayList<String[]>();
     for (var line : Files.readAllLines(manifest, StandardCharsets.UTF_8)) {
       if (!line.isBlank() && !line.startsWith("digest")) {
@@ -340,9 +340,28 @@ public final class EmbedJob {
         java.nio.file.StandardCopyOption.ATOMIC_MOVE);
   }
 
+  /** What {@code compare} found: byte identity first, numeric closeness only where it fails. */
+  record Comparison(
+      int left, int right, int shared, int identical, double maxAbsDiff, double minCosine) {
+    int differing() {
+      return shared - identical;
+    }
+
+    String describe() {
+      return String.format(
+          "compare: %d records in a, %d in b, %d shared, %d byte-identical, %d differ"
+              + " (max |diff| %.3g, min cosine %.9f)",
+          left, right, shared, identical, differing(), maxAbsDiff, minCosine);
+    }
+  }
+
   private static void compare(Path a, Path b) {
-    var left = EmbeddingCache.readRecords(a);
-    var right = EmbeddingCache.readRecords(b);
+    System.out.println(
+        compare(EmbeddingCache.readRecords(a), EmbeddingCache.readRecords(b)).describe());
+  }
+
+  /** Compares two digest-keyed caches on their shared digests. */
+  static Comparison compare(Map<String, float[]> left, Map<String, float[]> right) {
     var overlap = 0;
     var identical = 0;
     var maxAbs = 0.0;
@@ -374,17 +393,16 @@ public final class EmbedJob {
       }
       minCos = Math.min(minCos, dot / Math.sqrt(nx * ny));
     }
-    System.out.printf(
-        "compare: %d records in a, %d in b, %d shared, %d byte-identical, %d differ"
-            + " (max |diff| %.3g, min cosine %.9f)%n",
-        left.size(), right.size(), overlap, identical, overlap - identical, maxAbs, minCos);
+    return new Comparison(left.size(), right.size(), overlap, identical, maxAbs, minCos);
   }
 
-  private static void keys(Path cache, Path out) throws IOException {
+  /** Writes the cache's digests, one per line under a header, and returns how many. */
+  static int keys(Path cache, Path out) throws IOException {
     var lines = new ArrayList<String>();
     lines.add("digest");
     lines.addAll(EmbeddingCache.readRecords(cache).keySet());
     Files.write(out, lines, StandardCharsets.UTF_8);
     System.out.printf("%d keys -> %s%n", lines.size() - 1, out);
+    return lines.size() - 1;
   }
 }
