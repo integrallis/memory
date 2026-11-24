@@ -163,6 +163,12 @@ final class MemoryFilters {
     if (!filter.typeIds().isEmpty()) {
       clauses.add(new Filter.In(TYPE_ID, List.copyOf(filter.typeIds())));
     }
+    // #266: a type hidden by default (the source layer) is excluded in the engine, not after the
+    // hits come back, so an exclusion costs no hit budget and the pushdown agrees with
+    // MemoryFilter.matches exactly.
+    if (!filter.excludedTypeIds().isEmpty()) {
+      clauses.add(new Filter.Not(new Filter.In(TYPE_ID, List.copyOf(filter.excludedTypeIds()))));
+    }
 
     // validFrom <= t < validTo, as two half-open ranges. The inclusivity flags are not decoration:
     // an instant exactly at validFrom is inside the window and one exactly at validTo is outside,

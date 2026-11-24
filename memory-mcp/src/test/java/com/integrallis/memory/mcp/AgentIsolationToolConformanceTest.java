@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.security.IsolationPolicy;
+import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -122,6 +123,28 @@ class AgentIsolationToolConformanceTest {
           assertThat(f.call("memory_search", as("planner", "query", "release", "limit", 20)))
               .contains(SECRET);
           assertThat(f.call("memory_search", as("coder", "query", "release", "limit", 20)))
+              .doesNotContain(SECRET);
+        });
+    cells.put(
+        "memory_source_search",
+        f -> {
+          // A source the planner's extraction kept (#266), written through the engine as the
+          // planner: the planner reads it by naming the type, the isolated coder does not.
+          var scope = MemoryScope.of("acme", "jordan").withAgent("planner");
+          var source =
+              com.integrallis.memory.api.model.MemoryRecord.create(
+                  "src-planner",
+                  scope,
+                  com.integrallis.memory.api.model.SourceLayer.TYPE_ID,
+                  SECRET,
+                  Map.of(
+                      com.integrallis.memory.api.provenance.WriteAuthority.KEY,
+                      com.integrallis.memory.api.provenance.WriteAuthority.AGENT.name()),
+                  java.time.Instant.now());
+          f.memory.remember(Principal.agent("planner", "acme", "jordan"), source);
+          assertThat(f.call("memory_source_search", as("planner", "query", "release", "limit", 20)))
+              .contains(SECRET);
+          assertThat(f.call("memory_source_search", as("coder", "query", "release", "limit", 20)))
               .doesNotContain(SECRET);
         });
     cells.put(

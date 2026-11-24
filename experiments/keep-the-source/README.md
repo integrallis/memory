@@ -55,3 +55,12 @@ whose answer is present in the text but missed by extraction.
 - The source channel and validator are follow-up work not yet implemented.
 - This protocol ships the data model; the channel and expansion arms need additional
   retrieval wiring.
+
+## Status (2026-11-24)
+
+The storage half ships (PR for #266, this branch): the `source` type, the server writing a source
+per extraction under `memory.server.admission.source-layer`, citations (`sourceId`, `sourceSpan`
+when the fact's text is in the source verbatim), recall hiding the type unless named, the read-only
+`memory_source_search` tool, immutability, erasure with the segment. The switch added by PR #426
+did nothing before this. Not built: the source channel (its own retriever fused with the others)
+and the span validator; no arm has run, and the decision rule above is unchanged.

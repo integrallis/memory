@@ -4,6 +4,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The source layer (#266) is real: with `memory.server.admission.source-layer=true` (default
+  false) the server stores the text facts were extracted from as an immutable `source` record and
+  each fact cites it (`sourceId`, plus `sourceSpan` as `from:to` when the fact's text occurs in the
+  source verbatim; extractors rewrite claims, so a span is recorded only when found, never guessed).
+  Recall hides the `source` type unless a query names it (`memoryType=source` on REST, the new
+  read-only `memory_source_search` MCP tool); `MemoryFilter.withoutTypeIds` carries the exclusion
+  and the vectors store pushes it down as a negated membership clause, so it costs no hit budget. A
+  `PUT` on a source answers 409; the same text sent again is one source. A source leaves with its
+  segment. Before this the switch existed and did nothing (PR #426). The source *channel* and the
+  span validator remain open on #266; `/config` reports the switch in `admission`.
 - Session attachments now carry erasure epochs: the write-ahead step hides old attachments,
   and restore/purge removes them even when their session is missing. Fresh uploads survive,
   including an explicit re-upload of identical bytes. Erasure also releases adapter views through

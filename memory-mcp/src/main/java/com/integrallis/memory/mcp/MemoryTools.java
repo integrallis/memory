@@ -137,6 +137,20 @@ public final class MemoryTools {
                     "The agent making the call, when an agent acts for the user (#83)")),
             this::search),
         new MemoryToolSpec(
+            "memory_source_search",
+            "Search the raw text that facts were extracted from (the source layer, #266), to"
+                + " verify or supplement a remembered fact. Read-only. Source text is never"
+                + " returned by memory_search; it is kept beside the facts and erased with them.",
+            List.of(
+                Parameter.required("query", "string", "What to look for, in natural language"),
+                Parameter.required("userId", "string", "Whose sources to search"),
+                Parameter.optional("limit", "integer", "How many sources to return (default 3)"),
+                Parameter.optional(
+                    "agentId",
+                    "string",
+                    "The agent making the call, when an agent acts for the user (#83)")),
+            this::sourceSearch),
+        new MemoryToolSpec(
             "memory_get",
             "Fetch one memory by its identifier, including memories that have been retired —"
                 + " use this to inspect a specific memory a search surfaced earlier.",
@@ -365,6 +379,37 @@ public final class MemoryTools {
                     + ". Both are readable.";
             case AdmissionDecision.Refused refused -> "Not stored: " + refused.reason();
           };
+        });
+  }
+
+  /** The source layer, read by naming its type: recall hides it from every other search. */
+  private String sourceSearch(Map<String, Object> args) {
+    return guarded(
+        () -> {
+          var userId = text(args, "userId", null);
+          var limit = Math.max(1, integer(args, "limit", 3));
+          var filter =
+              com.integrallis.memory.api.query.MemoryFilter.any()
+                  .withTypeIds(com.integrallis.memory.api.model.SourceLayer.TYPE_ID);
+          var results =
+              memory.recall(
+                  principal(args),
+                  MemoryScope.of(tenant, userId),
+                  text(args, "query", null),
+                  limit,
+                  filter);
+          if (results.isEmpty()) {
+            return "No sources found.";
+          }
+          var out = new StringBuilder("Found ").append(results.size()).append(" sources:\n");
+          for (var record : results) {
+            out.append("- (id ")
+                .append(record.id())
+                .append(") ")
+                .append(record.content())
+                .append('\n');
+          }
+          return out.toString().stripTrailing();
         });
   }
 

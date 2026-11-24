@@ -30,13 +30,32 @@ public final class ProfileApplier {
    * What has to be set before the memory is built: supersession, which lives in admission settings.
    */
   public static Memory.Builder beforeBuild(Memory.Builder builder, MemoryProfile profile) {
+    return beforeBuild(builder, profile, false);
+  }
+
+  /**
+   * As above, with the source layer (#266) switched by {@code
+   * memory.server.admission.source-layer}, a property rather than a profile key until a profile has
+   * a reason to differ from the default. Composed here so the two switches reach one {@code
+   * AdmissionSettings} and {@code /config} reports both from the same {@code describe()}.
+   */
+  public static Memory.Builder beforeBuild(
+      Memory.Builder builder, MemoryProfile profile, boolean sourceLayer) {
+    var admission = com.integrallis.memory.api.admission.AdmissionSettings.defaults();
     if (!profile.supersede()) {
-      builder.admission(
-          com.integrallis.memory.api.admission.AdmissionSettings.defaults()
-              .withoutContradictionDetection());
+      admission = admission.withoutContradictionDetection();
       System.out.println(
           "[memory-server] admission: supersession OFF — claims accumulate; this is the"
               + " atomise-without-adjudicate arm, not a deployable configuration");
+    }
+    if (sourceLayer) {
+      admission = admission.withSourceLayer(true);
+      System.out.println(
+          "[memory-server] admission: SOURCE LAYER ON — the text facts are extracted from is kept"
+              + " as a 'source' record each fact cites; read it by id or by type, never by default");
+    }
+    if (!profile.supersede() || sourceLayer) {
+      builder.admission(admission);
     }
     return builder;
   }

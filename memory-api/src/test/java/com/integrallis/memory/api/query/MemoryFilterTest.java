@@ -51,6 +51,43 @@ class MemoryFilterTest {
   // --- type ----------------------------------------------------------------
 
   @Test
+  void withoutTypeIds_dropsTheNamedTypesAndKeepsTheRest() {
+    var filter = MemoryFilter.any().withoutTypeIds("source");
+
+    assertThat(filter.matches(record(MemoryType.SEMANTIC, Map.of()))).isTrue();
+    assertThat(
+            filter.matches(
+                MemoryRecord.create("s1", SCOPE, "source", "the raw text", Map.of(), T0)))
+        .isFalse();
+    assertThat(filter.isUnconstrained()).isFalse();
+    assertThat(filter.excludedTypeIds()).containsExactly("source");
+  }
+
+  @Test
+  void anExplicitTypeListOverridesAnExclusion() {
+    // Naming a type is the way to read what is hidden by default: the inclusion wins.
+    var filter = MemoryFilter.any().withoutTypeIds("source").withTypeIds("source");
+
+    assertThat(
+            filter.matches(
+                MemoryRecord.create("s1", SCOPE, "source", "the raw text", Map.of(), T0)))
+        .isTrue();
+    assertThat(filter.excludedTypeIds()).isEmpty();
+  }
+
+  @Test
+  void anExclusionNarrowsAnInclusionList() {
+    var filter = MemoryFilter.any().withTypeIds("semantic", "source").withoutTypeIds("source");
+
+    assertThat(filter.matches(record(MemoryType.SEMANTIC, Map.of()))).isTrue();
+    assertThat(
+            filter.matches(
+                MemoryRecord.create("s1", SCOPE, "source", "the raw text", Map.of(), T0)))
+        .isFalse();
+    assertThat(filter.typeIds()).containsExactly("semantic");
+  }
+
+  @Test
   void withTypeIds_keepsOnlyTheNamedTypes() {
     var filter = MemoryFilter.any().withTypeIds("semantic", "episodic");
 

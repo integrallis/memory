@@ -61,12 +61,13 @@ class MemoryToolsTest {
   }
 
   @Test
-  void theTwelveToolsAreExposedWithUsableDescriptions() {
+  void theThirteenToolsAreExposedWithUsableDescriptions() {
     assertThat(tools.specs())
         .extracting(MemoryToolSpec::name)
         .containsExactly(
             "memory_store",
             "memory_search",
+            "memory_source_search",
             "memory_get",
             "memory_delete",
             "working_memory_add",
@@ -234,5 +235,31 @@ class MemoryToolsTest {
 
       assertThat(types).contains("episodic: Episodic (expires after PT168H)");
     }
+  }
+
+  @Test
+  void sourceTextIsFoundOnlyByTheSourceSearch() {
+    // A source record is what facts were extracted from (#266): recall hides its type unless a
+    // caller names it, and the read-only tool is the way an agent names it.
+    var scope = MemoryScope.of("acme", "jordan");
+    var who = Principal.user("jordan", "acme");
+    var source =
+        com.integrallis.memory.api.model.MemoryRecord.create(
+            "src-1",
+            scope,
+            com.integrallis.memory.api.model.SourceLayer.TYPE_ID,
+            "Jordan wrote: I always book window seats on long flights.",
+            Map.of(
+                com.integrallis.memory.api.provenance.WriteAuthority.KEY,
+                com.integrallis.memory.api.provenance.WriteAuthority.HUMAN.name()),
+            java.time.Instant.parse("2026-03-01T00:00:00Z"));
+    memory.remember(who, source);
+    call("memory_store", Map.of("text", "Jordan prefers window seats.", "userId", "jordan"));
+
+    var facts = call("memory_search", Map.of("query", "window seats", "userId", "jordan"));
+    assertThat(facts).contains("Jordan prefers window seats.").doesNotContain("src-1");
+
+    var sources = call("memory_source_search", Map.of("query", "window seats", "userId", "jordan"));
+    assertThat(sources).contains("src-1").contains("I always book window seats");
   }
 }

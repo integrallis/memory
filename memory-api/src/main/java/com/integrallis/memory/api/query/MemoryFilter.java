@@ -41,6 +41,7 @@ import java.util.Set;
  *
  * @param scope if present, the segment (and optional agent/session) a memory must be in
  * @param typeIds the acceptable type identifiers; empty means any type
+ * @param excludedTypeIds type identifiers never returned, whatever {@code typeIds} says (#266)
  * @param validAt if present, the memory must have been true in the world at this instant
  * @param knownAt if present, the memory must have been the system's current record at this instant
  * @param minImportance the inclusive lower bound on importance, in {@code [0, 1]}
@@ -52,15 +53,28 @@ public record MemoryFilter(
     Optional<Instant> validAt,
     Optional<Instant> knownAt,
     double minImportance,
-    Map<String, String> metadataEquals) {
+    Map<String, String> metadataEquals,
+    Set<String> excludedTypeIds) {
 
   private static final MemoryFilter ANY =
       new MemoryFilter(
-          Optional.empty(), Set.of(), Optional.empty(), Optional.empty(), 0.0, Map.of());
+          Optional.empty(), Set.of(), Optional.empty(), Optional.empty(), 0.0, Map.of(), Set.of());
+
+  /** The six-component form, for callers written before type exclusion existed (#266). */
+  public MemoryFilter(
+      Optional<MemoryScope> scope,
+      Set<String> typeIds,
+      Optional<Instant> validAt,
+      Optional<Instant> knownAt,
+      double minImportance,
+      Map<String, String> metadataEquals) {
+    this(scope, typeIds, validAt, knownAt, minImportance, metadataEquals, Set.of());
+  }
 
   public MemoryFilter {
     Objects.requireNonNull(scope, "scope");
     typeIds = Set.copyOf(Objects.requireNonNull(typeIds, "typeIds"));
+    excludedTypeIds = Set.copyOf(Objects.requireNonNull(excludedTypeIds, "excludedTypeIds"));
     Objects.requireNonNull(validAt, "validAt");
     Objects.requireNonNull(knownAt, "knownAt");
     metadataEquals = Map.copyOf(Objects.requireNonNull(metadataEquals, "metadataEquals"));
@@ -88,7 +102,13 @@ public record MemoryFilter(
   public MemoryFilter inScope(MemoryScope required) {
     Objects.requireNonNull(required, "required");
     return new MemoryFilter(
-        Optional.of(required), typeIds, validAt, knownAt, minImportance, metadataEquals);
+        Optional.of(required),
+        typeIds,
+        validAt,
+        knownAt,
+        minImportance,
+        metadataEquals,
+        excludedTypeIds);
   }
 
   /** Restricts to the given type identifiers, replacing any previously set types. */
@@ -96,7 +116,28 @@ public record MemoryFilter(
     Objects.requireNonNull(ids, "ids");
     var set = new LinkedHashSet<String>(Arrays.asList(ids));
     set.forEach(id -> Objects.requireNonNull(id, "typeId"));
-    return new MemoryFilter(scope, set, validAt, knownAt, minImportance, metadataEquals);
+    // Naming a type is how a caller reads what is hidden by default (#266): the inclusion wins
+    // over an earlier exclusion of the same type.
+    var excluded = new LinkedHashSet<>(excludedTypeIds);
+    excluded.removeAll(set);
+    return new MemoryFilter(scope, set, validAt, knownAt, minImportance, metadataEquals, excluded);
+  }
+
+  /**
+   * Drops records of the named types (#266). An exclusion narrows an inclusion list already set;
+   * when it empties that list the filter reads "any type but these". Naming an excluded type again
+   * with {@link #withTypeIds} lifts the exclusion for it.
+   */
+  public MemoryFilter withoutTypeIds(String... ids) {
+    Objects.requireNonNull(ids, "ids");
+    var excluded = new LinkedHashSet<>(excludedTypeIds);
+    for (var id : ids) {
+      excluded.add(Objects.requireNonNull(id, "typeId"));
+    }
+    var included = new LinkedHashSet<>(typeIds);
+    included.removeAll(excluded);
+    return new MemoryFilter(
+        scope, included, validAt, knownAt, minImportance, metadataEquals, excluded);
   }
 
   /**
@@ -108,7 +149,13 @@ public record MemoryFilter(
   public MemoryFilter validAt(Instant instant) {
     Objects.requireNonNull(instant, "instant");
     return new MemoryFilter(
-        scope, typeIds, Optional.of(instant), knownAt, minImportance, metadataEquals);
+        scope,
+        typeIds,
+        Optional.of(instant),
+        knownAt,
+        minImportance,
+        metadataEquals,
+        excludedTypeIds);
   }
 
   /**
@@ -124,7 +171,13 @@ public record MemoryFilter(
   public MemoryFilter knownAt(Instant instant) {
     Objects.requireNonNull(instant, "instant");
     return new MemoryFilter(
-        scope, typeIds, validAt, Optional.of(instant), minImportance, metadataEquals);
+        scope,
+        typeIds,
+        validAt,
+        Optional.of(instant),
+        minImportance,
+        metadataEquals,
+        excludedTypeIds);
   }
 
   /**
@@ -137,7 +190,8 @@ public record MemoryFilter(
 
   /** Requires importance at or above {@code threshold}. */
   public MemoryFilter minImportance(double threshold) {
-    return new MemoryFilter(scope, typeIds, validAt, knownAt, threshold, metadataEquals);
+    return new MemoryFilter(
+        scope, typeIds, validAt, knownAt, threshold, metadataEquals, excludedTypeIds);
   }
 
   /** Requires metadata to contain {@code key} with exactly {@code value}. */
@@ -146,7 +200,8 @@ public record MemoryFilter(
     Objects.requireNonNull(value, "value");
     var merged = new LinkedHashMap<>(metadataEquals);
     merged.put(key, value);
-    return new MemoryFilter(scope, typeIds, validAt, knownAt, minImportance, merged);
+    return new MemoryFilter(
+        scope, typeIds, validAt, knownAt, minImportance, merged, excludedTypeIds);
   }
 
   /** Whether {@code record} satisfies every declared constraint. */
@@ -156,6 +211,9 @@ public record MemoryFilter(
       return false;
     }
     if (!typeIds.isEmpty() && !typeIds.contains(record.typeId())) {
+      return false;
+    }
+    if (excludedTypeIds.contains(record.typeId())) {
       return false;
     }
     if (validAt.isPresent() && !record.validity().isValidAt(validAt.get())) {
