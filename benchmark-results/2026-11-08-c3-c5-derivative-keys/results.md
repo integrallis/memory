@@ -88,31 +88,58 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 
 | arm | n | cov@1000 | Δq | con@1000 | Δq | cov@4000 | Δq | con@4000 | Δq | cov@13600 | Δq | con@13600 | Δq | cov@k10 | tok@k10 | MRR@10 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| raw | not run | | | | | | | | | | | | | | | |
-| only:userfact | not run | | | | | | | | | | | | | | | |
-| fused:userfact | not run | | | | | | | | | | | | | | | |
-| expand:userfact | not run | | | | | | | | | | | | | | | |
-| merge:userfact | not run | | | | | | | | | | | | | | | |
+| raw | 119 | 0.782 | — | 0.597 | — | 0.933 | — | 0.697 | — | 0.980 | — | 0.706 | — | 0.857 | 1581 | 0.777 |
+| only:userfact | 119 | 0.967 | +22.0 | 0.538 | -7.0 | 0.987 | +6.4 | 0.580 | -14.0 | 0.992 | +1.3 | 0.597 | -13.0 | 0.867 | 137 | 0.826 |
+| fused:userfact | 119 | 0.881 | +11.7 | 0.630 | +4.0 | 0.964 | +3.7 | 0.697 | +0.0 | 0.978 | -0.2 | 0.706 | +0.0 | 0.839 | 771 | 0.793 |
+| expand:userfact | 119 | 0.863 | +9.6 | 0.605 | +1.0 | 0.959 | +3.0 | 0.697 | +0.0 | 0.978 | -0.2 | 0.706 | +0.0 | 0.839 | 800 | 0.793 |
+| merge:userfact | 119 | 0.761 | -2.6 | 0.597 | +0.0 | 0.909 | -2.9 | 0.697 | +0.0 | 0.964 | -1.9 | 0.714 | +1.0 | 0.824 | 1659 | 0.758 |
 
 Mean tokens served at each budget, and queries whose ranking ran out first:
 
 | arm | tok@1000 | out@1000 | tok@4000 | out@4000 | tok@13600 | out@13600 |
 |---|---:|---:|---:|---:|---:|---:|
+| raw | 796 | 0 | 3756 | 0 | 13288 | 0 |
+| only:userfact | 993 | 0 | 3993 | 0 | 7910 | 119 |
+| fused:userfact | 841 | 0 | 3823 | 0 | 13385 | 0 |
+| expand:userfact | 836 | 0 | 3803 | 0 | 13338 | 0 |
+| merge:userfact | 780 | 0 | 3786 | 0 | 13320 | 0 |
 
 **longmemeval-s, lexical-only**
 
 | arm | n | cov@1000 | Δq | con@1000 | Δq | cov@4000 | Δq | con@4000 | Δq | cov@13600 | Δq | con@13600 | Δq | cov@k10 | tok@k10 | MRR@10 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| raw | not run | | | | | | | | | | | | | | | |
-| only:userfact | not run | | | | | | | | | | | | | | | |
-| fused:userfact | not run | | | | | | | | | | | | | | | |
-| expand:userfact | not run | | | | | | | | | | | | | | | |
-| merge:userfact | not run | | | | | | | | | | | | | | | |
+| raw | 119 | 0.624 | — | 0.555 | — | 0.774 | — | 0.681 | — | 0.865 | — | 0.706 | — | 0.703 | 2169 | 0.650 |
+| only:userfact | 119 | 0.902 | +33.1 | 0.513 | -5.0 | 0.937 | +19.4 | 0.538 | -17.0 | 0.953 | +10.5 | 0.563 | -17.0 | 0.758 | 142 | 0.689 |
+| fused:userfact | 119 | 0.690 | +7.8 | 0.588 | +4.0 | 0.832 | +6.9 | 0.706 | +3.0 | 0.916 | +6.1 | 0.723 | +2.0 | 0.721 | 1151 | 0.663 |
+| expand:userfact | 119 | 0.692 | +8.1 | 0.588 | +4.0 | 0.829 | +6.7 | 0.706 | +3.0 | 0.919 | +6.4 | 0.714 | +1.0 | 0.721 | 1137 | 0.663 |
+| merge:userfact | 119 | 0.687 | +7.5 | 0.588 | +4.0 | 0.812 | +4.6 | 0.697 | +2.0 | 0.895 | +3.6 | 0.714 | +1.0 | 0.748 | 2085 | 0.716 |
 
 Mean tokens served at each budget, and queries whose ranking ran out first:
 
 | arm | tok@1000 | out@1000 | tok@4000 | out@4000 | tok@13600 | out@13600 |
 |---|---:|---:|---:|---:|---:|---:|
+| raw | 769 | 0 | 3691 | 0 | 13355 | 0 |
+| only:userfact | 893 | 21 | 2763 | 70 | 4133 | 119 |
+| fused:userfact | 831 | 0 | 3787 | 0 | 13395 | 0 |
+| expand:userfact | 835 | 0 | 3777 | 0 | 13381 | 0 |
+| merge:userfact | 790 | 0 | 3695 | 0 | 13383 | 0 |
+
+**longmemeval-s, per category, hybrid: Δ vs raw in question-equivalents (coverage / containment)**
+
+| arm | budget | multi-session (n=55) | single-session-user (n=64) |
+|---|---:|---|---|
+| only:userfact | 1000 | +19.5 / -8.0 | +2.5 / +1.0 |
+| only:userfact | 4000 | +7.4 / -14.0 | -1.0 / +0.0 |
+| only:userfact | 13600 | +2.3 / -13.0 | -1.0 / +0.0 |
+| fused:userfact | 1000 | +8.8 / +3.0 | +3.0 / +1.0 |
+| fused:userfact | 4000 | +3.7 / +0.0 | +0.0 / +0.0 |
+| fused:userfact | 13600 | -0.2 / +0.0 | +0.0 / +0.0 |
+| expand:userfact | 1000 | +7.6 / +0.0 | +2.0 / +1.0 |
+| expand:userfact | 4000 | +3.5 / +0.0 | -0.5 / +0.0 |
+| expand:userfact | 13600 | -0.2 / +0.0 | +0.0 / +0.0 |
+| merge:userfact | 1000 | -3.6 / +0.0 | +1.0 / +0.0 |
+| merge:userfact | 4000 | -3.0 / +0.0 | +0.0 / +0.0 |
+| merge:userfact | 13600 | -1.9 / +1.0 | +0.0 / +0.0 |
 
 ## mab-cr
 
@@ -174,6 +201,17 @@ Mean tokens served at each budget, and queries whose ranking ran out first:
 
 ### C5 (#266)
 
-C5: pending, arms not run: longmemeval-s raw, longmemeval-s only:userfact, longmemeval-s fused:userfact, longmemeval-s merge:userfact, longmemeval-s expand:userfact
+- fused:observation on locomo @ 4000: containment +57.0 q-eq over raw, +96.0 over facts-only; coverage +44.3 over raw -> beats both
+- fused:observation on locomo @ 13600: containment +50.0 q-eq over raw, +154.0 over facts-only; coverage -14.8 over raw -> does not
+- fused:userfact on longmemeval-s @ 4000: containment +0.0 q-eq over raw, +14.0 over facts-only; coverage +3.7 over raw -> does not
+- fused:userfact on longmemeval-s @ 13600: containment +0.0 q-eq over raw, +13.0 over facts-only; coverage -0.2 over raw -> does not
+- merge:observation on locomo @ 4000: containment +19.0 q-eq over raw, +58.0 over facts-only; coverage +69.2 over raw -> beats both
+- merge:observation on locomo @ 13600: containment +2.0 q-eq over raw, +106.0 over facts-only; coverage +7.0 over raw -> does not
+- merge:userfact on longmemeval-s @ 4000: containment +0.0 q-eq over raw, +14.0 over facts-only; coverage -2.9 over raw -> does not
+- merge:userfact on longmemeval-s @ 13600: containment +1.0 q-eq over raw, +14.0 over facts-only; coverage -1.9 over raw -> does not
+- expand:observation on locomo @ 4000: containment +12.0 q-eq over raw, +51.0 over facts-only; coverage +60.0 over raw -> beats both
+- expand:observation on locomo @ 13600: containment +1.0 q-eq over raw, +105.0 over facts-only; coverage +11.1 over raw -> does not
+- expand:userfact on longmemeval-s @ 4000: containment +0.0 q-eq over raw, +14.0 over facts-only; coverage +3.0 over raw -> does not
+- expand:userfact on longmemeval-s @ 13600: containment +0.0 q-eq over raw, +13.0 over facts-only; coverage -0.2 over raw -> does not
 
-**C5 verdict: pending**
+**C5 verdict: no arm beats both raw turns and facts-only on both datasets: none advances | merge beats raw on: locomo | facts as the served value lose on both datasets at both budgets: confirmed**
