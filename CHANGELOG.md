@@ -4,6 +4,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The source layer (#266) gains its two remaining halves, both switches off by default. The
+  **source channel**, `memory.server.retrieval.source-channel=true`
+  (`RetrievalSettings.withSourceChannel`), makes text recall search `source` records as a third
+  retriever, fused with the semantic and lexical channels and appended after them, so the
+  difficulty gate still reads the semantic ranking first; it applies only when the caller named no
+  types, and `describe()` ends in ` source` when on. The **span validator**,
+  `memory.server.validation.validator=source-span`, re-reads a fact's citation on read: confirmed
+  while the span still holds the fact's text, refuted when it no longer does (sources are immutable,
+  so that means the fact was rewritten under its citation), unresolvable without a citation, when
+  the source is gone, or when the extractor rewrote the claim and left no span. No arm has run; the
+  decision rule in `experiments/keep-the-source/README.md` is unchanged.
 - The source layer (#266) is real: with `memory.server.admission.source-layer=true` (default
   false) the server stores the text facts were extracted from as an immutable `source` record and
   each fact cites it (`sourceId`, plus `sourceSpan` as `from:to` when the fact's text occurs in the

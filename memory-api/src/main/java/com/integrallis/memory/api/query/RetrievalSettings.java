@@ -59,7 +59,48 @@ public record RetrievalSettings(
     double trustQuota,
     FusionType fusionType,
     int profileCapTokens,
-    int profileCadence) {
+    int profileCadence,
+    boolean sourceChannel) {
+
+  /** The seventeen-component form, for callers written before the source channel (#266). */
+  public RetrievalSettings(
+      boolean semanticEnabled,
+      boolean lexicalEnabled,
+      float similarityFloor,
+      int overFetch,
+      int fusionSmoothing,
+      boolean recencyEnabled,
+      double semanticWeight,
+      boolean diversityEnabled,
+      double diversityLambda,
+      double importanceWeight,
+      int graphHops,
+      boolean narrateExpansion,
+      float difficultyGateThreshold,
+      double trustQuota,
+      FusionType fusionType,
+      int profileCapTokens,
+      int profileCadence) {
+    this(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType,
+        profileCapTokens,
+        profileCadence,
+        false);
+  }
 
   public RetrievalSettings {
     if (importanceWeight < 0.0 || importanceWeight > 1.0) {
@@ -169,7 +210,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   /**
@@ -203,7 +245,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   /**
@@ -232,7 +275,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -263,7 +307,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -294,7 +339,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   /** The same settings with a different similarity floor. */
@@ -316,7 +362,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
@@ -338,7 +385,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   /** The same settings with a different over-fetch multiplier. */
@@ -360,7 +408,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   /**
@@ -388,7 +437,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   /**
@@ -416,7 +466,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   /**
@@ -442,7 +493,8 @@ public record RetrievalSettings(
         quota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   /**
@@ -468,7 +520,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   public RetrievalSettings withProfileCapTokens(int tokens) {
@@ -489,7 +542,8 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         tokens,
-        profileCadence);
+        profileCadence,
+        sourceChannel);
   }
 
   public RetrievalSettings withProfileCadence(int admissions) {
@@ -510,7 +564,35 @@ public record RetrievalSettings(
         trustQuota,
         fusionType,
         profileCapTokens,
-        admissions);
+        admissions,
+        sourceChannel);
+  }
+
+  /**
+   * The source layer as its own retriever (#266): with it on, text recall also searches records of
+   * type {@code source} and fuses them with the other channels, so an answer can carry the text a
+   * fact came from. Off by default; it adds served text, so it changes the measurement.
+   */
+  public RetrievalSettings withSourceChannel(boolean enabled) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType,
+        profileCapTokens,
+        profileCadence,
+        enabled);
   }
 
   /**
@@ -545,7 +627,8 @@ public record RetrievalSettings(
         + gate
         + quota
         + fusion
-        + profile;
+        + profile
+        + (sourceChannel ? " source" : "");
   }
 
   private static void requireUnitInterval(double value, String name) {

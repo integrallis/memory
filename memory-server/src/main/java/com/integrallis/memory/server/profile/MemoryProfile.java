@@ -56,7 +56,7 @@ public record MemoryProfile(
   public static final java.util.SortedSet<String> VALIDATORS =
       java.util.Collections.unmodifiableSortedSet(
           new java.util.TreeSet<>(
-              java.util.List.of("none", "file-citation", "attested-computation")));
+              java.util.List.of("none", "file-citation", "attested-computation", "source-span")));
 
   public MemoryProfile {
     Objects.requireNonNull(name, "name");

@@ -80,6 +80,10 @@ tier re-derives its summaries on a correction, a `PUT`, a `DELETE` or a forget u
 - `BundledProfileHttpTest` boots the server with `memory.server.profile=enterprise` and checks what
   `/api/v1/config` reports.
 
+`validation.validator` also accepts `source-span` (#266): a fact is re-read against its cited span in
+its `source` record on every read. `memory.server.retrieval.source-channel` (default `false`) fuses
+source text into text recall; it is a property, not a profile key.
+
 `memory.server.admission.source-layer` (default `false`, #266) is a property, not a profile key: it
 keeps the text facts were extracted from as a `source` record each fact cites. A profile file does
 not carry it yet; `/config` reports it in `admission` when on.

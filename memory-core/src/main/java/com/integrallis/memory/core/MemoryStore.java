@@ -4642,6 +4642,28 @@ public final class MemoryStore implements AutoCloseable {
             }
           });
     }
+    // #266: the source layer as its own retriever, fused like the others and appended after them
+    // so the first ranking stays the semantic channel the difficulty gate reads. Naming the type
+    // lifts the default exclusion. Only when the caller named no types: a caller who asked for
+    // particular types gets those and nothing else.
+    if (settings.sourceChannel() && filter.typeIds().isEmpty()) {
+      var sources = scoped.withTypeIds(com.integrallis.memory.api.model.SourceLayer.TYPE_ID);
+      if (settings.semanticEnabled()) {
+        var sourceHits = semanticCandidates(queryEmbedding, candidates, sources);
+        if (!sourceHits.isEmpty()) {
+          rankings.add(sourceHits);
+        }
+      }
+      if (settings.lexicalEnabled()) {
+        textIndex.ifPresent(
+            text -> {
+              var sourceHits = text.search(queryText, candidates, sources);
+              if (!sourceHits.isEmpty()) {
+                rankings.add(sourceHits);
+              }
+            });
+      }
+    }
     // One retriever needs no fusion, and fusing a single ranking would only add a rounding step.
     var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
     var fused =
