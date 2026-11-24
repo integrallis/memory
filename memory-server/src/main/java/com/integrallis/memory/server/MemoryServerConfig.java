@@ -375,7 +375,8 @@ public class MemoryServerConfig {
       @Value("${memory.server.retrieval.mode:hybrid}") String mode,
       @Value("${memory.server.retrieval.graph-hops:0}") int graphHops,
       @Value("${memory.server.retrieval.narrate-expansion:true}") boolean narrateExpansion,
-      @Value("${memory.server.retrieval.recency:0.80}") String recency) {
+      @Value("${memory.server.retrieval.recency:0.80}") String recency,
+      @Value("${memory.server.retrieval.source-channel:false}") boolean sourceChannel) {
     var settings =
         switch (mode) {
           case "hybrid" -> RetrievalSettings.defaults().hybrid();
@@ -386,6 +387,11 @@ public class MemoryServerConfig {
                   "unknown retrieval mode '" + mode + "' — expected hybrid, semantic or lexical");
         };
     settings = settings.withGraphHops(graphHops).withNarratedExpansion(narrateExpansion);
+    if (sourceChannel) {
+      // #266: the source layer as its own retriever; served text changes, so it is a switch.
+      settings = settings.withSourceChannel(true);
+      System.out.println("[memory-server] retrieval: SOURCE CHANNEL ON — recall fuses source text");
+    }
     // Recency was reachable in the API and not from configuration, so it could not be ablated on a
     // running server -- and E62 needs exactly that. It re-ranks on occurredAt, which the benchmark
     // harness derives from a chunk's position in its document, so on a corpus that corrects itself

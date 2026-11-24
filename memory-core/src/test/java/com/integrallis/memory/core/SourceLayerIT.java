@@ -181,4 +181,77 @@ class SourceLayerIT {
       assertThat(store.recall(SCOPE, SAME, 10, all, T0.plusSeconds(6))).isEmpty();
     }
   }
+
+  // --- the source channel (#266): a third retriever, off by default ------------------------
+
+  private static MemoryStore textStore(boolean sourceChannel) {
+    return new MemoryStore(
+        new com.integrallis.memory.store.embedded.InMemoryDocumentStore(),
+        new com.integrallis.memory.store.embedded.BruteForceVectorIndex(3),
+        new com.integrallis.memory.store.embedded.Bm25TextIndex(),
+        com.integrallis.memory.api.query.RetrievalSettings.defaults()
+            .withSourceChannel(sourceChannel));
+  }
+
+  private static void seed(MemoryStore store) {
+    var settings = com.integrallis.memory.api.admission.AdmissionSettings.defaults();
+    var governor = com.integrallis.memory.api.admission.MemoryGovernor.none();
+    store.admit(
+        source("s1", "Jordan said on Tuesday: I always want the window seat on long flights."),
+        SAME,
+        settings,
+        governor,
+        T0);
+    store.admit(fact("f1", "s1"), SAME, settings, governor, T0);
+  }
+
+  @Test
+  void withTheChannelOffTextRecallNeverServesASource() {
+    try (var store = textStore(false)) {
+      seed(store);
+      var hits =
+          store.recall(
+              SCOPE,
+              "window seat flights",
+              SAME,
+              10,
+              com.integrallis.memory.api.query.MemoryFilter.any(),
+              T0.plusSeconds(1));
+      assertThat(hits)
+          .extracting(com.integrallis.memory.api.model.MemoryRecord::id)
+          .containsExactly("f1");
+      assertThat(store.settings().describe()).doesNotContain("source");
+    }
+  }
+
+  @Test
+  void withTheChannelOnTextRecallFusesTheSourceBesideTheFacts() {
+    try (var store = textStore(true)) {
+      seed(store);
+      var hits =
+          store.recall(
+              SCOPE,
+              "window seat flights",
+              SAME,
+              10,
+              com.integrallis.memory.api.query.MemoryFilter.any(),
+              T0.plusSeconds(1));
+      assertThat(hits)
+          .extracting(com.integrallis.memory.api.model.MemoryRecord::id)
+          .containsExactlyInAnyOrder("f1", "s1");
+      assertThat(store.settings().describe()).endsWith(" source");
+      // A caller who names types gets those types and nothing else, channel or no channel.
+      var semanticOnly =
+          store.recall(
+              SCOPE,
+              "window seat flights",
+              SAME,
+              10,
+              com.integrallis.memory.api.query.MemoryFilter.any().withTypeIds("semantic"),
+              T0.plusSeconds(1));
+      assertThat(semanticOnly)
+          .extracting(com.integrallis.memory.api.model.MemoryRecord::id)
+          .containsExactly("f1");
+    }
+  }
 }

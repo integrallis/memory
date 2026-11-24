@@ -94,6 +94,15 @@ public final class ProfileApplier {
             .validator(new com.integrallis.memory.core.validation.AttestedComputationValidator());
         System.out.println("[memory-server] validator: attested-computation");
       }
+      case "source-span" -> {
+        // #266: re-reads a fact's span in its source record; the store's own get is the lookup.
+        memory
+            .secured()
+            .validator(
+                new com.integrallis.memory.core.validation.SourceSpanValidator(
+                    (scope, id) -> memory.engine().get(scope, id)));
+        System.out.println("[memory-server] validator: source-span");
+      }
       default ->
           throw new IllegalArgumentException(
               "unknown validator '"
