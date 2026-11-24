@@ -1,0 +1,99 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.api.model;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * The source layer's names (#266): the memory type that holds the text facts were extracted from,
+ * and the metadata keys by which a fact cites it.
+ *
+ * <p>A source record is immutable text of type {@link #TYPE_ID}. It is not recalled unless a query
+ * names the type, and it is erased with its segment. A fact extracted from it carries {@link
+ * #SOURCE_ID_KEY}; when the fact's text occurs verbatim in the source it also carries {@link
+ * #SOURCE_SPAN_KEY} as {@code from:to} character offsets. Extractors rewrite claims, so a span is
+ * recorded only when it is really there, never guessed.
+ */
+public final class SourceLayer {
+
+  /** The type id of a source record. */
+  public static final String TYPE_ID = "source";
+
+  /** Metadata key on a fact: the id of the source record it was extracted from. */
+  public static final String SOURCE_ID_KEY = "sourceId";
+
+  /** Metadata key on a fact: {@code from:to} offsets of its text inside the source, when found. */
+  public static final String SOURCE_SPAN_KEY = "sourceSpan";
+
+  private SourceLayer() {}
+
+  /** The span of {@code text} inside {@code source}, when it occurs there verbatim. */
+  public static Optional<SourceSpan> locate(String sourceId, String source, String text) {
+    Objects.requireNonNull(source, "source");
+    if (text == null || text.isBlank()) {
+      return Optional.empty();
+    }
+    var from = source.indexOf(text);
+    if (from < 0) {
+      return Optional.empty();
+    }
+    return Optional.of(new SourceSpan(sourceId, from, from + text.length()));
+  }
+
+  /** {@code from:to}, the metadata form of a span. */
+  public static String encode(SourceSpan span) {
+    return span.from() + ":" + span.to();
+  }
+
+  /** The span a metadata value names, or empty when the value is not {@code from:to}. */
+  public static Optional<SourceSpan> decode(String sourceId, String value) {
+    if (value == null) {
+      return Optional.empty();
+    }
+    var colon = value.indexOf(':');
+    if (colon <= 0 || colon == value.length() - 1) {
+      return Optional.empty();
+    }
+    try {
+      var from = Integer.parseInt(value.substring(0, colon));
+      var to = Integer.parseInt(value.substring(colon + 1));
+      if (from < 0 || to < from) {
+        return Optional.empty();
+      }
+      return Optional.of(new SourceSpan(sourceId, from, to));
+    } catch (NumberFormatException notOffsets) {
+      return Optional.empty();
+    }
+  }
+
+  /**
+   * {@code metadata} plus the citation: the source id always, the span only when {@code text} is
+   * found verbatim in {@code source}.
+   */
+  public static Map<String, String> cite(
+      Map<String, String> metadata, String sourceId, String source, String text) {
+    if (sourceId == null || sourceId.isBlank()) {
+      throw new IllegalArgumentException("a citation needs a source id");
+    }
+    var cited = new LinkedHashMap<>(metadata);
+    cited.put(SOURCE_ID_KEY, sourceId);
+    locate(sourceId, source, text).ifPresent(span -> cited.put(SOURCE_SPAN_KEY, encode(span)));
+    return cited;
+  }
+}

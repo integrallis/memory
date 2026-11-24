@@ -79,3 +79,7 @@ tier re-derives its summaries on a correction, a `PUT`, a `DELETE` or a forget u
   one another.
 - `BundledProfileHttpTest` boots the server with `memory.server.profile=enterprise` and checks what
   `/api/v1/config` reports.
+
+`memory.server.admission.source-layer` (default `false`, #266) is a property, not a profile key: it
+keeps the text facts were extracted from as a `source` record each fact cites. A profile file does
+not carry it yet; `/config` reports it in `admission` when on.

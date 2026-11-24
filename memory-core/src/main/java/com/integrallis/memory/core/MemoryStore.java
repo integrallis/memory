@@ -4469,8 +4469,21 @@ public final class MemoryStore implements AutoCloseable {
     // its filter would otherwise read across tenants. It is enforced at the *segment*, so agents
     // sharing a subject read each other's memories; narrowing by agent is an explicit filter.
     // Apply the same default time as hydration before either index spends its hit budget.
-    var scoped = filter.validAt(filter.validAt().orElse(now)).inScope(scope.segment());
+    var scoped = candidateFilter(filter, scope, now);
     return hydrateAndTouch(scope, semanticCandidates(query, k, scoped), filter, now, true);
+  }
+
+  /**
+   * The filter both indexes search with: the caller's, defaulted to "believed now", pinned to the
+   * segment, and, unless the caller named the types it wants, without the source layer (#266). A
+   * source record is the text facts were extracted from; it is read by id or by naming its type,
+   * never surfaced beside the facts it produced.
+   */
+  private static MemoryFilter candidateFilter(MemoryFilter filter, MemoryScope scope, Instant now) {
+    var scoped = filter.validAt(filter.validAt().orElse(now)).inScope(scope.segment());
+    return filter.typeIds().isEmpty()
+        ? scoped.withoutTypeIds(com.integrallis.memory.api.model.SourceLayer.TYPE_ID)
+        : scoped;
   }
 
   /**
@@ -4605,7 +4618,7 @@ public final class MemoryStore implements AutoCloseable {
       throw new IllegalArgumentException("k must be positive: " + k);
     }
     // Apply the same default time as hydration before either index spends its hit budget.
-    var scoped = filter.validAt(filter.validAt().orElse(now)).inScope(scope.segment());
+    var scoped = candidateFilter(filter, scope, now);
     // Callers legitimately pass huge k to mean "everything"; k * overFetch must saturate, not
     // overflow into a negative candidate count that silently returns nothing (found live when a
     // list-all through search produced an empty explorer).

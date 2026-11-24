@@ -513,6 +513,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.index:vectors}") String indexKind,
       @Value("${memory.server.vectors.rebuild:false}") boolean rebuildVectors,
       @Value("${memory.server.admission.last-write-wins:false}") boolean lastWriteWins,
+      @Value("${memory.server.admission.source-layer:false}") boolean sourceLayer,
       @Value("${memory.server.derived.on-source-retired:off}") String derivedOnSourceRetired,
       @Value("${memory.server.audit.journal:}") String journalFile,
       @Value("${memory.server.tasks.outcome-gate:false}") boolean taskOutcomeGate,
@@ -551,7 +552,7 @@ public class MemoryServerConfig {
     // memory already extracts claims, so if extraction alone carries the effect the contribution
     // belongs to that line and not to this one. A toggle nobody can set is an experiment nobody
     // can run.
-    com.integrallis.memory.server.profile.ProfileApplier.beforeBuild(builder, profile);
+    com.integrallis.memory.server.profile.ProfileApplier.beforeBuild(builder, profile, sourceLayer);
     // The audit trail. Off unless a path is given, because every row in EVIDENCE.md was measured
     // without one and a stage that starts writing to disk because it was merged is a stage that
     // changed a measurement nobody asked it to change. Opening is fatal on purpose: a journal that

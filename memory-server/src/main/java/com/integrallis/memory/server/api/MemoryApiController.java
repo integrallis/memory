@@ -220,7 +220,8 @@ public class MemoryApiController {
             ? factExtractor.extract(request.text(), known)
             : java.util.List.<com.integrallis.memory.api.inference.FactExtractor.Fact>of();
     if (!facts.isEmpty()) {
-      var stored = storeFacts(request, scope, tenant, metadata, facts);
+      var sourceId = keepSource(request, scope, tenant, metadata);
+      var stored = storeFacts(request, scope, tenant, metadata, facts, sourceId);
       var note =
           stored.unseated().isEmpty()
               ? ""
@@ -448,17 +449,55 @@ public class MemoryApiController {
    */
   private record FactsStored(MemoryResponse last, List<String> unseated) {}
 
+  /**
+   * The source layer (#266): with {@code memory.server.admission.source-layer} on, the text the
+   * facts were extracted from is stored first, verbatim, as a {@code source} record the facts then
+   * cite. The same text sent again is the same source (exact-duplicate admission keeps the first
+   * id); a text that merely resembles another is its own source, never folded into it. Off, nothing
+   * is written and no fact carries a citation.
+   */
+  private java.util.Optional<String> keepSource(
+      MemoryRequest request, MemoryScope scope, String tenant, Map<String, String> baseMetadata) {
+    if (!memory.admissionSettings().sourceLayer()) {
+      return java.util.Optional.empty();
+    }
+    var who = principalFor(request.userId(), tenant, request.agentId());
+    var source =
+        MemoryRecord.create(
+            newId(),
+            scope,
+            com.integrallis.memory.api.model.SourceLayer.TYPE_ID,
+            request.text(),
+            new HashMap<>(baseMetadata),
+            occurredAt(request));
+    var decision = memory.remember(who, source, memory.admissionSettings().withoutSemanticDedup());
+    if (decision instanceof AdmissionDecision.ExactDuplicate duplicate) {
+      return java.util.Optional.of(duplicate.existingId());
+    }
+    if (decision instanceof AdmissionDecision.Refused) {
+      return java.util.Optional.empty();
+    }
+    return java.util.Optional.of(source.id());
+  }
+
   private FactsStored storeFacts(
       MemoryRequest request,
       MemoryScope scope,
       String tenant,
       Map<String, String> baseMetadata,
-      List<com.integrallis.memory.api.inference.FactExtractor.Fact> facts) {
+      List<com.integrallis.memory.api.inference.FactExtractor.Fact> facts,
+      java.util.Optional<String> sourceId) {
     var who = principalFor(request.userId(), tenant, request.agentId());
     var unseated = new ArrayList<String>();
     MemoryRecord last = null;
     for (var fact : facts) {
       var metadata = new HashMap<>(baseMetadata);
+      // #266: the fact cites its source; the span only when the fact's text is really in it.
+      sourceId.ifPresent(
+          id ->
+              metadata.putAll(
+                  com.integrallis.memory.api.model.SourceLayer.cite(
+                      Map.of(), id, request.text(), fact.text())));
       metadata.put("subject", fact.subject());
       metadata.put("predicate", fact.predicate());
       metadata.put("object", fact.object());
@@ -551,6 +590,12 @@ public class MemoryApiController {
     }
 
     var old = existing.get();
+    // #266: a source record is the text facts were checked against; it is never rewritten in
+    // place. Store the new text and let extraction cite it.
+    if (com.integrallis.memory.api.model.SourceLayer.TYPE_ID.equals(old.typeId())) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(ApiResponse.error("Not updated: a source record is immutable; store a new text"));
+    }
 
     var metadata = new HashMap<>(old.metadata());
     // An update is a new write by whoever made it: the requester's authority replaces the old one.
