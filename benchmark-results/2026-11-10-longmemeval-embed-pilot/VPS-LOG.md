@@ -113,3 +113,27 @@ Identity guard:                delete only the id recorded below.
   overstates the total.
 - 07:35:11Z local monitor started: pid 86136 (parent 1, under caffeinate), kit and log in
   memory-datasets/embedjob-full-2026-11-10/; deadline 2026-11-13T17:31:05Z (creation + 82 h).
+
+## Full run, outcome (measured here; files under `full-run/`, copied from the monitor's directory)
+
+- `full-run/OUTCOME`: `DONE IDENTITY_OK_MERGED 2026-11-12T14:23:44Z`.
+- `full-run/status` (the job's last status file): `state=DONE total=205220 done=205220 left=0`; the
+  final service segment started 2026-11-11T07:01:24Z with 61,364 texts already held (1,184 from the
+  pilot and 60,180 from the earlier segments) and embedded 143,856 texts at 1.2839 texts/s.
+- `full-run/timing.tsv` (6,043 chunk rows): first chunk started 2026-11-10T07:32:38Z, last chunk
+  ended 2026-11-12T14:08:52Z, 54.6 h of wall clock. The file holds four run segments, so the
+  systemd unit restarted three times; the fetched logs do not record why. Its `texts` column counts
+  held texts again after each restart, so a rate derived from it overstates; the status file's
+  rate is the one to cite. The job shortened 76 of 205,220 texts to fit the embedder's window
+  (`full-run/service.log` line "76 shortened to fit the window" is in the job log the monitor
+  fetched; the count is reported here because truncation caps what those 76 texts can match).
+- Byte identity (`full-run/monitor.log` 2026-11-12T14:22:36Z): 64 held texts re-embedded on the
+  laptop against the fetched cache of 205,220 records: 64 shared, 64 byte-identical, 0 differ.
+- Merge (`full-run/merged-SHA256SUMS`): the fetched cache and E130's cache merged into
+  `memory-datasets/embeddings/longmemeval-full-2026-11-10/`, 260,065 records, outside git.
+- Box: server 175437409 created 2026-11-10T07:31:05Z, deleted 2026-11-12T14:23:12Z (54.87 h), firewall
+  deleted 14:23:43Z, inventory empty afterwards. Derived, not an invoice figure: 55 billed hours at
+  USD 0.2612/h is USD 14.37 before the IPv4 charge, inside the USD 22 cap.
+
+What this enables: #289's confirmation questions 125–499 and C5's LongMemEval-S fact leg (#266)
+have their gemma-300m vectors locally, so both can run without further spend.
