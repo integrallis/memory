@@ -15,7 +15,9 @@ def read(path):
 
 S = os.path.dirname(os.path.abspath(__file__))
 V = '8abc2805873cd76c6771768874f08411.vec'
-ref = read('/Users/briansam-bodden/Code/java-ai/projects/memory-datasets/embeddings/q184-2026-11-05/gemma-300m/none/longmemeval/' + V)
+# The datasets directory sits beside the repository; PROJECTS_DIR overrides, as in run-c3c5.sh.
+PROJECTS = os.environ.get('PROJECTS_DIR') or os.path.abspath(os.path.join(S, '..', '..', '..', '..'))
+ref = read(os.path.join(PROJECTS, 'memory-datasets', 'embeddings', 'q184-2026-11-05', 'gemma-300m', 'none', 'longmemeval', V))
 pairs = [(f'box held-{s} vs E130 cache', f'{S}/pilot-out/out/held-{s}/{V}', None) for s in ['8x1', '4x2', '2x4', '4x2-maxbits256']]
 pairs.append(('laptop held vs E130 cache', f'{S}/laptop-held/{V}', None))
 if len(sys.argv) > 1:
