@@ -111,13 +111,13 @@
 2026-11-12T14:19:16Z poll: state=DONE total=205220 held_at_start=61364 embedded_this_run=143856 done=205220 left=0 rate_texts_per_s=1.2839 eta_hours=0.00 run_started=2026-11-11T07:01:24.281368695Z updated=2026-11-12T14:08:52.242762097Z service=inactive 
 8abc2805873cd76c6771768874f08411.vec: OK
 WARNING: Using incubator modules: jdk.incubator.vector
-205220 keys -> /Users/briansam-bodden/Code/java-ai/projects/memory-datasets/embedjob-full-2026-11-10/fetched-keys.tsv
+205220 keys -> ~/Code/java-ai/projects/memory-datasets/embedjob-full-2026-11-10/fetched-keys.tsv
 LongMemEval: skipped 15 questions with no flagged answering turn
 289: longmemeval-s[360@125], 360 queries, 177558 texts before dedup
 c5: 119 haystacks, 441408 texts before dedup
 embed: 64 of 205220 manifest rows selected (seed 20261111, skip 0), workers 2, chunk 32, no limit min
 Nov 12, 2026 7:21:00 AM org.modeljars.ModelJarInstaller reportProgress
-INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
 Nov 12, 2026 7:21:01 AM org.modeljars.ModelJarInstaller reportProgress
 INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
 Nov 12, 2026 7:21:01 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
@@ -125,18 +125,18 @@ INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
 Nov 12, 2026 7:21:01 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
 INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=12 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
 Nov 12, 2026 7:21:01 AM org.modeljars.ModelJarInstaller reportProgress
-INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /Users/briansam-bodden/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
 Nov 12, 2026 7:21:02 AM org.modeljars.ModelJarInstaller reportProgress
 INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
 opened 2 workers of org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1 in 2s, 768-d
-cache /Users/briansam-bodden/Code/java-ai/projects/memory-datasets/embedjob-full-2026-11-10/identity/8abc2805873cd76c6771768874f08411.vec: 0 held, 0 of the selection held
+cache ~/Code/java-ai/projects/memory-datasets/embedjob-full-2026-11-10/identity/8abc2805873cd76c6771768874f08411.vec: 0 held, 0 of the selection held
   embedded 32/32 (100%), 0 min elapsed, ~0 min remaining
   embedded 32/32 (100%), 0 min elapsed, ~0 min remaining
 done: 64 texts in 87.6s, 0 shortened to fit the window
 2026-11-12T14:22:36Z identity: compare: 64 records in a, 205220 in b, 64 shared, 64 byte-identical, 0 differ (max |diff| 0.00, min cosine 1.000000000)
 WARNING: Using incubator modules: jdk.incubator.vector
-merged 2 sources into /Users/briansam-bodden/Code/java-ai/projects/memory-datasets/embeddings/longmemeval-full-2026-11-10/8abc2805873cd76c6771768874f08411.vec: 260065 records read, 260065 written, 0 duplicates (identical vectors)
-2026-11-12T14:22:55Z merged into /Users/briansam-bodden/Code/java-ai/projects/memory-datasets/embeddings/longmemeval-full-2026-11-10
+merged 2 sources into ~/Code/java-ai/projects/memory-datasets/embeddings/longmemeval-full-2026-11-10/8abc2805873cd76c6771768874f08411.vec: 260065 records read, 260065 written, 0 duplicates (identical vectors)
+2026-11-12T14:22:55Z merged into ~/Code/java-ai/projects/memory-datasets/embeddings/longmemeval-full-2026-11-10
 Waiting for delete_server (server: 175437409) ...
 Waiting for delete_server (server: 175437409) ... done
 Server 175437409 deleted
