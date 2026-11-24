@@ -331,7 +331,7 @@ adapters and the server.
 |---|---|---|---|
 | `memory-spring-ai` | Spring AI 1.1.x | 1.1.8 | 3.5.15 |
 | `memory-spring-ai` | Spring AI 2.0.x | 2.0.2 | 4.1.2 |
-| `memory-spring-ai` | Spring AI 2.1 (release candidate) | 2.1.0-RC1 | 4.2.0-RC1 |
+| `memory-spring-ai` | Spring AI 2.1.x | 2.1.0 | 4.2.0 |
 | `memory-langchain4j` | LangChain4j 1.6.x | 1.6.0 | n/a |
 | `memory-langchain4j` | LangChain4j 1.17.x | 1.17.2 | n/a |
 | `memory-langchain4j` | LangChain4j 1.23.x | 1.23.0 | n/a |
