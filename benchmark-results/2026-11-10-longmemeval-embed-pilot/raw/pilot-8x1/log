@@ -1,0 +1,47 @@
+LongMemEval: skipped 15 questions with no flagged answering turn
+289: longmemeval-s[360@125], 360 queries, 177558 texts before dedup
+c5: 119 haystacks, 441408 texts before dedup
+embed: 20000 of 205220 manifest rows selected (seed 20261110, skip 0), workers 8, chunk 128, 5.0 min
+Nov 10, 2026 5:22:35 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 10, 2026 5:22:35 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 10, 2026 5:22:35 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 10, 2026 5:22:35 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=persistent ggufThreads=1 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[vectors.gguf.threads=1]
+Nov 10, 2026 5:22:35 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 10, 2026 5:22:36 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 10, 2026 5:22:36 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 10, 2026 5:22:36 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 10, 2026 5:22:36 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 10, 2026 5:22:36 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 10, 2026 5:22:36 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 10, 2026 5:22:37 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 10, 2026 5:22:37 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 10, 2026 5:22:37 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 10, 2026 5:22:37 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 10, 2026 5:22:37 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Nov 10, 2026 5:22:37 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Nov 10, 2026 5:22:38 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+opened 8 workers of org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1 in 2s, 768-d
+cache /root/work/out/pilot-8x1/8abc2805873cd76c6771768874f08411.vec: 0 held, 0 of the selection held
+  embedded 128/128 (100%), 1 min elapsed, ~0 min remaining
+  embedded 128/128 (100%), 1 min elapsed, ~0 min remaining
+  embedded 128/128 (100%), 2 min elapsed, ~0 min remaining
+time limit reached
+done: 384 texts in 332.8s, 0 shortened to fit the window

@@ -168,6 +168,21 @@ tasks.register<JavaExec>("runDerivativeKeys") {
     classpath = sourceSets["main"].runtimeClasspath
 }
 
+// The LongMemEval-S embedding job (#289 confirmation, C5 #266): manifest, embed, compare, keys.
+// On a bench box it runs from `installDist` with plain java; this task is the laptop route.
+tasks.register<JavaExec>("embedJob") {
+    group = "application"
+    description = "Builds, runs or checks the LongMemEval-S embedding job's manifest."
+    mainClass.set("com.integrallis.memory.bench.EmbedJob")
+    classpath = sourceSets["main"].runtimeClasspath
+    for ((key, value) in System.getProperties()) {
+        val name = key.toString()
+        if (name.startsWith("embedjob.")) {
+            systemProperty(name, value.toString())
+        }
+    }
+}
+
 // Merges shard embedding caches into one, under the name a dataset sweep looks for (#134 S3).
 tasks.register<JavaExec>("mergeEmbeddingCaches") {
     group = "application"

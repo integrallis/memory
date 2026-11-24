@@ -98,3 +98,4 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-11-09-gated-rerank`: #289 X2: retrieval recall/MRR of difficulty-gated rerank arms re-scored from S3's recorded rankings (E130); not a reader-scored arm
 - `benchmark-results/2026-11-09-per-segment-keys-overhead`: #328 per-segment keys overhead against the asynchronous purge and main; protocol only, waits for a prototype; not a reader-scored arm
 - `benchmark-results/2026-11-09-vector-commit-cadence`: vector generations and bytes per write and recall, and ranking parity, before and after the commit-cadence fix (#339, E129); not a reader-scored arm
+- `benchmark-results/2026-11-10-longmemeval-embed-pilot`: #289 confirmation and #266 C5 embedding job: box throughput (texts/s per split), byte identity of re-embedded texts, and the full run's outcome; produces vectors, not a reader-scored arm
