@@ -50,10 +50,28 @@ final class DiskScan {
             .sorted()
             .toList();
       } catch (IOException | UncheckedIOException e) {
-        if (attempt == 10) {
+        if (attempt == ATTEMPTS) {
           throw e instanceof UncheckedIOException u ? u : new UncheckedIOException((IOException) e);
         }
+        pause(attempt);
       }
+    }
+  }
+
+  /**
+   * How many times a walk is retried, and how long each retry waits. Ten back-to-back retries were
+   * not enough: the pruner deletes a burst of retired generation directories, and ten walks started
+   * inside the burst all met a vanished file (main run 43720651997, PR #423's run 45437482835). A
+   * growing pause lets the burst end; the total wait is a few seconds, not minutes.
+   */
+  private static final int ATTEMPTS = 30;
+
+  private static void pause(int attempt) {
+    try {
+      Thread.sleep(Math.min(500L, 25L * attempt));
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("interrupted while waiting for the data directory to settle");
     }
   }
 
@@ -72,9 +90,10 @@ final class DiskScan {
         var vanished =
             e.getCause() instanceof java.nio.file.NoSuchFileException
                 || e.getCause() instanceof java.nio.file.NotDirectoryException;
-        if (!vanished || attempt == 10) {
+        if (!vanished || attempt == ATTEMPTS) {
           throw e;
         }
+        pause(attempt);
       }
     }
   }
