@@ -1,0 +1,70 @@
+{
+  "protocol" : "benchmark-results/2026-11-25-c6-summary-survival/README.md",
+  "summarizer" : "verbatim",
+  "wmTokens" : 1500,
+  "arms" : [ "extractive", "consolidate", "fanin:8" ],
+  "cells" : [ {
+    "dataset" : "longmemeval-s",
+    "arm" : "extractive",
+    "cases" : 10,
+    "answers" : 10,
+    "measurable" : 8,
+    "unmeasurable" : 2,
+    "survived" : 8,
+    "survival" : 1.0,
+    "casesAllSurvived" : 8,
+    "summarizerCalls" : 10,
+    "charsIn" : 4919396,
+    "charsOut" : 4924539,
+    "summaries" : 10,
+    "seconds" : 12.7,
+    "byGroup" : {
+      "single-session-user" : {
+        "answers" : 8,
+        "survived" : 8
+      }
+    }
+  }, {
+    "dataset" : "longmemeval-s",
+    "arm" : "consolidate",
+    "cases" : 10,
+    "answers" : 10,
+    "measurable" : 8,
+    "unmeasurable" : 2,
+    "survived" : 8,
+    "survival" : 1.0,
+    "casesAllSurvived" : 8,
+    "summarizerCalls" : 10,
+    "charsIn" : 4919396,
+    "charsOut" : 4924539,
+    "summaries" : 10,
+    "seconds" : 11.3,
+    "byGroup" : {
+      "single-session-user" : {
+        "answers" : 8,
+        "survived" : 8
+      }
+    }
+  }, {
+    "dataset" : "longmemeval-s",
+    "arm" : "fanin:8",
+    "cases" : 10,
+    "answers" : 10,
+    "measurable" : 8,
+    "unmeasurable" : 2,
+    "survived" : 8,
+    "survival" : 1.0,
+    "casesAllSurvived" : 8,
+    "summarizerCalls" : 649,
+    "charsIn" : 4919396,
+    "charsOut" : 4923900,
+    "summaries" : 649,
+    "seconds" : 0.7,
+    "byGroup" : {
+      "single-session-user" : {
+        "answers" : 8,
+        "survived" : 8
+      }
+    }
+  } ]
+}

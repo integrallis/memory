@@ -15,6 +15,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
   so that means the fact was rewritten under its citation), unresolvable without a citation, when
   the source is gone, or when the extractor rewrote the claim and left no span. No arm has run; the
   decision rule in `experiments/keep-the-source/README.md` is unchanged.
+- `Compaction.consolidateOlderThan` gains a bounded fan-in (#265): an overload with `maxFanIn`
+  writes `ceil(n / maxFanIn)` summaries in recorded order, each deriving from and retiring only its
+  own sources, a chunk whose summariser fails keeping its sources current; `0`, the existing
+  signature's behaviour, is unbounded. A switch, not a default. `SummarySurvivalSweep` in
+  memory-bench measures gold-answer survival through each summarising pass (consolidate, bounded
+  fan-in, the extractive control, recursive working-memory compaction) on LongMemEval-S and
+  LoCoMo-10 with the local summariser; protocol frozen in
+  `benchmark-results/2026-11-25-c6-summary-survival/README.md` before any run, no result yet.
 - The source layer (#266) is real: with `memory.server.admission.source-layer=true` (default
   false) the server stores the text facts were extracted from as an immutable `source` record and
   each fact cites it (`sourceId`, plus `sourceSpan` as `from:to` when the fact's text occurs in the

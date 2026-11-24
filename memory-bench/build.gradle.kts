@@ -464,6 +464,25 @@ tasks.register<JavaExec>("trunkForgetSafetySweep") {
     )
 }
 
+tasks.register<JavaExec>("summarySurvivalSweep") {
+    group = "application"
+    description = "Measures gold-answer survival through each summarising pass (#265, C6/C23)."
+    mainClass.set("com.integrallis.memory.bench.SummarySurvivalSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    maxHeapSize = providers.gradleProperty("survivalHeap").getOrElse("6g")
+    // -Psurvival.arms=extractive,consolidate,fanin:8,wm  -Psurvival.limit=10
+    // -Psurvival.datasets=longmemeval-s,locomo  -Psurvival.summarizer=verbatim|<coordinate>
+    // -Psurvival.wmTokens=1500
+    listOf("arms", "limit", "datasets", "summarizer", "wmTokens").forEach { key ->
+        providers.gradleProperty("survival.$key").orNull?.let { systemProperty("memory.bench.survival.$key", it) }
+    }
+    val datasets =
+        providers.gradleProperty("memoryDatasets").map { File(it) }
+            .getOrElse(rootProject.projectDir.resolveSibling("memory-datasets"))
+    val out = providers.gradleProperty("survivalOut").getOrElse("build/survival/result.json")
+    args(datasets.absolutePath, out, out.removeSuffix(".json") + ".md")
+}
+
 tasks.register<JavaExec>("staleTierSweep") {
     group = "application"
     description = "Measures how often a consolidation summary carries a superseded value."

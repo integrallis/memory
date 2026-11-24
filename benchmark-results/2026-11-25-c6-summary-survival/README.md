@@ -1,0 +1,91 @@
+# C6 / C23 (#265, #10): gold-answer survival through each summarising pass
+
+Status: **protocol frozen 2026-11-25, before any run.** Harness `memory-bench`
+`SummarySurvivalSweep` (`./gradlew :memory-bench:summarySurvivalSweep`). No result is in this
+directory yet; when one lands, `result.json` is the sweep's own output and `summary.md` is
+generated from it, never typed.
+
+## Question
+
+Every summarising pass this store runs retires its sources on the assumption that the summary kept
+what mattered (`Compaction.consolidateOlderThan`, one ≤200-word summary per pass; recursive
+working-memory compaction, `WorkingMemorySessions.compact`). Nothing measured whether it did.
+
+## Hypothesis
+
+A single ≤200-word summary over a whole haystack keeps well under 95 % of the gold answers; bounding
+the fan-in keeps more; the extractive control keeps all of them.
+
+## Arms (each a switch on the real code path)
+
+| arm | what runs |
+|---|---|
+| `extractive` | the consolidation pass with a verbatim summariser (joins its sources): the harness's kill criterion, it must keep 100 % |
+| `consolidate` | `consolidateOlderThan` as shipped: every foldable memory into one summary |
+| `fanin:8` | the same pass with at most 8 sources per summary (`maxFanIn`, added for #265, default unbounded) |
+| `wm` | working-memory compaction: the turns of one conversation appended to one session with a 1,500-token budget, every turn counted as consumed by extraction, compacted whenever over budget with four turns kept raw |
+
+Summariser: the server's local default (`StageModels.DEFAULT_SUMMARIZER`, Qwen3.5 4B through
+ModelJars), the one deployments run; `-Psurvival.summarizer=verbatim` for the control alone. No
+hosted model. The `wm` arm is not run under the verbatim summariser: a summary that never shrinks
+keeps the session over budget, so compaction fires on every turn and re-reads the whole summary each
+time (the pilot fed 1.25 GB of text through it for ten cases); only a bounded summariser gives the
+arm its meaning.
+
+## Data (published, nobody here authored it)
+
+- LongMemEval-S, `memory-datasets/cache/longmemeval-s.json`: one case per question, its whole
+  haystack as `role: content` turns through the harness's own loader, the file's `answer` as the
+  gold string; abstention questions (`_abs`) skipped and counted.
+- LoCoMo-10, `memory-datasets/cache/locomo10.json`: one case per conversation, every dialogue turn
+  as `speaker: text`, the answers of every question but category 5 (adversarial). Turn times are
+  synthetic and monotone; nothing here depends on calendar time.
+
+## Metric
+
+String containment of each gold answer in what is still current after the pass, after lower-casing
+and whitespace collapse. A paraphrase ("business admin" for "Business Administration") is a loss.
+
+**Measurable answers only (amendment 2026-11-25, before any real run, after the verbatim pilot).**
+The first pilot, verbatim summariser on ten LongMemEval-S cases, scored the extractive control at
+8 of 10: two dataset answers are reformulations their own turns never contain as strings, so no arm
+can keep them by containment. An answer therefore counts only when the raw haystack holds it
+verbatim; the rest are reported as *unmeasurable*, never as lost, and the extractive control is
+100 % of the measurable answers by construction. The unmeasurable share is itself a finding about
+the metric and is reported beside every cell.
+
+Reported per arm and dataset: answers, measurable, unmeasurable, survived, fraction of measurable,
+cases whose measurable answers all survived, per question type, summariser calls and characters in
+and out, wall seconds.
+
+## Decision rule (from #265, written before the run)
+
+- An arm that keeps less than 95 % of gold on either dataset is a null for default use, and the
+  Javadoc of the pass says so with the number.
+- The survival gate the issue proposes (a pass retires a source only if the scorer finds its facts
+  in the summary) is built only if some arm clears 95 % on both datasets and the gate raises it
+  further; it is not built here.
+- `extractive` under 100 % on any dataset kills the harness, not the hypothesis.
+
+## What this cannot say
+
+- Anything about a reader: no judged accuracy runs. C7 (does containment rank arms as judged
+  accuracy would) is a separate question.
+- Anything about compaction's benefit: neither dataset has an "old episodic clutter" type, so this
+  measures loss of needed facts, not what folding buys.
+- Anything about other summarisers: one local model, named in `result.json`.
+
+## Run
+
+    ./gradlew :memory-bench:summarySurvivalSweep -Psurvival.limit=10 -Psurvival.summarizer=verbatim \
+      -PsurvivalOut=benchmark-results/2026-11-25-c6-summary-survival/pilot-verbatim.json
+    ./gradlew :memory-bench:summarySurvivalSweep \
+      -PsurvivalOut=benchmark-results/2026-11-25-c6-summary-survival/result.json
+
+## Log
+
+- 2026-11-25 protocol frozen; harness and its unit tests merged before any run.
+- 2026-11-25 verbatim pilot, ten LongMemEval-S cases (`pilot-verbatim.json`, laptop, not a result):
+  extractive 8/10 answers contained, which exposed the metric amendment above; `fanin:8` wrote 649
+  summaries for ten cases (about 65 per case), `consolidate` 10, which is what the local summariser
+  will have to afford per case; `wm` under verbatim is the degenerate case described under Arms.
