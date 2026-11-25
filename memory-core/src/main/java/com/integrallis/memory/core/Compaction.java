@@ -263,7 +263,31 @@ public final class Compaction {
       Summarizer summarizer,
       Function<String, float[]> embed,
       Instant now) {
+    return consolidateOlderThan(
+        store, scope, typeId, olderThan, minimumToFold, summarizer, embed, now, 0);
+  }
+
+  /**
+   * As above, with the fan-in bounded (#265): at most {@code maxFanIn} sources per summary, so a
+   * pass over {@code n} foldable memories writes {@code ceil(n / maxFanIn)} summaries in recorded
+   * order, each deriving from and retiring only its own sources. {@code 0} is unbounded, the
+   * behaviour every measurement before #265 ran under. A switch, not a default: whether a bounded
+   * summary keeps more of what was folded is what the survival harness measures.
+   */
+  public CompactionStats consolidateOlderThan(
+      MemoryStore store,
+      MemoryScope scope,
+      String typeId,
+      Duration olderThan,
+      int minimumToFold,
+      Summarizer summarizer,
+      Function<String, float[]> embed,
+      Instant now,
+      int maxFanIn) {
     Objects.requireNonNull(typeId, "typeId");
+    if (maxFanIn < 0) {
+      throw new IllegalArgumentException("maxFanIn must not be negative: " + maxFanIn);
+    }
     Objects.requireNonNull(olderThan, "olderThan");
     Objects.requireNonNull(summarizer, "summarizer");
     Objects.requireNonNull(embed, "embed");
@@ -309,53 +333,93 @@ public final class Compaction {
       return new CompactionStats(old.size(), 0, 0, 0, false, keptPinned, keptByTrust);
     }
 
-    var texts = fold.stream().map(MemoryRecord::content).toList();
-    var summary =
-        summarizer.summarize(
-            texts,
-            "Condense these older memories into one factual summary of at most 200 words. Keep"
-                + " every name, date, number and stated preference exactly; drop repetition.");
-    if (summary == null || summary.isBlank()) {
-      // A failed summarizer must not cost the memories it was going to fold.
-      return new CompactionStats(old.size(), 0, 0, 0, false, keptPinned, keptByTrust);
-    }
-
-    var metadata = new LinkedHashMap<String, String>();
-    metadata.put(DERIVED_FROM_KEY, String.join(",", fold.stream().map(MemoryRecord::id).toList()));
-    metadata.put(Trust.TRUST_KEY, replacementTrust.declared());
-    metadata.put(WriteAuthority.KEY, WriteAuthority.CONSOLIDATION.name());
-    var consolidated =
-        MemoryRecord.create(
-            "consolidated-" + typeId + "-" + now.toEpochMilli(),
-            scope,
-            typeId,
-            summary,
-            metadata,
-            now);
-    try {
-      store.remember(consolidated, embed.apply(summary), readEpoch);
-    } catch (MemoryStore.StaleErasureEpochException erased) {
-      // The sources were erased while the summary was computed: dropped, nothing folded.
-      return new CompactionStats(old.size(), 0, 0, 0, false, keptPinned, keptByTrust, true);
-    }
-
-    var folded = 0;
-    for (var record : old) {
-      // Every candidate goes through the store's gate, the kept ones included, so each record kept
-      // back is a REFUSED journal line naming the summary.
-      var outcome =
-          store.retireByCompaction(
-              scope,
-              record.id(),
-              InvalidationClaim.causedBy(
-                  now, InvalidationReason.SUPERSEDED, consolidated.contentHash(), writerId, now),
-              replacementTrust,
-              consolidated.id());
-      if (outcome == MemoryStore.CompactionRetirement.RETIRED) {
-        folded++;
+    var chunks = new ArrayList<List<MemoryRecord>>();
+    if (maxFanIn == 0 || fold.size() <= maxFanIn) {
+      chunks.add(fold);
+    } else {
+      for (var from = 0; from < fold.size(); from += maxFanIn) {
+        chunks.add(fold.subList(from, Math.min(fold.size(), from + maxFanIn)));
       }
     }
-    return new CompactionStats(old.size(), 0, folded, 1, false, keptPinned, keptByTrust);
+    var written = new ArrayList<MemoryRecord>(chunks.size());
+    var retired = new java.util.HashSet<String>();
+    var folded = 0;
+    for (var chunk : chunks) {
+      var texts = chunk.stream().map(MemoryRecord::content).toList();
+      var summary =
+          summarizer.summarize(
+              texts,
+              "Condense these older memories into one factual summary of at most 200 words. Keep"
+                  + " every name, date, number and stated preference exactly; drop repetition.");
+      if (summary == null || summary.isBlank()) {
+        // A failed summarizer must not cost the memories it was going to fold: this chunk stays,
+        // and the chunks already written stand.
+        continue;
+      }
+      var metadata = new LinkedHashMap<String, String>();
+      metadata.put(
+          DERIVED_FROM_KEY, String.join(",", chunk.stream().map(MemoryRecord::id).toList()));
+      metadata.put(Trust.TRUST_KEY, replacementTrust.declared());
+      metadata.put(WriteAuthority.KEY, WriteAuthority.CONSOLIDATION.name());
+      var consolidated =
+          MemoryRecord.create(
+              "consolidated-"
+                  + typeId
+                  + "-"
+                  + now.toEpochMilli()
+                  + (chunks.size() > 1 ? "-" + written.size() : ""),
+              scope,
+              typeId,
+              summary,
+              metadata,
+              now);
+      try {
+        store.remember(consolidated, embed.apply(summary), readEpoch);
+      } catch (MemoryStore.StaleErasureEpochException erased) {
+        // The sources were erased while the summary was computed: dropped, nothing folded.
+        return new CompactionStats(
+            old.size(), 0, folded, written.size(), false, keptPinned, keptByTrust, true);
+      }
+      written.add(consolidated);
+      for (var record : chunk) {
+        var outcome =
+            store.retireByCompaction(
+                scope,
+                record.id(),
+                InvalidationClaim.causedBy(
+                    now, InvalidationReason.SUPERSEDED, consolidated.contentHash(), writerId, now),
+                replacementTrust,
+                consolidated.id());
+        retired.add(record.id());
+        if (outcome == MemoryStore.CompactionRetirement.RETIRED) {
+          folded++;
+        }
+      }
+    }
+    if (written.isEmpty()) {
+      return new CompactionStats(old.size(), 0, 0, 0, false, keptPinned, keptByTrust);
+    }
+    // The candidates kept back before any summary (pinned, or above the trust ceiling) still go
+    // through the store's gate, so each is a REFUSED journal line naming a summary: the last one
+    // written stands in for the pass. A chunk whose summariser failed is not among them: its
+    // sources stay current, untouched.
+    var foldable = new java.util.HashSet<String>();
+    fold.forEach(record -> foldable.add(record.id()));
+    var last = written.getLast();
+    for (var record : old) {
+      if (retired.contains(record.id()) || foldable.contains(record.id())) {
+        continue;
+      }
+      store.retireByCompaction(
+          scope,
+          record.id(),
+          InvalidationClaim.causedBy(
+              now, InvalidationReason.SUPERSEDED, last.contentHash(), writerId, now),
+          replacementTrust,
+          last.id());
+    }
+    return new CompactionStats(
+        old.size(), 0, folded, written.size(), false, keptPinned, keptByTrust);
   }
 
   private static List<MemoryRecord> validRecords(

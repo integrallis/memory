@@ -347,6 +347,7 @@ UNCOVERED_REASON = {
     "2026-11-08-trunk-forget-safety": "trunk forget-safety: four trunk arms after delete and forget and after a later rebuild, with a diagnosis of E127's narrated check (#267, E128); not a reader-scored arm",
     "2026-11-09-vector-commit-cadence": "vector generations and bytes per write and recall, and ranking parity, before and after the commit-cadence fix (#339, E129); not a reader-scored arm",
     "2026-11-10-longmemeval-embed-pilot": "#289 confirmation and #266 C5 embedding job: box throughput (texts/s per split), byte identity of re-embedded texts, and the full run's outcome; produces vectors, not a reader-scored arm",
+    "2026-11-25-c6-summary-survival": "#265 gold-answer survival through each summarising pass; protocol frozen, verbatim pilot only, no result yet; not a reader-scored arm",
     "2026-11-09-erasure-cost": "#317 asynchronous erasure: erase-call latency, purge duration, writer stall during the purge pulse, disk bytes and residue; protocol and laptop smoke only, no measured run yet; not a reader-scored arm",
     "2026-11-09-per-segment-keys-overhead": "#328 per-segment keys overhead against the asynchronous purge and main; protocol only, waits for a prototype; not a reader-scored arm",
 }
