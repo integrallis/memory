@@ -1,0 +1,9 @@
+15:13:17Z start extractive budget 600s
+15:13:43Z end extractive rc=0 wall=26s
+15:13:43Z start fanin:8 budget 4800s
+16:30:34Z end fanin:8 rc=0 wall=4611s
+16:30:34Z start wm budget 2400s
+17:10:34Z end wm rc=124 wall=2400s
+17:10:34Z start consolidate budget 7200s
+19:10:35Z end consolidate rc=124 wall=7201s
+19:10:35Z all done
