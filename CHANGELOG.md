@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Dependencies: ModelJars 0.1.81, which pins Models 0.5.23 and Vectors 0.1.45 (from 0.1.80 /
+  0.5.22 / 0.1.36). Models 0.5.23 brings the opt-in prompt-prefix cache and the performance-core
+  thread default to the local models this server opens through ModelJars; nothing in this
+  repository changes behaviour by itself.
 - The source layer (#266) gains its two remaining halves, both switches off by default. The
   **source channel**, `memory.server.retrieval.source-channel=true`
   (`RetrievalSettings.withSourceChannel`), makes text recall search `source` records as a third
