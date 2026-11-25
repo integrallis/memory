@@ -37,12 +37,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Random;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
@@ -209,6 +211,107 @@ public final class SummarySurvivalSweep {
       }
     }
     return cases;
+  }
+
+  // --- case selection --------------------------------------------------------
+
+  /**
+   * The cases a run measures: an explicit id list (in the order given; a missing id is an error),
+   * or a stratified sample {@code n:seed}, or all of them. Only one of the two properties may be
+   * set.
+   */
+  static List<Case> select(List<Case> cases, String caseIds, String sample) {
+    if (caseIds != null && !caseIds.isBlank() && sample != null && !sample.isBlank()) {
+      throw new IllegalArgumentException("set caseIds or sample, not both");
+    }
+    if (caseIds != null && !caseIds.isBlank()) {
+      var byId = new LinkedHashMap<String, Case>();
+      cases.forEach(c -> byId.put(c.id(), c));
+      var selected = new ArrayList<Case>();
+      for (var id : caseIds.split(",")) {
+        var c = byId.get(id.trim());
+        if (c == null) {
+          throw new IllegalArgumentException("unknown case id " + id.trim());
+        }
+        selected.add(c);
+      }
+      return selected;
+    }
+    if (sample != null && !sample.isBlank()) {
+      var parts = sample.split(":");
+      if (parts.length != 2) {
+        throw new IllegalArgumentException("sample must be n:seed, got " + sample);
+      }
+      return stratifiedSample(
+          cases, Integer.parseInt(parts[0].trim()), Long.parseLong(parts[1].trim()));
+    }
+    return cases;
+  }
+
+  /**
+   * A deterministic sample of {@code n} cases stratified by {@link Case#group()}: each group's
+   * share is proportional to its size (largest remainder), every group with members gets at least
+   * one when {@code n} allows, and the cases within a group are taken in the order of a {@link
+   * Random} shuffle seeded with {@code seed} over the group's ids sorted. The same inputs always
+   * give the same ids in the same order, so a record can name the sample by {@code n:seed} alone.
+   */
+  static List<Case> stratifiedSample(List<Case> cases, int n, long seed) {
+    if (n < 1) {
+      throw new IllegalArgumentException("sample size must be positive: " + n);
+    }
+    if (n >= cases.size()) {
+      return cases;
+    }
+    var groups = new TreeMap<String, List<Case>>();
+    for (var c : cases) {
+      groups.computeIfAbsent(c.group(), k -> new ArrayList<>()).add(c);
+    }
+    // Proportional allocation by largest remainder, then a floor of one per group while n allows.
+    var quota = new LinkedHashMap<String, Integer>();
+    var remainder = new LinkedHashMap<String, Double>();
+    var allocated = 0;
+    for (var e : groups.entrySet()) {
+      var exact = n * (double) e.getValue().size() / cases.size();
+      var floor = (int) Math.floor(exact);
+      quota.put(e.getKey(), floor);
+      remainder.put(e.getKey(), exact - floor);
+      allocated += floor;
+    }
+    var byRemainder = new ArrayList<>(remainder.keySet());
+    byRemainder.sort((a, b) -> Double.compare(remainder.get(b), remainder.get(a)));
+    for (var g : byRemainder) {
+      if (allocated >= n) {
+        break;
+      }
+      quota.merge(g, 1, Integer::sum);
+      allocated++;
+    }
+    if (n >= groups.size()) {
+      for (var g : groups.keySet()) {
+        if (quota.get(g) == 0) {
+          var donor =
+              quota.entrySet().stream()
+                  .filter(e -> e.getValue() > 1)
+                  .max(Map.Entry.comparingByValue())
+                  .orElseThrow()
+                  .getKey();
+          quota.merge(donor, -1, Integer::sum);
+          quota.put(g, 1);
+        }
+      }
+    }
+    var selected = new ArrayList<Case>();
+    for (var e : groups.entrySet()) {
+      var ids = new ArrayList<>(e.getValue().stream().map(Case::id).sorted().toList());
+      Collections.shuffle(ids, new Random(seed ^ e.getKey().hashCode()));
+      var want = quota.get(e.getKey());
+      var byId = new LinkedHashMap<String, Case>();
+      e.getValue().forEach(c -> byId.put(c.id(), c));
+      for (var id : ids.subList(0, Math.min(want, ids.size()))) {
+        selected.add(byId.get(id));
+      }
+    }
+    return selected;
   }
 
   // --- the pass and the score ------------------------------------------------
@@ -432,7 +535,9 @@ public final class SummarySurvivalSweep {
    * memory.bench.survival.arms} (comma list, default {@code extractive,consolidate,fanin:8,wm}),
    * {@code .limit} (cases per dataset, default all), {@code .datasets} ({@code
    * longmemeval-s,locomo}), {@code .summarizer} ({@code verbatim} or a ModelJars coordinate;
-   * default the server's local summariser default), {@code .wmTokens} (default 1500).
+   * default the server's local summariser default), {@code .wmTokens} (default 1500), {@code
+   * .caseIds} (comma list of ids to run, in that order) or {@code .sample} ({@code n:seed}, a
+   * deterministic stratified sample by question type; the chosen ids are written to the result).
    */
   public static void main(String[] args) throws IOException {
     var datasetsDir = Path.of(args[0]);
@@ -451,22 +556,30 @@ public final class SummarySurvivalSweep {
             "memory.bench.survival.summarizer",
             com.integrallis.memory.server.StageModels.DEFAULT_SUMMARIZER);
     var wmTokens = Integer.getInteger("memory.bench.survival.wmTokens", 1500);
+    var caseIds = System.getProperty("memory.bench.survival.caseIds");
+    var sample = System.getProperty("memory.bench.survival.sample");
     var datasets = new LinkedHashMap<String, List<Case>>();
     for (var name : names) {
-      datasets.put(
-          name,
+      var loaded =
           switch (name) {
             case "longmemeval-s" ->
                 longMemEval(datasetsDir.resolve("cache/longmemeval-s.json"), limit);
             case "locomo" -> locomo(datasetsDir.resolve("cache/locomo10.json"), limit);
             default -> throw new IllegalArgumentException("unknown dataset " + name);
-          });
+          };
+      datasets.put(name, select(loaded, caseIds, sample));
     }
     var result = new LinkedHashMap<String, Object>();
     result.put("protocol", "benchmark-results/2026-11-25-c6-summary-survival/README.md");
     result.put("summarizer", which);
     result.put("wmTokens", wmTokens);
     result.put("arms", arms);
+    if (sample != null && !sample.isBlank()) {
+      result.put("sample", sample);
+    }
+    var selectedIds = new LinkedHashMap<String, List<String>>();
+    datasets.forEach((d, cs) -> selectedIds.put(d, cs.stream().map(Case::id).toList()));
+    result.put("caseIds", selectedIds);
     var cells = new ArrayList<Map<String, Object>>();
     Optional<AutoCloseable> closeable = Optional.empty();
     Summarizer summarizer;
