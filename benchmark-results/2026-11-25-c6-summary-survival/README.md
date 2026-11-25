@@ -135,3 +135,34 @@ and out, wall seconds.
   fixed from these numbers in a dated amendment before the run, and the run asks for its budget
   with this projection. Box cost: created 15:06:44Z, deleted 19:11:02Z, about 4.1 h, about
   EUR 1.07 of the EUR 5 approved.
+
+## Amendment 1 (2026-11-25, written before the sampled run; no decision rule changes)
+
+Owner approval 2026-11-25 ("Proceed as recommended"): a sampled run on a dedicated box, about
+EUR 15. Fixed here from the one-case pilot's measurements, before any further run:
+
+1. **Sample.** 20 LongMemEval-S cases, `-Psurvival.sample=20:265`: a deterministic stratified
+   sample by question type (proportional, largest remainder, at least one per type), chosen ids
+   written into every result file. The same 20 cases run under every arm; arms are compared on them
+   and reported by question type. LoCoMo is not in this run (its ten conversations are each a
+   separate 20-case-sized job; a later amendment decides).
+2. **Arms.** `extractive` (the control), `fanin:8` (the bounded pass as landed), and `fanin:32`,
+   which is the **budgeted consolidate arm**: the shipped one-call pass did not return within two
+   hours on eight cores for one case, so its survival cannot be measured as shipped; 32 memories per
+   call is about 28,000 characters, about 7,000 tokens, an input the summariser handled at a fifth of
+   that size in the pilot. The arm is named `fanin:32`, not `consolidate`, so that no row claims to
+   measure the shipped pass. `wm` is deferred: 2,400 s produced no cell at 1,500 tokens; it needs its
+   own budgeted run.
+3. **Shape.** One JVM per case per arm (`-Psurvival.caseIds=<id>`), so every case leaves its own
+   result file and timing and a failure costs one case; per-case `timeout` of 7,200 s for the fan-in
+   arms and 600 s for extractive; the model is reloaded per JVM (about 30 s, excluded from nothing:
+   `seconds` in each result is the arm's own clock).
+4. **Host and budget.** Hetzner ccx33 (the account's dedicated-core limit), memory main at the
+   commit this amendment lands in, the server's default summariser through ModelJars with the
+   route recorded; projected 20 x (77 + about 60) min plus extractive, about 46 box-hours, about
+   EUR 12 at EUR 0.26/h, capped at EUR 15 by a hard teardown at 56 h; the control record names the
+   box. If the first two `fanin:32` cases both exceed 7,200 s, that arm stops and the record says
+   why.
+5. **Scoring and decision rule** are unchanged: containment over measurable answers, per arm,
+   with `extractive` the ceiling an arm is read against; a cell is `no data`, not `no effect`,
+   where answers are unmeasurable.

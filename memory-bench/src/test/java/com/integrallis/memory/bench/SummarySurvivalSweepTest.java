@@ -16,6 +16,7 @@
 package com.integrallis.memory.bench;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.memory.api.inference.Summarizer;
 import java.time.Duration;
@@ -124,5 +125,61 @@ class SummarySurvivalSweepTest {
     assertThat(cell.survived()).isZero();
     assertThat(cell.survival()).isNaN();
     assertThat(cell.casesAllSurvived()).isZero();
+  }
+
+  private static SummarySurvivalSweep.Case grouped(String id, String group) {
+    return new SummarySurvivalSweep.Case(
+        id, group, List.of(), List.of("answer " + id), T0.plusSeconds(60));
+  }
+
+  @Test
+  void explicitCaseIdsSelectInTheOrderGivenAndRefuseUnknownIds() {
+    var cases = List.of(grouped("a", "x"), grouped("b", "x"), grouped("c", "y"));
+    var selected = SummarySurvivalSweep.select(cases, "c, a", null);
+    assertThat(selected.stream().map(SummarySurvivalSweep.Case::id)).containsExactly("c", "a");
+    assertThatThrownBy(() -> SummarySurvivalSweep.select(cases, "a,zz", null))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("zz");
+    assertThatThrownBy(() -> SummarySurvivalSweep.select(cases, "a", "2:1"))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(SummarySurvivalSweep.select(cases, null, null)).isEqualTo(cases);
+  }
+
+  @Test
+  void aStratifiedSampleIsDeterministicProportionalAndCoversEveryGroup() {
+    var cases = new java.util.ArrayList<SummarySurvivalSweep.Case>();
+    for (int i = 0; i < 120; i++) {
+      cases.add(grouped("multi-" + i, "multi-session"));
+    }
+    for (int i = 0; i < 60; i++) {
+      cases.add(grouped("single-" + i, "single-session-user"));
+    }
+    for (int i = 0; i < 20; i++) {
+      cases.add(grouped("pref-" + i, "single-session-preference"));
+    }
+    var first = SummarySurvivalSweep.select(cases, null, "20:265");
+    var again = SummarySurvivalSweep.select(cases, null, "20:265");
+    assertThat(first).hasSize(20);
+    assertThat(first.stream().map(SummarySurvivalSweep.Case::id))
+        .containsExactlyElementsOf(again.stream().map(SummarySurvivalSweep.Case::id).toList());
+    assertThat(first.stream().map(SummarySurvivalSweep.Case::id).distinct()).hasSize(20);
+    var byGroup = new java.util.TreeMap<String, Integer>();
+    first.forEach(c -> byGroup.merge(c.group(), 1, Integer::sum));
+    // 120:60:20 of 200 at n = 20 is 12:6:2.
+    assertThat(byGroup)
+        .containsEntry("multi-session", 12)
+        .containsEntry("single-session-user", 6)
+        .containsEntry("single-session-preference", 2);
+    var other = SummarySurvivalSweep.select(cases, null, "20:266");
+    assertThat(other.stream().map(SummarySurvivalSweep.Case::id).toList())
+        .isNotEqualTo(first.stream().map(SummarySurvivalSweep.Case::id).toList());
+    // A tiny group still gets one when n allows.
+    var withTiny = new java.util.ArrayList<>(cases);
+    withTiny.add(grouped("rare-0", "knowledge-update"));
+    var floor = SummarySurvivalSweep.select(withTiny, null, "20:265");
+    assertThat(floor.stream().map(SummarySurvivalSweep.Case::group)).contains("knowledge-update");
+    assertThat(floor).hasSize(20);
+    // Asking for everything or more returns everything.
+    assertThat(SummarySurvivalSweep.select(cases, null, "500:1")).hasSize(200);
   }
 }

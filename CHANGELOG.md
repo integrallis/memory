@@ -4,6 +4,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- `SummarySurvivalSweep` (#265) selects its cases: `-Psurvival.caseIds=<id,..>` runs exactly those
+  cases in that order (an unknown id is an error), `-Psurvival.sample=<n>:<seed>` draws a
+  deterministic sample stratified by question type (proportional by largest remainder, at least
+  one per type when `n` allows, a seeded shuffle within each type); the chosen ids are written to
+  the result as `caseIds`. The C6 record gains Amendment 1 (the sampled run: 20 cases, arms
+  `extractive`, `fanin:8` and the budgeted `fanin:32`, one JVM per case per arm) and
+  `run-sample.sh`, the box script that runs it. No result is claimed.
 - Dependencies: ModelJars 0.1.81, which pins Models 0.5.23 and Vectors 0.1.45 (from 0.1.80 /
   0.5.22 / 0.1.36). Models 0.5.23 brings the opt-in prompt-prefix cache and the performance-core
   thread default to the local models this server opens through ModelJars; nothing in this
