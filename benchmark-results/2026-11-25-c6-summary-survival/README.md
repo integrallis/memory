@@ -110,3 +110,28 @@ and out, wall seconds.
   landed with this harness is the mechanism for a per-call budget; whether a budget becomes the
   default is decided by this harness's survival numbers, not here. Noted as a finding of the pilot,
   not a change.
+- 2026-11-25 one-case timing pilot on a dedicated box (Hetzner ccx33, 8 dedicated cores, 32 GB; the
+  account's dedicated-core limit refused ccx63/53/43), memory main 90c3c63c, summariser Qwen3.5 4B
+  Q4_K_M through `ModelJars.openRuntime` (route recorded in the result JSON as
+  `modeljars/rust-ffm template=chatml-no-think`), heap 24g, case e47becba (550 turns, 485,494
+  chars), each arm its own JVM under `timeout`; raw files under `raw/vps-ccx33-2026-11-25/`
+  (`timing.txt`, `result-*.json`, consoles, `box-topology.txt`, `control-record.md`):
+  - `extractive`: 26 s wall, the answer survived (no summariser; the control).
+  - `fanin:8`: **4,599 s** (77 min) for the one case: 69 summariser calls, 490,179 chars in,
+    58,119 chars out, 69 summaries, the measurable answer survived (1/1).
+  - `wm` (1,500-token working memory): **no cell in 2,400 s** (rc=124); the console shows no
+    progress past the model install, so one case of windowed folding exceeds 40 min here.
+  - `consolidate` (the shipped pass, one call over the whole case): **no cell in 7,200 s**
+    (rc=124). A single summariser call over about 120k tokens did not return within two hours on
+    eight cores. This is the same outcome as the laptop pilot, now with the budget and the route
+    recorded.
+  Consequences, written before any further run: (a) the shipped `consolidate` pass cannot be
+  measured per case at this scale on any box this account can rent; its survival number would need
+  an input budget (the bounded fan-in overload is that mechanism), which changes the arm from "as
+  shipped" to "as it would have to ship", and the protocol must say so before the arm is renamed;
+  (b) `fanin:8` costs about 77 min per case here, so a stratified sample is the only affordable
+  full run: 20 cases x fanin:8 is about 26 box-hours (about EUR 7 at EUR 0.26/h), 20 cases x
+  {fanin:8, wm at a larger budget} about twice that; (c) the sample size and the per-arm budgets are
+  fixed from these numbers in a dated amendment before the run, and the run asks for its budget
+  with this projection. Box cost: created 15:06:44Z, deleted 19:11:02Z, about 4.1 h, about
+  EUR 1.07 of the EUR 5 approved.
