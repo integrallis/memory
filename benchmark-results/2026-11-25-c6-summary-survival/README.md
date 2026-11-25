@@ -89,3 +89,24 @@ and out, wall seconds.
   extractive 8/10 answers contained, which exposed the metric amendment above; `fanin:8` wrote 649
   summaries for ten cases (about 65 per case), `consolidate` 10, which is what the local summariser
   will have to afford per case; `wm` under verbatim is the degenerate case described under Arms.
+- 2026-11-25 local-summariser pilot, three LongMemEval-S cases, arms `consolidate`, `fanin:8`, `wm`,
+  the server's default summariser (Qwen3.5 4B Q4_K_M through ModelJars) on the i7-9750H laptop:
+  **stopped at the two-hour limit with no cell complete.** The first call never returned. The cause
+  is the size of a case, measured from the dataset file: the first three cases hold 550, 485 and
+  529 turns and 485,494, 484,033 and 501,565 characters; over all 470 scorable cases the median is
+  490 turns and 489,750 characters, about 120,000 tokens at four characters per token. The
+  `consolidate` arm hands all of that to one summariser call, which is what the shipped pass does.
+  Consequences, written before any further run: (a) the full run is not a laptop job at any arm;
+  (b) `consolidate` as shipped on a haystack of this size is a 120k-token prefill per case, which
+  also makes the pass itself a finding (see the next entry); (c) the real run needs a box, a
+  one-case timing pilot there first, and a stratified sample if the per-case cost makes 470 cases
+  unaffordable; the sample size is decided from the pilot's timing and stated before the run.
+- 2026-11-25 the pass has no input budget, read from the code before deciding anything:
+  `Compaction.consolidateOlderThan` hands every foldable memory's text to one summariser call with no
+  cap on characters or tokens; `LocalSummarizer.summarize` forwards the texts whole; `LocalChatModel`
+  runs at the model's native context unless `models.purejava.maxContextLength` is set. So on a
+  haystack of this size the shipped pass is a single six-figure-token prefill, and what the model does
+  with a prompt past its window is the backend's rule, not the pass's. The bounded fan-in overload
+  landed with this harness is the mechanism for a per-call budget; whether a budget becomes the
+  default is decided by this harness's survival numbers, not here. Noted as a finding of the pilot,
+  not a change.
