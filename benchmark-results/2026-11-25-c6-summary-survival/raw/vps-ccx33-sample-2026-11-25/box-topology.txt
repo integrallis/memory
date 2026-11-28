@@ -1,0 +1,7 @@
+CPU(s):                                  8
+Model name:                              AMD EPYC-Milan Processor
+BIOS Model name:                         NotSpecified  CPU @ 2.0GHz
+Thread(s) per core:                      2
+Core(s) per socket:                      4
+               total        used        free      shared  buff/cache   available
+Mem:              30           4          20           0           5          25

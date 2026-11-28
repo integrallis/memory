@@ -1,0 +1,32 @@
+{
+  "protocol" : "benchmark-results/2026-11-25-c6-summary-survival/README.md",
+  "summarizer" : "modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2",
+  "wmTokens" : 1500,
+  "arms" : [ "extractive" ],
+  "caseIds" : {
+    "longmemeval-s" : [ "75832dbd" ]
+  },
+  "summarizerRoute" : "modeljars/rust-ffm template=chatml-no-think",
+  "cells" : [ {
+    "dataset" : "longmemeval-s",
+    "arm" : "extractive",
+    "cases" : 1,
+    "answers" : 1,
+    "measurable" : 0,
+    "unmeasurable" : 1,
+    "survived" : 0,
+    "survival" : null,
+    "casesAllSurvived" : 0,
+    "summarizerCalls" : 1,
+    "charsIn" : 485853,
+    "charsOut" : 486326,
+    "summaries" : 1,
+    "seconds" : 0.6,
+    "byGroup" : {
+      "single-session-preference" : {
+        "survived" : 0,
+        "answers" : 0
+      }
+    }
+  } ]
+}
