@@ -235,6 +235,12 @@ unchanged.
   to the frozen metric made after seeing data, so it is **not applied here**; it is the owner's call
   whether to amend the rule or accept the provenance count.
 
+**Owner decision, 2026-11-08.** The frozen rule stays as written; nothing above is re-scored and no
+number changes. The 4 residual MemoryAgentBench keys are recorded as they are: metric collisions
+from string containment ("Germany ..." inside "West Germany ...", and the others listed above), with
+the per-key evidence in `diagnosis-fix-server.txt`. For future protocols, whole-sentence matching is
+the recommended metric, declared before any data is collected.
+
 ### Price
 
 Summariser calls rise because every correction of a condensed claim re-derives its section, the
