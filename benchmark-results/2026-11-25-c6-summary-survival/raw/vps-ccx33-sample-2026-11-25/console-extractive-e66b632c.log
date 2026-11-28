@@ -1,0 +1,39 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+WARNING: Using incubator modules: jdk.incubator.vector
+LongMemEval: skipped 21 questions with no flagged answering turn
+Nov 25, 2026 9:48:17 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading model unsloth_qwen3_5_4b_gguf_q4_k_m (2.55 GiB) to ~/.modeljars/cache/sha256/00/00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4/model.gguf
+Nov 25, 2026 9:48:19 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading unsloth_qwen3_5_4b_gguf_q4_k_m: 10% (261.4 MiB of 2.55 GiB)
+Nov 25, 2026 9:48:20 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading unsloth_qwen3_5_4b_gguf_q4_k_m: 20% (522.8 MiB of 2.55 GiB)
+Nov 25, 2026 9:48:21 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading unsloth_qwen3_5_4b_gguf_q4_k_m: 30% (784.2 MiB of 2.55 GiB)
+Nov 25, 2026 9:48:22 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading unsloth_qwen3_5_4b_gguf_q4_k_m: 40% (1.02 GiB of 2.55 GiB)
+Nov 25, 2026 9:48:23 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading unsloth_qwen3_5_4b_gguf_q4_k_m: 50% (1.28 GiB of 2.55 GiB)
+Nov 25, 2026 9:48:24 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading unsloth_qwen3_5_4b_gguf_q4_k_m: 60% (1.53 GiB of 2.55 GiB)
+Nov 25, 2026 9:48:25 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading unsloth_qwen3_5_4b_gguf_q4_k_m: 70% (1.79 GiB of 2.55 GiB)
+Nov 25, 2026 9:48:26 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading unsloth_qwen3_5_4b_gguf_q4_k_m: 80% (2.04 GiB of 2.55 GiB)
+Nov 25, 2026 9:48:27 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading unsloth_qwen3_5_4b_gguf_q4_k_m: 90% (2.30 GiB of 2.55 GiB)
+Nov 25, 2026 9:48:28 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading unsloth_qwen3_5_4b_gguf_q4_k_m: 100% (2.55 GiB of 2.55 GiB)
+Nov 25, 2026 9:48:28 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Download complete; verifying SHA-256 for unsloth_qwen3_5_4b_gguf_q4_k_m
+Nov 25, 2026 9:48:30 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model ready in cache: unsloth_qwen3_5_4b_gguf_q4_k_m
+Nov 25, 2026 9:48:30 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Nov 25, 2026 9:48:30 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+longmemeval-s  extractive     cases=1 answers=1 measurable=1 survived=1 (1.0000) allSurvived=1 calls=1 in=496617 out=497122 summaries=1 0.7s
+Done.

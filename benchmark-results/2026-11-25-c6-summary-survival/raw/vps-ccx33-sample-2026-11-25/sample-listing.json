@@ -1,0 +1,52 @@
+{
+  "protocol" : "benchmark-results/2026-11-25-c6-summary-survival/README.md",
+  "summarizer" : "verbatim",
+  "wmTokens" : 1500,
+  "arms" : [ "extractive" ],
+  "sample" : "20:265",
+  "caseIds" : {
+    "longmemeval-s" : [ "e66b632c", "89941a93", "72e3ee87", "efc3f7c2", "e3038f8c", "2788b940", "9ee3ecd6", "e56a43b9", "3249768e", "7e00a6cb", "75832dbd", "ccb36322", "7527f7e2", "76d63226", "e4e14d04", "gpt4_59149c78", "gpt4_468eb064", "gpt4_2655b836", "gpt4_b5700ca0", "gpt4_7ca326fa" ]
+  },
+  "cells" : [ {
+    "dataset" : "longmemeval-s",
+    "arm" : "extractive",
+    "cases" : 20,
+    "answers" : 20,
+    "measurable" : 15,
+    "unmeasurable" : 5,
+    "survived" : 15,
+    "survival" : 1.0,
+    "casesAllSurvived" : 15,
+    "summarizerCalls" : 20,
+    "charsIn" : 9478327,
+    "charsOut" : 9487684,
+    "summaries" : 20,
+    "seconds" : 8.3,
+    "byGroup" : {
+      "knowledge-update" : {
+        "answers" : 3,
+        "survived" : 3
+      },
+      "multi-session" : {
+        "answers" : 4,
+        "survived" : 4
+      },
+      "single-session-assistant" : {
+        "answers" : 2,
+        "survived" : 2
+      },
+      "single-session-preference" : {
+        "answers" : 0,
+        "survived" : 0
+      },
+      "single-session-user" : {
+        "answers" : 3,
+        "survived" : 3
+      },
+      "temporal-reasoning" : {
+        "answers" : 3,
+        "survived" : 3
+      }
+    }
+  } ]
+}
