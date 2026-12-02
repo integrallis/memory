@@ -2,7 +2,8 @@ name: dream-pattern-notes
 source: "#28 cross-session pattern notes (DreamStages.patternNotes); acceptance #29 (ProposalReview)"
 story: >-
   With pattern notes switched on, a memory that comes up in two of my sessions becomes a pattern
-  note derived from both sessions; once I accept, the note is stored beside the original.
+  note derived from both sessions, saying that it recurs; once I accept, the note is stored
+  beside the original, and a second run over the same sessions does not mint it again.
 # The off arm is scenario 20: the same fixture, every switch at its default, no change proposed.
 server:
   env:
@@ -31,7 +32,7 @@ steps:
       fields:
         data.entries.0.op: ADD
         data.entries.0.stage: pattern-notes
-        data.entries.0.after.content: "Lena runs on Sundays."
+        data.entries.0.after.content: "Recurs across 2 sessions (s1,s2): Lena runs on Sundays."
       contains: ["occurs in 2 sessions: s1,s2"]
     save: {note: data.entries.0.after.id}
   - proposal.accept: {id: "${proposal}", userId: lena}
@@ -40,3 +41,7 @@ steps:
   - get: {userId: lena, id: "${note}"}
     expect:
       fields: {data.metadata.derivedFrom: "s1,s2"}
+  - note: the note is held, so a run over the same sessions does not mint it again
+    dream: {userId: lena}
+    expect:
+      fields: {data.identity: "true", data.changes: "0", data.stages.0: pattern-notes}

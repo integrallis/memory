@@ -213,7 +213,92 @@ class DreamStageAblationTest {
     assertThat(changes).hasSize(1);
     assertThat(changes.getFirst().operation()).isEqualTo(Change.Operation.ADD);
     assertThat(changes.getFirst().record()).isPresent();
-    assertThat(changes.getFirst().record().get().content()).isEqualTo("berlin");
+    assertThat(changes.getFirst().record().get().content())
+        .isEqualTo("Recurs across 2 sessions (s1,s2): berlin");
+  }
+
+  // ------------------------------------------------------------------ what acceptance left behind
+
+  private static MemoryRecord closed(MemoryRecord record) {
+    return record.withValidity(
+        record
+            .validity()
+            .invalidate(
+                com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                    T1,
+                    com.integrallis.memory.api.temporal.InvalidationReason.CONTRADICTED,
+                    "test",
+                    T1)));
+  }
+
+  @Test
+  void staleInvalidationSkipsARecordAlreadyClosed() {
+    var r1 = closed(MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0));
+    var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
+    var t1 = new Transcript("s1", List.of(MemoryMessage.user("no, berlin", T0)));
+
+    assertThat(DreamStages.of(CLOCK).staleInvalidation().propose(generation, List.of(t1)))
+        .isEmpty();
+  }
+
+  @Test
+  void verificationBackfillSkipsAClosedRecordAndOneItAlreadyVerifiedFromTheSameTurn() {
+    var stage = DreamStages.of(CLOCK).verificationBackfill();
+    var t1 = new Transcript("s1", List.of(MemoryMessage.user("yes, berlin", T0)));
+    var open = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
+    var proposed =
+        stage.propose(
+            new Generation(SCOPE, List.of(open), java.util.Optional.empty()), List.of(t1));
+    assertThat(proposed).hasSize(1);
+
+    // As acceptance records it (ProposalReview): the proposal, the stage, then the rationale.
+    var note =
+        "proposal p1 (verification-backfill): " + proposed.getFirst().deliberation().rationale();
+    var verified =
+        open.withMetadata(
+            com.integrallis.memory.api.provenance.Verification.VERIFIED_KEY,
+            com.integrallis.memory.api.provenance.Verification.encode(
+                List.of(
+                    new com.integrallis.memory.api.provenance.Verification(
+                        "jordan",
+                        T1,
+                        com.integrallis.memory.api.provenance.Trust.REPORTED,
+                        java.util.Optional.of(note)))));
+    assertThat(
+            stage.propose(
+                new Generation(SCOPE, List.of(verified), java.util.Optional.empty()), List.of(t1)))
+        .as("already verified from this turn")
+        .isEmpty();
+    var t2 = new Transcript("s2", List.of(MemoryMessage.user("yes, berlin", T0)));
+    assertThat(
+            stage.propose(
+                new Generation(SCOPE, List.of(verified), java.util.Optional.empty()),
+                List.of(t1, t2)))
+        .as("a confirmation in another session is another cause")
+        .hasSize(1);
+    assertThat(
+            stage.propose(
+                new Generation(SCOPE, List.of(closed(open)), java.util.Optional.empty()),
+                List.of(t1)))
+        .isEmpty();
+  }
+
+  @Test
+  void patternNotesSkipANoteTheGenerationHoldsAndNeverNoteANote() {
+    var stage = DreamStages.of(CLOCK).patternNotes();
+    var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
+    var t1 = new Transcript("s1", List.of(MemoryMessage.user("visited berlin", T0)));
+    var t2 = new Transcript("s2", List.of(MemoryMessage.user("also in berlin", T0)));
+    var note =
+        stage
+            .propose(
+                new Generation(SCOPE, List.of(r1), java.util.Optional.empty()), List.of(t1, t2))
+            .getFirst()
+            .record()
+            .orElseThrow();
+
+    var accepted = new Generation(SCOPE, List.of(r1, note), java.util.Optional.empty());
+    assertThat(stage.propose(accepted, List.of(t1, t2))).isEmpty();
   }
 
   @Test
