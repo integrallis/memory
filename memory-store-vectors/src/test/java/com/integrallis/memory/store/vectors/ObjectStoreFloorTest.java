@@ -339,6 +339,26 @@ class ObjectStoreFloorTest {
   }
 
   @Test
+  @DisplayName(
+      "background group commits and explicit commits never race each other into a conflict")
+  void backgroundAndExplicitCommitsDoNotConflict() throws Exception {
+    var backend = new HeapStorageBackend();
+    try (var floor =
+        ObjectStoreFloor.builder(backend, "scopes/acme-jordan", dir.resolve("local"))
+            .commitInterval(Duration.ofMillis(1))
+            .open()) {
+      for (var i = 0; i < 300; i++) {
+        floor.documentStore().put("k" + i, "v" + i);
+        if (i % 3 == 0) {
+          floor.commit();
+        }
+      }
+      assertThat(floor.describe()).containsEntry("commitFailures", "0");
+      closeStores(floor);
+    }
+  }
+
+  @Test
   @DisplayName("a second writer on the same prefix is refused at its first commit")
   void secondWriterIsRefused() throws Exception {
     var backend = new HeapStorageBackend();
