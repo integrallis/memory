@@ -685,6 +685,22 @@ class AgentIsolationConformanceTest {
                                     later(), InvalidationReason.RETRACTED, who.id(), later())))));
     f.add(
         cell(
+            "SecuredMemoryStore.retireInFavourOf(Principal,MemoryScope,String,String,"
+                + "InvalidationClaim)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .retireInFavourOf(
+                                who,
+                                JORDAN,
+                                "p1",
+                                "p2",
+                                InvalidationClaim.of(
+                                    later(), InvalidationReason.SUPERSEDED, who.id(), later())))));
+    f.add(
+        cell(
             "SecuredMemoryStore.invalidate(Principal,MemoryScope,String,String,"
                 + "InvalidationReason,Instant)",
             (x, who) ->

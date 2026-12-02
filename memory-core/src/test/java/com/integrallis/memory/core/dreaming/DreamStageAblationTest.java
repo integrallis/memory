@@ -16,6 +16,7 @@
 package com.integrallis.memory.core.dreaming;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryRecord;
@@ -55,6 +56,81 @@ class DreamStageAblationTest {
     assertThat(changes.getFirst().operation()).isEqualTo(Change.Operation.SUPERSEDE);
     assertThat(changes.getFirst().target()).isPresent().hasValue("b");
     assertThat(changes.getFirst().deliberation().stage()).isEqualTo("duplicate-merge");
+    // Closed in favour of the earlier record itself, not of a new copy of it (#28 reuses
+    // Compaction.deduplicate's rule), so acceptance leaves one current holder of the text.
+    assertThat(changes.getFirst().survivor()).hasValue("a");
+    assertThat(changes.getFirst().record()).isEmpty();
+  }
+
+  @Test
+  void duplicateMergeComparesOnlyWithinATypeAndSkipsClosedRecords() {
+    var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "hello world", Map.of(), T0);
+    var r2 = MemoryRecord.create("b", SCOPE, MemoryType.SEMANTIC, "hello world", Map.of(), T1);
+    var closed =
+        MemoryRecord.create("c", SCOPE, MemoryType.EPISODIC, "hello world", Map.of(), T1)
+            .withValidity(
+                MemoryRecord.create("c", SCOPE, MemoryType.EPISODIC, "x", Map.of(), T1)
+                    .validity()
+                    .invalidate(
+                        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                            T1,
+                            com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
+                            "test",
+                            T1)));
+    var generation = new Generation(SCOPE, List.of(r1, r2, closed), java.util.Optional.empty());
+
+    assertThat(DreamStages.of(CLOCK).duplicateMerge().propose(generation, List.of())).isEmpty();
+  }
+
+  @Test
+  void aSupersedeNamesExactlyOneOfARecordOrASurvivorAndNeverItsTarget() {
+    var why = Deliberation.of("s", List.of(new Citation.RecordInput("a", "h")), "r");
+    var record = MemoryRecord.create("n", SCOPE, MemoryType.EPISODIC, "x", Map.of(), T0);
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                new Change(
+                    Change.Operation.SUPERSEDE,
+                    java.util.Optional.of("a"),
+                    java.util.Optional.of(record),
+                    why,
+                    java.util.Optional.of("b")));
+    assertThatIllegalArgumentException().isThrownBy(() -> Change.supersedeBy("a", "a", why));
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                new Change(
+                    Change.Operation.INVALIDATE,
+                    java.util.Optional.of("a"),
+                    java.util.Optional.empty(),
+                    why,
+                    java.util.Optional.of("b")));
+  }
+
+  @Test
+  void aJobRefusesASurvivorTheGenerationDoesNotHold() {
+    var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "hello", Map.of(), T0);
+    var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
+    var stage =
+        new DreamStage() {
+          @Override
+          public String name() {
+            return "rogue";
+          }
+
+          @Override
+          public List<Change> propose(Generation g, List<Transcript> t) {
+            return List.of(
+                Change.supersedeBy(
+                    "a",
+                    "ghost",
+                    Deliberation.of(
+                        name(), List.of(new Citation.RecordInput("a", r1.contentHash())), "r")));
+          }
+        };
+    org.assertj.core.api.Assertions.assertThatIllegalStateException()
+        .isThrownBy(() -> Dream.staged(CLOCK, List.of(stage)).propose(SCOPE, generation, List.of()))
+        .withMessageContaining("survivor ghost");
   }
 
   @Test
@@ -176,5 +252,42 @@ class DreamStageAblationTest {
     assertThat(proposal.changes().stream().map(c -> c.deliberation().stage()).distinct().toList())
         .containsExactlyInAnyOrder(
             "duplicate-merge", "stale-invalidation", "verification-backfill", "pattern-notes");
+  }
+
+  // ------------------------------------------------------------------ selection by name (surfaces)
+
+  @Test
+  void aJobBuiltFromNamesRunsThemInCanonicalOrderAndReportsThem() {
+    var dream =
+        DreamStages.of(CLOCK).dream(List.of("pattern-notes", "duplicate-merge", "pattern-notes"));
+    assertThat(dream.stageNames()).hasValue(List.of("duplicate-merge", "pattern-notes"));
+    var generation = new Generation(SCOPE, List.of(), java.util.Optional.empty());
+    assertThat(dream.propose(SCOPE, generation, List.of()).stages())
+        .containsExactly("duplicate-merge", "pattern-notes");
+  }
+
+  @Test
+  void everyNameIsAStageThatRecordsThatName() {
+    for (var name : DreamStages.NAMES) {
+      assertThat(DreamStages.of(CLOCK).stage(name).name()).isEqualTo(name);
+    }
+  }
+
+  @Test
+  void anUnknownOrEmptySelectionIsRefusedNamingTheStages() {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> DreamStages.of(CLOCK).dream(List.of("dedup")))
+        .withMessageContaining("'dedup'")
+        .withMessageContaining("duplicate-merge");
+    assertThatIllegalArgumentException().isThrownBy(() -> DreamStages.of(CLOCK).dream(List.of()));
+  }
+
+  @Test
+  void aJobThatDoesNotSayReportsNoStageNames() {
+    Dream lambda =
+        (scope, generation, transcripts) ->
+            Dream.noop(CLOCK).propose(scope, generation, transcripts);
+    assertThat(lambda.stageNames()).isEmpty();
+    assertThat(Dream.noop(CLOCK).stageNames()).hasValue(List.of());
   }
 }

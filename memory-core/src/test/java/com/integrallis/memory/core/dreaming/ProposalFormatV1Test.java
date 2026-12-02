@@ -47,6 +47,7 @@ import org.junit.jupiter.api.Test;
 class ProposalFormatV1Test {
 
   private static final String FIXTURE = "/dreaming/proposal-v1-fixture.ndjson";
+  private static final String SURVIVOR_FIXTURE = "/dreaming/proposal-v1-survivor.ndjson";
   private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
   private static final Instant T1 = Instant.parse("2026-04-01T00:00:00Z");
@@ -127,6 +128,49 @@ class ProposalFormatV1Test {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> ProposedGeneration.parse(line.substring(0, line.length() / 2)))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void aSupersedeNamingASurvivorIsPinnedByItsOwnFixtureAndTheOriginalLinesAreUnchanged()
+      throws Exception {
+    // "survivor" (#28) was added to version 1 as "state" was (#29): optional and omitted when
+    // absent, so every line written before it reads and hashes as it did. The original fixture
+    // above is unchanged and still passes; this line pins the new member.
+    var expected = duplicateMerge();
+    String pinned;
+    try (var in = getClass().getResourceAsStream(SURVIVOR_FIXTURE)) {
+      assertThat(in).as("fixture " + SURVIVOR_FIXTURE).isNotNull();
+      pinned = new String(in.readAllBytes(), StandardCharsets.UTF_8).strip();
+    }
+    if (!pinned.equals(expected.toJson())) {
+      Files.writeString(
+          Path.of("build", "proposal-v1-survivor-actual.ndjson"),
+          expected.toJson() + "\n",
+          StandardCharsets.UTF_8);
+    }
+    assertThat(expected.toJson()).isEqualTo(pinned);
+    var read = ProposedGeneration.parse(pinned);
+    assertThat(read).isEqualTo(expected);
+    assertThat(read.changes().getFirst().survivor()).hasValue("m1");
+    assertThat(read.changes().getFirst().record()).isEmpty();
+    assertThat(pinned).contains("\"survivor\":\"m1\"");
+    assertThat(fixture()).doesNotContain("\"survivor\"");
+  }
+
+  /** The duplicate-merge stage over two identical records: one SUPERSEDE naming a survivor. */
+  private static ProposedGeneration duplicateMerge() {
+    var m1 = record("m1", "Jordan prefers email.", T0);
+    var m2 =
+        MemoryRecord.create(
+            "m2",
+            SCOPE,
+            MemoryType.SEMANTIC,
+            "Jordan prefers email.",
+            Map.of(WriteAuthority.KEY, "AGENT", "topics", "contact"),
+            T1);
+    var generation = new Generation(SCOPE, List.of(m1, m2), Optional.empty());
+    return Dream.staged(CLOCK, List.of(DreamStages.of(CLOCK).duplicateMerge()))
+        .propose(SCOPE, generation, List.of());
   }
 
   private static String fixture() throws Exception {
