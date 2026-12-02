@@ -4,6 +4,33 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Admission switches the server could not reach are properties now (#448 WP2), every one off or
+  at the library default, reported on `/api/v1/config`, and documented in `application.yml`:
+  - The typed decision gate (#69): `memory.server.admission.decision-gate.enabled` (off) asks, for
+    each claim on an incumbent's (subject, predicate), whether it duplicates, contradicts or adds
+    to it. DUPLICATE and NEW act at or above `duplicate-threshold` (0.7), CONTRADICTS at or above
+    `contradiction-threshold` (0.8) decides a correction in place of the relation's cardinality
+    (trust and valid-time rules still apply), and anything below falls back to the (subject,
+    predicate) rule. `MemoryStore.typedDecisionGate(gate, duplicateAt, contradictsAt)` replaces the
+    hard-coded 0.7. The model (`decision-gate.model`, a new `StageModels` entry, Qwen3.5 4B by
+    default) runs locally as `LocalDecisionGate` through ModelJars' decision runtime; an
+    application's own `@Primary` `TypedDecisionGate` bean replaces it. `/config` adds `supersedePath`,
+    `decisionGate`, `decisionGateModel`, `decisionGateRoute`, `decisionGateEvidence` (unmeasured)
+    and `decisionGateCalls`; `supersede` stays a bare boolean. Unmeasured, and the confidence is
+    uncalibrated (#33).
+  - The per-writer admission quota (#56): `memory.server.admission.quota.max-per-writer` bounds
+    the records one write authority admits into one segment (in memory, reset on restart). The
+    write past it is a 429 (a write-policy refusal stays 403) and a REFUSED journal line;
+    `/config` reports `admissionQuota`. `AdmissionQuota.describe()` and `REFUSAL_PREFIX` are new.
+  - `memory.server.admission.near-duplicate-similarity` (0.90), `reject-near-duplicates` (#389,
+    0 = off), `update-gate` (#70, 0 = off), `memory.server.facts.salience` (#269, `all`) and
+    `memory.server.facts.attribution` (#269, `off`), all in `/config`'s `admission` line. Salience
+    reaches both extractors; `HostedModels.factExtractor(model, resolver, salience)` is new.
+- `GET /api/v1/memories/predicates/consolidation` (#54) answers the predicate consolidation dry run
+  for a segment under the declared vocabulary: merges, key moves, supersessions that would start or
+  stop firing, totals and the rendered plan. Read-only; refused to an isolated agent. Applying a
+  plan is not exposed.
+
 - The four dreaming stages (#28) are reachable. Before this, `DreamStages` had no surface: a server
   run, manual or triggered, was the identity stage alone and proposed nothing. Each stage is now a
   server property, `memory.server.dreaming.stages.{duplicate-merge,stale-invalidation,verification-backfill,pattern-notes}`,

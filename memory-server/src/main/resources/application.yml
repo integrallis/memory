@@ -64,6 +64,37 @@ memory:
         may-admit: ${MEMORY_ADMISSION_MAY_ADMIT:ALL}
         may-supersede: ${MEMORY_ADMISSION_MAY_SUPERSEDE:ALL}
         scopes: ${MEMORY_ADMISSION_SCOPE_POLICIES:}
+      # Admission settings the server used to leave at the library default (#448). None has an
+      # evidence row here, so each stays at that default; /api/v1/config reports them in `admission`.
+      # The cosine at which semantic dedup reports (and stores) a near duplicate.
+      near-duplicate-similarity: ${MEMORY_ADMISSION_NEAR_DUPLICATE_SIMILARITY:0.90}
+      # #389: refuse a same-type candidate at or above this cosine whose words also overlap the
+      # neighbour's (Jaccard), before contradiction detection. 0 = off. Unmeasured.
+      reject-near-duplicates: ${MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES:0}
+      # #70: a claim on an incumbent's key supersedes only when marked updateSignal=true and at
+      # least this cosine from the incumbent; anything else is stored beside it as a possible
+      # update and sent to review. 0 = off. Unmeasured.
+      update-gate: ${MEMORY_ADMISSION_UPDATE_GATE:0}
+      quota:
+        # #56: the most records one write authority may admit into one segment, counted in memory
+        # from start (a restart resets it). The write past it is a 429 and a REFUSED journal line;
+        # /api/v1/config reports admissionQuota. Empty = none. Unmeasured: the poisoning fixture has
+        # not been run against it.
+        max-per-writer: ${MEMORY_ADMISSION_QUOTA_MAX_PER_WRITER:}
+      decision-gate:
+        # #69: a typed decision model asks, for each claim on an incumbent's (subject, predicate),
+        # whether it duplicates, contradicts or adds to it. DUPLICATE and NEW act at or above
+        # duplicate-threshold; CONTRADICTS at or above contradiction-threshold decides a correction
+        # in place of the relation's cardinality (trust and valid-time rules still apply); below
+        # either, the (subject, predicate) rule decides. 0.7/0.8 are Graphiti's. Off: unmeasured,
+        # and the confidence is uncalibrated (#33). The model runs locally through ModelJars'
+        # decision runtime (a generation-qualified model; a typed-decision model such as Laya is
+        # not served by it). An application's own @Primary TypedDecisionGate bean replaces it. /config
+        # reports supersedePath, decisionGate, decisionGateModel, decisionGateRoute.
+        enabled: ${MEMORY_ADMISSION_DECISION_GATE:false}
+        model: ${MEMORY_ADMISSION_DECISION_GATE_MODEL:modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2}
+        duplicate-threshold: ${MEMORY_ADMISSION_DECISION_GATE_DUPLICATE:0.7}
+        contradiction-threshold: ${MEMORY_ADMISSION_DECISION_GATE_CONTRADICTION:0.8}
     dreaming:
       # When the dreaming job (#27) runs without being asked (#30). A run reads the segment and its
       # live sessions and keeps the proposal it makes, by id; it applies nothing (acceptance is a
@@ -187,6 +218,11 @@ memory:
       # it was built from, and shipping that would raise our score and mean nothing. A deployment
       # supplies its own domain's — an org chart, a CRM schema, an issue taxonomy.
       vocabulary: ${MEMORY_FACTS_VOCABULARY:}
+      # #269: all keeps every factual claim; worth_remembering adds the salient-only instruction
+      # to the extractor (hosted or local). Unmeasured.
+      salience: ${MEMORY_FACTS_SALIENCE:all}
+      # #269: off, record or discount; anything but off marks each extracted fact assertedBy=document.
+      attribution: ${MEMORY_FACTS_ATTRIBUTION:off}
     trunk:
       # How far a trunk expands from its anchor. "fixed" uses max-hops for every anchor; "grow"
       # deepens until the trunk holds target-claims, which measured better on multi-hop questions

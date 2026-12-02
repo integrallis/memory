@@ -58,7 +58,8 @@ public final class InMemoryAdmissionQuota implements AdmissionQuota {
     var key = key(authority, scope);
     var current = counts.getOrDefault(key, new AtomicLong(0)).get();
     if (current >= limit) {
-      return "quota exceeded: "
+      return REFUSAL_PREFIX
+          + ": "
           + authority
           + " has reached its limit of "
           + limit
@@ -71,6 +72,11 @@ public final class InMemoryAdmissionQuota implements AdmissionQuota {
   @Override
   public void record(WriteAuthority authority, MemoryScope scope) {
     counts.computeIfAbsent(key(authority, scope), k -> new AtomicLong(0)).incrementAndGet();
+  }
+
+  @Override
+  public String describe() {
+    return "per-writer-per-segment max=" + limit + " counters=in-memory (reset on restart)";
   }
 
   /** The count for one (authority, segment) pair; useful in tests. */

@@ -135,8 +135,13 @@ public class MemoryServerConfig {
       @Value("${memory.server.facts.model:" + StageModels.DEFAULT_FACTS + "}") String facts,
       @Value("${memory.server.summarizer.model:" + StageModels.DEFAULT_SUMMARIZER + "}")
           String summarizer,
-      @Value("${memory.server.rerank.model:" + StageModels.DEFAULT_RERANK + "}") String rerank) {
-    var models = StageModels.parse(facts, summarizer, rerank);
+      @Value("${memory.server.rerank.model:" + StageModels.DEFAULT_RERANK + "}") String rerank,
+      @Value(
+              "${memory.server.admission.decision-gate.model:"
+                  + StageModels.DEFAULT_DECISION_GATE
+                  + "}")
+          String decisionGate) {
+    var models = StageModels.parse(facts, summarizer, rerank, decisionGate);
     System.out.println("[memory-server] models: " + models.describe());
     return models;
   }
@@ -197,6 +202,26 @@ public class MemoryServerConfig {
   }
 
   /**
+   * The typed decision gate (#69), when switched on: the decision-gate model through ModelJars'
+   * decision runtime. Local only; a hosted decision route does not exist. An application's own
+   * {@code TypedDecisionGate} bean marked {@code @Primary} is installed instead of this one.
+   */
+  @Bean
+  @Profile("!test")
+  @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+      name = "memory.server.admission.decision-gate.enabled",
+      havingValue = "true")
+  public com.integrallis.memory.api.admission.TypedDecisionGate decisionGate(StageModels models) {
+    var model = models.decisionGate();
+    if (!model.local()) {
+      throw new IllegalStateException(
+          "memory.server.admission.decision-gate.model must be a modeljars: model; got "
+              + model.configured());
+    }
+    return com.integrallis.memory.inference.LocalDecisionGate.open(model.configured());
+  }
+
+  /**
    * Fact-level extraction at store time. Off by default — it costs a model call per document and
    * whether it beats whole-text storage is a benchmark's decision, per corpus.
    */
@@ -251,6 +276,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.facts.vocabulary:}") String vocabularyFile,
       @Value("${memory.facts.max-output-tokens:0}") int maxOutputTokens,
       @Value("${memory.facts.fail-on-error:false}") boolean failOnError,
+      @Value("${memory.server.facts.salience:all}") String salience,
       com.integrallis.memory.api.inference.PredicateResolver resolver,
       LocalModels localModels,
       HostedModels hostedModels) {
@@ -268,9 +294,13 @@ public class MemoryServerConfig {
                 : " vocabulary=" + vocabularyFile));
     if (model.local()) {
       return new com.integrallis.memory.server.extraction.LocalFactExtractor(
-          localModels.chat(model.configured()), resolver, maxOutputTokens, failOnError);
+          localModels.chat(model.configured()),
+          resolver,
+          maxOutputTokens,
+          failOnError,
+          AdmissionWiring.salience(salience));
     }
-    return hostedModels.factExtractor(model.id(), resolver);
+    return hostedModels.factExtractor(model.id(), resolver, AdmissionWiring.salience(salience));
   }
 
   /**
@@ -562,7 +592,22 @@ public class MemoryServerConfig {
       com.integrallis.memory.core.dreaming.DreamTriggers dreamTriggers,
       DreamStageSwitches dreamStages,
       org.springframework.beans.factory.ObjectProvider<com.integrallis.memory.core.dreaming.Dream>
-          dreams) {
+          dreams,
+      // Admission switches (#69, #56, #70, #269, #389), composed by AdmissionWiring; all off.
+      @Value("${memory.server.admission.near-duplicate-similarity:0.90}") double nearDuplicate,
+      @Value("${memory.server.admission.reject-near-duplicates:0}") double rejectNearDuplicates,
+      @Value("${memory.server.admission.update-gate:0}") double updateGate,
+      @Value("${memory.server.facts.salience:all}") String salience,
+      @Value("${memory.server.facts.attribution:off}") String attribution,
+      @Value("${memory.server.admission.quota.max-per-writer:}") String quotaMaxPerWriter,
+      @Value("${memory.server.admission.decision-gate.enabled:false}") boolean decisionGate,
+      @Value("${memory.server.admission.decision-gate.duplicate-threshold:0.7}")
+          double gateDuplicateAt,
+      @Value("${memory.server.admission.decision-gate.contradiction-threshold:0.8}")
+          double gateContradictsAt,
+      org.springframework.beans.factory.ObjectProvider<
+              com.integrallis.memory.api.admission.TypedDecisionGate>
+          decisionGates) {
     var dataDir = directoryOwner.configured();
     var builder =
         Memory.builder()
@@ -600,7 +645,11 @@ public class MemoryServerConfig {
     // memory already extracts claims, so if extraction alone carries the effect the contribution
     // belongs to that line and not to this one. A toggle nobody can set is an experiment nobody
     // can run.
-    com.integrallis.memory.server.profile.ProfileApplier.beforeBuild(builder, profile, sourceLayer);
+    com.integrallis.memory.server.profile.ProfileApplier.beforeBuild(
+        builder,
+        profile,
+        AdmissionWiring.settings(
+            sourceLayer, nearDuplicate, rejectNearDuplicates, updateGate, salience, attribution));
     // The audit trail. Off unless a path is given, because every row in EVIDENCE.md was measured
     // without one and a stage that starts writing to disk because it was merged is a stage that
     // changed a measurement nobody asked it to change. Opening is fatal on purpose: a journal that
@@ -685,6 +734,9 @@ public class MemoryServerConfig {
     var memory = builder.build();
     // Every policy setting, from the one profile (#36): the path the ablation test exercises.
     com.integrallis.memory.server.profile.ProfileApplier.afterBuild(memory, profile);
+    memory.engine().admissionQuota(AdmissionWiring.quota(quotaMaxPerWriter));
+    AdmissionWiring.installGate(
+        memory, decisionGate, decisionGates.getIfAvailable(), gateDuplicateAt, gateContradictsAt);
     // The declared relation schema is authoritative for cardinality, and the extractor's per-record
     // guess is the fallback. Without this the store read only what a model wrote on each claim, so
     // a deployment could declare `language` multi-valued and be overruled every time -- see
