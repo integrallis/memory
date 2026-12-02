@@ -102,27 +102,14 @@ com.integrallis.memory.store.embedded.InMemoryDocumentStore#purgeExpired  debt-2
 
 # WP2 admission
 com.integrallis.memory.api.admission.BatchAdmissionDecision  debt-2026-12-02 #448
-com.integrallis.memory.core.consolidation.PredicateConsolidationPlan  debt-2026-12-02 #448
-com.integrallis.memory.core.consolidation.PredicateConsolidationPlan$KeyMove  debt-2026-12-02 #448
-com.integrallis.memory.core.consolidation.PredicateConsolidationPlan$Member  debt-2026-12-02 #448
-com.integrallis.memory.core.consolidation.PredicateConsolidationPlan$Merge  debt-2026-12-02 #448
 com.integrallis.memory.core.consolidation.PredicateConsolidationPlan$Outcome  debt-2026-12-02 #448
-com.integrallis.memory.core.consolidation.PredicateConsolidationPlan$Supersession  debt-2026-12-02 #448
-com.integrallis.memory.core.consolidation.PredicateConsolidationPlan$Totals  debt-2026-12-02 #448
-com.integrallis.memory.api.admission.AdmissionSettings#withExtractionPolicy  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.AdmissionSettings#withGroupedPerSessionExtraction  debt-2026-12-02 #448
-com.integrallis.memory.api.admission.AdmissionSettings#withNearDuplicateSimilarity  debt-2026-12-02 #448
-com.integrallis.memory.api.admission.AdmissionSettings#withSemanticNearDuplicateRejection  debt-2026-12-02 #448
-com.integrallis.memory.api.admission.AdmissionSettings#withUpdateGate  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.StaleWriteException#currentId  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.StaleWriteException#expectedHash  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.StaleWriteException#recordId  debt-2026-12-02 #448
-com.integrallis.memory.api.admission.TypedDecisionGate$Result#<init>  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.WritePolicies#of  debt-2026-12-02 #448
 com.integrallis.memory.api.extraction.ExtractedMemory#episodic  debt-2026-12-02 #448
 com.integrallis.memory.api.extraction.ExtractedMemory#semantic  debt-2026-12-02 #448
-com.integrallis.memory.api.extraction.ExtractionPolicy#withAttribution  debt-2026-12-02 #448
-com.integrallis.memory.api.extraction.ExtractionPolicy#withSalience  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.FactExtractor#extractBatch  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.FactExtractor$Fact#single  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.PredicateEquivalence#combined  debt-2026-12-02 #448
@@ -135,22 +122,14 @@ com.integrallis.memory.api.provenance.TrustPolicy#stripDeclaredTrust  debt-2026-
 com.integrallis.memory.api.store.ClaimIndex#byObject  debt-2026-12-02 #448
 com.integrallis.memory.api.store.ClaimIndex#byPredicate  debt-2026-12-02 #448
 com.integrallis.memory.api.store.ClaimIndex#bySubject  debt-2026-12-02 #448
-com.integrallis.memory.core.InMemoryAdmissionQuota#<init>  debt-2026-12-02 #448
-com.integrallis.memory.core.InMemoryAdmissionQuota#count  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#admissionQuota  debt-2026-12-02 #448
+com.integrallis.memory.core.InMemoryAdmissionQuota#count  test and embedder accessor; the server reports the quota via describe() and each refusal as a REFUSED journal line
 com.integrallis.memory.core.MemoryStore#applyEvent  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#applyPredicateConsolidation  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#batchAdmit  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#claimIndex  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#constructionOf  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#proposePredicateConsolidation  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#revertPredicateConsolidation  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#typedDecisionGate  debt-2026-12-02 #448
-com.integrallis.memory.core.consolidation.PredicateConsolidation#fingerprint  debt-2026-12-02 #448
-com.integrallis.memory.core.consolidation.PredicateConsolidation#isClaim  debt-2026-12-02 #448
-com.integrallis.memory.core.consolidation.PredicateConsolidation#isLiveClaim  debt-2026-12-02 #448
-com.integrallis.memory.core.consolidation.PredicateConsolidation#isUnderReview  debt-2026-12-02 #448
-com.integrallis.memory.core.consolidation.PredicateConsolidation#plan  debt-2026-12-02 #448
+com.integrallis.memory.core.MemoryStore#typedDecisionGate  library overload: installs a gate at the default 0.7 thresholds; the server installs through the three-argument overload (memory.server.admission.decision-gate.*)
 com.integrallis.memory.inference.GroundedExtractor#<init>  debt-2026-12-02 #448
 com.integrallis.memory.inference.GroundedExtractor#skippedLines  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.InMemoryClaimIndex#<init>  debt-2026-12-02 #448
