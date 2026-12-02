@@ -101,16 +101,13 @@ com.integrallis.memory.store.embedded.InMemoryDocumentStore#entryCount  debt-202
 com.integrallis.memory.store.embedded.InMemoryDocumentStore#purgeExpired  debt-2026-12-02 #448
 
 # WP2 admission
-com.integrallis.memory.api.admission.BatchAdmissionDecision  debt-2026-12-02 #448
 com.integrallis.memory.core.consolidation.PredicateConsolidationPlan$Outcome  debt-2026-12-02 #448
-com.integrallis.memory.api.admission.AdmissionSettings#withGroupedPerSessionExtraction  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.StaleWriteException#currentId  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.StaleWriteException#expectedHash  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.StaleWriteException#recordId  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.WritePolicies#of  debt-2026-12-02 #448
 com.integrallis.memory.api.extraction.ExtractedMemory#episodic  debt-2026-12-02 #448
 com.integrallis.memory.api.extraction.ExtractedMemory#semantic  debt-2026-12-02 #448
-com.integrallis.memory.api.inference.FactExtractor#extractBatch  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.FactExtractor$Fact#single  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.PredicateEquivalence#combined  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.PredicateEquivalence#discover  debt-2026-12-02 #448
@@ -125,7 +122,6 @@ com.integrallis.memory.api.store.ClaimIndex#bySubject  debt-2026-12-02 #448
 com.integrallis.memory.core.InMemoryAdmissionQuota#count  test and embedder accessor; the server reports the quota via describe() and each refusal as a REFUSED journal line
 com.integrallis.memory.core.MemoryStore#applyEvent  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#applyPredicateConsolidation  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#batchAdmit  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#claimIndex  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#constructionOf  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#revertPredicateConsolidation  debt-2026-12-02 #448

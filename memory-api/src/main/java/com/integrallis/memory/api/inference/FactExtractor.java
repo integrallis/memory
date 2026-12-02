@@ -99,20 +99,6 @@ public interface FactExtractor {
   }
 
   /**
-   * The claims a batch of documents assert, given the relations this memory already uses.
-   *
-   * <p>The default implementation is sequential per-text calls; a shared-prefix local model may
-   * override to pre-fill the system instruction once and fork per-text for lower latency (#32).
-   *
-   * @param texts the documents to read, in order
-   * @param knownPredicates relations already used in this memory; may be empty
-   * @return one list of facts per text, in the same order
-   */
-  default List<List<Fact>> extractBatch(List<String> texts, List<String> knownPredicates) {
-    return texts.stream().map(t -> extract(t, knownPredicates)).toList();
-  }
-
-  /**
    * Which model this extractor runs, for a scope's construction record (#55): a dated snapshot id
    * for a hosted model, {@code modeljars:<coordinate>} for an in-process one.
    *
