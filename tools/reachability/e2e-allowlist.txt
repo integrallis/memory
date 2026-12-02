@@ -66,3 +66,6 @@ memory.server.types.verticals  debt-2026-12-02 #448
 memory.server.validation.file-root  debt-2026-12-02 #448
 memory.server.validation.validator  debt-2026-12-02 #448
 memory.server.vectors.rebuild  debt-2026-12-02 #448
+memory.server.storage.bucket  s3 only: the e2e harness cannot start an object store; set and restored through, against MinIO in a container, by memory-server's S3FloorRestoreTest (the full server over real HTTP, run by the CI build job)
+memory.server.storage.endpoint  s3 only: as memory.server.storage.bucket (S3FloorRestoreTest points it at the MinIO container)
+memory.server.storage.region  s3 only: as memory.server.storage.bucket (S3FloorRestoreTest)

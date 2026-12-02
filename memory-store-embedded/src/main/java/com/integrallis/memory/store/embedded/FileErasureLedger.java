@@ -68,6 +68,14 @@ public final class FileErasureLedger implements ErasureLedger {
     return List.copyOf(out);
   }
 
+  /**
+   * A consistent read of the ledger's log, for a caller that ships it elsewhere (#61); see {@link
+   * FileDocumentStore#readCommitted}.
+   */
+  public FileDocumentStore.LogRead readCommitted(long from, long compactionsSeen, int maxBytes) {
+    return store.readCommitted(from, compactionsSeen, maxBytes);
+  }
+
   @Override
   public void close() {
     store.close();

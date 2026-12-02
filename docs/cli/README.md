@@ -496,6 +496,23 @@ removed when the process exits.
 | `--pid-file` FILE | `$MEMORY_HOME/server.pid` | Where the PID was written. |
 | `--wait` SECONDS | 10 | How long to wait for the process to exit before SIGKILL. |
 
+### `memory restore-floor`
+
+`memory restore-floor` reads an object-store floor (#61, `memory.server.storage.backend=local-file`)
+without writing to it. With no `--generation` it lists the generations the floor retains. With
+`--generation` and `--target` it copies that generation's records, sessions and attachments, with the
+newest erasure ledger, into an empty directory: `memory --store DIR recall ...` then answers as the
+scope stood at that generation, and the newest ledger re-erases anything erased since. An erasure
+purge keeps only the newest generation, so no point-in-time copy reaches behind one. An S3 floor is
+read in code (`ObjectStoreFloor.restoreAt`); the CLI does not carry the AWS SDK.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--bucket-path` DIR | (required) | The floor's root directory (`memory.server.storage.path`). |
+| `--prefix` PREFIX | `memory/` | The scope's key prefix (`memory.server.storage.prefix`). |
+| `--generation` N | (list) | The generation to copy. |
+| `--target` DIR | | An empty directory to copy it into. |
+
 ### `memory shell`
 
 An interactive REPL that keeps the backend open. JLine 3 provides history (saved to `$MEMORY_HOME/shell-history`),

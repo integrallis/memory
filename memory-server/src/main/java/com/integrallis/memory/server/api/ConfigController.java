@@ -107,6 +107,29 @@ public class ConfigController {
           com.integrallis.memory.server.access.RouteCredentials>
       delegatedCredentials;
 
+  /** {@code memory.server.storage.*} (#61), for the locations the floor itself does not know. */
+  @org.springframework.beans.factory.annotation.Autowired
+  private ObjectProvider<com.integrallis.memory.server.ObjectStorage.Settings> objectStorage;
+
+  /**
+   * The object-store floor (#61) as {@code storage.*}: the settings' locations (never a credential:
+   * there is no credential property to report) and, when on, what the floor serving the memory
+   * reports of itself (prefix, generation, whether this boot restored from the bucket, the restore
+   * time, commit counts and the last commit error). {@code storage.backend=none} when off.
+   */
+  private void putStorage(Map<String, String> config) {
+    var storage = memory.durableStorage();
+    if (storage.isEmpty()) {
+      config.put("storage.backend", "none");
+      return;
+    }
+    objectStorage
+        .getIfAvailable(com.integrallis.memory.server.ObjectStorage.Settings::none)
+        .describe()
+        .forEach((key, value) -> config.put("storage." + key, value));
+    storage.get().describe().forEach((key, value) -> config.put("storage." + key, value));
+  }
+
   private final ObjectProvider<com.integrallis.memory.server.consolidation.ConsolidationService>
       consolidationService;
   private final boolean erasureEnabled;
@@ -394,6 +417,7 @@ public class ConfigController {
         String.valueOf(com.integrallis.memory.core.dreaming.ProposedGeneration.FORMAT_VERSION));
     putDreaming(config, memory.dreaming());
     config.put("persistence", dataDir == null || dataDir.isBlank() ? "off" : dataDir);
+    putStorage(config);
     // A torn tail cut off when a log was opened (#229): reported, never dropped silently.
     memory
         .tornBytesDropped()
