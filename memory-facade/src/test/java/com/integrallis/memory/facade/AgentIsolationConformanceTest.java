@@ -635,6 +635,37 @@ class AgentIsolationConformanceTest {
                                 JORDAN,
                                 "p1",
                                 Verification.by(who.id(), later(), Trust.CORROBORATED)))));
+    // #19, #20: OKF interchange. The export reads as the projection does; the import admits
+    // into the planner's scope, each concept through SecuredMemoryStore.admissible.
+    f.add(
+        cell(
+            "Memory.exportOkf(Principal,MemoryScope)",
+            (x, who) ->
+                x.memory.exportOkf(who, JORDAN).values().stream()
+                    .anyMatch(text -> text.contains("Planner:"))));
+    f.add(
+        cell(
+            "Memory.importOkf(Principal,MemoryScope,Path)",
+            (x, who) -> {
+              try {
+                var dir = java.nio.file.Files.createTempDirectory("okf-isolation-");
+                java.nio.file.Files.writeString(
+                    dir.resolve("note.md"),
+                    "---\ntype: Note\ntitle: Note\n---\n\nPlanner's imported note.\n");
+                return !x.memory
+                    .importOkf(who, PLANNER_SCOPE, dir)
+                    .of(com.integrallis.memory.core.okf.OkfImport.Outcome.ADMITTED)
+                    .isEmpty();
+              } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+              }
+            }));
+    f.add(
+        cell(
+            "SecuredMemoryStore.admissible(Principal,MemoryRecord)",
+            (x, who) ->
+                unlessDenied(
+                    () -> x.memory.secured().admissible(who, ownedBy("planner", "w6", "x6")))));
     f.add(
         cell(
             "SecuredMemoryStore.admit(Principal,MemoryRecord,Function,AdmissionSettings,"

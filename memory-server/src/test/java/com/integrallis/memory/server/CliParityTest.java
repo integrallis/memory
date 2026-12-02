@@ -386,6 +386,56 @@ class CliParityTest {
     cases.put("memory up", List.of(List.of("up", "--boot-jar", "/nonexistent/server.jar")));
     cases.put("memory down", List.of(List.of("down", "--pid-file", "/tmp/no.pid")));
     cases.put("memory shell", List.of(List.of("shell")));
+    // OKF interchange (#19, #20). {home} is the mode's own home, so the two modes export to
+    // different directories. The parity server's policy admits only HUMAN and AGENT, so an import
+    // is refused in both modes; the round trip itself is CliInterchangeHttpTest.
+    cases.put(
+        "memory export",
+        List.of(
+            List.of("export", "--okf", "{home}/okf-export", "-o", "json"),
+            List.of("export", "--okf", "{home}/okf-export", "-o", "json")));
+    cases.put(
+        "memory import",
+        List.of(
+            List.of("import", "--okf", "{home}/okf-export", "-o", "json"),
+            List.of("import", "--okf", "{home}/no-such-bundle", "-o", "json")));
+    // Scoped forget (#85). {state} is the state hash of the last dry run in that mode.
+    cases.put(
+        "memory forget",
+        List.of(
+            List.of("remember", "On Friday the build broke.", "-t", "episodic", "-o", "json"),
+            List.of("forget", "--type", "episodic", "-o", "json"),
+            List.of("forget", "-o", "json"),
+            List.of("forget", "--type", "episodic", "--apply", "-o", "json"),
+            List.of(
+                "forget", "--type", "episodic", "--apply", "--expect-state", "beef", "-o", "json"),
+            List.of("--agent", "planner", "forget", "--type", "episodic", "-o", "json"),
+            List.of(
+                "forget",
+                "--type",
+                "episodic",
+                "--apply",
+                "--expect-state",
+                "{state}",
+                "--reason",
+                "parity",
+                "-o",
+                "json")));
+    // Erasure is off on the parity server and in the embedded store alike: not found in both.
+    cases.put(
+        "memory erase",
+        List.of(
+            List.of(
+                "erase",
+                "--request-id",
+                "dsar-parity",
+                "--issued-by",
+                "dpo",
+                "--confirm-segment",
+                "default/jordan",
+                "-o",
+                "json"),
+            List.of("erase", "--request-id", "dsar-parity", "-o", "json")));
     return cases;
   }
 
@@ -406,6 +456,8 @@ class CliParityTest {
     var server = "http://127.0.0.1:" + port;
     var embeddedVariables = new HashMap<String, String>();
     var remoteVariables = new HashMap<String, String>();
+    embeddedVariables.put("home", embeddedHome.toString());
+    remoteVariables.put("home", remoteHome.toString());
     for (var entry : CASES.entrySet()) {
       var command = entry.getKey();
       for (var args : entry.getValue()) {
@@ -462,6 +514,10 @@ class CliParityTest {
         || !run.out().strip().startsWith("{")
         || run.out().strip().contains("\n{")) {
       return;
+    }
+    var state = JSON.readTree(run.out()).path("state");
+    if (state.isString()) {
+      variables.put("state", state.asString());
     }
     var task = JSON.readTree(run.out()).path("task");
     if (task.isObject() && task.has("id")) {

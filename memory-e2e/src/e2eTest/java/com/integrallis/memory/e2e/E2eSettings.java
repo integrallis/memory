@@ -38,6 +38,18 @@ final class E2eSettings {
     return jar;
   }
 
+  /**
+   * The {@code memory} launcher {@code :memory-cli:installDist} installs, which the {@code cli}
+   * step runs ({@link CliStep}); {@code -Pe2e.cli=...} names another.
+   */
+  static Path cliLauncher() {
+    var launcher = Path.of(require("memory.e2e.cli"));
+    if (!Files.isExecutable(launcher)) {
+      throw new IllegalStateException("memory.e2e.cli is not an executable: " + launcher);
+    }
+    return launcher;
+  }
+
   /** The toolchain's java executable (JDK 25), the one the build compiles with. */
   static Path java() {
     return Path.of(require("memory.e2e.java"));

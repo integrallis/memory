@@ -1,0 +1,59 @@
+name: cli-forget-and-erase
+source: "#85 forget routes (ForgetController preview/apply), #317 erasure (ErasureController, memory.server.erasure.enabled, shared-secret ErasureAuthority); CLI `memory forget` and `memory erase` (InterchangeCommands) in remote mode"
+story: >-
+  From the command line I preview a forget, apply it against the state I reviewed, and get a
+  certificate; an apply against a state the segment has left is refused. With erasure enabled on
+  the server, an erase without the credential is denied and erases nothing; with it, the whole
+  segment goes.
+# Erasure is switched on here (it is off by default; 23-cli-erase-off-by-default is the off side)
+# with the shared-secret authority, the weakest one that is not deny-all.
+server:
+  env:
+    MEMORY_SERVER_ERASURE_ENABLED: "true"
+    MEMORY_SERVER_ERASURE_SHARED_SECRET: e2e-erasure-secret
+  config:
+    embedder: gemma
+    facts: "false"
+    erasure: enabled
+steps:
+  - remember: {userId: wren, authority: HUMAN, type: episodic, text: "On Tuesday Wren's VPN failed."}
+    save: {episode: data.id}
+  - remember: {userId: wren, authority: HUMAN, text: "Wren's office is in Leeds."}
+  - note: the dry run lists the episode and retires nothing
+    cli: {user: wren, args: [forget, --type, episodic, -o, json]}
+    expect:
+      fields: {kind: forget-preview, total: "1", ids.0: "${episode}", state: "<present>"}
+    save: {state: state}
+  - note: an apply against a state the dry run did not show is refused, nothing forgotten
+    cli: {user: wren, args: [forget, --type, episodic, --apply, --expect-state, beef, -o, json]}
+    expect:
+      status: 4
+      contains: ["moved"]
+  - cli: {user: wren, args: [forget, --type, episodic, --apply, --expect-state, "${state}", --reason, "e2e forget", -o, json]}
+    expect:
+      fields: {kind: forgotten, certificate.forgotten.0: "${episode}", certificate.reason: "e2e forget", certificate.authority: HUMAN}
+  - note: retired, not deleted
+    get: {id: "${episode}", type: episodic, userId: wren}
+    expect:
+      fields: {data.validTo: "<present>"}
+  - note: an erase without the credential is denied by the authority
+    cli: {user: wren, args: [erase, --request-id, dsar-e2e-1, --issued-by, dpo, --confirm-segment, default/wren, -o, json]}
+    expect:
+      status: 3
+  - note: a misstated segment is refused before the authority is asked
+    cli: {user: wren, env: {MEMORY_ERASURE_CREDENTIAL: e2e-erasure-secret}, args: [erase, --request-id, dsar-e2e-1, --issued-by, dpo, --confirm-segment, default/riley, -o, json]}
+    expect:
+      status: 1
+      contains: ["confirmSegment"]
+  - records: {userId: wren}
+    expect:
+      count: {data: 2}
+  - cli: {user: wren, env: {MEMORY_ERASURE_CREDENTIAL: e2e-erasure-secret}, args: [erase, --request-id, dsar-e2e-1, --issued-by, dpo, --confirm-segment, default/wren, --dry-run, -o, json]}
+    expect:
+      fields: {kind: erase-dry-run, wouldEraseRecords: "2", erased: "false"}
+  - cli: {user: wren, env: {MEMORY_ERASURE_CREDENTIAL: e2e-erasure-secret}, args: [erase, --request-id, dsar-e2e-1, --issued-by, dpo, --confirm-segment, default/wren, -o, json]}
+    expect:
+      fields: {kind: erased, segment: default/wren, recordsErased: "2", approvedBy: "<present>"}
+  - records: {userId: wren}
+    expect:
+      count: {data: 0}

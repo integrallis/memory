@@ -1,0 +1,35 @@
+name: okf-import-refused-by-policy
+source: "#19 import is an admission with authority IMPORT; Memory.importOkf refuses the whole import when the write policy does not admit IMPORT; MEMORY_ADMISSION_MAY_ADMIT (application.yml memory.server.admission.policy.may-admit)"
+story: >-
+  On a server whose write policy admits only HUMAN writes, an OKF import is refused before
+  anything is written, over REST and from the command line alike, and /api/v1/config says so. The
+  export still works: it writes nothing.
+server:
+  env:
+    MEMORY_ADMISSION_MAY_ADMIT: HUMAN
+  config:
+    embedder: gemma
+    facts: "false"
+    okf: "export, import (refused as IMPORT by the default write policy)"
+steps:
+  - request:
+      method: POST
+      path: /api/v1/okf/import
+      body:
+        userId: okf-refused
+        files:
+          facts/deploy-freeze.md: "---\ntype: Policy\ntitle: Deploy freeze\n---\n\nDeploys are frozen on Fridays.\n"
+    expect:
+      status: 403
+      contains: ["does not admit IMPORT"]
+  - cli: {user: okf-refused, args: [import, --okf, "${okfFixtures}/team-notes", -o, json]}
+    expect:
+      status: 3
+      contains: ["does not admit IMPORT"]
+  - records: {userId: okf-refused}
+    expect:
+      count: {data: 0}
+  - remember: {userId: okf-refused, authority: HUMAN, text: "Riley drinks oolong tea every morning."}
+  - cli: {user: okf-refused, args: [export, --okf, "${cliDir}/export", -o, json]}
+    expect:
+      fields: {kind: exported}
