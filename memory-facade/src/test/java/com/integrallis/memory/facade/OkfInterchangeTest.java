@@ -159,7 +159,8 @@ class OkfInterchangeTest {
     var tree = first.exportOkf(SELF, SCOPE);
     OkfExport.writeTree(tree, dir.resolve("out"));
     assertThat(tree).containsKeys("facts/deploy-freeze.md", "people/jordan.md", "MEMORY.md");
-    assertThat(OkfValidator.validate(dir.resolve("out")).errors()).isEmpty();
+    assertThat(OkfValidator.validate(dir.resolve("out"), java.time.Instant.now()).errors())
+        .isEmpty();
 
     var again = second.importOkf(SELF, SCOPE, dir.resolve("out"));
     assertThat(again.of(OkfImport.Outcome.ADMITTED)).hasSize(2);

@@ -565,6 +565,15 @@ public class ConfigController {
         erasureAuthority == ErasureAuthority.denyAll()
             ? "none (every call refused)"
             : erasureAuthority.getClass().getName());
+    // The erasure ledger (#317), the operator's view: erasures whose bytes are still on disk, the
+    // earliest deadline among them ("" when none), every erasure recorded, and purge passes run.
+    var purge = memory.erasurePurge();
+    config.put("erasure.pending", String.valueOf(purge.pending().size()));
+    config.put(
+        "erasure.oldestPurgeDeadline",
+        memory.engine().erasureLedger().oldestDeadline().map(Object::toString).orElse(""));
+    config.put("erasure.ledgerEntries", String.valueOf(purge.entries().size()));
+    config.put("erasure.purgePasses", String.valueOf(purge.passes()));
     // B3: the per-type policy table. A type that declines extraction or changes retrieval breadth
     // alters what a measurement means, and a policy nobody can read is the same failure as a stage
     // that never runs -- arriving through configuration instead of through a bug. Every registered

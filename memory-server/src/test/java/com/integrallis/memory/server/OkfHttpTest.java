@@ -245,7 +245,8 @@ class OkfHttpTest {
         .andExpect(jsonPath("$.success", is(false)))
         .andExpect(jsonPath("$.error", containsString("notes/loose.md")))
         .andExpect(jsonPath("$.data.errors", hasItem(containsString("frontmatter"))))
-        .andExpect(jsonPath("$.data.conceptCount", is(3)));
+        .andExpect(jsonPath("$.data.conceptCount", is(3)))
+        .andExpect(jsonPath("$.data.cleanUnderStrictAndDrift", is(false)));
     assertThat(said("okf-invalid")).isEmpty();
   }
 

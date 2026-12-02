@@ -147,7 +147,7 @@ class EraseVersusWriteBackTest {
                   }
                 });
     started.await();
-    store.erase(ERASED, "request-338", T0.plusSeconds(120), "test");
+    store.erase(ERASED, "request-338", T0.plusSeconds(120), "test", true);
     // Let the writer finish whatever it had in flight when the erasure returned.
     var after = iterations.get();
     while (iterations.get() < after + 2 && failure.get() == null && thread.isAlive()) {

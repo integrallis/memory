@@ -63,6 +63,9 @@ import org.springframework.web.bind.annotation.RestController;
  *       the keys kept only as {@code okf.*} metadata, the timestamps not read).
  * </ul>
  *
+ * <p>A bundle the validator finds errors in (a concept with no front matter, no {@code type}) is
+ * answered 422, with the validator's findings as {@code data}, and nothing of it is imported.
+ *
  * <p>Status codes: 403 when the caller may not act for the scope or the scope's write policy does
  * not admit {@code IMPORT} (nothing is read or written); 400 for a missing user, an empty bundle or
  * a path that is not a relative {@code .md} file inside the bundle. A concept refused by a
@@ -171,6 +174,16 @@ public class OkfController {
       // directory is not a reason to fail the request, and the OS clears its temp directory.
       root.toFile().deleteOnExit();
     }
+  }
+
+  /** A bundle the validator found errors in: 422, with its findings, nothing imported. */
+  @ExceptionHandler(com.integrallis.memory.core.okf.OkfValidator.InvalidBundleException.class)
+  public ResponseEntity<ApiResponse<Map<String, Object>>> invalid(
+      com.integrallis.memory.core.okf.OkfValidator.InvalidBundleException e) {
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
+        .body(
+            new ApiResponse<>(
+                false, e.result().fields(), null, e.getMessage(), java.time.Instant.now()));
   }
 
   @ExceptionHandler(IllegalArgumentException.class)

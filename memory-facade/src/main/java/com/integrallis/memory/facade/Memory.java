@@ -1596,6 +1596,8 @@ public final class Memory implements AutoCloseable {
    *
    * @throws SecuredMemoryStore.AccessDeniedException when {@code who} may not act for the scope, or
    *     the scope's write policy does not admit {@code IMPORT} (checked before anything is read)
+   * @throws com.integrallis.memory.core.okf.OkfValidator.InvalidBundleException when the validator
+   *     finds errors in the bundle (nothing is written)
    * @throws IllegalArgumentException when {@code bundle} is not a directory
    */
   public com.integrallis.memory.core.okf.OkfImport.Report importOkf(
@@ -1615,6 +1617,12 @@ public final class Memory implements AutoCloseable {
     }
     if (bundle == null || !java.nio.file.Files.isDirectory(bundle)) {
       throw new IllegalArgumentException("no OKF bundle directory at " + bundle);
+    }
+    // Validated first (#19): a bundle with errors (a concept with no front matter or no type) is
+    // refused whole, with the validator's findings, before anything of it is written.
+    var validation = com.integrallis.memory.core.okf.OkfValidator.validate(bundle, clock.instant());
+    if (!validation.errors().isEmpty()) {
+      throw new com.integrallis.memory.core.okf.OkfValidator.InvalidBundleException(validation);
     }
     return com.integrallis.memory.core.okf.OkfImport.importBundle(
         engine,

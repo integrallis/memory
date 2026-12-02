@@ -355,6 +355,41 @@ final class RemoteBackend implements Backend {
     body.put("issuedBy", request.issuedBy());
     body.put("confirmSegment", request.confirmSegment());
     body.put("dryRun", request.dryRun());
+    var response = exchange("POST", "/api/v1/admin/erasure", body, erasureHeaders());
+    return fields(answer(erasureRoute(response, "nothing was erased")).data());
+  }
+
+  /** {@code GET /api/v1/admin/erasure/{requestId}} for the user's segment, with the credential. */
+  @Override
+  public Map<String, Object> erasureStatus(String requestId) {
+    var response =
+        exchange(
+            "GET",
+            "/api/v1/admin/erasure/"
+                + encode(requestId)
+                + "?tenantId="
+                + encode(settings.tenant())
+                + "&subjectId="
+                + encode(settings.user()),
+            null,
+            erasureHeaders());
+    return fields(answer(erasureRoute(response, "no status to read")).data());
+  }
+
+  /** A disabled erasure route answers 404 with no body: reported as not found, saying why. */
+  private HttpResponse<String> erasureRoute(HttpResponse<String> response, String consequence) {
+    if (response.statusCode() == 404 && response.body().isBlank()) {
+      throw CliException.notFound(
+          "memory-server at "
+              + server
+              + " has erasure disabled (memory.server.erasure.enabled); "
+              + consequence);
+    }
+    return response;
+  }
+
+  /** The erasure credential as X-Erasure-Credential, under the API token's transport rule. */
+  private Map<String, String> erasureHeaders() {
     var headers = new LinkedHashMap<String, String>();
     var credential = erasureCredential;
     if (credential != null && !credential.isBlank()) {
@@ -370,14 +405,7 @@ final class RemoteBackend implements Backend {
       }
       headers.put("X-Erasure-Credential", credential);
     }
-    var response = exchange("POST", "/api/v1/admin/erasure", body, headers);
-    if (response.statusCode() == 404 && response.body().isBlank()) {
-      throw CliException.notFound(
-          "memory-server at "
-              + server
-              + " has erasure disabled (memory.server.erasure.enabled); nothing was erased");
-    }
-    return fields(answer(response).data());
+    return headers;
   }
 
   /** The user's principal fields, without an agent: forget and erasure act for the user. */

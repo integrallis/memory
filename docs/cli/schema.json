@@ -606,18 +606,23 @@
       "global" : false,
       "takesValue" : true,
       "label" : "WHO",
-      "description" : "Who is performing the erasure, for the certificate."
+      "description" : "Who is performing the erasure, for the certificate (required to erase)."
     }, {
       "names" : [ "--confirm-segment" ],
       "global" : false,
       "takesValue" : true,
       "label" : "TENANT/USER",
-      "description" : "The segment being erased, restated by hand."
+      "description" : "The segment being erased, restated by hand (required to erase)."
     }, {
       "names" : [ "--dry-run" ],
       "global" : false,
       "takesValue" : false,
       "description" : "Report what would be erased; erase nothing."
+    }, {
+      "names" : [ "--status" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Report where the erasure made under --request-id stands (PENDING until its bytes are purged, then PURGED); erase nothing."
     }, {
       "names" : [ "-h", "--help" ],
       "global" : false,

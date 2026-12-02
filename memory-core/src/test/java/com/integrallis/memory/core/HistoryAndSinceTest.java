@@ -223,7 +223,7 @@ class HistoryAndSinceTest {
       admit(store, claim("v1", "berlin", MON), new float[] {1, 0, 0}, MON);
       admit(store, claim("v2", "lisbon", TUE), new float[] {0, 1, 0}, TUE);
 
-      store.erase(SCOPE, "req-1", WED, "dpo@acme");
+      store.erase(SCOPE, "req-1", WED, "dpo@acme", true);
 
       // History is the one read mode that deliberately survives retraction, so it is exactly the
       // mode that must NOT survive erasure -- otherwise it becomes the way to read back what was

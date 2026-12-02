@@ -172,7 +172,7 @@ class SourceLayerIT {
       store.admit(source("s1", "raw"), SAME, settings, governor, T0);
       store.admit(fact("f1", "s1"), SAME, settings, governor, T0);
 
-      store.erase(SCOPE, "DSAR-266", T0.plusSeconds(5), "test");
+      store.erase(SCOPE, "DSAR-266", T0.plusSeconds(5), "test", true);
 
       assertThat(store.get(SCOPE, "s1")).isEmpty();
       assertThat(store.get(SCOPE, "f1")).isEmpty();

@@ -84,8 +84,12 @@ public final class OkfExport {
 
   private OkfExport() {}
 
-  /** Writes the scope's bundle into {@code dir}, which must be empty or absent. */
-  public static SortedMap<String, String> exportScope(
+  /**
+   * Writes the scope's bundle into {@code dir}, which must be empty or absent, reading the store
+   * without access control. Package-private, for this package's tests: callers export through
+   * {@code Memory.exportOkf}, as a principal, or render {@link #renderTree} and {@link #writeTree}.
+   */
+  static SortedMap<String, String> exportScope(
       MemoryStore store, com.integrallis.memory.api.model.MemoryScope scope, Path dir)
       throws IOException {
     Objects.requireNonNull(dir, "dir");

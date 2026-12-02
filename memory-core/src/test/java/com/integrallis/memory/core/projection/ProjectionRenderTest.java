@@ -162,7 +162,8 @@ class ProjectionRenderTest {
     assertThat(report.written()).contains("history/build-before-pr.md", "MEMORY.md", "log.md");
     assertThat(dir.resolve("build-before-pr.md")).doesNotExist();
     assertThat(dir.resolve("history/build-before-pr.md")).exists();
-    assertThat(OkfValidator.validate(dir).cleanUnderStrictAndDrift()).isTrue();
+    assertThat(OkfValidator.validate(dir, java.time.Instant.now()).cleanUnderStrictAndDrift())
+        .isTrue();
   }
 
   @Test
@@ -172,7 +173,11 @@ class ProjectionRenderTest {
 
     var certificate =
         store.erase(
-            ProjectionScenario.SCOPE, "request-77", Instant.parse("2026-06-01T00:00:00Z"), "dpo");
+            ProjectionScenario.SCOPE,
+            "request-77",
+            Instant.parse("2026-06-01T00:00:00Z"),
+            "dpo",
+            true);
     assertThat(certificate.complete()).isTrue();
     var report = Projection.render(store, ProjectionScenario.SCOPE, dir);
 
@@ -186,7 +191,8 @@ class ProjectionRenderTest {
     assertThat(tree(dir).get("log.md"))
         .contains("EXCISED request-77")
         .contains("erased 6 memories");
-    assertThat(OkfValidator.validate(dir).cleanUnderStrictAndDrift()).isTrue();
+    assertThat(OkfValidator.validate(dir, java.time.Instant.now()).cleanUnderStrictAndDrift())
+        .isTrue();
   }
 
   @Test

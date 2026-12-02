@@ -265,7 +265,8 @@ class AgentTypesContractTest {
       for (var field : type.fields()) {
         assertThat(file).as(field).contains("\n  \"" + field + "\": ");
       }
-      assertThat(OkfValidator.validate(dir).cleanUnderStrictAndDrift()).isTrue();
+      assertThat(OkfValidator.validate(dir, java.time.Instant.now()).cleanUnderStrictAndDrift())
+          .isTrue();
     }
   }
 

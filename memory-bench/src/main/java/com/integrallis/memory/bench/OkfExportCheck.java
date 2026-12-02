@@ -77,8 +77,9 @@ public final class OkfExportCheck {
             new float[] {1});
       }
       var dir = Files.createTempDirectory("okf-export-check-");
-      var tree = OkfExport.exportScope(store, scope, dir.resolve("bundle"));
-      var result = OkfValidator.validate(dir.resolve("bundle"));
+      var tree = OkfExport.renderTree(store.records(scope));
+      OkfExport.writeTree(tree, dir.resolve("bundle"));
+      var result = OkfValidator.validate(dir.resolve("bundle"), java.time.Instant.now());
       var json =
           "{\"records\": "
               + store.records(scope).size()

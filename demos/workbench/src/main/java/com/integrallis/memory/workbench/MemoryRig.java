@@ -364,7 +364,8 @@ public class MemoryRig implements AutoCloseable {
     ensureLoaded();
     var removed = 0L;
     for (var scope : knownScopes()) {
-      removed += engine.erase(scope, "workbench-reset", Instant.now(), "workbench").recordsErased();
+      removed +=
+          engine.erase(scope, "workbench-reset", Instant.now(), "workbench", true).recordsErased();
     }
     return removed;
   }

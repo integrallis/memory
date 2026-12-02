@@ -298,23 +298,49 @@ final class InterchangeCommands {
     @Option(
         names = "--issued-by",
         paramLabel = "WHO",
-        required = true,
-        description = "Who is performing the erasure, for the certificate.")
+        description = "Who is performing the erasure, for the certificate (required to erase).")
     String issuedBy;
 
     @Option(
         names = "--confirm-segment",
         paramLabel = "TENANT/USER",
-        required = true,
-        description = "The segment being erased, restated by hand.")
+        description = "The segment being erased, restated by hand (required to erase).")
     String confirmSegment;
 
     @Option(names = "--dry-run", description = "Report what would be erased; erase nothing.")
     boolean dryRun;
 
+    @Option(
+        names = "--status",
+        description =
+            "Report where the erasure made under --request-id stands (PENDING until its bytes are"
+                + " purged, then PURGED); erase nothing.")
+    boolean status;
+
     @Override
     CliDocument run(Backend backend) {
       requireUser(invocation(), "erase");
+      if (status) {
+        if (issuedBy != null || confirmSegment != null || dryRun) {
+          throw CliException.usage(
+              "--status takes only --request-id, not --issued-by, --confirm-segment or --dry-run");
+        }
+        var found = backend.erasureStatus(requestId);
+        return CliDocument.of(
+            "erasure-status",
+            found,
+            found.get("segment")
+                + " "
+                + found.get("requestId")
+                + ": "
+                + found.get("purgeStatus")
+                + " (deadline "
+                + found.get("purgeDeadline")
+                + ")");
+      }
+      if (issuedBy == null || confirmSegment == null) {
+        throw CliException.usage("erase needs --issued-by and --confirm-segment");
+      }
       var body = backend.erase(new Backend.Erase(requestId, issuedBy, confirmSegment, dryRun));
       if (dryRun) {
         return CliDocument.of(

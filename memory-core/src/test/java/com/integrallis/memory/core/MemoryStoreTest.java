@@ -327,7 +327,7 @@ class MemoryStoreTest {
     store.remember(record("m1", "a"), new float[] {1, 0, 0});
     store.remember(record("m2", "b"), new float[] {0, 1, 0});
 
-    var certificate = store.erase(SCOPE, "req-1", T2, "dpo@acme");
+    var certificate = store.erase(SCOPE, "req-1", T2, "dpo@acme", true);
 
     assertThat(certificate.recordsErased()).isEqualTo(2);
     assertThat(store.get(SCOPE, "m1")).isEmpty();
@@ -343,7 +343,7 @@ class MemoryStoreTest {
         MemoryRecord.create("theirs", other, MemoryType.SEMANTIC, "b", Map.of(), T0),
         new float[] {1, 0, 0});
 
-    store.erase(SCOPE, "req-1", T2, "dpo@acme");
+    store.erase(SCOPE, "req-1", T2, "dpo@acme", true);
 
     assertThat(store.get(other, "theirs")).isPresent();
   }
@@ -354,8 +354,9 @@ class MemoryStoreTest {
     store.remember(record("erased", "b"), new float[] {1, 0, 0});
     store.invalidate(SCOPE, "invalidated", T2);
 
-    store.erase(MemoryScope.of("acme", "other-subject"), "req-0", T2, "dpo@acme"); // no-op here
-    var certificate = store.erase(SCOPE, "req-1", T2, "dpo@acme");
+    store.erase(
+        MemoryScope.of("acme", "other-subject"), "req-0", T2, "dpo@acme", true); // no-op here
+    var certificate = store.erase(SCOPE, "req-1", T2, "dpo@acme", true);
 
     // Invalidation preserves history; erasure does not. That is the whole distinction.
     assertThat(certificate.recordsErased()).isEqualTo(2);
@@ -365,7 +366,7 @@ class MemoryStoreTest {
 
   @Test
   void erase_ofAnEmptySegmentSucceedsAndReportsNothingErased() {
-    var certificate = store.erase(SCOPE, "req-1", T2, "dpo@acme");
+    var certificate = store.erase(SCOPE, "req-1", T2, "dpo@acme", true);
 
     assertThat(certificate.recordsErased()).isZero();
     assertThat(certificate.segment()).isEqualTo(SCOPE);
@@ -375,7 +376,7 @@ class MemoryStoreTest {
   void erase_certificateRecordsWhatWasDoneAndByWhom() {
     store.remember(record("m1", "a"), new float[] {1, 0, 0});
 
-    var certificate = store.erase(SCOPE, "req-42", T2, "dpo@acme");
+    var certificate = store.erase(SCOPE, "req-42", T2, "dpo@acme", true);
 
     assertThat(certificate.requestId()).isEqualTo("req-42");
     assertThat(certificate.erasedAt()).isEqualTo(T2);
@@ -391,7 +392,7 @@ class MemoryStoreTest {
         new float[] {1, 0, 0});
 
     // Erasure is a compliance action on a subject, never on one agent's view of them.
-    var certificate = store.erase(botA, "req-1", T2, "dpo@acme");
+    var certificate = store.erase(botA, "req-1", T2, "dpo@acme", true);
 
     assertThat(certificate.recordsErased()).isEqualTo(1);
     assertThat(certificate.segment()).isEqualTo(SCOPE); // narrowing dropped

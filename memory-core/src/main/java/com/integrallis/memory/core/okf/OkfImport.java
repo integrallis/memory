@@ -198,8 +198,12 @@ public final class OkfImport {
 
   private OkfImport() {}
 
-  /** Imports the bundle at {@code bundle} into {@code scope}. */
-  public static Report importBundle(
+  /**
+   * Imports the bundle at {@code bundle} into {@code scope} with no admission check of the
+   * caller's. Package-private, for this package's tests: callers import through {@code
+   * Memory.importOkf}, as a principal, or pass their own check to the public overload.
+   */
+  static Report importBundle(
       MemoryStore store,
       MemoryScope scope,
       Path bundle,

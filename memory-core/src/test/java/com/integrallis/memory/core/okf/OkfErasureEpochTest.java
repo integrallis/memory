@@ -38,7 +38,7 @@ class OkfErasureEpochTest {
       var bundle = write(dir.resolve("a"), GENERATED, "Same body.");
       importAt(s, bundle, NOW);
       long oldEpoch = s.erasureEpoch(SCOPE);
-      s.erase(SCOPE, "erase", LATER, "test");
+      s.erase(SCOPE, "erase", LATER, "test", true);
       importAt(s, bundle, LATER.plusSeconds(1));
       var record = current(s).getFirst();
       var before = s.records(SCOPE);
@@ -86,7 +86,7 @@ class OkfErasureEpochTest {
             }
 
             public float[] embed(String text) {
-              s.erase(SCOPE, "during-import", LATER, "test");
+              s.erase(SCOPE, "during-import", LATER, "test", true);
               return EMBEDDER.embed(text);
             }
           };

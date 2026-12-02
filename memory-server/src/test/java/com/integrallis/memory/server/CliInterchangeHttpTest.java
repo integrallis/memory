@@ -321,7 +321,8 @@ class CliInterchangeHttpTest {
         .isEqualTo(6);
 
     // The operator's view in /api/v1/config, through `memory config`.
-    var reported = remote("erased-user", "config", "-o", "json").json().get("backend").get("reported");
+    var reported =
+        remote("erased-user", "config", "-o", "json").json().get("backend").get("reported");
     assertThat(reported.get("erasure.pending").asString()).isEqualTo("1");
     assertThat(reported.get("erasure.ledgerEntries").asString()).isEqualTo("1");
     assertThat(reported.get("erasure.oldestPurgeDeadline").asString())

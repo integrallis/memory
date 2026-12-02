@@ -205,6 +205,21 @@ final class EmbeddedBackend implements Backend {
     reported.put("isolation", isolation.describe());
     reported.put("taskOutcomeGate", String.valueOf(taskOutcomeGate));
     reported.put("erasure", erasureEnabled ? "enabled" : "disabled");
+    if (Files.isDirectory(store)) {
+      // The erasure ledger (#317), the same keys memory-server reports; read without a writer.
+      var purge = open(false, false).erasurePurge();
+      reported.put("erasure.pending", String.valueOf(purge.pending().size()));
+      reported.put(
+          "erasure.oldestPurgeDeadline",
+          open(false, false)
+              .engine()
+              .erasureLedger()
+              .oldestDeadline()
+              .map(Object::toString)
+              .orElse(""));
+      reported.put("erasure.ledgerEntries", String.valueOf(purge.entries().size()));
+      reported.put("erasure.purgePasses", String.valueOf(purge.passes()));
+    }
     reported.put(
         "okf",
         "export, import ("
@@ -385,7 +400,12 @@ final class EmbeddedBackend implements Backend {
     if (!Files.isDirectory(bundle)) {
       throw CliException.notFound("no OKF bundle directory at " + bundle);
     }
-    return open(true, true).importOkf(principal(), ownScope(), bundle).fields();
+    try {
+      return open(true, true).importOkf(principal(), ownScope(), bundle).fields();
+    } catch (com.integrallis.memory.core.okf.OkfValidator.InvalidBundleException invalid) {
+      // memory-server answers it 422, which the remote backend reports as an error (exit 1).
+      throw new CliException(ExitCode.ERROR, invalid.getMessage(), invalid);
+    }
   }
 
   // ------------------------------------------------------------------ scoped forget (#85)
@@ -492,22 +512,13 @@ final class EmbeddedBackend implements Backend {
               + " and got "
               + request.confirmSegment());
     }
-    var authority = com.integrallis.memory.api.erasure.ErasureAuthority.discover();
-    if (authority == com.integrallis.memory.api.erasure.ErasureAuthority.denyAll()) {
-      authority =
-          com.integrallis.memory.api.erasure.ErasureAuthority.sharedSecret(
-              env.variables().get(ERASURE_SHARED_SECRET));
-    }
     com.integrallis.memory.api.erasure.ErasureAuthority.Decision decision;
     try {
       decision =
-          authority.authorize(
-              new com.integrallis.memory.api.erasure.ErasureAuthority.Request(
-                  label,
-                  request.requestId(),
-                  request.issuedBy(),
-                  Optional.ofNullable(env.variables().get(ERASURE_CREDENTIAL))
-                      .filter(value -> !value.isBlank())));
+          authority()
+              .authorize(
+                  new com.integrallis.memory.api.erasure.ErasureAuthority.Request(
+                      label, request.requestId(), request.issuedBy(), credential()));
     } catch (RuntimeException e) {
       // An authority that fails is a denial, never an allowance, as on the server.
       decision =
@@ -563,6 +574,72 @@ final class EmbeddedBackend implements Backend {
     // The server's guarded and structured sessions and CANTOR receipts have no embedded store.
     body.put("structuredEntriesErased", 0);
     body.put("cantorReceiptsErased", 0);
+    putPurge(body, certificate);
+    return body;
+  }
+
+  /**
+   * As memory-server's {@code GET /api/v1/admin/erasure/{requestId}}: off unless enabled, the
+   * authority asked about the segment before anything is looked up, and a refused caller, an
+   * unknown request and another segment's request all answered not found.
+   */
+  @Override
+  public Map<String, Object> erasureStatus(String requestId) {
+    var label = settings.tenant() + "/" + settings.user();
+    var missing =
+        CliException.notFound("No erasure of " + label + " fulfilled request " + requestId);
+    if (!erasureEnabled) {
+      throw CliException.notFound(
+          "erasure is disabled for this store: set " + ERASURE_ENABLED + "=true");
+    }
+    com.integrallis.memory.api.erasure.ErasureAuthority.Decision decision;
+    try {
+      decision =
+          authority()
+              .authorize(
+                  new com.integrallis.memory.api.erasure.ErasureAuthority.Request(
+                      label, requestId, "erasure status", credential()));
+    } catch (RuntimeException e) {
+      throw missing;
+    }
+    if (!(decision
+        instanceof com.integrallis.memory.api.erasure.ErasureAuthority.Decision.Allowed)) {
+      throw missing;
+    }
+    var certificate =
+        open(false, false)
+            .erasureStatus(settings.tenant(), requestId)
+            .filter(found -> found.segment().equals(segment().segment()))
+            .orElseThrow(() -> missing);
+    var body = new LinkedHashMap<String, Object>();
+    body.put("segment", label);
+    body.put("requestId", certificate.requestId());
+    body.put("erasedAt", certificate.erasedAt().toString());
+    body.put("recordsErased", certificate.recordsErased());
+    body.put("method", certificate.method().name());
+    body.put("issuedBy", certificate.issuedBy());
+    body.put("complete", certificate.complete());
+    putPurge(body, certificate);
+    return body;
+  }
+
+  /** The authority the server would resolve: one on the classpath, else the shared secret. */
+  private com.integrallis.memory.api.erasure.ErasureAuthority authority() {
+    var discovered = com.integrallis.memory.api.erasure.ErasureAuthority.discover();
+    return discovered == com.integrallis.memory.api.erasure.ErasureAuthority.denyAll()
+        ? com.integrallis.memory.api.erasure.ErasureAuthority.sharedSecret(
+            env.variables().get(ERASURE_SHARED_SECRET))
+        : discovered;
+  }
+
+  private Optional<String> credential() {
+    return Optional.ofNullable(env.variables().get(ERASURE_CREDENTIAL))
+        .filter(value -> !value.isBlank());
+  }
+
+  /** The purge fields, as the server's erasure routes write them. */
+  private static void putPurge(
+      Map<String, Object> body, com.integrallis.memory.api.erasure.ErasureCertificate certificate) {
     body.put("purgeStatus", certificate.purgeStatus().name());
     body.put("purgeDeadline", certificate.purgeDeadline().toString());
     body.put("purgedAt", certificate.purgedAt().map(Object::toString).orElse(null));
@@ -570,7 +647,6 @@ final class EmbeddedBackend implements Backend {
         "overdue",
         certificate.purgeStatus() != com.integrallis.memory.api.erasure.PurgeStatus.PURGED
             && Instant.now().isAfter(certificate.purgeDeadline()));
-    return body;
   }
 
   /** The user, never the agent: forget and erasure act for the user's segment, as on the server. */

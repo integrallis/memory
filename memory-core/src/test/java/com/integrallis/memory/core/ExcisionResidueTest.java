@@ -86,7 +86,7 @@ class ExcisionResidueTest {
       store.remember(claim("c1", "asthma"), new float[] {1, 0, 0});
       assertThat(store.knownPredicates(SCOPE, 10)).containsExactly("diagnosis");
 
-      store.erase(SCOPE, "req-1", T1, "dpo@acme");
+      store.erase(SCOPE, "req-1", T1, "dpo@acme", true);
 
       // Before the fix this returned ["diagnosis"], read off a key that still contained
       // "jordan-quill" -- the erased subject, resident and readable.
@@ -110,7 +110,7 @@ class ExcisionResidueTest {
               T0),
           new float[] {0, 1, 0});
 
-      store.erase(SCOPE, "req-1", T1, "dpo@acme");
+      store.erase(SCOPE, "req-1", T1, "dpo@acme", true);
 
       assertThat(store.knownPredicates(SCOPE, 10)).isEmpty();
       assertThat(store.knownPredicates(other, 10)).containsExactly("diagnosis");
@@ -125,7 +125,7 @@ class ExcisionResidueTest {
       store.remember(claim("c1", "asthma"), new float[] {1, 0, 0});
       entries.clear();
 
-      store.erase(SCOPE, "req-1", T1, "dpo@acme");
+      store.erase(SCOPE, "req-1", T1, "dpo@acme", true);
 
       // An erasure that leaves no trace is indistinguishable from data loss. The entry records
       // that an erasure happened and which request it fulfilled -- and carries no subject, because
@@ -157,7 +157,7 @@ class ExcisionResidueTest {
       // The admission trail names the subject; that is the point of it. After erasure it must not.
       assertThat(entries).anyMatch(e -> e.toJsonLine().contains("jordan-quill"));
 
-      var certificate = store.erase(SCOPE, "req-1", T1, "dpo@acme");
+      var certificate = store.erase(SCOPE, "req-1", T1, "dpo@acme", true);
 
       // Hidden from every read at once, by the segment's epoch (#317); removed from the journal by
       // the purge pass, which counts what it removed.
@@ -190,7 +190,7 @@ class ExcisionResidueTest {
     try (var store = store(appendOnly)) {
       store.remember(claim("c1", "asthma"), new float[] {1, 0, 0});
 
-      var certificate = store.erase(SCOPE, "req-1", T1, "dpo@acme");
+      var certificate = store.erase(SCOPE, "req-1", T1, "dpo@acme", true);
 
       assertThat(certificate.recordsErased()).isEqualTo(1);
       assertThat(certificate.complete()).isFalse();

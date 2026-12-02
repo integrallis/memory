@@ -75,6 +75,24 @@ public final class OkfValidator {
       orphans = List.copyOf(orphans);
     }
 
+    /**
+     * The result as plain fields, in order: {@code declaredVersion}, {@code conceptCount}, {@code
+     * errors}, {@code warnings}, {@code gateFindings}, {@code brokenLinks}, {@code orphans}. What a
+     * surface answers with when it refuses a bundle.
+     */
+    public java.util.Map<String, Object> fields() {
+      var fields = new java.util.LinkedHashMap<String, Object>();
+      fields.put("declaredVersion", declaredVersion);
+      fields.put("conceptCount", conceptCount);
+      fields.put("errors", errors);
+      fields.put("warnings", warnings);
+      fields.put("gateFindings", gateFindings);
+      fields.put("brokenLinks", brokenLinks);
+      fields.put("orphans", orphans);
+      fields.put("cleanUnderStrictAndDrift", cleanUnderStrictAndDrift());
+      return fields;
+    }
+
     /** {@code GatePassed} under {@code Strict} on a v0.2 bundle, with {@code Drift} warnings. */
     public boolean cleanUnderStrictAndDrift() {
       return errors.isEmpty()
@@ -82,6 +100,29 @@ public final class OkfValidator {
           && gateFindings.isEmpty()
           && brokenLinks.isEmpty()
           && orphans.isEmpty();
+    }
+  }
+
+  /**
+   * A bundle refused because the validator found errors in it (a concept file with no front matter,
+   * no {@code type}, a whitespace {@code title}, a file that cannot be read): what an import
+   * through a surface answers before it writes anything. Warnings, gate findings, broken links and
+   * orphans are reported in the result but do not refuse a bundle.
+   */
+  public static final class InvalidBundleException extends IllegalArgumentException {
+
+    @java.io.Serial private static final long serialVersionUID = 1L;
+
+    private final transient Result result;
+
+    public InvalidBundleException(Result result) {
+      super("not a valid OKF bundle: " + String.join("; ", result.errors()));
+      this.result = result;
+    }
+
+    /** What the validator found. */
+    public Result result() {
+      return result;
     }
   }
 
@@ -107,16 +148,20 @@ public final class OkfValidator {
 
   private OkfValidator() {}
 
-  /** Validates against the wall clock; see {@link #validate(Path, Instant)}. */
-  public static Result validate(Path root) {
+  /**
+   * Validates against the wall clock; see {@link #validate(Path, Instant)}. Package-private: a
+   * convenience for this package's tests; callers elsewhere name the instant.
+   */
+  static Result validate(Path root) {
     return validate(root, Instant.now());
   }
 
   /**
    * Validates as at the start of {@code today}, UTC: the reading okf-agent-memory's {@code today >=
    * stale_after} gives a date, kept so a caller pinned to a date still means the same thing.
+   * Package-private, for this package's tests.
    */
-  public static Result validate(Path root, LocalDate today) {
+  static Result validate(Path root, LocalDate today) {
     return validate(root, today.atStartOfDay(ZoneOffset.UTC).toInstant());
   }
 
