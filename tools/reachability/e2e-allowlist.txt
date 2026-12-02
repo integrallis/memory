@@ -1,7 +1,6 @@
 # End-to-end coverage allowlist: <memory.server property>  <reason>
 # debt-2026-12-02 entries: no memory-e2e scenario boots the server with this setting changed. See #448.
 memory.server.admission.last-write-wins  debt-2026-12-02 #448
-memory.server.admission.policy.may-admit  debt-2026-12-02 #448
 memory.server.admission.policy.may-supersede  debt-2026-12-02 #448
 memory.server.admission.policy.scopes  debt-2026-12-02 #448
 memory.server.admission.source-layer  debt-2026-12-02 #448
@@ -29,12 +28,10 @@ memory.server.dreaming.trigger.every-turns  debt-2026-12-02 #448
 memory.server.dreaming.trigger.on-session-end  debt-2026-12-02 #448
 memory.server.dreaming.trigger.schedule  debt-2026-12-02 #448
 memory.server.embedder-workers  debt-2026-12-02 #448
-memory.server.erasure.enabled  debt-2026-12-02 #448
 memory.server.erasure.ledger  debt-2026-12-02 #448
 memory.server.erasure.purge-batch  debt-2026-12-02 #448
 memory.server.erasure.purge-margin  debt-2026-12-02 #448
 memory.server.erasure.purge-window  debt-2026-12-02 #448
-memory.server.erasure.shared-secret  debt-2026-12-02 #448
 memory.server.facts.canonical-predicates  debt-2026-12-02 #448
 memory.server.facts.model  debt-2026-12-02 #448
 memory.server.facts.vocabulary  debt-2026-12-02 #448
