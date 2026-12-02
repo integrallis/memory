@@ -140,6 +140,7 @@ class SupersessionGateHttpTest {
         .andExpect(jsonPath("$.data.decisionGate").value("true"))
         .andExpect(
             jsonPath("$.data.decisionGateRoute").value("custom " + AlsoMeansNew.class.getName()))
-        .andExpect(jsonPath("$.data.decisionGateEvidence").value("unmeasured"));
+        .andExpect(jsonPath("$.data.decisionGateEvidence").value("unmeasured"))
+        .andExpect(jsonPath("$.data.decisionGateFallbacks").value("0"));
   }
 }
