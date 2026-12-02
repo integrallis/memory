@@ -33,45 +33,24 @@ com.integrallis.memory.core.dreaming.ProposedGeneration#parse  debt-2026-12-02 #
 com.integrallis.memory.core.dreaming.ProposedGeneration#ran  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.StaleProposalException#proposalId  debt-2026-12-02 #448
 
-# WP5 OKF + forget/erase surfaces (in progress)
-com.integrallis.memory.core.okf.OkfBundle$Bundle  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle$Concept  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle$Frontmatter  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfImport$Item  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfImport$Report  debt-2026-12-02 #448
+# WP5 OKF + forget/erase surfaces: reached by Memory.importOkf/exportOkf, /api/v1/okf, CLI export/import/forget/erase; what remains:
 com.integrallis.memory.core.okf.OkfValidator$Result  debt-2026-12-02 #448
 com.integrallis.memory.api.erasure.ErasureLedger#oldestDeadline  debt-2026-12-02 #448
-com.integrallis.memory.api.erasure.ForgetCertificate#<init>  debt-2026-12-02 #448
-com.integrallis.memory.api.erasure.ForgetPreview#<init>  debt-2026-12-02 #448
-com.integrallis.memory.api.erasure.ForgetSelector#ofPredicate  debt-2026-12-02 #448
-com.integrallis.memory.api.erasure.ForgetSelector#ofType  debt-2026-12-02 #448
-com.integrallis.memory.api.erasure.ForgetSelector#recordedBetween  debt-2026-12-02 #448
-com.integrallis.memory.api.erasure.StaleForgetException#expectedState  debt-2026-12-02 #448
-com.integrallis.memory.api.erasure.StaleForgetException#previewId  debt-2026-12-02 #448
+com.integrallis.memory.api.erasure.ForgetCertificate#<init>  library-only: convenience constructor of a value type (no derived ids)
+com.integrallis.memory.api.erasure.ForgetPreview#<init>  library-only: convenience constructor of a value type (no derived ids)
+com.integrallis.memory.api.erasure.ForgetSelector#ofPredicate  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
+com.integrallis.memory.api.erasure.ForgetSelector#ofType  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
+com.integrallis.memory.api.erasure.ForgetSelector#recordedBetween  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
+com.integrallis.memory.api.erasure.StaleForgetException#expectedState  library-only: accessor of the exception Memory.forgetApply throws; surfaces report its message
+com.integrallis.memory.api.erasure.StaleForgetException#previewId  library-only: accessor of the exception Memory.forgetApply throws; surfaces report its message
 com.integrallis.memory.core.MemoryStore#erase  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#forget  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle#extractFrontmatter  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle#isExternalLink  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle#load  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle#normalizeLineEndings  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle#parseConcept  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle#parseTimestamp  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle#reasonOf  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle#resolveLink  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle#stripFences  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle#timestampProblem  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfBundle#unquote  debt-2026-12-02 #448
 com.integrallis.memory.core.okf.OkfExport#exportScope  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfExport#renderTree  debt-2026-12-02 #448
 com.integrallis.memory.core.okf.OkfImport#importBundle  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfValidator#isValidActor  debt-2026-12-02 #448
 com.integrallis.memory.core.okf.OkfValidator#validate  debt-2026-12-02 #448
 com.integrallis.memory.facade.ErasurePurge#entries  debt-2026-12-02 #448
 com.integrallis.memory.facade.ErasurePurge#passes  debt-2026-12-02 #448
 com.integrallis.memory.facade.ErasurePurge#pending  debt-2026-12-02 #448
-com.integrallis.memory.facade.ErasurePurge#runNow  debt-2026-12-02 #448
-com.integrallis.memory.facade.Memory#erase  debt-2026-12-02 #448
-com.integrallis.memory.facade.Memory#purgePending  debt-2026-12-02 #448
 com.integrallis.memory.security.SecuredMemoryStore#erase  debt-2026-12-02 #448
 
 # WP6 object-store floor (in progress)
@@ -168,12 +147,9 @@ com.integrallis.memory.api.store.ClaimIndex#byPredicate  debt-2026-12-02 #448
 com.integrallis.memory.api.store.ClaimIndex#bySubject  debt-2026-12-02 #448
 com.integrallis.memory.core.InMemoryAdmissionQuota#<init>  debt-2026-12-02 #448
 com.integrallis.memory.core.InMemoryAdmissionQuota#count  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#addVerifications  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#admissionQuota  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#admitForSupersession  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#applyEvent  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#applyPredicateConsolidation  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#atomically  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#batchAdmit  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#claimIndex  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#constructionOf  debt-2026-12-02 #448
@@ -226,7 +202,6 @@ com.integrallis.memory.core.types.DecisionLog$Evidence  debt-2026-12-02 #448
 com.integrallis.memory.core.types.IdentityProfile$Identity  debt-2026-12-02 #448
 com.integrallis.memory.core.types.SkillIndex$Skill  debt-2026-12-02 #448
 com.integrallis.memory.core.types.TaskGraph$Task  debt-2026-12-02 #448
-com.integrallis.memory.api.provenance.Verification#by  debt-2026-12-02 #448
 com.integrallis.memory.api.provenance.Verification#latest  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.StaleAfter#isStaleAt  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.StructuredGuardContract#<init>  debt-2026-12-02 #448
@@ -319,8 +294,6 @@ com.integrallis.memory.core.MemoryStore#recall  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#remember  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#revertRecords  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#settings  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#settleSupersession  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#supersedeReading  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#typeConflictBearing  debt-2026-12-02 #448
 com.integrallis.memory.core.WorkingMemorySessions#<init>  debt-2026-12-02 #448
 com.integrallis.memory.core.WorkingMemorySessions#appendTurn  debt-2026-12-02 #448
