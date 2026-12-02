@@ -125,9 +125,9 @@ makes names that stage in its deliberation, under authority `CONSOLIDATION`.
 | stage | change | when |
 |---|---|---|
 | `duplicate-merge` | SUPERSEDE naming a survivor | two current, open records of one type have identical content; the later one is closed in favour of the earlier, and nothing new is written |
-| `stale-invalidation` | INVALIDATE | a transcript turn contains a record's exact text right after `no`, `not`, `wrong`, `incorrect` or `correction` |
-| `verification-backfill` | VERIFY | a transcript turn contains a record's exact text right after `yes`, `correct`, `that's right` or `true` |
-| `pattern-notes` | ADD | a record's exact text appears in transcripts of two or more sessions; the new note's `derivedFrom` lists those sessions |
+| `stale-invalidation` | INVALIDATE | a transcript turn contains an open record's exact text right after `no`, `not`, `wrong`, `incorrect` or `correction` |
+| `verification-backfill` | VERIFY | a transcript turn contains an open record's exact text right after `yes`, `correct`, `that's right` or `true`, and the record carries no verification from that turn (the rationale names the session and turn, and acceptance records it in the verification's note) |
+| `pattern-notes` | ADD | an open record's exact text appears in transcripts of two or more sessions, and the generation does not already hold the note. The note reads `Recurs across N sessions (s1,s2): <text>`, its `derivedFrom` lists the sessions, its `patternOf` names the record, and a pattern note is never itself noted |
 
 Each stage is a switch, off by default because no stage has been measured here (#31):
 
@@ -137,6 +137,10 @@ Each stage is a switch, off by default because no stage has been measured here (
 | stale invalidation | `memory.server.dreaming.stages.stale-invalidation` | as above |
 | verification backfill | `memory.server.dreaming.stages.verification-backfill` | as above |
 | pattern notes | `memory.server.dreaming.stages.pattern-notes` | as above |
+
+Every stage settles: accepting a proposal and running again over the same inputs proposes no
+changes and the run succeeds, for each stage alone and for all four together (`DreamIdempotenceTest`,
+`DreamStagesHttpTest`, e2e scenarios 21-24).
 
 The switched-on stages run in the order of the table, whatever order they are given in. With none on,
 the job is the identity stage. A stage switched on beside an application's own `Dream` bean stops

@@ -88,6 +88,9 @@ public final class DreamStages {
     return Dream.staged(clock, NAMES.stream().filter(wanted::contains).map(this::stage).toList());
   }
 
+  /** Metadata key on a pattern note naming the memory it notes as recurring. */
+  public static final String PATTERN_OF_KEY = "patternOf";
+
   // ------------------------------------------------------------------ 1. duplicate merge
 
   /**
@@ -114,7 +117,7 @@ public final class DreamStages {
     public List<Change> propose(Generation generation, List<Transcript> transcripts) {
       var valid =
           generation.records().stream()
-              .filter(r -> r.validity().isCurrentRecord() && r.validity().isOpenValidity())
+              .filter(DreamStages::open)
               .sorted(Comparator.comparing((MemoryRecord r) -> r.validity().recordedAt()))
               .toList();
       var groups = new java.util.LinkedHashMap<List<String>, List<MemoryRecord>>();
@@ -155,7 +158,9 @@ public final class DreamStages {
    * Invalidates a memory when a transcript turn contains its exact text prefixed by a stale marker.
    *
    * <p>Stale markers are: "no", "not", "wrong", "incorrect", "correction" — case-insensitive. The
-   * marker must be followed by a colon, comma, or space, and then the exact memory text.
+   * marker must be followed by a colon, comma, or space, and then the exact memory text. A memory
+   * whose validity is already closed is skipped: there is nothing left to invalidate, and
+   * acceptance would refuse the whole proposal for closing it twice.
    */
   public DreamStage staleInvalidation() {
     return new StaleInvalidationStage();
@@ -179,7 +184,7 @@ public final class DreamStages {
         for (int i = 0; i < messages.size(); i++) {
           var content = messages.get(i).content();
           for (var record : records) {
-            if (!record.validity().isCurrentRecord()) {
+            if (!open(record)) {
               continue;
             }
             var text = record.content();
@@ -222,7 +227,11 @@ public final class DreamStages {
    * Verifies a memory when a transcript turn contains its exact text prefixed by a confirmation
    * marker.
    *
-   * <p>Confirmation markers are: "yes", "correct", "that's right", "true" — case-insensitive.
+   * <p>Confirmation markers are: "yes", "correct", "that's right", "true" — case-insensitive. A
+   * memory whose validity is closed is skipped, and so is one that already carries a verification
+   * from the same turn: the rationale names the session and turn, and acceptance records it in the
+   * verification's note ({@code "proposal <id> (verification-backfill): <rationale>"}), so a turn
+   * confirms a memory once however often the job runs over it.
    */
   public DreamStage verificationBackfill() {
     return new VerificationBackfillStage();
@@ -245,28 +254,37 @@ public final class DreamStages {
         for (int i = 0; i < messages.size(); i++) {
           var content = messages.get(i).content();
           for (var record : records) {
-            if (!record.validity().isCurrentRecord()) {
+            if (!open(record)) {
               continue;
             }
             var text = record.content();
             if (content.contains(text)) {
               var before = content.substring(0, content.indexOf(text)).trim();
-              if (isConfirmationMarker(before)) {
+              var rationale =
+                  "turn "
+                      + i
+                      + " of session "
+                      + transcript.sessionId()
+                      + " confirms the exact text";
+              if (isConfirmationMarker(before) && !alreadyVerified(record, rationale)) {
                 var span = new Citation.TranscriptSpan(transcript.sessionId(), i, i + 1);
                 var recordInput = new Citation.RecordInput(record.id(), record.contentHash());
                 changes.add(
                     Change.verify(
                         record.id(),
-                        Deliberation.of(
-                            name(),
-                            List.of(span, recordInput),
-                            "transcript contains confirmation marker before exact text")));
+                        Deliberation.of(name(), List.of(span, recordInput), rationale)));
               }
             }
           }
         }
       }
       return List.copyOf(changes);
+    }
+
+    private boolean alreadyVerified(MemoryRecord record, String rationale) {
+      var cause = "(" + name() + "): " + rationale;
+      return com.integrallis.memory.api.provenance.Verification.allOf(record.metadata()).stream()
+          .anyMatch(v -> v.note().filter(note -> note.endsWith(cause)).isPresent());
     }
 
     private static boolean isConfirmationMarker(String before) {
@@ -289,6 +307,12 @@ public final class DreamStages {
   /**
    * Finds memories whose exact text appears in transcripts from two or more sessions, and proposes
    * adding a pattern note with {@code derivedFrom} to every source.
+   *
+   * <p>The note says that the memory recurs ({@code "Recurs across 2 sessions (s1,s2): <text>"}),
+   * so it never restates its source verbatim (a verbatim note would be a duplicate of it). Its id
+   * is determined by the source and the sessions, and a note whose id the generation already holds
+   * is not proposed again; a record that is itself a pattern note ({@link #PATTERN_OF_KEY}) is
+   * never noted, and neither is one whose validity is closed.
    */
   public DreamStage patternNotes() {
     return new PatternNoteStage();
@@ -303,8 +327,13 @@ public final class DreamStages {
     @Override
     public List<Change> propose(Generation generation, List<Transcript> transcripts) {
       var changes = new ArrayList<Change>();
+      var held = new java.util.HashSet<String>();
+      generation.records().forEach(r -> held.add(r.id()));
       var valid =
-          generation.records().stream().filter(r -> r.validity().isCurrentRecord()).toList();
+          generation.records().stream()
+              .filter(DreamStages::open)
+              .filter(r -> !r.metadata().containsKey(PATTERN_OF_KEY))
+              .toList();
       for (var record : valid) {
         var text = record.content();
         var sessionIds = new ArrayList<String>();
@@ -319,19 +348,23 @@ public final class DreamStages {
                     transcript.sessionId(), 0, transcript.messages().size()));
           }
         }
-        if (sessionIds.size() >= 2) {
+        var noteId = "pattern-" + record.id() + "-" + sessionIds.hashCode();
+        if (sessionIds.size() >= 2 && !held.contains(noteId)) {
           var derivedFrom = String.join(",", sessionIds);
           var meta = new java.util.HashMap<>(record.metadata());
           meta.put(Derivation.DERIVED_FROM_KEY, derivedFrom);
+          meta.put(PATTERN_OF_KEY, record.id());
+          // The source's verifications are its own; the note has not been verified.
+          meta.remove(com.integrallis.memory.api.provenance.Verification.VERIFIED_KEY);
           List<Citation> inputs = new ArrayList<Citation>(citations);
           inputs.add(new Citation.RecordInput(record.id(), record.contentHash()));
           var now = clock.instant();
           var note =
               MemoryRecord.create(
-                  "pattern-" + record.id() + "-" + sessionIds.hashCode(),
+                  noteId,
                   record.scope(),
                   MemoryType.SEMANTIC,
-                  text,
+                  "Recurs across " + sessionIds.size() + " sessions (" + derivedFrom + "): " + text,
                   meta,
                   now);
           changes.add(
@@ -345,5 +378,10 @@ public final class DreamStages {
       }
       return List.copyOf(changes);
     }
+  }
+
+  /** Current and still valid: the only records a stage may act on or cite as live. */
+  private static boolean open(MemoryRecord record) {
+    return record.validity().isCurrentRecord() && record.validity().isOpenValidity();
   }
 }
