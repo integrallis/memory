@@ -83,16 +83,25 @@ abstract class DreamStagesHttpTest {
   /** The one stage this server switches on; empty when none is. */
   abstract Optional<String> enabled();
 
+  /** Every stage this server switches on, in run order; one or none unless overridden. */
+  List<String> on() {
+    return enabled().map(List::of).orElse(List.of());
+  }
+
+  private List<String> ran() {
+    return on().isEmpty() ? List.of("identity") : on();
+  }
+
   @Test
   void configReportsTheStagesTheJobRuns() throws Exception {
     var config = config();
-    assertThat(config.get("dreaming.stages")).isEqualTo(enabled().orElse("identity"));
+    assertThat(config.get("dreaming.stages")).isEqualTo(String.join(",", ran()));
     assertThat(config.get("dreaming.dream"))
-        .isEqualTo(enabled().isPresent() ? "configured" : "identity (default)");
+        .isEqualTo(on().isEmpty() ? "identity (default)" : "configured");
     for (var name : DreamStages.NAMES) {
       assertThat(config.get("dreaming.stage." + name))
           .as(name)
-          .isEqualTo(String.valueOf(enabled().filter(name::equals).isPresent()));
+          .isEqualTo(String.valueOf(on().contains(name)));
     }
     assertThat(config.get("dreaming.stagesEvidence")).isEqualTo("unmeasured");
   }
@@ -132,6 +141,34 @@ abstract class DreamStagesHttpTest {
   }
 
   /**
+   * The dreaming invariant through REST: accept what a run proposed over a segment exercising every
+   * stage, run again over the same inputs, and the run succeeds proposing nothing.
+   */
+  @Test
+  void acceptingThenRunningAgainOverTheSameInputsProposesNothing() throws Exception {
+    var user = "u-again";
+    store(user, "Jordan prefers aisle seats.", "semantic", "travel");
+    store(user, "Jordan prefers aisle seats.", "semantic", "flights");
+    store(user, "Jordan works at Globex.", "semantic");
+    store(user, "Jordan drinks black coffee.", "semantic");
+    store(user, "Jordan swims on Mondays.", "semantic");
+    append(user, "s1", "No, Jordan works at Globex.");
+    append(user, "s1", "Yes, Jordan drinks black coffee.");
+    append(user, "s2", "Reminder: Jordan swims on Mondays.");
+    append(user, "s3", "As always, Jordan swims on Mondays.");
+
+    var first = read(post("/api/v1/dreaming/run").param("userId", user));
+    assertThat(first.path("changes").asInt()).isEqualTo(on().isEmpty() ? 0 : on().size());
+    read(
+        post("/api/v1/dreaming/proposals/" + first.path("id").asString() + "/accept")
+            .param("userId", user));
+
+    var second = read(post("/api/v1/dreaming/run").param("userId", user));
+    assertThat(second.path("changes").asInt()).as("changes proposed after acceptance").isZero();
+    assertThat(config().get("dreaming.failures")).isEqualTo("0");
+  }
+
+  /**
    * Runs dreaming over the user's segment and checks the stage's change is in the diff when, and
    * only when, the stage is on.
    */
@@ -139,7 +176,7 @@ abstract class DreamStagesHttpTest {
     var run = read(post("/api/v1/dreaming/run").param("userId", user));
     var stages = new ArrayList<String>();
     run.path("stages").forEach(node -> stages.add(node.asString()));
-    assertThat(stages).containsExactly(enabled().orElse("identity"));
+    assertThat(stages).containsExactlyElementsOf(ran());
     var diff =
         read(
             get("/api/v1/dreaming/proposals/" + run.path("id").asString() + "/diff")
@@ -152,13 +189,15 @@ abstract class DreamStagesHttpTest {
                 mine.add(entry);
               }
             });
-    if (enabled().filter(stage::equals).isPresent()) {
+    if (on().contains(stage)) {
       assertThat(mine).as("the change " + stage + " proposes").isNotEmpty();
       for (var entry : mine) {
         assertThat(entry.path("op").asString()).isEqualTo(op);
         assertThat(entry.path("authority").asString()).isEqualTo("CONSOLIDATION");
         var record = op.equals("ADD") ? entry.path("after") : entry.path("before");
-        assertThat(record.path("content").asString()).isEqualTo(content);
+        // A pattern note says that the memory recurs, so it never restates its source verbatim.
+        assertThat(record.path("content").asString())
+            .isEqualTo(op.equals("ADD") ? "Recurs across 2 sessions (s1,s2): " + content : content);
       }
     } else {
       // Off, the stage never ran; and no other single stage makes a change on this fixture.
@@ -336,6 +375,29 @@ abstract class DreamStagesHttpTest {
     @Override
     Optional<String> enabled() {
       return Optional.of("pattern-notes");
+    }
+  }
+
+  @SpringBootTest(
+      properties = {
+        "memory.server.facts.enabled=false",
+        "memory.server.dreaming.stages.duplicate-merge=true",
+        "memory.server.dreaming.stages.stale-invalidation=true",
+        "memory.server.dreaming.stages.verification-backfill=true",
+        "memory.server.dreaming.stages.pattern-notes=true"
+      })
+  @AutoConfigureMockMvc
+  @ActiveProfiles("test")
+  @Import(Toys.class)
+  static class AllOn extends DreamStagesHttpTest {
+    @Override
+    Optional<String> enabled() {
+      return Optional.empty();
+    }
+
+    @Override
+    List<String> on() {
+      return DreamStages.NAMES;
     }
   }
 

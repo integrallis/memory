@@ -3,7 +3,7 @@ source: "#28 verification backfill (DreamStages.verificationBackfill); acceptanc
 story: >-
   With verification backfill switched on, when I confirm a memory in conversation, a dreaming run
   proposes recording that confirmation; once I accept, the memory carries a verification and
-  stays current.
+  stays current, and a second run over the same conversation does not record it again.
 # The off arm is scenario 20: the same fixture, every switch at its default, no change proposed.
 server:
   env:
@@ -37,3 +37,7 @@ steps:
   - get: {userId: kai, id: "${confirmed}"}
     expect:
       fields: {data.invalidations.0: <absent>}
+  - note: the turn's confirmation is recorded, so a run over the same turn does not record it again
+    dream: {userId: kai}
+    expect:
+      fields: {data.identity: "true", data.changes: "0", data.stages.0: verification-backfill}

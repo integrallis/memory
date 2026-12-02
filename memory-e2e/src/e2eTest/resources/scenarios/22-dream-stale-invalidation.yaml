@@ -2,7 +2,8 @@ name: dream-stale-invalidation
 source: "#28 stale invalidation (DreamStages.staleInvalidation); acceptance #29 (ProposalReview)"
 story: >-
   With stale invalidation switched on, when I tell the assistant a memory is wrong, a dreaming
-  run proposes invalidating it with my turn as the cause; once I accept, it is closed.
+  run proposes invalidating it with my turn as the cause; once I accept, it is closed, and a
+  second run over the same conversation proposes nothing.
 # The off arm is scenario 20: the same fixture, every switch at its default, no change proposed.
 server:
   env:
@@ -38,3 +39,7 @@ steps:
   - get: {userId: jun, id: "${stale}"}
     expect:
       fields: {data.invalidations.0.reason: CONTRADICTED}
+  - note: the memory is closed, so a run over the same turn has nothing left to invalidate
+    dream: {userId: jun}
+    expect:
+      fields: {data.identity: "true", data.changes: "0", data.stages.0: stale-invalidation}
