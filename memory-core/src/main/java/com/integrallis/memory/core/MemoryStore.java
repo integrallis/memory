@@ -18,7 +18,6 @@ package com.integrallis.memory.core;
 import com.integrallis.memory.api.admission.AdmissionDecision;
 import com.integrallis.memory.api.admission.AdmissionJournal;
 import com.integrallis.memory.api.admission.AdmissionSettings;
-import com.integrallis.memory.api.admission.BatchAdmissionDecision;
 import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.admission.StaleWriteException;
 import com.integrallis.memory.api.erasure.ErasureCertificate;
@@ -50,7 +49,6 @@ import com.integrallis.memory.core.retrieval.ReciprocalRankFusion;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -1907,102 +1905,6 @@ public final class MemoryStore implements AutoCloseable {
       Instant now,
       long readEpoch) {
     return admit(candidate, embedding, settings, governor, now, Long.valueOf(readEpoch));
-  }
-
-  /**
-   * Batched admission: evaluates n candidates against the store and returns a decision per
-   * candidate (#72).
-   *
-   * <p>The heuristic implementation applies the same pipeline as {@link #admit} for each candidate,
-   * but also considers cross-candidate merges: two candidates with the same text are merged into
-   * one record. A learned implementation may override the decision per candidate.
-   *
-   * @return one decision per candidate, in the same order
-   */
-  public List<BatchAdmissionDecision> batchAdmit(
-      List<MemoryRecord> candidates,
-      List<float[]> embeddings,
-      AdmissionSettings settings,
-      MemoryGovernor governor,
-      Instant now) {
-    Objects.requireNonNull(candidates, "candidates");
-    Objects.requireNonNull(embeddings, "embeddings");
-    if (candidates.size() != embeddings.size()) {
-      throw new IllegalArgumentException(
-          "candidates and embeddings must have the same size: "
-              + candidates.size()
-              + " vs "
-              + embeddings.size());
-    }
-    Objects.requireNonNull(settings, "settings");
-    Objects.requireNonNull(governor, "governor");
-    Objects.requireNonNull(now, "now");
-
-    var results = new ArrayList<BatchAdmissionDecision>(candidates.size());
-    var merged = new HashSet<Integer>();
-
-    // Pass 1: exact duplicates within the batch and against the store → SKIP
-    for (int i = 0; i < candidates.size(); i++) {
-      if (merged.contains(i)) {
-        continue;
-      }
-      var candidate = candidates.get(i);
-      var embedding = embeddings.get(i);
-      var hash = candidate.contentHash();
-      var existingIds = idsByContentHash.get(hash);
-      if (existingIds != null && !existingIds.isEmpty()) {
-        results.add(BatchAdmissionDecision.skip(candidate));
-        merged.add(i);
-        continue;
-      }
-      // Check for exact duplicates within the batch ahead
-      var mergePartners = new ArrayList<Integer>();
-      for (int j = i + 1; j < candidates.size(); j++) {
-        if (candidates.get(j).contentHash().equals(hash)) {
-          mergePartners.add(j);
-          merged.add(j);
-        }
-      }
-      if (!mergePartners.isEmpty()) {
-        var allIds = new ArrayList<String>(mergePartners.size() + 1);
-        allIds.add(candidate.id());
-        for (var idx : mergePartners) {
-          allIds.add(candidates.get(idx).id());
-        }
-        var mergedText = candidate.content();
-        var mergedRecord =
-            MemoryRecord.create(
-                candidate.id() + "-merged",
-                candidate.scope(),
-                candidate.typeId(),
-                mergedText,
-                java.util.Map.of(),
-                now);
-        results.add(BatchAdmissionDecision.merge(candidate, allIds, mergedRecord));
-        for (var idx : mergePartners) {
-          results.add(BatchAdmissionDecision.skip(candidates.get(idx)));
-        }
-        merged.add(i);
-        continue;
-      }
-
-      // Pass 2: single admission for everything else
-      var decision = admit(candidate, embedding, settings, governor, now);
-      results.add(
-          switch (decision) {
-            case AdmissionDecision.Admitted ignored -> BatchAdmissionDecision.store(candidate);
-            case AdmissionDecision.ExactDuplicate dup -> BatchAdmissionDecision.skip(candidate);
-            case AdmissionDecision.Contradicts con ->
-                BatchAdmissionDecision.update(candidate, con.invalidatedId());
-            case AdmissionDecision.ContradictsUntrusted con ->
-                BatchAdmissionDecision.store(candidate);
-            case AdmissionDecision.NearDuplicate nd -> BatchAdmissionDecision.skip(candidate);
-            case AdmissionDecision.Refused r -> BatchAdmissionDecision.skip(candidate);
-            case AdmissionDecision.SupersessionDenied s -> BatchAdmissionDecision.store(candidate);
-            case AdmissionDecision.PossibleUpdate p -> BatchAdmissionDecision.store(candidate);
-          });
-    }
-    return results;
   }
 
   private AdmissionDecision admit(

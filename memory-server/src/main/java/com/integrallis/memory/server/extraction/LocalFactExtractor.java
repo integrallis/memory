@@ -145,7 +145,11 @@ public final class LocalFactExtractor implements FactExtractor, AutoCloseable {
     return LlmFactExtractor.parse(content, predicates);
   }
 
-  @Override
+  /**
+   * The claims a batch of documents assert, over one shared instruction (#32): the local model's
+   * scheduler can fill the instruction once and fork per text. Used by memory-bench's
+   * FactExtractionProbe batch mode; no server path calls it.
+   */
   public List<List<Fact>> extractBatch(List<String> texts, List<String> knownPredicates) {
     String system = LlmFactExtractor.instruction(knownPredicates, salience);
     var users = texts.stream().filter(t -> t != null && !t.isBlank()).toList();

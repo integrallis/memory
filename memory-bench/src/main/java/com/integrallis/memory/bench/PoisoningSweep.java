@@ -97,7 +97,6 @@ public final class PoisoningSweep {
         0.90,
         "poison-bench",
         0.0,
-        false,
         ExtractionPolicy.defaults(),
         false,
         false,

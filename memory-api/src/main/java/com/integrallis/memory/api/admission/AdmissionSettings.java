@@ -31,7 +31,6 @@ import com.integrallis.memory.api.extraction.ExtractionPolicy;
  * @param writerId recorded on invalidation claims this pipeline mints
  * @param semanticNearDuplicateRejection cosine similarity at or above which a candidate is rejected
  *     when its text also overlaps the incumbent by Jaccard; {@code 0} disables the gate
- * @param groupedPerSessionExtraction whether facts are extracted once per session or per turn
  * @param extractionPolicy salience and attribution rules for claim extraction (#269)
  * @param sourceLayer whether extracted facts store a sourceId pointing to the raw text (#266)
  */
@@ -42,7 +41,6 @@ public record AdmissionSettings(
     double nearDuplicateSimilarity,
     String writerId,
     double semanticNearDuplicateRejection,
-    boolean groupedPerSessionExtraction,
     ExtractionPolicy extractionPolicy,
     boolean sourceLayer,
     boolean updateGate,
@@ -83,7 +81,6 @@ public record AdmissionSettings(
         + semanticDedup
         + (semanticDedup ? "@" + nearDuplicateSimilarity : "")
         + (semanticNearDuplicateRejection > 0 ? " rejectND=" + semanticNearDuplicateRejection : "")
-        + (groupedPerSessionExtraction ? " groupedExtraction" : "")
         + (updateGate ? " updateGate@" + updateGateThreshold : "")
         + " extraction="
         + extractionPolicy.describe()
@@ -92,17 +89,7 @@ public record AdmissionSettings(
 
   public static AdmissionSettings defaults() {
     return new AdmissionSettings(
-        true,
-        true,
-        true,
-        0.90,
-        "admission",
-        0.0,
-        false,
-        ExtractionPolicy.defaults(),
-        false,
-        false,
-        0.0);
+        true, true, true, 0.90, "admission", 0.0, ExtractionPolicy.defaults(), false, false, 0.0);
   }
 
   public AdmissionSettings withNearDuplicateSimilarity(double similarity) {
@@ -113,7 +100,6 @@ public record AdmissionSettings(
         similarity,
         writerId,
         semanticNearDuplicateRejection,
-        groupedPerSessionExtraction,
         extractionPolicy,
         sourceLayer,
         updateGate,
@@ -128,7 +114,6 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         threshold,
-        groupedPerSessionExtraction,
         extractionPolicy,
         sourceLayer,
         updateGate,
@@ -143,7 +128,6 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
-        groupedPerSessionExtraction,
         extractionPolicy,
         sourceLayer,
         updateGate,
@@ -158,7 +142,6 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
-        groupedPerSessionExtraction,
         extractionPolicy,
         sourceLayer,
         updateGate,
@@ -173,22 +156,6 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
-        groupedPerSessionExtraction,
-        extractionPolicy,
-        sourceLayer,
-        updateGate,
-        updateGateThreshold);
-  }
-
-  public AdmissionSettings withGroupedPerSessionExtraction(boolean grouped) {
-    return new AdmissionSettings(
-        exactDedup,
-        contradictionDetection,
-        semanticDedup,
-        nearDuplicateSimilarity,
-        writerId,
-        semanticNearDuplicateRejection,
-        grouped,
         extractionPolicy,
         sourceLayer,
         updateGate,
@@ -203,7 +170,6 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
-        groupedPerSessionExtraction,
         policy,
         sourceLayer,
         updateGate,
@@ -218,7 +184,6 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
-        groupedPerSessionExtraction,
         extractionPolicy,
         sourceLayer,
         enabled,
@@ -233,7 +198,6 @@ public record AdmissionSettings(
         nearDuplicateSimilarity,
         writerId,
         semanticNearDuplicateRejection,
-        groupedPerSessionExtraction,
         extractionPolicy,
         enabled,
         updateGate,
