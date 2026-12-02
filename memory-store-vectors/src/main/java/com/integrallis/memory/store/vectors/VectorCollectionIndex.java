@@ -165,8 +165,12 @@ public final class VectorCollectionIndex implements VectorIndex {
    * @throws EmbeddingSpaceMismatchException if the collection records a recipe
    */
   public static VectorCollectionIndex persistentIn(Path storageRoot, int dimension) {
+    return openAt(storageRoot, dimension, null);
+  }
+
+  private static VectorCollectionIndex openAt(Path storageRoot, int dimension, Shipping shipping) {
     Objects.requireNonNull(storageRoot, "storageRoot");
-    var opening = openPersistent(storageRoot, dimension, null);
+    var opening = openPersistent(storageRoot, dimension, null, shipping);
     var collection = opening.collection();
     var stored = collection.config().recipe();
     if (stored.isPresent()) {
@@ -207,13 +211,18 @@ public final class VectorCollectionIndex implements VectorIndex {
    *     vectors and records none
    */
   public static VectorCollectionIndex persistentIn(Path storageRoot, EmbeddingRecipe recipe) {
+    return openAt(storageRoot, recipe, null);
+  }
+
+  private static VectorCollectionIndex openAt(
+      Path storageRoot, EmbeddingRecipe recipe, Shipping shipping) {
     Objects.requireNonNull(storageRoot, "storageRoot");
     Objects.requireNonNull(recipe, "recipe");
     var dimension = recipe.dimension();
     // Opened WITHOUT the recipe first, so the comparison and the refusal are ours rather than a
     // message to be pattern-matched: vectors keeps a stored recipe when none is requested, which is
     // exactly the read this needs.
-    var opening = openPersistent(storageRoot, dimension, null);
+    var opening = openPersistent(storageRoot, dimension, null, shipping);
     var probe = opening.collection();
     var stored = probe.config().recipe();
     if (stored.isPresent()) {
@@ -247,7 +256,7 @@ public final class VectorCollectionIndex implements VectorIndex {
           null,
           recipe);
     }
-    return adopt(storageRoot, recipe, opening.report());
+    return adopt(storageRoot, recipe, opening.report(), shipping);
   }
 
   /**
@@ -280,69 +289,138 @@ public final class VectorCollectionIndex implements VectorIndex {
       }
       deleteRecursively(storageRoot);
     }
-    return adopt(storageRoot, recipe, OpenReport.NOTHING);
+    return adopt(storageRoot, recipe, OpenReport.NOTHING, null);
   }
 
   /**
-   * Persistent over an object store via the vectors library's object-store seam (#61).
+   * Persistent over an object store via the vectors library's object-store seam (#61), for an
+   * embedder that declares no identity.
    *
-   * <p>This is the third rung of the mandate's progression (embedded → memory-mapped → object
-   * store). Each scope gets its own key prefix and its vectors are shuffled through the backend
-   * rather than memory-mapped from local files.
+   * <p>The third rung of the mandate's progression (embedded, memory-mapped, object store). The
+   * collection is the memory-mapped one of {@link #persistentIn(Path, int)}, kept in {@code
+   * localCache}, and every generation it commits is shipped to {@code backend} under {@code
+   * keyPrefix} by vectors' own {@code GenerationShippingSubscriber}: each file of {@code gen-N/}
+   * first, then {@code CURRENT}, so the bucket only ever names a generation whose payload is all
+   * there. Shipping is asynchronous; closing the collection waits for it.
    *
-   * @param backend the storage backend (S3, R2, MinIO, or a local-file backend for testing)
+   * <p><b>Restore.</b> When {@code localCache} holds no collection, the generation the bucket's
+   * {@code CURRENT} names is pulled into it first ({@code GenerationSync.pull}), together with the
+   * bucket's copy of {@code recipe.json}; then it is opened, checked and refused exactly as the
+   * file-backed form opens a directory. When {@code localCache} already holds a collection it is
+   * the working copy and is not overwritten: the bucket may lag it by the generations still being
+   * shipped, never lead it.
+   *
+   * @param backend the storage backend (S3, MinIO, or a local-file backend for testing)
    * @param keyPrefix a prefix that scopes this collection within the backend; must not conflict
    *     with other collections
-   * @param localCache a local directory used as a working cache (must be absolute)
+   * @param localCache a local directory used as the working copy (must be absolute)
    * @param dimension the embedding dimension
+   * @throws EmbeddingSpaceMismatchException if the collection records a recipe
    */
   public static VectorCollectionIndex persistentIn(
       StorageBackend backend, String keyPrefix, Path localCache, int dimension) {
-    Objects.requireNonNull(backend, "backend");
-    Objects.requireNonNull(keyPrefix, "keyPrefix");
+    var shipping = Shipping.of(backend, keyPrefix);
     Objects.requireNonNull(localCache, "localCache");
-    return new VectorCollectionIndex(
-        buildObjectStore(backend, keyPrefix, localCache, dimension, null),
-        dimension,
-        OpenReport.NOTHING);
+    shipping.hydrate(localCache);
+    return openAt(localCache, dimension, shipping);
   }
 
   /**
-   * Persistent over an object store, bound to an embedding recipe (#61).
+   * Persistent over an object store, bound to an embedding recipe (#61): {@link
+   * #persistentIn(StorageBackend, String, Path, int)} with the recipe checks of {@link
+   * #persistentIn(Path, EmbeddingRecipe)}.
    *
-   * <p>The recipe is recorded alongside the vectors so a later open with a different recipe can be
-   * refused, exactly as {@link #persistentIn(Path, EmbeddingRecipe)} does for the file-backed form.
+   * <p>The recipe sidecar is written to the bucket ({@code <keyPrefix>recipe.json}) before any
+   * generation that anchors it is shipped, the order vectors keeps locally ({@code RecipeStore}),
+   * so a collection restored from the bucket alone carries its recipe and a restore after a commit
+   * killed part-way still opens ({@code RecipeAnchorTrapTest}, {@code ObjectStoreFloorTest}).
+   *
+   * @throws EmbeddingSpaceMismatchException if the collection records another recipe, or holds
+   *     vectors and records none
    */
   public static VectorCollectionIndex persistentIn(
       StorageBackend backend, String keyPrefix, Path localCache, EmbeddingRecipe recipe) {
-    Objects.requireNonNull(backend, "backend");
-    Objects.requireNonNull(keyPrefix, "keyPrefix");
+    var shipping = Shipping.of(backend, keyPrefix);
     Objects.requireNonNull(localCache, "localCache");
     Objects.requireNonNull(recipe, "recipe");
-    return new VectorCollectionIndex(
-        buildObjectStore(backend, keyPrefix, localCache, recipe.dimension(), recipe),
-        recipe.dimension(),
-        OpenReport.NOTHING);
+    shipping.hydrate(localCache);
+    var index = openAt(localCache, recipe, shipping);
+    try {
+      shipping.putRecipe(localCache);
+    } catch (IOException e) {
+      index.close();
+      throw new UncheckedIOException("cannot ship the embedding recipe under " + keyPrefix, e);
+    }
+    return index;
   }
 
-  private static VectorCollection buildObjectStore(
-      StorageBackend backend,
-      String keyPrefix,
-      Path localCache,
-      int dimension,
-      EmbeddingRecipe recipe) {
-    var builder =
-        VectorCollection.builder()
-            .dimension(dimension)
-            .metric(METRIC)
-            .storagePath(localCache)
-            .objectStore(backend, keyPrefix)
-            .backgroundCompaction(PRUNE_INTERVAL)
-            .retainGenerations(RETAINED_GENERATIONS);
-    if (recipe != null) {
-      builder.embeddingRecipe(recipe);
+  /**
+   * Where a collection's generations are shipped, and how a fresh local copy is hydrated from it.
+   */
+  private record Shipping(StorageBackend backend, String prefix) {
+
+    static Shipping of(StorageBackend backend, String keyPrefix) {
+      Objects.requireNonNull(backend, "backend");
+      Objects.requireNonNull(keyPrefix, "keyPrefix");
+      return new Shipping(backend, normalisePrefix(keyPrefix));
     }
-    return builder.build();
+
+    com.integrallis.vectors.db.GenerationSubscriber subscriber() {
+      return new com.integrallis.vectors.db.GenerationShippingSubscriber(backend, prefix);
+    }
+
+    /**
+     * Pulls the bucket's current generation and its recipe sidecar into {@code localCache} when it
+     * holds no collection; a local collection is the working copy and is left alone.
+     */
+    void hydrate(Path localCache) {
+      if (holdsCollection(localCache)) {
+        return;
+      }
+      try {
+        Files.createDirectories(localCache);
+        var recipe = backend.get(prefix + FileFormat.RECIPE_FILE);
+        if (recipe != null) {
+          // Unanchored until a pulled manifest names it; vectors ignores it otherwise.
+          Files.write(localCache.resolve(FileFormat.RECIPE_FILE), recipe);
+        }
+        com.integrallis.vectors.db.GenerationSync.pull(backend, prefix, localCache);
+      } catch (IOException e) {
+        throw new UncheckedIOException(
+            "cannot restore the vectors collection from the object store under '" + prefix + "'",
+            e);
+      }
+    }
+
+    /** Ships the local recipe sidecar, if any, unless the bucket already holds the same bytes. */
+    void putRecipe(Path localCache) throws IOException {
+      var local = localCache.resolve(FileFormat.RECIPE_FILE);
+      if (!Files.isRegularFile(local)) {
+        return;
+      }
+      var bytes = Files.readAllBytes(local);
+      var shipped = backend.get(prefix + FileFormat.RECIPE_FILE);
+      if (shipped == null || !java.util.Arrays.equals(shipped, bytes)) {
+        backend.put(prefix + FileFormat.RECIPE_FILE, bytes);
+      }
+    }
+  }
+
+  /** {@code ""} or a prefix ending in {@code /}, as vectors' shipper normalises it. */
+  static String normalisePrefix(String prefix) {
+    if (prefix == null || prefix.isEmpty() || prefix.equals("/")) {
+      return "";
+    }
+    var p = prefix.startsWith("/") ? prefix.substring(1) : prefix;
+    return p.endsWith("/") ? p : p + "/";
+  }
+
+  /**
+   * The number of the generation the collection serves: what a caller that ships it compares with
+   * the bucket's {@code CURRENT} to tell whether shipping has caught up (#61).
+   */
+  public long storedGeneration() {
+    return collection.generationNumber();
   }
 
   /**
@@ -358,14 +436,19 @@ public final class VectorCollectionIndex implements VectorIndex {
    * even if the build then fails; after the build it is exactly the file the anchor names.
    */
   private static VectorCollectionIndex adopt(
-      Path storageRoot, EmbeddingRecipe recipe, OpenReport earlier) {
+      Path storageRoot, EmbeddingRecipe recipe, OpenReport earlier, Shipping shipping) {
     try {
       Files.createDirectories(storageRoot);
       RecipeStore.write(storageRoot, recipe);
+      if (shipping != null) {
+        // The bucket's copy of the sidecar, before any generation that anchors it is shipped: the
+        // same order, for the same reason, as the local one (#61).
+        shipping.putRecipe(storageRoot);
+      }
     } catch (IOException e) {
       throw new UncheckedIOException("cannot write the embedding recipe under " + storageRoot, e);
     }
-    var opening = openPersistent(storageRoot, recipe.dimension(), recipe);
+    var opening = openPersistent(storageRoot, recipe.dimension(), recipe, shipping);
     return new VectorCollectionIndex(
         opening.collection(), recipe.dimension(), earlier.then(opening.report()));
   }
@@ -433,7 +516,8 @@ public final class VectorCollectionIndex implements VectorIndex {
   /** A collection opened from disk, with what opening it found and did. */
   private record Opening(VectorCollection collection, OpenReport report) {}
 
-  private static VectorCollection build(Path storageRoot, int dimension, EmbeddingRecipe recipe) {
+  private static VectorCollection build(
+      Path storageRoot, int dimension, EmbeddingRecipe recipe, Shipping shipping) {
     var builder =
         VectorCollection.builder()
             .dimension(dimension)
@@ -443,6 +527,10 @@ public final class VectorCollectionIndex implements VectorIndex {
             .retainGenerations(RETAINED_GENERATIONS);
     if (recipe != null) {
       builder.embeddingRecipe(recipe);
+    }
+    if (shipping != null) {
+      // vectors' own shipper, closed with the collection; one per collection built.
+      builder.replicateTo(shipping.subscriber());
     }
     return builder.build();
   }
@@ -483,7 +571,8 @@ public final class VectorCollectionIndex implements VectorIndex {
    *       newer generation again.
    * </ul>
    */
-  private static Opening openPersistent(Path storageRoot, int dimension, EmbeddingRecipe recipe) {
+  private static Opening openPersistent(
+      Path storageRoot, int dimension, EmbeddingRecipe recipe, Shipping shipping) {
     finishInterruptedDiscard(storageRoot);
     var onDisk = generationsOnDisk(storageRoot).stream().sorted().toList();
     if (!onDisk.isEmpty()
@@ -492,11 +581,11 @@ public final class VectorCollectionIndex implements VectorIndex {
             .allMatch(n -> readable(generationDirectory(storageRoot, n), n) != null)) {
       var report = discard(storageRoot, -1, onDisk);
       warnDiscarded(storageRoot, onDisk, report);
-      return new Opening(build(storageRoot, dimension, recipe), report);
+      return new Opening(build(storageRoot, dimension, recipe, shipping), report);
     }
     VectorCollection collection;
     try {
-      collection = build(storageRoot, dimension, recipe);
+      collection = build(storageRoot, dimension, recipe, shipping);
     } catch (RuntimeException failure) {
       throw refusal(storageRoot, "vectors could not open it (" + describe(failure) + ")", failure);
     }
@@ -523,7 +612,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     var newest = above.getLast();
     writeCurrent(storageRoot, newest);
     try {
-      var adopted = build(storageRoot, dimension, recipe);
+      var adopted = build(storageRoot, dimension, recipe, shipping);
       LOG.log(
           System.Logger.Level.INFO,
           "vectors collection at "
@@ -1350,7 +1439,7 @@ public final class VectorCollectionIndex implements VectorIndex {
    * second). The crash walk-back of {@link #RETAINED_GENERATIONS} generations is kept. A collection
    * given to {@link #over} without vectors' pruner is not pruned by this method, so its {@code
    * compact} waits the full time and throws: purge it by other means. An object-store backend's
-   * copies are not reached here either.
+   * copies are not reached here; {@link ObjectStoreFloor#purgeHistory()} removes them (#61).
    */
   @Override
   public void compact() {

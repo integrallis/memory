@@ -51,6 +51,7 @@ import picocli.CommandLine.Spec;
       ProfileCommand.class,
       UpCommand.class,
       DownCommand.class,
+      RestoreFloorCommand.class,
       SchemaCommand.class,
       ShellCommand.class,
       CompletionCommand.class

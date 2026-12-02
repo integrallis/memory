@@ -247,6 +247,27 @@ Records what has changed in the codebase. Entries are factual and added as work 
   resources already serve is an OKF v0.2-conformant bundle, and a second, export-shaped tree under
   the same `memory://tenant/user/` uris would collide on `MEMORY.md` and `index.md`.
 
+- **Object-store durable floor (#61), off by default.** `memory.server.storage.backend=s3|local-file`
+  (with `bucket`, `prefix`, `endpoint` for MinIO/R2, `region`, `path`, `commit-interval`,
+  `retain-generations`) ships the records, sessions, attachments and erasure ledger (local
+  append-only logs, still the working copy in `memory.server.data-dir`) to the bucket as immutable
+  segments grouped into generations, each published by a conditional put of vectors'
+  `StorageManifest` (the commit point; a second writer loses it and stops). With
+  `memory.server.index=vectors` the collection ships to `<prefix>vectors/` through vectors' own
+  `GenerationShippingSubscriber`, its `recipe.json` first. A server started on an empty data
+  directory restores the scope from the bucket alone, byte for byte (`ObjectStorageRestoreHttpTest`,
+  MinIO in `S3FloorRestoreTest`). Group commit every second; every erasure-ledger write commits
+  before it returns. An erasure purge pass now also deletes every older generation, unreferenced
+  segment and older vectors generation from the bucket and lists the prefix to prove it before
+  certifying `PURGED`; bucket-side object versioning is not reached (#328). `azure` is refused:
+  vectors 0.1.36, which this build resolves, has no Azure backend. Credentials come only from the
+  AWS SDK's default chain. `/api/v1/config` reports `storage.*` (`storage.backend=none` when off).
+  Library: `Memory.Builder.persistentIn(DurableStorage)` (new SPI in memory-api),
+  `ObjectStoreFloor` in memory-store-vectors (`open`, `commit`, `generations`, `restoreAt` for a
+  point-in-time copy with the newest ledger), `FileDocumentStore.readCommitted`. The object-store
+  `VectorCollectionIndex.persistentIn` openers now hydrate an empty cache from the bucket and apply
+  the same recipe checks as the file-backed ones. No timing is claimed; restore times are printed by
+  the tests only.
 - `SummarySurvivalSweep` (#265) selects its cases: `-Psurvival.caseIds=<id,..>` runs exactly those
   cases in that order (an unknown id is an error), `-Psurvival.sample=<n>:<seed>` draws a
   deterministic sample stratified by question type (proportional by largest remainder, at least

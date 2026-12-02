@@ -29,6 +29,17 @@
         <Bug pattern="EI_EXPOSE_REP"/>
     </Match>
     <Match>
+        <!-- DurableStorage (#61) exists to hand its stores to the memory that persists in them; a
+             copy would be a store nothing ships to the bucket. -->
+        <Class name="com.integrallis.memory.store.vectors.ObjectStoreFloor"/>
+        <Or>
+            <Method name="documentStore"/>
+            <Method name="sessionStore"/>
+            <Method name="attachmentStore"/>
+        </Or>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+    <Match>
         <Class name="com.integrallis.memory.spring.ai.MemoryRecallAdvisor$Builder"/>
         <Method name="store"/>
         <Bug pattern="EI_EXPOSE_REP2"/>

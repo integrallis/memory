@@ -96,6 +96,10 @@ public final class Memory implements AutoCloseable {
   private final DocumentStore attachmentStore;
   private final boolean taskOutcomeGate;
   private final com.integrallis.memory.store.embedded.StoreDirectoryLock directoryLock;
+
+  /** The durable storage the stores came from (#61), closed after them; {@code null} if none. */
+  private final com.integrallis.memory.api.store.DurableStorage durableStorage;
+
   private final java.util.concurrent.atomic.AtomicBoolean closed =
       new java.util.concurrent.atomic.AtomicBoolean();
 
@@ -114,6 +118,7 @@ public final class Memory implements AutoCloseable {
   private Memory(
       Builder builder, com.integrallis.memory.store.embedded.StoreDirectoryLock directoryLock) {
     this.directoryLock = directoryLock;
+    this.durableStorage = builder.durableStorage;
     // Embeds what fits: a text the model refuses for its length is split and pooled, never
     // refused by the store (#65).
     this.embedder = WindowedEmbedder.over(builder.embedder);
@@ -199,6 +204,12 @@ public final class Memory implements AutoCloseable {
     // Kept dreaming proposals are erased by epoch on the roll-forward path too (#317).
     erasurePurge.addRestoreGuard(
         erasure -> dreaming.discardBelow(erasure.segment(), erasure.segmentEpoch()));
+    // Durable storage that keeps older copies removes them in every pass, after the stores were
+    // compacted and before anything is certified PURGED (#61). Registered before the resume below,
+    // so a purge on build cannot certify over copies it never reached.
+    if (durableStorage != null) {
+      erasurePurge.addStep("durable storage history", durableStorage::purgeHistory);
+    }
     this.lifecycle = new LifecycleMaintenance(builder.types, builder.maintenanceWriterId);
     this.curation = new Compaction(builder.maintenanceWriterId);
     this.types = builder.types;
@@ -2028,7 +2039,16 @@ public final class Memory implements AutoCloseable {
         sessions::close,
         attachmentStore,
         engine.erasureLedger(),
+        durableStorage,
         directoryLock);
+  }
+
+  /**
+   * The durable storage this memory's stores were opened from ({@code
+   * Builder.persistentIn(DurableStorage)}), or empty (#61).
+   */
+  public java.util.Optional<com.integrallis.memory.api.store.DurableStorage> durableStorage() {
+    return java.util.Optional.ofNullable(durableStorage);
   }
 
   private static void closeResources(AutoCloseable... resources) {
@@ -2075,6 +2095,7 @@ public final class Memory implements AutoCloseable {
     private DocumentStore sessionStore;
     private DocumentStore attachmentStore;
     private com.integrallis.memory.api.erasure.ErasureLedger erasureLedger;
+    private com.integrallis.memory.api.store.DurableStorage durableStorage;
     private java.time.Duration purgeWindow = MemoryStore.DEFAULT_PURGE_WINDOW;
     private java.time.Duration purgeMargin = java.time.Duration.ofHours(1);
     private int purgeBatch = 100;
@@ -2228,9 +2249,39 @@ public final class Memory implements AutoCloseable {
      */
     public Builder persistentIn(java.nio.file.Path directory) {
       this.directory = Objects.requireNonNull(directory, "directory");
+      this.durableStorage = null;
       this.persistentDocuments = true;
       this.persistentSessions = true;
       this.persistentLedger = true;
+      return this;
+    }
+
+    /**
+     * Persists every store in {@code storage} (#61): the records, sessions, attachments and erasure
+     * ledger it hands out, and, unless {@link #vectorIndex} was given, the vector index it keeps
+     * for the embedder (when it keeps one). memory-store-vectors' {@code ObjectStoreFloor} is the
+     * implementation over an object store:
+     *
+     * <pre>{@code
+     * Memory.builder()
+     *     .embedder(embedder)
+     *     .persistentIn(ObjectStoreFloor.open(S3StorageBackend.create(bucket, region),
+     *         "scopes/acme/", Path.of("/var/lib/memory")))
+     *     .build();
+     * }</pre>
+     *
+     * <p>Every erasure purge pass runs {@link
+     * com.integrallis.memory.api.store.DurableStorage#purgeHistory()} after compacting the stores.
+     * The memory closes the stores and then the storage. Replaces a {@code persistentIn(Path)}
+     * directory; the storage locks its own medium. As with a directory, records restored are
+     * reindexed with {@link Memory#reindexAll()} for any the vector index lacks.
+     */
+    public Builder persistentIn(com.integrallis.memory.api.store.DurableStorage storage) {
+      this.durableStorage = Objects.requireNonNull(storage, "storage");
+      this.directory = null;
+      this.persistentDocuments = false;
+      this.persistentSessions = false;
+      this.persistentLedger = false;
       return this;
     }
 
@@ -2376,6 +2427,15 @@ public final class Memory implements AutoCloseable {
       }
       if (sessionStore == null) {
         sessionStore = new com.integrallis.memory.store.embedded.InMemoryDocumentStore();
+      }
+      if (durableStorage != null) {
+        documentStore = durableStorage.documentStore();
+        sessionStore = durableStorage.sessionStore();
+        attachmentStore = durableStorage.attachmentStore();
+        erasureLedger = durableStorage.erasureLedger();
+        if (vectorIndex == null) {
+          vectorIndex = durableStorage.vectorIndex(embedder).orElse(null);
+        }
       }
       if (vectorIndex == null) {
         vectorIndex =

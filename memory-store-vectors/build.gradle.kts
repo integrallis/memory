@@ -15,5 +15,12 @@ dependencies {
     // recipe-bound factories and EmbeddingSpaceMismatchException), so callers compile against it.
     api("com.integrallis:vectors-core:${property("vectorsVersion")}")
 
+    // The object-store floor (#61) ships the embedded store's own logs: the working copy stays a
+    // FileDocumentStore, so everything the facade does with one (torn-tail repair, compaction)
+    // still applies, and the bucket holds the same bytes.
+    implementation(project(":memory-store-embedded"))
+    // api: StorageBackend is in the signatures of ObjectStoreFloor and the object-store openers.
+    api("com.integrallis:vectors-storage:${property("vectorsVersion")}")
+
     testImplementation(testFixtures(project(":memory-api")))
 }

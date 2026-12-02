@@ -38,6 +38,29 @@ memory:
     token: ${MEMORY_TOKEN:}
     # Where memories live between restarts; empty = in-memory only.
     data-dir: ${MEMORY_DATA_DIR:}
+    storage:
+      # The object-store durable floor (#61). none (the default) keeps everything in data-dir only.
+      # s3 (AWS, or any S3-compatible endpoint: MinIO, R2) or local-file ships the records,
+      # sessions, attachments, erasure ledger and (index=vectors) the vector collection to the
+      # bucket as generations committed by a conditional put of a manifest; data-dir, required,
+      # is the working copy, and a server started with an empty data-dir restores the scope from
+      # the bucket alone. azure is refused by this build (vectors 0.1.37+ carries its backend).
+      # Off because nothing here has been measured on it. Credentials are never a property: S3
+      # reads the AWS SDK's default chain (AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY, a profile, an
+      # instance role). /api/v1/config reports storage.* (locations, generation, restore time),
+      # never a secret. One server writes a prefix; a second writer is refused at its first commit.
+      backend: ${MEMORY_STORAGE_BACKEND:none} # none | s3 | local-file | azure (refused)
+      bucket: ${MEMORY_STORAGE_BUCKET:}
+      prefix: ${MEMORY_STORAGE_PREFIX:memory/}
+      endpoint: ${MEMORY_STORAGE_ENDPOINT:} # empty = AWS; else e.g. http://minio:9000
+      region: ${MEMORY_STORAGE_REGION:}
+      path: ${MEMORY_STORAGE_PATH:} # the root directory of a local-file backend
+      # Group commit: writes reach the bucket within this interval (an erasure, before its
+      # response). A lost data-dir loses at most this much.
+      commit-interval: ${MEMORY_STORAGE_COMMIT_INTERVAL:PT1S}
+      # Generations kept for point-in-time restores (ObjectStoreFloor.restoreAt). An erasure purge
+      # deletes every generation but the newest, so no retained one holds an erased segment.
+      retain-generations: ${MEMORY_STORAGE_RETAIN_GENERATIONS:2}
     embedder: ${MEMORY_EMBEDDER:gemma} # gemma | minilm
     audit:
       # Newline-delimited JSON of every admission decision -- admitted, duplicate, superseded,

@@ -620,8 +620,11 @@ public class MemoryServerConfig {
       @Value("${memory.server.admission.decision-gate.timeout:PT10S}") String gateTimeout,
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.admission.TypedDecisionGate>
-          decisionGates) {
+          decisionGates,
+      org.springframework.beans.factory.ObjectProvider<ObjectStorage.Settings> objectStorages) {
     var dataDir = directoryOwner.configured();
+    // Off when no ObjectStorage configuration is in the context (a sliced test context).
+    var objectStorage = objectStorages.getIfAvailable(ObjectStorage.Settings::none);
     var builder =
         Memory.builder()
             .embedder(embedder)
@@ -679,7 +682,29 @@ public class MemoryServerConfig {
                         com.integrallis.memory.api.admission.AdmissionJournal.toFile(
                             java.nio.file.Path.of(journalFile)))));
     journal.ifPresent(j -> System.out.println("[memory-server] audit journal: " + journalFile));
-    if (dataDir != null && !dataDir.isBlank()) {
+    // The object-store durable floor (#61), off unless memory.server.storage.backend names one:
+    // the same four logs as below, kept in the data directory and shipped to the bucket.
+    com.integrallis.memory.store.vectors.ObjectStoreFloor floor = null;
+    if (objectStorage.enabled()) {
+      var ledgerFile =
+          erasureLedger != null && !erasureLedger.isBlank()
+              ? java.nio.file.Path.of(erasureLedger)
+              : java.nio.file.Path.of(dataDir == null ? "" : dataDir).resolve("erasures.log");
+      floor = ObjectStorage.open(objectStorage, dataDir, ledgerFile);
+      builder.persistentIn(floor);
+      System.out.println(
+          "[memory-server] persistence: "
+              + java.nio.file.Path.of(dataDir).toAbsolutePath()
+              + " with an object-store floor: "
+              + objectStorage.backend()
+              + " prefix="
+              + floor.describe().get("prefix")
+              + " generation="
+              + floor.currentGeneration()
+              + (floor.restored()
+                  ? " (restored from the bucket in " + floor.restoreMillis() + " ms)"
+                  : ""));
+    } else if (dataDir != null && !dataDir.isBlank()) {
       var directory = java.nio.file.Path.of(dataDir);
       System.out.println("[memory-server] persistence: " + directory.toAbsolutePath());
       // The Spring-owned directory lease was acquired before this bean was invoked. It is
@@ -718,7 +743,11 @@ public class MemoryServerConfig {
     // `brute` remains available and remains the instrument to compare against when the corpus
     // grows an order of magnitude, where the recall loss and the speed gain move in opposite
     // directions.
-    installIndex(builder, indexKind, embedder, dataDir, rebuildVectors);
+    if (floor != null) {
+      installFloorIndex(builder, floor, indexKind, embedder, rebuildVectors);
+    } else {
+      installIndex(builder, indexKind, embedder, dataDir, rebuildVectors);
+    }
     var rerankModel = models.rerank().configured();
     if (rerank) {
       // The configuration is part of the evidence: a rerank arm and a plain arm must be
@@ -874,6 +903,43 @@ public class MemoryServerConfig {
    * fails a test rather than a parity suite three modules away (#200).
    */
   static final java.util.List<String> INDEXES = java.util.List.of("brute", "vectors");
+
+  /**
+   * The retrieval index over the object-store floor (#61): {@code vectors} is the floor's
+   * collection, shipped to the bucket beside the logs; {@code brute} stays the in-memory exact
+   * scan, rebuilt from the restored records at boot.
+   */
+  static void installFloorIndex(
+      Memory.Builder builder,
+      com.integrallis.memory.store.vectors.ObjectStoreFloor floor,
+      String indexKind,
+      Embedder embedder,
+      boolean rebuildVectors) {
+    if (rebuildVectors) {
+      throw new IllegalStateException(
+          "memory.server.vectors.rebuild=true is not supported with an object-store floor yet:"
+              + " the collection's generations are in the bucket as well as the data directory");
+    }
+    switch (indexKind) {
+      case "brute" -> {
+        builder.vectorIndex(
+            new com.integrallis.memory.store.embedded.BruteForceVectorIndex(embedder.dimension()));
+        System.out.println("[memory-server] index: brute (exact scan, in-memory)");
+      }
+      case "vectors" -> {
+        var index = floor.vectorIndex(embedder).orElseThrow();
+        builder.vectorIndex(index);
+        System.out.println(
+            "[memory-server] index: vectors dim="
+                + embedder.dimension()
+                + " storage=object-store "
+                + floor.describe().get("vectors"));
+      }
+      default ->
+          throw new IllegalArgumentException(
+              "unknown index '" + indexKind + "' — expected one of " + INDEXES);
+    }
+  }
 
   /**
    * Installs the retrieval index {@code indexKind} names on {@code builder}. {@code brute} installs

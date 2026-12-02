@@ -70,6 +70,7 @@ public final class FileDocumentStore implements DocumentStore {
   private final boolean strictReplay;
   private long tornBytesDropped;
   private long compactions;
+  private boolean closed;
 
   private record Entry(String value, Instant expiresAt) {
     boolean isExpiredAt(Instant now) {
@@ -427,9 +428,89 @@ public final class FileDocumentStore implements DocumentStore {
     }
   }
 
+  /**
+   * A consistent read of the log's complete records, for a caller that ships the log elsewhere
+   * (#61).
+   *
+   * @param compactions how many compactions this log had been through when {@code offset} was read;
+   *     a reader passes back the value of the read it continues
+   * @param offset where {@link #bytes} begin: the offset asked for, or 0 when the log was rewritten
+   *     since (a compaction) and must be read again from its start
+   * @param end the end of the log's last complete record when this was read
+   * @param bytes the log's bytes from {@code offset}, ending at a record boundary
+   */
+  public record LogRead(long compactions, long offset, long end, byte[] bytes) {
+    public LogRead {
+      bytes = bytes.clone();
+    }
+
+    @Override
+    public byte[] bytes() {
+      return bytes.clone();
+    }
+
+    /** Whether more complete records follow {@link #bytes} (the read was cut at its maximum). */
+    public boolean truncated() {
+      return offset + bytes.length < end;
+    }
+  }
+
+  /**
+   * Reads the log's bytes from {@code from}, ending at a record boundary, under the write lock so
+   * no record is half-written when the read is taken (#61). An object-store floor ships the log as
+   * immutable segments this way: each read continues the last from where it ended, and the
+   * concatenation of the reads is the log, byte for byte.
+   *
+   * <p>If the log was rewritten ({@link #compact()}) since the read being continued, which the
+   * caller tells by passing back that read's {@link LogRead#compactions()}, the read starts again
+   * at 0: the rewritten log shares no prefix with the old one. A torn final record found at open
+   * and not yet cut is never included. Reads only; nothing is written or cut.
+   *
+   * @param from the offset to continue from: the previous read's {@code offset + bytes.length}
+   * @param compactionsSeen the previous read's {@link LogRead#compactions()}, 0 for a first read of
+   *     a freshly opened store
+   * @param maxBytes the most bytes to return; the read ends at a record boundary only when it is
+   *     not cut short by this ({@link LogRead#truncated()})
+   */
+  public LogRead readCommitted(long from, long compactionsSeen, int maxBytes) {
+    if (maxBytes <= 0) {
+      throw new IllegalArgumentException("maxBytes must be positive: " + maxBytes);
+    }
+    synchronized (writeLock) {
+      try {
+        if (!closed) {
+          writer.flush();
+        }
+        var size = Files.exists(log) ? Files.size(log) : 0L;
+        var cut = pendingCut;
+        var end = cut != null ? Math.min(cut[0], size) : size;
+        var start = compactions != compactionsSeen || from < 0 || from > end ? 0L : from;
+        var length = (int) Math.min(end - start, maxBytes);
+        var bytes = new byte[length];
+        if (length > 0) {
+          try (var channel = java.nio.channels.FileChannel.open(log, StandardOpenOption.READ)) {
+            var buffer = java.nio.ByteBuffer.wrap(bytes);
+            var at = start;
+            while (buffer.hasRemaining()) {
+              var read = channel.read(buffer, at);
+              if (read < 0) {
+                throw new IOException("document log " + log + " ended early at " + at);
+              }
+              at += read;
+            }
+          }
+        }
+        return new LogRead(compactions, start, end, bytes);
+      } catch (IOException e) {
+        throw new UncheckedIOException("cannot read document log at " + log, e);
+      }
+    }
+  }
+
   @Override
   public void close() {
     synchronized (writeLock) {
+      closed = true;
       try {
         writer.flush();
         try (var channel = java.nio.channels.FileChannel.open(log, StandardOpenOption.WRITE)) {

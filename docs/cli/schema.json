@@ -166,7 +166,7 @@
       "description" : "Print version information and exit."
     } ],
     "parameters" : [ ],
-    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "forget", "export", "import", "erase", "task", "config", "profile", "up", "down", "schema", "shell", "completion" ]
+    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "forget", "export", "import", "erase", "task", "config", "profile", "up", "down", "restore-floor", "schema", "shell", "completion" ]
   }, {
     "path" : "memory remember",
     "description" : "Store a memory through admission: deduplicated, contradiction-checked, and judged by the write policy. Prints the admission decision and the memory it left in place. A refusal exits 3.",
@@ -986,6 +986,46 @@
       "takesValue" : true,
       "label" : "SECONDS",
       "description" : "How long to wait for the process to exit (default: 10)."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory restore-floor",
+    "description" : "List an object-store floor's generations, or copy one into an empty store.",
+    "options" : [ {
+      "names" : [ "--bucket-path" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "DIR",
+      "description" : "The local-file floor's root (memory.server.storage.path)."
+    }, {
+      "names" : [ "--prefix" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "PREFIX",
+      "description" : "The scope's key prefix (default: memory/, as memory.server.storage.prefix)."
+    }, {
+      "names" : [ "--generation" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "N",
+      "description" : "The generation to copy; omitted, the retained generations are listed."
+    }, {
+      "names" : [ "--target" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "DIR",
+      "description" : "An empty directory to copy the generation into, then read with --store."
     }, {
       "names" : [ "-h", "--help" ],
       "global" : false,
