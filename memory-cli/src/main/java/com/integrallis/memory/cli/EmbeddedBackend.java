@@ -103,6 +103,7 @@ final class EmbeddedBackend implements Backend {
   private final WritePolicies writePolicies;
   private final IsolationPolicy isolation;
   private final boolean taskOutcomeGate;
+  private final boolean erasureEnabled;
 
   private Memory memory;
   private LazyEmbedder embedder;
@@ -117,7 +118,19 @@ final class EmbeddedBackend implements Backend {
     this.writePolicies = writePolicies(env.variables());
     this.isolation = isolation(env.variables());
     this.taskOutcomeGate = flag(env.variables(), "MEMORY_TASKS_OUTCOME_GATE");
+    this.erasureEnabled = flag(env.variables(), ERASURE_ENABLED);
   }
+
+  /** Turns embedded erasure on, as memory.server.erasure.enabled turns the server's route on. */
+  static final String ERASURE_ENABLED = "MEMORY_ERASURE_ENABLED";
+
+  /** The shared secret the embedded erasure authority accepts, as the server's shared-secret. */
+  static final String ERASURE_SHARED_SECRET = "MEMORY_ERASURE_SHARED_SECRET";
+
+  /**
+   * The credential an erasure presents, in both modes (remote: the X-Erasure-Credential header).
+   */
+  static final String ERASURE_CREDENTIAL = "MEMORY_ERASURE_CREDENTIAL";
 
   static Map<String, String> policyVariables() {
     var variables = new LinkedHashMap<String, String>();
@@ -130,6 +143,10 @@ final class EmbeddedBackend implements Backend {
     variables.put("MEMORY_ISOLATION_GRANTS", "embedded isolation: reader>owner:cap grants");
     variables.put(
         "MEMORY_TASKS_OUTCOME_GATE", "embedded task scopes: promote only a verified success");
+    variables.put(ERASURE_ENABLED, "embedded erasure: allow `memory erase` (off by default)");
+    variables.put(
+        ERASURE_SHARED_SECRET,
+        "embedded erasure: the secret the erasure authority accepts (none: every erasure denied)");
     return Collections.unmodifiableMap(variables);
   }
 
@@ -187,6 +204,12 @@ final class EmbeddedBackend implements Backend {
     reported.put("writePolicy", writePolicies.describe());
     reported.put("isolation", isolation.describe());
     reported.put("taskOutcomeGate", String.valueOf(taskOutcomeGate));
+    reported.put("erasure", erasureEnabled ? "enabled" : "disabled");
+    reported.put(
+        "okf",
+        "export, import ("
+            + (writePolicies.defaults().mayAdmit(WriteAuthority.IMPORT) ? "admitted" : "refused")
+            + " as IMPORT by the default write policy)");
     if (Files.isDirectory(store)) {
       // Lines of erasures already PURGED that this read found in the journal and could only hide
       // (#317): the next write command removes them. Opened as a reader, which writes nothing.
@@ -346,6 +369,213 @@ final class EmbeddedBackend implements Backend {
   @Override
   public Optional<List<AdmissionJournal.Entry>> journal() {
     return open(false, false).journal(principal(), segment());
+  }
+
+  // ------------------------------------------------------------------ OKF interchange (#19, #20)
+
+  /** As memory-server's {@code GET /api/v1/okf/export}: the segment as the principal reads it. */
+  @Override
+  public SortedMap<String, String> exportOkf() {
+    return open(false, false).exportOkf(principal(), segment());
+  }
+
+  /** As memory-server's {@code POST /api/v1/okf/import}: into the principal's own scope. */
+  @Override
+  public Map<String, Object> importOkf(Path bundle) {
+    if (!Files.isDirectory(bundle)) {
+      throw CliException.notFound("no OKF bundle directory at " + bundle);
+    }
+    return open(true, true).importOkf(principal(), ownScope(), bundle).fields();
+  }
+
+  // ------------------------------------------------------------------ scoped forget (#85)
+
+  /** As memory-server's {@code POST /api/v1/memories/forget/preview}: as the user. */
+  @Override
+  public Map<String, Object> forgetPreview(ForgetQuery query) {
+    var preview =
+        forgetting(
+            () ->
+                // As a writer over an existing store: the dry run is journalled, and the apply that
+                // may follow in this invocation reuses this opening.
+                open(Files.isDirectory(store), false)
+                    .forgetPreview(
+                        user(),
+                        segment(),
+                        new com.integrallis.memory.api.erasure.ForgetSelector(
+                            query.type(), query.predicate(), query.from(), query.to())));
+    return Backend.previewFields(
+        preview.previewId(),
+        preview.selector(),
+        preview.ids(),
+        preview.total(),
+        preview.state(),
+        preview.at().toString(),
+        preview.derived());
+  }
+
+  /** As memory-server's {@code POST /api/v1/memories/forget/apply}: as the user. */
+  @Override
+  public Map<String, Object> forgetApply(
+      String previewId,
+      Optional<List<String>> ids,
+      WriteAuthority authority,
+      Optional<String> reason) {
+    var certificate =
+        forgetting(
+            () ->
+                open(true, false)
+                    .forgetApply(
+                        user(),
+                        segment(),
+                        previewId,
+                        ids.orElse(null),
+                        authority,
+                        reason.orElse(null)));
+    return Backend.certificateFields(
+        certificate.previewId(),
+        certificate.selector(),
+        certificate.authority().name(),
+        certificate.issuedBy(),
+        certificate.reason(),
+        certificate.state(),
+        certificate.forgotten(),
+        certificate.at().toString(),
+        certificate.derived());
+  }
+
+  /** A forget step, its library failures given the exit codes memory-server's statuses map to. */
+  private static <T> T forgetting(java.util.function.Supplier<T> step) {
+    try {
+      return step.get();
+    } catch (com.integrallis.memory.api.erasure.ForgetRefusedException refused) {
+      throw new CliException(ExitCode.REFUSED, refused.getMessage(), refused);
+    } catch (IllegalStateException conflict) {
+      // A stale preview (StaleForgetException) or no dry run: 409 on the server.
+      throw new CliException(ExitCode.CONFLICT, conflict.getMessage(), conflict);
+    } catch (IllegalArgumentException invalid) {
+      // Ids outside the dry run, or no condition at all: 400 on the server.
+      throw new CliException(ExitCode.ERROR, invalid.getMessage(), invalid);
+    }
+  }
+
+  // ------------------------------------------------------------------ erasure (#317)
+
+  /**
+   * As memory-server's {@code POST /api/v1/admin/erasure}, with the same gates in the same order:
+   * off unless {@value #ERASURE_ENABLED} is true (not found, as the server's disabled route is a
+   * 404); the segment restated as {@code tenant/user}; an {@link
+   * com.integrallis.memory.api.erasure.ErasureAuthority} resolved as the server resolves it (one on
+   * the classpath, else the shared secret in {@value #ERASURE_SHARED_SECRET}, else none), which
+   * denies by default and is shown the credential in {@value #ERASURE_CREDENTIAL}. There is no
+   * allow-all.
+   *
+   * <p>The command line is one process per command, so the purge pass that the server schedules
+   * runs here at once, after the erasure: the segment's bytes leave the store's files before the
+   * command returns, and the certificate reports {@code PURGED}.
+   */
+  @Override
+  public Map<String, Object> erase(Erase request) {
+    if (!erasureEnabled) {
+      throw CliException.notFound(
+          "erasure is disabled for this store: set "
+              + ERASURE_ENABLED
+              + "=true, the embedded counterpart of memory.server.erasure.enabled; nothing was"
+              + " erased");
+    }
+    var label = settings.tenant() + "/" + settings.user();
+    if (!label.equals(request.confirmSegment())) {
+      throw new CliException(
+          ExitCode.ERROR,
+          "confirmSegment must equal the segment being erased; expected "
+              + label
+              + " and got "
+              + request.confirmSegment());
+    }
+    var authority = com.integrallis.memory.api.erasure.ErasureAuthority.discover();
+    if (authority == com.integrallis.memory.api.erasure.ErasureAuthority.denyAll()) {
+      authority =
+          com.integrallis.memory.api.erasure.ErasureAuthority.sharedSecret(
+              env.variables().get(ERASURE_SHARED_SECRET));
+    }
+    com.integrallis.memory.api.erasure.ErasureAuthority.Decision decision;
+    try {
+      decision =
+          authority.authorize(
+              new com.integrallis.memory.api.erasure.ErasureAuthority.Request(
+                  label,
+                  request.requestId(),
+                  request.issuedBy(),
+                  Optional.ofNullable(env.variables().get(ERASURE_CREDENTIAL))
+                      .filter(value -> !value.isBlank())));
+    } catch (RuntimeException e) {
+      // An authority that fails is a denial, never an allowance, as on the server.
+      decision =
+          new com.integrallis.memory.api.erasure.ErasureAuthority.Decision.Denied(
+              "erasure authorisation failed");
+    }
+    if (decision
+        instanceof com.integrallis.memory.api.erasure.ErasureAuthority.Decision.Denied denied) {
+      throw new CliException(ExitCode.REFUSED, denied.reason());
+    }
+    var approvedBy =
+        ((com.integrallis.memory.api.erasure.ErasureAuthority.Decision.Allowed) decision)
+            .approvedBy();
+    var body = new LinkedHashMap<String, Object>();
+    if (request.dryRun()) {
+      body.put("segment", label);
+      body.put("requestId", request.requestId());
+      body.put("wouldEraseRecords", open(false, false).engine().records(segment()).size());
+      body.put("erased", false);
+      return body;
+    }
+    var memory = open(true, true);
+    com.integrallis.memory.api.erasure.ErasureCertificate certificate;
+    try {
+      certificate =
+          memory.erase(
+              Principal.user(settings.user(), settings.tenant()), segment(), request.requestId());
+    } catch (com.integrallis.memory.core.MemoryStore.DuplicateErasureRequestException duplicate) {
+      throw new CliException(ExitCode.CONFLICT, duplicate.getMessage(), duplicate);
+    }
+    memory.purgePending();
+    certificate = memory.erasureStatus(settings.tenant(), request.requestId()).orElse(certificate);
+    body.put("segment", label);
+    body.put("requestId", certificate.requestId());
+    body.put("erasedAt", certificate.erasedAt().toString());
+    body.put("recordsErased", certificate.recordsErased());
+    body.put("method", certificate.method().name());
+    body.put("issuedBy", certificate.issuedBy());
+    body.put("approvedBy", approvedBy);
+    body.put("complete", certificate.complete());
+    body.put(
+        "journal",
+        !certificate.journalRedactable()
+            ? "cannot-redact"
+            : certificate.purgeStatus() == com.integrallis.memory.api.erasure.PurgeStatus.PURGED
+                ? "removed"
+                : "hidden");
+    body.put(
+        "journalEntriesRedacted",
+        certificate.journalEntriesRedacted().isPresent()
+            ? certificate.journalEntriesRedacted().getAsInt()
+            : null);
+    // The server's guarded and structured sessions and CANTOR receipts have no embedded store.
+    body.put("structuredEntriesErased", 0);
+    body.put("cantorReceiptsErased", 0);
+    body.put("purgeStatus", certificate.purgeStatus().name());
+    body.put("purgeDeadline", certificate.purgeDeadline().toString());
+    body.put("purgedAt", certificate.purgedAt().map(Object::toString).orElse(null));
+    body.put(
+        "overdue",
+        certificate.purgeStatus() != com.integrallis.memory.api.erasure.PurgeStatus.PURGED
+            && Instant.now().isAfter(certificate.purgeDeadline()));
+    return body;
+  }
+
+  /** The user, never the agent: forget and erasure act for the user's segment, as on the server. */
+  private Principal user() {
+    return Principal.user(settings.user(), settings.tenant());
   }
 
   // ------------------------------------------------------------------ task scopes (#292)

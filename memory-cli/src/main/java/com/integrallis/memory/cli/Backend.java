@@ -287,6 +287,141 @@ public interface Backend extends AutoCloseable {
     }
   }
 
+  // ------------------------------------------------------------------ OKF interchange (#19, #20)
+
+  /**
+   * The principal's segment as an OKF v0.2 bundle, as the principal may read it: relative path to
+   * text, in path order.
+   */
+  SortedMap<String, String> exportOkf();
+
+  /**
+   * Imports the OKF bundle in the directory {@code bundle} into the principal's own scope: every
+   * concept is admitted with the authority {@code IMPORT}, through deduplication, contradiction and
+   * the write policy.
+   *
+   * @return the import report's fields ({@code OkfImport.Report.fields()})
+   * @throws CliException refused (3) when the write policy does not admit {@code IMPORT}
+   */
+  java.util.Map<String, Object> importOkf(java.nio.file.Path bundle);
+
+  // ------------------------------------------------------------------ scoped forget (#85)
+
+  /**
+   * What a scoped forget selects; at least one condition is given.
+   *
+   * @param type the memory type
+   * @param predicate the claim predicate, as stored
+   * @param from recorded at or after
+   * @param to recorded at or before
+   */
+  record ForgetQuery(
+      Optional<String> type,
+      Optional<String> predicate,
+      Optional<Instant> from,
+      Optional<Instant> to) {
+    public ForgetQuery {
+      Objects.requireNonNull(type, "type");
+      Objects.requireNonNull(predicate, "predicate");
+      Objects.requireNonNull(from, "from");
+      Objects.requireNonNull(to, "to");
+    }
+  }
+
+  /**
+   * A forget's dry run in the user's segment: nothing is retired. The fields of the library's
+   * {@code ForgetPreview}: {@code previewId}, {@code selector}, {@code ids}, {@code total}, {@code
+   * state}, {@code at}, {@code derived}.
+   */
+  java.util.Map<String, Object> forgetPreview(ForgetQuery query);
+
+  /**
+   * Applies a dry run this backend took: retires the listed ids, or {@code ids} of them, and
+   * answers the fields of the library's {@code ForgetCertificate}: {@code previewId}, {@code
+   * selector}, {@code authority}, {@code issuedBy}, {@code reason}, {@code state}, {@code
+   * forgotten}, {@code at}, {@code derived}.
+   *
+   * @throws CliException conflict (4) when the segment moved since the dry run; refused (3) when
+   *     the write policy does not let the authority supersede
+   */
+  java.util.Map<String, Object> forgetApply(
+      String previewId,
+      Optional<List<String>> ids,
+      WriteAuthority authority,
+      Optional<String> reason);
+
+  /** A forget preview's fields in order, the same in both modes. */
+  static java.util.Map<String, Object> previewFields(
+      String previewId,
+      String selector,
+      List<String> ids,
+      int total,
+      String state,
+      String at,
+      List<String> derived) {
+    var map = new java.util.LinkedHashMap<String, Object>();
+    map.put("previewId", previewId);
+    map.put("selector", selector);
+    map.put("ids", List.copyOf(ids));
+    map.put("total", total);
+    map.put("state", state);
+    map.put("at", at);
+    map.put("derived", List.copyOf(derived));
+    return map;
+  }
+
+  /** A forget certificate's fields in order, the same in both modes. */
+  static java.util.Map<String, Object> certificateFields(
+      String previewId,
+      String selector,
+      String authority,
+      String issuedBy,
+      String reason,
+      String state,
+      List<String> forgotten,
+      String at,
+      List<String> derived) {
+    var map = new java.util.LinkedHashMap<String, Object>();
+    map.put("previewId", previewId);
+    map.put("selector", selector);
+    map.put("authority", authority);
+    map.put("issuedBy", issuedBy);
+    map.put("reason", reason);
+    map.put("state", state);
+    map.put("forgotten", List.copyOf(forgotten));
+    map.put("at", at);
+    map.put("derived", List.copyOf(derived));
+    return map;
+  }
+
+  // ------------------------------------------------------------------ erasure (#317)
+
+  /**
+   * A segment erasure, as memory-server's {@code POST /api/v1/admin/erasure} takes it.
+   *
+   * @param requestId the erasure request being fulfilled, from the privacy process
+   * @param issuedBy who is performing it
+   * @param confirmSegment must equal {@code tenant/user}, restated by hand
+   * @param dryRun report the scope without erasing
+   */
+  record Erase(String requestId, String issuedBy, String confirmSegment, boolean dryRun) {
+    public Erase {
+      Objects.requireNonNull(requestId, "requestId");
+      Objects.requireNonNull(issuedBy, "issuedBy");
+      Objects.requireNonNull(confirmSegment, "confirmSegment");
+    }
+  }
+
+  /**
+   * Erases the user's whole segment, removing its bytes, or reports what would go. Disabled unless
+   * the backend enabled it, and authorised by an erasure authority that denies by default.
+   *
+   * @return the fields memory-server's erasure route answers with
+   * @throws CliException not found (6) when erasure is disabled; refused (3) when the authority
+   *     denies it; conflict (4) when the request id already erased another segment
+   */
+  java.util.Map<String, Object> erase(Erase request);
+
   @Override
   void close();
 

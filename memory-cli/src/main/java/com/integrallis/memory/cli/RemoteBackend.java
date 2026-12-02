@@ -73,12 +73,14 @@ final class RemoteBackend implements Backend {
   private final ServerToken token;
   private final boolean insecureToken;
   private final HttpClient http;
+  private final String erasureCredential;
 
   RemoteBackend(Settings settings, CliEnvironment env, boolean insecureToken) {
     this.settings = Objects.requireNonNull(settings, "settings");
     this.server = settings.server().orElseThrow();
     this.token = ServerToken.resolve(env);
     this.insecureToken = insecureToken;
+    this.erasureCredential = env.variables().get(EmbeddedBackend.ERASURE_CREDENTIAL);
     // NEVER is the client's default too; it is stated because the token's scope depends on it: a
     // followed redirect would carry the Authorization header to whatever origin the server named.
     this.http =
@@ -260,6 +262,155 @@ final class RemoteBackend implements Backend {
     return Optional.of(entries);
   }
 
+  // ------------------------------------------------------------------ OKF interchange (#19, #20)
+
+  /** {@code GET /api/v1/okf/export}: the bundle as {@code files}, path to text. */
+  @Override
+  public SortedMap<String, String> exportOkf() {
+    var data = send("GET", "/api/v1/okf/export" + principalQuery(), null, Map.of()).data();
+    var files = new TreeMap<String, String>();
+    var listed = data == null ? null : data.get("files");
+    if (listed != null) {
+      for (var entry : listed.properties()) {
+        files.put(entry.getKey(), entry.getValue().asString());
+      }
+    }
+    return files;
+  }
+
+  /**
+   * {@code POST /api/v1/okf/import}: the bundle's files, read as the importer reads a directory
+   * (Markdown, dot files skipped), sent as {@code files}.
+   */
+  @Override
+  public Map<String, Object> importOkf(java.nio.file.Path bundle) {
+    if (!java.nio.file.Files.isDirectory(bundle)) {
+      throw CliException.notFound("no OKF bundle directory at " + bundle);
+    }
+    var body = principalBody();
+    body.put("files", com.integrallis.memory.core.okf.OkfBundle.files(bundle));
+    return fields(send("POST", "/api/v1/okf/import", body, Map.of()).data());
+  }
+
+  // ------------------------------------------------------------------ scoped forget (#85)
+
+  /** {@code POST /api/v1/memories/forget/preview}, as the user: the route takes no agent. */
+  @Override
+  public Map<String, Object> forgetPreview(ForgetQuery query) {
+    var body = userBody();
+    query.type().ifPresent(type -> body.put("type", type));
+    query.predicate().ifPresent(predicate -> body.put("predicate", predicate));
+    query.from().ifPresent(from -> body.put("from", from.toString()));
+    query.to().ifPresent(to -> body.put("to", to.toString()));
+    var data = send("POST", "/api/v1/memories/forget/preview", body, Map.of()).data();
+    return Backend.previewFields(
+        data.get("previewId").asString(),
+        data.get("selector").asString(),
+        texts(data.get("ids")),
+        data.get("total").asInt(),
+        data.get("state").asString(),
+        instantText(data.get("at")),
+        texts(data.get("derived")));
+  }
+
+  /** {@code POST /api/v1/memories/forget/apply}, citing the preview this backend took. */
+  @Override
+  public Map<String, Object> forgetApply(
+      String previewId,
+      Optional<List<String>> ids,
+      WriteAuthority authority,
+      Optional<String> reason) {
+    var body = userBody();
+    body.put("previewId", previewId);
+    body.put("authority", authority.name());
+    ids.ifPresent(list -> body.put("ids", list));
+    reason.ifPresent(why -> body.put("reason", why));
+    var data = send("POST", "/api/v1/memories/forget/apply", body, Map.of()).data();
+    return Backend.certificateFields(
+        data.get("previewId").asString(),
+        data.get("selector").asString(),
+        data.get("authority").asString(),
+        data.get("issuedBy").asString(),
+        data.get("reason").asString(),
+        data.get("state").asString(),
+        texts(data.get("forgotten")),
+        instantText(data.get("at")),
+        texts(data.get("derived")));
+  }
+
+  // ------------------------------------------------------------------ erasure (#317)
+
+  /**
+   * {@code POST /api/v1/admin/erasure} for the user's segment. The credential in {@value
+   * EmbeddedBackend#ERASURE_CREDENTIAL} goes as {@code X-Erasure-Credential} under the API token's
+   * transport rule: to a loopback or https server, or over plain http with {@code
+   * --insecure-token}. A disabled route answers 404 with no body, reported as not found.
+   */
+  @Override
+  public Map<String, Object> erase(Erase request) {
+    var body = new LinkedHashMap<String, Object>();
+    body.put("tenantId", settings.tenant());
+    body.put("subjectId", settings.user());
+    body.put("requestId", request.requestId());
+    body.put("issuedBy", request.issuedBy());
+    body.put("confirmSegment", request.confirmSegment());
+    body.put("dryRun", request.dryRun());
+    var headers = new LinkedHashMap<String, String>();
+    var credential = erasureCredential;
+    if (credential != null && !credential.isBlank()) {
+      var target = URI.create(server + "/api/v1/admin/erasure");
+      var scheme = target.getScheme() == null ? "" : target.getScheme();
+      if (!ServerToken.isLoopback(target) && !scheme.equalsIgnoreCase("https") && !insecureToken) {
+        throw new CliException(
+            ExitCode.INSECURE_TRANSPORT,
+            "not sending the erasure credential to "
+                + server
+                + ": it is plain http to a host that is not loopback. Use the server's https URL,"
+                + " or pass --insecure-token to send it anyway. Nothing was sent");
+      }
+      headers.put("X-Erasure-Credential", credential);
+    }
+    var response = exchange("POST", "/api/v1/admin/erasure", body, headers);
+    if (response.statusCode() == 404 && response.body().isBlank()) {
+      throw CliException.notFound(
+          "memory-server at "
+              + server
+              + " has erasure disabled (memory.server.erasure.enabled); nothing was erased");
+    }
+    return fields(answer(response).data());
+  }
+
+  /** The user's principal fields, without an agent: forget and erasure act for the user. */
+  private Map<String, Object> userBody() {
+    var body = new LinkedHashMap<String, Object>();
+    body.put("userId", settings.user());
+    body.put("namespace", settings.tenant());
+    return body;
+  }
+
+  private static List<String> texts(JsonNode array) {
+    var out = new ArrayList<String>();
+    if (array != null) {
+      array.forEach(node -> out.add(node.asString()));
+    }
+    return out;
+  }
+
+  /** An instant as the server wrote it: an ISO string, or anything else as its JSON text. */
+  private static String instantText(JsonNode node) {
+    return node == null || node.isNull()
+        ? null
+        : node.isString() ? node.asString() : node.toString();
+  }
+
+  /** A JSON object as ordered fields: strings, numbers, booleans, nulls, lists and maps. */
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> fields(JsonNode object) {
+    return object == null || !object.isObject()
+        ? new LinkedHashMap<>()
+        : JSON.treeToValue(object, LinkedHashMap.class);
+  }
+
   // ------------------------------------------------------------------ task scopes (#292)
 
   /** {@code POST /api/v1/tasks}. */
@@ -408,6 +559,12 @@ final class RemoteBackend implements Backend {
 
   private Answer send(
       String method, String pathAndQuery, Map<String, Object> body, Map<String, String> headers) {
+    return answer(exchange(method, pathAndQuery, body, headers));
+  }
+
+  /** Sends one request and answers the raw response, before any status is interpreted. */
+  private HttpResponse<String> exchange(
+      String method, String pathAndQuery, Map<String, Object> body, Map<String, String> headers) {
     var target = URI.create(server + pathAndQuery);
     var builder =
         HttpRequest.newBuilder(target)
@@ -438,6 +595,11 @@ final class RemoteBackend implements Backend {
       Thread.currentThread().interrupt();
       throw new CliException(ExitCode.ERROR, "interrupted while calling " + server, e);
     }
+    return response;
+  }
+
+  /** A response's {@code data}, or the failure its status and envelope describe. */
+  private Answer answer(HttpResponse<String> response) {
     var status = response.statusCode();
     if (status == 401) {
       throw new CliException(

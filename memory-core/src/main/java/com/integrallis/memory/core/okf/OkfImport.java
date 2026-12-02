@@ -150,6 +150,35 @@ public final class OkfImport {
     public List<Item> of(Outcome outcome) {
       return items.stream().filter(i -> i.outcome() == outcome).toList();
     }
+
+    /**
+     * The report as plain fields, in order: {@code declaredVersion}, {@code counts} (one per
+     * outcome), {@code items} (each concept's {@code conceptId}, {@code recordId}, {@code outcome},
+     * {@code detail}), {@code homeless} and {@code timestampWarnings}. The one shape every surface
+     * writes (memory-server's import route, the command line in both modes), so they cannot differ.
+     */
+    public Map<String, Object> fields() {
+      var counts = new java.util.LinkedHashMap<String, Object>();
+      for (var outcome : Outcome.values()) {
+        counts.put(outcome.name(), of(outcome).size());
+      }
+      var rows = new ArrayList<Map<String, Object>>();
+      for (var item : items) {
+        var row = new java.util.LinkedHashMap<String, Object>();
+        row.put("conceptId", item.conceptId());
+        row.put("recordId", item.recordId());
+        row.put("outcome", item.outcome().name());
+        row.put("detail", item.detail());
+        rows.add(row);
+      }
+      var fields = new java.util.LinkedHashMap<String, Object>();
+      fields.put("declaredVersion", declaredVersion);
+      fields.put("counts", counts);
+      fields.put("items", rows);
+      fields.put("homeless", homeless);
+      fields.put("timestampWarnings", timestampWarnings);
+      return fields;
+    }
   }
 
   /** The claim predicate every imported concept carries. */
@@ -177,7 +206,31 @@ public final class OkfImport {
       Embedder embedder,
       AdmissionSettings settings,
       Instant now) {
+    return importBundle(
+        store, scope, bundle, embedder, settings, now, java.util.function.UnaryOperator.identity());
+  }
+
+  /**
+   * Imports the bundle at {@code bundle} into {@code scope}, each concept's record first passed
+   * through {@code admissible}: the caller's own admission checks, run before anything of that
+   * concept is written (memory-facade passes the secured store's, so an import is held to the
+   * access control and the PII policy a {@code remember} is). It answers the record to store or
+   * throws to refuse it; a refusal is that concept's {@code REFUSED} outcome, with the exception's
+   * message, and the other concepts are imported as usual. It must not change the content: an
+   * import keeps a concept's text verbatim so that a second import of the same bundle stays a
+   * no-op, so a record answered with other content (a redacting PII policy) is refused instead of
+   * stored rewritten.
+   */
+  public static Report importBundle(
+      MemoryStore store,
+      MemoryScope scope,
+      Path bundle,
+      Embedder embedder,
+      AdmissionSettings settings,
+      Instant now,
+      java.util.function.UnaryOperator<MemoryRecord> admissible) {
     Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(admissible, "admissible");
     Objects.requireNonNull(embedder, "embedder");
     Objects.requireNonNull(settings, "settings");
     var loaded = OkfBundle.load(bundle);
@@ -212,7 +265,8 @@ public final class OkfImport {
             store.atomically(
                 () -> {
                   store.requireEpoch(scope, readEpoch);
-                  return importOne(store, scope, concept, embedding, settings, now, readEpoch);
+                  return importOne(
+                      store, scope, concept, embedding, settings, now, readEpoch, admissible);
                 });
         if (!imported.homeless().isEmpty()) {
           homeless.put(concept.id(), imported.homeless());
@@ -246,7 +300,8 @@ public final class OkfImport {
       float[] embedding,
       AdmissionSettings settings,
       Instant now,
-      long readEpoch) {
+      long readEpoch,
+      java.util.function.UnaryOperator<MemoryRecord> admissible) {
     var all = store.history(scope, PREFIX + concept.id(), PREDICATE);
     // An earlier import of this concept that stopped between its admit and its supersede (a
     // failed write) left its reading marked pending. That supersession is finished first, through
@@ -273,7 +328,27 @@ public final class OkfImport {
               vouched.changedFrom(
                   String.join(",", earlier.stream().map(MemoryRecord::id).toList())));
     }
-    var record = mapped.record();
+    MemoryRecord record;
+    try {
+      record = Objects.requireNonNull(admissible.apply(mapped.record()), "admissible record");
+    } catch (RuntimeException refusedByCaller) {
+      return new Imported(
+          new Item(
+              concept.id(), "", Outcome.REFUSED, repaired + OkfBundle.reasonOf(refusedByCaller)),
+          mapped.homeless());
+    }
+    if (!record.content().equals(mapped.record().content())
+        || !record.id().equals(mapped.record().id())) {
+      return new Imported(
+          new Item(
+              concept.id(),
+              "",
+              Outcome.REFUSED,
+              repaired
+                  + "the admission checks would store this concept rewritten (a redacting PII"
+                  + " policy); an import keeps the text verbatim, so it is refused instead"),
+          mapped.homeless());
+    }
     // Unchanged once normalised (#367): the same content and keys, however the timestamps are
     // spelt, is no new reading.
     var unchanged = priors.stream().filter(p -> sameReading(p, record)).findFirst();

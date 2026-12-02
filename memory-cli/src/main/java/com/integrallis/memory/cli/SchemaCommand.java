@@ -85,6 +85,10 @@ final class SchemaCommand extends SubCommand {
         variable(
             ServerToken.FILE_VARIABLE,
             "remote: a file holding the server's API token, such as its <data-dir>/token"));
+    environment.add(
+        variable(
+            EmbeddedBackend.ERASURE_CREDENTIAL,
+            "erase: the credential shown to the erasure authority (remote: X-Erasure-Credential)"));
     EmbeddedBackend.POLICY_VARIABLES.forEach((name, sets) -> environment.add(variable(name, sets)));
     fields.put("environment", environment);
     var commands = new ArrayList<Map<String, Object>>();

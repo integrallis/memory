@@ -89,23 +89,71 @@ public final class OkfExport {
       MemoryStore store, com.integrallis.memory.api.model.MemoryScope scope, Path dir)
       throws IOException {
     Objects.requireNonNull(dir, "dir");
-    if (Files.isDirectory(dir)) {
-      try (var entries = Files.list(dir)) {
-        if (entries.findAny().isPresent()) {
-          throw new IllegalStateException(dir + " is not empty; an export never overwrites");
-        }
-      }
-    }
+    requireEmpty(dir);
     var tree = renderTree(store.records(scope));
+    writeTree(tree, dir);
+    return tree;
+  }
+
+  /**
+   * Writes a rendered bundle ({@link #renderTree}) into {@code dir}, which must be empty or absent:
+   * an export never overwrites. Every path must be relative and stay inside {@code dir}, so a tree
+   * that arrived from elsewhere (a memory-server's export, read by the command line) cannot write
+   * outside it.
+   *
+   * @throws IllegalStateException when {@code dir} holds anything
+   * @throws IllegalArgumentException when a path is absolute, climbs out, or is not a {@code .md}
+   *     file
+   */
+  public static void writeTree(SortedMap<String, String> tree, Path dir) throws IOException {
+    Objects.requireNonNull(tree, "tree");
+    Objects.requireNonNull(dir, "dir");
+    requireEmpty(dir);
+    var root = dir.toAbsolutePath().normalize();
+    for (var file : tree.keySet()) {
+      requireBundlePath(root, file);
+    }
     for (var file : tree.entrySet()) {
-      var target = dir.resolve(file.getKey());
+      var target = root.resolve(file.getKey()).normalize();
       var parent = target.getParent();
       if (parent != null) {
         Files.createDirectories(parent);
       }
       Files.writeString(target, file.getValue(), StandardCharsets.UTF_8);
     }
-    return tree;
+  }
+
+  /** Refuses a bundle path that is not a relative {@code .md} file inside {@code root}. */
+  static void requireBundlePath(Path root, String file) {
+    if (file == null
+        || file.isBlank()
+        || file.startsWith("/")
+        || file.indexOf('\\') >= 0
+        || file.indexOf('\0') >= 0
+        || file.matches("^[A-Za-z]:.*")
+        || !file.endsWith(".md")) {
+      throw new IllegalArgumentException("not a relative .md bundle path: " + file);
+    }
+    for (var segment : file.split("/", -1)) {
+      if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) {
+        throw new IllegalArgumentException("a bundle path stays inside the bundle: " + file);
+      }
+    }
+    if (!root.resolve(file).normalize().startsWith(root)) {
+      throw new IllegalArgumentException("a bundle path stays inside the bundle: " + file);
+    }
+  }
+
+  private static void requireEmpty(Path dir) throws IOException {
+    if (Files.isDirectory(dir)) {
+      try (var entries = Files.list(dir)) {
+        if (entries.findAny().isPresent()) {
+          throw new IllegalStateException(dir + " is not empty; an export never overwrites");
+        }
+      }
+    } else if (Files.exists(dir)) {
+      throw new IllegalStateException(dir + " is not a directory; an export never overwrites");
+    }
   }
 
   /** The bundle's files, relative path to content. Pure: the same records give the same files. */

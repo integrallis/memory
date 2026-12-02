@@ -501,6 +501,19 @@ public class ConfigController {
     }
     // Who may admit and who may supersede, per scope (#22), read from the store that enforces it.
     config.put("admissionPolicy", memory.engine().writePolicies().describe());
+    // OKF interchange (#19, #20) at /api/v1/okf: export always, import as IMPORT through admission,
+    // so the default write policy decides whether it admits (a scope's own policy may differ).
+    config.put(
+        "okf",
+        "export, import ("
+            + (memory
+                    .engine()
+                    .writePolicies()
+                    .defaults()
+                    .mayAdmit(com.integrallis.memory.api.provenance.WriteAuthority.IMPORT)
+                ? "admitted"
+                : "refused")
+            + " as IMPORT by the default write policy)");
     // The gates compaction passes through (#268): the same policy, trust gate and pins.
     config.put("compaction", com.integrallis.memory.core.Compaction.describeGates());
     // What a derived memory does when a source is retired (#267), read from the store that acts.
