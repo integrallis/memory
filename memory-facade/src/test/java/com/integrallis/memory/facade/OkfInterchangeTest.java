@@ -244,6 +244,22 @@ class OkfInterchangeTest {
   }
 
   @Test
+  void aBundleTheValidatorFindsErrorsInIsRefusedWithItsFindingsAndNothingIsWritten()
+      throws IOException {
+    var in = bundle(dir.resolve("in"));
+    write(in.resolve("notes/loose.md"), "Just a line of text, with no front matter.\n");
+
+    assertThatExceptionOfType(OkfValidator.InvalidBundleException.class)
+        .isThrownBy(() -> first.importOkf(SELF, SCOPE, in))
+        .satisfies(
+            e ->
+                assertThat(e.result().errors())
+                    .anyMatch(f -> f.contains("notes/loose.md") && f.contains("frontmatter")))
+        .withMessageContaining("notes/loose.md");
+    assertThat(first.engine().records(SCOPE)).isEmpty();
+  }
+
+  @Test
   void anExportNeverOverwritesADirectoryThatHoldsAnything() throws IOException {
     first.importOkf(SELF, SCOPE, bundle(dir.resolve("in")));
     write(dir.resolve("out/keep.md"), "mine");

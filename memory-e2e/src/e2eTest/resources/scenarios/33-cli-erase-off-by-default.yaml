@@ -13,6 +13,19 @@ steps:
   - request: {method: POST, path: /api/v1/admin/erasure, body: {tenantId: default, subjectId: moss, requestId: dsar-off, issuedBy: dpo, confirmSegment: default/moss, dryRun: false}}
     expect:
       status: 404
+  - note: a body the route would refuse does not reveal it either (no 400 before the 404)
+    request: {method: POST, path: /api/v1/admin/erasure, body: {tenantId: default, subjectId: moss}}
+    expect:
+      status: 404
+  - request: {method: POST, path: /api/v1/admin/erasure, body: {bogus: 1}}
+    expect:
+      status: 404
+  - request: {method: GET, path: "/api/v1/admin/erasure/dsar-off"}
+    expect:
+      status: 404
+  - cli: {user: moss, env: {MEMORY_ERASURE_CREDENTIAL: anything}, args: [erase, --status, --request-id, dsar-off, -o, json]}
+    expect:
+      status: 6
   - cli: {user: moss, env: {MEMORY_ERASURE_CREDENTIAL: anything}, args: [erase, --request-id, dsar-off, --issued-by, dpo, --confirm-segment, default/moss, -o, json]}
     expect:
       status: 6

@@ -435,7 +435,8 @@ class CliParityTest {
                 "default/jordan",
                 "-o",
                 "json"),
-            List.of("erase", "--request-id", "dsar-parity", "-o", "json")));
+            List.of("erase", "--request-id", "dsar-parity", "-o", "json"),
+            List.of("erase", "--status", "--request-id", "dsar-parity", "-o", "json")));
     return cases;
   }
 
