@@ -16,6 +16,10 @@ dependencies {
     implementation(project(":memory-mcp"))
     implementation(project(":memory-store-embedded"))
     implementation(project(":memory-inference"))
+    // memory.server.storage.backend=s3 (#61): vectors-storage compiles S3StorageBackend against the
+    // AWS SDK but leaves it to the application (compileOnly there). The version vectors 0.1.36
+    // builds against (vectors-storage/build.gradle.kts awsSdkVersion).
+    implementation("software.amazon.awssdk:s3:2.55.16")
 
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-validation")
@@ -37,6 +41,10 @@ dependencies {
     )
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // The object-store floor's restore against a real S3-compatible server (#61): MinIO in a
+    // container, version from Spring Boot's dependency management. Skipped without Docker
+    // locally; CI (ubuntu runners, Docker present) runs it and fails if Docker is missing there.
+    testImplementation("org.testcontainers:testcontainers")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     // The CLI's parity gate (#128): every command, embedded and against this server on a real port.
     testImplementation(project(":memory-cli"))

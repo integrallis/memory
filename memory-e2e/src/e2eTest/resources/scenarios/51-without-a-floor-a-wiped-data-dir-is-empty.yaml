@@ -1,0 +1,21 @@
+name: without-a-floor-a-wiped-data-dir-is-empty
+source: "#61 (W9.2 durable floor), the off arm of object-store-floor-restores-a-wiped-data-dir"
+story: >-
+  The same steps with memory.server.storage.backend left at its default, none: /api/v1/config
+  reports no floor, and once the data directory is deleted the restarted server holds nothing.
+  The switch is what brings the scope back, not the restart.
+server:
+  config:
+    embedder: gemma
+    persistence: "${dataDir}"
+    index: VectorCollectionIndex
+    storage.backend: none
+steps:
+  - remember: {userId: hana, authority: HUMAN, text: "Hana's passport expires in August 2031."}
+  - recall: {userId: hana, query: "When does Hana's passport expire?", limit: 3}
+    expect:
+      top: {k: 1, text: "passport expires in August 2031"}
+  - restart: {wipe: true}
+  - recall: {userId: hana, query: "When does Hana's passport expire?", limit: 3}
+    expect:
+      excludes: ["August 2031"]

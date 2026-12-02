@@ -437,6 +437,12 @@ class CliParityTest {
                 "json"),
             List.of("erase", "--request-id", "dsar-parity", "-o", "json"),
             List.of("erase", "--status", "--request-id", "dsar-parity", "-o", "json")));
+    // Reads a local floor and never a backend; the usage refusal is the same in both modes and
+    // touches nothing on disk (#61).
+    cases.put(
+        "memory restore-floor",
+        List.of(
+            List.of("restore-floor", "--bucket-path", "/nonexistent/floor", "--generation", "1")));
     return cases;
   }
 

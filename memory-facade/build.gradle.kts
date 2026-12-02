@@ -10,6 +10,11 @@ dependencies {
     // The paved road ships batteries: with no stores configured, the embedded in-JVM ones stand
     // up. Applications bringing their own stores pay nothing for these; they are tiny.
     implementation(project(":memory-store-embedded"))
+
+    // The object-store floor (#61) is reached through persistentIn(DurableStorage); its facade
+    // tests open it over a real local-file backend. Test scope only: the facade does not depend on
+    // vectors.
+    testImplementation(project(":memory-store-vectors"))
 }
 
 // The README's Java quick starts (#185) are compiled, and the library one is run, by
