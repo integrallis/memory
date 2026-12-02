@@ -31,6 +31,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
     0 = off), `update-gate` (#70, 0 = off), `memory.server.facts.salience` (#269, `all`) and
     `memory.server.facts.attribution` (#269, `off`), all in `/config`'s `admission` line. Salience
     reaches both extractors; `HostedModels.factExtractor(model, resolver, salience)` is new.
+- Removed, as unreachable and unsafe to reach (#448 WP2): `MemoryStore#batchAdmit` and
+  `BatchAdmissionDecision` (its in-store duplicate check never matched, a MERGE never wrote the
+  merged record, which carried no `derivedFrom`, and results lost candidate order),
+  `AdmissionSettings.groupedPerSessionExtraction` (read by nothing) with its `with...` method and
+  canonical-constructor component, `FactExtractor#extractBatch` (`LocalFactExtractor` keeps its
+  batch method for memory-bench's probe), and the claim index: `ClaimIndex`,
+  `InMemoryClaimIndex`, `MemoryStore#claimIndex` and its constructor parameter, and the seeded
+  `ClaimGraph.assemble(ClaimIndex, ...)`, which was written, never read, and took no access
+  predicate.
 - `GET /api/v1/memories/predicates/consolidation` (#54) answers the predicate consolidation dry run
   for a segment under the declared vocabulary: merges, key moves, supersessions that would start or
   stop firing, totals and the rendered plan. Read-only; refused to an isolated agent. Applying a

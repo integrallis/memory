@@ -157,7 +157,7 @@ public final class OkfCompilationSweep {
             for (var link : raw.split(",")) {
               var trimmed = link.replaceAll("[^a-zA-Z0-9_-]", "").trim();
               if (!trimmed.isEmpty() && seen.add(trimmed)) {
-                // Best-effort: get-by-id; real implementation uses ClaimIndex or id lookup
+                // Best-effort: get-by-id
               }
             }
           }

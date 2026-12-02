@@ -28,7 +28,6 @@ import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
-import com.integrallis.memory.store.embedded.InMemoryClaimIndex;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import java.time.Instant;
 import java.util.List;
@@ -54,8 +53,6 @@ class TeamMemoryIT {
   void personalRecallReturnsOnlyPersonalScope() {
     var personal = MemoryScope.of("acme", "jordan");
     var store = createStore();
-    var claimIndex = createClaimIndex(store);
-    store.claimIndex(claimIndex);
 
     admit(store, personal, "jordan", "works on project alpha");
 
@@ -69,8 +66,6 @@ class TeamMemoryIT {
   void teamScopeRecallReturnsOnlyTeamScope() {
     var team = MemoryScope.of("acme", "team-alpha");
     var store = createStore();
-    var claimIndex = createClaimIndex(store);
-    store.claimIndex(claimIndex);
 
     admit(store, team, "shared", "project alpha deadline is friday");
 
@@ -85,8 +80,6 @@ class TeamMemoryIT {
     var personal = MemoryScope.of("acme", "jordan");
     var team = MemoryScope.of("acme", "team-alpha");
     var store = createStore();
-    var claimIndex = createClaimIndex(store);
-    store.claimIndex(claimIndex);
 
     admit(store, personal, "p1", "jordan works on project alpha");
     admit(store, team, "t1", "project alpha deadline is friday");
@@ -105,8 +98,6 @@ class TeamMemoryIT {
     var personal = MemoryScope.of("acme", "jordan");
     var team = MemoryScope.of("acme", "team-alpha");
     var store = createStore();
-    var claimIndex = createClaimIndex(store);
-    store.claimIndex(claimIndex);
 
     // Distinct ids per scope. Dedup by id only applies when the same content
     // carries the same identifier in both scopes, which the vector index
@@ -130,8 +121,6 @@ class TeamMemoryIT {
     var personal = MemoryScope.of("acme", "jordan");
     var team = MemoryScope.of("acme", "team-alpha");
     var store = createStore();
-    var claimIndex = createClaimIndex(store);
-    store.claimIndex(claimIndex);
 
     admit(store, personal, "p1", "alpha");
     admit(store, team, "t1", "beta");
@@ -148,8 +137,6 @@ class TeamMemoryIT {
     var personal = MemoryScope.of("acme", "jordan");
     var team = MemoryScope.of("acme", "team-alpha");
     var store = createStore();
-    var claimIndex = createClaimIndex(store);
-    store.claimIndex(claimIndex);
 
     admit(store, personal, "p1", "jordan works alone");
 
@@ -170,43 +157,6 @@ class TeamMemoryIT {
         .hasMessageContaining("at least one scope");
   }
 
-  @Test
-  void claimGraphOptimizedAssemblyViaIndexProducesSameWalkAsFullScan() {
-    var scope = MemoryScope.of("acme", "test-graph");
-    var store = createStore();
-    var claimIndex = createClaimIndex(store);
-    store.claimIndex(claimIndex);
-
-    // Seed entity: alice. Two-hop chain: alice -(spouse)-> bob -(born-in)-> london
-    admitClaim(store, scope, "c1", "alice", "spouse", "bob", "Alice married Bob");
-    admitClaim(store, scope, "c2", "bob", "born-in", "london", "Bob was born in London");
-    // Distractor: not reachable from alice
-    admitClaim(store, scope, "c3", "charlie", "works-in", "paris", "Charlie works in Paris");
-
-    var now = T0;
-    var seeds = List.of("alice");
-    var maxDepth = 2;
-
-    // Full scan assembly
-    var full = com.integrallis.memory.core.graph.ClaimGraph.assemble(store, scope, now);
-    var fullPaths = full.walk("alice", maxDepth);
-
-    // Seed-based assembly via index
-    var seeded =
-        com.integrallis.memory.core.graph.ClaimGraph.assemble(
-            claimIndex, scope, now, seeds, maxDepth);
-    var seededPaths = seeded.walk("alice", maxDepth);
-
-    // Full scan finds both 1-hop and 2-hop paths; seeded assembly should match.
-    assertThat(fullPaths).hasSize(2);
-    assertThat(seededPaths).hasSize(2);
-    var fullStrings = fullPaths.stream().map(Object::toString).toList();
-    var seededStrings = seededPaths.stream().map(Object::toString).toList();
-    assertThat(fullStrings).anyMatch(s -> s.contains("born-in"));
-    assertThat(seededStrings).anyMatch(s -> s.contains("born-in"));
-    assertThat(seededStrings).containsExactlyInAnyOrderElementsOf(fullStrings);
-  }
-
   // ------------------------------------------------------------------- helpers
 
   private static MemoryStore createStore() {
@@ -215,12 +165,6 @@ class TeamMemoryIT {
         new BruteForceVectorIndex(4),
         new Bm25TextIndex(),
         RetrievalSettings.defaults());
-  }
-
-  private static InMemoryClaimIndex createClaimIndex(MemoryStore store) {
-    return new InMemoryClaimIndex(
-        (scope, id) ->
-            store.records(scope).stream().filter(r -> r.id().equals(id)).findFirst().orElse(null));
   }
 
   private static void admit(MemoryStore store, MemoryScope scope, String id, String text) {
