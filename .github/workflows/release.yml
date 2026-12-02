@@ -21,7 +21,7 @@ jobs:
       - name: validate tag matches version
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          VERSION="v$(grep '^version=' gradle.properties | cut -d= -f2 | tr -d ' ')"
+          VERSION="v$(grep -E '^version *=' gradle.properties | cut -d= -f2 | tr -d ' ')"
           if [[ "$TAG" != "$VERSION" ]]; then
             echo "Tag $TAG does not match gradle.properties version $VERSION"
             exit 1
@@ -49,7 +49,7 @@ jobs:
 
       - name: verify on Maven Central
         run: |
-          VERSION=$(grep '^version=' gradle.properties | cut -d= -f2 | tr -d ' ')
+          VERSION=$(grep -E '^version *=' gradle.properties | cut -d= -f2 | tr -d ' ')
           sleep 60
           curl -fsS --retry 5 --retry-delay 30 \
             "https://repo1.maven.org/maven2/com/integrallis/memory-api/${VERSION}/memory-api-${VERSION}.pom" \

@@ -24,8 +24,8 @@ In `gradle.properties`, verify that `vectorsVersion` and `modelsVersion` point t
 that were verified on `main` against the currently-green build:
 
 ```
-grep '^vectorsVersion=' gradle.properties
-grep '^modelsVersion='  gradle.properties
+grep -E '^vectorsVersion *=' gradle.properties
+grep -E '^modelsVersion *='  gradle.properties
 ```
 
 Mismatch here is the 2026-10-26 failure mode: publishing a repository that pins a version from
@@ -35,7 +35,7 @@ versions on the branch being tagged.
 ### 2. Tag
 
 ```bash
-VERSION=$(grep '^version=' gradle.properties | cut -d= -f2 | tr -d ' ')
+VERSION=$(grep -E '^version *=' gradle.properties | cut -d= -f2 | tr -d ' ')
 git tag -a "v${VERSION}" -m "Release memory ${VERSION}"
 git push origin "v${VERSION}"
 ```
