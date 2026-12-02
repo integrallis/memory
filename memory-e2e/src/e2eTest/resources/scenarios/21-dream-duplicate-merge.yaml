@@ -1,0 +1,52 @@
+name: dream-duplicate-merge
+source: "#28 duplicate merge (DreamStages.duplicateMerge, Change.supersedeBy); acceptance #29 (ProposalReview, MemoryStore.retireInFavourOf)"
+story: >-
+  With duplicate merge switched on, a dreaming run over two memories that say the same thing
+  proposes closing the later one in favour of the earlier; once I accept, only the earlier one
+  answers, the later one is kept as superseded by it, and the next run has nothing to merge.
+# The off arm is scenario 20: the same fixture, every switch at its default, no change proposed.
+# Two records of one type with the same text and different topics: different content hashes, so
+# admission stores both (a near duplicate is written beside its neighbour, MemoryStore.decide).
+server:
+  env:
+    MEMORY_DREAM_STAGE_DUPLICATE_MERGE: "true"
+  config:
+    dreaming.dream: configured
+    dreaming.stages: duplicate-merge
+    dreaming.stage.duplicate-merge: "true"
+    dreaming.stage.stale-invalidation: "false"
+    dreaming.stage.verification-backfill: "false"
+    dreaming.stage.pattern-notes: "false"
+steps:
+  - remember: {userId: ivan, authority: HUMAN, text: "Ivan prefers window seats.", topics: [travel]}
+    save: {survivor: data.id}
+  - remember: {userId: ivan, authority: HUMAN, text: "Ivan prefers window seats.", topics: [flights]}
+    save: {duplicate: data.id}
+  - dream: {userId: ivan}
+    expect:
+      fields: {data.identity: "false", data.changes: "1", data.stages.0: duplicate-merge}
+    save: {first: data.id}
+  - proposal.diff: {id: "${first}", userId: ivan}
+    expect:
+      count: {data.entries: 1}
+      fields:
+        data.entries.0.op: SUPERSEDE
+        data.entries.0.stage: duplicate-merge
+        data.entries.0.authority: CONSOLIDATION
+        data.entries.0.target: "${duplicate}"
+        data.entries.0.after.id: "${survivor}"
+  - proposal.accept: {id: "${first}", userId: ivan}
+    expect:
+      count: {data.applied: 1}
+      fields: {data.applied.0.outcome: "superseded by ${survivor}"}
+  - note: the later copy is kept, closed as superseded by the survivor
+    get: {userId: ivan, id: "${duplicate}"}
+    expect:
+      fields: {data.invalidations.0.reason: SUPERSEDED, data.metadata.supersededBy: "${survivor}"}
+  - get: {userId: ivan, id: "${survivor}"}
+    expect:
+      fields: {data.invalidations.0: <absent>}
+  - note: one current record holds the text, so the next run has nothing to merge
+    dream: {userId: ivan}
+    expect:
+      fields: {data.identity: "true", data.changes: "0", data.stages.0: duplicate-merge}

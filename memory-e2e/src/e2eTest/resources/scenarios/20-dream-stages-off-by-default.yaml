@@ -1,0 +1,38 @@
+name: dream-stages-off-by-default
+source: "#28 dreaming stages (DreamStages, memory.server.dreaming.stages.*); the off arm of scenarios 21-24"
+story: >-
+  With no dreaming stage switched on, a dreaming run over memory built to exercise every stage
+  proposes nothing: the job is the identity stage, and /config says so stage by stage.
+# The same four fixtures scenarios 21-24 use, on a server with every stage switch at its default.
+# Each of them, on its own server with its stage on, proposes that stage's change; here none does.
+server:
+  config:
+    dreaming.dream: "identity (default)"
+    dreaming.stages: identity
+    dreaming.stage.duplicate-merge: "false"
+    dreaming.stage.stale-invalidation: "false"
+    dreaming.stage.verification-backfill: "false"
+    dreaming.stage.pattern-notes: "false"
+    dreaming.stagesEvidence: unmeasured
+steps:
+  - note: duplicate-merge fixture, two records of one type with the same text
+    remember: {userId: hana, authority: HUMAN, text: "Hana prefers window seats.", topics: [travel]}
+  - remember: {userId: hana, authority: HUMAN, text: "Hana prefers window seats.", topics: [flights]}
+  - note: stale-invalidation fixture, a turn that says a memory is wrong
+    remember: {userId: hana, authority: HUMAN, text: "Hana works at Initech."}
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: hana, role: user, content: "No, Hana works at Initech."}}
+    expect: {status: 201}
+  - note: verification-backfill fixture, a turn that confirms a memory
+    remember: {userId: hana, authority: HUMAN, text: "Hana drinks green tea."}
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: hana, role: user, content: "Yes, Hana drinks green tea."}}
+    expect: {status: 201}
+  - note: pattern-notes fixture, a memory restated in two sessions
+    remember: {userId: hana, authority: HUMAN, text: "Hana runs on Sundays."}
+  - request: {method: POST, path: /api/v1/sessions/s2/messages, body: {userId: hana, role: user, content: "Reminder: Hana runs on Sundays."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/s3/messages, body: {userId: hana, role: user, content: "As always, Hana runs on Sundays."}}
+    expect: {status: 201}
+  - dream: {userId: hana}
+    expect:
+      fields: {data.identity: "true", data.changes: "0", data.stages.0: identity}
+      count: {data.stages: 1}

@@ -96,6 +96,13 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data['dreaming.trigger.on-session-end']", is("false")))
         .andExpect(jsonPath("$.data['dreaming.trigger.schedule']", is("off")))
         .andExpect(jsonPath("$.data['dreaming.dream']", is("identity (default)")))
+        // dreaming stages (#28): every built-in stage off, so the job is the identity stage
+        .andExpect(jsonPath("$.data['dreaming.stages']", is("identity")))
+        .andExpect(jsonPath("$.data['dreaming.stage.duplicate-merge']", is("false")))
+        .andExpect(jsonPath("$.data['dreaming.stage.stale-invalidation']", is("false")))
+        .andExpect(jsonPath("$.data['dreaming.stage.verification-backfill']", is("false")))
+        .andExpect(jsonPath("$.data['dreaming.stage.pattern-notes']", is("false")))
+        .andExpect(jsonPath("$.data['dreaming.stagesEvidence']", is("unmeasured")))
         .andExpect(jsonPath("$.data['dreaming.fired.turns']", is("0")))
         .andExpect(jsonPath("$.data['dreaming.fired.admissions']", is("0")))
         .andExpect(jsonPath("$.data['dreaming.fired.session-end']", is("0")))

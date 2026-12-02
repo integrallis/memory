@@ -1,0 +1,42 @@
+name: dream-pattern-notes
+source: "#28 cross-session pattern notes (DreamStages.patternNotes); acceptance #29 (ProposalReview)"
+story: >-
+  With pattern notes switched on, a memory that comes up in two of my sessions becomes a pattern
+  note derived from both sessions; once I accept, the note is stored beside the original.
+# The off arm is scenario 20: the same fixture, every switch at its default, no change proposed.
+server:
+  env:
+    MEMORY_DREAM_STAGE_PATTERN_NOTES: "true"
+  config:
+    dreaming.dream: configured
+    dreaming.stages: pattern-notes
+    dreaming.stage.duplicate-merge: "false"
+    dreaming.stage.stale-invalidation: "false"
+    dreaming.stage.verification-backfill: "false"
+    dreaming.stage.pattern-notes: "true"
+steps:
+  - remember: {userId: lena, authority: HUMAN, text: "Lena runs on Sundays."}
+    save: {source: data.id}
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: lena, role: user, content: "Reminder: Lena runs on Sundays."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/s2/messages, body: {userId: lena, role: user, content: "As always, Lena runs on Sundays."}}
+    expect: {status: 201}
+  - dream: {userId: lena}
+    expect:
+      fields: {data.changes: "1", data.stages.0: pattern-notes, data.transcripts: "2"}
+    save: {proposal: data.id}
+  - proposal.diff: {id: "${proposal}", userId: lena}
+    expect:
+      count: {data.entries: 1}
+      fields:
+        data.entries.0.op: ADD
+        data.entries.0.stage: pattern-notes
+        data.entries.0.after.content: "Lena runs on Sundays."
+      contains: ["occurs in 2 sessions: s1,s2"]
+    save: {note: data.entries.0.after.id}
+  - proposal.accept: {id: "${proposal}", userId: lena}
+    expect:
+      fields: {data.applied.0.op: ADD, data.applied.0.record: "${note}"}
+  - get: {userId: lena, id: "${note}"}
+    expect:
+      fields: {data.metadata.derivedFrom: "s1,s2"}

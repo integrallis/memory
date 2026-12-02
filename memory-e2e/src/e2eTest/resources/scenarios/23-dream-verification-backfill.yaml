@@ -1,0 +1,39 @@
+name: dream-verification-backfill
+source: "#28 verification backfill (DreamStages.verificationBackfill); acceptance #29 (ProposalReview)"
+story: >-
+  With verification backfill switched on, when I confirm a memory in conversation, a dreaming run
+  proposes recording that confirmation; once I accept, the memory carries a verification and
+  stays current.
+# The off arm is scenario 20: the same fixture, every switch at its default, no change proposed.
+server:
+  env:
+    MEMORY_DREAM_STAGE_VERIFICATION_BACKFILL: "true"
+  config:
+    dreaming.dream: configured
+    dreaming.stages: verification-backfill
+    dreaming.stage.duplicate-merge: "false"
+    dreaming.stage.stale-invalidation: "false"
+    dreaming.stage.verification-backfill: "true"
+    dreaming.stage.pattern-notes: "false"
+steps:
+  - remember: {userId: kai, authority: HUMAN, text: "Kai drinks green tea."}
+    save: {confirmed: data.id}
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: kai, role: user, content: "Yes, Kai drinks green tea."}}
+    expect: {status: 201}
+  - dream: {userId: kai}
+    expect:
+      fields: {data.changes: "1", data.stages.0: verification-backfill}
+    save: {proposal: data.id}
+  - proposal.diff: {id: "${proposal}", userId: kai}
+    expect:
+      count: {data.entries: 1}
+      fields:
+        data.entries.0.op: VERIFY
+        data.entries.0.stage: verification-backfill
+        data.entries.0.target: "${confirmed}"
+  - proposal.accept: {id: "${proposal}", userId: kai}
+    expect:
+      fields: {data.applied.0.outcome: verified}
+  - get: {userId: kai, id: "${confirmed}"}
+    expect:
+      fields: {data.invalidations.0: <absent>}
