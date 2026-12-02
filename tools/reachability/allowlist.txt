@@ -116,22 +116,14 @@ com.integrallis.memory.api.inference.PredicateResolver#inverse  debt-2026-12-02 
 com.integrallis.memory.api.inference.PredicateResolver#passthrough  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.PredicateVocabulary$Term#of  debt-2026-12-02 #448
 com.integrallis.memory.api.provenance.TrustPolicy#stripDeclaredTrust  debt-2026-12-02 #448
-com.integrallis.memory.api.store.ClaimIndex#byObject  debt-2026-12-02 #448
-com.integrallis.memory.api.store.ClaimIndex#byPredicate  debt-2026-12-02 #448
-com.integrallis.memory.api.store.ClaimIndex#bySubject  debt-2026-12-02 #448
 com.integrallis.memory.core.InMemoryAdmissionQuota#count  test and embedder accessor; the server reports the quota via describe() and each refusal as a REFUSED journal line
 com.integrallis.memory.core.MemoryStore#applyEvent  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#applyPredicateConsolidation  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#claimIndex  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#constructionOf  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#revertPredicateConsolidation  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#typedDecisionGate  library overload: installs a gate at the default 0.7 thresholds; the server installs through the three-argument overload (memory.server.admission.decision-gate.*)
 com.integrallis.memory.inference.GroundedExtractor#<init>  debt-2026-12-02 #448
 com.integrallis.memory.inference.GroundedExtractor#skippedLines  debt-2026-12-02 #448
-com.integrallis.memory.store.embedded.InMemoryClaimIndex#<init>  debt-2026-12-02 #448
-com.integrallis.memory.store.embedded.InMemoryClaimIndex#byObject  debt-2026-12-02 #448
-com.integrallis.memory.store.embedded.InMemoryClaimIndex#byPredicate  debt-2026-12-02 #448
-com.integrallis.memory.store.embedded.InMemoryClaimIndex#bySubject  debt-2026-12-02 #448
 
 # WP4 coding agents + projection
 com.integrallis.memory.core.projection.Projection$Report  debt-2026-12-02 #448
@@ -182,7 +174,6 @@ com.integrallis.memory.core.LifecycleMaintenance$MaintenanceStats#forType  debt-
 com.integrallis.memory.core.LifecycleMaintenance$MaintenanceStats#totalExpired  debt-2026-12-02 #448
 com.integrallis.memory.core.consolidation.Consolidation#globalSummaryId  debt-2026-12-02 #448
 com.integrallis.memory.core.consolidation.Consolidation#over  debt-2026-12-02 #448
-com.integrallis.memory.core.graph.ClaimGraph#assemble  debt-2026-12-02 #448
 com.integrallis.memory.core.graph.ClaimGraph#central  debt-2026-12-02 #448
 com.integrallis.memory.core.graph.ClaimGraph#rankedFrom  debt-2026-12-02 #448
 com.integrallis.memory.core.graph.ClaimGraph#reachableFrom  debt-2026-12-02 #448
