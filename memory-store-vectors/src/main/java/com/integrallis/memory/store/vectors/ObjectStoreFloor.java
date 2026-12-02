@@ -783,7 +783,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     return next;
   }
 
-  private void commitQuietly() {
+  private synchronized void commitQuietly() {
     try {
       commitNow();
     } catch (RuntimeException e) {
