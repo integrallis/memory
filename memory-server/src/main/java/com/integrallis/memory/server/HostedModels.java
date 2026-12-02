@@ -43,6 +43,22 @@ public interface HostedModels {
    */
   FactExtractor factExtractor(String model, PredicateResolver resolver);
 
+  /**
+   * As {@link #factExtractor(String, PredicateResolver)}, keeping only what the salience rule says
+   * (#269). An implementation without a salient instruction refuses anything but {@code ALL} rather
+   * than ignoring it.
+   */
+  default FactExtractor factExtractor(
+      String model,
+      PredicateResolver resolver,
+      com.integrallis.memory.api.extraction.ExtractionSalience salience) {
+    if (salience != com.integrallis.memory.api.extraction.ExtractionSalience.ALL) {
+      throw new UnsupportedOperationException(
+          getClass().getName() + " cannot extract under salience " + salience);
+    }
+    return factExtractor(model, resolver);
+  }
+
   /** A hosted summarizer for {@code model}, the vendor's id. */
   Summarizer summarizer(String model);
 
@@ -55,6 +71,14 @@ public interface HostedModels {
       @Override
       public FactExtractor factExtractor(String model, PredicateResolver resolver) {
         return new LlmFactExtractor(model, resolver);
+      }
+
+      @Override
+      public FactExtractor factExtractor(
+          String model,
+          PredicateResolver resolver,
+          com.integrallis.memory.api.extraction.ExtractionSalience salience) {
+        return new LlmFactExtractor(model, resolver, salience);
       }
 
       @Override

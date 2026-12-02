@@ -929,6 +929,21 @@ public final class Memory implements AutoCloseable {
     return maintain(scope);
   }
 
+  /**
+   * What a predicate consolidation pass would do to the segment under the installed equivalence
+   * (#54), computed without writing anything: the dry run, never the apply.
+   *
+   * <p>Segment-wide, so it is refused to an agent while agent memories are private, as reading a
+   * proposal is: the plan names claims across every agent's records.
+   */
+  public com.integrallis.memory.core.consolidation.PredicateConsolidationPlan
+      previewPredicateConsolidation(Principal who, MemoryScope scope) {
+    requireActsFor(who, scope, "preview predicate consolidation of");
+    secured.requireNotIsolatedAgent(
+        who, scope, "preview predicate consolidation of " + scope.segmentKey());
+    return engine.proposePredicateConsolidation(scope);
+  }
+
   private void requireCurates(Principal who, MemoryScope scope, String what) {
     requireActsFor(who, scope, what);
     secured.requireNotIsolatedAgent(who, scope, what + " " + scope.segmentKey());

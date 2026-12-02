@@ -222,6 +222,20 @@ public class MemoryApiController {
     if (!facts.isEmpty()) {
       var sourceId = keepSource(request, scope, tenant, metadata);
       var stored = storeFacts(request, scope, tenant, metadata, facts, sourceId);
+      if (!stored.refused().isEmpty()) {
+        var quota =
+            stored.refused().stream()
+                .anyMatch(com.integrallis.memory.api.admission.AdmissionQuota::isQuotaRefusal);
+        return ResponseEntity.status(quota ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.FORBIDDEN)
+            .body(
+                ApiResponse.error(
+                    "Stored "
+                        + (facts.size() - stored.refused().size())
+                        + " of "
+                        + facts.size()
+                        + " facts; refused: "
+                        + stored.refused().getFirst()));
+      }
       var note =
           stored.unseated().isEmpty()
               ? ""
@@ -246,7 +260,7 @@ public class MemoryApiController {
     // Nothing was written: the scope's write policy does not let this authority admit (#22). A
     // refusal, so 403 with the reason, never the 201 every written path answers with.
     if (decision instanceof AdmissionDecision.Refused refused) {
-      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+      return ResponseEntity.status(refusalStatus(refused))
           .body(ApiResponse.error("Not stored: " + refused.reason()));
     }
     var stored =
@@ -447,7 +461,18 @@ public class MemoryApiController {
    * move when they are not. Trust-conditional resolution is the open design question, not a settled
    * default.
    */
-  private record FactsStored(MemoryResponse last, List<String> unseated) {}
+  private record FactsStored(MemoryResponse last, List<String> unseated, List<String> refused) {}
+
+  /**
+   * A refused write's status: 429 when the writer's admission quota refused it (#56), since the
+   * same write may be admitted under another writer or after a restart; 403 when the scope's write
+   * policy did (#22).
+   */
+  static HttpStatus refusalStatus(AdmissionDecision.Refused refused) {
+    return com.integrallis.memory.api.admission.AdmissionQuota.isQuotaRefusal(refused.reason())
+        ? HttpStatus.TOO_MANY_REQUESTS
+        : HttpStatus.FORBIDDEN;
+  }
 
   /**
    * The source layer (#266): with {@code memory.server.admission.source-layer} on, the text the
@@ -489,6 +514,7 @@ public class MemoryApiController {
       java.util.Optional<String> sourceId) {
     var who = principalFor(request.userId(), tenant, request.agentId());
     var unseated = new ArrayList<String>();
+    var refused = new ArrayList<String>();
     MemoryRecord last = null;
     for (var fact : facts) {
       var metadata = new HashMap<>(baseMetadata);
@@ -526,9 +552,15 @@ public class MemoryApiController {
       if (decision instanceof AdmissionDecision.ContradictsUntrusted blocked) {
         unseated.add(blocked.unseatedId());
       }
+      // A fact refused (by the writer's quota, #56) was not written: never reported as stored.
+      if (decision instanceof AdmissionDecision.Refused no) {
+        refused.add(no.reason());
+      }
     }
     return new FactsStored(
-        toResponse(Objects.requireNonNull(last, "facts was non-empty")), List.copyOf(unseated));
+        toResponse(Objects.requireNonNull(last, "facts was non-empty")),
+        List.copyOf(unseated),
+        List.copyOf(refused));
   }
 
   // ------------------------------------------------------------------
@@ -639,7 +671,7 @@ public class MemoryApiController {
     // Refused by the scope's write policy (#22): nothing was closed and nothing written, so the
     // update is a 403 as a refused store is, never a 200 naming a record that does not exist.
     if (decision instanceof AdmissionDecision.Refused refused) {
-      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+      return ResponseEntity.status(refusalStatus(refused))
           .body(ApiResponse.error("Not updated: " + refused.reason()));
     }
     // An update changes what is current (#276): the tier drops the version it replaced, and is

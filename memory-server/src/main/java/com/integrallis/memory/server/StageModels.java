@@ -38,8 +38,19 @@ import com.integrallis.memory.inference.ModelRef;
  * @param facts {@code memory.server.facts.model}
  * @param summarizer {@code memory.server.summarizer.model}
  * @param rerank {@code memory.server.rerank.model}
+ * @param decisionGate {@code memory.server.admission.decision-gate.model} (#69)
  */
-public record StageModels(ModelRef facts, ModelRef summarizer, ModelRef rerank) {
+public record StageModels(
+    ModelRef facts, ModelRef summarizer, ModelRef rerank, ModelRef decisionGate) {
+
+  /** The first three stages, with the decision gate on its default model. */
+  public StageModels(ModelRef facts, ModelRef summarizer, ModelRef rerank) {
+    this(
+        facts,
+        summarizer,
+        rerank,
+        ModelRef.parse("memory.server.admission.decision-gate.model", DEFAULT_DECISION_GATE));
+  }
 
   /**
    * Qwen3.5 4B Q4_K_M, generation-qualified in the ModelJars catalog (template chatml-no-think).
@@ -61,6 +72,12 @@ public record StageModels(ModelRef facts, ModelRef summarizer, ModelRef rerank) 
   /** {@code memory.server.rerank.model} when unset. */
   public static final String DEFAULT_RERANK = MINILM_L6_RERANK;
 
+  /**
+   * {@code memory.server.admission.decision-gate.model} when unset (#69): the same Qwen3.5 4B, run
+   * by ModelJars' decision runtime in constrained mode. Unmeasured as a decision gate.
+   */
+  public static final String DEFAULT_DECISION_GATE = QWEN35_4B;
+
   /** Where the facts default was measured. */
   public static final String FACTS_EVIDENCE = "benchmark-results/2026-11-03-local-extraction-s1";
 
@@ -79,10 +96,17 @@ public record StageModels(ModelRef facts, ModelRef summarizer, ModelRef rerank) 
    * @throws IllegalArgumentException naming the first setting that breaks the rule
    */
   public static StageModels parse(String facts, String summarizer, String rerank) {
+    return parse(facts, summarizer, rerank, DEFAULT_DECISION_GATE);
+  }
+
+  /** As {@link #parse(String, String, String)}, with the decision gate's model (#69). */
+  public static StageModels parse(
+      String facts, String summarizer, String rerank, String decisionGate) {
     return new StageModels(
         ModelRef.parse("memory.server.facts.model", facts),
         ModelRef.parse("memory.server.summarizer.model", summarizer),
-        ModelRef.parse("memory.server.rerank.model", rerank));
+        ModelRef.parse("memory.server.rerank.model", rerank),
+        ModelRef.parse("memory.server.admission.decision-gate.model", decisionGate));
   }
 
   /** The shipped defaults. */
@@ -103,6 +127,11 @@ public record StageModels(ModelRef facts, ModelRef summarizer, ModelRef rerank) 
   /** {@code measured <dir>} for the measured default, {@code operator-chosen} otherwise. */
   public String rerankEvidence() {
     return evidence(rerank, DEFAULT_RERANK, RERANK_EVIDENCE);
+  }
+
+  /** {@code unmeasured} for the default, {@code operator-chosen} otherwise. */
+  public String decisionGateEvidence() {
+    return evidence(decisionGate, DEFAULT_DECISION_GATE, null);
   }
 
   private static String evidence(ModelRef ref, String shipped, String measuredIn) {
@@ -126,6 +155,10 @@ public record StageModels(ModelRef facts, ModelRef summarizer, ModelRef rerank) 
         + rerank.configured()
         + " ("
         + rerank.route()
+        + ") decisionGate="
+        + decisionGate.configured()
+        + " ("
+        + decisionGate.route()
         + ")";
   }
 }

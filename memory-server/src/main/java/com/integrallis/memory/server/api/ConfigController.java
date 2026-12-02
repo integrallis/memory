@@ -97,6 +97,9 @@ public class ConfigController {
   private com.integrallis.memory.server.access.ApiAccess access;
 
   @org.springframework.beans.factory.annotation.Autowired
+  private ObjectProvider<com.integrallis.memory.api.admission.TypedDecisionGate> decisionGates;
+
+  @org.springframework.beans.factory.annotation.Autowired
   private com.integrallis.memory.server.access.ApiAccessConfiguration.Bind bind;
 
   @org.springframework.beans.factory.annotation.Autowired
@@ -484,6 +487,9 @@ public class ConfigController {
     // the moment an unrelated field is added to it. The assertion has to be robust or arms stop
     // using it.
     config.put("supersede", String.valueOf(memory.admissionSettings().contradictionDetection()));
+    // The supersession path and decision gate (#69) and the admission quota (#56).
+    com.integrallis.memory.server.AdmissionWiring.report(
+        config, memory, models, decisionGates.getIfAvailable());
     // The rule, not just whether adjudication is on. last-write-wins revokes on any new value and
     // ignores cardinality; role-typed adjudication consults the relation. An arm that cannot
     // report WHICH rule it ran cannot say what it measured -- and this key was missing on the

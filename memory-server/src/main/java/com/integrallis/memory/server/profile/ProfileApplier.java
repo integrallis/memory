@@ -41,7 +41,20 @@ public final class ProfileApplier {
    */
   public static Memory.Builder beforeBuild(
       Memory.Builder builder, MemoryProfile profile, boolean sourceLayer) {
-    var admission = com.integrallis.memory.api.admission.AdmissionSettings.defaults();
+    var base = com.integrallis.memory.api.admission.AdmissionSettings.defaults();
+    return beforeBuild(builder, profile, sourceLayer ? base.withSourceLayer(true) : base);
+  }
+
+  /**
+   * As above, from the admission settings the server's properties compose ({@code
+   * AdmissionWiring.settings}); the profile then decides supersession on top of them.
+   */
+  public static Memory.Builder beforeBuild(
+      Memory.Builder builder,
+      MemoryProfile profile,
+      com.integrallis.memory.api.admission.AdmissionSettings base) {
+    var admission = base;
+    var sourceLayer = base.sourceLayer();
     if (!profile.supersede()) {
       admission = admission.withoutContradictionDetection();
       System.out.println(
@@ -49,12 +62,11 @@ public final class ProfileApplier {
               + " atomise-without-adjudicate arm, not a deployable configuration");
     }
     if (sourceLayer) {
-      admission = admission.withSourceLayer(true);
       System.out.println(
           "[memory-server] admission: SOURCE LAYER ON — the text facts are extracted from is kept"
               + " as a 'source' record each fact cites; read it by id or by type, never by default");
     }
-    if (!profile.supersede() || sourceLayer) {
+    if (!admission.equals(com.integrallis.memory.api.admission.AdmissionSettings.defaults())) {
       builder.admission(admission);
     }
     return builder;

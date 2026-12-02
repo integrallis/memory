@@ -258,6 +258,18 @@ public final class MemoryStore implements AutoCloseable {
    */
   private volatile com.integrallis.memory.api.admission.TypedDecisionGate typedDecisionGate;
 
+  /** The gate's confidence at or above which DUPLICATE and NEW act (#69); 0.7 is Graphiti's. */
+  private volatile double gateDuplicateAt = DEFAULT_GATE_DUPLICATE_AT;
+
+  /** The gate's confidence at or above which CONTRADICTS proceeds to supersession (#69). */
+  private volatile double gateContradictsAt = DEFAULT_GATE_DUPLICATE_AT;
+
+  /** Graphiti's duplicate threshold, the first setting #69 names. */
+  public static final double DEFAULT_GATE_DUPLICATE_AT = 0.7;
+
+  /** Graphiti's contradiction threshold, the first setting #69 names. */
+  public static final double DEFAULT_GATE_CONTRADICTS_AT = 0.8;
+
   /**
    * Intent classifier (#391). When set, classifies recall queries by intent and routes them to the
    * appropriate retrieval strategy: temporal queries skip rerank, entity queries boost graph
@@ -365,7 +377,55 @@ public final class MemoryStore implements AutoCloseable {
    * @param gate the decision model, or {@code null} to remove
    */
   public void typedDecisionGate(com.integrallis.memory.api.admission.TypedDecisionGate gate) {
-    this.typedDecisionGate = gate;
+    typedDecisionGate(gate, DEFAULT_GATE_DUPLICATE_AT, DEFAULT_GATE_DUPLICATE_AT);
+  }
+
+  /**
+   * Installs a typed decision gate (#69) with its two thresholds. A DUPLICATE or NEW answer acts at
+   * or above {@code duplicateAt}; a CONTRADICTS answer proceeds to supersession at or above {@code
+   * contradictsAt}. Any answer below its threshold leaves the decision to the (subject, predicate)
+   * rule, exactly as with no gate installed.
+   *
+   * @param gate the decision model, or {@code null} to remove
+   * @param duplicateAt confidence in {@code [0, 1]} at which DUPLICATE and NEW act
+   * @param contradictsAt confidence in {@code [0, 1]} at which CONTRADICTS acts
+   */
+  public void typedDecisionGate(
+      com.integrallis.memory.api.admission.TypedDecisionGate gate,
+      double duplicateAt,
+      double contradictsAt) {
+    if (!(duplicateAt >= 0.0 && duplicateAt <= 1.0)
+        || !(contradictsAt >= 0.0 && contradictsAt <= 1.0)) {
+      throw new IllegalArgumentException(
+          "gate thresholds must be in [0, 1]: duplicate="
+              + duplicateAt
+              + " contradicts="
+              + contradictsAt);
+    }
+    synchronized (writeLock) {
+      this.gateDuplicateAt = duplicateAt;
+      this.gateContradictsAt = contradictsAt;
+      this.typedDecisionGate = gate;
+    }
+  }
+
+  /**
+   * Which rule decides whether a claim on an incumbent's (subject, predicate) supersedes it, for
+   * {@code /config}: {@code subject-predicate} with no gate installed, otherwise {@code
+   * typed-decision-gate} with its thresholds, the (subject, predicate) rule being the fallback
+   * below them.
+   */
+  public String describeSupersessionPath() {
+    var gate = typedDecisionGate;
+    return gate == null
+        ? "subject-predicate"
+        : "typed-decision-gate duplicate>="
+            + gateDuplicateAt
+            + " new>="
+            + gateDuplicateAt
+            + " contradicts>="
+            + gateContradictsAt
+            + " fallback=subject-predicate";
   }
 
   /**
@@ -2234,23 +2294,31 @@ public final class MemoryStore implements AutoCloseable {
 
         // #69 typed decision gate: model-based classification of candidate vs incumbent.
         // When the gate is confident, it replaces the (subject, predicate) logic.
+        // Set when the gate answers CONTRADICTS at or above its threshold: the gate, not the
+        // relation's cardinality, has decided this claim contradicts the incumbent.
+        var gateSaysContradicts = false;
         if (typedDecisionGate != null && !existing.isEmpty()) {
           var incumbent = existing.getFirst(); // the first match; gate may refine later
           var result = typedDecisionGate.classify(candidate, incumbent);
-          if (result.confidence() >= 0.7) { // TODO: make threshold configurable (#33)
-            switch (result.decision()) {
-              case DUPLICATE -> {
+          switch (result.decision()) {
+            case DUPLICATE -> {
+              if (result.confidence() >= gateDuplicateAt) {
                 return new AdmissionDecision.ExactDuplicate(candidate, incumbent.id());
               }
-              case NEW -> {
+            }
+            case NEW -> {
+              if (result.confidence() >= gateDuplicateAt) {
                 // Gate says unrelated — admit beside.
                 write(candidate, embedding);
                 return new AdmissionDecision.Admitted(candidate);
               }
-              case CONTRADICTS -> {
-                // Fall through to the legacy (s,p) supersession logic below.
-                break;
-              }
+            }
+            case CONTRADICTS -> {
+              // At or above its threshold the gate decides WHETHER this is a correction, in place
+              // of the relation's cardinality; the (s,p) supersession below still decides HOW it
+              // lands (most-trusted incumbent, trust gate, valid-time order). Below it, the (s,p)
+              // rule decides both, as with no gate.
+              gateSaysContradicts = result.confidence() >= gateContradictsAt;
             }
           }
         }
@@ -2275,7 +2343,7 @@ public final class MemoryStore implements AutoCloseable {
           // Cardinality decides whether a second value contradicts the first. "Employer" holds
           // one value at a time, so a new one supersedes; "language" holds many, so a second is
           // an addition, not a contradiction.
-          if (isMultiValued(candidate) || isMultiValued(record)) {
+          if (!gateSaysContradicts && (isMultiValued(candidate) || isMultiValued(record))) {
             continue;
           }
           // Compared with the predicate the lookup matched. Comparing with the candidate's own

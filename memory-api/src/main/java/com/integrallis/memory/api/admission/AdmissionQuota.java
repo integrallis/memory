@@ -37,11 +37,31 @@ import com.integrallis.memory.api.provenance.WriteAuthority;
 public interface AdmissionQuota {
 
   /**
+   * How every refusal reason a quota returns begins, so a surface can answer a quota refusal
+   * differently from a write-policy one (the server answers 429, not 403).
+   */
+  String REFUSAL_PREFIX = "quota exceeded";
+
+  /** Whether {@code reason}, a {@code Refused} decision's reason, is a quota refusal. */
+  static boolean isQuotaRefusal(String reason) {
+    return reason != null && reason.startsWith(REFUSAL_PREFIX);
+  }
+
+  /**
+   * What this quota bounds, for {@code /config}: {@code none} for {@link #none()}; an
+   * implementation says its limit and where its counters live.
+   */
+  default String describe() {
+    return "custom " + getClass().getName();
+  }
+
+  /**
    * Whether this quota permits one more admission from {@code authority} into {@code scope}.
    *
    * @param authority the authority the candidate carries
    * @param scope the segment the candidate targets
-   * @return null when the quota is not exceeded; a refusal reason otherwise
+   * @return null when the quota is not exceeded; otherwise a refusal reason beginning with {@link
+   *     #REFUSAL_PREFIX}
    */
   String mayAdmit(WriteAuthority authority, MemoryScope scope);
 
@@ -58,6 +78,11 @@ public interface AdmissionQuota {
 
       @Override
       public void record(WriteAuthority authority, MemoryScope scope) {}
+
+      @Override
+      public String describe() {
+        return "none";
+      }
     };
   }
 }

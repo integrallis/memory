@@ -1,0 +1,162 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server;
+
+import com.integrallis.memory.api.admission.AdmissionQuota;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.admission.TypedDecisionGate;
+import com.integrallis.memory.api.extraction.ExtractionAttribution;
+import com.integrallis.memory.api.extraction.ExtractionPolicy;
+import com.integrallis.memory.api.extraction.ExtractionSalience;
+import com.integrallis.memory.core.InMemoryAdmissionQuota;
+import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.inference.LocalDecisionGate;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The admission switches the server exposes as properties (#69, #56, #70, #269, #389), composed in
+ * one place so {@code MemoryServerConfig} and {@code /api/v1/config} read the same parse.
+ *
+ * <p>Every one is off, or at the library default, unless set: none has an evidence row in this
+ * repository, so none moves a default.
+ */
+public final class AdmissionWiring {
+
+  private AdmissionWiring() {}
+
+  /**
+   * The admission settings the properties describe, before the profile applies supersession.
+   *
+   * @param sourceLayer {@code memory.server.admission.source-layer} (#266)
+   * @param nearDuplicateSimilarity {@code memory.server.admission.near-duplicate-similarity}: the
+   *     cosine at which semantic dedup reports a near duplicate; the library default is 0.90
+   * @param rejectNearDuplicates {@code memory.server.admission.reject-near-duplicates} (#389): the
+   *     cosine at or above which a same-type candidate that also overlaps by Jaccard is refused; 0
+   *     is off
+   * @param updateGate {@code memory.server.admission.update-gate} (#70): the cosine a signalled
+   *     update must reach to supersede its incumbent; 0 is off
+   * @param salience {@code memory.server.facts.salience} (#269): {@code all} or {@code
+   *     worth_remembering}
+   * @param attribution {@code memory.server.facts.attribution} (#269): {@code off}, {@code record}
+   *     or {@code discount}
+   */
+  public static AdmissionSettings settings(
+      boolean sourceLayer,
+      double nearDuplicateSimilarity,
+      double rejectNearDuplicates,
+      double updateGate,
+      String salience,
+      String attribution) {
+    var admission =
+        AdmissionSettings.defaults()
+            .withNearDuplicateSimilarity(nearDuplicateSimilarity)
+            .withSemanticNearDuplicateRejection(rejectNearDuplicates)
+            .withExtractionPolicy(
+                ExtractionPolicy.defaults()
+                    .withSalience(salience(salience))
+                    .withAttribution(
+                        ExtractionAttribution.valueOf(
+                            attribution.strip().toUpperCase(Locale.ROOT))));
+    if (updateGate > 0.0) {
+      admission = admission.withUpdateGate(true, updateGate);
+    }
+    return sourceLayer ? admission.withSourceLayer(true) : admission;
+  }
+
+  /** {@code memory.server.facts.salience}, parsed; an unknown value stops the server. */
+  public static ExtractionSalience salience(String value) {
+    return ExtractionSalience.valueOf(value.strip().toUpperCase(Locale.ROOT));
+  }
+
+  /**
+   * The admission quota {@code memory.server.admission.quota.max-per-writer} names (#56): empty is
+   * none; N bounds how many records one write authority may admit into one segment, counted in
+   * memory from start.
+   */
+  public static AdmissionQuota quota(String maxPerWriter) {
+    if (maxPerWriter == null || maxPerWriter.isBlank()) {
+      return AdmissionQuota.none();
+    }
+    return new InMemoryAdmissionQuota(Long.parseLong(maxPerWriter.strip()));
+  }
+
+  /**
+   * Installs the typed decision gate (#69) when {@code memory.server.admission.decision-gate
+   * .enabled} is on. Fatal when it is on and nothing serves it: a gate that was asked for and is
+   * absent would run the (subject, predicate) rule while the switch read as on.
+   */
+  public static void installGate(
+      Memory memory,
+      boolean enabled,
+      TypedDecisionGate gate,
+      double duplicateThreshold,
+      double contradictionThreshold) {
+    if (!enabled) {
+      return;
+    }
+    if (gate == null) {
+      throw new IllegalStateException(
+          "memory.server.admission.decision-gate.enabled=true but no TypedDecisionGate serves it");
+    }
+    memory.engine().typedDecisionGate(gate, duplicateThreshold, contradictionThreshold);
+    System.out.println(
+        "[memory-server] admission: "
+            + memory.engine().describeSupersessionPath()
+            + " -- unmeasured, and the confidence it gates on is uncalibrated (#33)");
+  }
+
+  /**
+   * The admission keys of {@code /api/v1/config}, read off the engine that enforces them.
+   *
+   * @param gate the bean serving the decision gate, or {@code null}
+   */
+  public static void report(
+      Map<String, String> config, Memory memory, StageModels models, TypedDecisionGate gate) {
+    var engine = memory.engine();
+    // Which rule decides a supersession and at which thresholds (#69). Beside `supersede`, which
+    // stays a bare boolean because harnesses assert it by exact match.
+    config.put("supersedePath", engine.describeSupersessionPath());
+    var on = !"subject-predicate".equals(engine.describeSupersessionPath());
+    config.put("decisionGate", String.valueOf(on));
+    config.put(
+        "decisionGateModel",
+        models.decisionGate().local()
+            ? models.decisionGate().configured()
+            : models.decisionGate().id());
+    config.put(
+        "decisionGateModelResolved",
+        on && gate instanceof LocalDecisionGate local ? local.id() : "");
+    config.put("decisionGateRoute", route(on, models, gate));
+    config.put("decisionGateEvidence", models.decisionGateEvidence());
+    config.put(
+        "decisionGateCalls",
+        on && gate instanceof LocalDecisionGate local ? "" + local.calls() : "");
+    // Per-writer admission quota (#56); a refusal is a 429 and a REFUSED journal line.
+    config.put("admissionQuota", engine.admissionQuota().describe());
+  }
+
+  private static String route(boolean on, StageModels models, TypedDecisionGate gate) {
+    if (!on) {
+      return models.decisionGate().route() + " (off)";
+    }
+    return switch (gate) {
+      case null -> "absent";
+      case LocalDecisionGate local -> local.route();
+      default -> "custom " + gate.getClass().getName();
+    };
+  }
+}
