@@ -47,6 +47,13 @@ import java.util.regex.Pattern;
  * content} of one of the first {@code k} elements of {@code data}); {@code notTop} (the converse);
  * {@code headers} (name to {@code <present>} or a value). Paths are dot-separated, with numbers for
  * array indexes: {@code data.0.id}.
+ *
+ * <p>The {@code cli} step runs the {@code memory} command line as its own process in remote mode
+ * against the server ({@link CliStep}): {@code cli: {args: [...], user: U, tenant: T, env: {...}}}.
+ * Its {@code status} is the exit code (expected 0 unless given), its body is the JSON document the
+ * command printed ({@code -o json}). {@code ${cliDir}} is an empty directory of the scenario's own,
+ * for files a command writes or reads, and {@code ${okfFixtures}} the directory of OKF bundles
+ * under {@code src/e2eTest/resources/okf}.
  */
 final class ScenarioRunner {
 
@@ -66,6 +73,23 @@ final class ScenarioRunner {
     variables.put("dataDir", server.dataDir().toString());
     // The server's token, so a scenario can assert that no answer ever carries it (#187).
     server.client().token().ifPresent(token -> variables.put("token", token));
+    variables.put(
+        "cliDir",
+        server.dataDir().resolveSibling("cli-files-" + server.dataDir().getFileName()).toString());
+    variables.put("okfFixtures", okfFixtures());
+  }
+
+  /** The OKF bundles on the e2eTest classpath, as a directory. */
+  private static String okfFixtures() {
+    var url = ScenarioRunner.class.getResource("/okf");
+    if (url == null) {
+      return "";
+    }
+    try {
+      return java.nio.file.Path.of(url.toURI()).toString();
+    } catch (java.net.URISyntaxException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   void run() {
@@ -256,6 +280,15 @@ final class ScenarioRunner {
         assertConfig();
         yield null;
       }
+      // The command line in remote mode, as its own process (CliStep): export, import, forget and
+      // erase reach the server the way a user at a shell reaches it.
+      case "cli" ->
+          new CliStep(
+                  E2eSettings.cliLauncher(),
+                  http.base(),
+                  http.token(),
+                  server.dataDir().resolveSibling("cli-home-" + server.dataDir().getFileName()))
+              .run(args);
       case "longmemeval" -> {
         new LongMemEvalSample(args, http).run();
         yield null;
@@ -319,7 +352,8 @@ final class ScenarioRunner {
 
   private void check(String kind, JsonNode expect, ServerClient.Response response) {
     var failures = new ArrayList<String>();
-    var status = expect.path("status").asInt(kind.equals("remember") ? 201 : 200);
+    var status =
+        expect.path("status").asInt(kind.equals("remember") ? 201 : kind.equals("cli") ? 0 : 200);
     if (response.status() != status) {
       failures.add("status " + response.status() + ", expected " + status);
     }

@@ -1,0 +1,22 @@
+name: cli-erase-off-by-default
+source: "#317 erasure route disabled by default (ErasureController, memory.server.erasure.enabled=false answers 404); CLI `memory erase` maps it to exit 6"
+story: >-
+  On a server nobody configured for erasure, `memory erase` finds no erasure route, even with a
+  credential, and nothing is erased; /api/v1/config says erasure is disabled.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+    erasure: disabled
+steps:
+  - remember: {userId: moss, authority: HUMAN, text: "Moss keeps the spare key under the mat."}
+  - request: {method: POST, path: /api/v1/admin/erasure, body: {tenantId: default, subjectId: moss, requestId: dsar-off, issuedBy: dpo, confirmSegment: default/moss, dryRun: false}}
+    expect:
+      status: 404
+  - cli: {user: moss, env: {MEMORY_ERASURE_CREDENTIAL: anything}, args: [erase, --request-id, dsar-off, --issued-by, dpo, --confirm-segment, default/moss, -o, json]}
+    expect:
+      status: 6
+      contains: ["erasure disabled"]
+  - records: {userId: moss}
+    expect:
+      count: {data: 1}

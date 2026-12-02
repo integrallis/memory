@@ -19,6 +19,8 @@ java {
 
 // The bootJar task belongs to memory-server, so that project is configured first.
 evaluationDependsOn(":memory-server")
+// The `cli` step runs the installed command line (memory-cli's installDist) against the server.
+evaluationDependsOn(":memory-cli")
 
 val e2eTest: SourceSet by sourceSets.creating
 
@@ -44,6 +46,12 @@ val e2eTestTask =
         classpath = e2eTest.runtimeClasspath
         useJUnitPlatform()
         dependsOn(bootJar)
+        val installCli = project(":memory-cli").tasks.named<Sync>("installDist")
+        dependsOn(installCli)
+        val cliLauncher =
+            providers
+                .gradleProperty("e2e.cli")
+                .orElse(installCli.map { it.destinationDir.resolve("bin/memory").absolutePath })
 
         val jar = bootJar.flatMap { it.archiveFile }
         inputs.file(jar).withPropertyName("bootJar").withPathSensitivity(PathSensitivity.NONE)
@@ -65,6 +73,7 @@ val e2eTestTask =
                 otherJar.map { File(it).absolutePath }.getOrElse(jar.get().asFile.absolutePath),
             )
             systemProperty("memory.e2e.java", java.get())
+            systemProperty("memory.e2e.cli", File(cliLauncher.get()).absolutePath)
             systemProperty("memory.e2e.workDir", workDir.get().asFile.absolutePath)
             systemProperty("memory.e2e.datasetCache", File(datasetCache.get()).absolutePath)
         }

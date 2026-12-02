@@ -1,0 +1,63 @@
+name: okf-round-trip
+source: "#19 OKF import, #20 OKF export; OkfController (POST /api/v1/okf/import, GET /api/v1/okf/export) over Memory.importOkf / exportOkf; CLI `memory import|export --okf` (InterchangeCommands)"
+story: >-
+  I import an OKF bundle over REST and every concept becomes a memory, with the keys that have no
+  home in the record model reported, not dropped; importing it again writes nothing. I export the
+  scope with the command line, import that export into an empty segment, and get the same memories
+  back; /api/v1/config says the default write policy admits imports.
+# The import route takes the bundle as `files` (relative .md path to text), the shape the export
+# route answers with. The CLI steps run the installed `memory` launcher against this server
+# (remote mode), reading and writing ${cliDir}. Record ids and content hashes cover the scope, so
+# the copy in another segment is compared by its concept ids, text and okf.* keys.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+    okf: "export, import (admitted as IMPORT by the default write policy)"
+steps:
+  - note: a bundle imported over REST; the unknown key `team` is reported as homeless
+    request:
+      method: POST
+      path: /api/v1/okf/import
+      body:
+        userId: okf-origin
+        files:
+          index.md: "---\nokf_version: \"0.2\"\n---\n\n# Team notes\n\n* [Deploy freeze](facts/deploy-freeze.md) - Deploys are frozen on Fridays.\n* [Jordan](people/jordan.md) - Jordan runs the platform team.\n"
+          facts/deploy-freeze.md: "---\ntype: Policy\ntitle: Deploy freeze\ndescription: Deploys are frozen on Fridays.\ntags: [ops]\ngenerated: { by: human/riley, at: 2026-10-01T09:00:00Z }\nstatus: stable\n---\n\n# Deploy freeze\n\nDeploys are frozen on Fridays. Ask [Jordan](../people/jordan.md) for an exception.\n"
+          people/jordan.md: "---\ntype: Person\ntitle: Jordan\ndescription: Jordan runs the platform team.\nteam: platform\ngenerated: { by: human/riley, at: 2026-10-02T09:00:00Z }\n---\n\n# Jordan\n\nJordan runs the platform team and approves deploy-freeze exceptions.\n"
+    expect:
+      fields: {data.declaredVersion: "0.2", data.counts.ADMITTED: "2", data.items.0.conceptId: "facts/deploy-freeze", data.items.1.conceptId: "people/jordan"}
+      contains: ["team"]
+  - note: every concept is retrievable
+    recall: {userId: okf-origin, query: "When are deploys frozen?", limit: 5}
+    expect:
+      contains: ["Deploys are frozen on Fridays."]
+  - note: the same bundle again is a no-op, read from the fixture directory by the command line
+    cli: {user: okf-origin, args: [import, --okf, "${okfFixtures}/team-notes", -o, json]}
+    expect:
+      fields: {kind: imported, counts.ADMITTED: "0", counts.DUPLICATE: "2"}
+  - records: {userId: okf-origin}
+    expect:
+      count: {data: 2}
+  - note: the export route renders the scope as a bundle, imported concepts at their own paths
+    request: {method: GET, path: "/api/v1/okf/export?userId=okf-origin"}
+    expect:
+      fields: {data.format: okf-0.2}
+      contains: ["\"facts/deploy-freeze.md\"", "\"people/jordan.md\"", "\"MEMORY.md\"", "okf_version"]
+  - note: the command line exports the same scope into a directory
+    cli: {user: okf-origin, args: [export, --okf, "${cliDir}/export", -o, json]}
+    expect:
+      fields: {kind: exported, format: okf-0.2}
+      contains: ["facts/deploy-freeze.md", "people/jordan.md"]
+  - note: an export never overwrites
+    cli: {user: okf-origin, args: [export, --okf, "${cliDir}/export", -o, json]}
+    expect:
+      status: 4
+  - note: the export imported into an empty segment gives the same memories
+    cli: {user: okf-copy, args: [import, --okf, "${cliDir}/export", -o, json]}
+    expect:
+      fields: {counts.ADMITTED: "2"}
+  - records: {userId: okf-copy}
+    expect:
+      count: {data: 2}
+      contains: ["Deploys are frozen on Fridays.", "Jordan runs the platform team", "\"okf.team\":\"platform\"", "facts/deploy-freeze--", "people/jordan--", "\"authority\":\"IMPORT\""]
