@@ -199,6 +199,19 @@ class InterchangeCommandsTest {
   }
 
   @Test
+  void anInvalidBundleIsRefusedWithTheValidatorsFindingsAndNothingIsWritten() throws IOException {
+    var store = home.resolve("store");
+    var in = bundle(home.resolve("in"));
+    write(in.resolve("notes/loose.md"), "Just a line of text, with no front matter.\n");
+
+    var run = memory(store, "import", "--okf", in.toString(), "-o", "json");
+
+    assertThat(run.exit()).isEqualTo(ExitCode.ERROR.code());
+    assertThat(run.err()).contains("not a valid OKF bundle").contains("notes/loose.md");
+    assertThat(said(store)).isEmpty();
+  }
+
+  @Test
   void importingADirectoryThatDoesNotExistExits6() {
     var run = memory(home.resolve("store"), "import", "--okf", home.resolve("nope").toString());
     assertThat(run.exit()).isEqualTo(ExitCode.NOT_FOUND.code());
@@ -381,6 +394,19 @@ class InterchangeCommandsTest {
     assertThat(json.get("approvedBy").isNull()).isFalse();
     assertThat(json.get("purgeStatus").asString()).isEqualTo("PURGED");
     assertThat(said(store)).isEmpty();
+    // Where it stands: purged before the command returned, and the store's config says so.
+    var status = memory(store, env, "erase", "--status", "--request-id", "dsar-1", "-o", "json");
+    assertThat(status.exit()).as(status.err()).isZero();
+    assertThat(status.json().get("kind").asString()).isEqualTo("erasure-status");
+    assertThat(status.json().get("purgeStatus").asString()).isEqualTo("PURGED");
+    assertThat(status.json().get("recordsErased").asInt()).isEqualTo(1);
+    assertThat(memory(store, "erase", "--status", "--request-id", "dsar-1").exit())
+        .as("off unless enabled, as the erasure itself is")
+        .isEqualTo(ExitCode.NOT_FOUND.code());
+    var reported = memory(store, env, "config", "-o", "json").json().get("backend").get("reported");
+    assertThat(reported.get("erasure.pending").asString()).isEqualTo("0");
+    assertThat(reported.get("erasure.ledgerEntries").asString()).isEqualTo("1");
+    assertThat(reported.get("erasure.oldestPurgeDeadline").asString()).isEmpty();
     // The bytes left the store's files before the command returned.
     try (var files = Files.walk(store)) {
       for (var file : files.filter(Files::isRegularFile).toList()) {

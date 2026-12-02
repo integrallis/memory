@@ -80,6 +80,35 @@ class ErasureDisabledTest {
         .andExpect(status().isNotFound());
   }
 
+  /**
+   * Whatever the request, the disabled route answers 404 before the body is bound or validated: a
+   * 400 for a body the route would refuse tells a scan the route exists.
+   */
+  @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {
+        "{\"tenantId\":\"acme\",\"subjectId\":\"jordan\",\"requestId\":\"R\","
+            + "\"issuedBy\":\"x\",\"confirmSegment\":\"acme/jordan\"}",
+        "{\"tenantId\":\"acme\"}",
+        "{\"bogus\":1}",
+        "{not json",
+        ""
+      })
+  void anyBodyIsAnsweredNotFoundBeforeItIsBound(String body) throws Exception {
+    mvc.perform(post("/api/v1/admin/erasure").contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().isNotFound())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(""));
+    mvc.perform(post("/api/v1/admin/erasure").contentType(MediaType.TEXT_PLAIN).content("x"))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void theStatusRouteIsAbsentWhateverItIsAsked() throws Exception {
+    mvc.perform(get("/api/v1/admin/erasure/R1")).andExpect(status().isNotFound());
+    mvc.perform(get("/api/v1/admin/erasure/R1").param("tenantId", "acme"))
+        .andExpect(status().isNotFound());
+  }
+
   @Test
   void configReportsBothTheRouteAndWhetherAnythingCouldAuthoriseIt() throws Exception {
     // Two facts, because either alone misleads: a route can be exposed with nothing able to

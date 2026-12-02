@@ -4,7 +4,8 @@ story: >-
   I import an OKF bundle over REST and every concept becomes a memory, with the keys that have no
   home in the record model reported, not dropped; importing it again writes nothing. I export the
   scope with the command line, import that export into an empty segment, and get the same memories
-  back; /api/v1/config says the default write policy admits imports.
+  back; /api/v1/config says the default write policy admits imports. A bundle the validator
+  finds errors in is refused with its findings, and nothing of it is written.
 # The import route takes the bundle as `files` (relative .md path to text), the shape the export
 # route answers with. The CLI steps run the installed `memory` launcher against this server
 # (remote mode), reading and writing ${cliDir}. Record ids and content hashes cover the scope, so
@@ -61,3 +62,23 @@ steps:
     expect:
       count: {data: 2}
       contains: ["Deploys are frozen on Fridays.", "Jordan runs the platform team", "\"okf.team\":\"platform\"", "facts/deploy-freeze--", "people/jordan--", "\"authority\":\"IMPORT\""]
+  - note: a bundle the validator finds errors in is refused with its findings, over REST (422) and from the command line
+    request:
+      method: POST
+      path: /api/v1/okf/import
+      body:
+        userId: okf-invalid
+        files:
+          facts/deploy-freeze.md: "---\ntype: Policy\ntitle: Deploy freeze\n---\n\nDeploys are frozen on Fridays.\n"
+          notes/loose.md: "Just a line of text, with no front matter.\n"
+    expect:
+      status: 422
+      fields: {data.conceptCount: "2"}
+      contains: ["notes/loose.md: missing YAML frontmatter block"]
+  - cli: {user: okf-invalid, args: [import, --okf, "${okfFixtures}/invalid", -o, json]}
+    expect:
+      status: 1
+      contains: ["not a valid OKF bundle", "loose.md: missing YAML frontmatter block"]
+  - records: {userId: okf-invalid}
+    expect:
+      count: {data: 0}

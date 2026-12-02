@@ -5,7 +5,7 @@ story: >-
   certificate; an apply against a state the segment has left is refused. With erasure enabled on
   the server, an erase without the credential is denied and erases nothing; with it, the whole
   segment goes.
-# Erasure is switched on here (it is off by default; 23-cli-erase-off-by-default is the off side)
+# Erasure is switched on here (it is off by default; 33-cli-erase-off-by-default is the off side)
 # with the shared-secret authority, the weakest one that is not deny-all.
 server:
   env:
@@ -57,3 +57,12 @@ steps:
   - records: {userId: wren}
     expect:
       count: {data: 0}
+  - note: where the erasure stands, hidden now and purged in the background before its deadline
+    cli: {user: wren, env: {MEMORY_ERASURE_CREDENTIAL: e2e-erasure-secret}, args: [erase, --status, --request-id, dsar-e2e-1, -o, json]}
+    expect:
+      fields: {kind: erasure-status, segment: default/wren, purgeStatus: PENDING, purgeDeadline: "<present>"}
+    save: {deadline: purgeDeadline}
+  - note: the operator's view of pending erasures in /api/v1/config
+    config: {}
+    expect:
+      fields: {data.erasure.pending: "1", data.erasure.ledgerEntries: "1", data.erasure.oldestPurgeDeadline: "${deadline}", data.erasure.purgePasses: "<present>"}

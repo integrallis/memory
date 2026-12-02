@@ -213,6 +213,18 @@ class CliInterchangeHttpTest {
   }
 
   @Test
+  void aRemoteImportOfAnInvalidBundleIsRefusedWithTheValidatorsFindings() throws IOException {
+    var in = bundle();
+    Files.writeString(in.resolve("notes.md"), "Just a line of text, with no front matter.\n");
+
+    var run = remote("okf-invalid", "import", "--okf", in.toString(), "-o", "json");
+
+    assertThat(run.exit()).isEqualTo(1);
+    assertThat(run.err()).contains("422").contains("notes.md").contains("frontmatter");
+    assertThat(said(remote("okf-invalid", "list", "--all", "-o", "json"))).isEmpty();
+  }
+
+  @Test
   void aRemoteForgetPreviewsThenAppliesAgainstTheReviewedStateAndCertifies() {
     var id =
         remote(
@@ -286,5 +298,34 @@ class CliInterchangeHttpTest {
     assertThat(done.json().get("recordsErased").asInt()).isEqualTo(1);
     assertThat(done.json().get("approvedBy").asString()).isNotBlank();
     assertThat(said(remote("erased-user", "list", "--all", "-o", "json"))).isEmpty();
+
+    // Where it stands (#317): hidden now, purged by the background pass before its deadline.
+    var status =
+        remote(
+            credential,
+            "erased-user",
+            "erase",
+            "--status",
+            "--request-id",
+            "dsar-cli-1",
+            "-o",
+            "json");
+    assertThat(status.exit()).as(status.err()).isZero();
+    assertThat(status.json().get("kind").asString()).isEqualTo("erasure-status");
+    assertThat(status.json().get("purgeStatus").asString()).isEqualTo("PENDING");
+    assertThat(status.json().get("purgeDeadline").asString()).isNotBlank();
+    assertThat(
+            remote("erased-user", "erase", "--status", "--request-id", "dsar-cli-1", "-o", "json")
+                .exit())
+        .as("the status is the authority's to show, as the erasure is")
+        .isEqualTo(6);
+
+    // The operator's view in /api/v1/config, through `memory config`.
+    var reported = remote("erased-user", "config", "-o", "json").json().get("backend").get("reported");
+    assertThat(reported.get("erasure.pending").asString()).isEqualTo("1");
+    assertThat(reported.get("erasure.ledgerEntries").asString()).isEqualTo("1");
+    assertThat(reported.get("erasure.oldestPurgeDeadline").asString())
+        .isEqualTo(status.json().get("purgeDeadline").asString());
+    assertThat(reported.get("erasure.purgePasses").asString()).matches("\\d+");
   }
 }

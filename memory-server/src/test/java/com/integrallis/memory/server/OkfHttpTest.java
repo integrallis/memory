@@ -235,6 +235,21 @@ class OkfHttpTest {
   }
 
   @Test
+  void aBundleTheValidatorFindsErrorsInIsAnswered422WithItsFindingsAndNothingImported()
+      throws Exception {
+    var files = new TreeMap<>(bundle());
+    files.put("notes/loose.md", "Just a line of text, with no front matter.\n");
+
+    importInto(mvc, "okf-invalid", files)
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.success", is(false)))
+        .andExpect(jsonPath("$.error", containsString("notes/loose.md")))
+        .andExpect(jsonPath("$.data.errors", hasItem(containsString("frontmatter"))))
+        .andExpect(jsonPath("$.data.conceptCount", is(3)));
+    assertThat(said("okf-invalid")).isEmpty();
+  }
+
+  @Test
   void anUnknownFieldIsRefusedRatherThanIgnored() throws Exception {
     mvc.perform(
             post("/api/v1/okf/import")
