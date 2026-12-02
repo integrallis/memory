@@ -75,6 +75,15 @@ memory:
         every-admissions: ${MEMORY_DREAM_EVERY_ADMISSIONS:0} # 0 = off; else every M memories written
         on-session-end: ${MEMORY_DREAM_ON_SESSION_END:false} # a run before a live session is cleared
         schedule: ${MEMORY_DREAM_SCHEDULE:} # empty = off; else an ISO-8601 period, e.g. PT24H
+      # Which built-in stages a run calls (#28); each change in a proposal names the stage that made
+      # it. All off by default, and with none on a run is the identity stage alone: no stage has been
+      # measured here (unmeasured; #31 measures each). No stage needs a model. /api/v1/config reports
+      # them as dreaming.stages and dreaming.stage.<name>; one on beside a Dream bean stops the server.
+      stages:
+        duplicate-merge: ${MEMORY_DREAM_STAGE_DUPLICATE_MERGE:false} # supersede identical-text copies
+        stale-invalidation: ${MEMORY_DREAM_STAGE_STALE_INVALIDATION:false} # "no, <memory>" in a turn
+        verification-backfill: ${MEMORY_DREAM_STAGE_VERIFICATION_BACKFILL:false} # "yes, <memory>"
+        pattern-notes: ${MEMORY_DREAM_STAGE_PATTERN_NOTES:false} # a memory seen in 2+ sessions' turns
     review:
       # The review queue (#84): a conflict admission leaves standing (a claim not trusted, or not
       # authorised, to supersede the one it contradicts) becomes an open item and its candidate is

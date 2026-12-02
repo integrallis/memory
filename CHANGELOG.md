@@ -4,6 +4,27 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The four dreaming stages (#28) are reachable. Before this, `DreamStages` had no surface: a server
+  run, manual or triggered, was the identity stage alone and proposed nothing. Each stage is now a
+  server property, `memory.server.dreaming.stages.{duplicate-merge,stale-invalidation,verification-backfill,pattern-notes}`,
+  and a facade builder option, `Memory.Builder.dreamStages(names)`; all off by default (unmeasured).
+  `/api/v1/config` reports `dreaming.stages`, `dreaming.stage.<name>` and `dreaming.stagesEvidence`.
+  A stage switched on beside an application's `Dream` bean stops the server; `dreamStages` beside
+  `dream` fails `build()`. `Dream.stageNames()` and `DreamCadence.dreamStages()` report a job's
+  stages; `DreamStages.NAMES`, `stage(name)` and `dream(names)` build one by name. No stage needs a
+  model.
+- Duplicate merge (#28) no longer perpetuates itself. It superseded each later duplicate with a new
+  copy of the survivor, so an accepted merge left two current records with the same text (the
+  survivor and the copy) and every later run proposed another merge. It now follows
+  `Compaction.deduplicate`: only records of one type are compared, and each later one is closed in
+  favour of the earliest. A SUPERSEDE change can name a `survivor` (`Change.supersedeBy`), an
+  existing record, instead of a replacement. Acceptance closes the target through
+  `SecuredMemoryStore.retireInFavourOf` / `MemoryStore.retireInFavourOf`: a `SUPERSEDED` claim
+  caused by the survivor's content hash, `supersededBy=<survivor>`, and a RETIRED journal line.
+  Preflight refuses a survivor that is missing, closed, or closed by another change of the same
+  proposal. Proposal format v1 gains an optional `survivor` member that is omitted when absent, so
+  existing v1 lines and their ids are unchanged. A new fixture, `proposal-v1-survivor.ndjson`, pins
+  the new member.
 - `SummarySurvivalSweep` (#265) selects its cases: `-Psurvival.caseIds=<id,..>` runs exactly those
   cases in that order (an unknown id is an error), `-Psurvival.sample=<n>:<seed>` draws a
   deterministic sample stratified by question type (proportional by largest remainder, at least

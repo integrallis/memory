@@ -59,6 +59,11 @@ final class StagedDream implements Dream {
   }
 
   @Override
+  public java.util.Optional<List<String>> stageNames() {
+    return java.util.Optional.of(stages.stream().map(DreamStage::name).toList());
+  }
+
+  @Override
   public ProposedGeneration propose(
       MemoryScope scope, Generation generation, List<Transcript> transcripts) {
     Objects.requireNonNull(scope, "scope");
@@ -123,6 +128,14 @@ final class StagedDream implements Dream {
             target -> {
               if (!held.containsKey(target)) {
                 throw refused(stage, "target " + target + " is not in the input generation");
+              }
+            });
+    change
+        .survivor()
+        .ifPresent(
+            survivor -> {
+              if (!held.containsKey(survivor)) {
+                throw refused(stage, "survivor " + survivor + " is not in the input generation");
               }
             });
     var record = change.record();

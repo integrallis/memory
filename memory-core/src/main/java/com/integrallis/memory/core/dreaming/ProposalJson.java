@@ -120,6 +120,9 @@ final class ProposalJson {
     string(out, "authority", deliberation.authority().name());
     change.target().ifPresent(t -> string(out.append(','), "target", t));
     change.record().ifPresent(r -> string(out.append(','), "record", MemoryRecordCodec.encode(r)));
+    // Added after version 1 was pinned (#28), and omitted when absent, so every line written before
+    // it reads, and hashes to its id, exactly as it did.
+    change.survivor().ifPresent(s -> string(out.append(','), "survivor", s));
     out.append(",\"inputs\":[");
     var first = true;
     for (var input : deliberation.inputs()) {
@@ -272,7 +275,8 @@ final class ProposalJson {
         record == null
             ? Optional.empty()
             : Optional.of(MemoryRecordCodec.decode(text(json, "record"))),
-        deliberation);
+        deliberation,
+        Optional.ofNullable(json.get("survivor")).map(s -> text(json, "survivor")));
   }
 
   @SuppressWarnings("unchecked")

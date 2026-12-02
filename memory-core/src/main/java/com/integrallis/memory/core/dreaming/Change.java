@@ -34,7 +34,10 @@ import java.util.Optional;
  *
  * <ul>
  *   <li>{@link Operation#ADD} — a {@code record}, no {@code target}
- *   <li>{@link Operation#SUPERSEDE} — a {@code target} and its replacement {@code record}
+ *   <li>{@link Operation#SUPERSEDE} — a {@code target} and either its replacement {@code record} or
+ *       a {@code survivor}: an input-generation record that already says what the target says,
+ *       which the target is closed in favour of and nothing new is written (#28's duplicate merge,
+ *       as {@code Compaction.deduplicate} retires a restatement in favour of the earlier memory)
  *   <li>{@link Operation#INVALIDATE}, {@link Operation#VERIFY} — a {@code target}, no {@code
  *       record}
  * </ul>
@@ -43,18 +46,21 @@ import java.util.Optional;
  * @param target the id of the input-generation record it acts on, for every operation but ADD
  * @param record the record it proposes, for ADD and SUPERSEDE
  * @param deliberation why
+ * @param survivor for a SUPERSEDE with no {@code record}, the id of the input-generation record the
+ *     target is closed in favour of; empty otherwise
  */
 public record Change(
     Operation operation,
     Optional<String> target,
     Optional<MemoryRecord> record,
-    Deliberation deliberation) {
+    Deliberation deliberation,
+    Optional<String> survivor) {
 
   /** What a change does to the generation. None of them deletes. */
   public enum Operation {
     /** A new record: a pattern note, a merged statement, a backfilled fact. */
     ADD,
-    /** The target is closed and the proposed record replaces it. */
+    /** The target is closed and the proposed record, or an existing survivor, replaces it. */
     SUPERSEDE,
     /** The target is closed: what it says is no longer true, and nothing replaces it. */
     INVALIDATE,
@@ -67,16 +73,39 @@ public record Change(
     Objects.requireNonNull(target, "target");
     Objects.requireNonNull(record, "record");
     Objects.requireNonNull(deliberation, "deliberation");
+    Objects.requireNonNull(survivor, "survivor");
     var wantsTarget = operation != Operation.ADD;
-    var wantsRecord = operation == Operation.ADD || operation == Operation.SUPERSEDE;
     if (target.isPresent() != wantsTarget) {
       throw new IllegalArgumentException(
           operation + (wantsTarget ? " needs a target" : " takes no target"));
     }
-    if (record.isPresent() != wantsRecord) {
-      throw new IllegalArgumentException(
-          operation + (wantsRecord ? " needs a record" : " takes no record"));
+    if (operation == Operation.SUPERSEDE) {
+      if (record.isPresent() == survivor.isPresent()) {
+        throw new IllegalArgumentException(
+            "SUPERSEDE needs a record or a survivor, exactly one of them");
+      }
+      if (survivor.equals(target)) {
+        throw new IllegalArgumentException("SUPERSEDE cannot name its target as its survivor");
+      }
+    } else {
+      var wantsRecord = operation == Operation.ADD;
+      if (record.isPresent() != wantsRecord) {
+        throw new IllegalArgumentException(
+            operation + (wantsRecord ? " needs a record" : " takes no record"));
+      }
+      if (survivor.isPresent()) {
+        throw new IllegalArgumentException(operation + " takes no survivor");
+      }
     }
+  }
+
+  /** A change with no survivor: every operation as it was before survivors existed. */
+  public Change(
+      Operation operation,
+      Optional<String> target,
+      Optional<MemoryRecord> record,
+      Deliberation deliberation) {
+    this(operation, target, record, deliberation, Optional.empty());
   }
 
   /** Proposes a new record. */
@@ -89,6 +118,19 @@ public record Change(
       String target, MemoryRecord replacement, Deliberation deliberation) {
     return new Change(
         Operation.SUPERSEDE, Optional.of(target), Optional.of(replacement), deliberation);
+  }
+
+  /**
+   * Proposes closing {@code target} as superseded by {@code survivor}, a record the input
+   * generation already holds; nothing new is written.
+   */
+  public static Change supersedeBy(String target, String survivor, Deliberation deliberation) {
+    return new Change(
+        Operation.SUPERSEDE,
+        Optional.of(target),
+        Optional.empty(),
+        deliberation,
+        Optional.of(survivor));
   }
 
   /** Proposes closing {@code target} with no replacement. */
