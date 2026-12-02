@@ -16,7 +16,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
     default) runs locally as `LocalDecisionGate` through ModelJars' decision runtime; an
     application's own `@Primary` `TypedDecisionGate` bean replaces it. `/config` adds `supersedePath`,
     `decisionGate`, `decisionGateModel`, `decisionGateRoute`, `decisionGateEvidence` (unmeasured)
-    and `decisionGateCalls`; `supersede` stays a bare boolean. Unmeasured, and the confidence is
+    and `decisionGateCalls`; `supersede` stays a bare boolean. The gate is asked outside the
+    store's write lock, so a pending classification blocks neither other writes nor reads; its
+    answer is applied only if the incumbent it was asked about (the current claim on the key) is
+    unchanged under the lock, else it is asked again, at most `MemoryStore.MAX_GATE_ATTEMPTS` (3)
+    times, after which the (subject, predicate) rule decides (`decisionGateReRuns`,
+    `decisionGateFallbacks` on `/config`). Unmeasured, and the confidence is
     uncalibrated (#33).
   - The per-writer admission quota (#56): `memory.server.admission.quota.max-per-writer` bounds
     the records one write authority admits into one segment (in memory, reset on restart). The

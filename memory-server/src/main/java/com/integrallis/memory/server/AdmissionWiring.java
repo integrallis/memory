@@ -145,6 +145,10 @@ public final class AdmissionWiring {
     config.put(
         "decisionGateCalls",
         on && gate instanceof LocalDecisionGate local ? "" + local.calls() : "");
+    // Gate answers found stale under the write lock and asked again, and admissions decided by
+    // the (subject, predicate) rule after MemoryStore.MAX_GATE_ATTEMPTS stale answers.
+    config.put("decisionGateReRuns", String.valueOf(engine.gateReRuns()));
+    config.put("decisionGateFallbacks", String.valueOf(engine.gateFallbacks()));
     // Per-writer admission quota (#56); a refusal is a 429 and a REFUSED journal line.
     config.put("admissionQuota", engine.admissionQuota().describe());
   }
