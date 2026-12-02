@@ -33,9 +33,7 @@ com.integrallis.memory.core.dreaming.ProposedGeneration#parse  debt-2026-12-02 #
 com.integrallis.memory.core.dreaming.ProposedGeneration#ran  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.StaleProposalException#proposalId  debt-2026-12-02 #448
 
-# WP5 OKF + forget/erase surfaces: reached by Memory.importOkf/exportOkf, /api/v1/okf, CLI export/import/forget/erase; what remains:
-com.integrallis.memory.core.okf.OkfValidator$Result  debt-2026-12-02 #448
-com.integrallis.memory.api.erasure.ErasureLedger#oldestDeadline  debt-2026-12-02 #448
+# WP5 OKF + forget/erase surfaces: reached by Memory.importOkf/exportOkf, /api/v1/okf, /api/v1/config erasure.*, CLI export/import/forget/erase. Library-only, with the reason:
 com.integrallis.memory.api.erasure.ForgetCertificate#<init>  library-only: convenience constructor of a value type (no derived ids)
 com.integrallis.memory.api.erasure.ForgetPreview#<init>  library-only: convenience constructor of a value type (no derived ids)
 com.integrallis.memory.api.erasure.ForgetSelector#ofPredicate  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
@@ -43,15 +41,7 @@ com.integrallis.memory.api.erasure.ForgetSelector#ofType  library-only: ForgetSe
 com.integrallis.memory.api.erasure.ForgetSelector#recordedBetween  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
 com.integrallis.memory.api.erasure.StaleForgetException#expectedState  library-only: accessor of the exception Memory.forgetApply throws; surfaces report its message
 com.integrallis.memory.api.erasure.StaleForgetException#previewId  library-only: accessor of the exception Memory.forgetApply throws; surfaces report its message
-com.integrallis.memory.core.MemoryStore#erase  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#forget  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfExport#exportScope  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfImport#importBundle  debt-2026-12-02 #448
-com.integrallis.memory.core.okf.OkfValidator#validate  debt-2026-12-02 #448
-com.integrallis.memory.facade.ErasurePurge#entries  debt-2026-12-02 #448
-com.integrallis.memory.facade.ErasurePurge#passes  debt-2026-12-02 #448
-com.integrallis.memory.facade.ErasurePurge#pending  debt-2026-12-02 #448
-com.integrallis.memory.security.SecuredMemoryStore#erase  debt-2026-12-02 #448
+com.integrallis.memory.core.MemoryStore#forget  library-only: outright single-record deletion for code embedding MemoryStore (demos/workbench); no surface by design (DELETE retires, erasure removes a segment); exposing it is an owner decision
 
 # WP6 object-store floor (in progress)
 com.integrallis.memory.store.vectors.EmbeddingSpaceMismatchException#requested  debt-2026-12-02 #448

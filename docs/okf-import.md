@@ -11,7 +11,8 @@ The surfaces reach it as a principal (#19, #20): `Memory.importOkf(who, scope, b
 `Memory.exportOkf(who, scope)` in memory-facade, `POST /api/v1/okf/import` and `GET
 /api/v1/okf/export` in memory-server ([rest-api.md](rest-api.md)), and `memory import --okf DIR` and
 `memory export --okf DIR` in the CLI, embedded and remote ([cli/README.md](cli/README.md)). Through
-them an import is refused whole when the scope's write policy does not admit `IMPORT`, and each
+them an import is refused whole when the scope's write policy does not admit `IMPORT` or when
+`OkfValidator` finds errors in the bundle (REST answers 422 with the findings), and each
 concept's record first passes the secured store's own checks (`SecuredMemoryStore.admissible`:
 attachments, access policy, agent ownership, PII policy), so an import reaches nothing a `remember`
 by the same principal could not; a PII policy that would rewrite the text refuses that concept. An

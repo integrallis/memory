@@ -97,7 +97,8 @@ class ErasureDisabledTest {
   void anyBodyIsAnsweredNotFoundBeforeItIsBound(String body) throws Exception {
     mvc.perform(post("/api/v1/admin/erasure").contentType(MediaType.APPLICATION_JSON).content(body))
         .andExpect(status().isNotFound())
-        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(""));
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(""));
     mvc.perform(post("/api/v1/admin/erasure").contentType(MediaType.TEXT_PLAIN).content("x"))
         .andExpect(status().isNotFound());
   }

@@ -5614,16 +5614,9 @@ public final class MemoryStore implements AutoCloseable {
    *     #purgeErasedBytes} does the rewrite, for every pending erasure at once.
    * @param at when erasure completed
    * @param issuedBy who performed it
-   */
-  public ErasureCertificate erase(
-      MemoryScope scope, String requestId, Instant at, String issuedBy) {
-    return completeErasure(erase(scope, requestId, at, issuedBy, false));
-  }
-
-  /**
-   * The store's own step of an erasure, leaving the ledger entry {@code BEGUN} when {@code
-   * complete} is false: for a caller (the facade) that has further stages to run before the erasure
-   * is complete, and then calls {@link #completeErasure}.
+   * @param complete true to complete the erasure here ({@code PENDING}); false to leave the ledger
+   *     entry {@code BEGUN} for a caller (the facade) that has further stages to run before it
+   *     calls {@link #completeErasure}
    */
   public ErasureCertificate erase(
       MemoryScope scope, String requestId, Instant at, String issuedBy, boolean complete) {

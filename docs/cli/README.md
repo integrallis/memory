@@ -336,6 +336,9 @@ travel under `memory.`, which other OKF readers ignore.
 concept is admitted with the authority `IMPORT`, so deduplication, contradiction and the write
 policy apply, and a second import of the same bundle writes nothing. A write policy that does not
 admit `IMPORT` exits 3 with nothing read or written; a directory that does not exist exits 6. The
+bundle is validated first: one the OKF validator finds errors in (a concept with no front matter,
+no `type`, a whitespace `title`) exits 1 with the findings, and nothing of it is written (a server
+answers it 422). The
 document is kind `imported`, with `directory`, `declaredVersion`, `counts` (one per outcome),
 `items` (each concept's `conceptId`, `recordId`, `outcome`, `detail`), `homeless` (the keys kept
 only as `okf.*` metadata) and `timestampWarnings`. A concept the secured store refuses (a read-only
@@ -346,7 +349,11 @@ outcome; the others are imported.
 
 `memory erase` with `--request-id` ID, `--issued-by` WHO `--confirm-segment` TENANT/USER erases the user's
 whole segment: every memory, its indexes and its journal lines (#317). Irreversible;
-`--dry-run` reports `wouldEraseRecords` and erases nothing. The gates are the server's, in its order:
+`--dry-run` reports `wouldEraseRecords` and erases nothing. `--status` with `--request-id` ID alone
+reports where that erasure stands (kind `erasure-status`: `purgeStatus` `PENDING` until its bytes
+are purged, then `PURGED`, with `purgeDeadline` and `purgedAt`), under the same gates; a refused
+caller, an unknown request and another segment's request all exit 6. The gates are the server's, in
+its order:
 
 - Off unless enabled: remote by `memory.server.erasure.enabled`, embedded by
   `MEMORY_ERASURE_ENABLED=true`. Off, it exits 6.

@@ -79,7 +79,7 @@ class ProjectionFormatTest {
 
   @Test
   void theFixtureIsAConformantOkfBundleUnderStrictAndDrift() {
-    var result = OkfValidator.validate(FIXTURE);
+    var result = OkfValidator.validate(FIXTURE, java.time.Instant.now());
 
     assertThat(result.declaredVersion()).isEqualTo("0.2");
     assertThat(result.conceptCount()).isEqualTo(8);
@@ -166,7 +166,7 @@ class ProjectionFormatTest {
           .as("edit to %s applied", breakage.file())
           .isNotEqualTo(Files.readString(FIXTURE.resolve(breakage.file())));
 
-      var result = OkfValidator.validate(copy);
+      var result = OkfValidator.validate(copy, java.time.Instant.now());
       var everything = new ArrayList<String>();
       everything.addAll(result.errors());
       everything.addAll(result.warnings());

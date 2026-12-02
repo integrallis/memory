@@ -186,7 +186,7 @@ class HybridRecallTest {
   void erasureRemovesMemoriesFromBothIndexes() {
     remember("m1", "SKU-99042", 1, 0, 0);
 
-    store.erase(SCOPE, "req-1", T1, "dpo@acme");
+    store.erase(SCOPE, "req-1", T1, "dpo@acme", true);
 
     assertThat(recall("SKU-99042", new float[] {1, 0, 0}, 10)).isEmpty();
   }

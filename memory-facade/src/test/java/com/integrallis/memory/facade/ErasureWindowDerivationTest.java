@@ -888,7 +888,7 @@ class ErasureWindowDerivationTest {
             pool.submit(
                 () -> {
                   go.await();
-                  return engine.erase(scope, "E" + i, Instant.now(), "op");
+                  return engine.erase(scope, "E" + i, Instant.now(), "op", true);
                 });
         go.countDown();
         try {

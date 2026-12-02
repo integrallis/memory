@@ -473,7 +473,7 @@ class DerivedStalenessTest {
 
   @Test
   void segmentErasureTakesTheDerivedRecordsAndCountsThem() {
-    var certificate = store.erase(SCOPE, "req-1", T1, "dpo");
+    var certificate = store.erase(SCOPE, "req-1", T1, "dpo", true);
 
     assertThat(certificate.recordsErased()).isEqualTo(6);
     assertThat(store.records(SCOPE)).isEmpty();

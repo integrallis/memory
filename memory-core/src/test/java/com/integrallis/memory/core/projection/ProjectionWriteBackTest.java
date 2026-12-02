@@ -183,7 +183,8 @@ class ProjectionWriteBackTest {
     assertThat(dir.resolve("contact-preference-2.md")).doesNotExist();
     assertThat(dir.resolve(newId + ".md")).content().contains("weekly summary call");
     assertThat(dir.resolve("MEMORY.md")).content().contains("[" + newId + "](" + newId + ".md)");
-    assertThat(OkfValidator.validate(dir).cleanUnderStrictAndDrift()).isTrue();
+    assertThat(OkfValidator.validate(dir, java.time.Instant.now()).cleanUnderStrictAndDrift())
+        .isTrue();
   }
 
   @Test

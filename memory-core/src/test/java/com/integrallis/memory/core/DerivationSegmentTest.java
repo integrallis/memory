@@ -158,7 +158,7 @@ class DerivationSegmentTest {
       store.remember(plain("s1", ACME, "jordan moved to berlin"), new float[] {1, 0, 0});
       store.remember(derived("sum", ACME, "s1"), new float[] {0, 0, 1});
 
-      var certificate = store.erase(ACME, "req-1", T0, "dpo@acme");
+      var certificate = store.erase(ACME, "req-1", T0, "dpo@acme", true);
 
       // The summary was never singled out: it shares the segment prefix, so it goes with the rest.
       // That is the whole argument for enforcing the invariant instead of building a walker.
@@ -176,7 +176,7 @@ class DerivationSegmentTest {
           plain("evidence", ACME, "the account holder is Jordan"), new float[] {1, 0, 0});
 
       // An erasure removes the evidence.
-      store.erase(ACME, "req-1", T0, "dpo@acme");
+      store.erase(ACME, "req-1", T0, "dpo@acme", true);
       assertThat(store.get(ACME, "evidence")).isEmpty();
 
       // A decision that read the evidence before the erasure, arriving now without readEpoch
@@ -208,7 +208,7 @@ class DerivationSegmentTest {
     try (var store = store()) {
       store.remember(plain("alive", ACME, "account still active"), new float[] {1, 0, 0});
       store.remember(plain("gone", ACME, "something later erased"), new float[] {0, 1, 0});
-      store.erase(ACME, "req-1", T0, "dpo@acme");
+      store.erase(ACME, "req-1", T0, "dpo@acme", true);
 
       // Re-seed with one source still present.
       store.remember(plain("alive", ACME, "account still active"), new float[] {1, 0, 0});

@@ -58,7 +58,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `/api/v1/admin/erasure`, which stays 404 unless `memory.server.erasure.enabled`; embedded it is
   off unless `MEMORY_ERASURE_ENABLED=true` and authorised only by an `ErasureAuthority` on the
   classpath or `MEMORY_ERASURE_SHARED_SECRET`, with the credential in `MEMORY_ERASURE_CREDENTIAL`,
-  and runs the purge pass before it returns. No MCP resource was added: the projection the MCP
+  and runs the purge pass before it returns. An import is validated first: a bundle `OkfValidator`
+  finds errors in is refused whole with its findings (REST 422, CLI exit 1). `memory erase --status`
+  reads an erasure's purge state in both modes, and `/api/v1/config` (and the embedded `config`)
+  report `erasure.pending`, `erasure.oldestPurgeDeadline`, `erasure.ledgerEntries` and
+  `erasure.purgePasses`. With erasure disabled, every request to `/api/v1/admin/erasure` now
+  answers a bare 404 before its body is bound (`ErasureRouteGate`); a body missing `dryRun` used
+  to get a 400 that revealed the route. The unused 4-argument `MemoryStore.erase` and
+  `SecuredMemoryStore.erase` overloads are removed (pass `complete = true`), and
+  `OkfExport.exportScope`, the 6-argument `OkfImport.importBundle` and the `validate(Path)` and
+  `validate(Path, LocalDate)` conveniences are package-private. No MCP resource was added: the projection the MCP
   resources already serve is an OKF v0.2-conformant bundle, and a second, export-shaped tree under
   the same `memory://tenant/user/` uris would collide on `MEMORY.md` and `index.md`.
 

@@ -234,7 +234,7 @@ class ReviewQueueTest {
     assertThat(second.reviewItems(SCOPE, ReviewItem.Status.OPEN)).hasSize(1);
     assertThat(documents.keysWithPrefix("review:")).hasSize(1);
 
-    second.erase(SCOPE, "gdpr-1", T2, "dpo");
+    second.erase(SCOPE, "gdpr-1", T2, "dpo", true);
     assertThat(second.reviewItems(SCOPE, ReviewItem.Status.OPEN))
         .as("erasure takes the review items too")
         .isEmpty();

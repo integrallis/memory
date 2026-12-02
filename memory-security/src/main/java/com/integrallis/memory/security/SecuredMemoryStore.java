@@ -785,19 +785,10 @@ public final class SecuredMemoryStore {
   }
 
   /**
-   * Segment erasure with the caller checked: only a principal acting for the segment's subject (or
-   * the subject themselves) may demand it. Erasure is the one operation that removes bytes, and it
-   * answers with a certificate.
-   */
-  public com.integrallis.memory.api.erasure.ErasureCertificate erase(
-      Principal principal, MemoryScope scope, String requestId, Instant at) {
-    return erase(principal, scope, requestId, at, true);
-  }
-
-  /**
-   * Segment erasure as {@link #erase(Principal, MemoryScope, String, Instant)}, leaving the ledger
-   * entry {@code BEGUN} when {@code complete} is false, for a caller with further stages to run
-   * before it calls {@code MemoryStore.completeErasure} (#317).
+   * Segment erasure with the caller checked: the principal must act for the segment, and an agent
+   * principal is refused while agent memories are private. It leaves the ledger entry {@code BEGUN}
+   * when {@code complete} is false, for a caller with further stages to run before it calls {@code
+   * MemoryStore.completeErasure} (#317).
    */
   public com.integrallis.memory.api.erasure.ErasureCertificate erase(
       Principal principal, MemoryScope scope, String requestId, Instant at, boolean complete) {

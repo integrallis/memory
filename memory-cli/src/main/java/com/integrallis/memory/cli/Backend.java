@@ -422,6 +422,16 @@ public interface Backend extends AutoCloseable {
    */
   java.util.Map<String, Object> erase(Erase request);
 
+  /**
+   * Where the user's erasure made under {@code requestId} stands: {@code PENDING} until its bytes
+   * are purged, then {@code PURGED}. Gated as the erasure is.
+   *
+   * @return the fields memory-server's erasure status route answers with
+   * @throws CliException not found (6) when erasure is disabled, the authority refuses, or there is
+   *     no such erasure of this segment (the three are not told apart, as on the server)
+   */
+  java.util.Map<String, Object> erasureStatus(String requestId);
+
   @Override
   void close();
 
