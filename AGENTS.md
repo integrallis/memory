@@ -78,6 +78,14 @@ the operator runbook.
 - MFCQI: scored per module and in aggregate on every push (`.github/workflows/mfcqi.yml`, the
   README badge). Advisory: the 0.85 hard gate (`failOnGate`) is declared but switched off.
 
+- Reachability: enforced (`:verifyReachability`, part of `check`). `tools/reachability/Reachability.java`
+  builds a call graph from the shipped surfaces (server, CLI, MCP servers, Spring AI and LangChain4j
+  adapters) and fails on any public library method none of them reaches. A feature is not done
+  until a surface reaches it and a test through that surface shows on and off differ. An entry in
+  `tools/reachability/allowlist.txt` needs the reason the method is library-only; entries that
+  become reachable fail as stale, so the list only shrinks. The `debt-2026-12-02` entries are
+  #448's burn-down.
+
 Coverage and MFCQI gates attach as modules gain executable code; they are not relaxed afterward.
 
 ## The README

@@ -500,3 +500,89 @@ val verifyPomLeakCheckRejectsLeak by tasks.registering {
     }
 }
 tasks.named("check") { dependsOn(verifyPomLeakCheckRejectsLeak) }
+
+// Reachability gate (2026-12-02). A library feature no shipped surface can reach is not a feature:
+// about fifteen landed with unit tests and closed issues while the server, CLI, MCP servers and
+// framework adapters could not turn them on. tools/reachability/Reachability.java builds a
+// conservative call graph from the surfaces' compiled classes and fails on any public library
+// method none of them reaches, unless tools/reachability/allowlist.txt says why it is
+// library-only. Stale allowlist entries fail too, so the list only shrinks.
+val reachabilityLibrary =
+    listOf(
+        "memory-api",
+        "memory-core",
+        "memory-store-embedded",
+        "memory-store-vectors",
+        "memory-inference",
+        "memory-security",
+        "memory-facade",
+    )
+val reachabilitySurfaces =
+    listOf(
+        "memory-mcp",
+        "memory-mcp-server",
+        "memory-server",
+        "memory-cli",
+        "memory-spring-ai",
+        "memory-langchain4j",
+    )
+val verifyReachability by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Fails when a public library method is reachable from no shipped surface"
+    val all = reachabilityLibrary + reachabilitySurfaces
+    dependsOn(all.map { ":$it:classes" })
+    val launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    val script = layout.projectDirectory.file("tools/reachability/Reachability.java")
+    val allowlist = layout.projectDirectory.file("tools/reachability/allowlist.txt")
+    fun classes(name: String) =
+        project(":$name").layout.buildDirectory.dir("classes/java/main").get().asFile
+    fun resources(name: String) = project(":$name").layout.projectDirectory.dir("src/main/resources").asFile
+    inputs.file(script)
+    inputs.file(allowlist)
+    all.forEach { inputs.dir(classes(it)).withPropertyName("classes-$it") }
+    val marker = layout.buildDirectory.file("reachability/ok")
+    outputs.file(marker)
+    executable = launcher.get().executablePath.asFile.absolutePath
+    args(
+        buildList {
+            add(script.asFile.absolutePath)
+            add("--allowlist")
+            add(allowlist.asFile.absolutePath)
+            add("--library")
+            reachabilityLibrary.forEach { add(classes(it).absolutePath) }
+            add("--surface")
+            reachabilitySurfaces.forEach { add(classes(it).absolutePath) }
+            add("--services")
+            all.map { resources(it) }.filter { it.isDirectory }.forEach { add(it.absolutePath) }
+        },
+    )
+    doLast { marker.get().asFile.apply { parentFile.mkdirs(); writeText("ok\n") } }
+}
+tasks.named("check") { dependsOn(verifyReachability) }
+
+// Negative test, as for the POM leak rule: with an empty allowlist the gate must fail, so a gate
+// that silently stopped finding anything cannot pass for a clean tree.
+val verifyReachabilityRejectsUnreached by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Negative test: with an empty allowlist the reachability gate must fail"
+    dependsOn(verifyReachability)
+    val empty = layout.buildDirectory.file("reachability/empty-allowlist.txt")
+    val log = layout.buildDirectory.file("reachability/negative.log")
+    outputs.file(log)
+    isIgnoreExitValue = true
+    executable = verifyReachability.get().executable
+    doFirst {
+        empty.get().asFile.apply { parentFile.mkdirs(); writeText("") }
+        val original = verifyReachability.get().args!!
+        val i = original.indexOf("--allowlist")
+        args(original.toMutableList().also { it[i + 1] = empty.get().asFile.absolutePath })
+        standardOutput = log.get().asFile.outputStream()
+    }
+    doLast {
+        check(executionResult.get().exitValue == 1) {
+            "the reachability gate passed with an empty allowlist; it has stopped finding anything"
+        }
+        logger.lifecycle("reachability gate fails with an empty allowlist, as it must")
+    }
+}
+tasks.named("check") { dependsOn(verifyReachabilityRejectsUnreached) }
