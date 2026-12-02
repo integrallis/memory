@@ -282,6 +282,14 @@ public final class DreamCadence implements AutoCloseable {
     return defaultDream ? "identity (default)" : "configured";
   }
 
+  /**
+   * The stages the job runs, in order, as {@link Dream#stageNames()} reports them: {@code
+   * [identity]} for {@link #defaultDream}, empty for a configured job that does not say.
+   */
+  public Optional<List<String>> dreamStages() {
+    return dream.stageNames();
+  }
+
   // ------------------------------------------------------------------ events
 
   /** One turn was appended to {@code session}: counts toward its segment's every-N-turns. */

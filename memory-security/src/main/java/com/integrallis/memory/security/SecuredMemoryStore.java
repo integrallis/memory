@@ -661,6 +661,37 @@ public final class SecuredMemoryStore {
   }
 
   /**
+   * Closes a memory as superseded by another the segment already holds (#28), with the caller
+   * checked as {@code invalidate} checks it: write permission on the memory closed, read permission
+   * on the survivor, and both within the caller's reach.
+   *
+   * @return whether the memory was closed; see {@link MemoryStore#retireInFavourOf}
+   */
+  public boolean retireInFavourOf(
+      Principal principal,
+      MemoryScope scope,
+      String id,
+      String survivorId,
+      com.integrallis.memory.api.temporal.InvalidationClaim claim) {
+    requireTenant(principal, scope);
+    requireWritable(principal, scope);
+    var record = store.get(scope, id);
+    var survivor = store.get(scope, survivorId);
+    if (record.isEmpty() || survivor.isEmpty()) {
+      return false;
+    }
+    if (!evaluator.permits(principal, record.get(), Permission.WRITE)) {
+      throw new AccessDeniedException(principal, "invalidate memory " + id);
+    }
+    if (!evaluator.permits(principal, survivor.get(), Permission.READ)) {
+      throw new AccessDeniedException(principal, "read memory " + survivorId);
+    }
+    requireOwnsOrShared(principal, record.get().scope(), "invalidate memory " + id);
+    requireOwnsOrShared(principal, survivor.get().scope(), "read memory " + survivorId);
+    return store.retireInFavourOf(scope, id, survivorId, claim);
+  }
+
+  /**
    * Retires a memory conditionally on its current content hash (#24), with the caller checked.
    *
    * @throws com.integrallis.memory.api.admission.StaleWriteException when the hash is stale

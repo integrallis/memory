@@ -2,9 +2,9 @@
 
 A dreaming job reads one segment's memory and the conversations behind it, and proposes the next
 generation of that memory. It never changes what it read. This page covers the contract (#27):
-what goes in, what comes out, and how a proposal is serialised. The stages that do the
-consolidation work are #28 and review and acceptance are #29; neither exists yet. When a job runs
-on its own is covered under [Triggers](#triggers-30) below.
+what goes in, what comes out, and how a proposal is serialised. The built-in stages (#28) are
+under [Stages](#stages-28) and review and acceptance under [Review and acceptance](#review-and-acceptance-29).
+When a job runs on its own is covered under [Triggers](#triggers-30) below.
 
 ## Inputs
 
@@ -57,7 +57,7 @@ not an applied change. It carries:
 | operation | target | record |
 |---|---|---|
 | `ADD` | none | the new record |
-| `SUPERSEDE` | the record closed | its replacement |
+| `SUPERSEDE` | the record closed | its replacement, or none when the change names a `survivor`: a record the generation already holds, which the target is closed in favour of |
 | `INVALIDATE` | the record closed | none |
 | `VERIFY` | the record confirmed | none |
 
@@ -101,7 +101,7 @@ Members always appear in this order, and absent optional members are omitted:
 | `basis` | yes | `{hash, records, journalEntries?, seq?, state?}`; `state` was added for #29 and is absent from lines written before it |
 | `transcripts` | yes | `[{session, messages, hash}]` |
 | `stages` | yes | stage names, in run order |
-| `changes` | yes | `[{op, stage, authority, target?, record?, inputs, rationale}]` |
+| `changes` | yes | `[{op, stage, authority, target?, record?, survivor?, inputs, rationale}]`; `survivor` was added for #28 and is absent from lines written before it |
 
 A change's `record` is the record's `MemoryRecordCodec` encoding (currently `v3`) as a JSON string.
 It is not re-described in JSON, so a record has one format, versioned once. Each `inputs` element is
@@ -112,9 +112,38 @@ refuses it. A field that changes meaning bumps `v`. An added field does not. Eit
 committed fixture `memory-core/src/test/resources/dreaming/proposal-v1-fixture.ndjson` must be
 what `ProposalFormatV1Test` builds and must read back to the same values, so any encoding change
 fails there first. The fixture holds one proposal with every operation and both kinds of citation,
-and one identity proposal over a generation with no journal.
+and one identity proposal over a generation with no journal. `proposal-v1-survivor.ndjson` pins a
+SUPERSEDE naming a survivor; the original fixture is unchanged by that field.
 
 `GET /api/v1/config` reports `dreamContract`, the format version this build reads and writes.
+
+## Stages (#28)
+
+`DreamStages` holds four stages. Each matches text exactly and needs no model. Every change a stage
+makes names that stage in its deliberation, under authority `CONSOLIDATION`.
+
+| stage | change | when |
+|---|---|---|
+| `duplicate-merge` | SUPERSEDE naming a survivor | two current, open records of one type have identical content; the later one is closed in favour of the earlier, and nothing new is written |
+| `stale-invalidation` | INVALIDATE | a transcript turn contains a record's exact text right after `no`, `not`, `wrong`, `incorrect` or `correction` |
+| `verification-backfill` | VERIFY | a transcript turn contains a record's exact text right after `yes`, `correct`, `that's right` or `true` |
+| `pattern-notes` | ADD | a record's exact text appears in transcripts of two or more sessions; the new note's `derivedFrom` lists those sessions |
+
+Each stage is a switch, off by default because no stage has been measured here (#31):
+
+| switch | server property | facade |
+|---|---|---|
+| duplicate merge | `memory.server.dreaming.stages.duplicate-merge` | `Memory.Builder.dreamStages(List.of("duplicate-merge", ...))` |
+| stale invalidation | `memory.server.dreaming.stages.stale-invalidation` | as above |
+| verification backfill | `memory.server.dreaming.stages.verification-backfill` | as above |
+| pattern notes | `memory.server.dreaming.stages.pattern-notes` | as above |
+
+The switched-on stages run in the order of the table, whatever order they are given in. With none on,
+the job is the identity stage. A stage switched on beside an application's own `Dream` bean stops
+the server, and `dreamStages` beside `dream` fails `Memory.Builder.build`, since a run calls one job.
+`/api/v1/config` reports `dreaming.stages` (the job's stages in run order: `identity` by default,
+`unknown` for an application's job that does not list its stages), `dreaming.stage.<name>` for each
+switch, and `dreaming.stagesEvidence` (`unmeasured`).
 
 ## Review and acceptance (#29)
 
@@ -167,6 +196,8 @@ Before the first write, under the same hold, acceptance refuses with `ProposalRe
   the proposal closes a record
 - a target is gone, or the caller may not reach it (agent isolation)
 - a SUPERSEDE or INVALIDATE target is already closed, or one target is closed twice
+- a SUPERSEDE's survivor is gone, already closed, unreachable, or closed by another change of the
+  same proposal
 - an ADD or SUPERSEDE record's id is already in the segment or written twice. Admitting it would
   overwrite a record, and an accepted proposal must lose none.
 
@@ -176,6 +207,7 @@ Before the first write, under the same hold, acceptance refuses with `ProposalRe
 |---|---|---|
 | ADD | `SecuredMemoryStore.admit` | the admission's decision |
 | SUPERSEDE | `SecuredMemoryStore.supersede` (no hash; the generation CAS covers it) | RETIRED for the target, then the replacement's decision |
+| SUPERSEDE naming a survivor | `SecuredMemoryStore.retireInFavourOf`: a `SUPERSEDED` claim caused by the survivor's content hash, provenance the proposal id, and `supersededBy=<survivor>` on the target | RETIRED |
 | INVALIDATE | `SecuredMemoryStore.invalidate` with a `CONTRADICTED` claim whose provenance is the proposal id | RETIRED |
 | VERIFY | `SecuredMemoryStore.verify`; the verification confers the trust the target already has and its note names the proposal | VERIFIED |
 
@@ -198,8 +230,9 @@ for the segment, and is not an agent while agent memories are private (#83). Acc
 are writes, so a read-only attachment (#23) is also refused. These calls have rows in
 `AgentIsolationConformanceTest`.
 
-The server uses a `Dream` bean when the application defines one. Otherwise it uses the identity
-stage, whose proposals change nothing. Auto-accept per profile (#36) is not implemented.
+The server uses a `Dream` bean when the application defines one, or the built-in stages switched on
+under [Stages](#stages-28). Otherwise it uses the identity stage, whose proposals change nothing.
+Auto-accept per profile (#36) is not implemented.
 
 ## In the review queue (#84)
 
@@ -274,8 +307,8 @@ What a triggered run does:
 
 - It reads `Generation.of(store, segment)` and the transcripts of the segment's live sessions,
   ordered by session id.
-- It calls `Dream.propose`. Unless a dream is configured (`Memory.Builder.dream`), the job is
-  `DreamStage.identity()` alone.
+- It calls `Dream.propose`. Unless a dream is configured (`Memory.Builder.dream`, or built-in
+  stages through `Memory.Builder.dreamStages`), the job is `DreamStage.identity()` alone.
 - It keeps the proposal in memory under its id, the newest 1,024 of them. It applies nothing.
 
 Where each event is observed in the facade:

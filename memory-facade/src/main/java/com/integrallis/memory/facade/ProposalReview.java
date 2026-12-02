@@ -68,7 +68,9 @@ import java.util.function.Function;
  * out, so it moves when something is written and not when something is read.
  *
  * <p><b>Every change goes through the path a direct write takes.</b> ADD is {@link
- * SecuredMemoryStore#admit}, SUPERSEDE {@link SecuredMemoryStore#supersede}, INVALIDATE {@link
+ * SecuredMemoryStore#admit}, SUPERSEDE {@link SecuredMemoryStore#supersede} (or, for one naming a
+ * survivor, {@link SecuredMemoryStore#retireInFavourOf}, which closes the target as SUPERSEDED in
+ * favour of the survivor and writes nothing new), INVALIDATE {@link
  * SecuredMemoryStore#invalidate(Principal, MemoryScope, String, InvalidationClaim)}, VERIFY {@link
  * SecuredMemoryStore#verify}, all as the accepting principal: the access evaluator, PII policy,
  * write policy, agent isolation and the journal see each change as they see any write. A record the
@@ -79,7 +81,8 @@ import java.util.function.Function;
  * <p><b>Never delete.</b> No change kind removes a record, and acceptance refuses, before writing
  * anything, a proposal that would overwrite one: an ADD or SUPERSEDE whose record id the segment
  * already holds, or two changes writing one id. A SUPERSEDE or INVALIDATE target must still be
- * open, and no target may be closed twice.
+ * open, and no target may be closed twice; a SUPERSEDE's survivor must be held, open, and not
+ * closed by any change of the same proposal.
  *
  * <p><b>Rejection leaves no trace.</b> It stops keeping the proposal and writes nothing: no record,
  * no journal line. The serving generation is byte-for-byte what it was.
@@ -508,6 +511,26 @@ public final class ProposalReview {
             name(decision));
       }
       case SUPERSEDE -> {
+        if (change.survivor().isPresent()) {
+          // Closed in favour of a record the segment already holds (#28's duplicate merge), as
+          // Compaction.deduplicate retires a restatement: SUPERSEDED, caused by the survivor's
+          // content, naming it; nothing is written in its place.
+          var survivorId = change.survivor().get();
+          var survivor = engine.get(segment, survivorId).orElseThrow();
+          var claim =
+              InvalidationClaim.causedBy(
+                      now, InvalidationReason.SUPERSEDED, survivor.contentHash(), who.id(), now)
+                  .withProvenance(proposalId);
+          var closed =
+              secured.retireInFavourOf(
+                  who, segment, change.target().orElseThrow(), survivorId, claim);
+          yield new Applied(
+              index,
+              change.operation(),
+              change.target(),
+              Optional.empty(),
+              closed ? "superseded by " + survivorId : "not found");
+        }
         var decision =
             secured.supersede(
                 who,
@@ -591,6 +614,14 @@ public final class ProposalReview {
     }
     var closed = new HashSet<String>();
     var written = new HashSet<String>();
+    // Every target the proposal closes, so a survivor one change keeps cannot be one another
+    // closes.
+    var closedByAny = new HashSet<String>();
+    for (var change : changes) {
+      if (change.operation() != Change.Operation.VERIFY) {
+        change.target().ifPresent(closedByAny::add);
+      }
+    }
     for (var i = 0; i < changes.size(); i++) {
       var change = changes.get(i);
       var where = "change " + i + " (" + change.operation() + ")";
@@ -613,6 +644,27 @@ public final class ProposalReview {
         }
         if (closing && !closed.add(targetId)) {
           throw new ProposalRefusedException(where + " closes " + targetId + " a second time");
+        }
+      }
+      if (change.survivor().isPresent()) {
+        var survivorId = change.survivor().get();
+        var survivor =
+            current
+                .record(survivorId)
+                .orElseThrow(
+                    () ->
+                        new ProposalRefusedException(
+                            where + " keeps " + survivorId + ", which the segment does not hold"));
+        if (!survivor.validity().isOpenValidity() || !survivor.validity().isCurrentRecord()) {
+          throw new ProposalRefusedException(where + " keeps " + survivorId + ", already closed");
+        }
+        if (closedByAny.contains(survivorId)) {
+          throw new ProposalRefusedException(
+              where + " keeps " + survivorId + ", which the proposal also closes");
+        }
+        if (!secured.ownsOrShared(who, survivor.scope())) {
+          throw new ProposalRefusedException(
+              where + " keeps " + survivorId + ", which " + who.id() + " may not reach");
         }
       }
       if (records.get(i).isPresent()) {

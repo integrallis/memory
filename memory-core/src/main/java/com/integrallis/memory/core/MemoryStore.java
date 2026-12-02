@@ -3302,6 +3302,54 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Closes a memory as superseded by another the segment already holds (#28): the closing half of
+   * {@link #supersede} with no replacement written, because the survivor already says it.
+   *
+   * <p>Atomic under the write lock. The memory is closed by {@code claim}, never deleted, and names
+   * the survivor under {@link #SUPERSEDED_BY_KEY}, as a superseded memory names its replacement;
+   * the journal gets the same RETIRED line {@link #supersede} writes.
+   *
+   * @return {@code false}, writing nothing, when the memory is absent or no longer open and
+   *     current, or the survivor is absent or no longer open and current
+   */
+  public boolean retireInFavourOf(
+      MemoryScope scope, String id, String survivorId, InvalidationClaim claim) {
+    Objects.requireNonNull(claim, "claim");
+    Objects.requireNonNull(survivorId, "survivorId");
+    synchronized (writeLock) {
+      var record = get(scope, id).orElse(null);
+      var survivor = get(scope, survivorId).orElse(null);
+      if (record == null
+          || survivor == null
+          || id.equals(survivorId)
+          || !record.validity().isOpenValidity()
+          || !record.validity().isCurrentRecord()
+          || !survivor.validity().isOpenValidity()
+          || !survivor.validity().isCurrentRecord()) {
+        return false;
+      }
+      var closed =
+          record
+              .withValidity(record.validity().invalidate(claim))
+              .withMetadata(SUPERSEDED_BY_KEY, survivorId);
+      writeWithExistingEmbedding(closed);
+      commitIndexes();
+      var journalling = journal;
+      if (journalling != null) {
+        journalling.record(
+            entryFor(
+                closed,
+                AdmissionJournal.Outcome.RETIRED,
+                survivorId,
+                "superseded by " + survivorId + " (writer " + claim.writerId() + ")",
+                claim.recordedAt()));
+      }
+      cascadeRetiredSources();
+      return true;
+    }
+  }
+
+  /**
    * Retires a memory conditionally on its current content hash (#24).
    *
    * @return {@code true} once retired

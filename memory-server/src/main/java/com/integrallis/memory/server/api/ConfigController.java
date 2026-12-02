@@ -589,6 +589,18 @@ public class ConfigController {
         "dreaming.trigger.schedule",
         triggers.schedule().map(java.time.Duration::toString).orElse("off"));
     config.put("dreaming.dream", cadence.dreamDescription());
+    // The stages the job runs (#28), read off the job itself: "identity" by default, the
+    // switched-on
+    // built-in stages in run order, or "unknown" for an application's job that does not say. One
+    // line per built-in stage's switch; none has an evidence row yet (#31).
+    var stages = cadence.dreamStages();
+    config.put("dreaming.stages", stages.map(names -> String.join(",", names)).orElse("unknown"));
+    for (var name : com.integrallis.memory.core.dreaming.DreamStages.NAMES) {
+      config.put(
+          "dreaming.stage." + name,
+          stages.map(names -> String.valueOf(names.contains(name))).orElse("unknown"));
+    }
+    config.put("dreaming.stagesEvidence", "unmeasured");
     config.put("dreaming.nextDue", cadence.nextDue().map(java.time.Instant::toString).orElse(""));
     // Per process (#230): a restart resets these, and the every-N counts start again.
     config.put(

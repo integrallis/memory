@@ -20,12 +20,8 @@ com.integrallis.memory.core.inference.HeuristicIntentClassifier#<init>  debt-202
 com.integrallis.memory.core.retrieval.ReciprocalRankFusion#<init>  debt-2026-12-02 #448
 
 # WP3 dreaming stages (in progress)
+com.integrallis.memory.core.dreaming.Change#supersede  library-only: value factory for application-defined DreamStage implementations behind a Dream bean (the SPI MemoryServerConfig and Memory.Builder.dream accept); ProposalReview applies the change it builds
 com.integrallis.memory.core.dreaming.Dream#noop  debt-2026-12-02 #448
-com.integrallis.memory.core.dreaming.DreamStages#duplicateMerge  debt-2026-12-02 #448
-com.integrallis.memory.core.dreaming.DreamStages#of  debt-2026-12-02 #448
-com.integrallis.memory.core.dreaming.DreamStages#patternNotes  debt-2026-12-02 #448
-com.integrallis.memory.core.dreaming.DreamStages#staleInvalidation  debt-2026-12-02 #448
-com.integrallis.memory.core.dreaming.DreamStages#verificationBackfill  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.DreamTriggers#anyActive  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.DreamTriggers#withEveryAdmissions  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.DreamTriggers#withEveryTurns  debt-2026-12-02 #448

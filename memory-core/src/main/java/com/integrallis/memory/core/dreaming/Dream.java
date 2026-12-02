@@ -50,6 +50,14 @@ public interface Dream {
   ProposedGeneration propose(
       MemoryScope scope, Generation generation, List<Transcript> transcripts);
 
+  /**
+   * The stages this job runs, in order, when it is a job of stages ({@link #staged}); empty for a
+   * job that does not say, such as a lambda. Operators read it on {@code /config}.
+   */
+  default java.util.Optional<List<String>> stageNames() {
+    return java.util.Optional.empty();
+  }
+
   /** A job that runs no stages: its proposal lists none and changes nothing. */
   static Dream noop(Clock clock) {
     return new StagedDream(List.of(), clock);

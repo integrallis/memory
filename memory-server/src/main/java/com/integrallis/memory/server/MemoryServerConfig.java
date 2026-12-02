@@ -498,6 +498,35 @@ public class MemoryServerConfig {
     return triggers;
   }
 
+  /**
+   * The built-in dreaming stages a run calls (#28), one switch each, in {@link
+   * com.integrallis.memory.core.dreaming.DreamStages#NAMES} order. Every one is off by default: no
+   * stage has an evidence row here (#31 measures them), so with none on a run is the identity stage
+   * alone. No stage needs a model. Switching one on beside an application's own {@code Dream} bean
+   * stops the server, because only one job can run.
+   */
+  @Bean
+  public DreamStageSwitches dreamStageSwitches(
+      @Value("${memory.server.dreaming.stages.duplicate-merge:false}") boolean duplicateMerge,
+      @Value("${memory.server.dreaming.stages.stale-invalidation:false}") boolean staleInvalidation,
+      @Value("${memory.server.dreaming.stages.verification-backfill:false}")
+          boolean verificationBackfill,
+      @Value("${memory.server.dreaming.stages.pattern-notes:false}") boolean patternNotes) {
+    var on = new java.util.ArrayList<String>();
+    var flags =
+        java.util.List.of(duplicateMerge, staleInvalidation, verificationBackfill, patternNotes);
+    for (int i = 0; i < flags.size(); i++) {
+      if (flags.get(i)) {
+        on.add(com.integrallis.memory.core.dreaming.DreamStages.NAMES.get(i));
+      }
+    }
+    System.out.println("[memory-server] dreaming stages: " + (on.isEmpty() ? "none" : on));
+    return new DreamStageSwitches(java.util.List.copyOf(on));
+  }
+
+  /** The dreaming stages switched on, in run order; empty when none is. */
+  public record DreamStageSwitches(java.util.List<String> enabled) {}
+
   /** Owns the directory before any journal, attachment log or vector rebuild is opened. */
   @Bean(destroyMethod = "close")
   MemoryDirectory memoryDirectory(@Value("${memory.server.data-dir:}") String dataDir) {
@@ -531,6 +560,7 @@ public class MemoryServerConfig {
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary,
       com.integrallis.memory.core.dreaming.DreamTriggers dreamTriggers,
+      DreamStageSwitches dreamStages,
       org.springframework.beans.factory.ObjectProvider<com.integrallis.memory.core.dreaming.Dream>
           dreams) {
     var dataDir = directoryOwner.configured();
@@ -551,6 +581,18 @@ public class MemoryServerConfig {
     // The dreaming job (#29): a Dream bean when the application defines one, otherwise the
     // identity stage alone. /config reports which ("dreaming.dream").
     dreams.ifAvailable(builder::dream);
+    // The built-in stages (#28), when any is switched on; /config reports them as
+    // dreaming.stages. Beside a Dream bean the server refuses to start, naming both.
+    if (!dreamStages.enabled().isEmpty()) {
+      if (dreams.getIfAvailable() != null) {
+        throw new IllegalStateException(
+            "memory.server.dreaming.stages."
+                + dreamStages.enabled().getFirst()
+                + " is on, and the application also defines a Dream bean; a run calls one job:"
+                + " switch the stages off or remove the bean");
+      }
+      builder.dreamStages(dreamStages.enabled());
+    }
     // Supersession, switchable. It was not, until 2026-09-10: AdmissionSettings carried
     // withoutContradictionDetection() and nothing outside a unit test could reach it, so the
     // server always adjudicated and the one arm that separates ATOMISING from ADJUDICATING could

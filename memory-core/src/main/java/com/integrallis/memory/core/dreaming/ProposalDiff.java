@@ -55,7 +55,8 @@ public record ProposalDiff(
    * @param target the id it acts on, for every operation but ADD
    * @param before the target as the segment holds it now; empty for ADD or a target that is gone
    * @param after the record the change writes: the new record for ADD, the replacement for
-   *     SUPERSEDE; empty for INVALIDATE and VERIFY, which change the target in place
+   *     SUPERSEDE, or for a SUPERSEDE with a survivor the survivor as the segment holds it now
+   *     (written by nothing); empty for INVALIDATE and VERIFY, which change the target in place
    * @param deliberation why
    */
   public record Entry(
@@ -92,7 +93,7 @@ public record ProposalDiff(
               change.operation(),
               change.target(),
               change.target().flatMap(current::record),
-              change.record(),
+              change.record().or(() -> change.survivor().flatMap(current::record)),
               change.deliberation()));
     }
     var state = current.stateHash();

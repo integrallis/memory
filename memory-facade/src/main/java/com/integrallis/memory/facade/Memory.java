@@ -135,7 +135,7 @@ public final class Memory implements AutoCloseable {
     this.dreaming =
         new com.integrallis.memory.core.dreaming.DreamCadence(
             builder.dreamTriggers,
-            builder.dream,
+            builder.dreamJob(),
             engine,
             this::transcriptsOf,
             builder.clock,
@@ -1950,6 +1950,7 @@ public final class Memory implements AutoCloseable {
     private com.integrallis.memory.core.dreaming.DreamTriggers dreamTriggers =
         com.integrallis.memory.core.dreaming.DreamTriggers.off();
     private com.integrallis.memory.core.dreaming.Dream dream;
+    private java.util.List<String> dreamStages = java.util.List.of();
     private com.integrallis.memory.core.dreaming.DreamCadence.Ticker dreamTicker =
         com.integrallis.memory.core.dreaming.DreamCadence.Ticker.daemon();
     private boolean taskOutcomeGate;
@@ -2165,6 +2166,33 @@ public final class Memory implements AutoCloseable {
     }
 
     /**
+     * The built-in dreaming stages a run calls (#28), by name: any of {@link
+     * com.integrallis.memory.core.dreaming.DreamStages#NAMES}, run in that order. None unless
+     * given, which leaves the identity stage alone. No stage needs a model. Giving stages and a
+     * {@link #dream} both is refused at {@link #build}, since only one of them could run.
+     *
+     * @throws IllegalArgumentException at {@link #build} when a name is not a stage
+     */
+    public Builder dreamStages(java.util.Collection<String> names) {
+      this.dreamStages = java.util.List.copyOf(names);
+      return this;
+    }
+
+    /** The job a run calls: the given dream, the named stages, or null for the default. */
+    private com.integrallis.memory.core.dreaming.Dream dreamJob() {
+      if (dreamStages.isEmpty()) {
+        return dream;
+      }
+      if (dream != null) {
+        throw new IllegalStateException(
+            "both a dream and dreaming stages "
+                + dreamStages
+                + " were given; a run calls one job, so give one of them");
+      }
+      return com.integrallis.memory.core.dreaming.DreamStages.of(clock).dream(dreamStages);
+    }
+
+    /**
      * What drives the dreaming schedule; a daemon thread unless given. Tests give one they call
      * themselves, with a {@link #clock} they move, so a schedule is tested without sleeping.
      */
@@ -2185,6 +2213,8 @@ public final class Memory implements AutoCloseable {
     }
 
     public Memory build() {
+      // Refused here, before any store is opened, rather than on the first run.
+      dreamJob();
       if (embedder == null) {
         throw new IllegalStateException(
             "an embedder is the one thing the facade cannot default: give it a"

@@ -34,6 +34,13 @@ import java.util.Set;
  */
 public final class DreamStages {
 
+  /**
+   * The four stages' names, in the order a job built by {@link #dream} runs them. These are the
+   * names the stages record in their deliberations and the switches surfaces expose.
+   */
+  public static final List<String> NAMES =
+      List.of("duplicate-merge", "stale-invalidation", "verification-backfill", "pattern-notes");
+
   /** Clock passed at construction so every stage can timestamp its proposed records. */
   private final Clock clock;
 
@@ -46,14 +53,52 @@ public final class DreamStages {
     return new DreamStages(clock);
   }
 
+  /**
+   * The stage called {@code name}.
+   *
+   * @throws IllegalArgumentException when {@code name} is not one of {@link #NAMES}
+   */
+  public DreamStage stage(String name) {
+    return switch (Objects.requireNonNull(name, "name")) {
+      case "duplicate-merge" -> duplicateMerge();
+      case "stale-invalidation" -> staleInvalidation();
+      case "verification-backfill" -> verificationBackfill();
+      case "pattern-notes" -> patternNotes();
+      default ->
+          throw new IllegalArgumentException(
+              "no dreaming stage is named '" + name + "'; the stages are " + NAMES);
+    };
+  }
+
+  /**
+   * A job that runs the named stages, each once, in the order of {@link #NAMES} whatever order they
+   * are given in, so two configurations that switch on the same stages run the same job.
+   *
+   * @throws IllegalArgumentException when no name is given or one is not a stage
+   */
+  public Dream dream(java.util.Collection<String> names) {
+    var wanted = new java.util.LinkedHashSet<String>();
+    for (var name : names) {
+      stage(name); // refuses an unknown name before anything is built
+      wanted.add(name);
+    }
+    if (wanted.isEmpty()) {
+      throw new IllegalArgumentException("no dreaming stage named; the stages are " + NAMES);
+    }
+    return Dream.staged(clock, NAMES.stream().filter(wanted::contains).map(this::stage).toList());
+  }
+
   // ------------------------------------------------------------------ 1. duplicate merge
 
   /**
-   * Merges content-identical co-valid memories, keeping the earliest and superseding the rest.
+   * Merges content-identical co-valid memories of one type, keeping the earliest and closing each
+   * later one as superseded by it.
    *
-   * <p>Two memories are duplicates when their {@link MemoryRecord#content()} is identical. The
-   * survivor is the one with the earliest {@link MemoryRecord#validity()} {@link
-   * com.integrallis.memory.api.temporal.TemporalValidity#recordedAt()}.
+   * <p>{@code Compaction.deduplicate}'s rule at exact text: the survivor of a group is the one with
+   * the earliest {@link com.integrallis.memory.api.temporal.TemporalValidity#recordedAt()}, only
+   * records of the same type are compared, and each later restatement is closed in favour of the
+   * survivor ({@link Change#supersedeBy}) rather than replaced by a new copy of it, so after
+   * acceptance exactly one current record holds the text and the next run finds nothing to merge.
    */
   public DreamStage duplicateMerge() {
     return new DuplicateMergeStage();
@@ -69,15 +114,17 @@ public final class DreamStages {
     public List<Change> propose(Generation generation, List<Transcript> transcripts) {
       var valid =
           generation.records().stream()
-              .filter(r -> r.validity().isCurrentRecord())
+              .filter(r -> r.validity().isCurrentRecord() && r.validity().isOpenValidity())
               .sorted(Comparator.comparing((MemoryRecord r) -> r.validity().recordedAt()))
               .toList();
-      var byContent = new java.util.LinkedHashMap<String, List<MemoryRecord>>();
+      var groups = new java.util.LinkedHashMap<List<String>, List<MemoryRecord>>();
       for (var record : valid) {
-        byContent.computeIfAbsent(record.content(), k -> new ArrayList<>()).add(record);
+        groups
+            .computeIfAbsent(List.of(record.typeId(), record.content()), k -> new ArrayList<>())
+            .add(record);
       }
       var changes = new ArrayList<Change>();
-      for (var group : byContent.values()) {
+      for (var group : groups.values()) {
         if (group.size() < 2) {
           continue;
         }
@@ -88,11 +135,10 @@ public final class DreamStages {
               List.of(
                   new Citation.RecordInput(survivor.id(), survivor.contentHash()),
                   new Citation.RecordInput(duplicate.id(), duplicate.contentHash()));
-          var replacement = newSurvivor(survivor, inputs, name());
           changes.add(
-              Change.supersede(
+              Change.supersedeBy(
                   duplicate.id(),
-                  replacement,
+                  survivor.id(),
                   Deliberation.of(
                       name(),
                       inputs,
@@ -299,33 +345,5 @@ public final class DreamStages {
       }
       return List.copyOf(changes);
     }
-  }
-
-  // ------------------------------------------------------------------ helpers
-
-  /**
-   * A new memory that carries the survivor's content and metadata plus a SUPERSEDED_BY_KEY pointing
-   * at the survivor, written under CONSOLIDATION authority.
-   */
-  private static MemoryRecord newSurvivor(
-      MemoryRecord survivor, List<Citation> inputs, String stageName) {
-    var meta = new java.util.HashMap<>(survivor.metadata());
-    meta.put(
-        "supersededBy", survivor.id()); // informal key; the Change itself carries the formal target
-    return new MemoryRecord(
-        survivor.id()
-            + "-merged-"
-            + stageName
-            + "-"
-            + java.util.UUID.randomUUID().toString().substring(0, 8),
-        survivor.scope(),
-        survivor.typeId(),
-        survivor.content(),
-        meta,
-        survivor.validity(),
-        survivor.lastAccessedAt(),
-        survivor.accessCount(),
-        survivor.importance(),
-        survivor.access());
   }
 }
