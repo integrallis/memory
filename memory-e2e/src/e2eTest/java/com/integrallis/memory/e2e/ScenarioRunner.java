@@ -40,6 +40,10 @@ import java.util.regex.Pattern;
  *
  * <p>{@code server.config} values are compared exactly, or as a prefix when they end in {@code *}.
  *
+ * <p>{@code restart} stops and starts the server on the same data directory; {@code append} writes
+ * into its files while it is down, and {@code env} changes its environment from that start on, so
+ * one scenario can hold a switch's behaviour off and then on over the same data.
+ *
  * <p>Expectations: {@code status}; {@code fields} (path to value, {@code <absent>} for a missing
  * field, {@code <present>} for any non-blank value); {@code contains} and {@code excludes}
  * (substrings of the raw body); {@code count} (path to an array's size); {@code atMost} (path to an
@@ -275,8 +279,14 @@ final class ScenarioRunner {
       }
       // restart: {append: {memories.log: "..."}} appends each text, as UTF-8 with no newline, to
       // that file of the data directory while the server is down: a write a crash cut short.
+      // restart: {env: {NAME: value}} changes the server's environment for this and every later
+      // start (${dataDir} expanded, an empty value unsets): an operator turning a switch on or off
+      // over the same data. server.config is still asserted after the start, so a scenario that
+      // changes a reported key asserts it in a later config step instead.
       case "restart" -> {
-        server.restart(dir -> appendWhileStopped(dir, args.path("append")));
+        var env = new java.util.LinkedHashMap<String, String>();
+        args.path("env").properties().forEach(e -> env.put(e.getKey(), e.getValue().asText()));
+        server.restart(dir -> appendWhileStopped(dir, args.path("append")), env);
         assertConfig();
         yield null;
       }

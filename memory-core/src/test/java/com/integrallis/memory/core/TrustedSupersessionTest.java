@@ -119,6 +119,40 @@ class TrustedSupersessionTest {
   }
 
   @Test
+  void underTheTypedDecisionGateAConfidentContradictionStillPassesTheTrustGate() {
+    // #69: the gate decides WHETHER a claim contradicts, never whether it may unseat a more
+    // trusted incumbent. A confident CONTRADICTS from an untrusted writer is still refused.
+    store.typedDecisionGate(
+        (candidate, incumbent) ->
+            new com.integrallis.memory.api.admission.TypedDecisionGate.Result(
+                com.integrallis.memory.api.admission.TypedDecisionGate.Decision.CONTRADICTS, 0.99),
+        MemoryStore.DEFAULT_GATE_DUPLICATE_AT,
+        MemoryStore.DEFAULT_GATE_CONTRADICTS_AT);
+    claim("payroll", "Salary goes to account 111.", Trust.AUTHORITATIVE, T0);
+
+    assertThat(claim("injected", "Salary goes to account 999.", Trust.UNTRUSTED, LATER))
+        .isInstanceOf(AdmissionDecision.ContradictsUntrusted.class);
+    assertThat(store.get(SCOPE, "payroll").orElseThrow().validity().isValidAt(NOW)).isTrue();
+  }
+
+  @Test
+  void underTheTypedDecisionGateAConfidentNewLeavesAnEqualIncumbentCurrent() {
+    // The other path, observable: the gate says the claim is unrelated, so an equally trusted
+    // later claim that the (subject, predicate) rule would let supersede is stored beside it.
+    store.typedDecisionGate(
+        (candidate, incumbent) ->
+            new com.integrallis.memory.api.admission.TypedDecisionGate.Result(
+                com.integrallis.memory.api.admission.TypedDecisionGate.Decision.NEW, 0.99),
+        MemoryStore.DEFAULT_GATE_DUPLICATE_AT,
+        MemoryStore.DEFAULT_GATE_CONTRADICTS_AT);
+    claim("first", "Salary goes to account 111.", Trust.REPORTED, T0);
+
+    assertThat(claim("second", "Salary goes to account 222.", Trust.REPORTED, LATER))
+        .isInstanceOf(AdmissionDecision.Admitted.class);
+    assertThat(store.get(SCOPE, "first").orElseThrow().validity().isValidAt(NOW)).isTrue();
+  }
+
+  @Test
   void writingLastRepeatedlyDoesNotWearDownTheIncumbent() {
     // The attack's actual shape: not one write but many, on the assumption that something
     // eventually gives. Nothing does, because each is judged against the incumbent's trust rather

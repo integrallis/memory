@@ -1,0 +1,31 @@
+name: admission-switches
+source: "#448 WP2: near-duplicate rejection (#389), the update gate (#70) and the near-duplicate similarity as server properties"
+story: >-
+  With near-duplicate rejection and the update gate switched on, a restatement of a memory I
+  already hold is refused rather than stored twice, a competing claim that does not say it is an
+  update is kept beside the one it competes with instead of retiring it, and the server reports
+  both switches.
+# Contrast: 43-supersession-path-default.yaml (the same competing claim supersedes with the gate
+# off) and 01-remember-and-recall.yaml (nothing refused with rejection off).
+server:
+  env:
+    MEMORY_ADMISSION_REJECT_NEAR_DUPLICATES: "0.9"
+    MEMORY_ADMISSION_UPDATE_GATE: "0.85"
+    MEMORY_ADMISSION_NEAR_DUPLICATE_SIMILARITY: "0.95"
+steps:
+  - config: {}
+    expect:
+      contains: ["semanticDedup=true@0.95", "rejectND=0.9", "updateGate@0.85"]
+  - remember: {userId: ivy, authority: HUMAN, text: "Ivy's locker code is 4471."}
+    expect: {status: 201}
+  - note: the same words with different punctuation embed alike and overlap completely
+    remember: {userId: ivy, authority: HUMAN, text: "Ivy's locker code is 4471!"}
+    expect:
+      status: 403
+      contains: ["semantic near-duplicate"]
+  - remember: {userId: ivy, authority: HUMAN, subject: ivy, predicate: city, object: Berlin, text: "Ivy lives in Berlin."}
+    expect: {status: 201}
+  - remember: {userId: ivy, authority: HUMAN, subject: ivy, predicate: city, object: Lisbon, text: "Ivy moved to Lisbon."}
+    expect:
+      status: 201
+      headers: {Memory-Decision: POSSIBLE_UPDATE}

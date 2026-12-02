@@ -442,6 +442,11 @@ class AgentIsolationConformanceTest {
         userCell(
             "Memory.maintain(Principal,MemoryScope)",
             (x, who) -> unlessDenied(() -> x.memory.maintain(who, JORDAN))));
+    // #54: the predicate consolidation dry run reads claims across every agent's records.
+    f.add(
+        userCell(
+            "Memory.previewPredicateConsolidation(Principal,MemoryScope)",
+            (x, who) -> unlessDenied(() -> x.memory.previewPredicateConsolidation(who, JORDAN))));
     // #294: removes the segment's expired sessions, journalling their staged memories; refused
     // as maintenance is.
     f.add(

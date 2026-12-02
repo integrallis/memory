@@ -1,0 +1,19 @@
+name: supersession-path-default
+source: "#69; the default supersession path with the typed decision gate off"
+story: >-
+  With the typed decision gate off, which is the default, a competing claim on a (subject,
+  predicate) supersedes by the (subject, predicate) rule, the decision header says so, and the
+  server reports that path and an unconsulted gate.
+server:
+  config:
+    supersede: "true"
+    decisionGate: "false"
+    supersedePath: subject-predicate
+    decisionGateCalls: ""
+steps:
+  - remember: {userId: gil, authority: HUMAN, subject: gil, predicate: city, object: Berlin, text: "Gil lives in Berlin."}
+    expect: {status: 201}
+  - remember: {userId: gil, authority: HUMAN, subject: gil, predicate: city, object: Lisbon, text: "Gil moved to Lisbon."}
+    expect:
+      status: 201
+      headers: {Memory-Decision: CONTRADICTS}
