@@ -60,6 +60,10 @@ import java.util.regex.Pattern;
  * command printed ({@code -o json}). {@code ${cliDir}} is an empty directory of the scenario's own,
  * for files a command writes or reads, and {@code ${okfFixtures}} the directory of OKF bundles
  * under {@code src/e2eTest/resources/okf}.
+ *
+ * <p>{@code restart} takes {@code append} (text appended to data-directory files while stopped, a
+ * torn write) and {@code wipe: true} (the data directory emptied while stopped, a lost disk: the
+ * object-store floor's restore, #61).
  */
 final class ScenarioRunner {
 
@@ -286,10 +290,19 @@ final class ScenarioRunner {
       // start (${dataDir} expanded, an empty value unsets): an operator turning a switch on or off
       // over the same data. server.config is still asserted after the start, so a scenario that
       // changes a reported key asserts it in a later config step instead.
+      // restart: {wipe: true} first deletes everything in the data directory, as a lost disk or a
+      // fresh machine leaves it (#61); the server's token is regenerated and read again.
       case "restart" -> {
         var env = new java.util.LinkedHashMap<String, String>();
         args.path("env").properties().forEach(e -> env.put(e.getKey(), e.getValue().asText()));
-        server.restart(dir -> appendWhileStopped(dir, args.path("append")), env);
+        server.restart(
+            dir -> {
+              if (args.path("wipe").asBoolean(false)) {
+                wipeWhileStopped(dir);
+              }
+              appendWhileStopped(dir, args.path("append"));
+            },
+            env);
         assertConfig();
         yield null;
       }
@@ -522,6 +535,19 @@ final class ScenarioRunner {
               }
               variables.put(e.getKey(), value.asText());
             });
+  }
+
+  /** Deletes everything under {@code dir}, keeping the directory itself. */
+  private static void wipeWhileStopped(java.nio.file.Path dir) {
+    try (var paths = java.nio.file.Files.walk(dir)) {
+      for (var path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+        if (!path.equals(dir)) {
+          java.nio.file.Files.delete(path);
+        }
+      }
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException("cannot wipe " + dir, e);
+    }
   }
 
   private static void appendWhileStopped(java.nio.file.Path dir, JsonNode files) {

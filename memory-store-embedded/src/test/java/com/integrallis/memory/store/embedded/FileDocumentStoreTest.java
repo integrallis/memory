@@ -434,4 +434,54 @@ class FileDocumentStoreTest {
       assertThat(reopened.get("k")).contains("first");
     }
   }
+
+  /**
+   * The read an object-store floor ships the log by (#61): consecutive reads concatenate to the log
+   * byte for byte, a compaction restarts the read at 0, and a torn tail is never included.
+   */
+  @Test
+  void committedReadsConcatenateToTheLogAndRestartAfterACompaction() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("a", "one\nwith a newline");
+      var first = store.readCommitted(0, 0, Integer.MAX_VALUE);
+      assertThat(first.offset()).isZero();
+      store.put("b", "two");
+      store.delete("a");
+      var second =
+          store.readCommitted(first.offset() + first.bytes().length, first.compactions(), 1 << 20);
+      assertThat(second.offset()).isEqualTo(first.bytes().length);
+      var shipped = new java.io.ByteArrayOutputStream();
+      shipped.write(first.bytes());
+      shipped.write(second.bytes());
+      assertThat(shipped.toByteArray()).isEqualTo(Files.readAllBytes(log()));
+      assertThat(second.truncated()).isFalse();
+
+      store.compact();
+      var afterCompaction =
+          store.readCommitted(
+              second.offset() + second.bytes().length, second.compactions(), Integer.MAX_VALUE);
+      assertThat(afterCompaction.offset()).as("a rewritten log is read again from 0").isZero();
+      assertThat(afterCompaction.compactions()).isEqualTo(second.compactions() + 1);
+      assertThat(afterCompaction.bytes()).isEqualTo(Files.readAllBytes(log()));
+
+      var cut = store.readCommitted(0, afterCompaction.compactions(), 3);
+      assertThat(cut.bytes()).hasSize(3);
+      assertThat(cut.truncated()).isTrue();
+    }
+  }
+
+  @Test
+  void aCommittedReadNeverIncludesATornTail() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("a", "one");
+    }
+    var whole = Files.readAllBytes(log());
+    Files.write(
+        log(), "1:P 1:b 0: 9:unfinis".getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
+    try (var reopened = new FileDocumentStore(log())) {
+      var read = reopened.readCommitted(0, 0, Integer.MAX_VALUE);
+      assertThat(read.bytes()).isEqualTo(whole);
+      assertThat(read.end()).isEqualTo(whole.length);
+    }
+  }
 }
