@@ -134,8 +134,17 @@ final class RunningServer implements AutoCloseable {
    * operator would, and starts it again on the same directory and environment.
    */
   void restart(java.util.function.Consumer<Path> whileStopped) {
+    restart(whileStopped, Map.of());
+  }
+
+  /**
+   * As {@link #restart(java.util.function.Consumer)}, with {@code envChanges} applied to the
+   * environment for this start and every later one: a switch turned on or off over the same data.
+   */
+  void restart(java.util.function.Consumer<Path> whileStopped, Map<String, String> envChanges) {
     stop();
     whileStopped.accept(dataDir);
+    env.putAll(envChanges);
     launch();
   }
 

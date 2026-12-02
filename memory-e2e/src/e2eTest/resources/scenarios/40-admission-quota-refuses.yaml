@@ -1,0 +1,33 @@
+name: admission-quota-refuses
+source: "#56 per-writer admission quota; #448 WP2 (memory.server.admission.quota.max-per-writer, MemoryApiController refusalStatus)"
+story: >-
+  With an admission quota of two per writer, a writer's third memory in my segment is refused
+  with 429 and nothing is stored, the refusal is in the decision journal, another writer is not
+  bounded by the first one's count, and the server says which quota it runs.
+# The contrast is 41-admission-quota-off.yaml: the same three writes, no quota, all stored.
+server:
+  env:
+    MEMORY_ADMISSION_QUOTA_MAX_PER_WRITER: "2"
+    MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
+  config:
+    admissionQuota: "per-writer-per-segment max=2 counters=in-memory (reset on restart)"
+steps:
+  - remember: {userId: quinn, authority: AGENT, text: "Quinn's flight to Oslo leaves at 07:40."}
+    expect: {status: 201}
+  - remember: {userId: quinn, authority: AGENT, text: "Quinn's hotel in Oslo is near the harbour."}
+    expect: {status: 201}
+  - note: the third write from the same writer into the same segment is past the quota
+    remember: {userId: quinn, authority: AGENT, text: "Quinn's return flight is on Sunday."}
+    expect:
+      status: 429
+      contains: ["quota exceeded"]
+  - recall: {userId: quinn, query: "When is Quinn's return flight?", limit: 5}
+    expect:
+      excludes: ["return flight is on Sunday"]
+  - note: the refusal is a REFUSED line in the segment's journal
+    request: {method: GET, path: "/api/v1/journal?userId=quinn"}
+    expect:
+      contains: ["REFUSED", "quota exceeded"]
+  - note: per writer - a person writing into the same segment is not bounded by the agent's count
+    remember: {userId: quinn, authority: HUMAN, text: "Quinn's return flight is on Sunday."}
+    expect: {status: 201}

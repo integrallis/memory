@@ -1,0 +1,18 @@
+name: admission-quota-off
+source: "#56; the default of memory.server.admission.quota.max-per-writer (empty = none)"
+story: >-
+  With no admission quota configured, which is the default, the writes that
+  40-admission-quota-refuses.yaml refuses are all stored, and the server says it runs none.
+server:
+  config:
+    admissionQuota: none
+steps:
+  - remember: {userId: quinn, authority: AGENT, text: "Quinn's flight to Oslo leaves at 07:40."}
+    expect: {status: 201}
+  - remember: {userId: quinn, authority: AGENT, text: "Quinn's hotel in Oslo is near the harbour."}
+    expect: {status: 201}
+  - remember: {userId: quinn, authority: AGENT, text: "Quinn's return flight is on Sunday."}
+    expect: {status: 201}
+  - recall: {userId: quinn, query: "When is Quinn's return flight?", limit: 5}
+    expect:
+      contains: ["return flight is on Sunday"]

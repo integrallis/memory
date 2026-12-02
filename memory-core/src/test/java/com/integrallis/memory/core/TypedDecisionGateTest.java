@@ -162,6 +162,78 @@ class TypedDecisionGateTest {
     assertThat(second).isInstanceOf(AdmissionDecision.Contradicts.class);
   }
 
+  @Test
+  void theDuplicateThresholdIsTheOneInstalled() {
+    // NEW at 0.75 acts under the default 0.7 and not under 0.8, where the (s,p) rule decides.
+    store = storeWithGate(null);
+    store.typedDecisionGate(
+        (candidate, incumbent) ->
+            new TypedDecisionGate.Result(TypedDecisionGate.Decision.NEW, 0.75),
+        0.8,
+        0.8);
+
+    admit("m1", "Alice owns project alpha.", T0);
+    assertThat(admit("m2", "Bob owns project alpha.", T0))
+        .isInstanceOf(AdmissionDecision.Contradicts.class);
+  }
+
+  @Test
+  void aConfidentContradictionSupersedesOnAManyValuedRelation() {
+    // The relation is declared many-valued, so the (s,p) rule admits a second owner beside the
+    // first. A CONTRADICTS at or above the contradiction threshold is the gate deciding instead.
+    store = storeWithGate(null);
+    store.typedDecisionGate(
+        (candidate, incumbent) ->
+            new TypedDecisionGate.Result(TypedDecisionGate.Decision.CONTRADICTS, 0.85),
+        MemoryStore.DEFAULT_GATE_DUPLICATE_AT,
+        MemoryStore.DEFAULT_GATE_CONTRADICTS_AT);
+    store.predicateSchema(manyValuedOwner());
+
+    admit("m1", "Alice owns project alpha.", T0);
+    assertThat(admit("m2", "Bob owns project alpha.", T0))
+        .isInstanceOf(AdmissionDecision.Contradicts.class);
+  }
+
+  @Test
+  void aContradictionBelowItsThresholdLeavesCardinalityInCharge() {
+    store = storeWithGate(null);
+    store.typedDecisionGate(
+        (candidate, incumbent) ->
+            new TypedDecisionGate.Result(TypedDecisionGate.Decision.CONTRADICTS, 0.75),
+        MemoryStore.DEFAULT_GATE_DUPLICATE_AT,
+        MemoryStore.DEFAULT_GATE_CONTRADICTS_AT);
+    store.predicateSchema(manyValuedOwner());
+
+    admit("m1", "Alice owns project alpha.", T0);
+    // Stored beside the first owner (reported as a near duplicate: the fixture's vectors are
+    // equal).
+    assertThat(admit("m2", "Bob owns project alpha.", T0))
+        .isNotInstanceOf(AdmissionDecision.Contradicts.class);
+  }
+
+  @Test
+  void theSupersessionPathNamesTheRuleAndItsThresholds() {
+    store = storeWithGate(null);
+    assertThat(store.describeSupersessionPath()).isEqualTo("subject-predicate");
+    store.typedDecisionGate(
+        (candidate, incumbent) -> new TypedDecisionGate.Result(TypedDecisionGate.Decision.NEW, 1.0),
+        0.7,
+        0.8);
+    assertThat(store.describeSupersessionPath())
+        .isEqualTo(
+            "typed-decision-gate duplicate>=0.7 new>=0.7 contradicts>=0.8"
+                + " fallback=subject-predicate");
+  }
+
+  private static com.integrallis.memory.api.inference.PredicateResolver manyValuedOwner() {
+    return com.integrallis.memory.api.inference.PredicateResolver.using(
+        com.integrallis.memory.api.inference.PredicateVocabulary.of(
+            java.util.Map.of(
+                "owner",
+                new com.integrallis.memory.api.inference.PredicateVocabulary.Term(
+                    "owner", java.util.Optional.of(false), java.util.Optional.empty()))));
+  }
+
   private float[] queryVector() {
     var v = new float[16];
     v[0] = 1.0f;

@@ -120,4 +120,16 @@ class SupersessionToggleTest {
     mvc.perform(get("/api/v1/config"))
         .andExpect(jsonPath("$.data.admission", containsString("contradictionDetection=false")));
   }
+
+  @Test
+  @DisplayName("the path is the (subject, predicate) rule, with no decision gate installed (#69)")
+  void thePathIsReported() throws Exception {
+    // SupersessionGateHttpTest is the other path: the typed decision gate and its thresholds.
+    mvc.perform(get("/api/v1/config"))
+        .andExpect(jsonPath("$.data.supersedePath").value("subject-predicate"))
+        .andExpect(jsonPath("$.data.decisionGate").value("false"))
+        .andExpect(jsonPath("$.data.decisionGateRoute").value(containsString("(off)")))
+        // And no admission quota unless one is set (#56; AdmissionQuotaHttpTest sets one).
+        .andExpect(jsonPath("$.data.admissionQuota").value("none"));
+  }
 }

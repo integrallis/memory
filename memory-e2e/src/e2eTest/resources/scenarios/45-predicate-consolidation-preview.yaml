@@ -1,0 +1,41 @@
+name: predicate-consolidation-preview
+source: "#54 predicate consolidation dry run; #448 WP2 (GET /api/v1/memories/predicates/consolidation)"
+story: >-
+  When I declare that two relation names mean the same thing after claims were already stored
+  under both, I can ask what folding them would do to my memory: which relations merge, which
+  claims move key, and the totals before and after, and asking changes nothing.
+# Over REST a declared vocabulary canonicalises a claim's predicate as it is written, so spellings
+# only diverge for claims stored before the vocabulary existed. The scenario stores them with no
+# vocabulary (the default, whose plan is empty), then restarts on the same data with one declared.
+# The vocabulary path is relative to the server process's working directory, the memory-e2e module
+# (Gradle's test working directory, which the process RunningServer starts inherits).
+steps:
+  - config: {}
+    expect:
+      fields: {data.vocabulary: none}
+  - remember: {userId: jun, authority: HUMAN, subject: bengaluru, predicate: location, object: Asia, text: "Bengaluru is located in Asia."}
+    expect: {status: 201}
+  - remember: {userId: jun, authority: HUMAN, subject: mysuru, predicate: located-in, object: Karnataka, text: "Mysuru is located in Karnataka."}
+    expect: {status: 201}
+  - note: no vocabulary, no equivalence - nothing to propose
+    request: {method: GET, path: "/api/v1/memories/predicates/consolidation?userId=jun"}
+    expect:
+      fields: {data.empty: "true", data.totals.predicatesBefore: "2"}
+  - restart:
+      env: {MEMORY_FACTS_VOCABULARY: "src/e2eTest/resources/vocabularies/location.tsv"}
+  - config: {}
+    expect:
+      fields: {data.vocabulary: "src/e2eTest/resources/vocabularies/location.tsv"}
+  - request: {method: GET, path: "/api/v1/memories/predicates/consolidation?userId=jun"}
+    expect:
+      fields:
+        data.empty: "false"
+        data.totals.predicatesBefore: "2"
+        data.totals.predicatesAfter: "1"
+      count: {data.merges: 1, data.moves: 1}
+      contains: ["(dry run)"]
+  - note: the dry run wrote nothing - both claims still read back under their own relation
+    records: {userId: jun}
+    expect:
+      count: {data: 2}
+      contains: ["\"predicate\":\"location\"", "\"predicate\":\"located-in\""]

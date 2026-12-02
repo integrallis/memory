@@ -1,0 +1,29 @@
+name: facts-salience-attribution
+source: "#269 extraction policy; #448 WP2 (memory.server.facts.salience, memory.server.facts.attribution)"
+story: >-
+  With fact extraction on, I can ask the extractor to keep only claims worth remembering and to
+  mark every extracted claim as asserted by the document it came from, and the server reports
+  both.
+slow: >-
+  Opens the real Qwen3.5 4B Q4_K_M weights (about 2.7 GB, downloaded on first use) and runs
+  generation on CPU for one extraction.
+# What the salient instruction keeps is the model's answer and is not asserted; attribution is a
+# mark the server writes on every stored fact, asserted on the response. Off, the default, no fact
+# carries assertedBy (13-local-fact-extraction.yaml stores facts without it).
+server:
+  env:
+    MEMORY_FACTS: "true"
+    MEMORY_FACTS_SALIENCE: worth_remembering
+    MEMORY_FACTS_ATTRIBUTION: record
+  config:
+    facts: "true"
+steps:
+  - remember: {userId: erin, authority: HUMAN, text: "Maria Okafor works at Initech as a data engineer."}
+    expect:
+      status: 201
+      fields:
+        data.metadata.subject: <present>
+        data.metadata.assertedBy: document
+  - config: {}
+    expect:
+      contains: ["extraction=salience=worth_remembering attribution=record"]
