@@ -25,6 +25,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
   proposal. Proposal format v1 gains an optional `survivor` member that is omitted when absent, so
   existing v1 lines and their ids are unchanged. A new fixture, `proposal-v1-survivor.ndjson`, pins
   the new member.
+- Every dreaming stage now settles (#28). After a proposal is accepted, a run over the same inputs
+  proposes no changes and succeeds; this is tested for each stage alone and for all four together.
+  Before this:
+  - stale-invalidation re-proposed invalidating the record it had closed, and acceptance refused
+    the whole proposal for it
+  - verification-backfill re-verified from the same turn on every run
+  - pattern-notes re-proposed the id it had minted, which `StagedDream` refuses, so every later run
+    failed (a 500 on `POST /api/v1/dreaming/run`)
+
+  Now every stage acts only on open, current records:
+  - verification-backfill skips a record already verified from the same turn; its rationale names
+    the session and turn
+  - pattern-notes skips a note whose id the generation holds, and never notes a pattern note (new
+    `DreamStages.PATTERN_OF_KEY`)
+  - a pattern note reads `Recurs across N sessions (ids): <text>` instead of repeating its source
+    verbatim, which would make it a duplicate for duplicate merge
 - `SummarySurvivalSweep` (#265) selects its cases: `-Psurvival.caseIds=<id,..>` runs exactly those
   cases in that order (an unknown id is an error), `-Psurvival.sample=<n>:<seed>` draws a
   deterministic sample stratified by question type (proportional by largest remainder, at least
