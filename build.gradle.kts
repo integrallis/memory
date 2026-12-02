@@ -586,3 +586,59 @@ val verifyReachabilityRejectsUnreached by tasks.registering(Exec::class) {
     }
 }
 tasks.named("check") { dependsOn(verifyReachabilityRejectsUnreached) }
+
+// End-to-end coverage gate (2026-12-02). Every memory.server.* setting the server reads must be
+// set by at least one memory-e2e scenario's server.env, so each is exercised against the real
+// bootJar the way an operator reaches it. tools/reachability/e2e-allowlist.txt holds the
+// properties no scenario covers yet (#448's burn-down); stale entries fail, so it only shrinks.
+val verifyE2eCoverage by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Fails when a server setting is exercised by no end-to-end scenario"
+    val launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    val script = layout.projectDirectory.file("tools/reachability/E2eCoverage.java")
+    val yml = layout.projectDirectory.file("memory-server/src/main/resources/application.yml")
+    val serverSources = layout.projectDirectory.dir("memory-server/src/main/java")
+    val scenarios = layout.projectDirectory.dir("memory-e2e/src/e2eTest/resources/scenarios")
+    val allowlist = layout.projectDirectory.file("tools/reachability/e2e-allowlist.txt")
+    inputs.file(script)
+    inputs.file(yml)
+    inputs.dir(serverSources)
+    inputs.dir(scenarios)
+    inputs.file(allowlist)
+    val marker = layout.buildDirectory.file("e2e-coverage/ok")
+    outputs.file(marker)
+    executable = launcher.get().executablePath.asFile.absolutePath
+    args(
+        script.asFile.absolutePath,
+        yml.asFile.absolutePath,
+        serverSources.asFile.absolutePath,
+        scenarios.asFile.absolutePath,
+        allowlist.asFile.absolutePath,
+    )
+    doLast { marker.get().asFile.apply { parentFile.mkdirs(); writeText("ok\n") } }
+}
+tasks.named("check") { dependsOn(verifyE2eCoverage) }
+
+val verifyE2eCoverageRejectsUncovered by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Negative test: with an empty allowlist the end-to-end coverage gate must fail"
+    dependsOn(verifyE2eCoverage)
+    val empty = layout.buildDirectory.file("e2e-coverage/empty-allowlist.txt")
+    val log = layout.buildDirectory.file("e2e-coverage/negative.log")
+    outputs.file(log)
+    isIgnoreExitValue = true
+    executable = verifyE2eCoverage.get().executable
+    doFirst {
+        empty.get().asFile.apply { parentFile.mkdirs(); writeText("") }
+        val original = verifyE2eCoverage.get().args!!
+        args(original.dropLast(1) + empty.get().asFile.absolutePath)
+        standardOutput = log.get().asFile.outputStream()
+    }
+    doLast {
+        check(executionResult.get().exitValue == 1) {
+            "the e2e coverage gate passed with an empty allowlist; it has stopped finding anything"
+        }
+        logger.lifecycle("e2e coverage gate fails with an empty allowlist, as it must")
+    }
+}
+tasks.named("check") { dependsOn(verifyE2eCoverageRejectsUncovered) }

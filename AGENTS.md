@@ -85,6 +85,11 @@ the operator runbook.
   `tools/reachability/allowlist.txt` needs the reason the method is library-only; entries that
   become reachable fail as stale, so the list only shrinks. The `debt-2026-12-02` entries are
   #448's burn-down.
+- End-to-end coverage: enforced (`:verifyE2eCoverage`, part of `check`). Every `memory.server.*`
+  setting the server reads must be set by at least one memory-e2e scenario's `server.env`, so it is
+  exercised against the real bootJar. A new setting arrives with its scenario, written first and
+  shown failing against main's jar (`-Pe2e.bootJar=`). `tools/reachability/e2e-allowlist.txt`
+  is #448's burn-down; stale entries fail.
 
 Coverage and MFCQI gates attach as modules gain executable code; they are not relaxed afterward.
 
