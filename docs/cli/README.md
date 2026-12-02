@@ -141,6 +141,8 @@ nothing is isolated. `config` reports the effective `writePolicy` and `isolation
 | `MEMORY_ISOLATION_AGENT_PRIVATE` | `true`: an agent's memories are hidden from other agents without a grant. |
 | `MEMORY_ISOLATION_GRANTS` | Grants, `reader>owner:cap` joined by `;`. |
 | `MEMORY_TASKS_OUTCOME_GATE` | `true`: `task end` promotes only a success reported by `HOOK` or `VERIFIER` (#292). |
+| `MEMORY_ERASURE_ENABLED` | `true`: `erase` may run (off by default, as the server's `memory.server.erasure.enabled`). |
+| `MEMORY_ERASURE_SHARED_SECRET` | The secret the embedded erasure authority accepts; unset, every erasure is denied. |
 
 An invalid value is a usage error (exit 2).
 
@@ -154,7 +156,9 @@ policy with `memory --server … config`.
 Writes go through `/api/v1/memories` (`POST` to remember; `PUT` and `DELETE` on
 `/{type}/{id}` to update and retract, with `If-Match` when `--if-match` is given). Reads by id,
 versions, listings and the journal go through `/api/v1/records` and `/api/v1/journal`. The
-admission decision arrives in the `Memory-Decision` response header. A server that keeps no
+admission decision arrives in the `Memory-Decision` response header. `export` and `import` use
+`/api/v1/okf/export` and `/api/v1/okf/import`, `forget` the two `/api/v1/memories/forget` routes,
+and `erase` `/api/v1/admin/erasure`. A server that keeps no
 journal answers `log` with an error (exit 1), not a conflict.
 
 When a token is available, every request carries `Authorization: Bearer <token>`, looked up as in
@@ -298,6 +302,67 @@ No journal exits 1.
 the user it is about), its `agent` and `authority`, when it was recorded and true, the claim that
 ended it (`endedBy`: `at`, `reason`, `writerId`, `recordedAt`), `supersededBy`, its `contentHash`
 and `content`.
+
+### `memory forget`
+
+A scoped forget (#85), always two steps. `memory forget` with any of `-t`, `--type` TYPE,
+`--predicate` PREDICATE (as stored), `--from` TIME and `--to` TIME (recorded at or after, at or
+before) is a dry run: a document of kind `forget-preview` with `previewId`, `selector`, `ids` (at
+most 100), `total`, `state` (the segment's state hash), `at` and `derived` (summaries and trunks the
+apply would also flag or retire). Nothing is retired. With no condition it is a usage error.
+
+`--apply` `--expect-state` STATE retires what the dry run lists, and only if the segment is still in
+STATE, the state of the dry run you reviewed: the command previews again, compares, and applies
+that preview; a segment that moved exits 4 with nothing forgotten. `--ids` ID,… narrows to some of
+the listed ids, `--authority` AUTHORITY (default `HUMAN`) is the write authority (a policy that does
+not let it supersede exits 3), and `--reason` TEXT is journalled and certified. The document is
+kind `forgotten`, with the `preview` and the `certificate` (`previewId`, `selector`, `authority`,
+`issuedBy`, `reason`, `state`, `forgotten`, `at`, `derived`). A forget retires by claim and never
+deletes; the memories stay readable by id and in history. It acts for the user's segment, as the
+server's routes do, and takes no `--agent`.
+
+### `memory export`
+
+`memory export` with `--okf` DIR writes the segment as an OKF v0.2 bundle (#20) into DIR, which must be
+empty or absent: an export never overwrites (exit 4). Only what the principal may read is exported.
+The document is kind `exported`, with `format`, `directory`, `fileCount` and the `files` written. A
+concept that came from an import goes back to its own path and keys, so importing the export into
+an empty store gives the same records; this library's keys (bi-temporal validity, invalidations)
+travel under `memory.`, which other OKF readers ignore.
+
+### `memory import`
+
+`memory import` with `--okf` DIR imports the OKF bundle in DIR (#19) into the principal's own scope. Each
+concept is admitted with the authority `IMPORT`, so deduplication, contradiction and the write
+policy apply, and a second import of the same bundle writes nothing. A write policy that does not
+admit `IMPORT` exits 3 with nothing read or written; a directory that does not exist exits 6. The
+document is kind `imported`, with `directory`, `declaredVersion`, `counts` (one per outcome),
+`items` (each concept's `conceptId`, `recordId`, `outcome`, `detail`), `homeless` (the keys kept
+only as `okf.*` metadata) and `timestampWarnings`. A concept the secured store refuses (a read-only
+attachment, the access policy, a PII policy that would rewrite it) is that concept's `REFUSED`
+outcome; the others are imported.
+
+### `memory erase`
+
+`memory erase` with `--request-id` ID, `--issued-by` WHO `--confirm-segment` TENANT/USER erases the user's
+whole segment: every memory, its indexes and its journal lines (#317). Irreversible;
+`--dry-run` reports `wouldEraseRecords` and erases nothing. The gates are the server's, in its order:
+
+- Off unless enabled: remote by `memory.server.erasure.enabled`, embedded by
+  `MEMORY_ERASURE_ENABLED=true`. Off, it exits 6.
+- `--confirm-segment` must restate the segment as `tenant/user`; otherwise it exits 1.
+- An erasure authority decides, and it denies by default (exit 3): one on the classpath, else a
+  shared secret (remote: `memory.server.erasure.shared-secret`; embedded:
+  `MEMORY_ERASURE_SHARED_SECRET`), else none. The credential is read from `MEMORY_ERASURE_CREDENTIAL`
+  and sent to a server as `X-Erasure-Credential`, under the API token's transport rule. There is no
+  allow-all.
+
+The document is kind `erased`, with the server's certificate fields (`segment`, `requestId`,
+`erasedAt`, `recordsErased`, `method`, `issuedBy`, `approvedBy`, `complete`, `journal`,
+`journalEntriesRedacted`, `structuredEntriesErased`, `cantorReceiptsErased`, `purgeStatus`,
+`purgeDeadline`, `purgedAt`, `overdue`). Embedded, the purge pass runs before the command returns,
+so `purgeStatus` is `PURGED`; a server purges in the background by `purgeDeadline`. It takes no
+`--agent`.
 
 ### `memory task`
 

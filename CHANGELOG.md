@@ -41,6 +41,27 @@ Records what has changed in the codebase. Entries are factual and added as work 
     `DreamStages.PATTERN_OF_KEY`)
   - a pattern note reads `Recurs across N sessions (ids): <text>` instead of repeating its source
     verbatim, which would make it a duplicate for duplicate merge
+- OKF interchange (#19, #20) and the CLI's removal verbs are reachable from every surface; until
+  now the import and export were a memory-core API only and the CLI had no forget or erase. The
+  facade gains `Memory.exportOkf(who, scope)` (the scope as the caller may read it) and
+  `Memory.importOkf(who, scope, bundle)`, which refuses the whole import with nothing read when the
+  scope's write policy does not admit `IMPORT`, and passes each concept's record through the new
+  `SecuredMemoryStore.admissible` (the checks `admit` runs: attachments, access policy, agent
+  ownership, the PII policy) via a new `OkfImport.importBundle` overload; a PII policy that would
+  rewrite a concept (`REDACT`) refuses that concept rather than store it rewritten, so a re-import
+  stays a no-op. memory-server serves `GET /api/v1/okf/export` and `POST /api/v1/okf/import` (a
+  bundle travels as a `files` object, relative `.md` path to text; an import's paths are checked to
+  stay inside a temporary directory) and reports `okf` in `/api/v1/config`. The CLI gains `memory
+  export --okf DIR`, `memory import --okf DIR`, `memory forget` (a dry run; `--apply
+  --expect-state STATE` applies only against the state that dry run showed) and `memory erase`, in
+  both modes. Erasure keeps its gates and its deny-by-default authority: remote it calls
+  `/api/v1/admin/erasure`, which stays 404 unless `memory.server.erasure.enabled`; embedded it is
+  off unless `MEMORY_ERASURE_ENABLED=true` and authorised only by an `ErasureAuthority` on the
+  classpath or `MEMORY_ERASURE_SHARED_SECRET`, with the credential in `MEMORY_ERASURE_CREDENTIAL`,
+  and runs the purge pass before it returns. No MCP resource was added: the projection the MCP
+  resources already serve is an OKF v0.2-conformant bundle, and a second, export-shaped tree under
+  the same `memory://tenant/user/` uris would collide on `MEMORY.md` and `index.md`.
+
 - `SummarySurvivalSweep` (#265) selects its cases: `-Psurvival.caseIds=<id,..>` runs exactly those
   cases in that order (an unknown id is an error), `-Psurvival.sample=<n>:<seed>` draws a
   deterministic sample stratified by question type (proportional by largest remainder, at least

@@ -7,6 +7,16 @@ the projection's conformance tests use. Each concept becomes a candidate record 
 `MemoryStore.admit` with authority `IMPORT`: dedup, contradiction detection and the scope's write
 policy apply as they do to any write. An import never overwrites.
 
+The surfaces reach it as a principal (#19, #20): `Memory.importOkf(who, scope, bundle)` and
+`Memory.exportOkf(who, scope)` in memory-facade, `POST /api/v1/okf/import` and `GET
+/api/v1/okf/export` in memory-server ([rest-api.md](rest-api.md)), and `memory import --okf DIR` and
+`memory export --okf DIR` in the CLI, embedded and remote ([cli/README.md](cli/README.md)). Through
+them an import is refused whole when the scope's write policy does not admit `IMPORT`, and each
+concept's record first passes the secured store's own checks (`SecuredMemoryStore.admissible`:
+attachments, access policy, agent ownership, PII policy), so an import reaches nothing a `remember`
+by the same principal could not; a PII policy that would rewrite the text refuses that concept. An
+export reads only what the caller may read.
+
 Each concept captures the segment's erasure epoch before mapping and embedding. The import checks
 that epoch under the write lock before reading existing readings or writing anything. An erasure
 during that work makes the concept `FAILED` with `StaleErasureEpochException`; it cannot repopulate

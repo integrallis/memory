@@ -70,6 +70,9 @@
     "name" : "MEMORY_TOKEN_FILE",
     "sets" : "remote: a file holding the server's API token, such as its <data-dir>/token"
   }, {
+    "name" : "MEMORY_ERASURE_CREDENTIAL",
+    "sets" : "erase: the credential shown to the erasure authority (remote: X-Erasure-Credential)"
+  }, {
     "name" : "MEMORY_ADMISSION_MAY_ADMIT",
     "sets" : "embedded write policy: who may admit"
   }, {
@@ -93,6 +96,12 @@
   }, {
     "name" : "MEMORY_TASKS_OUTCOME_GATE",
     "sets" : "embedded task scopes: promote only a verified success"
+  }, {
+    "name" : "MEMORY_ERASURE_ENABLED",
+    "sets" : "embedded erasure: allow `memory erase` (off by default)"
+  }, {
+    "name" : "MEMORY_ERASURE_SHARED_SECRET",
+    "sets" : "embedded erasure: the secret the erasure authority accepts (none: every erasure denied)"
   } ],
   "commands" : [ {
     "path" : "memory",
@@ -157,7 +166,7 @@
       "description" : "Print version information and exit."
     } ],
     "parameters" : [ ],
-    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "task", "config", "profile", "up", "down", "schema", "shell", "completion" ]
+    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "forget", "export", "import", "erase", "task", "config", "profile", "up", "down", "schema", "shell", "completion" ]
   }, {
     "path" : "memory remember",
     "description" : "Store a memory through admission: deduplicated, contradiction-checked, and judged by the write policy. Prints the admission decision and the memory it left in place. A refusal exits 3.",
@@ -468,6 +477,159 @@
       "required" : true,
       "description" : "Any version's id."
     } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory forget",
+    "description" : "Forget the user's current memories a selector matches. Without --apply it is a dry run: it lists what would be forgotten (at most 100 ids) and the segment's state hash, and retires nothing. With --apply and --expect-state STATE, the state of the dry run you reviewed, it retires them, only if the segment is still in that state (exit 4 otherwise), and prints the certificate. A forget retires, it never deletes; erase removes bytes.",
+    "options" : [ {
+      "names" : [ "-t", "--type" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TYPE",
+      "description" : "Memories of this type."
+    }, {
+      "names" : [ "--predicate" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "PREDICATE",
+      "description" : "Claims with this predicate, as stored."
+    }, {
+      "names" : [ "--from" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TIME",
+      "description" : "Recorded at or after TIME."
+    }, {
+      "names" : [ "--to" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TIME",
+      "description" : "Recorded at or before TIME."
+    }, {
+      "names" : [ "--apply" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Retire what the dry run lists."
+    }, {
+      "names" : [ "--expect-state" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "STATE",
+      "description" : "With --apply: the state hash of the dry run you reviewed."
+    }, {
+      "names" : [ "--ids" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "ID",
+      "description" : "With --apply: retire only these ids of the dry run (comma-separated)."
+    }, {
+      "names" : [ "--authority" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "AUTHORITY",
+      "values" : [ "HUMAN", "HOOK", "VERIFIER", "AGENT", "AGENT_TOOL", "FILE_EDIT", "PIPELINE", "IMPORT", "CONSOLIDATION" ],
+      "description" : "With --apply: the write authority: HUMAN, HOOK, VERIFIER, AGENT, AGENT_TOOL, FILE_EDIT, PIPELINE, IMPORT, CONSOLIDATION (default HUMAN)."
+    }, {
+      "names" : [ "--reason" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TEXT",
+      "description" : "With --apply: why, journalled and certified."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory export",
+    "description" : "Export the segment as an OKF v0.2 bundle into DIR, which must be empty or absent: an export never overwrites (exit 4 otherwise). Only what the principal may read is exported. A bundle that came from an import goes back to its own paths and keys, so importing the export into an empty store gives the same records.",
+    "options" : [ {
+      "names" : [ "--okf" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "DIR",
+      "description" : "Write an OKF v0.2 bundle into DIR."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory import",
+    "description" : "Import the OKF bundle in DIR: each concept is admitted with the authority IMPORT, deduplicated, contradiction-checked and judged by the write policy, so a second import of the same bundle writes nothing. Prints the import report: each concept's outcome, and the keys kept only as okf.* metadata. Exits 3, with nothing written, when the write policy does not admit IMPORT.",
+    "options" : [ {
+      "names" : [ "--okf" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "DIR",
+      "description" : "Read an OKF bundle from DIR."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory erase",
+    "description" : "Erase the user's whole segment: every memory, its indexes and its journal lines leave the store. Irreversible; --dry-run reports what would go. Off unless enabled (remote: memory.server.erasure.enabled; embedded: MEMORY_ERASURE_ENABLED=true), exit 6 otherwise. Authorised by an erasure authority that denies by default (exit 3), shown the credential in MEMORY_ERASURE_CREDENTIAL. --confirm-segment must restate TENANT/USER.",
+    "options" : [ {
+      "names" : [ "--request-id" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "ID",
+      "description" : "The erasure request being fulfilled, from the privacy process."
+    }, {
+      "names" : [ "--issued-by" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "WHO",
+      "description" : "Who is performing the erasure, for the certificate."
+    }, {
+      "names" : [ "--confirm-segment" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TENANT/USER",
+      "description" : "The segment being erased, restated by hand."
+    }, {
+      "names" : [ "--dry-run" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Report what would be erased; erase nothing."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
     "subcommands" : [ ]
   }, {
     "path" : "memory task",

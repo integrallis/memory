@@ -1570,6 +1570,62 @@ public final class Memory implements AutoCloseable {
     return com.integrallis.memory.core.projection.Projection.renderTree(records, journal);
   }
 
+  /**
+   * The scope exported as an OKF v0.2 bundle (#20), as {@code who} may read it: the records come
+   * through access control, as {@link #projection} reads them, so a principal isolated from another
+   * agent's memories exports none of them. A concept that came from an OKF import goes back to its
+   * own path with its own keys, so importing the export into an empty store reproduces the same
+   * records; this library's keys follow under {@code memory.} ({@link
+   * com.integrallis.memory.core.okf.OkfExport}).
+   *
+   * @return relative path to file content, in path order
+   */
+  public java.util.SortedMap<String, String> exportOkf(Principal who, MemoryScope scope) {
+    requireActsFor(who, scope, "export");
+    return com.integrallis.memory.core.okf.OkfExport.renderTree(
+        secured.since(who, scope, Instant.MIN));
+  }
+
+  /**
+   * Imports the OKF bundle at {@code bundle} into {@code scope} as {@code who} (#19): each concept
+   * is admitted with the authority {@code IMPORT}, so deduplication, contradiction and the write
+   * policy apply as to any write, and each record first passes the secured store's own checks
+   * ({@link SecuredMemoryStore#admissible}: attachments, access policy, agent ownership, the PII
+   * policy), so an import reaches nothing a {@code remember} by the same principal could not. A
+   * second import of the same bundle is a no-op.
+   *
+   * @throws SecuredMemoryStore.AccessDeniedException when {@code who} may not act for the scope, or
+   *     the scope's write policy does not admit {@code IMPORT} (checked before anything is read)
+   * @throws IllegalArgumentException when {@code bundle} is not a directory
+   */
+  public com.integrallis.memory.core.okf.OkfImport.Report importOkf(
+      Principal who, MemoryScope scope, java.nio.file.Path bundle) {
+    requireActsFor(who, scope, "import into");
+    var policy = engine.writePolicies().forScope(scope);
+    if (!policy.mayAdmit(com.integrallis.memory.api.provenance.WriteAuthority.IMPORT)) {
+      throw new SecuredMemoryStore.AccessDeniedException(
+          who,
+          "import into "
+              + scope.tenantId()
+              + "/"
+              + scope.scopeId()
+              + ": the write policy ("
+              + policy.describe()
+              + ") does not admit IMPORT");
+    }
+    if (bundle == null || !java.nio.file.Files.isDirectory(bundle)) {
+      throw new IllegalArgumentException("no OKF bundle directory at " + bundle);
+    }
+    return com.integrallis.memory.core.okf.OkfImport.importBundle(
+        engine,
+        scope,
+        bundle,
+        embedder,
+        admission,
+        clock.instant(),
+        record -> secured.admissible(who, record));
+  }
+
   /** A record's verification events, oldest first (#51), read as the caller. */
   public List<com.integrallis.memory.api.provenance.Verification> verifications(
       Principal who, MemoryScope scope, String id) {

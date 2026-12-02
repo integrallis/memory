@@ -562,6 +562,27 @@ public final class SecuredMemoryStore {
       MemoryGovernor governor,
       Instant now,
       Long readEpoch) {
+    var prepared = admissible(principal, candidate);
+    var embedding = embed.apply(prepared.content());
+    return readEpoch == null
+        ? store.admit(prepared, embedding, settings, governor, now)
+        : store.admit(prepared, embedding, settings, governor, now, readEpoch);
+  }
+
+  /**
+   * Checks {@code candidate} exactly as {@link #admit} does before it writes (tenant, read-only
+   * attachment, required scope components, a write authority, {@link Permission#WRITE}, agent
+   * ownership) and answers it as admission would store it under the PII policy, writing nothing.
+   * For a path that admits through the engine itself, such as the OKF import (#19), so that it is
+   * held to the same rules as a {@code remember}.
+   *
+   * @throws AccessDeniedException when the principal may not write it, or the PII policy rejects it
+   * @throws ReadOnlyAttachmentException under a read-only attachment
+   * @throws MissingWriteAuthorityException when the candidate carries no write authority
+   * @throws MissingScopeComponentException when the isolation policy requires a scope component the
+   *     candidate lacks
+   */
+  public MemoryRecord admissible(Principal principal, MemoryRecord candidate) {
     requireTenant(principal, candidate.scope());
     requireWritable(principal, candidate.scope());
     requireComponents(candidate);
@@ -575,12 +596,7 @@ public final class SecuredMemoryStore {
     }
     // An agent writes as itself (#83): a memory naming another agent would be readable as theirs.
     requireOwnsOrShared(principal, candidate.scope(), "write memory " + candidate.id());
-
-    var prepared = applyPiiPolicy(principal, candidate);
-    var embedding = embed.apply(prepared.content());
-    return readEpoch == null
-        ? store.admit(prepared, embedding, settings, governor, now)
-        : store.admit(prepared, embedding, settings, governor, now, readEpoch);
+    return applyPiiPolicy(principal, candidate);
   }
 
   /**

@@ -721,6 +721,23 @@ public final class OkfBundle {
     return out.toString();
   }
 
+  /**
+   * The bundle's files as {@link #load} reads them (Markdown, dot files skipped), relative path to
+   * content: the bundle carried as data, for a transport that cannot send a directory (the command
+   * line sending a bundle to a memory-server). {@code AGENTS.md} is left out, as {@code load}
+   * ignores it.
+   */
+  public static SortedMap<String, String> files(Path root) {
+    var out = new TreeMap<String, String>();
+    for (var file : markdownFiles(root)) {
+      var rel = root.relativize(file).toString().replace('\\', '/');
+      if (!rel.equalsIgnoreCase("AGENTS.md")) {
+        out.put(rel, read(file));
+      }
+    }
+    return out;
+  }
+
   private static List<Path> markdownFiles(Path root) {
     try (Stream<Path> walk = Files.walk(root)) {
       return walk.filter(Files::isRegularFile)
