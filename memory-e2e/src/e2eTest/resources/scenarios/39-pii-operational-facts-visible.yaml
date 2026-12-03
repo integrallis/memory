@@ -7,10 +7,15 @@ story: >-
 # Synthetic functional fixture, not a benchmark. Ported from the enterprise suite's ent-11 (#465),
 # which carried expectedToFail #462: the phone pattern matched 2026.11.3 and the IP pattern the
 # private host, and agents (clearance INTERNAL) could not read the CONFIDENTIAL result.
+# Owner decision on #462: a record withheld for clearance is shown to nobody who asked; operators get
+# a count on /config and a journal line with the count and the caller, never a record id or content.
 server:
+  env:
+    MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
   config:
     embedder: gemma
     facts: "false"
+    auditJournal: "${dataDir}/journal.ndjson"
 steps:
   - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "Atlas release 2026.11.3 is live on host 10.0.4.12."}
     expect:
@@ -22,8 +27,22 @@ steps:
     expect:
       top: {k: 1, text: "is live on host"}
   - note: a real phone number is still PII, and the raise is reported, not silent
+    save: {phone: data.id}
     remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "Page the Atlas on-call at 415-555-0192."}
     expect:
       status: 201
       fields: {data.metadata.pii: "PHONE", data.metadata.piiSensitivity: "INTERNAL->CONFIDENTIAL (PHONE)"}
       contains: ["raised its sensitivity"]
+  - note: the bot's recall carries no hint of the record it is not cleared for
+    recall: {userId: ch-atlas-eng, namespace: acme, agentId: atlas-assistant, query: "Who do I page for the Atlas on-call?", limit: 5}
+    expect:
+      excludes: ["415-555", "${phone}", "withheld", "clearance", "CONFIDENTIAL"]
+  - note: operators get the count on /config
+    config: {}
+    expect:
+      fields: {data.recallWithheldByClearance: "1"}
+  - note: and a journal line with the count and the caller, without the record's id or content
+    journal: {userId: ch-atlas-eng, namespace: acme, id: "(read)"}
+    expect:
+      contains: ["atlas-assistant", "withheld 1"]
+      excludes: ["415-555", "${phone}"]
