@@ -217,7 +217,9 @@ class SessionWriteRaceTest {
                 MemoryGovernor.none(),
                 NOW,
                 true,
-                WriteAuthority.VERIFIER);
+                WriteAuthority.VERIFIER,
+                com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                    "test: writes the engine directly"));
             sessions.delete(PARENT, NOW);
           });
 
@@ -266,7 +268,14 @@ class SessionWriteRaceTest {
     for (var k = 0; k < 5; k++) {
       Thread.yield();
       sessions.promote(
-          scope, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), NOW, true);
+          scope,
+          EMBEDDER,
+          AdmissionSettings.defaults(),
+          MemoryGovernor.none(),
+          NOW,
+          true,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
     }
   }
 

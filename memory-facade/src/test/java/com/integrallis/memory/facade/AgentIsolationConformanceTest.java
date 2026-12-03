@@ -193,6 +193,9 @@ class AgentIsolationConformanceTest {
       return true;
     } catch (SecuredMemoryStore.AccessDeniedException denied) {
       return false;
+    } catch (java.util.NoSuchElementException notFound) {
+      // #469 review: a write to a memory the caller may not read answers as for a missing id.
+      return false;
     }
   }
 
@@ -697,6 +700,23 @@ class AgentIsolationConformanceTest {
             }));
     f.add(
         cell(
+            "Memory.importOkf(Principal,MemoryScope,Path,Trust)",
+            (x, who) -> {
+              try {
+                var dir = java.nio.file.Files.createTempDirectory("okf-isolation-");
+                java.nio.file.Files.writeString(
+                    dir.resolve("note.md"),
+                    "---\ntype: Note\ntitle: Note\n---\n\nPlanner's imported note.\n");
+                return !x.memory
+                    .importOkf(who, PLANNER_SCOPE, dir, Trust.REPORTED)
+                    .of(com.integrallis.memory.core.okf.OkfImport.Outcome.ADMITTED)
+                    .isEmpty();
+              } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+              }
+            }));
+    f.add(
+        cell(
             "SecuredMemoryStore.admissible(Principal,MemoryRecord)",
             (x, who) ->
                 unlessDenied(
@@ -863,6 +883,11 @@ class AgentIsolationConformanceTest {
               + "MemoryRecord,Function,AdmissionSettings,MemoryGovernor,Instant)",
           "SecuredMemoryStore.permits(Principal,MemoryRecord,Permission)",
           "SecuredMemoryStore.mayRead(Principal,MemoryRecord)",
+          // A filter admission and the OKF import apply to what they compare with (#454 review),
+          // like ownsOrShared; it refuses nothing itself.
+          "SecuredMemoryStore.mayTouch(Principal,MemoryRecord)",
+          // The engine view built from mayTouch (#469 review); a value, not a path.
+          "SecuredMemoryStore.viewOf(Principal)",
           "SecuredMemoryStore.requireOwnsOrShared(Principal,MemoryScope,String)",
           "SecuredMemoryStore.requireNotIsolatedAgent(Principal,MemoryScope,String)",
           "SecuredMemoryStore.journalWithheld(Principal,MemoryScope,String,int)");

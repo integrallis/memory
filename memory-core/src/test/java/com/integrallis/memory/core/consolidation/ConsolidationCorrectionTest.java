@@ -114,7 +114,14 @@ class ConsolidationCorrectionTest {
   }
 
   private AdmissionDecision admit(MemoryRecord record, float[] embedding, Instant at) {
-    return store.admit(record, embedding, AdmissionSettings.defaults(), MemoryGovernor.none(), at);
+    return store.admit(
+        record,
+        embedding,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private List<MemoryRecord> currentSummaries() {
@@ -401,7 +408,9 @@ class ConsolidationCorrectionTest {
                 embedding,
                 AdmissionSettings.defaults(),
                 MemoryGovernor.none(),
-                record.validity().recordedAt());
+                record.validity().recordedAt(),
+                com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                    "test: writes the engine directly"));
           }
 
           @Override

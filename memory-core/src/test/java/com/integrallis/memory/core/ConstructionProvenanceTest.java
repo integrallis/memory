@@ -90,7 +90,9 @@ class ConstructionProvenanceTest {
         new float[] {1, 0, 0},
         AdmissionSettings.defaults(),
         d -> {},
-        at);
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private List<AdmissionJournal.Entry> constructed() {

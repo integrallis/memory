@@ -148,6 +148,8 @@ class IntentRoutedRecallTest {
         embedding,
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 }

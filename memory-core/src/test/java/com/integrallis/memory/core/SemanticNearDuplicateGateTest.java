@@ -85,7 +85,9 @@ class SemanticNearDuplicateGateTest {
         embedding,
         AdmissionSettings.defaults().withSemanticNearDuplicateRejection(threshold),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   @Test
@@ -172,7 +174,9 @@ class SemanticNearDuplicateGateTest {
             vec(0),
             AdmissionSettings.defaults().withSemanticNearDuplicateRejection(0.70),
             MemoryGovernor.none(),
-            T0);
+            T0,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
     assertThat(first).isInstanceOf(AdmissionDecision.Admitted.class);
 
     var second =
@@ -181,7 +185,9 @@ class SemanticNearDuplicateGateTest {
             vec(0),
             AdmissionSettings.defaults().withSemanticNearDuplicateRejection(0.70),
             MemoryGovernor.none(),
-            T0);
+            T0,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
     assertThat(second).isInstanceOf(AdmissionDecision.Admitted.class);
   }
 

@@ -70,16 +70,26 @@ class TaskWriteRevertTest {
           new float[] {1, 0, 0},
           settings,
           MemoryGovernor.none(),
-          T0);
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
       // The task, started at T1: B supersedes A, C is new.
       store.admit(
-          claim("B", "make all", T1), new float[] {0, 1, 0}, settings, MemoryGovernor.none(), T1);
+          claim("B", "make all", T1),
+          new float[] {0, 1, 0},
+          settings,
+          MemoryGovernor.none(),
+          T1,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
       store.admit(
           MemoryRecord.create("C", SCOPE, MemoryType.SEMANTIC, "CI runs on Fridays.", Map.of(), T1),
           new float[] {0, 0, 1},
           settings,
           MemoryGovernor.none(),
-          T1);
+          T1,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
       assertThat(store.get(SCOPE, "A").orElseThrow().validity().isOpenValidity()).isFalse();
 
       // The task failed: revert everything it wrote.

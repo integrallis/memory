@@ -79,7 +79,9 @@ class RerankOverFetchTest {
           new float[] {(float) Math.cos(angle), (float) Math.sin(angle)},
           AdmissionSettings.defaults().withoutSemanticDedup(),
           MemoryGovernor.none(),
-          T0);
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
     }
     store.recall(SCOPE, "keyword", new float[] {1, 0}, k, MemoryFilter.any(), T0, false);
     return seen.get();

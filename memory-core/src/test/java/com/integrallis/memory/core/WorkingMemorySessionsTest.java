@@ -163,7 +163,9 @@ class WorkingMemorySessionsTest {
             AdmissionSettings.defaults().withoutSemanticDedup(),
             MemoryGovernor.none(),
             T1,
-            true);
+            true,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(result.admitted()).isEqualTo(2);
     assertThat(result.byTypeId())
@@ -185,7 +187,14 @@ class WorkingMemorySessionsTest {
 
     var result =
         sessions.promote(
-            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T1, true);
+            SESSION,
+            EMBEDDER,
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            T1,
+            true,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(result.admitted()).isZero();
     assertThat(result.duplicates()).isEqualTo(1);
@@ -201,7 +210,14 @@ class WorkingMemorySessionsTest {
 
     var result =
         sessions.promote(
-            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T1, true);
+            SESSION,
+            EMBEDDER,
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            T1,
+            true,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(result.contradictions()).isEqualTo(1);
     assertThat(longTerm.get(SESSION, "old").orElseThrow().validity().isValidAt(T1)).isFalse();
@@ -214,7 +230,14 @@ class WorkingMemorySessionsTest {
         WorkingMemory.create(SESSION, T0).stage(staged("fact", "Jordan prefers email.", Map.of())));
 
     sessions.promote(
-        SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T1, false);
+        SESSION,
+        EMBEDDER,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T1,
+        false,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     assertThat(sessions.get(SESSION, T1).orElseThrow().staged()).hasSize(1);
   }
@@ -282,7 +305,14 @@ class WorkingMemorySessionsTest {
 
     var result =
         sessions.promote(
-            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T1, true);
+            SESSION,
+            EMBEDDER,
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            T1,
+            true,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(result.admitted()).isEqualTo(1);
     var stored =
@@ -311,7 +341,14 @@ class WorkingMemorySessionsTest {
         T1);
 
     sessions.promote(
-        SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T1, true);
+        SESSION,
+        EMBEDDER,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T1,
+        true,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     // Forgetting the source turn: the staged records are gone, but the long-term fact stays.
     // With #278 fixed, the promoted fact has derivedFrom pointing to the turn, so if the turn

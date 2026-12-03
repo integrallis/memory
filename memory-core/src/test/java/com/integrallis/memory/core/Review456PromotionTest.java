@@ -96,7 +96,14 @@ class Review456PromotionTest {
 
     var result =
         sessions.promote(
-            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T0, true);
+            SESSION,
+            EMBEDDER,
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            T0,
+            true,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(result.admitted()).isEqualTo(1);
     assertThat(result.refused()).isEqualTo(1);

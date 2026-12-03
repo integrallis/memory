@@ -79,7 +79,14 @@ class AdmissionTest {
   }
 
   private AdmissionDecision admit(MemoryRecord candidate, float... embedding) {
-    return store.admit(candidate, embedding, AdmissionSettings.defaults(), observed::add, T1);
+    return store.admit(
+        candidate,
+        embedding,
+        AdmissionSettings.defaults(),
+        observed::add,
+        T1,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   // --- admitted -------------------------------------------------------------
@@ -120,7 +127,13 @@ class AdmissionTest {
             T0);
     var decision =
         store.admit(
-            otherTenant, new float[] {1, 0, 0}, AdmissionSettings.defaults(), observed::add, T1);
+            otherTenant,
+            new float[] {1, 0, 0},
+            AdmissionSettings.defaults(),
+            observed::add,
+            T1,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
   }
@@ -304,7 +317,9 @@ class AdmissionTest {
             new float[] {0.99f, 0.14f, 0},
             strict,
             observed::add,
-            T1);
+            T1,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
   }
@@ -323,7 +338,9 @@ class AdmissionTest {
             new float[] {0, 0, 1},
             noContradiction,
             observed::add,
-            T1);
+            T1,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
     assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
 
     var noDedup = AdmissionSettings.defaults().withoutExactDedup();
@@ -333,7 +350,9 @@ class AdmissionTest {
             new float[] {0, 1, 0},
             noDedup,
             observed::add,
-            T1);
+            T1,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
     // With exact dedup off, the identical content admits (and here contradicts nothing: content
     // equal), proving the switch changes behaviour rather than silently doing nothing.
     assertThat(again).isNotInstanceOf(AdmissionDecision.ExactDuplicate.class);
@@ -357,7 +376,9 @@ class AdmissionTest {
             new float[] {1, 0, 0},
             AdmissionSettings.defaults(),
             MemoryGovernor.none(),
-            T1);
+            T1,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
     assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
   }
 }

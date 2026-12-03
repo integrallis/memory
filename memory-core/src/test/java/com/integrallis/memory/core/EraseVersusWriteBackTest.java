@@ -262,7 +262,9 @@ class EraseVersusWriteBackTest {
                       vectorFor(admitted.content()),
                       AdmissionSettings.defaults(),
                       MemoryGovernor.none(),
-                      T0);
+                      T0,
+                      com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                          "test: writes the engine directly"));
             });
         var problems = splitWrites(rig, next.get(), sink);
         if (!problems.isEmpty()) {

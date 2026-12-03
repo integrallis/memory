@@ -343,7 +343,9 @@ class InvocationLifecycleStressTest {
           AdmissionSettings.defaults(),
           MemoryGovernor.none(),
           Clock.systemUTC().instant(),
-          true);
+          true,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
     }
 
     void invoker(long s, int ops) {

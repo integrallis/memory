@@ -176,7 +176,13 @@ class OkfExportTest {
             Map.of("authority", "HUMAN", "subject", "jordan", "predicate", "prefers_channel"),
             t0);
     first.admit(
-        email, new float[] {1, 0, 0, 0, 0, 0, 0, 0}, AdmissionSettings.defaults(), d -> {}, t0);
+        email,
+        new float[] {1, 0, 0, 0, 0, 0, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        t0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     first.verify(
         SCOPE, "contact-1", Verification.by("riley", t0.plusSeconds(60), Trust.CORROBORATED));
     first.admit(
@@ -190,7 +196,9 @@ class OkfExportTest {
         new float[] {0, 1, 0, 0, 0, 0, 0, 0},
         AdmissionSettings.defaults(),
         d -> {},
-        t0);
+        t0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     first.invalidate(
         SCOPE,
         "freeze",
@@ -232,7 +240,9 @@ class OkfExportTest {
         new float[] {1, 0, 0, 0, 0, 0, 0, 0},
         AdmissionSettings.defaults(),
         d -> {},
-        t0);
+        t0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     first.admit(
         MemoryRecord.create(
             "freeze",
@@ -244,7 +254,9 @@ class OkfExportTest {
         new float[] {0, 1, 0, 0, 0, 0, 0, 0},
         AdmissionSettings.defaults(),
         d -> {},
-        t0);
+        t0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     new com.integrallis.memory.core.LifecycleMaintenance(
             com.integrallis.memory.core.types.TypeRegistry.withBuiltIns(), "maintenance")
         .maintain(first, SCOPE, Instant.parse("2026-06-02T00:00:00Z"));
@@ -313,7 +325,9 @@ class OkfExportTest {
         new float[] {1, 0, 0, 0, 0, 0, 0, 0},
         AdmissionSettings.defaults(),
         d -> {},
-        t0);
+        t0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     first.admit(
         MemoryRecord.create(
             "invoice-guess",
@@ -325,7 +339,9 @@ class OkfExportTest {
         new float[] {0, 1, 0, 0, 0, 0, 0, 0},
         AdmissionSettings.defaults(),
         d -> {},
-        t0);
+        t0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     var out = dir.resolve("export");
 
     var tree = OkfExport.exportScope(first, SCOPE, out);

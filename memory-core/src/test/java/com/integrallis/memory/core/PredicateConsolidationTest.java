@@ -124,7 +124,9 @@ class PredicateConsolidationTest {
         embedding,
         AdmissionSettings.defaults(),
         d -> {},
-        at);
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   /** The measured failure: a correction under another spelling, and a pair that must not fuse. */

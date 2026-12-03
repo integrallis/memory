@@ -39,8 +39,9 @@ steps:
   - note: a read grant is not a write grant
     update: {id: "${id}", userId: dana, agentId: coder, authority: AGENT, text: "Coder: there is no rollback plan."}
     expect: {status: 403}
-  - delete: {id: "${id}", userId: dana, agentId: reviewer}
-    expect: {status: 403}
+  - note: a write to a memory the agent cannot even read answers as for a missing id (#469 review)
+    delete: {id: "${id}", userId: dana, agentId: reviewer}
+    expect: {status: 404}
   - get: {id: "${id}", userId: dana, agentId: planner}
     expect:
       fields:

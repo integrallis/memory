@@ -94,7 +94,13 @@ class GateAndQuotaReviewTest {
 
   private AdmissionDecision admit(MemoryRecord record) {
     return store.admit(
-        record, vector(), AdmissionSettings.defaults(), MemoryGovernor.none(), record.createdAt());
+        record,
+        vector(),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        record.createdAt(),
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   // ---- D5: every write route classifies outside the write lock ----
@@ -123,7 +129,9 @@ class GateAndQuotaReviewTest {
                     vector(),
                     AdmissionSettings.defaults(),
                     T0.plusSeconds(1),
-                    store.erasureEpoch(JORDAN)),
+                    store.erasureEpoch(JORDAN),
+                    com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                        "test: writes the engine directly")),
             VIRTUAL);
     assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
     var other =
@@ -357,8 +365,24 @@ class GateAndQuotaReviewTest {
                       trusts.get(random.nextInt(trusts.size()))));
           var v = new float[16];
           v[step % 16] = 1;
-          var a = gated.admit(record, v, AdmissionSettings.defaults(), MemoryGovernor.none(), at);
-          var b = plain.admit(record, v, AdmissionSettings.defaults(), MemoryGovernor.none(), at);
+          var a =
+              gated.admit(
+                  record,
+                  v,
+                  AdmissionSettings.defaults(),
+                  MemoryGovernor.none(),
+                  at,
+                  com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                      "test: writes the engine directly"));
+          var b =
+              plain.admit(
+                  record,
+                  v,
+                  AdmissionSettings.defaults(),
+                  MemoryGovernor.none(),
+                  at,
+                  com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                      "test: writes the engine directly"));
           assertThat(a.getClass())
               .as("seed %d step %d: gated %s, plain %s", seed, step, a, b)
               .isEqualTo(b.getClass());

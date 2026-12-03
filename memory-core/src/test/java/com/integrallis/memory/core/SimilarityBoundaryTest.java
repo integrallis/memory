@@ -91,7 +91,9 @@ class SimilarityBoundaryTest {
         new float[] {1, 0, 0},
         settings,
         MemoryGovernor.none(),
-        T1);
+        T1,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     var decision =
         store.admit(
@@ -99,7 +101,9 @@ class SimilarityBoundaryTest {
             AT_POINT_NINE,
             settings,
             MemoryGovernor.none(),
-            T1);
+            T1,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(decision).isInstanceOf(AdmissionDecision.NearDuplicate.class);
   }

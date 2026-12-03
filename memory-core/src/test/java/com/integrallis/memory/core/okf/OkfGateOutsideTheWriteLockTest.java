@@ -94,7 +94,9 @@ class OkfGateOutsideTheWriteLockTest {
                     new float[] {1, 0, 0, 0, 0, 0, 0, 0},
                     AdmissionSettings.defaults(),
                     MemoryGovernor.none(),
-                    OkfReimportTest.NOW),
+                    OkfReimportTest.NOW,
+                    com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                        "test: writes the engine directly")),
             VIRTUAL);
     assertThat(other.get(5, TimeUnit.SECONDS)).isInstanceOf(AdmissionDecision.Admitted.class);
     release.countDown();

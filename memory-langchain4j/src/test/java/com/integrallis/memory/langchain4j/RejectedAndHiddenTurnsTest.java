@@ -345,7 +345,9 @@ class RejectedAndHiddenTurnsTest {
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
         clock.instant(),
-        true);
+        true,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     assertThat(longTerm(engine)).noneMatch(text -> text.contains("Madrid"));
   }
 
@@ -462,7 +464,9 @@ class RejectedAndHiddenTurnsTest {
           AdmissionSettings.defaults(),
           MemoryGovernor.none(),
           Instant.now(),
-          true);
+          true,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
       if (longTerm(raceEngine).stream().anyMatch(text -> text.contains("Madrid"))) {
         promoted++;
       }
@@ -1094,7 +1098,9 @@ class RejectedAndHiddenTurnsTest {
                           AdmissionSettings.defaults(),
                           MemoryGovernor.none(),
                           clock.instant(),
-                          true)
+                          true,
+                          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                              "test: writes the engine directly"))
                       .admitted());
             }
             return message.text().contains("BAD") ? reprompt("bad", "Try again.") : success();
@@ -1864,7 +1870,9 @@ class RejectedAndHiddenTurnsTest {
             AdmissionSettings.defaults(),
             MemoryGovernor.none(),
             clock.instant(),
-            true)
+            true,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"))
         .admitted();
   }
 
@@ -2806,7 +2814,9 @@ class RejectedAndHiddenTurnsTest {
                   AdmissionSettings.defaults(),
                   MemoryGovernor.none(),
                   clock.instant(),
-                  true)
+                  true,
+                  com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                      "test: writes the engine directly"))
               .admitted();
     }
     caller.join();

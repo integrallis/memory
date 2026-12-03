@@ -293,7 +293,14 @@ class AgentTypesContractTest {
 
       var report =
           ProjectionWriteBack.apply(
-              store, SCOPE, dir, AgentTypesFixture::vector, AdmissionSettings.defaults(), EDIT);
+              store,
+              SCOPE,
+              dir,
+              AgentTypesFixture::vector,
+              AdmissionSettings.defaults(),
+              EDIT,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "test: writes the engine directly"));
 
       assertThat(report.of(ProjectionWriteBack.Kind.SUPERSEDED)).hasSize(1);
       var reading = type.read().apply(store, AFTER).orElseThrow();

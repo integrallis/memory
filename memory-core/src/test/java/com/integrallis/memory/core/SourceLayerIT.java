@@ -124,8 +124,21 @@ class SourceLayerIT {
       var settings = com.integrallis.memory.api.admission.AdmissionSettings.defaults();
       var governor = com.integrallis.memory.api.admission.MemoryGovernor.none();
       store.admit(
-          source("s1", "Jordan said: I prefer window seats."), SAME, settings, governor, T0);
-      store.admit(fact("f1", "s1"), SAME, settings, governor, T0);
+          source("s1", "Jordan said: I prefer window seats."),
+          SAME,
+          settings,
+          governor,
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
+      store.admit(
+          fact("f1", "s1"),
+          SAME,
+          settings,
+          governor,
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
 
       var filter = com.integrallis.memory.api.query.MemoryFilter.any();
       var recalled = store.recall(SCOPE, SAME, 10, filter, T0.plusSeconds(1));
@@ -153,8 +166,22 @@ class SourceLayerIT {
     try (var store = store()) {
       var settings = com.integrallis.memory.api.admission.AdmissionSettings.defaults();
       var governor = com.integrallis.memory.api.admission.MemoryGovernor.none();
-      store.admit(source("s1", "raw"), SAME, settings, governor, T0);
-      store.admit(fact("f1", "s1"), SAME, settings, governor, T0);
+      store.admit(
+          source("s1", "raw"),
+          SAME,
+          settings,
+          governor,
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
+      store.admit(
+          fact("f1", "s1"),
+          SAME,
+          settings,
+          governor,
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
 
       var semanticOnly =
           com.integrallis.memory.api.query.MemoryFilter.any().withTypeIds("semantic");
@@ -169,8 +196,22 @@ class SourceLayerIT {
     try (var store = store()) {
       var settings = com.integrallis.memory.api.admission.AdmissionSettings.defaults();
       var governor = com.integrallis.memory.api.admission.MemoryGovernor.none();
-      store.admit(source("s1", "raw"), SAME, settings, governor, T0);
-      store.admit(fact("f1", "s1"), SAME, settings, governor, T0);
+      store.admit(
+          source("s1", "raw"),
+          SAME,
+          settings,
+          governor,
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
+      store.admit(
+          fact("f1", "s1"),
+          SAME,
+          settings,
+          governor,
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
 
       store.erase(SCOPE, "DSAR-266", T0.plusSeconds(5), "test", true);
 
@@ -201,8 +242,17 @@ class SourceLayerIT {
         SAME,
         settings,
         governor,
-        T0);
-    store.admit(fact("f1", "s1"), SAME, settings, governor, T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
+    store.admit(
+        fact("f1", "s1"),
+        SAME,
+        settings,
+        governor,
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   @Test

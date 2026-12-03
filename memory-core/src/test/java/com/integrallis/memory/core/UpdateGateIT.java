@@ -84,7 +84,14 @@ class UpdateGateIT {
             "Jordan works at Acme.",
             Map.of("subject", "jordan", "predicate", "employer"),
             T0);
-    store.admit(incumbent, EMB, AdmissionSettings.defaults(), MemoryGovernor.none(), T0);
+    store.admit(
+        incumbent,
+        EMB,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     var candidate =
         MemoryRecord.create(
@@ -95,7 +102,14 @@ class UpdateGateIT {
             Map.of("subject", "jordan", "predicate", "employer"),
             T0.plusSeconds(10));
     var decision =
-        store.admit(candidate, SIMILAR, gateOn, MemoryGovernor.none(), T0.plusSeconds(10));
+        store.admit(
+            candidate,
+            SIMILAR,
+            gateOn,
+            MemoryGovernor.none(),
+            T0.plusSeconds(10),
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(decision).isInstanceOf(AdmissionDecision.PossibleUpdate.class);
     var pu = (AdmissionDecision.PossibleUpdate) decision;
@@ -117,7 +131,14 @@ class UpdateGateIT {
             "Jordan works at Acme.",
             Map.of("subject", "jordan", "predicate", "employer"),
             T0);
-    store.admit(incumbent, EMB, AdmissionSettings.defaults(), MemoryGovernor.none(), T0);
+    store.admit(
+        incumbent,
+        EMB,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     var candidate =
         MemoryRecord.create(
@@ -128,7 +149,14 @@ class UpdateGateIT {
             Map.of("subject", "jordan", "predicate", "employer", "updateSignal", "true"),
             T0.plusSeconds(10));
     var decision =
-        store.admit(candidate, ORTHOGONAL, gateOn, MemoryGovernor.none(), T0.plusSeconds(10));
+        store.admit(
+            candidate,
+            ORTHOGONAL,
+            gateOn,
+            MemoryGovernor.none(),
+            T0.plusSeconds(10),
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(decision).isInstanceOf(AdmissionDecision.PossibleUpdate.class);
     var pu = (AdmissionDecision.PossibleUpdate) decision;
@@ -146,7 +174,14 @@ class UpdateGateIT {
             "Jordan works at Acme.",
             Map.of("subject", "jordan", "predicate", "employer"),
             T0);
-    store.admit(incumbent, EMB, AdmissionSettings.defaults(), MemoryGovernor.none(), T0);
+    store.admit(
+        incumbent,
+        EMB,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     assertThat(index.delete("i6")).isTrue();
 
     var candidate =
@@ -157,7 +192,15 @@ class UpdateGateIT {
             "Jordan now works at Beta.",
             Map.of("subject", "jordan", "predicate", "employer", "updateSignal", "true"),
             T0.plusSeconds(10));
-    var decision = store.admit(candidate, EMB, gateOn, MemoryGovernor.none(), T0.plusSeconds(10));
+    var decision =
+        store.admit(
+            candidate,
+            EMB,
+            gateOn,
+            MemoryGovernor.none(),
+            T0.plusSeconds(10),
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(decision).isInstanceOf(AdmissionDecision.PossibleUpdate.class);
     var pu = (AdmissionDecision.PossibleUpdate) decision;
@@ -175,7 +218,14 @@ class UpdateGateIT {
             "Jordan works at Acme.",
             Map.of("subject", "jordan", "predicate", "employer"),
             T0);
-    store.admit(incumbent, EMB, AdmissionSettings.defaults(), MemoryGovernor.none(), T0);
+    store.admit(
+        incumbent,
+        EMB,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     var candidate =
         MemoryRecord.create(
@@ -188,7 +238,15 @@ class UpdateGateIT {
                 "predicate", "employer",
                 "updateSignal", "true"),
             T0.plusSeconds(10));
-    var decision = store.admit(candidate, EMB, gateOn, MemoryGovernor.none(), T0.plusSeconds(10));
+    var decision =
+        store.admit(
+            candidate,
+            EMB,
+            gateOn,
+            MemoryGovernor.none(),
+            T0.plusSeconds(10),
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(decision).isInstanceOf(AdmissionDecision.Contradicts.class);
   }
@@ -203,7 +261,14 @@ class UpdateGateIT {
             "Jordan works at Acme.",
             Map.of("subject", "jordan", "predicate", "employer"),
             T0);
-    store.admit(incumbent, EMB, AdmissionSettings.defaults(), MemoryGovernor.none(), T0);
+    store.admit(
+        incumbent,
+        EMB,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     var candidate =
         MemoryRecord.create(
@@ -219,7 +284,9 @@ class UpdateGateIT {
             new float[] {0.0f, 1.0f, 0.0f},
             gateOn,
             MemoryGovernor.none(),
-            T0.plusSeconds(10));
+            T0.plusSeconds(10),
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(decision).isInstanceOf(AdmissionDecision.Admitted.class);
   }
@@ -234,7 +301,14 @@ class UpdateGateIT {
             "Jordan works at Acme.",
             Map.of("subject", "jordan", "predicate", "employer"),
             T0);
-    store.admit(incumbent, EMB, AdmissionSettings.defaults(), MemoryGovernor.none(), T0);
+    store.admit(
+        incumbent,
+        EMB,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     var candidate =
         MemoryRecord.create(
@@ -250,7 +324,9 @@ class UpdateGateIT {
             EMB,
             AdmissionSettings.defaults(),
             MemoryGovernor.none(),
-            T0.plusSeconds(10));
+            T0.plusSeconds(10),
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(decision).isInstanceOf(AdmissionDecision.Contradicts.class);
   }

@@ -427,4 +427,31 @@ class ScopedForgetTest {
     assertThat(capped.ids()).hasSize(ForgetSelector.CAP);
     assertThat(capped.total()).isEqualTo(105);
   }
+
+  /**
+   * Review of #454: a dry run lists at most CAP ids of what matched. Applying it without naming ids
+   * must not quietly retire only the listed part, or a caller who read "105 matched" believes all
+   * went: the apply is refused, nothing retired, and naming the ids retires exactly those.
+   */
+  @Test
+  void anApplyOfATruncatedDryRunIsRefusedUnlessItNamesTheIds() {
+    for (var i = 0; i < 105; i++) {
+      remember("bulk" + i, "episodic", null, "Bulk note " + i + ".");
+    }
+    var capped = memory.forgetPreview(SELF, JORDAN, ForgetSelector.ofType("episodic"));
+
+    assertThatExceptionOfType(IllegalArgumentException.class)
+        .isThrownBy(
+            () ->
+                memory.forgetApply(
+                    SELF, JORDAN, capped.previewId(), null, WriteAuthority.HUMAN, null))
+        .withMessageContaining("105")
+        .withMessageContaining("ids");
+    assertThat(current("bulk0")).isTrue();
+
+    var some = capped.ids().subList(0, 3);
+    var certificate =
+        memory.forgetApply(SELF, JORDAN, capped.previewId(), some, WriteAuthority.HUMAN, null);
+    assertThat(certificate.forgotten()).containsExactlyElementsOf(some);
+  }
 }

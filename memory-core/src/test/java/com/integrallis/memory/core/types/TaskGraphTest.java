@@ -181,7 +181,9 @@ class TaskGraphTest {
         AdmissionSettings.defaults(),
         d -> {},
         LATER,
-        "riley");
+        "riley",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     assertThat(TaskGraph.assemble(store, SCOPE, NOW).ready())
         .extracting(TaskGraph.Task::taskId)
@@ -242,7 +244,9 @@ class TaskGraphTest {
             dir,
             AgentTypesFixture::vector,
             AdmissionSettings.defaults(),
-            NOW.plus(Duration.ofHours(1)));
+            NOW.plus(Duration.ofHours(1)),
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(report.of(ProjectionWriteBack.Kind.SUPERSEDED)).hasSize(1);
     var graph = TaskGraph.assemble(store, SCOPE, NOW.plus(Duration.ofHours(2)));

@@ -99,7 +99,9 @@ class Review475Test {
                 axis(i),
                 AdmissionSettings.defaults(),
                 MemoryGovernor.none(),
-                T0);
+                T0,
+                com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                    "test: writes the engine directly"));
         if (d instanceof AdmissionDecision.Refused) {
           refused++;
         }
@@ -191,7 +193,9 @@ class Review475Test {
                             AdmissionSettings.defaults(),
                             MemoryGovernor.none(),
                             at,
-                            "w"));
+                            "w",
+                            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                                "test: writes the engine directly")));
             b =
                 safe(
                     () ->
@@ -204,7 +208,9 @@ class Review475Test {
                             AdmissionSettings.defaults(),
                             MemoryGovernor.none(),
                             at,
-                            "w"));
+                            "w",
+                            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                                "test: writes the engine directly")));
             ids.add(id);
           } else {
             var record = claim(scope, id, predicate, text, at, extra);
@@ -216,7 +222,9 @@ class Review475Test {
                             axis(0),
                             AdmissionSettings.defaults(),
                             MemoryGovernor.none(),
-                            at));
+                            at,
+                            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                                "test: writes the engine directly")));
             b =
                 safe(
                     () ->
@@ -225,7 +233,9 @@ class Review475Test {
                             axis(0),
                             AdmissionSettings.defaults(),
                             MemoryGovernor.none(),
-                            at));
+                            at,
+                            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                                "test: writes the engine directly")));
             ids.add(id);
           }
           if (!a.equals(b)) {
@@ -280,7 +290,9 @@ class Review475Test {
           axis(0),
           AdmissionSettings.defaults(),
           MemoryGovernor.none(),
-          T0);
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
       var d =
           store.supersede(
               JORDAN,
@@ -291,7 +303,9 @@ class Review475Test {
               AdmissionSettings.defaults(),
               MemoryGovernor.none(),
               T0.plusSeconds(1),
-              "w");
+              "w",
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "test: writes the engine directly"));
       assertThat(d).isInstanceOf(AdmissionDecision.ExactDuplicate.class);
     }
   }

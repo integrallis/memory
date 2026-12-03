@@ -276,7 +276,14 @@ class SpringAiAdaptersTest {
 
     var promoted =
         sessions.promote(
-            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T0, true);
+            SESSION,
+            EMBEDDER,
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            T0,
+            true,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
     assertThat(promoted.admitted()).isEqualTo(1);
   }
 
@@ -350,7 +357,14 @@ class SpringAiAdaptersTest {
     assertThat(observed.discards().stagedOverwritten()).isZero();
     var promoted =
         observed.promote(
-            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T0, true);
+            SESSION,
+            EMBEDDER,
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            T0,
+            true,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
     assertThat(promoted.admitted()).isEqualTo(1);
   }
 
@@ -362,7 +376,9 @@ class SpringAiAdaptersTest {
         EMBEDDER.embed(content),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private MemoryRecallAdvisor recallAs(Principal principal) {
@@ -392,7 +408,9 @@ class SpringAiAdaptersTest {
         EMBEDDER.embed("Jordan's window seat fare is 42.50."),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     remember("m1", "Jordan prefers window seats when flying.");
 
     var system =

@@ -89,7 +89,9 @@ class ConsolidationTest {
         EMBEDDER.embed(content),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        at);
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   @Test

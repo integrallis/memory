@@ -1,0 +1,69 @@
+name: okf-import-agent-private
+source: "Review of #454 (D1, D2): Memory.importOkf and SecuredMemoryStore admission under agent privacy (MEMORY_ISOLATION_AGENT_PRIVATE, memory.server.isolation.agent-private)"
+story: >-
+  With agent memories private, an OKF import by one agent never closes, verifies or names another
+  agent's reading of the same concept, and neither does a plain write of the same claim: the
+  planner's memories stay open, and the coder's answers never carry the planner's record ids.
+server:
+  env:
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+  config:
+    embedder: gemma
+    facts: "false"
+steps:
+  - note: the planner imports a concept into its own scope
+    request:
+      method: POST
+      path: /api/v1/okf/import
+      body:
+        userId: jordan
+        agentId: planner
+        files:
+          note.md: "---\ntype: Note\ntitle: Release\n---\n\nThe release ships on Friday.\n"
+    expect:
+      fields: {data.counts.ADMITTED: "1"}
+    save: {plannerReading: data.items.0.recordId}
+  - note: the coder imports a different reading of the same concept, then the planner's exact text
+    request:
+      method: POST
+      path: /api/v1/okf/import
+      body:
+        userId: jordan
+        agentId: coder
+        files:
+          note.md: "---\ntype: Note\ntitle: Release\n---\n\nThe release ships on Monday.\n"
+    expect:
+      fields: {data.counts.ADMITTED: "1"}
+      excludes: ["${plannerReading}"]
+  - request:
+      method: POST
+      path: /api/v1/okf/import
+      body:
+        userId: jordan
+        agentId: coder
+        files:
+          note.md: "---\ntype: Note\ntitle: Release\nverified:\n  - { by: human/riley, at: 2026-02-01T00:00:00Z }\n---\n\nThe release ships on Friday.\n"
+    expect:
+      excludes: ["${plannerReading}"]
+  - note: the planner's reading is still open and was not re-verified
+    records: {userId: jordan, agentId: planner}
+    expect:
+      count: {data: 1}
+      fields: {data.0.id: "${plannerReading}", data.0.validTo: "<absent>", data.0.metadata.verified: "<absent>", data.0.text: "The release ships on Friday."}
+  - note: a plain write of the same claim by the coder does not close the planner's claim either
+    remember: {userId: jordan, agentId: planner, authority: AGENT, text: "Riley owns the release.", subject: release, predicate: owner, object: Riley}
+    save: {plannerClaim: data.id}
+  - remember: {userId: jordan, agentId: coder, authority: AGENT, text: "Dana owns the release.", subject: release, predicate: owner, object: Dana}
+    expect:
+      excludes: ["${plannerClaim}"]
+    save: {coderClaim: data.id}
+  - get: {id: "${plannerClaim}", userId: jordan, agentId: planner}
+    expect:
+      fields: {data.validTo: "<absent>"}
+  - note: nor does the coder's supersede of its own claim (PUT keeps the claim's subject and predicate; review of #469)
+    update: {id: "${coderClaim}", userId: jordan, agentId: coder, authority: AGENT, text: "Sam owns the release."}
+    expect:
+      excludes: ["${plannerClaim}"]
+  - get: {id: "${plannerClaim}", userId: jordan, agentId: planner}
+    expect:
+      fields: {data.validTo: "<absent>"}

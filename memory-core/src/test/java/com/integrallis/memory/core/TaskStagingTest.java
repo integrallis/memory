@@ -130,7 +130,9 @@ class TaskStagingTest {
         MemoryGovernor.none(),
         T0.plusSeconds(1),
         true,
-        authority);
+        authority,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   @Test
@@ -242,7 +244,9 @@ class TaskStagingTest {
         EMBEDDER.embed("The build uses Maven."),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     sessions.stage(PARENT, claim(PARENT, "n-1", "The build uses Gradle.", "untrusted"), T0);
 
     var result = promote(PARENT, WriteAuthority.AGENT);
@@ -262,7 +266,9 @@ class TaskStagingTest {
         EMBEDDER.embed("The build uses Maven."),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     sessions.stage(PARENT, claim(PARENT, "n-1", "The build uses Gradle.", "untrusted"), T0);
 
     var result = promote(PARENT, WriteAuthority.AGENT);

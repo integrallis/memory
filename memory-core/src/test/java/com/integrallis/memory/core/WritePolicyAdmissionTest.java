@@ -84,7 +84,14 @@ class WritePolicyAdmissionTest {
   }
 
   private AdmissionDecision admit(MemoryRecord candidate, float... embedding) {
-    return store.admit(candidate, embedding, AdmissionSettings.defaults(), d -> {}, T1);
+    return store.admit(
+        candidate,
+        embedding,
+        AdmissionSettings.defaults(),
+        d -> {},
+        T1,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   @Test

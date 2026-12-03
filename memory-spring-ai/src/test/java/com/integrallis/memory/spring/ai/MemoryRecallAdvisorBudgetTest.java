@@ -71,21 +71,27 @@ class MemoryRecallAdvisorBudgetTest {
         new float[] {0f, 0f},
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     store.admit(
         MemoryRecord.create(
             "m2", SCOPE, MemoryType.SEMANTIC, "Jordan lives in Portland.", Map.of(), T0),
         new float[] {0f, 0f},
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     store.admit(
         MemoryRecord.create(
             "m3", SCOPE, MemoryType.SEMANTIC, "Jordan has a cat named Mochi.", Map.of(), T0),
         new float[] {0f, 0f},
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     // Index is brute force over 2 dims; all zero-embedding are identical.
   }
 

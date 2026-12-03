@@ -426,7 +426,14 @@ class StagedDiscardJournalTest {
     sessions.save(sessionWithTwoStaged(SESSION));
 
     sessions.promote(
-        SESSION, EMBEDDER, AdmissionSettings.defaults(), d -> {}, T0.plusMillis(100), true);
+        SESSION,
+        EMBEDDER,
+        AdmissionSettings.defaults(),
+        d -> {},
+        T0.plusMillis(100),
+        true,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     assertThat(retired()).isEmpty();
     // Admission journalled each candidate on its own path; none of them is a discard.

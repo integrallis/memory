@@ -71,7 +71,9 @@ class ClaimGraphTest {
         new float[] {1, 0, 0},
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        at);
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   @Test
@@ -162,7 +164,9 @@ class ClaimGraphTest {
         new float[] {0, 1, 0},
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     claim("c1", "a", "rel", "B", "A relates to B.", T0);
 
     var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);

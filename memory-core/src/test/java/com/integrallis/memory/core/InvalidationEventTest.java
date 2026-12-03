@@ -80,7 +80,9 @@ class InvalidationEventTest {
         v,
         AdmissionSettings.defaults(),
         d -> {},
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private static InvalidationEvent merge(String subject, String pattern) {
@@ -154,7 +156,9 @@ class InvalidationEventTest {
             new float[] {0.9f, 0.1f, 0},
             AdmissionSettings.defaults(),
             d -> {},
-            LATER);
+            LATER,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     // Written either way: admitted outright or as a near duplicate of the closed claim it reopens.
     assertThat(reopened)

@@ -259,7 +259,14 @@ class FailedModelCallTest {
   private void extractAndPromote(MemoryScope session) {
     offeredToExtraction(session);
     sessions.promote(
-        session, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T0, true);
+        session,
+        EMBEDDER,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0,
+        true,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private static String sentText(ChatRequest request) {

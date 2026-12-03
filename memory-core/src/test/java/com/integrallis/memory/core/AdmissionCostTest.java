@@ -76,7 +76,9 @@ class AdmissionCostTest {
             vector,
             AdmissionSettings.defaults(),
             MemoryGovernor.none(),
-            T0.plus(Duration.ofSeconds(i)));
+            T0.plus(Duration.ofSeconds(i)),
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
       }
       return System.nanoTime() - started;
     }

@@ -123,7 +123,9 @@ class IdentityProfileTest {
         AdmissionSettings.defaults(),
         d -> {},
         T2,
-        "riley");
+        "riley",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     assertThat(IdentityProfile.assemble(store, SCOPE, NOW).validated("role")).isEmpty();
     // As of before the change the old statement was in use.

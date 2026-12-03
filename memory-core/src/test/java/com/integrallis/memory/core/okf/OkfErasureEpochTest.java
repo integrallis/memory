@@ -44,7 +44,14 @@ class OkfErasureEpochTest {
       var before = s.records(SCOPE);
       var verification = Verification.by("human:reviewer", LATER, Trust.UNTRUSTED);
       assertThatThrownBy(
-              () -> s.addVerifications(SCOPE, record.id(), List.of(verification), oldEpoch))
+              () ->
+                  s.addVerifications(
+                      SCOPE,
+                      record.id(),
+                      List.of(verification),
+                      oldEpoch,
+                      com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                          "test: writes the engine directly")))
           .isInstanceOf(MemoryStore.StaleErasureEpochException.class);
       assertThatThrownBy(
               () ->
@@ -54,7 +61,9 @@ class OkfErasureEpochTest {
                       record.id(),
                       AdmissionSettings.defaults(),
                       LATER,
-                      oldEpoch))
+                      oldEpoch,
+                      com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                          "test: writes the engine directly")))
           .isInstanceOf(MemoryStore.StaleErasureEpochException.class);
       assertThatThrownBy(() -> s.settleSupersession(SCOPE, record.id(), oldEpoch))
           .isInstanceOf(MemoryStore.StaleErasureEpochException.class);
@@ -65,10 +74,18 @@ class OkfErasureEpochTest {
                       EMBEDDER.embed(record.content()),
                       AdmissionSettings.defaults(),
                       LATER,
-                      oldEpoch))
+                      oldEpoch,
+                      com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                          "test: writes the engine directly")))
           .isInstanceOf(MemoryStore.StaleErasureEpochException.class);
       assertThat(s.records(SCOPE)).isEqualTo(before);
-      s.addVerifications(SCOPE, record.id(), List.of(verification), s.erasureEpoch(SCOPE));
+      s.addVerifications(
+          SCOPE,
+          record.id(),
+          List.of(verification),
+          s.erasureEpoch(SCOPE),
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
       assertThat(Verification.allOf(s.get(SCOPE, record.id()).orElseThrow().metadata()))
           .contains(verification);
     }

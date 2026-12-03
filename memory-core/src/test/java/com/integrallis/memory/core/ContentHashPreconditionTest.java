@@ -76,13 +76,30 @@ class ContentHashPreconditionTest {
   private AdmissionDecision supersede(
       String id, String expectedHash, MemoryRecord replacement, float... v) {
     return store.supersede(
-        SCOPE, id, expectedHash, replacement, v, AdmissionSettings.defaults(), d -> {}, T1, "test");
+        SCOPE,
+        id,
+        expectedHash,
+        replacement,
+        v,
+        AdmissionSettings.defaults(),
+        d -> {},
+        T1,
+        "test",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   @Test
   void aMatchingHashSupersedesAndLinksTheReplacement() {
     var original = record("m1", "Jordan prefers email.");
-    store.admit(original, new float[] {1, 0, 0}, AdmissionSettings.defaults(), d -> {}, T0);
+    store.admit(
+        original,
+        new float[] {1, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     var decision =
         supersede("m1", original.contentHash(), record("m2", "Jordan prefers phone."), 0, 1, 0);
@@ -98,7 +115,14 @@ class ContentHashPreconditionTest {
   @Test
   void aMismatchedHashIsAConflictThatNamesTheCurrentHashAndWritesNothing() {
     var original = record("m1", "Jordan prefers email.");
-    store.admit(original, new float[] {1, 0, 0}, AdmissionSettings.defaults(), d -> {}, T0);
+    store.admit(
+        original,
+        new float[] {1, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     lines.clear();
 
     assertThatThrownBy(
@@ -125,7 +149,14 @@ class ContentHashPreconditionTest {
   @Test
   void aStaleHashAfterAnotherWriterWonNamesTheWinnersHash() {
     var original = record("m1", "Jordan prefers email.");
-    store.admit(original, new float[] {1, 0, 0}, AdmissionSettings.defaults(), d -> {}, T0);
+    store.admit(
+        original,
+        new float[] {1, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     var winner = record("m2", "Jordan prefers phone.");
     supersede("m1", original.contentHash(), winner, 0, 1, 0);
 
@@ -145,7 +176,14 @@ class ContentHashPreconditionTest {
   @Test
   void ofTwoConcurrentWritersHoldingTheSameHashExactlyOneWins() throws Exception {
     var original = record("m1", "Jordan prefers email.");
-    store.admit(original, new float[] {1, 0, 0}, AdmissionSettings.defaults(), d -> {}, T0);
+    store.admit(
+        original,
+        new float[] {1, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     var start = new CountDownLatch(1);
     var conflicts = new AtomicReference<StaleWriteException>();
     var wins = new ArrayList<String>();
@@ -178,16 +216,39 @@ class ContentHashPreconditionTest {
   @Test
   void aConditionalInvalidationRefusesAStaleHashAndLeavesTheRecordOpen() {
     var original = record("m1", "Jordan prefers email.");
-    store.admit(original, new float[] {1, 0, 0}, AdmissionSettings.defaults(), d -> {}, T0);
+    store.admit(
+        original,
+        new float[] {1, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     assertThatThrownBy(
-            () -> store.invalidate(SCOPE, "m1", "stale", InvalidationReason.RETRACTED, "test", T1))
+            () ->
+                store.invalidate(
+                    SCOPE,
+                    "m1",
+                    "stale",
+                    InvalidationReason.RETRACTED,
+                    "test",
+                    T1,
+                    com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                        "test: writes the engine directly")))
         .isInstanceOf(StaleWriteException.class);
     assertThat(store.get(SCOPE, "m1").orElseThrow().validity().isValidAt(T1)).isTrue();
 
     assertThat(
             store.invalidate(
-                SCOPE, "m1", original.contentHash(), InvalidationReason.RETRACTED, "test", T1))
+                SCOPE,
+                "m1",
+                original.contentHash(),
+                InvalidationReason.RETRACTED,
+                "test",
+                T1,
+                com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                    "test: writes the engine directly")))
         .isTrue();
     assertThat(store.get(SCOPE, "m1").orElseThrow().validity().isValidAt(T1)).isFalse();
   }
