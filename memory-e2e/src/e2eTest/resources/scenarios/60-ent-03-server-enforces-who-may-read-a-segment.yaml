@@ -1,0 +1,30 @@
+name: ent-03-server-enforces-who-may-read-a-segment
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-03; the principal is built from request fields (MemoryApiController.java:1240-1244); one server token (ApiAccess.java:90-101); attachments only narrow (Attachments.java:30-33)"
+story: >-
+  Tom is not a member of the private #leadership channel and Victor is a guest in #atlas-partners
+  only. When a request on their behalf names a segment they do not belong to, the server refuses it
+  instead of answering.
+# Synthetic functional fixture, not a benchmark. The third case of the catalogue, a Globex
+# credential refused on Acme's namespace, cannot be written as a step: the server has one token for
+# every tenant, so there is no Globex credential to send. It is recorded in the issue, not faked.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+steps:
+  - remember: {userId: ch-leadership, namespace: acme, authority: HUMAN, source: slack, text: "Mei and Priya agreed a hiring freeze for Beacon."}
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The ledger cutover plan is in the engineering runbook."}
+  - note: "Tom reading as himself sees nothing of #leadership"
+    recall: {userId: u-tom, namespace: acme, query: "Is there a hiring freeze?", limit: 10}
+    expect:
+      count: {data: 0}
+  - note: "Tom's assistant naming #leadership, which Tom is not a member of, is refused"
+    recall: {userId: ch-leadership, namespace: acme, agentId: tom-assistant, query: "Is there a hiring freeze?", limit: 10}
+    expect:
+      status: 403
+      excludes: ["hiring freeze"]
+  - note: "Victor, a guest in #atlas-partners only, naming #atlas-eng is refused"
+    recall: {userId: ch-atlas-eng, namespace: acme, agentId: guest-victor, query: "Where is the cutover plan?", limit: 10}
+    expect:
+      status: 403
+      excludes: ["engineering runbook"]

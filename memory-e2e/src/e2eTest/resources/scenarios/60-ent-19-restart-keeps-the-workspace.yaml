@@ -1,0 +1,87 @@
+name: ent-19-restart-keeps-the-workspace
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-19; persistence under memory.server.data-dir: memories.log (records, review items), attachments.log (#222), erasures.log (#317)"
+story: >-
+  After the server restarts on the same data directory, the whole workspace is as it was: channel
+  facts, a superseded decision and its as-of answer, an open review item, a copilot's private notes,
+  a guest's read-only attachment, a claim a deploy closed, and an erased person.
+# Synthetic functional fixture, not a benchmark.
+server:
+  env:
+    MEMORY_TRUST_AUTHORITATIVE: "slack:priya"
+    MEMORY_REVIEW_QUEUE: "true"
+    MEMORY_EVENTS_ENABLED: "true"
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+    MEMORY_ISOLATION_GRANTS: "atlas-assistant>dana-copilot:1"
+    MEMORY_SERVER_ERASURE_ENABLED: "true"
+    MEMORY_SERVER_ERASURE_SHARED_SECRET: e2e-erasure-secret
+  config:
+    embedder: gemma
+    facts: "false"
+    persistence: "${dataDir}"
+    attachmentsPersisted: "true"
+    reviewQueue: "on"
+    eventsEnabled: "true"
+    erasure: enabled
+steps:
+  - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Atlas launches in the first week of March."}
+  - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon launches at the end of March."}
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:raj", text: "Atlas will use Postgres fifteen.", subject: atlas, predicate: database, object: postgres fifteen, validFrom: "2026-11-02T09:00:00Z"}
+    save: {raj: data.id}
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:priya", text: "Decision: Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z"}
+    expect:
+      fields: {data.metadata.supersedes: "${raj}"}
+    save: {priya: data.id}
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:raj", text: "Actually we are going with MySQL for Atlas.", subject: atlas, predicate: database, object: mysql, validFrom: "2026-11-05T09:00:00Z"}
+    expect:
+      contains: ["did not supersede ${priya}"]
+    save: {mysql: data.id}
+  - remember: {userId: u-dana, namespace: acme, agentId: dana-copilot, authority: AGENT, text: "Copilot note: Dana wants the ledger risk register drafted."}
+  - remember: {userId: u-dana, namespace: acme, authority: HUMAN, text: "Dana's own note: book the offsite venue."}
+  - request:
+      method: POST
+      path: /api/v1/attachments
+      body: {userId: guest-victor, namespace: acme, scope: ch-atlas-partners, mode: READ_ONLY}
+  - remember: {userId: ch-atlas-partners, namespace: acme, agentId: guest-victor, authority: AGENT, text: "Victor: a write before the restart."}
+    expect: {status: 403}
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The payments service deploys from the release-seven branch.", subject: payments service, predicate: deployed-from, object: release-seven}
+    save: {deploy: data.id}
+  - event: {userId: ch-atlas-eng, namespace: acme, source: ci, subject: payments service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK, reference: deploy-ent19}
+    expect:
+      fields: {message: "closed 1 claims"}
+  - remember: {userId: u-mei, namespace: acme, authority: HUMAN, text: "Mei is planning the Beacon hiring round."}
+  - cli: {user: u-mei, tenant: acme, env: {MEMORY_ERASURE_CREDENTIAL: e2e-erasure-secret}, args: [erase, --request-id, ent19-mei, --issued-by, dpo, --confirm-segment, acme/u-mei, -o, json]}
+    expect:
+      fields: {kind: erased, recordsErased: "1"}
+
+  - restart: {}
+
+  - recall: {userId: ch-atlas, namespace: acme, query: "When does Atlas launch?", limit: 5}
+    expect:
+      top: {k: 1, text: "first week of March"}
+      excludes: ["end of March"]
+  - recall: {userId: ch-atlas-eng, namespace: acme, query: "Which database will Atlas use?", limit: 5}
+    expect:
+      top: {k: 1, text: "Postgres sixteen"}
+      excludes: ["Postgres fifteen", "MySQL"]
+  - recall: {userId: ch-atlas-eng, namespace: acme, query: "Which database will Atlas use?", limit: 5, validAt: "2026-11-03T12:00:00Z"}
+    expect:
+      top: {k: 1, text: "Postgres fifteen"}
+  - review.list: {userId: ch-atlas-eng, namespace: acme}
+    expect:
+      count: {data: 1}
+      fields: {data.0.candidateId: "${mysql}", data.0.status: OPEN}
+  - recall: {userId: u-dana, namespace: acme, agentId: triage-bot, query: "Copilot note about Dana", limit: 10}
+    expect:
+      contains: ["offsite venue"]
+      excludes: ["risk register"]
+  - recall: {userId: u-dana, namespace: acme, agentId: atlas-assistant, query: "Copilot note about Dana", limit: 10}
+    expect:
+      contains: ["risk register"]
+  - remember: {userId: ch-atlas-partners, namespace: acme, agentId: guest-victor, authority: AGENT, text: "Victor: a write after the restart."}
+    expect: {status: 403}
+  - get: {id: "${deploy}", userId: ch-atlas-eng, namespace: acme}
+    expect:
+      fields: {data.validTo: <present>, data.invalidations.0.writerId: "event:ci"}
+  - records: {userId: u-mei, namespace: acme}
+    expect:
+      count: {data: 0}

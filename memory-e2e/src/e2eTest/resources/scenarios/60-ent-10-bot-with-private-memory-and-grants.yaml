@@ -1,0 +1,45 @@
+name: ent-10-bot-with-private-memory-and-grants
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-10; agent isolation and capped grants #83 (SecuredMemoryStore.java:242-299, IsolationPolicy.java)"
+story: >-
+  dana-copilot keeps private working notes for Dana. atlas-assistant may read at most one of them
+  per recall through its grant; triage-bot reads none; neither can change them; Dana herself reads
+  everything.
+# Synthetic functional fixture, not a benchmark.
+server:
+  env:
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+    MEMORY_ISOLATION_GRANTS: "atlas-assistant>dana-copilot:1"
+  config:
+    embedder: gemma
+    facts: "false"
+    isolationPolicy: "requireAgent=false requireSession=false agentPrivate=true grants=atlas-assistant>dana-copilot:1"
+steps:
+  - remember: {userId: u-dana, namespace: acme, agentId: dana-copilot, authority: AGENT, text: "Copilot note: Dana wants the ledger risk register drafted."}
+    save: {note1: data.id}
+  - remember: {userId: u-dana, namespace: acme, agentId: dana-copilot, authority: AGENT, text: "Copilot note: Dana asked to move the partner call to Thursday."}
+  - remember: {userId: u-dana, namespace: acme, agentId: dana-copilot, authority: AGENT, text: "Copilot note: Dana is preparing her self review."}
+  - remember: {userId: u-dana, namespace: acme, authority: HUMAN, text: "Dana's own note: book the offsite venue."}
+  - note: "Dana reads everything in her segment"
+    recall: {userId: u-dana, namespace: acme, query: "Copilot note about Dana", limit: 10}
+    expect:
+      contains: ["risk register", "partner call", "self review", "offsite venue"]
+  - note: "the grant lets atlas-assistant read one copilot note per recall, plus Dana's own"
+    recall: {userId: u-dana, namespace: acme, agentId: atlas-assistant, query: "Copilot note about Dana", limit: 10}
+    expect:
+      atMost: {data: 2}
+      contains: ["offsite venue", "Copilot note"]
+  - note: "triage-bot has no grant"
+    recall: {userId: u-dana, namespace: acme, agentId: triage-bot, query: "Copilot note about Dana", limit: 10}
+    expect:
+      contains: ["offsite venue"]
+      excludes: ["Copilot note"]
+  - get: {id: "${note1}", userId: u-dana, namespace: acme, agentId: triage-bot}
+    expect: {status: 403, excludes: ["risk register"]}
+  - note: "a read grant is not a write grant"
+    update: {id: "${note1}", userId: u-dana, namespace: acme, agentId: atlas-assistant, authority: AGENT, text: "Copilot note: the risk register is cancelled."}
+    expect: {status: 403}
+  - delete: {id: "${note1}", userId: u-dana, namespace: acme, agentId: atlas-assistant}
+    expect: {status: 403}
+  - get: {id: "${note1}", userId: u-dana, namespace: acme, agentId: dana-copilot}
+    expect:
+      fields: {data.text: "Copilot note: Dana wants the ledger risk register drafted.", data.metadata.supersededBy: <absent>}

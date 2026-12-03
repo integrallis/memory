@@ -1,0 +1,48 @@
+name: ent-06-manager-supersedes-engineer-with-as-of
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-06; trust by source then write policy (MemoryStore.java:5243-5251); validAt/knownAt #193"
+story: >-
+  On Monday Raj says Atlas will use Postgres fifteen; on Wednesday Priya, the decision owner,
+  decides Postgres sixteen. Now the answer is sixteen, and "what did we believe on Monday?" is
+  fifteen, both by when it was true and by what the server knew then.
+# Synthetic functional fixture, not a benchmark. The connector carries each speaker as their own
+# source (slack:priya, slack:raj) so that trust can rank the decision owner; with one source for
+# the whole integration this does not hold (ent-08).
+server:
+  env:
+    MEMORY_TRUST_AUTHORITATIVE: "slack:priya"
+    MEMORY_REVIEW_QUEUE: "true"
+  config:
+    embedder: gemma
+    facts: "false"
+    supersede: "true"
+    reviewQueue: "on"
+    trust: "rules[*"
+steps:
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:raj", entities: [raj], text: "Atlas will use Postgres fifteen.", subject: atlas, predicate: database, object: postgres fifteen, validFrom: "2026-11-02T09:00:00Z"}
+    save: {raj: data.id, rajKnown: data.createdAt}
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:priya", entities: [priya], text: "Decision: Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z"}
+    expect:
+      fields: {data.metadata.supersedes: "${raj}", data.metadata.trust: AUTHORITATIVE}
+    save: {priya: data.id}
+  - get: {id: "${raj}", userId: ch-atlas-eng, namespace: acme}
+    expect:
+      fields: {data.metadata.supersededBy: "${priya}", data.validTo: <present>}
+  - recall: {userId: ch-atlas-eng, namespace: acme, query: "Which database will Atlas use?", limit: 5}
+    expect:
+      top: {k: 1, text: "Postgres sixteen"}
+      excludes: ["Postgres fifteen"]
+  - note: "what was true on Tuesday"
+    recall: {userId: ch-atlas-eng, namespace: acme, query: "Which database will Atlas use?", limit: 5, validAt: "2026-11-03T12:00:00Z"}
+    expect:
+      top: {k: 1, text: "Postgres fifteen"}
+      excludes: ["Postgres sixteen"]
+  - records: {userId: ch-atlas-eng, namespace: acme, validAt: "2026-11-03T12:00:00Z"}
+    expect:
+      count: {data: 1}
+      fields: {data.0.id: "${raj}"}
+  - note: "what the server knew when Raj's message arrived, before Priya's decision"
+    records: {userId: ch-atlas-eng, namespace: acme, knownAt: "${rajKnown}"}
+    expect:
+      count: {data: 1}
+      fields: {data.0.id: "${raj}"}
+      excludes: ["sixteen"]

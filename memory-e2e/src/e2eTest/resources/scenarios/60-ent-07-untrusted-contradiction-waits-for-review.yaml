@@ -1,0 +1,47 @@
+name: ent-07-untrusted-contradiction-waits-for-review
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-07; ContradictsUntrusted (MemoryStore.java:5246); review queue (ReviewController.java)"
+story: >-
+  After Priya's decision, Raj posts "actually we are going with MySQL". It does not retire the
+  decision; it waits for a person; Priya keeps her decision and MySQL never becomes current.
+# Synthetic functional fixture, not a benchmark. Each speaker is their own source, as in ent-06.
+server:
+  env:
+    MEMORY_TRUST_AUTHORITATIVE: "slack:priya"
+    MEMORY_REVIEW_QUEUE: "true"
+  config:
+    embedder: gemma
+    facts: "false"
+    supersede: "true"
+    reviewQueue: "on"
+    trust: "rules[*"
+steps:
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:priya", text: "Decision: Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z"}
+    save: {priya: data.id}
+  - note: "Raj, a reported source, contradicts the authoritative decision"
+    remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:raj", text: "Actually we are going with MySQL for Atlas.", subject: atlas, predicate: database, object: mysql, validFrom: "2026-11-05T09:00:00Z"}
+    expect:
+      contains: ["did not supersede ${priya}"]
+    save: {raj: data.id}
+  - review.list: {userId: ch-atlas-eng, namespace: acme}
+    expect:
+      count: {data: 1}
+      fields: {data.0.kind: CONFLICT, data.0.candidateId: "${raj}", data.0.status: OPEN}
+    save: {item: data.0.id}
+  - recall: {userId: ch-atlas-eng, namespace: acme, query: "Which database will Atlas use?", limit: 5}
+    expect:
+      top: {k: 1, text: "Postgres sixteen"}
+      excludes: ["MySQL"]
+  - note: "Priya keeps her decision"
+    review.resolve: {id: "${item}", userId: ch-atlas-eng, namespace: acme, action: KEEP_INCUMBENT, authority: HUMAN, reason: "Priya keeps Postgres sixteen"}
+    expect:
+      fields: {data.status: RESOLVED, data.resolution.action: KEEP_INCUMBENT}
+  - recall: {userId: ch-atlas-eng, namespace: acme, query: "Which database will Atlas use?", limit: 5}
+    expect:
+      top: {k: 1, text: "Postgres sixteen"}
+      excludes: ["MySQL"]
+  - get: {id: "${priya}", userId: ch-atlas-eng, namespace: acme}
+    expect:
+      fields: {data.validTo: <absent>, data.metadata.supersededBy: <absent>}
+  - review.list: {userId: ch-atlas-eng, namespace: acme}
+    expect:
+      count: {data: 0}

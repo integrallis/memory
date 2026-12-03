@@ -1,0 +1,30 @@
+name: ent-08-role-precedence-under-a-plain-connector
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-08; trust is per source (MemoryApiController.java:180-186), authority per write; no stakeholder role"
+story: >-
+  A connector that does what the trust documentation says: one source for the whole Slack
+  integration and every person a HUMAN writer. Priya, the decision owner, decides Postgres sixteen;
+  Raj later posts MySQL. The decision owner's decision is not silently retired by a non-owner's
+  later message: it waits for review.
+# Synthetic functional fixture, not a benchmark. Needs an owner decision on how a role or decision
+# owner is expressed (ENTERPRISE-SCENARIOS.md ent-08).
+server:
+  env:
+    MEMORY_REVIEW_QUEUE: "true"
+  config:
+    embedder: gemma
+    facts: "false"
+    supersede: "true"
+    reviewQueue: "on"
+steps:
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, entities: [priya], text: "Decision (Priya): Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z"}
+    save: {priya: data.id}
+  - note: "Raj, who does not own the decision, posts a contradiction later"
+    remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, entities: [raj], text: "Raj: actually we are going with MySQL for Atlas.", subject: atlas, predicate: database, object: mysql, validFrom: "2026-11-05T09:00:00Z"}
+    expect:
+      fields: {data.metadata.supersedes: <absent>}
+  - get: {id: "${priya}", userId: ch-atlas-eng, namespace: acme}
+    expect:
+      fields: {data.validTo: <absent>}
+  - review.list: {userId: ch-atlas-eng, namespace: acme}
+    expect:
+      count: {data: 1}
