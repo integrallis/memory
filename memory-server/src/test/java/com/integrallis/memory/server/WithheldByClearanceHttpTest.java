@@ -51,12 +51,14 @@ import tools.jackson.databind.ObjectMapper;
 @ActiveProfiles("test")
 class WithheldByClearanceHttpTest {
 
+  private static java.nio.file.Path journalFile;
+
   @DynamicPropertySource
   static void journal(DynamicPropertyRegistry registry) throws IOException {
-    var file = Files.createTempFile("withheld-by-clearance", ".ndjson");
-    Files.delete(file);
-    file.toFile().deleteOnExit();
-    registry.add("memory.server.audit.journal", file::toString);
+    journalFile = Files.createTempFile("withheld-by-clearance", ".ndjson");
+    Files.delete(journalFile);
+    journalFile.toFile().deleteOnExit();
+    registry.add("memory.server.audit.journal", journalFile::toString);
   }
 
   @TestConfiguration
@@ -139,20 +141,37 @@ class WithheldByClearanceHttpTest {
 
     assertThat(withheldCount()).isEqualTo(before + 1);
 
-    var journal =
+    // Review of #477: the journal line is for operators. No reader the API serves at the default
+    // clearance sees it: not the agent through GET /journal, not the user through the audit route,
+    // so the uncleared agent cannot learn its own count or probe whether CONFIDENTIAL records
+    // matched. Operators read it in the audit-journal file.
+    var asAgent =
+        mvc.perform(get("/api/v1/journal").param("userId", "wh-user").param("agentId", "wh-bot"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(asAgent).doesNotContainIgnoringCase("withheld");
+    var asUser =
         mvc.perform(
                 get("/api/v1/audit/journal")
                     .param("tenantId", "default")
                     .param("subjectId", "wh-user")
                     .param("id", "(read)"))
-            .andExpect(status().isOk())
             .andReturn()
             .getResponse()
             .getContentAsString();
-    assertThat(journal)
+    assertThat(asUser).doesNotContainIgnoringCase("withheld");
+
+    var operatorView =
+        Files.readAllLines(journalFile).stream()
+            .filter(line -> line.contains("withheld-by-clearance"))
+            .toList();
+    assertThat(operatorView).hasSize(1);
+    assertThat(operatorView.getFirst())
         .contains("wh-bot")
-        .contains("withheld 1")
-        .contains("clearance")
+        .contains("count=1")
+        .contains("level=CONFIDENTIAL")
         .doesNotContain(id)
         .doesNotContain("415-555")
         .doesNotContain("on-call");

@@ -156,6 +156,51 @@ class ModelJarsEmbedderTest {
         .hasCauseInstanceOf(RuntimeException.class);
   }
 
+  /** A backend that fails as the racing model did, or refuses an over-long input. */
+  private static EmbeddingBackend failing(RuntimeException failure) {
+    return new EmbeddingBackend() {
+      @Override
+      public int dimension() {
+        return 3;
+      }
+
+      @Override
+      public float[] embed(String text) {
+        throw failure;
+      }
+    };
+  }
+
+  @Test
+  void aModelFailureIsAnInferenceFailureNotABadRequest() {
+    // Review of #477: "softmax input contains NaN" is the model failing, not the caller's input,
+    // so it must surface as an InferenceFailedException (503 at the server), not an
+    // IllegalArgumentException (400).
+    var embedder =
+        new ModelJarsEmbedder(
+            failing(new IllegalArgumentException("softmax input contains NaN at index 13")), "m");
+
+    // By name, so this compiles (and fails) against a build without the type.
+    var expected = "com.integrallis.memory.api.inference.InferenceFailedException";
+    assertThatThrownBy(() -> embedder.embed("anything"))
+        .satisfies(e -> assertThat(e.getClass().getName()).isEqualTo(expected))
+        .hasMessageContaining("softmax input contains NaN");
+    assertThatThrownBy(() -> embedder.embedAll(List.of("a", "b")))
+        .satisfies(e -> assertThat(e.getClass().getName()).isEqualTo(expected));
+  }
+
+  @Test
+  void anInputLongerThanTheModelsContextIsStillTheCallersError() {
+    // Consolidation compresses a summary that outgrew the window on exactly this exception.
+    var embedder =
+        new ModelJarsEmbedder(
+            failing(new IllegalArgumentException("input exceeds the context length of 2048")), "m");
+
+    assertThatThrownBy(() -> embedder.embed("long"))
+        .isExactlyInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("context length");
+  }
+
   @Test
   void construction_rejectsNulls() {
     assertThatNullPointerException().isThrownBy(() -> new ModelJarsEmbedder(null, "test-model"));

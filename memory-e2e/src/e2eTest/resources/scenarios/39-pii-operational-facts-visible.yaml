@@ -9,6 +9,7 @@ story: >-
 # private host, and agents (clearance INTERNAL) could not read the CONFIDENTIAL result.
 # Owner decision on #462: a record withheld for clearance is shown to nobody who asked; operators get
 # a count on /config and a journal line with the count and the caller, never a record id or content.
+# The journal line is visible through the API only to a reader cleared for the withheld level.
 server:
   env:
     MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
@@ -41,8 +42,7 @@ steps:
     config: {}
     expect:
       fields: {data.recallWithheldByClearance: "1"}
-  - note: and a journal line with the count and the caller, without the record's id or content
+  - note: the journal line with the count is for operators (the audit-journal file); no API reader at the default clearance sees it, so the bot cannot probe what matched
     journal: {userId: ch-atlas-eng, namespace: acme, id: "(read)"}
     expect:
-      contains: ["atlas-assistant", "withheld 1"]
-      excludes: ["415-555", "${phone}"]
+      excludes: ["withheld", "415-555", "${phone}"]
