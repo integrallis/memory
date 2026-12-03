@@ -211,6 +211,43 @@ class ObjectStoreFloorFacadeTest {
     }
   }
 
+  /**
+   * Restored log bytes can hold a record an erasure removed after they were committed. A
+   * point-in-time copy of a generation from before the erasure carries the newest ledger, and the
+   * memory built over it re-applies that ledger before it serves anything: the erased subject is
+   * never read back (#455 review).
+   */
+  @Test
+  void restoredBytesFromBeforeAnErasureAreNeverServed() throws Exception {
+    var backend = bucket();
+    long before;
+    try (var memory =
+        open(
+            ObjectStoreFloor.builder(backend, "scopes/acme", directory.resolve("live"))
+                .retainGenerations(6)
+                .open())) {
+      memory.remember(JORDAN_SELF, record(memory, JORDAN, "m1", ERASED));
+      memory.remember(RILEY_SELF, record(memory, RILEY, "r1", KEPT));
+      before = ((ObjectStoreFloor) memory.durableStorage().orElseThrow()).commit();
+      memory.erase(JORDAN_SELF, JORDAN, "DSAR-PIT");
+    }
+    var target = directory.resolve("as-of");
+    ObjectStoreFloor.restoreAt(backend, "scopes/acme", before, target);
+    assertThat(DiskScan.find(target, ERASED)).as("the copied bytes hold the record").isNotEmpty();
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .clock(clock)
+            .persistentIn(target)
+            .purgeScheduling(false)
+            .build()) {
+      assertThat(memory.engine().records(JORDAN)).as("the erased subject").isEmpty();
+      assertThat(memory.engine().records(RILEY))
+          .extracting(MemoryRecord::content)
+          .containsExactly(KEPT);
+    }
+  }
+
   /** A real backend that can be switched off, as an unreachable bucket is. */
   private static final class Switchable
       implements com.integrallis.vectors.storage.backend.StorageBackend {

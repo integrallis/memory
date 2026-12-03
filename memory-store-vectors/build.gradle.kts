@@ -24,3 +24,10 @@ dependencies {
 
     testImplementation(testFixtures(project(":memory-api")))
 }
+
+// The floor's fault simulation (#455): -Pfloor.sim.seeds=500 -Pfloor.sim.steps=200 is the long run.
+tasks.named<Test>("test") {
+    listOf("floor.sim.seeds", "floor.sim.steps", "floor.sim.firstSeed").forEach { name ->
+        providers.gradleProperty(name).orNull?.let { systemProperty(name, it) }
+    }
+}

@@ -287,6 +287,86 @@ class ObjectStoreFloorFaultsTest {
     }
   }
 
+  @Test
+  @DisplayName(
+      "with no commit interval a failed commit is retried with backoff until the lag clears")
+  void aFailedCommitIsRetriedWithoutAnInterval() throws Exception {
+    var heap = new HeapStorageBackend();
+    var faults = new Faults(heap);
+    try (var a = floor(faults, dir.resolve("a")).open()) {
+      a.documentStore().put("k1", "one");
+      faults.down = true;
+      assertThatThrownBy(a::commit).isInstanceOf(RuntimeException.class);
+      assertThat(a.lag()).isPositive();
+      faults.down = false; // nobody calls commit again
+      var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+      while (!a.lag().isZero() && System.nanoTime() < deadline) {
+        Thread.sleep(50);
+      }
+      assertThat(a.lag()).as("lag after the backoff retry").isZero();
+      closeStores(a);
+    }
+    try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
+      assertThat(fresh.documentStore().get("k1")).contains("one");
+      closeStores(fresh);
+    }
+  }
+
+  @Test
+  @DisplayName("a restore never brings vectors back ahead of their records")
+  void vectorsNeverRestoreAheadOfTheirRecords() throws Exception {
+    var heap = new HeapStorageBackend();
+    var gated = new Faults(heap);
+    var a = floor(gated, dir.resolve("a")).open();
+    var index = (VectorCollectionIndex) a.vectorIndex(EMBEDDER).orElseThrow();
+    a.documentStore().put("memory:m1", "first");
+    index.upsert(
+        MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "first", Map.of(), T0),
+        new float[] {1, 0, 0});
+    index.commit();
+    awaitVectorsCurrentAtLeast(heap, index.storedGeneration());
+    a.commit();
+    // A commit is under way; while it is between its reads, a record and its vector are written
+    // and the vector shipped. Whichever generation the commit records, no vector may come back
+    // without its record.
+    gated.vectorsCurrentGate = new java.util.concurrent.CountDownLatch(1);
+    gated.vectorsCurrentEntered = new java.util.concurrent.CountDownLatch(1);
+    a.documentStore().put("memory:m1", "first, revised"); // something to commit
+    var commit = CompletableFuture.runAsync(a::commit);
+    assertThat(gated.vectorsCurrentEntered.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        .isTrue();
+    a.documentStore().put("memory:m2", "second");
+    index.upsert(
+        MemoryRecord.create("m2", SCOPE, MemoryType.SEMANTIC, "second", Map.of(), T0),
+        new float[] {0, 1, 0});
+    index.commit();
+    awaitVectorsCurrentAtLeast(heap, index.storedGeneration());
+    gatedRelease(gated); // release the commit
+    commit.get();
+    a.abandon();
+
+    try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
+      var restored = (VectorCollectionIndex) fresh.vectorIndex(EMBEDDER).orElseThrow();
+      for (var id : List.of("m1", "m2")) {
+        if (restored.contains(id)) {
+          assertThat(fresh.documentStore().contains("memory:" + id))
+              .as("vector " + id + " restored without its record")
+              .isTrue();
+        }
+      }
+      restored.close();
+      closeStores(fresh);
+    }
+  }
+
+  private static void gatedRelease(Faults gated) {
+    // The gate is the latch the backend is waiting on; counting it down lets the commit continue.
+    var latch = gated.waitingOn;
+    if (latch != null) {
+      latch.countDown();
+    }
+  }
+
   private static long vectorsCurrent(StorageBackend backend) throws IOException {
     var bytes = backend.get("scopes/acme-jordan/vectors/CURRENT");
     return bytes == null ? -1 : ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getLong();
@@ -349,9 +429,24 @@ class ObjectStoreFloorFaultsTest {
       delegate.put(key, value);
     }
 
+    volatile java.util.concurrent.CountDownLatch vectorsCurrentGate;
+    volatile java.util.concurrent.CountDownLatch vectorsCurrentEntered;
+    volatile java.util.concurrent.CountDownLatch waitingOn;
+
     @Override
     public byte[] get(String key) throws IOException {
       up();
+      var gate = vectorsCurrentGate;
+      if (gate != null && key.endsWith("/vectors/CURRENT")) {
+        vectorsCurrentGate = null;
+        waitingOn = gate;
+        vectorsCurrentEntered.countDown();
+        try {
+          gate.await(10, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+      }
       return delegate.get(key);
     }
 

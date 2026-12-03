@@ -484,4 +484,37 @@ class FileDocumentStoreTest {
       assertThat(read.end()).isEqualTo(whole.length);
     }
   }
+
+  /**
+   * #61: a compaction writes the next incarnation as the log's first record, so a compacted log is
+   * never a byte prefix of the log it replaced, even when it only dropped the tail; replay skips
+   * the record, and the incarnation can be read without opening the store.
+   */
+  @Test
+  void aCompactedLogIsANewIncarnationAndNeverAPrefixOfTheOldOne() throws Exception {
+    try (var store = new FileDocumentStore(log())) {
+      store.put("a", "kept");
+      store.put("z", "dropped by the compaction");
+      assertThat(store.incarnation()).isZero();
+      var before = Files.readAllBytes(log());
+      store.delete("z");
+      store.compact();
+      var after = Files.readAllBytes(log());
+      assertThat(store.incarnation()).isEqualTo(1);
+      assertThat(FileDocumentStore.incarnationOf(log())).isEqualTo(1);
+      var common = Math.min(after.length, before.length);
+      assertThat(java.util.Arrays.equals(after, 0, common, before, 0, common))
+          .as("the compacted log is not a prefix of the old one")
+          .isFalse();
+      store.compact();
+      assertThat(store.incarnation()).isEqualTo(2);
+    }
+    try (var reopened = new FileDocumentStore(log())) {
+      assertThat(reopened.incarnation()).isEqualTo(2);
+      assertThat(reopened.get("a")).contains("kept");
+      assertThat(reopened.get("z")).isEmpty();
+      assertThat(reopened.size()).isEqualTo(1);
+    }
+    assertThat(FileDocumentStore.incarnationOf(directory.resolve("missing.log"))).isZero();
+  }
 }
