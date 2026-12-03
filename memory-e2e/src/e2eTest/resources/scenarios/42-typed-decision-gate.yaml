@@ -16,14 +16,17 @@ server:
     MEMORY_ADMISSION_DECISION_GATE_MODEL: "modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2"
     MEMORY_ADMISSION_DECISION_GATE_DUPLICATE: "0.75"
     MEMORY_ADMISSION_DECISION_GATE_CONTRADICTION: "0.85"
+    MEMORY_ADMISSION_DECISION_GATE_TIMEOUT: PT120S
   config:
     supersede: "true"
     decisionGate: "true"
-    supersedePath: "typed-decision-gate duplicate>=0.75 new>=0.75 contradicts>=0.85 fallback=subject-predicate"
+    supersedePath: "typed-decision-gate duplicate>=0.75 new>=0.75 contradicts>=0.85 timeout=PT2M fallback=subject-predicate"
     decisionGateModel: "modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2"
     decisionGateRoute: "modeljars/*"
     decisionGateEvidence: unmeasured
     decisionGateCalls: "0"
+    decisionGateTimeout: PT2M
+    decisionGateFailures: "0"
     hostedClientsConstructed: "0"
 steps:
   - remember: {userId: gil, authority: HUMAN, subject: gil, predicate: city, object: Berlin, text: "Gil lives in Berlin."}

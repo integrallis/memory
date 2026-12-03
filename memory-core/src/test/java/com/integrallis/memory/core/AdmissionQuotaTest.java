@@ -18,6 +18,7 @@ package com.integrallis.memory.core;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.integrallis.memory.api.admission.AdmissionDecision;
+import com.integrallis.memory.api.admission.AdmissionQuota;
 import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.model.MemoryRecord;
@@ -94,12 +95,13 @@ class AdmissionQuotaTest {
           .isInstanceOf(AdmissionDecision.Refused.class)
           .satisfies(d -> assertThat(d.toString()).contains("quota exceeded"));
 
-      assertThat(quota.count(WriteAuthority.HUMAN, SCOPE)).isEqualTo(2);
+      assertThat(quota.count(AdmissionQuota.writerOf(SCOPE), SCOPE)).isEqualTo(2);
     }
   }
 
   @Test
-  void eachAuthorityHasItsOwnCounter() {
+  void theAuthorityAWriteClaimsDoesNotSplitTheWritersCounter() {
+    // Per writer, not per role (#456 review): naming another authority is the same writer.
     try (var store = store()) {
       var quota = new InMemoryAdmissionQuota(1);
       store.admissionQuota(quota);
@@ -112,9 +114,8 @@ class AdmissionQuotaTest {
               record(WriteAuthority.AGENT, "b"), new float[] {0, 1, 0}, SETTINGS, GOVERNOR, NOW);
 
       assertThat(human).isInstanceOf(AdmissionDecision.Admitted.class);
-      assertThat(agent).isInstanceOf(AdmissionDecision.Admitted.class);
-      assertThat(quota.count(WriteAuthority.HUMAN, SCOPE)).isEqualTo(1);
-      assertThat(quota.count(WriteAuthority.AGENT, SCOPE)).isEqualTo(1);
+      assertThat(agent).isInstanceOf(AdmissionDecision.Refused.class);
+      assertThat(quota.count(AdmissionQuota.writerOf(SCOPE), SCOPE)).isEqualTo(1);
     }
   }
 

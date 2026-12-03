@@ -13,6 +13,8 @@ steps:
     expect: {status: 201}
   - remember: {userId: quinn, authority: AGENT, text: "Quinn's return flight is on Sunday."}
     expect: {status: 201}
+  - remember: {userId: quinn, authority: HUMAN, text: "Quinn's passport is renewed."}
+    expect: {status: 201}
   - recall: {userId: quinn, query: "When is Quinn's return flight?", limit: 5}
     expect:
       contains: ["return flight is on Sunday"]

@@ -50,6 +50,8 @@ class GateOutsideTheWriteLockHttpTest {
 
   static final CountDownLatch ENTERED = new CountDownLatch(1);
   static final CountDownLatch RELEASE = new CountDownLatch(1);
+  static final CountDownLatch PUT_ENTERED = new CountDownLatch(1);
+  static final CountDownLatch PUT_RELEASE = new CountDownLatch(1);
 
   /** Blocks on the latch while classifying the claim that says "Bob". */
   static final class Blocking implements TypedDecisionGate {
@@ -59,6 +61,14 @@ class GateOutsideTheWriteLockHttpTest {
         ENTERED.countDown();
         try {
           RELEASE.await(30, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+      }
+      if (candidate.content().contains("Dana")) {
+        PUT_ENTERED.countDown();
+        try {
+          PUT_RELEASE.await(30, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
           Thread.currentThread().interrupt();
         }
@@ -106,6 +116,60 @@ class GateOutsideTheWriteLockHttpTest {
           .getStatus();
     } catch (Exception e) {
       throw new IllegalStateException(e);
+    }
+  }
+
+  @Test
+  void anUpdatesClassificationDoesNotHoldTheWriteLock() throws Exception {
+    var pool = Executors.newVirtualThreadPerTaskExecutor();
+    try {
+      var created =
+          mvc.perform(
+                  post("/api/v1/memories")
+                      .contentType(MediaType.APPLICATION_JSON)
+                      .content(
+                          json.writeValueAsString(claim("lock-c", "Carol", "Carol owns gamma."))))
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      var id = json.readTree(created).path("data").path("id").asString();
+      // A second current claim on the key (the gate answers NEW), so the update has an incumbent
+      // to ask about once the version it replaces is closed.
+      assertThat(send("/api/v1/memories", claim("lock-c", "Erin", "Erin also owns gamma.")))
+          .isEqualTo(201);
+      var pending =
+          CompletableFuture.supplyAsync(
+              () -> {
+                try {
+                  return mvc.perform(
+                          org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                  "/api/v1/memories/semantic/" + id)
+                              .contentType(MediaType.APPLICATION_JSON)
+                              .content(
+                                  json.writeValueAsString(
+                                      Map.of(
+                                          "userId", "lock-c",
+                                          "memoryType", "semantic",
+                                          "authority", "HUMAN",
+                                          "text", "Dana owns gamma."))))
+                      .andReturn()
+                      .getResponse()
+                      .getStatus();
+                } catch (Exception e) {
+                  throw new IllegalStateException(e);
+                }
+              },
+              pool);
+      assertThat(PUT_ENTERED.await(10, TimeUnit.SECONDS)).as("the gate was consulted").isTrue();
+      var other =
+          CompletableFuture.supplyAsync(
+              () -> send("/api/v1/memories", claim("lock-d", "Sam", "Sam owns gamma.")), pool);
+      assertThat(other.get(10, TimeUnit.SECONDS)).isEqualTo(201);
+      PUT_RELEASE.countDown();
+      assertThat(pending.get(10, TimeUnit.SECONDS)).isEqualTo(200);
+    } finally {
+      PUT_RELEASE.countDown();
+      pool.shutdownNow();
     }
   }
 
