@@ -434,10 +434,12 @@ public final class SecuredMemoryStore {
    * com.integrallis.memory.api.provenance.EngineProvenance}). A caller's {@code derivedFrom} is
    * never walked, so citing another agent's id neither hides the citing note (which would tell the
    * caller the id exists and is another agent's) nor hides a user's note from other agents. A claim
-   * walk's narration carries no authority and is left alone. The owners a record restates are
-   * computed once per record version and remembered ({@link #restatedOwners}); a trail longer than
-   * {@link #DERIVATION_WALK_LIMIT} records is treated as restating an unknown agent, so it is
-   * hidden from every agent rather than walked without bound.
+   * walk's narration carries no authority and is left alone. A derivation written since the
+   * re-review of #487 carries the agents it restates ({@code RESTATES_AGENTS}, stamped by {@link
+   * #withRestatedAgents}) and is never walked; a legacy one is walked once per record version and
+   * remembered ({@link #restatedOwners}), and a trail longer than {@link #derivationWalkLimit()}
+   * records is treated as restating an unknown agent, so it is hidden from every agent rather than
+   * walked without bound.
    */
   private java.util.Optional<String> restatedForeignAgent(
       Principal principal, MemoryRecord record) {
@@ -452,8 +454,22 @@ public final class SecuredMemoryStore {
     return java.util.Optional.empty();
   }
 
-  /** How many records one derivation trail may visit before it is treated as unknown (#480). */
-  static final int DERIVATION_WALK_LIMIT = 10_000;
+  /**
+   * How many records one legacy derivation trail may visit before it is treated as restating an
+   * unknown agent (#480). Far above a segment's size: fact extraction writes about 20,000 records a
+   * segment, and a stamped derivation is never walked at all.
+   */
+  private volatile int derivationWalkLimit = 1_000_000;
+
+  /** The legacy walk's cap; package-private, for the boundary test. */
+  int derivationWalkLimit() {
+    return derivationWalkLimit;
+  }
+
+  /** Sets the legacy walk's cap; package-private, for the boundary test. */
+  void derivationWalkLimit(int limit) {
+    this.derivationWalkLimit = limit;
+  }
 
   /** The owner reported for a trail too long to walk: no agent's id, so no agent reads it. */
   private static final String UNKNOWN_OWNER = "(a derivation trail too long to walk)";
@@ -481,14 +497,28 @@ public final class SecuredMemoryStore {
             }
           });
 
-  private java.util.Set<String> restatedOwners(MemoryRecord record) {
-    var key =
-        record.scope().segmentKey() + "\u0000" + record.id() + "\u0000" + record.contentHash();
-    var known = restatedOwnersCache.get(key);
-    if (known != null) {
-      return known;
+  /** The agents a stamped engine derivation restates ({@code RESTATES_AGENTS}), if stamped. */
+  private static java.util.Optional<java.util.Set<String>> stampedAgents(MemoryRecord record) {
+    var stamp =
+        record
+            .metadata()
+            .get(com.integrallis.memory.api.provenance.EngineProvenance.RESTATES_AGENTS);
+    if (stamp == null) {
+      return java.util.Optional.empty();
     }
-    var owners = new java.util.LinkedHashSet<String>();
+    return java.util.Optional.of(
+        stamp.isEmpty()
+            ? java.util.Set.of()
+            : java.util.Set.copyOf(java.util.Arrays.asList(stamp.split(","))));
+  }
+
+  /**
+   * The agents {@code record}'s sources restate: an owned source's agent, a stamped derivation's
+   * stamp (not walked further), and an unstamped engine derivation's own sources, iteratively. Past
+   * {@code limit} visited records the answer includes an unknown owner, so no agent reads it.
+   */
+  private java.util.Set<String> walkRestatedAgents(MemoryRecord record, int limit) {
+    var owners = new java.util.TreeSet<String>();
     var pending =
         new java.util.ArrayDeque<String>(
             com.integrallis.memory.api.model.Derivation.sourceIdsOf(record));
@@ -498,7 +528,7 @@ public final class SecuredMemoryStore {
       if (!seen.add(id)) {
         continue;
       }
-      if (seen.size() > DERIVATION_WALK_LIMIT) {
+      if (seen.size() > limit) {
         owners.add(UNKNOWN_OWNER);
         break;
       }
@@ -507,13 +537,46 @@ public final class SecuredMemoryStore {
         continue;
       }
       var owner = source.get().scope().agentId();
+      var stamp = stampedAgents(source.get());
       if (owner.isPresent()) {
         owners.add(owner.get());
+      } else if (stamp.isPresent() && engineDerivation(source.get())) {
+        owners.addAll(stamp.get());
       } else if (engineDerivation(source.get())) {
         pending.addAll(com.integrallis.memory.api.model.Derivation.sourceIdsOf(source.get()));
       }
     }
-    var result = java.util.Set.copyOf(owners);
+    return java.util.Collections.unmodifiableSet(owners);
+  }
+
+  /**
+   * {@code candidate} stamped with the agents it restates, when it is an engine derivation that
+   * names no agent (re-review of #487); unchanged otherwise. Its sources are current records, and a
+   * source derivation carries its own stamp, so this walks one level, never a whole trail (only an
+   * unstamped legacy intermediate is walked through, once, at write time).
+   */
+  private MemoryRecord withRestatedAgents(MemoryRecord candidate) {
+    if (candidate.scope().agentId().isPresent() || !engineDerivation(candidate)) {
+      return candidate;
+    }
+    var owners = walkRestatedAgents(candidate, Integer.MAX_VALUE);
+    return candidate.withMetadata(
+        com.integrallis.memory.api.provenance.EngineProvenance.RESTATES_AGENTS,
+        String.join(",", owners));
+  }
+
+  private java.util.Set<String> restatedOwners(MemoryRecord record) {
+    var key =
+        record.scope().segmentKey() + "\u0000" + record.id() + "\u0000" + record.contentHash();
+    var known = restatedOwnersCache.get(key);
+    if (known != null) {
+      return known;
+    }
+    var stamp = stampedAgents(record);
+    if (stamp.isPresent()) {
+      return stamp.get();
+    }
+    var result = walkRestatedAgents(record, derivationWalkLimit);
     restatedOwnersCache.put(key, result);
     return result;
   }
@@ -1152,6 +1215,9 @@ public final class SecuredMemoryStore {
   }
 
   private MemoryRecord admissible(Principal principal, MemoryRecord candidate, boolean engine) {
+    if (engine) {
+      candidate = withRestatedAgents(candidate);
+    }
     requireTenant(principal, candidate.scope());
     requireWritable(principal, candidate.scope());
     requireComponents(candidate);
