@@ -1024,6 +1024,17 @@ public final class Memory implements AutoCloseable {
     return engine.proposePredicateConsolidation(scope);
   }
 
+  /**
+   * Refuses {@code who} running consolidation over {@code scope} exactly as maintenance is refused:
+   * unless the caller acts for the segment, never to an agent while agent memories are private, and
+   * never through a read-only attachment, since consolidation writes derived summaries into the
+   * segment. The server's consolidate route calls this with the caller before flushing (part of
+   * #473); the tier itself then writes as consolidation's own principal.
+   */
+  public void requireMayConsolidate(Principal who, MemoryScope scope) {
+    requireCurates(who, scope, "consolidate");
+  }
+
   private void requireCurates(Principal who, MemoryScope scope, String what) {
     requireActsFor(who, scope, what);
     secured.requireNotIsolatedAgent(who, scope, what + " " + scope.segmentKey());

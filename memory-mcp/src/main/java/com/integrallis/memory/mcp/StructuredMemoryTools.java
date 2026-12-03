@@ -65,7 +65,7 @@ public final class StructuredMemoryTools {
             List.of(),
             args -> {
               if (!args.isEmpty())
-                throw new IllegalArgumentException("Snapshot takes no arguments");
+                throw notExactly(args.keySet(), java.util.Set.of(), "tool cantor_snapshot");
               return render.apply(session.snapshot(principal));
             }));
   }
@@ -82,18 +82,15 @@ public final class StructuredMemoryTools {
         List.of(MemoryToolSpec.Parameter.required(argument, type, argument)),
         args -> {
           if (!args.keySet().equals(java.util.Set.of(argument)))
-            throw new IllegalArgumentException("Unexpected or missing tool arguments");
+            throw notExactly(args.keySet(), java.util.Set.of(argument), "tool " + name);
           return render.apply(action.apply(args));
         });
   }
 
   public static TemporalQuery query(Map<String, Object> values) {
-    if (!values
-        .keySet()
-        .equals(
-            java.util.Set.of("question", "validAt", "knownAt", "k", "candidateLimit", "mode"))) {
-      throw new IllegalArgumentException(
-          "Query requires question, validAt, knownAt, k, candidateLimit and mode");
+    var fields = java.util.Set.of("question", "validAt", "knownAt", "k", "candidateLimit", "mode");
+    if (!values.keySet().equals(fields)) {
+      throw notExactly(values.keySet(), fields, "a query");
     }
     if (!(values.get("question") instanceof String question)
         || !(values.get("mode") instanceof String mode)) {
@@ -133,5 +130,20 @@ public final class StructuredMemoryTools {
     var result = new java.util.LinkedHashMap<String, Object>();
     map.forEach((key, field) -> result.put((String) key, field));
     return result;
+  }
+
+  /** The 400 for a body that is not exactly {@code fields}, naming what is extra and missing. */
+  private static IllegalArgumentException notExactly(
+      java.util.Set<String> named, java.util.Set<String> fields, String what) {
+    var unknown = new java.util.TreeSet<>(named);
+    unknown.removeAll(fields);
+    var missing = new java.util.TreeSet<>(fields);
+    missing.removeAll(named);
+    return new IllegalArgumentException(
+        (unknown.isEmpty() ? "" : "unknown fields " + unknown + "; ")
+            + (missing.isEmpty() ? "" : "missing fields " + missing + "; ")
+            + what
+            + " takes "
+            + new java.util.TreeSet<>(fields));
   }
 }

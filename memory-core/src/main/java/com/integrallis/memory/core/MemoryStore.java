@@ -6151,72 +6151,10 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Removes a memory outright from both stores.
-   *
-   * <p>This is deletion, not forgetting: it is the operation to use when a memory must not exist,
-   * rather than when it should merely stop surfacing.
-   *
-   * @return {@code true} if a memory was removed
-   */
-  public boolean forget(MemoryScope scope, String id) {
-    synchronized (writeLock) {
-      return excise(scope, id, "deleted outright", new java.util.HashSet<>());
-    }
-  }
-
-  /**
-   * Removes a record and, whatever the derived-source policy, every record derived from it (#267),
-   * transitively and in every state: a summary restates its sources, so content deleted outright
-   * must not survive in one, current or retired. Each removal is an EXCISED line; a derived one
-   * names the record it was derived from.
-   */
-  private boolean excise(MemoryScope scope, String id, String detail, java.util.Set<String> seen) {
-    if (!seen.add(id)) {
-      return false;
-    }
-    var derived = derivedOf(scope, id);
-    var removed = remove(scope, id);
-    var current = journal;
-    if (removed && current != null) {
-      current.record(
-          new AdmissionJournal.Entry(
-              nextSequence(scope),
-              java.time.Instant.now(),
-              scope.segmentKey(),
-              id,
-              AdmissionJournal.Outcome.EXCISED,
-              java.util.Optional.empty(),
-              java.util.Optional.empty(),
-              java.util.Optional.empty(),
-              detail,
-              java.util.Optional.empty()));
-    }
-    if (removed) {
-      for (var record : derived) {
-        excise(scope, record.id(), "deleted outright: derived from " + id, seen);
-      }
-    }
-    return removed;
-  }
-
-  /** Physical removal from the document store and both indexes, unjournalled; callers journal. */
-  private boolean remove(MemoryScope scope, String id) {
-    Objects.requireNonNull(scope, "scope");
-    Objects.requireNonNull(id, "id");
-    synchronized (writeLock) {
-      var removed = documents.delete(keyOf(scope, id));
-      index.delete(id);
-      textIndex.ifPresent(text -> text.delete(id));
-      commitIndexes();
-      return removed;
-    }
-  }
-
-  /**
    * Erases every memory belonging to a subject, irreversibly, and returns evidence that it was
    * done.
    *
-   * <p>This is <em>not</em> forgetting. {@link #forget} and {@link #invalidate} are relevance
+   * <p>This is <em>not</em> forgetting. {@link #invalidate} and a scoped forget are relevance
    * operations — a memory stops surfacing, or stops being true, but history stays answerable, which
    * is the entire point of the bi-temporal model. Erasure is a compliance operation that has to
    * defeat that model on purpose: after it, the subject's memories are unrecoverable at every point

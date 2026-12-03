@@ -21,24 +21,17 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * How a request-body record treats a field it does not apply (#244, option C), enforced by {@link
- * BodyFieldsAdvice}. A field is unknown when the record has no component of that name.
+ * Fields a request-body record binds but its route does not apply (#244), reported in the {@value
+ * BodyFieldsAdvice#HEADER} response header and in the response message when a body names them. For
+ * search, which the reference harnesses call with fields of their own.
  *
- * <ul>
- *   <li>{@code strict}: an unknown field is a 400 naming it. For the destructive and admin routes,
- *       which must never guess.
- *   <li>Otherwise the request proceeds, and every unknown field, plus every field in {@link
- *       #ignored()} the body names, is reported in the {@value BodyFieldsAdvice#HEADER} response
- *       header and in the response message. For search and store, which the reference harnesses
- *       call with fields of their own.
- * </ul>
+ * <p>A field the record has no component for is refused with a 400 naming it on every route, with
+ * or without this annotation (#471); this annotation only lists the components that are bound and
+ * not applied.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface BodyFields {
-
-  /** Refuse an unknown field rather than report it. */
-  boolean strict();
 
   /** Components the record binds but the route does not apply, reported when a body names them. */
   String[] ignored() default {};

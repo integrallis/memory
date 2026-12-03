@@ -55,6 +55,12 @@ public final class SecuredMemoryStore {
   /** Metadata key under which annotated PII findings travel with a record. */
   public static final String PII_METADATA_KEY = "pii";
 
+  /**
+   * Metadata naming a sensitivity raise PII handling made, {@code <before>-><after> (<kinds>)}
+   * (#462): present exactly when a finding raised the record's level.
+   */
+  public static final String PII_SENSITIVITY_METADATA_KEY = "piiSensitivity";
+
   private final MemoryStore store;
   private final MemoryAccessEvaluator evaluator;
 
@@ -1037,15 +1043,27 @@ public final class SecuredMemoryStore {
       case REJECT ->
           throw new AccessDeniedException(
               principal, "store personally identifying information (" + kinds(findings) + ")");
-      case REDACT -> {
-        var redacted = candidate.withContent(pii.redact(candidate.content()));
-        yield redacted.withAccess(redacted.access().withSensitivity(Sensitivity.CONFIDENTIAL));
-      }
-      case ANNOTATE -> {
-        var annotated = candidate.withMetadata(PII_METADATA_KEY, kinds(findings));
-        yield annotated.withAccess(annotated.access().withSensitivity(Sensitivity.CONFIDENTIAL));
-      }
+      case REDACT -> raised(candidate.withContent(pii.redact(candidate.content())), findings);
+      case ANNOTATE -> raised(candidate.withMetadata(PII_METADATA_KEY, kinds(findings)), findings);
     };
+  }
+
+  /**
+   * Raises a record with PII findings to at least {@code CONFIDENTIAL}, and says so (#462): when
+   * the level actually rises, {@value #PII_SENSITIVITY_METADATA_KEY} records the change ({@code
+   * INTERNAL->CONFIDENTIAL (PHONE)}), so a record agents can no longer read never became so
+   * silently. A record already at or above the level keeps it: a finding never lowers a record.
+   */
+  private static MemoryRecord raised(MemoryRecord record, List<PiiProtector.Finding> findings) {
+    var before = record.access().sensitivity();
+    if (before.ordinal() >= Sensitivity.CONFIDENTIAL.ordinal()) {
+      return record;
+    }
+    return record
+        .withMetadata(
+            PII_SENSITIVITY_METADATA_KEY,
+            before.name() + "->" + Sensitivity.CONFIDENTIAL.name() + " (" + kinds(findings) + ")")
+        .withAccess(record.access().withSensitivity(Sensitivity.CONFIDENTIAL));
   }
 
   private static String kinds(List<PiiProtector.Finding> findings) {

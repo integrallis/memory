@@ -85,10 +85,10 @@ unrelated erasure to break an unrelated write.
 be admitted when a source resolves nowhere. It did not say what an already-stored derived record
 becomes when a source is retired or deleted. Two answers shipped:
 
-- A record deleted outright (`MemoryStore.forget(scope, id)`) takes every record derived from it
-  with it, transitively and in every state, whatever the policy. Each deletion is an `EXCISED` line
-  naming the record it was derived from. This is the erasure property again: a summary must be no
-  harder to erase than its sources.
+- A record deleted outright (`MemoryStore.forget(scope, id)`) took every record derived from it
+  with it, transitively and in every state, whatever the policy. That single-record hard delete was
+  removed by #470 (owner decision 2026-12-02); deletion is now segment erasure only, which takes
+  derived records with their sources because both live in the segment.
 - A source *retired* by a claim (forgotten, retracted, superseded, contradicted, corrected) leaves
   its derived records to the derived-source policy: `off` (default), `flag` or `retire-exclusive`
   (`DerivedSourcePolicy`). The leak this leaves under each policy is measured in

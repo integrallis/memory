@@ -40,7 +40,6 @@ com.integrallis.memory.api.erasure.ForgetSelector#ofType  library-only: ForgetSe
 com.integrallis.memory.api.erasure.ForgetSelector#recordedBetween  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
 com.integrallis.memory.api.erasure.StaleForgetException#expectedState  library-only: accessor of the exception Memory.forgetApply throws; surfaces report its message
 com.integrallis.memory.api.erasure.StaleForgetException#previewId  library-only: accessor of the exception Memory.forgetApply throws; surfaces report its message
-com.integrallis.memory.core.MemoryStore#forget  library-only: outright single-record deletion for code embedding MemoryStore (demos/workbench); no surface by design (DELETE retires, erasure removes a segment); exposing it is an owner decision
 
 # WP6 object-store floor (in progress)
 com.integrallis.memory.store.vectors.ObjectStoreFloor$Builder#ledgerCommitWait  library tuning: how long an erasure-ledger write waits for its floor commit; the server uses the default bound (5 s), and the library tests shorten it

@@ -125,8 +125,17 @@ public class ConsolidationService {
     return !typeId.startsWith("summary.") && !typeId.startsWith("forge.");
   }
 
+  /**
+   * Flushes a segment's pending tail as the caller asked: refused, as maintenance is, unless {@code
+   * who} may curate the segment (part of #473), whether or not consolidation is on.
+   */
+  public List<String> flush(Principal who, MemoryScope scope, Instant now) {
+    memory.getObject().requireMayConsolidate(who, scope);
+    return flush(scope, now);
+  }
+
   /** Flushes a segment's pending tail so the global summary covers everything stored so far. */
-  public List<String> flush(MemoryScope scope, Instant now) {
+  private List<String> flush(MemoryScope scope, Instant now) {
     if (!enabled) {
       return List.of();
     }

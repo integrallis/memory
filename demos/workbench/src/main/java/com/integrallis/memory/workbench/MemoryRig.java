@@ -334,11 +334,24 @@ public class MemoryRig implements AutoCloseable {
     return Optional.empty();
   }
 
+  /**
+   * Retracts a memory: a journalled invalidation, so it stops surfacing while its history stays
+   * answerable (#470). There is no single-record hard delete; removing bytes is segment erasure.
+   */
   public boolean delete(String id) {
     ensureLoaded();
+    var now = java.time.Instant.now();
     for (var scope : knownScopes()) {
-      if (engine.forget(scope, id)) {
-        return true;
+      var record = engine.get(scope, id);
+      if (record.isPresent() && record.get().validity().isCurrentRecord()) {
+        return engine.invalidate(
+            scope,
+            id,
+            com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                now,
+                com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED,
+                "workbench",
+                now));
       }
     }
     return false;

@@ -15,7 +15,6 @@
  */
 package com.integrallis.memory.server.api.dto;
 
-import com.integrallis.memory.server.api.BodyFields;
 import jakarta.validation.constraints.NotBlank;
 
 /**
@@ -39,7 +38,6 @@ public final class TaskRequests {
    * @param onUnsettled {@code discard} (the default) or {@code promote}: what an end with no
    *     outcome does with the task's notes
    */
-  @BodyFields(strict = true)
   public record Begin(
       @NotBlank(message = "User ID is required") String userId,
       String namespace,
@@ -58,7 +56,6 @@ public final class TaskRequests {
    * @param text the note
    * @param memoryType the note's memory type; semantic when absent
    */
-  @BodyFields(strict = true)
   public record Note(
       @NotBlank(message = "User ID is required") String userId,
       String namespace,
@@ -80,7 +77,6 @@ public final class TaskRequests {
    * @param exitCode that check's exit code, declared and recorded
    * @param reportHash a hash of the check's report, declared and recorded
    */
-  @BodyFields(strict = true)
   public record End(
       @NotBlank(message = "User ID is required") String userId,
       String namespace,

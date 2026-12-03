@@ -31,13 +31,26 @@ import org.modeljars.ModelJars;
  * with no service to deploy, no key to hold, and no text leaving the machine — which is what allows
  * memory to be used where sending conversations to a third party is not permitted.
  *
- * <p>Loading a model is expensive and the handle is thread-safe, so build one of these per model
- * and share it. It owns native resources: {@link #close()} releases them.
+ * <p><b>Concurrency</b> (#466). The model underneath is not thread-safe: ModelJars returns the
+ * pure-Java {@code GgufEmbeddingBackend}, documented "Not thread-safe: each call drives one
+ * sequence through shared backend state and resets it between texts. Use one instance per thread,
+ * or guard it" (models 0.5.22), and the rotary position table it shares keeps per-call prepared
+ * state. Concurrent calls into one instance were measured to fail ("batchIndex out of range",
+ * "softmax input contains NaN") on EmbeddingGemma. So this class guards it: every call into the
+ * model holds one lock, and concurrent callers of one instance queue. It is therefore safe to
+ * share, but one instance embeds one text at a time; for throughput, {@link PooledEmbedder} opens
+ * several instances, each of which serialises in turn. Loading a model is expensive, so build one
+ * of these per model (or a pool) and share it. It owns native resources: {@link #close()} releases
+ * them.
  */
 public final class ModelJarsEmbedder implements Embedder, AutoCloseable {
 
   private final EmbeddingBackend backend;
   private final String modelId;
+
+  /** Held for every call into {@link #backend}, which is not safe for concurrent use. */
+  private final java.util.concurrent.locks.ReentrantLock model =
+      new java.util.concurrent.locks.ReentrantLock();
 
   /**
    * Opens the embedding model identified by {@code coordinate}, for example {@code
@@ -81,7 +94,13 @@ public final class ModelJarsEmbedder implements Embedder, AutoCloseable {
 
   @Override
   public float[] embed(String text) {
-    return backend.embed(Objects.requireNonNull(text, "text"));
+    Objects.requireNonNull(text, "text");
+    model.lock();
+    try {
+      return backend.embed(text);
+    } finally {
+      model.unlock();
+    }
   }
 
   @Override
@@ -92,7 +111,12 @@ public final class ModelJarsEmbedder implements Embedder, AutoCloseable {
     }
     // Batched: the model's fixed cost is paid once rather than per memory, which is what makes
     // re-embedding a whole store during consolidation affordable.
-    return List.copyOf(backend.embedAllAsList(texts));
+    model.lock();
+    try {
+      return List.copyOf(backend.embedAllAsList(texts));
+    } finally {
+      model.unlock();
+    }
   }
 
   @Override
@@ -102,6 +126,11 @@ public final class ModelJarsEmbedder implements Embedder, AutoCloseable {
 
   @Override
   public void close() {
-    backend.close();
+    model.lock();
+    try {
+      backend.close();
+    } finally {
+      model.unlock();
+    }
   }
 }

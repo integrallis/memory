@@ -56,7 +56,10 @@ public class StructuredMemoryController {
       @RequestHeader(value = "Authorization", required = false) String authorization,
       @PathVariable String tenant,
       @PathVariable String subject,
-      @RequestBody Map<String, Object> body) {
+      @com.integrallis.memory.server.api.RequestKeys(
+              checkedBy = "StructuredMemoryTools: exactly the tool's argument")
+          @RequestBody
+          Map<String, Object> body) {
     return invoke(authorization, tenant, subject, "cantor_ingest", body);
   }
 
@@ -65,7 +68,10 @@ public class StructuredMemoryController {
       @RequestHeader(value = "Authorization", required = false) String authorization,
       @PathVariable String tenant,
       @PathVariable String subject,
-      @RequestBody Map<String, Object> body) {
+      @com.integrallis.memory.server.api.RequestKeys(
+              checkedBy = "StructuredMemoryTools: exactly the tool's argument")
+          @RequestBody
+          Map<String, Object> body) {
     return invoke(authorization, tenant, subject, "cantor_resolve", body);
   }
 
@@ -74,7 +80,10 @@ public class StructuredMemoryController {
       @RequestHeader(value = "Authorization", required = false) String authorization,
       @PathVariable String tenant,
       @PathVariable String subject,
-      @RequestBody Map<String, Object> query) {
+      @com.integrallis.memory.server.api.RequestKeys(
+              checkedBy = "StructuredMemoryTools.query: exactly the query fields")
+          @RequestBody
+          Map<String, Object> query) {
     return invoke(authorization, tenant, subject, "cantor_retrieve", Map.of("query", query));
   }
 
@@ -111,7 +120,10 @@ public class StructuredMemoryController {
       @PathVariable String tenant,
       @PathVariable String subject,
       @PathVariable String name,
-      @RequestBody Map<String, Object> arguments) {
+      @com.integrallis.memory.server.api.RequestKeys(
+              checkedBy = "StructuredMemoryTools: exactly the tool's argument")
+          @RequestBody
+          Map<String, Object> arguments) {
     var spec =
         bound(authorization, tenant, subject).specs().stream()
             .filter(value -> value.name().equals(name))

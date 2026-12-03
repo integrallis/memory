@@ -51,7 +51,10 @@ public class AttachmentController {
   }
 
   @PostMapping
-  public ResponseEntity<ApiResponse<String>> attach(@RequestBody Map<String, String> request) {
+  public ResponseEntity<ApiResponse<String>> attach(
+      @com.integrallis.memory.server.api.RequestKeys({"userId", "scope", "mode", "namespace"})
+          @RequestBody
+          Map<String, String> request) {
     var userId = require(request, "userId");
     var scopeOwner = require(request, "scope");
     var mode = AccessMode.valueOf(require(request, "mode").toUpperCase(Locale.ROOT));

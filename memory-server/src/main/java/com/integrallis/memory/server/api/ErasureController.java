@@ -147,7 +147,6 @@ public class ErasureController {
    * @param confirmSegment must equal {@code tenantId/subjectId}, restated by hand
    * @param dryRun report the scope without erasing
    */
-  @BodyFields(strict = true)
   public record ErasureCommand(
       @NotBlank String tenantId,
       @NotBlank String subjectId,

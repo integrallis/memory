@@ -15,7 +15,6 @@
  */
 package com.integrallis.memory.server.api.dto;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
 
@@ -27,15 +26,13 @@ import java.util.List;
  * <p>Not every field steers this engine. The retrieval profile is fixed per server run (RRF fusion,
  * no per-channel weights) and the RAPTOR/reranking subsystems do not exist here yet — the
  * controller warn-logs each such field the first time a request sets it, because a switch that
- * silently does nothing poisons any measurement made through it. Unknown properties (the adapter
- * also sends {@code enableMacroAttention}, which even the reference's DTO lacked) are ignored, as
- * the reference's Jackson defaults did.
+ * silently does nothing poisons any measurement made through it. A field this record has no
+ * component for is refused with a 400 naming it (#471): the reference ignored unknown properties,
+ * and a search naming {@code scopes} was answered from {@code userId} alone.
  */
-@JsonIgnoreProperties(ignoreUnknown = true)
-// Bound for the reference harnesses and not applied (#244): a body naming any of these, or an
-// unknown field, is answered with them in the Memory-Ignored-Fields header and the message.
+// Bound for the reference harnesses and not applied (#244): a body naming any of these is answered
+// with them in the Memory-Ignored-Fields header and the message.
 @com.integrallis.memory.server.api.BodyFields(
-    strict = false,
     ignored = {
       "mode",
       "textWeight",
@@ -79,8 +76,8 @@ public record SearchRequest(
     // was taken under; false makes the search a pure read.
     Boolean touch,
     // The name the valid-time parameter had before #193. Bound only so that a request still sending
-    // it is refused with the new names: unknown fields are otherwise ignored for the harness
-    // adapters, and this one was a working switch, so ignoring it would silently answer "now".
+    // it is refused with the new names, rather than as an unknown field: this one was a working
+    // switch, so the refusal says what replaced it.
     String asOf) {
 
   public int effectiveLimit() {

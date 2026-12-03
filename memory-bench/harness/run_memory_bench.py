@@ -509,7 +509,6 @@ class MemoryServerClient:
             "globalContextMode": False,
             "globalContextMaxLeaves": 30,
             "enableReranking": False,
-            "enableMacroAttention": False,
         }
         search_start = time.time()
         response = server_auth.post(
@@ -537,7 +536,7 @@ class MemoryServerClient:
                 "query": query,
                 "userId": user_id,
                 "namespace": namespace,
-                "memoryType": memory_type, "authority": "IMPORT",
+                "memoryType": memory_type,
                 "limit": limit,
                 "mode": "HYBRID",
             }
@@ -586,7 +585,7 @@ class MemoryServerClient:
                 "query": query,
                 "userId": user_id,
                 "namespace": namespace,
-                "memoryType": "trunk", "authority": "CONSOLIDATION",
+                "memoryType": "trunk",
                 "limit": limit,
                 "mode": "HYBRID",
             },
