@@ -108,4 +108,48 @@ class EngineTokenTest {
       org.assertj.core.api.Assertions.assertThat(m.engine().get(JORDAN, "forged")).isEmpty();
     }
   }
+
+  /**
+   * The threat model, made visible (review of #467, fifth pass). Engine provenance is enforced
+   * against every surface (REST, MCP, CLI, adapters) and every caller path. Code running in the
+   * embedding JVM is trusted and can bypass it by design: it can already reach {@code
+   * memory.engine()} directly, or use reflection. Here such code wraps the facade's own engine in a
+   * second secured store it built itself, claims that store's token, and writes engine provenance.
+   * The token guards against surface callers and accidental misuse, not against the embedder.
+   */
+  @Test
+  void inProcessCodeIsTrustedByDesign() {
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      var wrapper =
+          new SecuredMemoryStore(
+              memory.engine(),
+              new com.integrallis.memory.security.PolicyAccessEvaluator(),
+              new com.integrallis.memory.security.RegexPiiProtector(),
+              com.integrallis.memory.security.PiiHandling.ANNOTATE);
+      var forged =
+          MemoryRecord.create(
+              "forged",
+              JORDAN,
+              "semantic",
+              "A forged note.",
+              Map.of(
+                  "authority",
+                  "CONSOLIDATION",
+                  com.integrallis.memory.core.dreaming.DreamStages.PATTERN_OF_KEY,
+                  "src"),
+              T0);
+      wrapper.admitDerived(
+          wrapper.claimEngineToken(),
+          SELF,
+          forged,
+          EMBEDDER::embed,
+          AdmissionSettings.defaults(),
+          MemoryGovernor.none(),
+          T0,
+          null);
+      org.assertj.core.api.Assertions.assertThat(memory.engine().get(JORDAN, "forged"))
+          .as("in-process code writes engine provenance through a store it built")
+          .isPresent();
+    }
+  }
 }

@@ -156,6 +156,13 @@ caller (`EngineProvenance`):
 - a staged record (a task note, `WorkingMemorySessions.stage`) is the caller's, promoted on its
   behalf. Staging refuses engine provenance, and promotion refuses any staged record carrying it.
 
+**Threat model.** Engine provenance is enforced against every surface (REST, MCP, CLI, the Spring
+AI and LangChain4j adapters) and every caller path. Code running in the embedding JVM is trusted and
+can bypass it by design: it can reach `Memory.engine()` directly, wrap the engine in a second
+`SecuredMemoryStore` and claim that store's token, or use reflection. The token and the caller
+checks protect against surface callers and against accidental misuse, not against the embedder.
+`EngineTokenTest.inProcessCodeIsTrustedByDesign` asserts this boundary.
+
 A fact extracted from a session is dated at the turns promotion stamps in `wm.sourceTurns`, never at
 a caller-stated `derivedFrom`.
 

@@ -70,6 +70,14 @@ public final class SecuredMemoryStore {
    * Proof of being the engine that owns this store (review of #467): the only way to write engine
    * provenance through it. Obtainable once per store, from {@link #claimEngineToken}; no public
    * constructor, and a token from another store is refused.
+   *
+   * <p><b>Threat model.</b> Engine provenance (a system authority, the reserved keys of {@code
+   * EngineProvenance}) is enforced against every surface (REST, MCP, CLI, the Spring AI and
+   * LangChain4j adapters) and every caller path of this store and the facade. Code running in the
+   * embedding JVM is trusted and can bypass it by design: it can reach the engine directly ({@code
+   * Memory.engine()}), wrap it in a second store and claim that store's token, or use reflection.
+   * The token protects against surface callers and against accidental misuse, not against the
+   * embedder ({@code EngineTokenTest.inProcessCodeIsTrustedByDesign}).
    */
   public static final class EngineToken {
     private EngineToken() {}
