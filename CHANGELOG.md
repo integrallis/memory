@@ -194,7 +194,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   never fail because the bucket is down (the erasure response says `durableFloor: pending`); the lag
   is reported (`storage.lagMillis`, `storage.lagBytes`), logged at WARN on every failing commit, and
   readiness goes DOWN past `memory.server.storage.max-lag` (default five commit intervals); an
-  endpoint's user information is redacted from `/api/v1/config`.
+  endpoint's user information is redacted from `/api/v1/config`. After a second review: every
+  compaction writes the log's next incarnation as its first record, so a compacted log is never a
+  prefix of the log it replaced and opening compares incarnations before bytes (no local
+  compaction bookkeeping); the writer's id is kept in the floor's local marker and any attempt by it
+  found on read-back is this writer's own (a late-applied put no longer fences the writer); objects
+  of abandoned attempts are collected after every later successful commit; the lag is the age of
+  the oldest unshipped write; with no commit interval a failed commit is retried with backoff; the
+  vectors generation is read before the logs, so a restore never brings vectors back ahead of their
+  records. `FloorFaultSimulationTest` checks the floor's invariants under randomized faults.
 - `SummarySurvivalSweep` (#265) selects its cases: `-Psurvival.caseIds=<id,..>` runs exactly those
   cases in that order (an unknown id is an error), `-Psurvival.sample=<n>:<seed>` draws a
   deterministic sample stratified by question type (proportional by largest remainder, at least

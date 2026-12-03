@@ -93,34 +93,49 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <h2>The outcome of a conditional put</h2>
  *
- * <p>A put that succeeds is committed. A put that fails, or that throws (a timeout after the store
- * applied it, or a retry that answers 412 to the put it already applied), is resolved by reading
- * the manifest back: if it names this attempt, the attempt is adopted as committed; if it is
- * unchanged, nothing landed and the next commit tries again with a new attempt's keys; if another
- * attempt is there, another writer has committed and this floor stops (it never rebases another
- * writer's log). When even the read-back fails, the attempt stays pending and is resolved first by
- * the next commit.
+ * <p>A put that succeeds is committed. A put that fails, throws (a timeout, possibly after the
+ * store applied it), answers 412 to a retry of a put it had already applied, or is applied late (a
+ * request the client gave up on), is resolved by reading the manifest back. The writer's id is kept
+ * in the local marker, so it survives a restart, and every attempt key starts with it: a manifest
+ * naming <em>any</em> attempt by this writer is this writer's own commit, and the floor re-reads
+ * that generation's descriptor and continues from it; an unchanged manifest means nothing landed,
+ * and the next attempt uses new keys; only an attempt by another writer fences. An attempt's
+ * objects are collected only after a later conditional put of this writer has succeeded, when the
+ * attempt's own put (expecting an older etag) can no longer land.
  *
  * <h2>Opening over a local copy</h2>
  *
- * <p>Each local log is compared with the bucket's current generation: a log that extends the
- * bucket's continues its chain; a log that is a strict prefix of it (an empty data directory, or a
- * log that lost an unsynced tail to a power cut) gets the missing bytes from the bucket; a log that
- * differs is accepted only when this directory's marker records it as the result of a compaction
- * (written by the compaction itself), and is then shipped whole. Any other difference is refused,
- * with nothing written. So a shorter local log can never replace what the bucket committed.
+ * <p>Every compaction writes the log's next <em>incarnation</em> number and a random id as its
+ * first record ({@code FileDocumentStore.incarnation}), so within one incarnation a log only ever
+ * grows, and a compacted log is never a prefix of the log it replaced. Each local log is compared
+ * with the bucket's current generation by incarnation first: the same incarnation and longer,
+ * continue; the same incarnation and a strict prefix (a wiped directory, a tail a power cut never
+ * wrote), the missing bytes come back from the bucket; a later local incarnation (a compaction not
+ * shipped yet), shipped whole; an earlier local incarnation (the local copy is older than the
+ * bucket), replaced by the bucket's; the same incarnation with different bytes, refused, with
+ * nothing written. No local bookkeeping decides any of this, so a crash at any point of a
+ * compaction (before or after its rename, before its directory sync) cannot make a compacted-away
+ * record look like a lost tail.
+ *
+ * <p>Restored bytes can still hold a record an erasure removed after they were committed (an
+ * erasure whose deletion never reached the bucket). The erasure ledger is forced on every write and
+ * never restored over a newer local copy, and the memory built over these stores re-applies it
+ * before it serves a read (memory-facade's restore guard, run by {@code Memory} on build and by
+ * memory-server before it accepts a request), so such a record is never served.
  *
  * <h2>When the floor commits, and how far behind it may be</h2>
  *
- * <p>Group commit on one background thread: every {@link Builder#commitInterval} (one second unless
- * set). Every {@link ErasureLedger#record} asks that thread to commit and waits for it up to {@link
- * Builder#ledgerCommitWait} (five seconds unless set): an erasure is recorded locally and durably
- * at once, and is in the bucket when the call returns unless the bucket is down or a large upload
- * is ahead of it, in which case {@link #describe()} reports {@code erasureLedger=pending} until a
- * later commit ships it. The lock is never what an erasure waits on, so it cannot stall for longer
- * than that bound. {@link #purgeHistory()} and {@link #close()} commit too. While commits fail,
- * {@link #lag()} grows and every failure is logged at WARNING with it; memory-server turns a lag
- * beyond {@code memory.server.storage.max-lag} into readiness DOWN.
+ * <p>Group commit every {@link Builder#commitInterval} (one second unless set) on the floor's
+ * commit thread; with no interval, a failed commit is retried there with backoff (one second,
+ * doubling to thirty) so the floor catches up without being asked. {@link #commit()}, {@link
+ * #purgeHistory()} and {@link #close()} commit on the caller's thread; every commit holds the
+ * floor's lock. Every {@link ErasureLedger#record} asks the commit thread to commit and waits for
+ * it at most {@link Builder#ledgerCommitWait} (five seconds unless set), never on the lock
+ * directly: the erasure is forced locally at once and is in the bucket when the call returns unless
+ * the bucket is down or an upload is ahead of it, which {@link #describe()} reports as {@code
+ * erasureLedger=pending}. {@link #lag()} is the age of the oldest write the bucket does not hold
+ * yet; every failing commit logs it at WARNING, and memory-server turns a lag beyond {@code
+ * memory.server.storage.max-lag} into readiness DOWN.
  *
  * <h2>Single writer</h2>
  *
@@ -179,7 +194,13 @@ public final class ObjectStoreFloor implements DurableStorage {
   private final Duration vectorsWait;
   private final boolean ownsBackend;
   private final String backendName;
-  private final String writer = UUID.randomUUID().toString();
+
+  /** This directory's writer id, kept in the marker across restarts. */
+  private final String writer;
+
+  /** Unique per open, so attempt keys never repeat across restarts of one writer. */
+  private final String session = UUID.randomUUID().toString().substring(0, 8);
+
   private final AtomicLong attempts = new AtomicLong();
   private final ManifestStore manifests;
   private final StoreDirectoryLock lock;
@@ -201,9 +222,6 @@ public final class ObjectStoreFloor implements DurableStorage {
   private final long restoreMillis;
   private final long vectorsGenerationAtOpen;
 
-  /** Compactions this directory made and has not shipped yet, by log: length and SHA-256. */
-  private final Map<String, String[]> unshippedCompactions = new TreeMap<>();
-
   private final Object markerLock = new Object();
 
   private volatile VectorCollectionIndex vectors;
@@ -215,20 +233,21 @@ public final class ObjectStoreFloor implements DurableStorage {
 
   private String currentDescriptorKey = "";
   private long lastVectorsGeneration = -1;
-  private boolean orphansCollected;
-  private Pending pending;
+
+  /** Whether attempts since the last collection may have left objects behind. */
+  private boolean orphansPossible = true;
+
   private volatile ManifestConflictException conflict;
   private volatile boolean closed;
-  private volatile long lastCommitNanos = System.nanoTime();
-  private volatile long lagBytes;
 
-  /** An attempt whose conditional put has an unknown outcome, resolved by the next commit. */
-  private record Pending(
-      StorageManifest manifest,
-      String descriptorKey,
-      FloorDescriptor descriptor,
-      List<Chain> proposed,
-      long vectorsGeneration) {}
+  /** When the oldest write no commit has taken up yet was appended; 0 when there is none. */
+  private volatile long unshippedSince;
+
+  /** When the oldest write the commit in flight carries was appended; 0 when none is in flight. */
+  private volatile long inFlightSince;
+
+  private long retryDelayMillis = 1_000;
+  private final boolean retryWithBackoff;
 
   /**
    * A floor under {@code keyPrefix} in {@code backend}, its working copy in {@code localCache}.
@@ -258,6 +277,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     private boolean lockLocalCache = true;
     private boolean ownsBackend;
     private String backendName;
+    private boolean retryWithBackoff = true;
 
     private Builder(StorageBackend backend, String keyPrefix, Path localCache) {
       this.backend = Objects.requireNonNull(backend, "backend");
@@ -316,6 +336,12 @@ public final class ObjectStoreFloor implements DurableStorage {
       return this;
     }
 
+    /** Test seam: whether a failed commit is retried with backoff when there is no interval. */
+    Builder retryWithBackoff(boolean retry) {
+      this.retryWithBackoff = retry;
+      return this;
+    }
+
     /** The backend's name in {@link ObjectStoreFloor#describe()}; its class name unless set. */
     public Builder backendName(String name) {
       this.backendName = Objects.requireNonNull(name, "name");
@@ -344,7 +370,8 @@ public final class ObjectStoreFloor implements DurableStorage {
     long length;
     MessageDigest digest = sha256();
     long compactions;
-    boolean rebased;
+    long incarnation;
+    java.util.function.LongSupplier liveIncarnation = () -> 0;
 
     Chain(String name, Path file) {
       this.name = name;
@@ -360,6 +387,8 @@ public final class ObjectStoreFloor implements DurableStorage {
       copy.length = length;
       copy.digest = cloneDigest(digest);
       copy.compactions = compactions;
+      copy.incarnation = incarnation;
+      copy.liveIncarnation = liveIncarnation;
       return copy;
     }
 
@@ -369,18 +398,29 @@ public final class ObjectStoreFloor implements DurableStorage {
       length = next.length;
       digest = next.digest;
       compactions = next.compactions;
+      incarnation = next.incarnation;
     }
 
-    void continueFrom(FloorDescriptor.Store store, MessageDigest digestOfLog) {
+    void continueFrom(FloorDescriptor.Store store, MessageDigest digestOfLog, long compactions) {
       started = true;
       segments = store.segments();
       length = store.length();
       digest = digestOfLog;
-      compactions = 0;
+      this.compactions = compactions;
+      incarnation = store.incarnation();
+    }
+
+    /** Ships the whole log at the next commit, as a new chain. */
+    void restart() {
+      started = false;
+      segments = List.of();
+      length = 0;
+      digest = sha256();
     }
 
     FloorDescriptor.Store describe() {
-      return new FloorDescriptor.Store(name, length, hex(cloneDigest(digest).digest()), segments);
+      return new FloorDescriptor.Store(
+          name, length, hex(cloneDigest(digest).digest()), segments, incarnation);
     }
   }
 
@@ -395,12 +435,21 @@ public final class ObjectStoreFloor implements DurableStorage {
     this.localCache = builder.localCache.toAbsolutePath();
     this.commitInterval = builder.commitInterval;
     this.ledgerCommitWait = builder.ledgerCommitWait;
+    this.retryWithBackoff = builder.retryWithBackoff;
     this.retainGenerations = builder.retainGenerations;
     this.vectorsWait = VECTORS_WAIT;
     this.ownsBackend = builder.ownsBackend;
     this.backendName =
         builder.backendName != null ? builder.backendName : backend.getClass().getSimpleName();
     this.manifests = new ManifestStore(backend, prefix + MANIFEST);
+    String writerId;
+    try {
+      Files.createDirectories(localCache);
+      writerId = readMarker(localCache).writer();
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot read the floor's marker in " + localCache, e);
+    }
+    this.writer = writerId != null ? writerId : UUID.randomUUID().toString();
     var ledgerPath =
         builder.ledgerFile != null
             ? builder.ledgerFile.toAbsolutePath()
@@ -424,7 +473,7 @@ public final class ObjectStoreFloor implements DurableStorage {
       var started = System.nanoTime();
       var loaded = manifests.load();
       var current = loaded.manifest().isEmpty() ? null : descriptorNamedBy(loaded.manifest());
-      var marker = readMarker();
+      var marker = readMarker(localCache);
       var restoredLogs = false;
       if (current == null) {
         if (marker.generation() >= 0) {
@@ -440,8 +489,8 @@ public final class ObjectStoreFloor implements DurableStorage {
                   + " wrote, or move the local copy aside to start a new floor from it.");
         }
         this.generation = -1;
+        writeMarker(-1);
       } else {
-        unshippedCompactions.putAll(marker.compactions());
         restoredLogs = settle(current);
         this.generation = current.generation();
         this.currentDescriptorKey = descriptorKey(current);
@@ -464,9 +513,13 @@ public final class ObjectStoreFloor implements DurableStorage {
       chains.get(1).reader = openedSessions::readCommitted;
       chains.get(2).reader = openedAttachments::readCommitted;
       chains.get(3).reader = openedLedger::readCommitted;
-      openedMemories.onCompacted(() -> compacted(chains.get(0)));
-      openedSessions.onCompacted(() -> compacted(chains.get(1)));
-      openedAttachments.onCompacted(() -> compacted(chains.get(2)));
+      chains.get(0).liveIncarnation = openedMemories::incarnation;
+      chains.get(1).liveIncarnation = openedSessions::incarnation;
+      chains.get(2).liveIncarnation = openedAttachments::incarnation;
+      openedMemories.onAppend(this::appended);
+      openedSessions.onAppend(this::appended);
+      openedAttachments.onAppend(this::appended);
+      openedLedger.onAppend(this::appended);
     } catch (IOException e) {
       closeQuietly(openedMemories, openedSessions, openedAttachments, openedLedger, held);
       throw new UncheckedIOException(
@@ -650,19 +703,47 @@ public final class ObjectStoreFloor implements DurableStorage {
     out.put("commitFailures", String.valueOf(commitFailures.get()));
     out.put("lastCommitError", lastCommitError.get());
     out.put("lagMillis", String.valueOf(lag().toMillis()));
-    out.put("lagBytes", String.valueOf(lagBytes));
+    out.put("lagBytes", String.valueOf(lagBytes()));
     out.put("erasureLedger", ledgerPending() ? "pending" : "committed");
     out.put("vectors", vectors == null ? "not on the floor" : "shipped to " + prefix + VECTORS);
     return java.util.Collections.unmodifiableMap(out);
   }
 
   /**
-   * How far the bucket is behind the local logs: zero when the last commit attempt found nothing to
-   * ship or shipped it; otherwise the time since the last successful commit, an upper bound on the
-   * age of the oldest write the bucket does not hold.
+   * How far the bucket is behind the local logs: the age of the oldest write no commit has
+   * published yet, zero when there is none. Idle time with nothing to ship is never lag.
    */
   public Duration lag() {
-    return lagBytes == 0 ? Duration.ZERO : Duration.ofNanos(System.nanoTime() - lastCommitNanos);
+    var oldest = 0L;
+    for (var since : new long[] {unshippedSince, inFlightSince}) {
+      if (since != 0 && (oldest == 0 || since < oldest)) {
+        oldest = since;
+      }
+    }
+    return oldest == 0 ? Duration.ZERO : Duration.ofNanos(System.nanoTime() - oldest);
+  }
+
+  /** How many bytes of the local logs the bucket's current generation does not hold. */
+  public long lagBytes() {
+    var behind = 0L;
+    for (var chain : chains) {
+      if (chain.reader == null) {
+        continue;
+      }
+      var end = chain.reader.read(0, 0, 1).end();
+      behind +=
+          chain.started && chain.incarnation == chain.liveIncarnation.getAsLong()
+              ? Math.max(0, end - chain.length)
+              : end;
+    }
+    return behind;
+  }
+
+  /** A store appended a record: the bucket is behind from now unless it already was. */
+  private void appended() {
+    if (unshippedSince == 0) {
+      unshippedSince = System.nanoTime();
+    }
   }
 
   /** Whether the local erasure ledger holds entries the bucket's current generation does not. */
@@ -727,7 +808,12 @@ public final class ObjectStoreFloor implements DurableStorage {
     if (closed) {
       throw new IllegalStateException("the object-store floor under '" + prefix + "' is closed");
     }
-    return commitNow();
+    try {
+      return commitNow();
+    } catch (RuntimeException e) {
+      scheduleRetry();
+      throw e;
+    }
   }
 
   /** The generation the last commit published, or -1. Never waits on a commit in progress. */
@@ -785,138 +871,128 @@ public final class ObjectStoreFloor implements DurableStorage {
     if (conflict != null) {
       throw new IllegalStateException(conflict.getMessage(), conflict);
     }
-    resolvePending();
     var next = generation + 1;
-    var attempt = writer + "." + attempts.incrementAndGet();
+    var attempt = writer + "." + session + "." + attempts.incrementAndGet();
+    // Read before the logs: a vectors generation shipped before the logs are read holds no record
+    // the logs do not, so a restore never brings vectors back ahead of their records.
+    var vectorsGeneration = vectorsCurrent();
+    // The writes this attempt carries are those appended before it reads the logs.
+    var carried = unshippedSince;
+    unshippedSince = 0;
+    if (carried != 0 && (inFlightSince == 0 || carried < inFlightSince)) {
+      inFlightSince = carried;
+    }
     var proposed = new ArrayList<Chain>(chains.size());
     var uploads = new LinkedHashMap<String, byte[]>();
     var changed = generation < 0;
-    var bytesToShip = 0L;
-    for (var chain : chains) {
-      var copy = chain.copy();
-      changed |= advance(copy, attempt, uploads);
-      proposed.add(copy);
-    }
-    for (var bytes : uploads.values()) {
-      bytesToShip += bytes.length;
-    }
-    if (changed) {
-      // Behind until this attempt lands; cleared by adopt.
-      lagBytes = Math.max(lagBytes, Math.max(1, bytesToShip));
-    }
-    var vectorsGeneration = vectorsCurrent();
-    if (!changed && vectorsGeneration == lastVectorsGeneration) {
-      return generation;
-    }
-    var descriptor =
-        new FloorDescriptor(
-            next,
-            attempt,
-            currentDescriptorKey,
-            vectorsGeneration,
-            proposed.stream().map(Chain::describe).toList());
-    var key = descriptorKey(descriptor);
-    var bytes = descriptor.encode();
-    var entries = new TreeMap<String, Long>();
-    for (var store : descriptor.stores()) {
-      entries.put(store.name() + ".length", store.length());
-    }
-    entries.put("vectors", vectorsGeneration);
-    var manifest =
-        new StorageManifest(
-            next, hex(sha256().digest(bytes)), entries, System.currentTimeMillis(), attempt);
-    String newEtag;
     try {
-      for (var upload : uploads.entrySet()) {
-        backend.put(upload.getKey(), upload.getValue());
+      for (var chain : chains) {
+        var copy = chain.copy();
+        changed |= advance(copy, attempt, uploads);
+        proposed.add(copy);
       }
-      backend.put(key, bytes);
-    } catch (IOException e) {
-      throw new UncheckedIOException(
-          "cannot write generation " + next + " of the object-store floor under '" + prefix + "'",
-          e);
-    }
-    var attemptPending = new Pending(manifest, key, descriptor, proposed, vectorsGeneration);
-    try {
-      newEtag = manifests.compareAndPut(manifest, etag);
+      if (!changed && vectorsGeneration == lastVectorsGeneration) {
+        inFlightSince = 0;
+        return generation;
+      }
+      var descriptor =
+          new FloorDescriptor(
+              next,
+              attempt,
+              currentDescriptorKey,
+              vectorsGeneration,
+              proposed.stream().map(Chain::describe).toList());
+      var key = descriptorKey(descriptor);
+      var bytes = descriptor.encode();
+      var entries = new TreeMap<String, Long>();
+      for (var store : descriptor.stores()) {
+        entries.put(store.name() + ".length", store.length());
+      }
+      entries.put("vectors", vectorsGeneration);
+      var manifest =
+          new StorageManifest(
+              next, hex(sha256().digest(bytes)), entries, System.currentTimeMillis(), attempt);
+      orphansPossible = true;
+      try {
+        for (var upload : uploads.entrySet()) {
+          backend.put(upload.getKey(), upload.getValue());
+        }
+        backend.put(key, bytes);
+      } catch (IOException e) {
+        throw new UncheckedIOException(
+            "cannot write generation " + next + " of the object-store floor under '" + prefix + "'",
+            e);
+      }
+      String newEtag;
+      try {
+        newEtag = manifests.compareAndPut(manifest, etag);
+      } catch (IOException e) {
+        readBack(e); // a timeout, possibly after the store applied it
+        return afterResync();
+      }
       if (newEtag == null) {
-        // Lost, or a retry answered 412 to a put that had already landed: read it back.
-        newEtag = readBack(attemptPending);
+        readBack(null); // lost, or a retry answering 412 to a put already applied
+        return afterResync();
       }
-    } catch (IOException e) {
-      // The put may have landed (a timeout after the store applied it): read it back.
-      pending = attemptPending;
-      resolvePendingOrThrow(e);
+      adopt(descriptor, key, proposed, newEtag);
       return generation;
+    } finally {
+      // Whatever this attempt did not publish is still unshipped, from the time it was written.
+      var stillCarried = inFlightSince;
+      inFlightSince = 0;
+      if (stillCarried != 0 && (unshippedSince == 0 || stillCarried < unshippedSince)) {
+        unshippedSince = stillCarried;
+      }
     }
-    adopt(attemptPending, newEtag);
-    return generation;
   }
 
   /**
-   * After a {@code false} conditional put: the manifest as it now is either names this attempt (it
-   * landed; adopt it) or another (another writer committed; stop).
+   * After continuing from this writer's own landed generation: commit again, so that a commit that
+   * returns has shipped every write made before it was called (the landed attempt may be an older
+   * one that did not carry them).
    */
-  private String readBack(Pending attempt) throws IOException {
-    var loaded = manifests.load();
-    if (isOurs(loaded.manifest(), attempt)) {
-      return loaded.etag();
+  private long afterResync() {
+    var saved = inFlightSince;
+    inFlightSince = 0;
+    if (saved != 0 && (unshippedSince == 0 || saved < unshippedSince)) {
+      unshippedSince = saved;
     }
-    throw fence(loaded.manifest());
+    return commitNow();
   }
 
-  /** Resolves an attempt whose outcome the last commit could not learn, before anything else. */
-  private void resolvePending() {
-    if (pending == null) {
-      return;
-    }
+  /**
+   * Resolves an attempt whose conditional put did not plainly succeed, by reading the manifest
+   * back: an unchanged manifest means nothing landed (thrown, so the caller retries later under new
+   * keys); one naming any attempt by this writer is this writer's own commit, possibly an earlier
+   * attempt applied late, and the floor continues from it; one naming another writer fences.
+   */
+  private void readBack(IOException cause) {
+    ManifestStore.Loaded loaded;
     try {
-      resolvePendingOrThrow(null);
-    } catch (UncheckedIOException stillUnknown) {
-      throw stillUnknown;
-    }
-  }
-
-  private void resolvePendingOrThrow(IOException cause) {
-    StorageManifest current;
-    String currentEtag;
-    try {
-      var loaded = manifests.load();
-      current = loaded.manifest();
-      currentEtag = loaded.etag();
+      loaded = manifests.load();
     } catch (IOException readBackFailed) {
       if (cause != null) {
         readBackFailed.addSuppressed(cause);
       }
       throw new UncheckedIOException(
-          "the outcome of commit attempt "
-              + pending.manifest().writer()
-              + " is unknown and the manifest cannot be read back; the next commit resolves it",
+          "a commit's outcome is unknown and the manifest cannot be read back; the next commit"
+              + " resolves it",
           readBackFailed);
     }
-    var attempt = pending;
-    if (isOurs(current, attempt)) {
-      adopt(attempt, currentEtag);
-      return;
+    if (Objects.equals(loaded.etag(), etag)) {
+      throw new UncheckedIOException(
+          "the commit did not land (the manifest is unchanged); the next one retries under new keys",
+          cause != null ? cause : new IOException("conditional put refused, manifest unchanged"));
     }
-    if (Objects.equals(currentEtag, etag)) {
-      // Nothing landed. Its objects carry its own attempt id; the next attempt uses new keys.
-      pending = null;
-      var failure =
-          new UncheckedIOException(
-              "commit attempt " + attempt.manifest().writer() + " did not land",
-              cause != null ? cause : new IOException("the manifest is unchanged"));
-      throw failure;
+    var found = loaded.manifest();
+    if (found.isEmpty() || !found.writer().startsWith(writer + ".")) {
+      throw fence(found);
     }
-    pending = null;
-    throw fence(current);
-  }
-
-  private static boolean isOurs(StorageManifest manifest, Pending attempt) {
-    return !manifest.isEmpty()
-        && manifest.generation() == attempt.manifest().generation()
-        && manifest.writer().equals(attempt.manifest().writer())
-        && manifest.contentHash().equals(attempt.manifest().contentHash());
+    try {
+      resync(readDescriptor(backend, prefix, found), loaded.etag());
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot read this writer's own committed generation", e);
+    }
   }
 
   private IllegalStateException fence(StorageManifest found) {
@@ -934,43 +1010,82 @@ public final class ObjectStoreFloor implements DurableStorage {
     return new IllegalStateException(conflict.getMessage(), conflict);
   }
 
-  /** Makes {@code attempt} this floor's committed state. */
-  private void adopt(Pending attempt, String newEtag) {
-    pending = null;
+  /** Makes this floor's own successful attempt its committed state. */
+  private void adopt(FloorDescriptor descriptor, String key, List<Chain> proposed, String newEtag) {
     etag = newEtag;
-    generation = attempt.manifest().generation();
-    currentDescriptorKey = attempt.descriptorKey();
-    lastVectorsGeneration = attempt.vectorsGeneration();
+    generation = descriptor.generation();
+    currentDescriptorKey = key;
+    lastVectorsGeneration = descriptor.vectorsGeneration();
     for (var i = 0; i < chains.size(); i++) {
-      var chain = chains.get(i);
-      var next = attempt.proposed().get(i);
-      if (next.rebased) {
-        forgetCompaction(chain.name);
-      }
-      chain.adopt(next);
+      chains.get(i).adopt(proposed.get(i));
     }
+    inFlightSince = 0;
+    retained.addLast(descriptor);
+    committed(descriptor);
+  }
+
+  /**
+   * Continues from a generation this writer committed but did not see land (a put applied late or
+   * whose answer was lost): each chain takes the descriptor's log when the local log is the same
+   * incarnation and starts with exactly those bytes, and is shipped whole at the next commit when
+   * the local log has been compacted since. Writes the attempt did not carry stay unshipped.
+   */
+  private void resync(FloorDescriptor descriptor, String newEtag) throws IOException {
+    etag = newEtag;
+    generation = descriptor.generation();
+    currentDescriptorKey = descriptorKey(descriptor);
+    lastVectorsGeneration = descriptor.vectorsGeneration();
+    for (var chain : chains) {
+      var store = descriptor.store(chain.name);
+      var read = chain.reader.read(0, 0, 1);
+      if (store != null && read.incarnation() == store.incarnation()) {
+        var digest = prefixDigest(chain.file, store.length());
+        if (digest != null && hex(cloneDigest(digest).digest()).equals(store.sha256())) {
+          chain.continueFrom(store, digest, read.compactions());
+          continue;
+        }
+      }
+      chain.restart();
+      chain.compactions = read.compactions();
+    }
+    if (inFlightSince != 0 && (unshippedSince == 0 || inFlightSince < unshippedSince)) {
+      unshippedSince = inFlightSince; // conservatively: what the landed attempt held is shipped,
+      // but whether it held every carried write is not known without comparing, so keep the age
+    }
+    inFlightSince = 0;
+    retained.clear();
+    try {
+      loadRetained(descriptor);
+    } catch (IOException e) {
+      retained.addLast(descriptor);
+      LOG.log(System.Logger.Level.WARNING, "cannot read the floor's retained generations", e);
+    }
+    committed(descriptor);
+  }
+
+  /** Bookkeeping after a generation became this floor's current one. */
+  private void committed(FloorDescriptor descriptor) {
     commits.incrementAndGet();
-    lastCommitNanos = System.nanoTime();
-    lagBytes = 0;
+    retryDelayMillis = 1_000;
     try {
       writeMarker(generation);
     } catch (IOException e) {
-      // The bucket is right; the marker only settles a later disagreement. Logged, not fatal.
+      // The bucket is right; the marker keeps the writer's id and the generation. Logged.
       LOG.log(System.Logger.Level.WARNING, "cannot write the floor's local marker", e);
     }
-    retained.addLast(attempt.descriptor());
-    publishRetained();
     try {
       pruneRetained();
-      if (!orphansCollected) {
-        // After the first commit this process won, anything not on the manifest's chain was
-        // written by an attempt that never landed.
+      if (orphansPossible) {
+        // A conditional put of this writer just landed, so every earlier attempt's put (expecting
+        // an older etag) can no longer land: whatever the retained chain does not reference is an
+        // abandoned attempt's.
         collectOrphans();
-        orphansCollected = true;
+        orphansPossible = false;
       }
     } catch (IOException e) {
       LOG.log(System.Logger.Level.WARNING, "cannot prune the object-store floor's history", e);
     }
+    publishRetained();
   }
 
   private synchronized void commitQuietly() {
@@ -985,10 +1100,29 @@ public final class ObjectStoreFloor implements DurableStorage {
               + prefix
               + "''; the bucket is "
               + lag().toMillis()
-              + " ms and at least "
-              + lagBytes
-              + " bytes behind the local logs",
+              + " ms behind the local logs",
           e);
+      scheduleRetry();
+    }
+  }
+
+  /**
+   * With no commit interval to catch up on, a failed commit is retried on the commit thread with
+   * backoff (one second, doubling to thirty), so the lag clears without anyone asking.
+   */
+  private void scheduleRetry() {
+    if ((commitInterval.isZero() || commitInterval.isNegative())
+        && retryWithBackoff
+        && conflict == null
+        && !closed
+        && !committer.isShutdown()) {
+      var delay = retryDelayMillis;
+      retryDelayMillis = Math.min(30_000, retryDelayMillis * 2);
+      try {
+        committer.schedule(this::commitQuietly, delay, TimeUnit.MILLISECONDS);
+      } catch (java.util.concurrent.RejectedExecutionException closing) {
+        // closing: the final commit takes over
+      }
     }
   }
 
@@ -1006,11 +1140,10 @@ public final class ObjectStoreFloor implements DurableStorage {
     var parts = new ArrayList<FileDocumentStore.LogRead>();
     while (true) {
       var read = chain.reader.read(from, seen, MAX_SEGMENT_BYTES);
-      if (read.offset() == 0 && from > 0) {
-        if (!parts.isEmpty()) {
-          // Rewritten between two reads of this commit: start the whole read again.
-          parts.clear();
-        }
+      if (read.offset() == 0 && (from > 0 || read.compactions() != seen)) {
+        // Rewritten (compacted) since the chain was read: a new chain, from the start. Starting
+        // again also covers a rewrite between two reads of this commit.
+        parts.clear();
         rebase = true;
       }
       parts.add(read);
@@ -1021,12 +1154,10 @@ public final class ObjectStoreFloor implements DurableStorage {
       seen = read.compactions();
     }
     if (rebase) {
+      chain.restart();
       chain.started = true;
-      chain.rebased = chain.length > 0 || !chain.segments.isEmpty();
-      chain.segments = List.of();
-      chain.length = 0;
-      chain.digest = sha256();
     }
+    chain.incarnation = parts.getLast().incarnation();
     var segments = new ArrayList<>(chain.segments);
     var changed = rebase;
     for (var read : parts) {
@@ -1189,37 +1320,44 @@ public final class ObjectStoreFloor implements DurableStorage {
         refused.add(chain.name + " (the generation has no such log)");
         continue;
       }
+      var localIncarnation = FileDocumentStore.incarnationOf(chain.file);
       var localLength = Files.exists(chain.file) ? Files.size(chain.file) : 0L;
+      if (localLength == 0 || localIncarnation < store.incarnation()) {
+        // Nothing here, or an older copy than the bucket's (a compaction the bucket has and this
+        // directory does not): the bucket's log is the newer state.
+        var bucket = downloadLog(backend, current, chain.name);
+        writeLog(chain.file, bucket.bytes());
+        chain.continueFrom(store, bucket.digest(), 0);
+        restoredAny = restoredAny || store.length() > 0;
+        continue;
+      }
+      if (localIncarnation > store.incarnation()) {
+        // A compaction this directory made and has not shipped: the next commit ships it whole.
+        LOG.log(
+            System.Logger.Level.INFO,
+            "object-store floor under ''{0}'': the local {1} log is incarnation {2}, the bucket''s"
+                + " {3}; shipping it whole at the next commit",
+            prefix,
+            chain.name,
+            localIncarnation,
+            store.incarnation());
+        chain.restart();
+        continue;
+      }
+      // The same incarnation: within one, a log only grows.
       if (localLength >= store.length()) {
         var digest = prefixDigest(chain.file, store.length());
         if (digest != null && hex(cloneDigest(digest).digest()).equals(store.sha256())) {
-          chain.continueFrom(store, digest);
+          chain.continueFrom(store, digest, 0);
           continue;
         }
-      }
-      // Before the prefix rule: a compaction's output can itself be a prefix of the old log (it
-      // dropped only the tail), and restoring that "missing" tail would bring back what the
-      // compaction removed.
-      if (compactionRecorded(chain)) {
-        // This directory compacted the log and has not shipped the result: the next commit ships
-        // it whole (a new chain), and the marker entry goes when that commit lands.
-        LOG.log(
-            System.Logger.Level.INFO,
-            "object-store floor under ''{0}'': the local {1} log is a compaction of generation"
-                + " {2} not yet shipped; shipping it whole at the next commit",
-            prefix,
-            chain.name,
-            current.generation());
-        continue;
-      }
-      if (localLength < store.length()) {
+      } else {
         var bucket = downloadLog(backend, current, chain.name);
-        var local = localLength == 0 ? new byte[0] : Files.readAllBytes(chain.file);
+        var local = Files.readAllBytes(chain.file);
         if (java.util.Arrays.equals(local, 0, local.length, bucket.bytes(), 0, local.length)) {
-          // An empty or shortened local log (a wiped directory, a tail a power cut never wrote):
-          // the bucket holds what was committed, so the local copy gets it back.
+          // A tail a power cut never wrote: the bucket holds what was committed.
           writeLog(chain.file, bucket.bytes());
-          chain.continueFrom(store, bucket.digest());
+          chain.continueFrom(store, bucket.digest(), 0);
           restoredAny = true;
           continue;
         }
@@ -1236,50 +1374,11 @@ public final class ObjectStoreFloor implements DurableStorage {
               + current.generation()
               + ") disagree on "
               + refused
-              + ": the local log neither extends the bucket's nor is a part of it, and this"
-              + " directory recorded no compaction that produced it. Nothing was written. Move the"
-              + " local log aside to restore it from the floor, or point the server at the floor"
+              + ": the same incarnation of the log holds different bytes. Nothing was written. Move"
+              + " the local log aside to restore it from the floor, or point the server at the floor"
               + " this copy belongs to.");
     }
     return restoredAny;
-  }
-
-  /** Whether the marker records a compaction that produced exactly the local log's first bytes. */
-  private boolean compactionRecorded(Chain chain) throws IOException {
-    var entry = unshippedCompactions.get(chain.name);
-    if (entry == null) {
-      return false;
-    }
-    var digest = prefixDigest(chain.file, Long.parseLong(entry[0]));
-    return digest != null && hex(digest.digest()).equals(entry[1]);
-  }
-
-  /**
-   * Called by a store right after it compacted, holding its write lock: records the rewritten log
-   * (length and SHA-256) in the marker, so a reopen before the next commit tells this compaction
-   * from a log that lost its tail.
-   */
-  private void compacted(Chain chain) {
-    try {
-      var length = Files.size(chain.file);
-      var digest = prefixDigest(chain.file, length);
-      synchronized (markerLock) {
-        unshippedCompactions.put(
-            chain.name, new String[] {String.valueOf(length), hex(digest.digest())});
-      }
-      writeMarker(-2);
-    } catch (IOException | RuntimeException e) {
-      LOG.log(
-          System.Logger.Level.WARNING,
-          "cannot record the compaction of the " + chain.name + " log in the floor's marker",
-          e);
-    }
-  }
-
-  private void forgetCompaction(String log) {
-    synchronized (markerLock) {
-      unshippedCompactions.remove(log);
-    }
   }
 
   /** The digest of {@code file}'s first {@code length} bytes, or {@code null} if it is shorter. */
@@ -1500,24 +1599,23 @@ public final class ObjectStoreFloor implements DurableStorage {
     return prefix + GENERATIONS + String.format("%020d", generation) + "-" + attempt;
   }
 
-  /** The local marker: the generation last committed here, and unshipped compactions. */
-  private record Marker(long generation, Map<String, String[]> compactions) {}
+  /** The local marker: the generation last committed here, and this directory's writer id. */
+  private record Marker(long generation, String writer) {}
 
-  private Marker readMarker() throws IOException {
+  private static Marker readMarker(Path localCache) throws IOException {
     var file = localCache.resolve(MARKER);
     if (!Files.isRegularFile(file)) {
-      return new Marker(-1, Map.of());
+      return new Marker(-1, null);
     }
     var generation = -1L;
-    var compactions = new TreeMap<String, String[]>();
+    String writer = null;
     for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
       var parts = line.trim().split(" ");
       try {
         if (parts.length == 2 && parts[0].equals("generation")) {
           generation = Long.parseLong(parts[1]);
-        } else if (parts.length == 4 && parts[0].equals("compacted")) {
-          Long.parseLong(parts[2]);
-          compactions.put(parts[1], new String[] {parts[2], parts[3]});
+        } else if (parts.length == 2 && parts[0].equals("writer")) {
+          writer = parts[1];
         } else if (!line.isBlank()) {
           throw new NumberFormatException("unknown line");
         }
@@ -1525,30 +1623,18 @@ public final class ObjectStoreFloor implements DurableStorage {
         throw new IOException("unreadable floor marker " + file + ": '" + line + "'", e);
       }
     }
-    return new Marker(generation, compactions);
+    return new Marker(generation, writer);
   }
 
-  /** Writes the marker; {@code number} -2 keeps the generation already recorded. */
+  /** Writes the marker, forced, renamed into place, and the directory forced after the rename. */
   private void writeMarker(long number) throws IOException {
     synchronized (markerLock) {
       var file = localCache.resolve(MARKER);
-      var recorded = number;
-      if (number == -2) {
-        recorded = Files.isRegularFile(file) ? readMarker().generation() : -1;
-      }
       var out = new StringBuilder();
-      if (recorded >= 0) {
-        out.append("generation ").append(recorded).append('\n');
+      if (number >= 0) {
+        out.append("generation ").append(number).append('\n');
       }
-      for (var entry : unshippedCompactions.entrySet()) {
-        out.append("compacted ")
-            .append(entry.getKey())
-            .append(' ')
-            .append(entry.getValue()[0])
-            .append(' ')
-            .append(entry.getValue()[1])
-            .append('\n');
-      }
+      out.append("writer ").append(writer).append('\n');
       var tmp = localCache.resolve(MARKER + ".tmp");
       Files.writeString(tmp, out.toString(), StandardCharsets.UTF_8);
       try (var channel =
@@ -1556,6 +1642,12 @@ public final class ObjectStoreFloor implements DurableStorage {
         channel.force(true);
       }
       Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      try (var directory =
+          java.nio.channels.FileChannel.open(localCache, java.nio.file.StandardOpenOption.READ)) {
+        directory.force(true);
+      } catch (IOException | UnsupportedOperationException unsupported) {
+        // Some platforms cannot open a directory for a sync; the rename stands.
+      }
     }
   }
 
@@ -1640,6 +1732,28 @@ public final class ObjectStoreFloor implements DurableStorage {
     @Override
     public void close() {
       local.close();
+    }
+  }
+
+  /**
+   * Test seam: the process dies here. The commit thread stops without a final commit, the stores'
+   * files are released (what the OS already holds stays, as after a crash), and the lock goes.
+   */
+  void abandon() {
+    closed = true;
+    committer.shutdownNow();
+    try {
+      committer.awaitTermination(10, TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+    closeQuietly(memories, sessions, attachments, ledgerLog);
+    if (lock != null) {
+      lock.close();
+    }
+    var index = vectors;
+    if (index != null) {
+      index.close();
     }
   }
 

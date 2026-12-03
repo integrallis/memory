@@ -36,7 +36,7 @@ import java.util.Set;
  * writer 3f2c....7
  * previous generations/00000000000000000006-3f2c....6
  * vectors 12
- * store memories 48211 &lt;sha-256 of the whole log&gt;
+ * store memories 48211 &lt;sha-256 of the whole log&gt; &lt;incarnation&gt;
  * segment memories 0 40960 &lt;sha-256&gt; &lt;key&gt;
  * segment memories 40960 7251 &lt;sha-256&gt; &lt;key&gt;
  * </pre>
@@ -57,7 +57,7 @@ import java.util.Set;
 record FloorDescriptor(
     long generation, String writer, String previous, long vectorsGeneration, List<Store> stores) {
 
-  static final String MAGIC = "memory-object-store-floor 2";
+  static final String MAGIC = "memory-object-store-floor 3";
 
   FloorDescriptor {
     Objects.requireNonNull(writer, "writer");
@@ -83,8 +83,11 @@ record FloorDescriptor(
    * @param length the log's length in bytes
    * @param sha256 the SHA-256 of the whole log, hex
    * @param segments the segments, in offset order, contiguous from 0 to {@code length}
+   * @param incarnation the log's incarnation (how many compactions produced it; see {@code
+   *     FileDocumentStore.incarnation}): a local log of the same incarnation is the same log,
+   *     longer or shorter, and one of a higher incarnation is a later compaction of it
    */
-  record Store(String name, long length, String sha256, List<Segment> segments) {
+  record Store(String name, long length, String sha256, List<Segment> segments, long incarnation) {
     Store {
       segments = List.copyOf(segments);
     }
@@ -125,6 +128,8 @@ record FloorDescriptor(
           .append(store.length())
           .append(' ')
           .append(store.sha256())
+          .append(' ')
+          .append(store.incarnation())
           .append('\n');
       for (var segment : store.segments()) {
         out.append("segment ")
@@ -168,7 +173,7 @@ record FloorDescriptor(
       var parts = line.split(" ");
       switch (parts[0]) {
         case "store" -> {
-          if (parts.length != 4 || headers.containsKey(parts[1])) {
+          if (parts.length != 5 || headers.containsKey(parts[1])) {
             throw new IllegalArgumentException("malformed store line: " + line);
           }
           headers.put(parts[1], parts);
@@ -204,7 +209,7 @@ record FloorDescriptor(
         throw new IllegalArgumentException(
             "segments of " + header.getKey() + " cover " + at + " of " + length + " bytes");
       }
-      stores.add(new Store(header.getKey(), length, parts[3], list));
+      stores.add(new Store(header.getKey(), length, parts[3], list, Long.parseLong(parts[4])));
     }
     return new FloorDescriptor(generation, writer, previous, vectors, stores);
   }
