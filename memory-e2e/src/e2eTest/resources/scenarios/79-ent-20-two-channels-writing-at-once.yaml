@@ -7,7 +7,7 @@ story: >-
 # Synthetic functional fixture, not a benchmark. The texts differ per message so no write is an
 # exact duplicate; a near duplicate is still written under its own id (#64). The embedder pool is
 # pinned at two instances so the run does not depend on the runner's core count: auto is cores/3,
-# and a pool of one is a different code path (60-ent-21).
+# and a pool of one is a different code path (80-ent-21).
 server:
   env:
     MEMORY_EMBEDDER_WORKERS: "2"

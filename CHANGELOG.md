@@ -4,7 +4,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
-- memory-e2e gains an enterprise scenario suite (`60-ent-01` .. `60-ent-21`,
+- memory-e2e gains an enterprise scenario suite (`60-ent-01` .. `80-ent-21`,
   `memory-e2e/ENTERPRISE-SCENARIOS.md`): a Slack-like workspace driven over HTTP against the booted
   server, using synthetic functional fixtures rather than a benchmark. Twelve scenarios pass. Eight
   fail on gaps filed as #388, #459, #460, #461, #462, #463, #464 and #466 (concurrent writes fail
