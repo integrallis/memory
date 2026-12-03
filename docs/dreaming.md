@@ -150,7 +150,11 @@ caller (`EngineProvenance`):
   system authority CONSOLIDATION and the reserved keys `supersededBy`, `supersedes`, `proposal`,
   `wm.sourceTurns` and `dreaming.*`;
 - the engine's own writes (dreaming acceptance, consolidation's summaries, derived trunks) use
-  `admitDerived` and `supersedeDerived`.
+  `admitDerived`, `supersedeDerived` and `admissibleDerived`. These need the store's engine token,
+  which `Memory` claims when it builds the store (`claimEngineToken`, once per store), so a library
+  embedder holding `memory.secured()` cannot call them;
+- a staged record (a task note, `WorkingMemorySessions.stage`) is the caller's, promoted on its
+  behalf. Staging refuses engine provenance, and promotion refuses any staged record carrying it.
 
 A fact extracted from a session is dated at the turns promotion stamps in `wm.sourceTurns`, never at
 a caller-stated `derivedFrom`.

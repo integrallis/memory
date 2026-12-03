@@ -122,6 +122,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
       single-record POST, a PUT (new `Memory.supersede(..., readEpoch)`), every fact of a split POST
       and its source (new `Memory.remember(principal, record, settings, readEpoch)`), and MCP
       `memory_store`. An erasure that races the write is caught.
+    - The epoch protection is cooperative: it holds clients that send the header, and a write
+      without it is not checked. It is also conservative: an erasure of an empty segment advances
+      the epoch too, so a write from before it is refused. docs/rest-api.md says both.
+  - Staged records are caller writes (review of #467, fourth pass).
+    `WorkingMemorySessions.stage` (and so `TaskScope.note`) refuses engine provenance, and
+    promotion refuses any staged record that carries it.
+  - The engine paths `admitDerived`, `supersedeDerived` and `admissibleDerived` take
+    `SecuredMemoryStore.EngineToken`. `Memory` claims the token once when it builds the store
+    (`claimEngineToken`), so `memory.secured()` cannot reach them. `ProposalReview`'s constructor
+    takes the token.
     - e2e scenario numbers are unique: the loader refuses two files sharing a numeric prefix.
       `12-token-required` and `13-loopback-only` become `54-token-required` and
       `55-loopback-only`.

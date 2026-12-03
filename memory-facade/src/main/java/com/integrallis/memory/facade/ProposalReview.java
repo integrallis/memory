@@ -196,6 +196,12 @@ public final class ProposalReview {
 
   private final MemoryStore engine;
   private final SecuredMemoryStore secured;
+
+  /**
+   * The secured store's engine token: acceptance writes the engine's provenance (review of #467).
+   */
+  private final SecuredMemoryStore.EngineToken engineToken;
+
   private final DreamCadence cadence;
   private final Function<String, float[]> embed;
   private final AdmissionSettings settings;
@@ -207,6 +213,9 @@ public final class ProposalReview {
    *
    * @param engine the store the proposals are for
    * @param secured the secured face of that store, which every change is written through
+   * @param engineToken {@code secured}'s engine token ({@link
+   *     SecuredMemoryStore#claimEngineToken}), which acceptance needs to write the provenance only
+   *     the engine stamps
    * @param cadence where the proposals are kept
    * @param embed how a proposed record's text is embedded; called before the write lock is taken
    * @param settings the admission settings an ADD or SUPERSEDE is admitted under
@@ -216,6 +225,7 @@ public final class ProposalReview {
   public ProposalReview(
       MemoryStore engine,
       SecuredMemoryStore secured,
+      SecuredMemoryStore.EngineToken engineToken,
       DreamCadence cadence,
       Function<String, float[]> embed,
       AdmissionSettings settings,
@@ -223,6 +233,7 @@ public final class ProposalReview {
       Clock clock) {
     this.engine = Objects.requireNonNull(engine, "engine");
     this.secured = Objects.requireNonNull(secured, "secured");
+    this.engineToken = Objects.requireNonNull(engineToken, "engineToken");
     this.cadence = Objects.requireNonNull(cadence, "cadence");
     this.embed = Objects.requireNonNull(embed, "embed");
     this.settings = Objects.requireNonNull(settings, "settings");
@@ -373,7 +384,7 @@ public final class ProposalReview {
       }
       MemoryRecord prepared;
       try {
-        prepared = secured.admissibleDerived(who, record.get());
+        prepared = secured.admissibleDerived(engineToken, who, record.get());
       } catch (RuntimeException refused) {
         continue;
       }
@@ -547,7 +558,8 @@ public final class ProposalReview {
       case ADD -> {
         // The proposal's records are the engine's (CONSOLIDATION, the proposal stamped).
         var decision =
-            secured.admitDerived(who, record.orElseThrow(), lookup, settings, governor, now, null);
+            secured.admitDerived(
+                engineToken, who, record.orElseThrow(), lookup, settings, governor, now, null);
         yield new Applied(
             index,
             change.operation(),
@@ -578,6 +590,7 @@ public final class ProposalReview {
         }
         var decision =
             secured.supersedeDerived(
+                engineToken,
                 who,
                 segment,
                 change.target().orElseThrow(),

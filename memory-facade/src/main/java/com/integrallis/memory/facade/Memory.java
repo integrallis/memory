@@ -70,6 +70,14 @@ public final class Memory implements AutoCloseable {
 
   private final MemoryStore engine;
   private final SecuredMemoryStore secured;
+
+  /**
+   * The secured store's engine token, claimed when the store is built and never handed out (review
+   * of #467): only this facade's own derivations write the provenance only the engine stamps,
+   * however the store is reached ({@link #secured()} included).
+   */
+  private final SecuredMemoryStore.EngineToken engineToken;
+
   private final WorkingMemorySessions sessions;
 
   /** The background purge that removes erased segments' bytes from the disk (#317). */
@@ -128,6 +136,7 @@ public final class Memory implements AutoCloseable {
             attachmentStore == null
                 ? new com.integrallis.memory.security.Attachments()
                 : new com.integrallis.memory.security.Attachments(attachmentStore));
+    this.engineToken = secured.claimEngineToken();
     this.clock = builder.clock;
     // Dreaming's triggers (#30) are observed where the events happen: turns on the sessions
     // tier's one append path, admissions at the governor every admitting path reports to, session
@@ -204,7 +213,14 @@ public final class Memory implements AutoCloseable {
     // remember and supersede (#29): a proposal is never applied around them.
     this.review =
         new ProposalReview(
-            engine, secured, dreaming, embedder::embed, admission, governor, builder.clock);
+            engine,
+            secured,
+            engineToken,
+            dreaming,
+            embedder::embed,
+            admission,
+            governor,
+            builder.clock);
     var dropped = new java.util.LinkedHashMap<String, Long>();
     if (builder.documentStore
         instanceof com.integrallis.memory.store.embedded.FileDocumentStore memories) {
@@ -604,7 +620,14 @@ public final class Memory implements AutoCloseable {
           // the engine's path, for the caller.
           trunk ->
               secured.admitDerived(
-                  who, trunk, embedder::embed, DERIVED_RECORDS, governor, now, readEpoch));
+                  engineToken,
+                  who,
+                  trunk,
+                  embedder::embed,
+                  DERIVED_RECORDS,
+                  governor,
+                  now,
+                  readEpoch));
     } catch (MemoryStore.StaleErasureEpochException erased) {
       // A follow-on derivation of the caller's removal, which already succeeded (#317): the
       // segment was erased while the trunks were re-derived, so they are dropped, not the request.
@@ -742,7 +765,14 @@ public final class Memory implements AutoCloseable {
       var record = ClaimTrunk.toRecord(trunk, scope, "trunk-" + java.util.UUID.randomUUID(), now);
       var decision =
           secured.admitDerived(
-              who, record, embedder::embed, DERIVED_RECORDS, governor, clock.instant(), readEpoch);
+              engineToken,
+              who,
+              record,
+              embedder::embed,
+              DERIVED_RECORDS,
+              governor,
+              clock.instant(),
+              readEpoch);
       written.add(
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
               ? duplicate.existingId()
@@ -1931,6 +1961,7 @@ public final class Memory implements AutoCloseable {
             // Summaries are this system's derivation (#22): consolidation's authority, always.
             var decision =
                 secured.admitDerived(
+                    engineToken,
                     who,
                     record.withMetadata(
                         com.integrallis.memory.api.provenance.WriteAuthority.KEY,
