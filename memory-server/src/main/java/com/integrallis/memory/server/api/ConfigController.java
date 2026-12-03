@@ -347,6 +347,9 @@ public class ConfigController {
     config.put("rerankRuns", String.valueOf(memory.engine().rerankRuns()));
     config.put("rerankSkippedByGate", String.valueOf(memory.engine().rerankSkippedByGate()));
     config.put("rerankSkippedByIntent", String.valueOf(memory.engine().rerankSkippedByIntent()));
+    // #478: the deepening cap, and the recalls that stopped at it short of their limit.
+    config.put("recallDeepening", String.valueOf(memory.engine().recallDeepening()));
+    config.put("recallDeepeningCapped", String.valueOf(memory.engine().recallDeepeningCapped()));
     config.put("facts", String.valueOf(facts));
     config.put("factsModel", pinned(models.facts()));
     // Every hosted model id above is a dated snapshot, because the stages refuse to construct on an

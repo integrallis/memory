@@ -160,6 +160,12 @@ final class MemoryFilters {
                   .ifPresent(session -> clauses.add(new Filter.Eq(SESSION, session)));
             });
 
+    // #478: the agent components a secured recall may be served, "" for no agent, matching the
+    // AGENT column written above.
+    if (!filter.ownerAgents().isEmpty()) {
+      clauses.add(new Filter.In(AGENT, List.copyOf(filter.ownerAgents())));
+    }
+
     if (!filter.typeIds().isEmpty()) {
       clauses.add(new Filter.In(TYPE_ID, List.copyOf(filter.typeIds())));
     }

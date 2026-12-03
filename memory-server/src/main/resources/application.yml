@@ -242,6 +242,14 @@ memory:
       # unmeasured. `model` is refused, since no model-backed classifier exists yet. /api/v1/config
       # reports it as intentGate.
       intent-gate: ${MEMORY_RETRIEVAL_INTENT_GATE:off}
+      # How deep a recall may fetch when records the caller is not served fill a retriever's
+      # window (#478): at most this many times the first depth (limit x over-fetch), doubling.
+      # Another agent's private records never count against it (they are excluded inside the
+      # index); it bounds what cannot be, such as records held for clearance. 1 never fetches
+      # deeper. 16 is not a measured optimum: it is the smallest power of two that serves #478's
+      # acceptance case (100 unreadable above 3 readable at limit 2). /api/v1/config reports it as
+      # recallDeepening, and recalls that stopped at it as recallDeepeningCapped.
+      deepening: ${MEMORY_RETRIEVAL_DEEPENING:16}
     facts:
       # Store extracted facts instead of whole chunks: gives contradiction detection the
       # (subject, predicate) keys it needs. Costs a model call per document.

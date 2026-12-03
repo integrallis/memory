@@ -391,6 +391,35 @@ public final class SecuredMemoryStore {
   }
 
   /**
+   * The grant-cap rule of a secured recall (#83, PR #451): an isolated agent is served its own and
+   * unowned records, and a granted owner's records up to the grant's cap, counted in {@code used}.
+   * The recall's admit spends one count; the #478 deepening asks a fresh one (review of #487).
+   */
+  private java.util.function.Predicate<MemoryRecord> grantCaps(
+      Principal principal, java.util.Map<String, Integer> used) {
+    var policy = isolation;
+    return record -> {
+      var owner = record.scope().agentId().orElse(null);
+      if (!policy.agentPrivate()
+          || principal.type() != com.integrallis.memory.api.security.PrincipalType.AGENT
+          || owner == null
+          || owner.equals(principal.id())) {
+        return true;
+      }
+      var grant = policy.grantFor(principal.id(), owner);
+      if (grant.isEmpty()) {
+        return false;
+      }
+      var count = used.getOrDefault(owner, 0);
+      if (count >= grant.get().cap()) {
+        return false;
+      }
+      used.put(owner, count + 1);
+      return true;
+    };
+  }
+
+  /**
    * The first agent other than {@code principal} whose record {@code record} restates, when {@code
    * record} is one of the engine's own derivations and names no agent itself (#480). A summary,
    * arc, global or trunk derived while agent privacy was off sits in the segment's scope, names no
@@ -859,23 +888,31 @@ public final class SecuredMemoryStore {
 
           @Override
           public boolean admit(MemoryRecord record) {
-            var owner = record.scope().agentId().orElse(null);
-            if (!isolation.agentPrivate()
-                || principal.type() != com.integrallis.memory.api.security.PrincipalType.AGENT
-                || owner == null
-                || owner.equals(principal.id())) {
-              return true;
+            return grantCaps(principal, granted).test(record);
+          }
+
+          @Override
+          public java.util.function.Predicate<MemoryRecord> admitter() {
+            return grantCaps(principal, new java.util.HashMap<>());
+          }
+
+          @Override
+          public MemoryFilter narrow(MemoryFilter filter) {
+            var policy = isolation;
+            if (!policy.agentPrivate()
+                || principal.type() != com.integrallis.memory.api.security.PrincipalType.AGENT) {
+              return filter;
             }
-            var grant = isolation.grantFor(principal.id(), owner);
-            if (grant.isEmpty()) {
-              return false;
-            }
-            var used = granted.getOrDefault(owner, 0);
-            if (used >= grant.get().cap()) {
-              return false;
-            }
-            granted.put(owner, used + 1);
-            return true;
+            // The agent owners this agent may be served: none (""), itself, and every owner that
+            // granted it reads (#478). Legacy unowned summaries (#480) pass here and are still
+            // checked by readable.
+            var owners = new java.util.LinkedHashSet<String>();
+            owners.add("");
+            owners.add(principal.id());
+            policy.grants().stream()
+                .filter(grant -> grant.reader().equals(principal.id()))
+                .forEach(grant -> owners.add(grant.owner()));
+            return filter.ownedByAnyOf(owners);
           }
 
           @Override
