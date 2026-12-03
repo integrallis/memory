@@ -118,6 +118,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
     - `POST`/`PUT /api/v1/memories` accept `If-Erasure-Epoch`; MCP `memory_store` accepts
       `readEpoch`; the Java API is `Memory.remember(principal, record, readEpoch)`.
     - A write whose epoch is older than the segment's current one gets 409, and nothing is written.
+      The epoch is checked again under the store's lock when each record is written: a
+      single-record POST, a PUT (new `Memory.supersede(..., readEpoch)`), every fact of a split POST
+      and its source (new `Memory.remember(principal, record, settings, readEpoch)`), and MCP
+      `memory_store`. An erasure that races the write is caught.
+    - e2e scenario numbers are unique: the loader refuses two files sharing a numeric prefix.
+      `12-token-required` and `13-loopback-only` become `47-token-required` and
+      `48-loopback-only`.
 - Admission switches the server could not reach are properties now (#448 WP2), every one off or
   at the library default, reported on `/api/v1/config`, and documented in `application.yml`:
   - The typed decision gate (#69): `memory.server.admission.decision-gate.enabled` (off) asks, for

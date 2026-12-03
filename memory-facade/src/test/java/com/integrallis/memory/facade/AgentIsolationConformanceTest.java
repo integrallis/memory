@@ -240,6 +240,18 @@ class AgentIsolationConformanceTest {
                             who,
                             ownedBy("planner", "w1e", "x1e"),
                             x.memory.engine().erasureEpoch(JORDAN)))));
+    // #340: a client's derived write with settings, and a derived update; the same checks apply.
+    f.add(
+        cell(
+            "Memory.remember(Principal,MemoryRecord,AdmissionSettings,long)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.remember(
+                            who,
+                            ownedBy("planner", "w2e", "x2e"),
+                            AdmissionSettings.defaults(),
+                            x.memory.engine().erasureEpoch(JORDAN)))));
     f.add(
         cell(
             "Memory.remember(Principal,MemoryRecord,AdmissionSettings)",
@@ -256,6 +268,19 @@ class AgentIsolationConformanceTest {
                     () ->
                         x.memory.supersede(
                             who, JORDAN, "p1", null, ownedBy(who.id(), "w3", "Ship Monday.")))));
+    f.add(
+        cell(
+            "Memory.supersede(Principal,MemoryScope,String,String,MemoryRecord,long)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.supersede(
+                            who,
+                            JORDAN,
+                            "p1",
+                            null,
+                            ownedBy(who.id(), "w3e", "Ship Monday."),
+                            x.memory.engine().erasureEpoch(JORDAN)))));
     f.add(
         cell(
             "Memory.verify(Principal,MemoryScope,String,Verification)",
@@ -788,6 +813,26 @@ class AgentIsolationConformanceTest {
                                 AdmissionSettings.defaults(),
                                 MemoryGovernor.none(),
                                 later()))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.supersede(Principal,MemoryScope,String,String,MemoryRecord,"
+                + "Function,AdmissionSettings,MemoryGovernor,Instant,long)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .supersede(
+                                who,
+                                JORDAN,
+                                "p1",
+                                null,
+                                ownedBy(who.id(), "w9", "Ship Thursday."),
+                                EMBEDDER::embed,
+                                AdmissionSettings.defaults(),
+                                MemoryGovernor.none(),
+                                later(),
+                                x.memory.engine().erasureEpoch(JORDAN)))));
     f.add(
         cell(
             "SecuredMemoryStore.supersedeDerived(Principal,MemoryScope,String,String,MemoryRecord,"

@@ -229,8 +229,8 @@ public class MemoryApiController {
             ? factExtractor.extract(request.text(), known)
             : java.util.List.<com.integrallis.memory.api.inference.FactExtractor.Fact>of();
     if (!facts.isEmpty()) {
-      var sourceId = keepSource(request, scope, tenant, metadata);
-      var stored = storeFacts(request, scope, tenant, metadata, facts, sourceId);
+      var sourceId = keepSource(request, scope, tenant, metadata, readEpoch);
+      var stored = storeFacts(request, scope, tenant, metadata, facts, sourceId, readEpoch);
       if (!stored.refused().isEmpty()) {
         var quota =
             stored.refused().stream()
@@ -494,7 +494,11 @@ public class MemoryApiController {
    * is written and no fact carries a citation.
    */
   private java.util.Optional<String> keepSource(
-      MemoryRequest request, MemoryScope scope, String tenant, Map<String, String> baseMetadata) {
+      MemoryRequest request,
+      MemoryScope scope,
+      String tenant,
+      Map<String, String> baseMetadata,
+      Long readEpoch) {
     if (!memory.admissionSettings().sourceLayer()) {
       return java.util.Optional.empty();
     }
@@ -507,7 +511,12 @@ public class MemoryApiController {
             request.text(),
             new HashMap<>(baseMetadata),
             occurredAt(request));
-    var decision = memory.remember(who, source, memory.admissionSettings().withoutSemanticDedup());
+    var settings = memory.admissionSettings().withoutSemanticDedup();
+    // A client derivation (#340) is checked again under the store's lock at write time.
+    var decision =
+        readEpoch == null
+            ? memory.remember(who, source, settings)
+            : memory.remember(who, source, settings, readEpoch);
     if (decision instanceof AdmissionDecision.ExactDuplicate duplicate) {
       return java.util.Optional.of(duplicate.existingId());
     }
@@ -523,7 +532,8 @@ public class MemoryApiController {
       String tenant,
       Map<String, String> baseMetadata,
       List<com.integrallis.memory.api.inference.FactExtractor.Fact> facts,
-      java.util.Optional<String> sourceId) {
+      java.util.Optional<String> sourceId,
+      Long readEpoch) {
     var who = principalFor(request.userId(), tenant, request.agentId());
     var unseated = new ArrayList<String>();
     var refused = new ArrayList<String>();
@@ -551,7 +561,12 @@ public class MemoryApiController {
       var record =
           MemoryRecord.create(
               newId(), scope, request.memoryType(), fact.text(), metadata, occurredAt(request));
-      var decision = memory.remember(who, record);
+      // A client derivation (#340): each fact is checked again under the store's lock, so an
+      // erasure that lands while the facts are written refuses the rest.
+      var decision =
+          readEpoch == null
+              ? memory.remember(who, record)
+              : memory.remember(who, record, readEpoch);
       last =
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
               ? memory.get(who, scope, duplicate.existingId()).orElse(record)
@@ -676,7 +691,11 @@ public class MemoryApiController {
     // One atomic step (#24): the old version closes and the replacement is admitted together, and
     // only if the old one is still at the If-Match hash when given. Before this the update was an
     // invalidate followed by a separate write, so two concurrent updates could both succeed.
-    var decision = memory.supersede(who, old.scope(), old.id(), hashOf(ifMatch), replacement);
+    // A client derivation (#340) is checked again under the store's lock at write time.
+    var decision =
+        readEpoch == null
+            ? memory.supersede(who, old.scope(), old.id(), hashOf(ifMatch), replacement)
+            : memory.supersede(who, old.scope(), old.id(), hashOf(ifMatch), replacement, readEpoch);
     // The record the update left current, so the response always names one that exists (#64,
     // #128): an unchanged text or one already stored answers with the existing record, never with
     // a replacement id that was not written.

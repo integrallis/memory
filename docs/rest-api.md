@@ -263,9 +263,9 @@ something it worked out from what it read names the read:
 - If the segment was erased since that epoch, the write is refused with 409 (the
   `ErasureConflictAdvice` message) and nothing is written, so nothing restating the erased data is
   stored after the erasure certificate.
-- For a single-record POST and for `memory_store`, the check is made again under the store's lock,
-  so an erasure that races the write is caught. For PUT, and for a POST that is split into extracted
-  facts, the check runs once before the write.
+- The check is made again under the store's lock when each record is written, so an erasure that
+  lands while the request runs is caught: on a single-record POST, a PUT, every fact of a POST that
+  extraction splits (and its kept source), and `memory_store`.
 - A write without the header is a plain write: the store cannot know it was derived.
 
 The erasure itself never reads
