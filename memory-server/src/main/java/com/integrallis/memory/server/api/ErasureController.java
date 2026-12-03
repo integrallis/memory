@@ -382,5 +382,14 @@ public class ErasureController {
         "overdue",
         certificate.purgeStatus() != com.integrallis.memory.api.erasure.PurgeStatus.PURGED
             && java.time.Instant.now().isAfter(certificate.purgeDeadline()));
+    // Where the ledger entry stands on the object-store floor (#61): "committed" once the bucket
+    // holds it, "pending" while it is recorded locally only (the bucket is down or an upload is
+    // ahead of it; the floor ships it when it can), "none" without a floor.
+    body.put(
+        "durableFloor",
+        memory
+            .durableStorage()
+            .map(storage -> storage.describe().getOrDefault("erasureLedger", "committed"))
+            .orElse("none"));
   }
 }

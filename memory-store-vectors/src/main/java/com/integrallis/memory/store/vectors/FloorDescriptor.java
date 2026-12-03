@@ -33,7 +33,8 @@ import java.util.Set;
  * <pre>
  * memory-object-store-floor 1
  * generation 7
- * writer 3f2c...
+ * writer 3f2c....7
+ * previous generations/00000000000000000006-3f2c....6
  * vectors 12
  * store memories 48211 &lt;sha-256 of the whole log&gt;
  * segment memories 0 40960 &lt;sha-256&gt; &lt;key&gt;
@@ -45,16 +46,22 @@ import java.util.Set;
  * refused rather than restored.
  *
  * @param generation the floor generation (the manifest's)
- * @param writer the writer that committed it
+ * @param writer the commit attempt that wrote it: the writer's id and the attempt's number, unique
+ *     per attempt, so no two attempts ever write the same key; the manifest names it
+ * @param previous the key of the descriptor this generation was built on, {@code ""} for the first:
+ *     older generations are found by following these, never by listing, so a descriptor a losing
+ *     writer left behind is never mistaken for one the manifest chain contains
  * @param vectorsGeneration the vectors {@code CURRENT} in the bucket when it was committed, or -1
  * @param stores each log's content at this generation, in a fixed order
  */
-record FloorDescriptor(long generation, String writer, long vectorsGeneration, List<Store> stores) {
+record FloorDescriptor(
+    long generation, String writer, String previous, long vectorsGeneration, List<Store> stores) {
 
-  static final String MAGIC = "memory-object-store-floor 1";
+  static final String MAGIC = "memory-object-store-floor 2";
 
   FloorDescriptor {
     Objects.requireNonNull(writer, "writer");
+    Objects.requireNonNull(previous, "previous");
     stores = List.copyOf(stores);
   }
 
@@ -109,6 +116,7 @@ record FloorDescriptor(long generation, String writer, long vectorsGeneration, L
     out.append(MAGIC).append('\n');
     out.append("generation ").append(generation).append('\n');
     out.append("writer ").append(writer).append('\n');
+    out.append("previous ").append(previous.isEmpty() ? "-" : previous).append('\n');
     out.append("vectors ").append(vectorsGeneration).append('\n');
     for (var store : stores) {
       out.append("store ")
@@ -142,15 +150,17 @@ record FloorDescriptor(long generation, String writer, long vectorsGeneration, L
    */
   static FloorDescriptor decode(byte[] bytes) {
     var lines = new String(bytes, StandardCharsets.UTF_8).split("\n", -1);
-    if (lines.length < 4 || !lines[0].equals(MAGIC)) {
+    if (lines.length < 5 || !lines[0].equals(MAGIC)) {
       throw new IllegalArgumentException("not an object-store floor descriptor");
     }
     var generation = Long.parseLong(field(lines[1], "generation"));
     var writer = field(lines[2], "writer");
-    var vectors = Long.parseLong(field(lines[3], "vectors"));
+    var previousField = field(lines[3], "previous");
+    var previous = previousField.equals("-") ? "" : previousField;
+    var vectors = Long.parseLong(field(lines[4], "vectors"));
     var headers = new LinkedHashMap<String, String[]>();
     var segments = new LinkedHashMap<String, List<Segment>>();
-    for (var i = 4; i < lines.length; i++) {
+    for (var i = 5; i < lines.length; i++) {
       var line = lines[i];
       if (line.isEmpty()) {
         continue;
@@ -196,7 +206,7 @@ record FloorDescriptor(long generation, String writer, long vectorsGeneration, L
       }
       stores.add(new Store(header.getKey(), length, parts[3], list));
     }
-    return new FloorDescriptor(generation, writer, vectors, stores);
+    return new FloorDescriptor(generation, writer, previous, vectors, stores);
   }
 
   private static String field(String line, String name) {

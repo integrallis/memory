@@ -72,52 +72,62 @@ import java.util.concurrent.atomic.AtomicReference;
  * <ul>
  *   <li>{@code MANIFEST}: vectors' {@link StorageManifest}, advanced with {@link
  *       ManifestStore#compareAndPut} (a conditional put on its etag). <b>This is the commit
- *       point</b>: a generation exists when, and only when, the manifest names it.
- *   <li>{@code generations/<20-digit generation>}: the {@link FloorDescriptor} of each retained
- *       generation, written before the manifest names it, never rewritten. The manifest's content
- *       hash is its SHA-256.
- *   <li>{@code segments/<log>/<writer>-<base>/<20-digit offset>}: immutable byte ranges of each
- *       log. A log is append-only between compactions, so each commit ships only the bytes appended
- *       since the last one, and a generation is the list of segments whose concatenation is the
- *       log. A compaction rewrites the log, and the next commit starts a new chain (a new {@code
- *       base}) with the whole rewritten log. The writer's id in the key means two writers can never
- *       overwrite each other's objects, whatever the manifest says.
+ *       point</b>: a generation exists when, and only when, the manifest names it. The manifest's
+ *       {@code writer} is the commit <em>attempt</em> that wrote it (the writer's id and the
+ *       attempt's number) and its content hash is the SHA-256 of that attempt's descriptor.
+ *   <li>{@code generations/<20-digit generation>-<attempt>}: the {@link FloorDescriptor} of an
+ *       attempt, written before the conditional put. Unique per attempt, so nothing written before
+ *       a conditional put is ever overwritten, by a retry or by another writer. Restore follows the
+ *       manifest's attempt to its descriptor, and each descriptor names the one before it ({@code
+ *       previous}), so older generations are found by following the chain, never by listing.
+ *   <li>{@code segments/<log>/<attempt>/<20-digit offset>}: immutable byte ranges of each log, also
+ *       unique per attempt. A log is append-only between compactions, so each commit ships only the
+ *       bytes appended since the last one, and a generation is the list of segments whose
+ *       concatenation is the log. A compaction rewrites the log, and the next commit starts a new
+ *       chain with the whole rewritten log.
  *   <li>{@code vectors/}: the vector collection, as vectors' {@code GenerationShippingSubscriber}
  *       ships it ({@code gen-N/*}, then {@code CURRENT}) plus its {@code recipe.json}; each
- *       descriptor records the vectors {@code CURRENT} at its commit.
+ *       descriptor records the vectors {@code CURRENT} at its commit, a restore hydrates exactly
+ *       that generation, and pruning keeps it while a retained descriptor names it.
  * </ul>
  *
- * <h2>Why generations and segments, and not a database of records</h2>
+ * <h2>The outcome of a conditional put</h2>
  *
- * <p>The vectors generation model, applied to an append-only log: a generation is an immutable set
- * of objects named by a manifest whose compare-and-swap publishes it, exactly as vectors publishes
- * a collection generation and as object-storage table formats (Iceberg, Delta, Lance) publish
- * snapshots. The log's own record format is kept as the segment format, so the bytes in the bucket
- * are the bytes on disk, a restore is a concatenation, and "byte-identical" is checkable with a
- * hash. Nothing is re-encoded.
+ * <p>A put that succeeds is committed. A put that fails, or that throws (a timeout after the store
+ * applied it, or a retry that answers 412 to the put it already applied), is resolved by reading
+ * the manifest back: if it names this attempt, the attempt is adopted as committed; if it is
+ * unchanged, nothing landed and the next commit tries again with a new attempt's keys; if another
+ * attempt is there, another writer has committed and this floor stops (it never rebases another
+ * writer's log). When even the read-back fails, the attempt stays pending and is resolved first by
+ * the next commit.
  *
- * <h2>When the floor commits</h2>
+ * <h2>Opening over a local copy</h2>
  *
- * <p>Group commit: every {@link Builder#commitInterval} (one second unless set) a background thread
- * ships whatever the logs appended and commits a generation if anything changed. In addition:
+ * <p>Each local log is compared with the bucket's current generation: a log that extends the
+ * bucket's continues its chain; a log that is a strict prefix of it (an empty data directory, or a
+ * log that lost an unsynced tail to a power cut) gets the missing bytes from the bucket; a log that
+ * differs is accepted only when this directory's marker records it as the result of a compaction
+ * (written by the compaction itself), and is then shipped whole. Any other difference is refused,
+ * with nothing written. So a shorter local log can never replace what the bucket committed.
  *
- * <ul>
- *   <li>every {@link ErasureLedger#record} commits before it returns, so the ledger's "durable on
- *       return" holds on the floor too: an erasure the caller was told about is never missing from
- *       a restore;
- *   <li>{@link #purgeHistory()} (every erasure purge pass) commits, then removes history;
- *   <li>{@link #close()} commits last.
- * </ul>
+ * <h2>When the floor commits, and how far behind it may be</h2>
  *
- * <p>A write acknowledged between two commits is on the local disk only: losing the local disk
- * loses at most one commit interval of writes. That is the trade, stated.
+ * <p>Group commit on one background thread: every {@link Builder#commitInterval} (one second unless
+ * set). Every {@link ErasureLedger#record} asks that thread to commit and waits for it up to {@link
+ * Builder#ledgerCommitWait} (five seconds unless set): an erasure is recorded locally and durably
+ * at once, and is in the bucket when the call returns unless the bucket is down or a large upload
+ * is ahead of it, in which case {@link #describe()} reports {@code erasureLedger=pending} until a
+ * later commit ships it. The lock is never what an erasure waits on, so it cannot stall for longer
+ * than that bound. {@link #purgeHistory()} and {@link #close()} commit too. While commits fail,
+ * {@link #lag()} grows and every failure is logged at WARNING with it; memory-server turns a lag
+ * beyond {@code memory.server.storage.max-lag} into readiness DOWN.
  *
  * <h2>Single writer</h2>
  *
  * <p>One process writes a prefix. The local directory is locked ({@link StoreDirectoryLock}); a
- * second writer on another machine is refused at its first commit, when its conditional put of the
- * manifest loses ({@link ManifestConflictException}), and the floor then refuses every later
- * commit: it does not rebase another writer's log onto its own.
+ * second writer on another machine is refused at its first commit, when the manifest it reads back
+ * names another writer's attempt ({@link ManifestConflictException}), and the floor then refuses
+ * every later commit. A losing writer's objects carry its own attempt ids and are never read.
  *
  * <h2>Erasure, and what retained generations hold</h2>
  *
@@ -164,11 +174,13 @@ public final class ObjectStoreFloor implements DurableStorage {
   private final String prefix;
   private final Path localCache;
   private final Duration commitInterval;
+  private final Duration ledgerCommitWait;
   private final int retainGenerations;
   private final Duration vectorsWait;
   private final boolean ownsBackend;
   private final String backendName;
   private final String writer = UUID.randomUUID().toString();
+  private final AtomicLong attempts = new AtomicLong();
   private final ManifestStore manifests;
   private final StoreDirectoryLock lock;
 
@@ -187,14 +199,36 @@ public final class ObjectStoreFloor implements DurableStorage {
   private final boolean restored;
   private final long restoredGeneration;
   private final long restoreMillis;
+  private final long vectorsGenerationAtOpen;
+
+  /** Compactions this directory made and has not shipped yet, by log: length and SHA-256. */
+  private final Map<String, String[]> unshippedCompactions = new TreeMap<>();
+
+  private final Object markerLock = new Object();
 
   private volatile VectorCollectionIndex vectors;
   private String etag;
-  private long generation;
+  private volatile long generation;
+
+  /** The retained generations, published for readers that must not wait on a commit. */
+  private volatile List<Long> retainedSnapshot = List.of();
+
+  private String currentDescriptorKey = "";
   private long lastVectorsGeneration = -1;
   private boolean orphansCollected;
+  private Pending pending;
   private volatile ManifestConflictException conflict;
   private volatile boolean closed;
+  private volatile long lastCommitNanos = System.nanoTime();
+  private volatile long lagBytes;
+
+  /** An attempt whose conditional put has an unknown outcome, resolved by the next commit. */
+  private record Pending(
+      StorageManifest manifest,
+      String descriptorKey,
+      FloorDescriptor descriptor,
+      List<Chain> proposed,
+      long vectorsGeneration) {}
 
   /**
    * A floor under {@code keyPrefix} in {@code backend}, its working copy in {@code localCache}.
@@ -218,6 +252,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     private final String keyPrefix;
     private final Path localCache;
     private Duration commitInterval = Duration.ofSeconds(1);
+    private Duration ledgerCommitWait = Duration.ofSeconds(5);
     private int retainGenerations = 2;
     private Path ledgerFile;
     private boolean lockLocalCache = true;
@@ -239,6 +274,15 @@ public final class ObjectStoreFloor implements DurableStorage {
      */
     public Builder commitInterval(Duration interval) {
       this.commitInterval = Objects.requireNonNull(interval, "interval");
+      return this;
+    }
+
+    /**
+     * How long an erasure-ledger write waits for its commit to reach the bucket before it returns
+     * with the commit still pending (five seconds unless set).
+     */
+    public Builder ledgerCommitWait(Duration wait) {
+      this.ledgerCommitWait = Objects.requireNonNull(wait, "wait");
       return this;
     }
 
@@ -279,11 +323,11 @@ public final class ObjectStoreFloor implements DurableStorage {
     }
 
     /**
-     * Opens the floor: restores the local working copy from the bucket when it is empty, checks it
-     * against the bucket when it is not, then opens the logs.
+     * Opens the floor: settles every local log against the bucket (see {@link ObjectStoreFloor}),
+     * then opens the logs.
      *
      * @throws IllegalStateException if the local copy and the bucket disagree in a way that cannot
-     *     be settled without losing data (see {@link ObjectStoreFloor})
+     *     be settled without losing data
      */
     public ObjectStoreFloor open() {
       return new ObjectStoreFloor(this);
@@ -295,11 +339,12 @@ public final class ObjectStoreFloor implements DurableStorage {
     final String name;
     final Path file;
     LogReader reader;
-    long base = -1;
+    boolean started;
     List<FloorDescriptor.Segment> segments = List.of();
     long length;
     MessageDigest digest = sha256();
     long compactions;
+    boolean rebased;
 
     Chain(String name, Path file) {
       this.name = name;
@@ -310,7 +355,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     Chain copy() {
       var copy = new Chain(name, file);
       copy.reader = reader;
-      copy.base = base;
+      copy.started = started;
       copy.segments = segments;
       copy.length = length;
       copy.digest = cloneDigest(digest);
@@ -319,11 +364,19 @@ public final class ObjectStoreFloor implements DurableStorage {
     }
 
     void adopt(Chain next) {
-      base = next.base;
+      started = next.started;
       segments = next.segments;
       length = next.length;
       digest = next.digest;
       compactions = next.compactions;
+    }
+
+    void continueFrom(FloorDescriptor.Store store, MessageDigest digestOfLog) {
+      started = true;
+      segments = store.segments();
+      length = store.length();
+      digest = digestOfLog;
+      compactions = 0;
     }
 
     FloorDescriptor.Store describe() {
@@ -341,6 +394,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     this.prefix = VectorCollectionIndex.normalisePrefix(builder.keyPrefix);
     this.localCache = builder.localCache.toAbsolutePath();
     this.commitInterval = builder.commitInterval;
+    this.ledgerCommitWait = builder.ledgerCommitWait;
     this.retainGenerations = builder.retainGenerations;
     this.vectorsWait = VECTORS_WAIT;
     this.ownsBackend = builder.ownsBackend;
@@ -371,14 +425,14 @@ public final class ObjectStoreFloor implements DurableStorage {
       var loaded = manifests.load();
       var current = loaded.manifest().isEmpty() ? null : descriptorNamedBy(loaded.manifest());
       var marker = readMarker();
-      var restoring = current != null && localIsEmpty(marker);
+      var restoredLogs = false;
       if (current == null) {
-        if (marker.isPresent()) {
+        if (marker.generation() >= 0) {
           throw new IllegalStateException(
               "the local copy at "
                   + localCache
                   + " committed generation "
-                  + marker.getAsLong()
+                  + marker.generation()
                   + " to an object-store floor under '"
                   + prefix
                   + "', and that prefix now holds no floor: the bucket or prefix changed, or the"
@@ -386,18 +440,18 @@ public final class ObjectStoreFloor implements DurableStorage {
                   + " wrote, or move the local copy aside to start a new floor from it.");
         }
         this.generation = -1;
-      } else if (restoring) {
-        restoreInto(current, chains);
-        writeMarker(current.generation());
-        this.generation = current.generation();
       } else {
-        settle(current, marker);
+        unshippedCompactions.putAll(marker.compactions());
+        restoredLogs = settle(current);
         this.generation = current.generation();
+        this.currentDescriptorKey = descriptorKey(current);
+        writeMarker(current.generation());
       }
       this.etag = loaded.etag();
-      this.restored = restoring;
-      this.restoredGeneration = restoring ? current.generation() : -1;
-      this.restoreMillis = restoring ? (System.nanoTime() - started) / 1_000_000 : -1;
+      this.restored = restoredLogs;
+      this.restoredGeneration = restoredLogs ? current.generation() : -1;
+      this.restoreMillis = restoredLogs ? (System.nanoTime() - started) / 1_000_000 : -1;
+      this.vectorsGenerationAtOpen = current == null ? -1 : current.vectorsGeneration();
       if (current != null) {
         this.lastVectorsGeneration = current.vectorsGeneration();
         loadRetained(current);
@@ -410,6 +464,9 @@ public final class ObjectStoreFloor implements DurableStorage {
       chains.get(1).reader = openedSessions::readCommitted;
       chains.get(2).reader = openedAttachments::readCommitted;
       chains.get(3).reader = openedLedger::readCommitted;
+      openedMemories.onCompacted(() -> compacted(chains.get(0)));
+      openedSessions.onCompacted(() -> compacted(chains.get(1)));
+      openedAttachments.onCompacted(() -> compacted(chains.get(2)));
     } catch (IOException e) {
       closeQuietly(openedMemories, openedSessions, openedAttachments, openedLedger, held);
       throw new UncheckedIOException(
@@ -433,21 +490,19 @@ public final class ObjectStoreFloor implements DurableStorage {
           localCache,
           restoreMillis);
     }
+    committer =
+        Executors.newSingleThreadScheduledExecutor(
+            r -> {
+              var thread = new Thread(r, "memory-object-store-floor");
+              thread.setDaemon(true);
+              return thread;
+            });
     if (!commitInterval.isZero() && !commitInterval.isNegative()) {
-      committer =
-          Executors.newSingleThreadScheduledExecutor(
-              r -> {
-                var thread = new Thread(r, "memory-object-store-floor");
-                thread.setDaemon(true);
-                return thread;
-              });
       committer.scheduleWithFixedDelay(
           this::commitQuietly,
           commitInterval.toMillis(),
           commitInterval.toMillis(),
           TimeUnit.MILLISECONDS);
-    } else {
-      committer = null;
     }
   }
 
@@ -476,7 +531,9 @@ public final class ObjectStoreFloor implements DurableStorage {
   /**
    * The vector collection, in {@code <localCache>/vectors} and shipped to {@code
    * <keyPrefix>vectors/}, bound to the embedder's recipe when it declares its identity ({@link
-   * VectorCollectionIndex#persistentIn(StorageBackend, String, Path, EmbeddingRecipe)}).
+   * VectorCollectionIndex#persistentIn(StorageBackend, String, Path, EmbeddingRecipe, long)}). An
+   * empty local collection is hydrated at the vectors generation the floor's current descriptor
+   * records, so the vectors come back at the same commit as the logs.
    *
    * @throws IllegalStateException if called twice
    */
@@ -488,16 +545,18 @@ public final class ObjectStoreFloor implements DurableStorage {
     }
     var dimension = embedder.dimension();
     var root = localCache.resolve("vectors");
+    var at = vectorsGenerationAtOpen;
     vectors =
         embedder
             .identity()
             .map(
                 id ->
                     VectorCollectionIndex.persistentIn(
-                        backend, prefix + VECTORS, root, EmbeddingRecipes.of(id, dimension)))
+                        backend, prefix + VECTORS, root, EmbeddingRecipes.of(id, dimension), at))
             .orElseGet(
                 () ->
-                    VectorCollectionIndex.persistentIn(backend, prefix + VECTORS, root, dimension));
+                    VectorCollectionIndex.persistentIn(
+                        backend, prefix + VECTORS, root, dimension, at));
     return Optional.of(vectors);
   }
 
@@ -524,12 +583,12 @@ public final class ObjectStoreFloor implements DurableStorage {
     }
     try {
       var referenced = keep.segmentKeys();
+      var keepKey = descriptorKey(keep);
       for (var key : backend.list(prefix + SEGMENTS)) {
         if (!referenced.contains(key)) {
           backend.delete(key);
         }
       }
-      var keepKey = descriptorKey(keep.generation());
       for (var key : backend.list(prefix + GENERATIONS)) {
         if (!key.equals(keepKey)) {
           backend.delete(key);
@@ -538,6 +597,7 @@ public final class ObjectStoreFloor implements DurableStorage {
       deleteVectorsBelow(keep.vectorsGeneration());
       retained.clear();
       retained.add(keep);
+      publishRetained();
       var left = new ArrayList<String>();
       for (var key : backend.list(prefix + SEGMENTS)) {
         if (!referenced.contains(key)) {
@@ -589,8 +649,27 @@ public final class ObjectStoreFloor implements DurableStorage {
     out.put("commits", String.valueOf(commits.get()));
     out.put("commitFailures", String.valueOf(commitFailures.get()));
     out.put("lastCommitError", lastCommitError.get());
+    out.put("lagMillis", String.valueOf(lag().toMillis()));
+    out.put("lagBytes", String.valueOf(lagBytes));
+    out.put("erasureLedger", ledgerPending() ? "pending" : "committed");
     out.put("vectors", vectors == null ? "not on the floor" : "shipped to " + prefix + VECTORS);
     return java.util.Collections.unmodifiableMap(out);
+  }
+
+  /**
+   * How far the bucket is behind the local logs: zero when the last commit attempt found nothing to
+   * ship or shipped it; otherwise the time since the last successful commit, an upper bound on the
+   * age of the oldest write the bucket does not hold.
+   */
+  public Duration lag() {
+    return lagBytes == 0 ? Duration.ZERO : Duration.ofNanos(System.nanoTime() - lastCommitNanos);
+  }
+
+  /** Whether the local erasure ledger holds entries the bucket's current generation does not. */
+  public boolean ledgerPending() {
+    var chain = chains.get(3);
+    var seen = ledgerLog.readCommitted(0, 0, 1).end();
+    return seen > chain.length;
   }
 
   /**
@@ -603,16 +682,14 @@ public final class ObjectStoreFloor implements DurableStorage {
       return;
     }
     closed = true;
-    if (committer != null) {
-      committer.shutdown();
-      try {
-        if (!committer.awaitTermination(60, TimeUnit.SECONDS)) {
-          committer.shutdownNow();
-        }
-      } catch (InterruptedException e) {
+    committer.shutdown();
+    try {
+      if (!committer.awaitTermination(60, TimeUnit.SECONDS)) {
         committer.shutdownNow();
-        Thread.currentThread().interrupt();
       }
+    } catch (InterruptedException e) {
+      committer.shutdownNow();
+      Thread.currentThread().interrupt();
     }
     try {
       if (conflict == null) {
@@ -642,7 +719,7 @@ public final class ObjectStoreFloor implements DurableStorage {
    *
    * @return the generation now current, or -1 when nothing was ever committed
    * @throws UncheckedIOException if the bucket cannot be written; nothing is published and the next
-   *     commit retries
+   *     commit retries with new keys
    * @throws IllegalStateException if another writer has advanced the manifest (see {@link
    *     ObjectStoreFloor}); every later commit refuses too
    */
@@ -653,14 +730,21 @@ public final class ObjectStoreFloor implements DurableStorage {
     return commitNow();
   }
 
-  /** The generation the last commit published, or -1. */
-  public synchronized long currentGeneration() {
+  /** The generation the last commit published, or -1. Never waits on a commit in progress. */
+  public long currentGeneration() {
     return generation;
   }
 
-  /** The generations the bucket retains, oldest first: what {@link #restoreAt} can read. */
-  public synchronized List<Long> generations() {
-    return retained.stream().map(FloorDescriptor::generation).toList();
+  /**
+   * The generations the bucket retains, oldest first: what {@link #restoreAt} can read. Never waits
+   * on a commit in progress.
+   */
+  public List<Long> generations() {
+    return List.copyOf(retainedSnapshot);
+  }
+
+  private void publishRetained() {
+    retainedSnapshot = retained.stream().map(FloorDescriptor::generation).toList();
   }
 
   /**
@@ -676,17 +760,9 @@ public final class ObjectStoreFloor implements DurableStorage {
       if (loaded.manifest().isEmpty()) {
         return List.of();
       }
-      var current = loaded.manifest().generation();
       var out = new ArrayList<Long>();
-      for (var key : backend.list(prefix + GENERATIONS)) {
-        try {
-          var number = Long.parseLong(key.substring((prefix + GENERATIONS).length()));
-          if (number <= current) {
-            out.add(number);
-          }
-        } catch (NumberFormatException notADescriptor) {
-          // not one of ours
-        }
+      for (var descriptor : chainFrom(backend, prefix, loaded.manifest(), Integer.MAX_VALUE)) {
+        out.add(descriptor.generation());
       }
       out.sort(null);
       return List.copyOf(out);
@@ -695,7 +771,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     }
   }
 
-  /** Whether opening restored the local copy from the bucket. */
+  /** Whether opening restored any local log, in whole or in part, from the bucket. */
   public boolean restored() {
     return restored;
   }
@@ -709,14 +785,24 @@ public final class ObjectStoreFloor implements DurableStorage {
     if (conflict != null) {
       throw new IllegalStateException(conflict.getMessage(), conflict);
     }
+    resolvePending();
     var next = generation + 1;
+    var attempt = writer + "." + attempts.incrementAndGet();
     var proposed = new ArrayList<Chain>(chains.size());
     var uploads = new LinkedHashMap<String, byte[]>();
     var changed = generation < 0;
+    var bytesToShip = 0L;
     for (var chain : chains) {
       var copy = chain.copy();
-      changed |= advance(copy, next, uploads);
+      changed |= advance(copy, attempt, uploads);
       proposed.add(copy);
+    }
+    for (var bytes : uploads.values()) {
+      bytesToShip += bytes.length;
+    }
+    if (changed) {
+      // Behind until this attempt lands; cleared by adopt.
+      lagBytes = Math.max(lagBytes, Math.max(1, bytesToShip));
     }
     var vectorsGeneration = vectorsCurrent();
     if (!changed && vectorsGeneration == lastVectorsGeneration) {
@@ -724,63 +810,167 @@ public final class ObjectStoreFloor implements DurableStorage {
     }
     var descriptor =
         new FloorDescriptor(
-            next, writer, vectorsGeneration, proposed.stream().map(Chain::describe).toList());
+            next,
+            attempt,
+            currentDescriptorKey,
+            vectorsGeneration,
+            proposed.stream().map(Chain::describe).toList());
+    var key = descriptorKey(descriptor);
+    var bytes = descriptor.encode();
+    var entries = new TreeMap<String, Long>();
+    for (var store : descriptor.stores()) {
+      entries.put(store.name() + ".length", store.length());
+    }
+    entries.put("vectors", vectorsGeneration);
+    var manifest =
+        new StorageManifest(
+            next, hex(sha256().digest(bytes)), entries, System.currentTimeMillis(), attempt);
+    String newEtag;
     try {
       for (var upload : uploads.entrySet()) {
         backend.put(upload.getKey(), upload.getValue());
       }
-      var bytes = descriptor.encode();
-      backend.put(descriptorKey(next), bytes);
-      var entries = new TreeMap<String, Long>();
-      for (var store : descriptor.stores()) {
-        entries.put(store.name() + ".length", store.length());
-      }
-      entries.put("vectors", vectorsGeneration);
-      var manifest =
-          new StorageManifest(
-              next, hex(sha256().digest(bytes)), entries, System.currentTimeMillis(), writer);
-      var newEtag = manifests.compareAndPut(manifest, etag);
-      if (newEtag == null) {
-        conflict =
-            new ManifestConflictException(
-                "another writer advanced the object-store floor under '"
-                    + prefix
-                    + "' past generation "
-                    + generation
-                    + "; this one stops committing (one writer per prefix)");
-        throw new IllegalStateException(conflict.getMessage(), conflict);
-      }
-      etag = newEtag;
+      backend.put(key, bytes);
     } catch (IOException e) {
       throw new UncheckedIOException(
-          "cannot commit generation " + next + " of the object-store floor under '" + prefix + "'",
+          "cannot write generation " + next + " of the object-store floor under '" + prefix + "'",
           e);
     }
-    generation = next;
-    lastVectorsGeneration = vectorsGeneration;
+    var attemptPending = new Pending(manifest, key, descriptor, proposed, vectorsGeneration);
+    try {
+      newEtag = manifests.compareAndPut(manifest, etag);
+      if (newEtag == null) {
+        // Lost, or a retry answered 412 to a put that had already landed: read it back.
+        newEtag = readBack(attemptPending);
+      }
+    } catch (IOException e) {
+      // The put may have landed (a timeout after the store applied it): read it back.
+      pending = attemptPending;
+      resolvePendingOrThrow(e);
+      return generation;
+    }
+    adopt(attemptPending, newEtag);
+    return generation;
+  }
+
+  /**
+   * After a {@code false} conditional put: the manifest as it now is either names this attempt (it
+   * landed; adopt it) or another (another writer committed; stop).
+   */
+  private String readBack(Pending attempt) throws IOException {
+    var loaded = manifests.load();
+    if (isOurs(loaded.manifest(), attempt)) {
+      return loaded.etag();
+    }
+    throw fence(loaded.manifest());
+  }
+
+  /** Resolves an attempt whose outcome the last commit could not learn, before anything else. */
+  private void resolvePending() {
+    if (pending == null) {
+      return;
+    }
+    try {
+      resolvePendingOrThrow(null);
+    } catch (UncheckedIOException stillUnknown) {
+      throw stillUnknown;
+    }
+  }
+
+  private void resolvePendingOrThrow(IOException cause) {
+    StorageManifest current;
+    String currentEtag;
+    try {
+      var loaded = manifests.load();
+      current = loaded.manifest();
+      currentEtag = loaded.etag();
+    } catch (IOException readBackFailed) {
+      if (cause != null) {
+        readBackFailed.addSuppressed(cause);
+      }
+      throw new UncheckedIOException(
+          "the outcome of commit attempt "
+              + pending.manifest().writer()
+              + " is unknown and the manifest cannot be read back; the next commit resolves it",
+          readBackFailed);
+    }
+    var attempt = pending;
+    if (isOurs(current, attempt)) {
+      adopt(attempt, currentEtag);
+      return;
+    }
+    if (Objects.equals(currentEtag, etag)) {
+      // Nothing landed. Its objects carry its own attempt id; the next attempt uses new keys.
+      pending = null;
+      var failure =
+          new UncheckedIOException(
+              "commit attempt " + attempt.manifest().writer() + " did not land",
+              cause != null ? cause : new IOException("the manifest is unchanged"));
+      throw failure;
+    }
+    pending = null;
+    throw fence(current);
+  }
+
+  private static boolean isOurs(StorageManifest manifest, Pending attempt) {
+    return !manifest.isEmpty()
+        && manifest.generation() == attempt.manifest().generation()
+        && manifest.writer().equals(attempt.manifest().writer())
+        && manifest.contentHash().equals(attempt.manifest().contentHash());
+  }
+
+  private IllegalStateException fence(StorageManifest found) {
+    conflict =
+        new ManifestConflictException(
+            "another writer advanced the object-store floor under '"
+                + prefix
+                + "' past generation "
+                + generation
+                + " (the manifest names attempt "
+                + (found.isEmpty() ? "none" : found.writer())
+                + " at generation "
+                + (found.isEmpty() ? "-" : String.valueOf(found.generation()))
+                + "); this one stops committing (one writer per prefix)");
+    return new IllegalStateException(conflict.getMessage(), conflict);
+  }
+
+  /** Makes {@code attempt} this floor's committed state. */
+  private void adopt(Pending attempt, String newEtag) {
+    pending = null;
+    etag = newEtag;
+    generation = attempt.manifest().generation();
+    currentDescriptorKey = attempt.descriptorKey();
+    lastVectorsGeneration = attempt.vectorsGeneration();
     for (var i = 0; i < chains.size(); i++) {
-      chains.get(i).adopt(proposed.get(i));
+      var chain = chains.get(i);
+      var next = attempt.proposed().get(i);
+      if (next.rebased) {
+        forgetCompaction(chain.name);
+      }
+      chain.adopt(next);
     }
     commits.incrementAndGet();
+    lastCommitNanos = System.nanoTime();
+    lagBytes = 0;
     try {
-      writeMarker(next);
+      writeMarker(generation);
     } catch (IOException e) {
       // The bucket is right; the marker only settles a later disagreement. Logged, not fatal.
       LOG.log(System.Logger.Level.WARNING, "cannot write the floor's local marker", e);
     }
-    retained.addLast(descriptor);
+    retained.addLast(attempt.descriptor());
+    publishRetained();
     try {
       pruneRetained();
       if (!orphansCollected) {
-        // After the first commit this process won: the manifest was where this writer left it, so
-        // anything newer in the bucket was written by a commit that never landed.
+        // After the first commit this process won, anything not on the manifest's chain was
+        // written by an attempt that never landed.
         collectOrphans();
         orphansCollected = true;
       }
     } catch (IOException e) {
       LOG.log(System.Logger.Level.WARNING, "cannot prune the object-store floor's history", e);
     }
-    return next;
   }
 
   private synchronized void commitQuietly() {
@@ -789,18 +979,28 @@ public final class ObjectStoreFloor implements DurableStorage {
     } catch (RuntimeException e) {
       commitFailures.incrementAndGet();
       lastCommitError.set(String.valueOf(e.getMessage()));
-      LOG.log(System.Logger.Level.WARNING, "object-store floor commit failed", e);
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "object-store floor commit failed under ''"
+              + prefix
+              + "''; the bucket is "
+              + lag().toMillis()
+              + " ms and at least "
+              + lagBytes
+              + " bytes behind the local logs",
+          e);
     }
   }
 
   /**
-   * Extends {@code chain} with what its log appended, starting a new chain at {@code next} when the
-   * log was rewritten (or the chain never began). Records the segments to upload.
+   * Extends {@code chain} with what its log appended, starting a new chain when the log was
+   * rewritten (or the chain never began). Records the segments to upload, under {@code attempt}'s
+   * keys.
    *
    * @return whether the chain changed
    */
-  private boolean advance(Chain chain, long next, Map<String, byte[]> uploads) {
-    var rebase = chain.base < 0;
+  private boolean advance(Chain chain, String attempt, Map<String, byte[]> uploads) {
+    var rebase = !chain.started;
     var from = chain.length;
     var seen = chain.compactions;
     var parts = new ArrayList<FileDocumentStore.LogRead>();
@@ -821,7 +1021,8 @@ public final class ObjectStoreFloor implements DurableStorage {
       seen = read.compactions();
     }
     if (rebase) {
-      chain.base = next;
+      chain.started = true;
+      chain.rebased = chain.length > 0 || !chain.segments.isEmpty();
       chain.segments = List.of();
       chain.length = 0;
       chain.digest = sha256();
@@ -839,9 +1040,7 @@ public final class ObjectStoreFloor implements DurableStorage {
               + SEGMENTS
               + chain.name
               + "/"
-              + writer
-              + "-"
-              + chain.base
+              + attempt
               + "/"
               + String.format("%020d", chain.length);
       uploads.put(key, bytes);
@@ -887,13 +1086,21 @@ public final class ObjectStoreFloor implements DurableStorage {
           }
         }
       }
-      Files.createDirectories(target);
       var loaded = new ManifestStore(backend, prefix + MANIFEST).load();
       if (loaded.manifest().isEmpty()) {
         throw new IllegalArgumentException("no object-store floor under '" + prefix + "'");
       }
-      var bytes = backend.get(prefix + GENERATIONS + String.format("%020d", generation));
-      if (bytes == null) {
+      FloorDescriptor at = null;
+      FloorDescriptor newest = null;
+      for (var descriptor : chainFrom(backend, prefix, loaded.manifest(), Integer.MAX_VALUE)) {
+        if (newest == null) {
+          newest = descriptor;
+        }
+        if (descriptor.generation() == generation) {
+          at = descriptor;
+        }
+      }
+      if (at == null) {
         throw new IllegalArgumentException(
             "the floor under '"
                 + prefix
@@ -901,15 +1108,11 @@ public final class ObjectStoreFloor implements DurableStorage {
                 + generation
                 + " (an erasure purge or the retention window removed it)");
       }
-      var at = FloorDescriptor.decode(bytes);
-      var newest = readDescriptor(backend, prefix, loaded.manifest());
-      var chains =
-          List.of(
-              new Chain(MEMORIES, target.resolve("memories.log")),
-              new Chain(SESSIONS, target.resolve("sessions.log")),
-              new Chain(ATTACHMENTS, target.resolve("attachments.log")));
-      restoreInto(backend, at, chains);
-      restoreInto(backend, newest, List.of(new Chain(ERASURES, target.resolve("erasures.log"))));
+      Files.createDirectories(target);
+      for (var name : List.of(MEMORIES, SESSIONS, ATTACHMENTS)) {
+        writeLog(target.resolve(name + ".log"), downloadLog(backend, at, name).bytes());
+      }
+      writeLog(target.resolve("erasures.log"), downloadLog(backend, newest, ERASURES).bytes());
       var out = new LinkedHashMap<String, String>();
       out.put("generation", String.valueOf(at.generation()));
       out.put("vectors", String.valueOf(at.vectorsGeneration()));
@@ -921,122 +1124,162 @@ public final class ObjectStoreFloor implements DurableStorage {
     }
   }
 
-  private void restoreInto(FloorDescriptor descriptor, List<Chain> into) throws IOException {
-    restoreInto(backend, descriptor, into);
+  /** A log as a generation holds it, with the digest of its bytes. */
+  private record Downloaded(byte[] bytes, MessageDigest digest) {}
+
+  /** Reads {@code name}'s log of {@code descriptor} from its segments, verifying every hash. */
+  private static Downloaded downloadLog(
+      StorageBackend backend, FloorDescriptor descriptor, String name) throws IOException {
+    var store = descriptor.store(name);
+    if (store == null) {
+      throw new IOException("generation " + descriptor.generation() + " has no log named " + name);
+    }
+    var out = new ByteArrayOutputStream((int) Math.min(store.length(), Integer.MAX_VALUE - 8));
+    var whole = sha256();
+    for (var segment : store.segments()) {
+      var bytes = backend.get(segment.key());
+      if (bytes == null) {
+        throw new IOException(
+            "generation "
+                + descriptor.generation()
+                + " names segment "
+                + segment.key()
+                + ", which the bucket does not hold");
+      }
+      if (bytes.length != segment.length()
+          || !hex(sha256().digest(bytes)).equals(segment.sha256())) {
+        throw new IOException("segment " + segment.key() + " does not match its recorded hash");
+      }
+      whole.update(bytes);
+      out.write(bytes);
+    }
+    if (!hex(cloneDigest(whole).digest()).equals(store.sha256())) {
+      throw new IOException(
+          "the " + name + " log of generation " + descriptor.generation() + " fails its hash");
+    }
+    return new Downloaded(out.toByteArray(), whole);
   }
 
-  /** Writes each chain's log from {@code descriptor}'s segments, verifying every hash. */
-  private static void restoreInto(
-      StorageBackend backend, FloorDescriptor descriptor, List<Chain> into) throws IOException {
-    for (var chain : into) {
-      var store = descriptor.store(chain.name);
-      if (store == null) {
-        throw new IOException(
-            "generation " + descriptor.generation() + " has no log named " + chain.name);
-      }
-      var out = new ByteArrayOutputStream((int) Math.min(store.length(), Integer.MAX_VALUE - 8));
-      var whole = sha256();
-      for (var segment : store.segments()) {
-        var bytes = backend.get(segment.key());
-        if (bytes == null) {
-          throw new IOException(
-              "generation "
-                  + descriptor.generation()
-                  + " names segment "
-                  + segment.key()
-                  + ", which the bucket does not hold");
-        }
-        if (bytes.length != segment.length()
-            || !hex(sha256().digest(bytes)).equals(segment.sha256())) {
-          throw new IOException("segment " + segment.key() + " does not match its recorded hash");
-        }
-        whole.update(bytes);
-        out.write(bytes);
-      }
-      if (!hex(cloneDigest(whole).digest()).equals(store.sha256())) {
-        throw new IOException(
-            "the "
-                + chain.name
-                + " log of generation "
-                + descriptor.generation()
-                + " fails its hash");
-      }
-      var parent = chain.file.toAbsolutePath().getParent();
-      if (parent != null) {
-        Files.createDirectories(parent);
-      }
-      var tmp = chain.file.resolveSibling(chain.file.getFileName() + ".restore");
-      Files.write(tmp, out.toByteArray());
-      try (var channel =
-          java.nio.channels.FileChannel.open(tmp, java.nio.file.StandardOpenOption.WRITE)) {
-        channel.force(true);
-      }
-      Files.move(
-          tmp, chain.file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-      chain.base = store.segments().isEmpty() ? descriptor.generation() : baseOf(store);
-      chain.segments = store.segments();
-      chain.length = store.length();
-      chain.digest = whole;
-      chain.compactions = 0;
+  /** Replaces {@code file} with {@code bytes}, forced, by write-then-rename. */
+  private static void writeLog(Path file, byte[] bytes) throws IOException {
+    var parent = file.toAbsolutePath().getParent();
+    if (parent != null) {
+      Files.createDirectories(parent);
     }
+    var tmp = file.resolveSibling(file.getFileName() + ".restore");
+    Files.write(tmp, bytes);
+    try (var channel =
+        java.nio.channels.FileChannel.open(tmp, java.nio.file.StandardOpenOption.WRITE)) {
+      channel.force(true);
+    }
+    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
   }
 
   /**
-   * Settles a non-empty local copy against the bucket's current generation: each log whose first
-   * bytes are exactly the bucket's continues its chain; a log that differs is the newer state when
-   * this directory committed the bucket's current generation (it was compacted since, by an erasure
-   * purge that did not reach the bucket), and is shipped whole at the next commit. Anything else is
-   * refused.
+   * Settles every local log against the bucket's current generation (see {@link ObjectStoreFloor}).
+   *
+   * @return whether any log was restored, in whole or in part, from the bucket
    */
-  private void settle(FloorDescriptor current, java.util.OptionalLong marker) throws IOException {
-    var diverged = new ArrayList<String>();
+  private boolean settle(FloorDescriptor current) throws IOException {
+    var refused = new ArrayList<String>();
+    var restoredAny = false;
     for (var chain : chains) {
       var store = current.store(chain.name);
       if (store == null) {
-        diverged.add(chain.name);
+        refused.add(chain.name + " (the generation has no such log)");
         continue;
       }
-      var digest = prefixDigest(chain.file, store.length());
-      if (digest != null && hex(cloneDigest(digest).digest()).equals(store.sha256())) {
-        chain.base = store.segments().isEmpty() ? current.generation() : baseOf(store);
-        chain.segments = store.segments();
-        chain.length = store.length();
-        chain.digest = digest;
-        chain.compactions = 0;
-      } else {
-        diverged.add(chain.name);
+      var localLength = Files.exists(chain.file) ? Files.size(chain.file) : 0L;
+      if (localLength >= store.length()) {
+        var digest = prefixDigest(chain.file, store.length());
+        if (digest != null && hex(cloneDigest(digest).digest()).equals(store.sha256())) {
+          chain.continueFrom(store, digest);
+          continue;
+        }
       }
+      // Before the prefix rule: a compaction's output can itself be a prefix of the old log (it
+      // dropped only the tail), and restoring that "missing" tail would bring back what the
+      // compaction removed.
+      if (compactionRecorded(chain)) {
+        // This directory compacted the log and has not shipped the result: the next commit ships
+        // it whole (a new chain), and the marker entry goes when that commit lands.
+        LOG.log(
+            System.Logger.Level.INFO,
+            "object-store floor under ''{0}'': the local {1} log is a compaction of generation"
+                + " {2} not yet shipped; shipping it whole at the next commit",
+            prefix,
+            chain.name,
+            current.generation());
+        continue;
+      }
+      if (localLength < store.length()) {
+        var bucket = downloadLog(backend, current, chain.name);
+        var local = localLength == 0 ? new byte[0] : Files.readAllBytes(chain.file);
+        if (java.util.Arrays.equals(local, 0, local.length, bucket.bytes(), 0, local.length)) {
+          // An empty or shortened local log (a wiped directory, a tail a power cut never wrote):
+          // the bucket holds what was committed, so the local copy gets it back.
+          writeLog(chain.file, bucket.bytes());
+          chain.continueFrom(store, bucket.digest());
+          restoredAny = true;
+          continue;
+        }
+      }
+      refused.add(chain.name);
     }
-    if (diverged.isEmpty()) {
-      return;
+    if (!refused.isEmpty()) {
+      throw new IllegalStateException(
+          "the local copy at "
+              + localCache
+              + " and the object-store floor under '"
+              + prefix
+              + "' (generation "
+              + current.generation()
+              + ") disagree on "
+              + refused
+              + ": the local log neither extends the bucket's nor is a part of it, and this"
+              + " directory recorded no compaction that produced it. Nothing was written. Move the"
+              + " local log aside to restore it from the floor, or point the server at the floor"
+              + " this copy belongs to.");
     }
-    if (marker.isPresent() && marker.getAsLong() >= current.generation()) {
-      // This directory wrote the bucket's current generation and has moved on since: its logs are
-      // the newer state. They start new chains at the next commit (base stays -1).
+    return restoredAny;
+  }
+
+  /** Whether the marker records a compaction that produced exactly the local log's first bytes. */
+  private boolean compactionRecorded(Chain chain) throws IOException {
+    var entry = unshippedCompactions.get(chain.name);
+    if (entry == null) {
+      return false;
+    }
+    var digest = prefixDigest(chain.file, Long.parseLong(entry[0]));
+    return digest != null && hex(digest.digest()).equals(entry[1]);
+  }
+
+  /**
+   * Called by a store right after it compacted, holding its write lock: records the rewritten log
+   * (length and SHA-256) in the marker, so a reopen before the next commit tells this compaction
+   * from a log that lost its tail.
+   */
+  private void compacted(Chain chain) {
+    try {
+      var length = Files.size(chain.file);
+      var digest = prefixDigest(chain.file, length);
+      synchronized (markerLock) {
+        unshippedCompactions.put(
+            chain.name, new String[] {String.valueOf(length), hex(digest.digest())});
+      }
+      writeMarker(-2);
+    } catch (IOException | RuntimeException e) {
       LOG.log(
-          System.Logger.Level.INFO,
-          "object-store floor under ''{0}'': local {1} differ(s) from generation {2}, which this"
-              + " directory committed; shipping them whole at the next commit",
-          prefix,
-          diverged,
-          current.generation());
-      return;
+          System.Logger.Level.WARNING,
+          "cannot record the compaction of the " + chain.name + " log in the floor's marker",
+          e);
     }
-    throw new IllegalStateException(
-        "the local copy at "
-            + localCache
-            + " and the object-store floor under '"
-            + prefix
-            + "' (generation "
-            + current.generation()
-            + ") disagree on "
-            + diverged
-            + ", and this directory "
-            + (marker.isPresent()
-                ? "last committed generation " + marker.getAsLong()
-                : "never committed to that floor")
-            + ". Nothing was written. Move the local copy aside to restore from the floor, or"
-            + " point the server at the floor this copy belongs to.");
+  }
+
+  private void forgetCompaction(String log) {
+    synchronized (markerLock) {
+      unshippedCompactions.remove(log);
+    }
   }
 
   /** The digest of {@code file}'s first {@code length} bytes, or {@code null} if it is shorter. */
@@ -1063,33 +1306,14 @@ public final class ObjectStoreFloor implements DurableStorage {
     return digest;
   }
 
-  /** The chain base a store's segments were written under, read off the first segment's key. */
-  private static long baseOf(FloorDescriptor.Store store) {
-    var key = store.segments().getFirst().key();
-    var parts = key.split("/");
-    var chainDir = parts[parts.length - 2];
-    return Long.parseLong(chainDir.substring(chainDir.lastIndexOf('-') + 1));
-  }
-
-  private boolean localIsEmpty(java.util.OptionalLong marker) throws IOException {
-    if (marker.isPresent()) {
-      return false;
-    }
-    for (var chain : chains) {
-      if (Files.exists(chain.file) && Files.size(chain.file) > 0) {
-        return false;
-      }
-    }
-    return !VectorCollectionIndex.holdsCollection(localCache.resolve("vectors"));
-  }
-
   private FloorDescriptor descriptorNamedBy(StorageManifest manifest) throws IOException {
     return readDescriptor(backend, prefix, manifest);
   }
 
+  /** The descriptor the manifest names: its generation and attempt, checked against its hash. */
   private static FloorDescriptor readDescriptor(
       StorageBackend backend, String prefix, StorageManifest manifest) throws IOException {
-    var key = prefix + GENERATIONS + String.format("%020d", manifest.generation());
+    var key = descriptorKey(prefix, manifest.generation(), manifest.writer());
     var bytes = backend.get(key);
     if (bytes == null) {
       throw new IOException(
@@ -1103,27 +1327,47 @@ public final class ObjectStoreFloor implements DurableStorage {
       throw new IOException(
           "the descriptor of generation " + manifest.generation() + " does not match the manifest");
     }
-    return FloorDescriptor.decode(bytes);
+    var descriptor = FloorDescriptor.decode(bytes);
+    if (descriptor.generation() != manifest.generation()
+        || !descriptor.writer().equals(manifest.writer())) {
+      throw new IOException(key + " does not describe the attempt the manifest names");
+    }
+    return descriptor;
+  }
+
+  /**
+   * The descriptors on the manifest's chain, newest first, at most {@code limit}: the current one,
+   * then each one's {@code previous} while the bucket still holds it.
+   */
+  private static List<FloorDescriptor> chainFrom(
+      StorageBackend backend, String prefix, StorageManifest manifest, int limit)
+      throws IOException {
+    var out = new ArrayList<FloorDescriptor>();
+    var descriptor = readDescriptor(backend, prefix, manifest);
+    out.add(descriptor);
+    while (out.size() < limit && !descriptor.previous().isEmpty()) {
+      var bytes = backend.get(descriptor.previous());
+      if (bytes == null) {
+        break; // pruned or purged: the chain ends here
+      }
+      descriptor = FloorDescriptor.decode(bytes);
+      out.add(descriptor);
+    }
+    return out;
   }
 
   /** Reads the retained descriptors (up to the window, ending at {@code current}). */
   private void loadRetained(FloorDescriptor current) throws IOException {
-    var numbers = new ArrayList<Long>();
-    for (var key : backend.list(prefix + GENERATIONS)) {
-      var number = descriptorNumber(key);
-      if (number >= 0 && number < current.generation()) {
-        numbers.add(number);
-      }
+    var loaded = manifests.load();
+    var chain = chainFrom(backend, prefix, loaded.manifest(), retainGenerations);
+    for (var i = chain.size() - 1; i >= 0; i--) {
+      retained.addLast(chain.get(i));
     }
-    numbers.sort(null);
-    var from = Math.max(0, numbers.size() - (retainGenerations - 1));
-    for (var number : numbers.subList(from, numbers.size())) {
-      var bytes = backend.get(descriptorKey(number));
-      if (bytes != null) {
-        retained.addLast(FloorDescriptor.decode(bytes));
-      }
+    if (retained.isEmpty() || retained.peekLast().generation() != current.generation()) {
+      retained.clear();
+      retained.addLast(current);
     }
-    retained.addLast(current);
+    publishRetained();
   }
 
   // ------------------------------------------------------------------ pruning
@@ -1137,6 +1381,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     if (dropped.isEmpty()) {
       return;
     }
+    publishRetained();
     var referenced = new HashSet<String>();
     var oldestVectors = Long.MAX_VALUE;
     for (var kept : retained) {
@@ -1146,7 +1391,7 @@ public final class ObjectStoreFloor implements DurableStorage {
       }
     }
     for (var drop : dropped) {
-      backend.delete(descriptorKey(drop.generation()));
+      backend.delete(descriptorKey(drop));
       for (var key : drop.segmentKeys()) {
         if (!referenced.contains(key)) {
           backend.delete(key);
@@ -1159,14 +1404,14 @@ public final class ObjectStoreFloor implements DurableStorage {
   }
 
   /**
-   * Deletes descriptors newer than the current generation and segments no retained generation
-   * references: what commits that never landed left behind.
+   * Deletes descriptors and segments no retained generation references: what attempts that never
+   * landed left behind.
    */
   private void collectOrphans() throws IOException {
     var keep = new HashSet<String>();
     for (var kept : retained) {
       keep.addAll(kept.segmentKeys());
-      keep.add(descriptorKey(kept.generation()));
+      keep.add(descriptorKey(kept));
     }
     for (var key : backend.list(prefix + GENERATIONS)) {
       if (!keep.contains(key)) {
@@ -1247,40 +1492,71 @@ public final class ObjectStoreFloor implements DurableStorage {
 
   // ------------------------------------------------------------------ helpers
 
-  private String descriptorKey(long number) {
-    return prefix + GENERATIONS + String.format("%020d", number);
+  private String descriptorKey(FloorDescriptor descriptor) {
+    return descriptorKey(prefix, descriptor.generation(), descriptor.writer());
   }
 
-  private long descriptorNumber(String key) {
-    var base = prefix + GENERATIONS;
-    if (!key.startsWith(base)) {
-      return -1;
-    }
-    try {
-      return Long.parseLong(key.substring(base.length()));
-    } catch (NumberFormatException notOurs) {
-      return -1;
-    }
+  private static String descriptorKey(String prefix, long generation, String attempt) {
+    return prefix + GENERATIONS + String.format("%020d", generation) + "-" + attempt;
   }
 
-  private java.util.OptionalLong readMarker() throws IOException {
+  /** The local marker: the generation last committed here, and unshipped compactions. */
+  private record Marker(long generation, Map<String, String[]> compactions) {}
+
+  private Marker readMarker() throws IOException {
     var file = localCache.resolve(MARKER);
     if (!Files.isRegularFile(file)) {
-      return java.util.OptionalLong.empty();
+      return new Marker(-1, Map.of());
     }
-    var text = Files.readString(file, StandardCharsets.UTF_8).trim();
-    try {
-      return java.util.OptionalLong.of(Long.parseLong(text));
-    } catch (NumberFormatException e) {
-      throw new IOException("unreadable floor marker " + file + ": '" + text + "'", e);
+    var generation = -1L;
+    var compactions = new TreeMap<String, String[]>();
+    for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+      var parts = line.trim().split(" ");
+      try {
+        if (parts.length == 2 && parts[0].equals("generation")) {
+          generation = Long.parseLong(parts[1]);
+        } else if (parts.length == 4 && parts[0].equals("compacted")) {
+          Long.parseLong(parts[2]);
+          compactions.put(parts[1], new String[] {parts[2], parts[3]});
+        } else if (!line.isBlank()) {
+          throw new NumberFormatException("unknown line");
+        }
+      } catch (NumberFormatException e) {
+        throw new IOException("unreadable floor marker " + file + ": '" + line + "'", e);
+      }
     }
+    return new Marker(generation, compactions);
   }
 
+  /** Writes the marker; {@code number} -2 keeps the generation already recorded. */
   private void writeMarker(long number) throws IOException {
-    var file = localCache.resolve(MARKER);
-    var tmp = localCache.resolve(MARKER + ".tmp");
-    Files.writeString(tmp, number + "\n", StandardCharsets.UTF_8);
-    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    synchronized (markerLock) {
+      var file = localCache.resolve(MARKER);
+      var recorded = number;
+      if (number == -2) {
+        recorded = Files.isRegularFile(file) ? readMarker().generation() : -1;
+      }
+      var out = new StringBuilder();
+      if (recorded >= 0) {
+        out.append("generation ").append(recorded).append('\n');
+      }
+      for (var entry : unshippedCompactions.entrySet()) {
+        out.append("compacted ")
+            .append(entry.getKey())
+            .append(' ')
+            .append(entry.getValue()[0])
+            .append(' ')
+            .append(entry.getValue()[1])
+            .append('\n');
+      }
+      var tmp = localCache.resolve(MARKER + ".tmp");
+      Files.writeString(tmp, out.toString(), StandardCharsets.UTF_8);
+      try (var channel =
+          java.nio.channels.FileChannel.open(tmp, java.nio.file.StandardOpenOption.WRITE)) {
+        channel.force(true);
+      }
+      Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
   }
 
   private static MessageDigest sha256() {
@@ -1317,8 +1593,11 @@ public final class ObjectStoreFloor implements DurableStorage {
   }
 
   /**
-   * The ledger, committing the floor on every record so "durable on return" holds in the bucket as
-   * well as on the local disk.
+   * The ledger: every entry is durable on the local disk when {@link #record} returns (the file
+   * ledger forces each write), and the floor's commit thread is asked to ship it; the call waits
+   * for that commit up to {@link Builder#ledgerCommitWait}, never for the floor's lock, and never
+   * throws because the bucket is down. {@link ObjectStoreFloor#ledgerPending()} says whether the
+   * bucket has it yet.
    */
   private final class ShippedLedger implements ErasureLedger {
     private final FileErasureLedger local;
@@ -1330,16 +1609,26 @@ public final class ObjectStoreFloor implements DurableStorage {
     @Override
     public void record(ErasureCertificate certificate) {
       local.record(certificate);
+      if (closed || committer.isShutdown()) {
+        return; // the closing commit ships it
+      }
       try {
-        commit();
-      } catch (RuntimeException e) {
-        throw new UncheckedIOException(
-            new IOException(
-                "the erasure was recorded in the local ledger but could not be committed to the"
-                    + " object-store floor under '"
-                    + prefix
-                    + "'",
-                e));
+        committer
+            .submit(ObjectStoreFloor.this::commitQuietly)
+            .get(ledgerCommitWait.toMillis(), TimeUnit.MILLISECONDS);
+      } catch (java.util.concurrent.TimeoutException slow) {
+        LOG.log(
+            System.Logger.Level.WARNING,
+            "erasure {0} is recorded locally; its commit to the object-store floor under ''{1}''"
+                + " did not finish within {2} and continues in the background",
+            certificate.requestId(),
+            prefix,
+            ledgerCommitWait);
+      } catch (java.util.concurrent.ExecutionException
+          | java.util.concurrent.RejectedExecutionException e) {
+        LOG.log(System.Logger.Level.WARNING, "cannot ask the floor to commit an erasure", e);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
       }
     }
 
