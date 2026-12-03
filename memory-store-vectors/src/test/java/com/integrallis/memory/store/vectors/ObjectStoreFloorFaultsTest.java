@@ -430,6 +430,36 @@ class ObjectStoreFloorFaultsTest {
   }
 
   @Test
+  @DisplayName(
+      "when a twin with the writer's id commits first, it wins and loses no committed write")
+  void aTwinThatCommitsFirstWinsAndLosesNothing() throws Exception {
+    var heap = new HeapStorageBackend();
+    var writerDir = dir.resolve("writer");
+    var twinDir = dir.resolve("twin");
+    try (var writer = floor(heap, writerDir).open()) {
+      writer.documentStore().put("k0", "committed by the writer");
+      writer.commit();
+      Files.createDirectories(twinDir);
+      Files.copy(
+          writerDir.resolve(ObjectStoreFloor.MARKER), twinDir.resolve(ObjectStoreFloor.MARKER));
+      try (var twin = floor(heap, twinDir).open()) {
+        twin.documentStore().put("k1", "committed by the twin, first");
+        twin.commit(); // first to commit wins
+        writer.documentStore().put("k2", "the writer, too late");
+        assertThatThrownBy(writer::commit).hasMessageContaining("another writer");
+        closeStores(twin);
+      }
+      closeStores(writer);
+    }
+    try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
+      assertThat(fresh.documentStore().get("k0")).contains("committed by the writer");
+      assertThat(fresh.documentStore().get("k1")).contains("committed by the twin, first");
+      assertThat(fresh.documentStore().get("k2")).isEmpty();
+      closeStores(fresh);
+    }
+  }
+
+  @Test
   @DisplayName("a directory holding only a restored copy of the writer's marker is fenced")
   void aRestoredMarkerIsFenced() throws Exception {
     var heap = new HeapStorageBackend();
