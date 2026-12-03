@@ -5632,6 +5632,18 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Whether {@code memory} held at {@code believedAt}, read as known at {@code knownAt} when given:
+   * the record was current then and no claim recorded by then had closed it (#293 re-review).
+   */
+  private static boolean holdsAt(
+      MemoryRecord memory, Instant believedAt, Optional<Instant> knownAt) {
+    var validity = memory.validity();
+    return knownAt
+        .map(known -> validity.wasKnownAt(known) && validity.isValidAt(believedAt, known))
+        .orElseGet(() -> validity.isValidAt(believedAt));
+  }
+
+  /**
    * Loads the records behind a ranked hit list and, when {@code touch} is set, records that each
    * was read.
    */
@@ -5647,8 +5659,7 @@ public final class MemoryStore implements AutoCloseable {
    * rule a secured window and the #478 deepening share (review of #487).
    */
   private static boolean servable(MemoryRecord memory, MemoryFilter filter, Instant now) {
-    return memory.validity().isValidAt(filter.validAt().orElse(now))
-        && filter.knownAt().map(memory.validity()::wasKnownAt).orElse(true)
+    return holdsAt(memory, filter.validAt().orElse(now), filter.knownAt())
         && !"pending".equals(memory.metadata().get(REVIEW_KEY));
   }
 
@@ -5747,8 +5758,7 @@ public final class MemoryStore implements AutoCloseable {
     for (var hit : hits) {
       var maybe =
           get(scope, hit.id())
-              .filter(memory -> memory.validity().isValidAt(believedAt))
-              .filter(memory -> knownAt.map(memory.validity()::wasKnownAt).orElse(true))
+              .filter(memory -> holdsAt(memory, believedAt, knownAt))
               .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)));
       if (maybe.isPresent()) {
         maxScore = Math.max(maxScore, hit.score());
@@ -5757,8 +5767,7 @@ public final class MemoryStore implements AutoCloseable {
     var maxScoreFinal = maxScore;
     for (var hit : hits) {
       get(scope, hit.id())
-          .filter(memory -> memory.validity().isValidAt(believedAt))
-          .filter(memory -> knownAt.map(memory.validity()::wasKnownAt).orElse(true))
+          .filter(memory -> holdsAt(memory, believedAt, knownAt))
           .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)))
           .ifPresent(
               memory -> {

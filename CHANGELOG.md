@@ -60,7 +60,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
     resolved.
   - A record's journal history (`AdmissionJournal.history`, `GET /api/v1/audit/journal`) now also
     includes lines about other records that name it as `otherId` (a claim that superseded it, one
-    it left standing, a duplicate of it), following a supersession forward.
+    it left standing, a duplicate of it), following a supersession forward. `Memory.journalHistory`
+    filters every returned line as the journal itself does, so a line about a record the caller
+    may not read never comes back (`JournalReadPathsConformanceTest`).
+  - A time-travel read with a known-time now reads validity as known then: a claim recorded after
+    `knownAt` no longer closes the window. Fixed in recall, `MemoryFilter.matches` (and so
+    `GET /api/v1/records?validAt=&knownAt=`) and the CLI's `--as-of --known-at`; the vectors-store
+    pushdown keeps a superset in that case and recall applies the exact check. Before, recall
+    `asOf(t)` after a later retraction returned nothing.
 
 - CI hygiene and tests that could not tell on from off:
   - The e2e job runs on pushes to main as well as on pull requests; before, a merge never ran it.

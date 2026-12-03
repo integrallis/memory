@@ -655,7 +655,7 @@ class TaskWriteRevertTest {
         recall =
             filter ->
                 store
-                    .recall(USER, "build", new float[] {1, 0, 0, 0}, 10, filter, later, false)
+                    .recall(USER, "build make", new float[] {1, 1, 0, 0}, 10, filter, later, false)
                     .stream()
                     .map(MemoryRecord::id)
                     .toList();

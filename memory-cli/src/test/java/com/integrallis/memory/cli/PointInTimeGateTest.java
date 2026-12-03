@@ -151,8 +151,11 @@ class PointInTimeGateTest {
       List<MemoryRecord> records, Instant asOf, Optional<Instant> knownAt) {
     var ids = new TreeSet<String>();
     for (var record : records) {
-      if (record.validity().isValidAt(asOf)
-          && knownAt.map(record.validity()::wasKnownAt).orElse(true)) {
+      // With a known-time, validity is read as known then: a claim recorded later does not count
+      // (#293 re-review; the oracle used to count it, which is the defect recall had).
+      if (knownAt
+          .map(k -> record.validity().wasKnownAt(k) && record.validity().isValidAt(asOf, k))
+          .orElseGet(() -> record.validity().isValidAt(asOf))) {
         ids.add(record.id());
       }
     }

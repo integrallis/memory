@@ -135,7 +135,9 @@ record CliRecord(
 
   /** Whether this version was true at {@code asOf} as the store knew it at {@code knownAt}. */
   boolean holdsAt(Instant asOf, Optional<Instant> knownAt) {
-    return validity.isValidAt(asOf) && knownAt.map(validity::wasKnownAt).orElse(true);
+    return knownAt
+        .map(known -> validity.wasKnownAt(known) && validity.isValidAt(asOf, known))
+        .orElseGet(() -> validity.isValidAt(asOf));
   }
 
   /** Whether this version is what the store believes now: still true and still the record. */

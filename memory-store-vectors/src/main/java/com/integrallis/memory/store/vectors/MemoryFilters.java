@@ -185,7 +185,13 @@ final class MemoryFilters {
             at -> {
               var t = epochMillis(at);
               clauses.add(new Filter.NumericRange(VALID_FROM, null, false, t, true));
-              clauses.add(new Filter.NumericRange(VALID_TO, t, false, null, false));
+              // The validTo column is the earliest claim of all, including claims recorded after
+              // a knownAt. With knownAt, MemoryFilter.matches reads validity as known then, which
+              // a column cannot express: the upper bound is left to the caller's exact check
+              // (recall re-filters every hit), so the pushdown keeps a superset, never fewer.
+              if (filter.knownAt().isEmpty()) {
+                clauses.add(new Filter.NumericRange(VALID_TO, t, false, null, false));
+              }
             });
 
     filter
