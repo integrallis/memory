@@ -125,14 +125,26 @@ public final class ModelJarsEmbedder implements Embedder, AutoCloseable {
   }
 
   /**
+   * The refusals the pure-Java backends (models 0.5.22) give an input longer than the model's
+   * window: "... tokens exceeds the model's context length of N" (BERT, the llama encoder, LFM2)
+   * and "sequence length must be in [1, N]" (EmbeddingGemma 2). models has no typed exception for
+   * this yet; until it does, both messages are recognised here.
+   */
+  private static final java.util.regex.Pattern TOO_LONG =
+      java.util.regex.Pattern.compile("context length|^sequence length must be in \\[1, [0-9]+\\]");
+
+  static boolean inputTooLong(String message) {
+    return message != null && TOO_LONG.matcher(message).find();
+  }
+
+  /**
    * The model's failure as an {@link InferenceFailedException}, so a server answers 503 rather than
    * 400 (review of #477). An input longer than the model's context stays an {@link
    * IllegalArgumentException}: that is the caller's input, and consolidation compresses a summary
    * that outgrew the window on exactly that exception.
    */
   private RuntimeException asInferenceFailure(RuntimeException failed) {
-    if (failed instanceof IllegalArgumentException
-        && String.valueOf(failed.getMessage()).contains("context length")) {
+    if (failed instanceof IllegalArgumentException && inputTooLong(failed.getMessage())) {
       return failed;
     }
     if (failed instanceof InferenceFailedException) {

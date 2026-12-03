@@ -782,6 +782,76 @@ public final class Consolidation {
   }
 
   /**
+   * The access policy of a summary of records with these policies (review of #477): a summary
+   * restates its sources, so it is readable only by those who could read every one of them.
+   *
+   * <ul>
+   *   <li>Sensitivity: the highest among the sources.
+   *   <li>Visibility: the narrowest. TENANT only when every source is; SEGMENT when no source is
+   *       narrower; PRIVATE to the one owner when every narrower source is that owner's PRIVATE
+   *       record; otherwise SHARED, readable only through a grant.
+   *   <li>Grants: only those every narrower source carries, and only for PRIVATE or SHARED (a wider
+   *       visibility needs none).
+   * </ul>
+   *
+   * With no sources it is the default policy.
+   */
+  static com.integrallis.memory.api.security.AccessPolicy narrowest(
+      List<com.integrallis.memory.api.security.AccessPolicy> policies) {
+    var defaults = com.integrallis.memory.api.security.AccessPolicy.defaults();
+    if (policies.isEmpty()) {
+      return defaults;
+    }
+    var sensitivity = defaults.sensitivity();
+    for (var policy : policies) {
+      if (policy.sensitivity().ordinal() > sensitivity.ordinal()) {
+        sensitivity = policy.sensitivity();
+      }
+    }
+    var narrow =
+        policies.stream()
+            .filter(
+                p ->
+                    p.visibility() == com.integrallis.memory.api.security.Visibility.PRIVATE
+                        || p.visibility() == com.integrallis.memory.api.security.Visibility.SHARED)
+            .toList();
+    if (narrow.isEmpty()) {
+      var allTenant =
+          policies.stream()
+              .allMatch(
+                  p -> p.visibility() == com.integrallis.memory.api.security.Visibility.TENANT);
+      return defaults
+          .withVisibility(
+              allTenant
+                  ? com.integrallis.memory.api.security.Visibility.TENANT
+                  : com.integrallis.memory.api.security.Visibility.SEGMENT)
+          .withSensitivity(sensitivity);
+    }
+    var grants = new ArrayList<>(narrow.getFirst().grants());
+    for (var policy : narrow) {
+      grants.retainAll(policy.grants());
+    }
+    var owners =
+        narrow.stream()
+            .map(com.integrallis.memory.api.security.AccessPolicy::ownerId)
+            .distinct()
+            .toList();
+    var onePrivateOwner =
+        narrow.stream()
+                .allMatch(
+                    p -> p.visibility() == com.integrallis.memory.api.security.Visibility.PRIVATE)
+            && owners.size() == 1
+            && owners.getFirst().isPresent();
+    return new com.integrallis.memory.api.security.AccessPolicy(
+        onePrivateOwner
+            ? com.integrallis.memory.api.security.Visibility.PRIVATE
+            : com.integrallis.memory.api.security.Visibility.SHARED,
+        sensitivity,
+        onePrivateOwner ? owners.getFirst() : java.util.Optional.empty(),
+        grants);
+  }
+
+  /**
    * The next counter-numbered id the store does not already hold (#227). A tier is rebuilt with its
    * counters at 0 after a restart, over a store that already holds {@code sum-s1} and on; the
    * counter skips past every id that exists, so a new summary never replaces an earlier one and its
@@ -828,21 +898,17 @@ public final class Consolidation {
     // Captured before the sources are read (#317, #340).
     var readEpoch = backend.erasureEpoch();
     var texts = new ArrayList<String>(sourceIds.size());
-    // A summary restates its sources, so it is at least as sensitive as the most sensitive one
-    // (review of #477); a default would let a CONFIDENTIAL source leak to INTERNAL readers.
-    var sensitivity = com.integrallis.memory.api.security.AccessPolicy.defaults().sensitivity();
+    // A summary restates its sources, so it is readable only as widely as the narrowest of them
+    // (review of #477): their highest sensitivity, their narrowest visibility (narrowest).
+    var policies = new ArrayList<com.integrallis.memory.api.security.AccessPolicy>();
     for (var sourceId : sourceIds) {
       var source = backend.get(sourceId);
       if (source.isPresent()) {
         texts.add(source.get().content());
-        var sourceLevel = source.get().access().sensitivity();
-        if (sourceLevel.ordinal() > sensitivity.ordinal()) {
-          sensitivity = sourceLevel;
-        }
+        policies.add(source.get().access());
       }
     }
-    var access =
-        com.integrallis.memory.api.security.AccessPolicy.defaults().withSensitivity(sensitivity);
+    var access = narrowest(policies);
     var summary = summarizer.summarize(List.copyOf(texts), instruction);
     if (summary == null || summary.isBlank()) {
       // One retry, then fail loudly: silently dropping a summary caps recall for reasons
@@ -868,7 +934,10 @@ public final class Consolidation {
           readEpoch);
     } catch (IllegalArgumentException maybeTooLong) {
       var message = String.valueOf(maybeTooLong.getMessage());
-      if (!message.contains("context length")) {
+      // Both refusals the pure-Java backends give an over-long input (models 0.5.22 has no typed
+      // exception for it): BERT-style "context length", EmbeddingGemma 2's "sequence length".
+      if (!message.contains("context length")
+          && !message.startsWith("sequence length must be in [1, ")) {
         throw maybeTooLong;
       }
       // The summary outgrew the embedder's window (found live: an uncapped global at 2350 tokens

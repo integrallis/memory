@@ -36,8 +36,14 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class InMemoryAdmissionQuota implements AdmissionQuota {
 
-  /** Key: {@code writer + "|" + scope.segmentKey()}. */
-  private final Map<String, AtomicLong> counts = new ConcurrentHashMap<>();
+  /**
+   * One counter per (writer, segment), keyed by a record: a joined string let writer {@code w|t1}
+   * in tenant {@code x} share a count with writer {@code w} in tenant {@code t1|x} (review of
+   * #477).
+   */
+  private record Key(String writer, String segmentKey) {}
+
+  private final Map<Key, AtomicLong> counts = new ConcurrentHashMap<>();
 
   private final long limit;
 
@@ -84,7 +90,7 @@ public final class InMemoryAdmissionQuota implements AdmissionQuota {
     return counter == null ? 0 : counter.get();
   }
 
-  private static String key(String writer, MemoryScope scope) {
-    return writer + "|" + scope.segmentKey();
+  private static Key key(String writer, MemoryScope scope) {
+    return new Key(writer, scope.segmentKey());
   }
 }
