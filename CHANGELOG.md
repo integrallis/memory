@@ -73,6 +73,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
     - A model failure is an `InferenceFailedException` (memory-api), raised by `ModelJarsEmbedder`
       and `LocalReranker`, and the server answers it with 503 instead of 400. An input longer than
       the model's context is still the caller's 400.
+  - Final review of #477:
+    - Consolidation tiers and admission-quota counters are keyed by records, not joined strings:
+      user `xk#agent:bob` shared a tier with user `xk` writing as agent `bob`, and the second
+      segment was never consolidated.
+    - EmbeddingGemma 2's over-length refusal ("sequence length must be in [1, N]") is recognised
+      beside "context length", so the text is split, not answered 503 (integrallis/models#565 asks
+      for a typed exception).
+    - A summary takes the narrowest visibility of its sources as well as their highest
+      sensitivity: a summary of an agent's PRIVATE records is PRIVATE to that agent, of two
+      owners' private records SHARED with only the grants every source carries.
   - `POST /api/v1/memories/consolidate` acts as the caller (part of #473): it takes an optional
     `agentId` and is refused, as `/maintenance` is, to an agent while agent memories are private and
     through a read-only attachment (`Memory.requireMayConsolidate`).

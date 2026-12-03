@@ -48,7 +48,16 @@ public class ConsolidationService {
   private final int arcSize;
   private final ObjectProvider<Memory> memory;
   private final Summarizer summarizer;
-  private final Map<String, Consolidation> tiers = new ConcurrentHashMap<>();
+
+  /**
+   * Which tier: a segment, and under agent privacy the writing agent. A record, not a joined
+   * string: a user id may contain any separator a string key would use, and user {@code
+   * xk#agent:bob} once shared a tier with user {@code xk} writing as agent {@code bob} (review of
+   * #477).
+   */
+  private record TierKey(String segmentKey, Optional<String> agent) {}
+
+  private final Map<TierKey, Consolidation> tiers = new ConcurrentHashMap<>();
   private final java.util.concurrent.atomic.AtomicLong failures =
       new java.util.concurrent.atomic.AtomicLong();
 
@@ -182,9 +191,8 @@ public class ConsolidationService {
     var segment = scope.segment();
     var agent =
         engine.secured().isolation().agentPrivate() ? scope.agentId() : Optional.<String>empty();
-    var key = segment.segmentKey() + agent.map(id -> "#agent:" + id).orElse("");
     return tiers.computeIfAbsent(
-        key,
+        new TierKey(segment.segmentKey(), agent),
         unused ->
             engine.consolidation(
                 agent
