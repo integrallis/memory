@@ -196,8 +196,14 @@ abstract class DreamStagesHttpTest {
         assertThat(entry.path("authority").asString()).isEqualTo("CONSOLIDATION");
         var record = op.equals("ADD") ? entry.path("after") : entry.path("before");
         // A pattern note says that the memory recurs, so it never restates its source verbatim.
-        assertThat(record.path("content").asString())
-            .isEqualTo(op.equals("ADD") ? "Recurs across 2 sessions (s1,s2): " + content : content);
+        // and names its source, so notes about two sources with the same text are not duplicates.
+        if (op.equals("ADD")) {
+          assertThat(record.path("content").asString())
+              .startsWith("Recurs across 2 sessions (s1,s2) from ")
+              .endsWith(": " + content);
+        } else {
+          assertThat(record.path("content").asString()).isEqualTo(content);
+        }
       }
     } else {
       // Off, the stage never ran; and no other single stage makes a change on this fixture.

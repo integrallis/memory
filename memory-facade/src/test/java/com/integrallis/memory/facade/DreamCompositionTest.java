@@ -179,7 +179,7 @@ class DreamCompositionTest {
                 assertThat(c.operation()).isEqualTo(Change.Operation.SUPERSEDE);
                 assertThat(c.target()).hasValue(older);
                 assertThat(c.record().orElseThrow().content())
-                    .isEqualTo("Recurs across 3 sessions (s1,s2,s3): " + TEXTS[2]);
+                    .isEqualTo("Recurs across 3 sessions (s1,s2,s3) from src: " + TEXTS[2]);
               });
       m.acceptProposal(SELF, JORDAN, grown.id());
       var openNotes =
