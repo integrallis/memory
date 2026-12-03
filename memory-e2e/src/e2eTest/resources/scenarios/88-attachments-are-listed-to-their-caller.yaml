@@ -1,0 +1,29 @@
+name: attachments-are-listed-to-their-caller
+source: "#489 review; GET /api/v1/attachments and the answer to POST list only the caller's attachments (Memory.attachments(Principal)), never every tenant's"
+story: >-
+  When I list my attachments, or attach myself to something, the answer names my attachments and
+  nothing about who else, in my tenant or another, is attached to what.
+# Synthetic functional fixture, not a benchmark. No model is involved.
+server:
+  config:
+    facts: "false"
+steps:
+  - request:
+      method: POST
+      path: /api/v1/attachments
+      body: {userId: initech-secret-ops, namespace: initech, scope: initech-payroll, mode: READ_ONLY}
+    expect: {status: 200}
+  - note: another tenant's attach answers with its own attachments only
+    request:
+      method: POST
+      path: /api/v1/attachments
+      body: {userId: gil, namespace: globex, scope: gil, mode: READ_ONLY}
+    expect:
+      status: 200
+      excludes: ["initech"]
+  - note: and its listing names nothing of initech
+    request: {method: GET, path: "/api/v1/attachments?userId=gil&namespace=globex"}
+    expect:
+      status: 200
+      contains: ["globex/gil -> globex/gil: READ_ONLY"]
+      excludes: ["initech"]

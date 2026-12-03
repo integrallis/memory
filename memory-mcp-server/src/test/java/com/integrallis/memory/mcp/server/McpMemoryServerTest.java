@@ -122,6 +122,13 @@ class McpMemoryServerTest {
               Map.<String, Object>of("sessionId", "s-m", "userId", "mallory"));
       assertThat(otherClear.isError()).isTrue();
       assertThat(text(otherClear)).startsWith("Not permitted");
+      // And mallory's session (seeded as s-m) is not jordan's s-m: naming its id as jordan reads
+      // and clears jordan's own, which is empty, and never shows or removes mallory's turn.
+      var sameId = Map.<String, Object>of("sessionId", "s-m", "userId", "jordan");
+      assertThat(text(call(client, "working_memory_get", sameId)))
+          .doesNotContain(FixtureServerMain.MALLORY_SESSION_TURN);
+      assertThat(text(call(client, "working_memory_clear", sameId)))
+          .isEqualTo("Working memory was already empty.");
 
       var missing = call(client, "memory_store", "userId", "jordan");
       assertThat(missing.isError()).isTrue();

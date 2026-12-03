@@ -46,6 +46,7 @@ public final class FixtureServerMain {
 
   static final String SESSION = "trip-planning";
   static final String SESSION_TURN = "Jordan is planning the Lisbon trip.";
+  static final String MALLORY_SESSION_TURN = "Mallory is booking the Oslo flight.";
 
   static final Embedder EMBEDDER =
       new Embedder() {
@@ -91,6 +92,16 @@ public final class FixtureServerMain {
             .call(Map.of("sessionId", SESSION, "userId", "jordan", "content", SESSION_TURN));
     if (turn.startsWith("Not permitted") || turn.startsWith("Cannot")) {
       throw new IllegalStateException(turn);
+    }
+    // Mallory's own session, which no call through a server acting for jordan can reach: the
+    // binding refuses a call naming mallory, and a call naming jordan addresses jordan's sessions.
+    var malloryTurn =
+        tools
+            .tool("working_memory_add")
+            .orElseThrow()
+            .call(Map.of("sessionId", "s-m", "userId", "mallory", "content", MALLORY_SESSION_TURN));
+    if (malloryTurn.startsWith("Not permitted") || malloryTurn.startsWith("Cannot")) {
+      throw new IllegalStateException(malloryTurn);
     }
     // Another user's memory in the same store, which a server acting for jordan must never serve.
     var answer =

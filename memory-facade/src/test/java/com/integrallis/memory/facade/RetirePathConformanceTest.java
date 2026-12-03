@@ -72,7 +72,10 @@ class RetirePathConformanceTest {
           "retireSelected",
           "retireByCompaction",
           "applyEvent",
-          "resolve");
+          "resolve",
+          "retireInFavourOf",
+          "supersedeReading",
+          "settleSupersession");
 
   private static final Map<String, String> RETIRE_PATHS = retirePaths();
 
@@ -162,15 +165,14 @@ class RetirePathConformanceTest {
                     ungated.add(simple(name) + "#" + method.methodName().stringValue());
                   }
                   for (var element : code) {
-                    if (element instanceof InvokeInstruction call
-                        && call.owner().asInternalName().equals(STORE)
-                        && RETIRING.contains(call.name().stringValue())) {
+                    var callee = retiringCallee(element);
+                    if (callee != null) {
                       sites.put(
                           simple(name)
                               + "#"
                               + method.methodName().stringValue()
                               + " -> MemoryStore#"
-                              + call.name().stringValue(),
+                              + callee,
                           name);
                     }
                   }
@@ -193,6 +195,28 @@ class RetirePathConformanceTest {
     assertThat(ungated)
         .as("passes calling retireByCompaction without compactionRefusal (the write policy)")
         .isEmpty();
+  }
+
+  /**
+   * The retiring {@code MemoryStore} method an instruction calls, directly or as a method reference
+   * handed to an invokedynamic ({@code store::invalidate}); null when it calls none.
+   */
+  private static String retiringCallee(java.lang.classfile.CodeElement element) {
+    if (element instanceof InvokeInstruction call
+        && call.owner().asInternalName().equals(STORE)
+        && RETIRING.contains(call.name().stringValue())) {
+      return call.name().stringValue();
+    }
+    if (element instanceof java.lang.classfile.instruction.InvokeDynamicInstruction indy) {
+      for (var argument : indy.bootstrapArgs()) {
+        if (argument instanceof java.lang.constant.DirectMethodHandleDesc handle
+            && handle.owner().descriptorString().equals("L" + STORE + ";")
+            && RETIRING.contains(handle.methodName())) {
+          return handle.methodName();
+        }
+      }
+    }
+    return null;
   }
 
   private static String simple(String internalName) {

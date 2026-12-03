@@ -76,10 +76,15 @@ class ErasureIssuerHttpTest {
     @Bean
     @Primary
     ErasureAuthority credentialBoundAuthority() {
-      return request ->
-          request.credential().filter("dpo-token"::equals).isPresent()
-              ? new ErasureAuthority.Decision.Allowed("dpo@acme")
-              : new ErasureAuthority.Decision.Denied("unknown credential");
+      return request -> {
+        if (request.credential().filter("blank-approver"::equals).isPresent()) {
+          // An authority that approves as nobody: Allowed refuses a blank name, so this throws.
+          return new ErasureAuthority.Decision.Allowed("");
+        }
+        return request.credential().filter("dpo-token"::equals).isPresent()
+            ? new ErasureAuthority.Decision.Allowed("dpo@acme")
+            : new ErasureAuthority.Decision.Denied("unknown credential");
+      };
     }
   }
 
@@ -132,6 +137,28 @@ class ErasureIssuerHttpTest {
                 .content(body("lane", "lane")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.issuedBy", is("dpo@acme")));
+  }
+
+  @Test
+  void anApprovalNamingNobodyIsARefusalAndErasesNothing() throws Exception {
+    mvc.perform(
+            post("/api/v1/memories")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"userId\":\"noa\",\"namespace\":\"acme\",\"memoryType\":\"semantic\","
+                        + "\"authority\":\"HUMAN\",\"text\":\"Noa parks on level two.\"}"))
+        .andExpect(status().isCreated());
+
+    mvc.perform(
+            post("/api/v1/admin/erasure")
+                .header("X-Erasure-Credential", "blank-approver")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body("noa", "dpo@acme")))
+        .andExpect(status().isForbidden());
+
+    mvc.perform(get("/api/v1/records").param("userId", "noa").param("namespace", "acme"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("level two")));
   }
 
   @Test

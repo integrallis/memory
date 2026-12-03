@@ -55,53 +55,87 @@ import org.junit.jupiter.api.Test;
  *
  * <p><b>What is enumerated.</b> Every handler method (any {@code @*Mapping}) of every
  * {@code @RestController} class in memory-server, read from the class files rather than from a
- * list, and asserted non-trivial so a broken enumeration cannot pass with nothing checked. From
- * each handler the call graph is followed through the adapter code a request runs: memory-server
- * itself, and memory-mcp, whose tool catalog {@code /memories/tools/{name}} serves (that is how
- * #157's {@code working_memory_add} reached the store over REST). Lambdas and method references are
- * followed from where they are created; a call on an adapter interface or an overridable method
- * follows every adapter override, so the graph over-approximates what a request runs.
+ * list, and asserted non-trivial so a broken enumeration cannot pass with nothing checked. A route
+ * is an operator route when its class path and its own path together fall under {@code
+ * /api/v1/admin/}. From each handler the call graph is followed through the adapter code a request
+ * runs: memory-server itself, and memory-mcp, whose tool catalog {@code /memories/tools/{name}}
+ * serves (that is how #157's {@code working_memory_add} reached the store over REST). Followed:
+ * direct calls and every adapter override of them; lambdas and method references from where they
+ * are created; every method of an adapter class the route instantiates (an anonymous {@code
+ * Runnable} handed to an executor); and every adapter implementation of a JDK or memory-api
+ * interface method the route calls ({@code Supplier.get}, an SPI). The graph over-approximates what
+ * a request runs.
  *
  * <p><b>What is refused</b>, at every call in that graph:
  *
  * <ul>
- *   <li>{@code unchecked-twin}: a call that names a segment ({@code MemoryScope}), or for the
- *       facade carries any memory model type, and passes no {@code Principal}, to a method whose
- *       class also declares a principal-taking method of the same name: the facade's {@code
- *       append}, {@code clearSession}, {@code session}, ..., or a server service's own pair such as
- *       {@code ConsolidationService.flush}. The unchecked form exists for in-process code that owns
- *       the segment; a route serves a caller who does not. A checked method delegating to its own
- *       unchecked twin after checking is not a finding.
- *   <li>{@code no-principal}: a facade call carrying a memory model type with no principal-taking
- *       form at all, so nothing about the caller can be checked on it.
- *   <li>{@code raw-store}: reaching past the facade's checks: a {@code MemoryStore}, {@code
- *       WorkingMemorySessions} or {@code SecuredMemoryStore} method called directly with a memory
- *       model type in its signature and no principal. Server-wide counters and settings (no model
- *       type) are not findings.
- *   <li>{@code subject-as-operator}: a route under {@code /api/v1/admin/} that mints a user or
- *       agent principal. An operator route acts as the operator it authenticated, never as the data
- *       subject it acts on (#474: erasure ran as {@code Principal.user(subjectId)}, so the
- *       principal-level check on erasure was satisfied by construction).
+ *   <li>{@code unchecked-twin}: a call with no {@code Principal} to a method whose class also
+ *       declares a principal-taking method of the same name: the facade's {@code append}, {@code
+ *       clearSession}, {@code session}, ..., or a server service's own pair such as {@code
+ *       ConsolidationService.flush}. A checked method delegating to its own unchecked twin after
+ *       checking is not a finding.
+ *   <li>{@code no-principal}: any call with no {@code Principal} into the facade or a store it
+ *       holds or hands out ({@link #STORES}): its accessors ({@code engine()}, {@code secured()},
+ *       {@code sessions()}, {@code dreaming()}), every method of those stores, and facade methods
+ *       whatever their types ({@code erasureStatus(String, String)}).
+ *   <li>{@code principal-constructed}: a {@code Principal} assembled with its constructor rather
+ *       than the factories.
+ *   <li>{@code subject-as-operator}: on an operator route, a user or agent principal from the
+ *       factories or the constructor. An operator route acts as the operator it authenticated,
+ *       never as the data subject it acts on (#474).
+ *   <li>{@code forged-approval}: on an operator route, an {@code ErasureAuthority} approval the
+ *       route builds itself, whose {@code principalFor} would act as whatever name the route chose.
  * </ul>
  *
- * <p>Each finding that is correct has an entry in {@link #ALLOWED}: the route, the call, and why
- * the call cannot let a caller do what their principal forbids. An entry that no longer matches a
- * finding fails the test too, so the list cannot rot into a blanket exemption.
+ * <p>Each correct finding is in {@link #ALLOWED}, keyed on its call site (the calling method, the
+ * callee's descriptor and the call's index in that method) with the reason it is safe. A second
+ * call beside an allowed one is a new finding, and an entry that no longer matches one fails the
+ * test, so the list cannot rot into a blanket exemption. The configuration report's calls that name
+ * no segment and carry no memory model type are not findings ({@link #CONFIG_REPORT}).
+ *
+ * <p><b>What it cannot see</b> (limits, stated rather than hidden): reflection and method handles
+ * built at run time; an implementation outside the adapter code reached through an interface (a
+ * library calling back into a store); and a call passing the <em>wrong</em> principal. Before
+ * credential identity (S1, #458) a route's principal is built from the request's {@code userId}, so
+ * whether it is the right one is a question of identity, not of this graph; the guard checks that a
+ * principal is passed and that operator routes do not act as the subject, not whose it is.
  */
 class RoutePrincipalConformanceTest {
 
   private static final String SERVER = "com/integrallis/memory/server/";
   private static final String MCP = "com/integrallis/memory/mcp/";
+
+  /** The negative-control routes ({@code AdminRouteFixture}), walked as adapter code. */
+  private static final String FIXTURE = "com/integrallis/memory/guardfixture/";
+
   private static final String MEMORY = "com/integrallis/memory/facade/Memory";
   private static final String SCOPE = "Lcom/integrallis/memory/api/model/MemoryScope;";
   private static final String PRINCIPAL = "Lcom/integrallis/memory/api/security/Principal;";
   private static final String PRINCIPAL_CLASS = "com/integrallis/memory/api/security/Principal";
-  private static final Set<String> RAW_OWNERS =
+  private static final String OPERATOR = "/api/v1/admin/";
+  private static final String APPROVAL =
+      "com/integrallis/memory/api/erasure/ErasureAuthority$Decision$Allowed";
+
+  /**
+   * The facade and every store it holds or hands out: the facade's accessors ({@code engine()},
+   * {@code secured()}, {@code sessions()}, {@code dreaming()}, {@code erasurePurge()}) return
+   * these, so a call on what they return is checked as a call on the store.
+   */
+  private static final Set<String> STORES =
       Set.of(
+          MEMORY,
           "com/integrallis/memory/core/MemoryStore",
           "com/integrallis/memory/core/WorkingMemorySessions",
-          "com/integrallis/memory/security/SecuredMemoryStore");
-  private static final String MODEL = "Lcom/integrallis/memory/api/model/";
+          "com/integrallis/memory/core/dreaming/DreamCadence",
+          "com/integrallis/memory/security/SecuredMemoryStore",
+          "com/integrallis/memory/security/Attachments",
+          "com/integrallis/memory/facade/ErasurePurge",
+          "com/integrallis/memory/facade/ProposalReview");
+
+  /** Owners every class extends: following their overrides would walk every class. */
+  private static final Set<String> UNIVERSAL =
+      Set.of("java/lang/Object", "java/lang/Record", "java/lang/Enum");
+
   private static final Set<String> MAPPINGS =
       Set.of(
           "RequestMapping",
@@ -112,47 +146,144 @@ class RoutePrincipalConformanceTest {
           "PatchMapping");
 
   /**
-   * {@code route -> rule call} findings that are correct, each with the reason. The route is {@code
-   * SimpleClassName#handler}; the call is {@code rule Owner#method}.
+   * Findings that are correct, each with the reason. A key is one call site: {@code rule
+   * Owner#method(descriptor) at Caller#method#n}, the n-th call of that method in that caller, so a
+   * second call of the same method beside an allowed one is a new finding. Descriptors are
+   * shortened ({@code Lcom/integrallis/memory/} to {@code L}).
    */
   private static final Map<String, String> ALLOWED = allowed();
+
+  private static final String EPOCH =
+      "the segment's erasure counter (#340): a number for the Memory-Erasure-Epoch header or the"
+          + " If-Erasure-Epoch precondition, never a record; the read or write beside it is"
+          + " principal-checked";
+  private static final String TYPES =
+      "the server's memory-type registry: configuration, the same for every caller";
+  private static final String ISOLATION =
+      "the server's isolation policy (agentPrivate), read to pick the consolidation tier's own"
+          + " principal; configuration, no segment's data";
+  private static final String STRUCTURED =
+      "a configured structured/guarded/CANTOR account's principal, built from the account the"
+          + " route's own bearer credential matched (RouteCredentials): credential-bound, the one"
+          + " identity the server authenticates per caller today";
 
   private static Map<String, String> allowed() {
     var allowed = new TreeMap<String, String>();
     allowed.put(
-        "ConfigController#config -> raw-store MemoryStore#constructionHistory",
+        "no-principal MemoryStore#constructionHistory(Lapi/model/MemoryScope;)Ljava/util/List;"
+            + " at ConfigController#config#1",
         "the configuration report: the fingerprint of the construction a named segment was built"
             + " under, which describes the build, never a memory");
     allowed.put(
-        "ConfigController#config -> raw-store MemoryStore#derivedSourcePolicy",
-        "the configuration report: a server-wide policy value, no segment's data");
+        "no-principal MemoryStore#derivedSourcePolicy()Lapi/model/DerivedSourcePolicy;"
+            + " at ConfigController#config#1",
+        "the configuration report: a server-wide policy value");
     allowed.put(
-        "ErasureController#erase -> raw-store MemoryStore#records",
-        "a dry run's count of what would go, after the erasure authority allowed the request; a"
-            + " number, never a record");
+        "no-principal Memory#engine()Lcore/MemoryStore; at ErasureController#erase#1",
+        "the dry run's count, below");
     allowed.put(
-        "MemoryApiController#createMemory -> raw-store MemoryStore#requireEpoch",
-        "compares the If-Erasure-Epoch the client sent with the segment's erasure counter (#340);"
-            + " a refusal, never a read, and the write itself is principal-checked");
+        "no-principal MemoryStore#records(Lapi/model/MemoryScope;)Ljava/util/List;"
+            + " at ErasureController#erase#1",
+        "a dry run's count of what would go, after the erasure authority allowed the request with"
+            + " a credential; a number, never a record");
     allowed.put(
-        "MemoryApiController#updateMemory -> raw-store MemoryStore#requireEpoch",
-        "as for createMemory: the erasure-epoch precondition before a principal-checked update");
+        "no-principal Memory#durableStorage()Ljava/util/Optional; at ErasureController#putPurge#1",
+        "whether an object-store floor holds the erasure ledger: deployment state, after the"
+            + " authority allowed the request");
     allowed.put(
-        "MemoryApiController#getMemory -> raw-store MemoryStore#erasureEpoch",
-        "the segment's erasure counter for the Memory-Erasure-Epoch header (#340); a number");
+        "no-principal Memory#erasureStatus(Ljava/lang/String;Ljava/lang/String;)Ljava/util/Optional;"
+            + " at ErasureController#status#1",
+        "read only after the erasure authority allowed the caller (who presented a credential)"
+            + " for the named segment, and filtered to that segment");
     allowed.put(
-        "MemoryApiController#searchMemories -> raw-store MemoryStore#erasureEpoch",
-        "the segment's erasure counter for the Memory-Erasure-Epoch header (#340); a number");
+        "no-principal Memory#engine()Lcore/MemoryStore; at MemoryApiController#createMemory#1",
+        EPOCH);
     allowed.put(
-        "SessionController#get -> raw-store MemoryStore#erasureEpoch",
-        "the segment's erasure counter for the Memory-Erasure-Epoch header (#340), after the"
-            + " principal-checked read of the session");
+        "no-principal MemoryStore#requireEpoch(Lapi/model/MemoryScope;J)V"
+            + " at MemoryApiController#createMemory#1",
+        EPOCH);
     allowed.put(
-        "SessionController#append -> raw-store WorkingMemorySessions#update",
+        "no-principal Memory#engine()Lcore/MemoryStore; at MemoryApiController#updateMemory#1",
+        EPOCH);
+    allowed.put(
+        "no-principal MemoryStore#requireEpoch(Lapi/model/MemoryScope;J)V"
+            + " at MemoryApiController#updateMemory#1",
+        EPOCH);
+    allowed.put(
+        "no-principal Memory#engine()Lcore/MemoryStore; at MemoryApiController#epochOf#1", EPOCH);
+    allowed.put(
+        "no-principal MemoryStore#erasureEpoch(Lapi/model/MemoryScope;)J"
+            + " at MemoryApiController#epochOf#1",
+        EPOCH);
+    allowed.put("no-principal Memory#engine()Lcore/MemoryStore; at SessionController#get#1", EPOCH);
+    allowed.put(
+        "no-principal MemoryStore#erasureEpoch(Lapi/model/MemoryScope;)J at SessionController#get#1",
+        EPOCH);
+    allowed.put(
+        "no-principal Memory#engine()Lcore/MemoryStore; at MemoryApiController#walk#1",
+        "the claim graph is assembled from the engine, and every walked claim is filtered through"
+            + " SecuredMemoryStore.mayRead for the caller before it is served (PR #451)");
+    allowed.put(
+        "no-principal Memory#secured()Lsecurity/SecuredMemoryStore;"
+            + " at MemoryApiController#lambda$walk$0#1",
+        "the mayRead filter itself, called with the caller's principal");
+    allowed.put(
+        "no-principal Memory#admissionSettings()Lapi/admission/AdmissionSettings;"
+            + " at MemoryApiController#keepSource#1",
+        "the server's admission thresholds, configuration; the write is principal-checked");
+    allowed.put(
+        "no-principal Memory#admissionSettings()Lapi/admission/AdmissionSettings;"
+            + " at MemoryApiController#keepSource#2",
+        "the server's admission thresholds, configuration; the write is principal-checked");
+    allowed.put(
+        "no-principal Memory#admissionSettings()Lapi/admission/AdmissionSettings;"
+            + " at MemoryApiController#storeFacts#1",
+        "the server's admission thresholds, configuration; the write is principal-checked");
+    allowed.put(
+        "no-principal Memory#secured()Lsecurity/SecuredMemoryStore; at ConsolidationService#tier#1",
+        ISOLATION);
+    allowed.put(
+        "no-principal SecuredMemoryStore#isolation()Lapi/security/IsolationPolicy;"
+            + " at ConsolidationService#tier#1",
+        ISOLATION);
+    allowed.put(
+        "no-principal Memory#sessions()Lcore/WorkingMemorySessions; at SessionController#append#1",
+        "the budget update below");
+    allowed.put(
+        "no-principal WorkingMemorySessions#update(Lapi/model/MemoryScope;Ljava/time/Instant;"
+            + "Ljava/util/function/UnaryOperator;)Ljava/util/Optional; at SessionController#append#1",
         "sets the server's token budget on the session the same request just appended to and read"
             + " through the principal-checked paths (#305); refused callers never reach it");
+    allowed.put(
+        "no-principal Memory#secured()Lsecurity/SecuredMemoryStore; at MemoryResources#list#1",
+        "the attachment lookup below");
+    allowed.put(
+        "no-principal SecuredMemoryStore#attachments()Lsecurity/Attachments;"
+            + " at MemoryResources#list#1",
+        "reads the caller's own mode (Attachments.modeFor with the caller's principal) to label"
+            + " the projection read-only");
+    for (var site :
+        List.of(
+            "MemoryTools#knownType#1",
+            "MemoryTools#knownType#2",
+            "MemoryTools#lambda$listTypes$0#1",
+            "MemoryTools#lambda$search$0#1")) {
+      allowed.put("no-principal Memory#types()Lcore/types/TypeRegistry; at " + site, TYPES);
+    }
+    allowed.put(
+        "principal-constructed Principal#<init>(Ljava/lang/String;Lapi/security/PrincipalType;"
+            + "Ljava/lang/String;Ljava/util/Set;Lapi/security/Sensitivity;)V"
+            + " at StructuredServerSettings$Account#principal#1",
+        STRUCTURED);
     return allowed;
   }
+
+  /**
+   * The configuration report ({@code GET /api/v1/config}) reads dozens of server-wide counters and
+   * settings off the engine. Its calls whose signature carries no segment and no memory model type
+   * are not findings; any that names a segment or carries a record is, and is keyed above.
+   */
+  private static final String CONFIG_REPORT = "ConfigController#config";
 
   @Test
   void noRouteReachesTheMemoryWithoutTheCallersPrincipal() {
@@ -170,19 +301,28 @@ class RoutePrincipalConformanceTest {
         .as("operator routes, under /api/v1/admin/")
         .contains("ErasureController#erase", "ErasureController#status");
 
-    var findings = new TreeMap<String, String>();
+    // One call site, every route that reaches it.
+    var findings = new TreeMap<String, Set<String>>();
     routes.forEach(
         (route, handler) ->
             graph
                 .walk(handler)
                 .findings()
-                .forEach((call, where) -> findings.put(route + " -> " + call, where)));
+                .keySet()
+                .forEach(site -> findings.computeIfAbsent(site, k -> new TreeSet<>()).add(route)));
+    findings
+        .entrySet()
+        .removeIf(
+            e ->
+                e.getValue().equals(Set.of(CONFIG_REPORT))
+                    && e.getKey().startsWith("no-principal ")
+                    && !e.getKey().contains("Lapi/model/"));
 
     var unexplained = new ArrayList<String>();
     findings.forEach(
-        (finding, where) -> {
-          if (!ALLOWED.containsKey(finding)) {
-            unexplained.add(finding + "   (in " + where + ")");
+        (site, from) -> {
+          if (!ALLOWED.containsKey(site)) {
+            unexplained.add(site + "   (from " + from + ")");
           }
         });
     var stale = new TreeSet<>(ALLOWED.keySet());
@@ -215,11 +355,14 @@ class RoutePrincipalConformanceTest {
    * The negative control: the defects this guard exists for, written as a route would write them,
    * are each found. {@link Bypass#workingMemory} is #157 (the unchecked facade forms), {@link
    * Bypass#consolidate} is #473 (a service's unchecked twin of a checked method), and {@link
-   * Bypass#erase} on an operator route is #474 (acting as the data subject).
+   * Bypass#erase} on an operator route is #474 (acting as the data subject). The shapes the review
+   * of #489 named live in {@code AdminRouteFixture}: a method-level admin path, a forged approval,
+   * an assembled principal, an anonymous Runnable, a call through a JDK interface, the facade's
+   * accessors to other stores, and a facade method whose types are not memory model types.
    */
   @Test
   void theDefectsThisGuardExistsForAreFound() {
-    var graph = new Graph();
+    var graph = new Graph(true);
     var owner = Bypass.class.getName().replace('.', '/');
     var workingMemory =
         graph.walk(
@@ -231,13 +374,12 @@ class RoutePrincipalConformanceTest {
                         + SCOPE
                         + "Lcom/integrallis/memory/api/model/MemoryMessage;)V"),
                 false));
-    assertThat(workingMemory.findings())
-        .containsKeys("unchecked-twin Memory#append", "unchecked-twin Memory#clearSession");
+    assertFound(
+        workingMemory, "unchecked-twin Memory#append", "unchecked-twin Memory#clearSession");
 
     var consolidate =
         graph.walk(new Route(new MethodRef(owner, "consolidate", "(" + SCOPE + ")V"), false));
-    assertThat(consolidate.findings())
-        .containsOnlyKeys("unchecked-twin RoutePrincipalConformanceTest$Bypass#flush");
+    assertFound(consolidate, "unchecked-twin RoutePrincipalConformanceTest$Bypass#flush");
 
     var checked =
         graph.walk(
@@ -252,7 +394,42 @@ class RoutePrincipalConformanceTest {
                 new MethodRef(
                     owner, "erase", "(Lcom/integrallis/memory/facade/Memory;" + SCOPE + ")V"),
                 true));
-    assertThat(erase.findings()).containsKey("subject-as-operator Principal#user");
+    assertFound(erase, "subject-as-operator Principal#user");
+
+    var fixture = graph.routesIn(FIXTURE + "AdminRouteFixture");
+    assertThat(fixture.get("AdminRouteFixture#forgedApproval").operator())
+        .as("a method-level /api/v1/admin/ path is an operator route")
+        .isTrue();
+    assertThat(fixture.get("AdminRouteFixture#anonymousRunnable").operator()).isFalse();
+    assertFound(
+        graph.walk(fixture.get("AdminRouteFixture#forgedApproval")),
+        "forged-approval ErasureAuthority$Decision$Allowed#<init>");
+    assertFound(
+        graph.walk(fixture.get("AdminRouteFixture#assembledPrincipal")),
+        "subject-as-operator Principal#<init>");
+    assertFound(
+        graph.walk(fixture.get("AdminRouteFixture#anonymousRunnable")),
+        "unchecked-twin Memory#clearSession");
+    assertFound(
+        graph.walk(fixture.get("AdminRouteFixture#throughAJdkInterface")),
+        "no-principal Memory#sessions");
+    assertFound(
+        graph.walk(fixture.get("AdminRouteFixture#accessors")),
+        "no-principal Memory#dreaming",
+        "no-principal DreamCadence#proposals",
+        "no-principal Memory#secured",
+        "no-principal SecuredMemoryStore#attachments",
+        "no-principal Attachments#describe");
+    assertFound(
+        graph.walk(fixture.get("AdminRouteFixture#status")), "no-principal Memory#erasureStatus");
+  }
+
+  private static void assertFound(Walk walk, String... calls) {
+    for (var call : calls) {
+      assertThat(walk.findings().keySet())
+          .as("found: " + call)
+          .anyMatch(key -> key.startsWith(call + "("));
+    }
   }
 
   /** The shapes of #157, #473 and #474, for the negative control. Never called. */
@@ -313,32 +490,63 @@ class RoutePrincipalConformanceTest {
   /** The adapter code's call graph, read lazily from class files on the test classpath. */
   static final class Graph {
     private final Map<String, Optional<ClassModel>> classes = new HashMap<>();
+
+    /**
+     * Whether the negative-control fixture's classes take part. They implement JDK interfaces
+     * (Runnable, Supplier), so on the real routes they would be reached as overrides of calls no
+     * real route makes to them.
+     */
+    private final boolean withFixture;
+
+    Graph() {
+      this(false);
+    }
+
+    Graph(boolean withFixture) {
+      this.withFixture = withFixture;
+    }
+
     private Map<String, Set<String>> subtypes;
 
     /** Every route handler: {@code Controller#method} to its route. */
     Map<String, Route> routes() {
       var routes = new TreeMap<String, Route>();
       for (var name : adapterClassNames()) {
-        if (!name.startsWith(SERVER)) {
-          continue;
+        if (name.startsWith(SERVER)) {
+          routes.putAll(routesIn(name));
         }
+      }
+      return routes;
+    }
+
+    /** The routes one {@code @RestController} class declares; empty for any other class. */
+    Map<String, Route> routesIn(String name) {
+      var routes = new TreeMap<String, Route>();
+      {
         var model = load(name).orElseThrow();
         if (!annotated(annotations(model), "RestController")) {
-          continue;
+          return routes;
         }
-        var operator = basePath(model).startsWith("/api/v1/admin/");
+        var base = basePath(model);
         for (var method : model.methods()) {
           var annotations =
               method
                   .findAttribute(java.lang.classfile.Attributes.runtimeVisibleAnnotations())
                   .map(RuntimeVisibleAnnotationsAttribute::annotations)
                   .orElse(List.of());
-          if (annotations.stream()
-              .anyMatch(a -> MAPPINGS.contains(simple(internal(a.classSymbol()))))) {
+          var mapping =
+              annotations.stream()
+                  .filter(a -> MAPPINGS.contains(simple(internal(a.classSymbol()))))
+                  .findFirst();
+          if (mapping.isPresent()) {
             var ref =
                 new MethodRef(
                     name, method.methodName().stringValue(), method.methodType().stringValue());
             var key = simple(name) + "#" + ref.name();
+            // The class path and the method's own path together: a method-level
+            // @PostMapping("/api/v1/admin/...") on any controller is an operator route too.
+            var full = (base + "/" + pathOf(mapping.get())).replaceAll("/+", "/");
+            var operator = (full + "/").startsWith(OPERATOR);
             // An overloaded handler name keeps both routes apart by descriptor.
             routes.put(
                 routes.containsKey(key) ? key + ref.descriptor() : key, new Route(ref, operator));
@@ -371,26 +579,55 @@ class RoutePrincipalConformanceTest {
         if (code.isEmpty()) {
           continue;
         }
+        // Each call site of one callee in one method gets its own index, so an allowed site does
+        // not cover a second call of the same method added beside it.
+        var sites = new HashMap<MethodRef, Integer>();
         for (var element : code.get()) {
+          var callees = new ArrayList<MethodRef>();
           if (element instanceof InvokeInstruction call) {
-            var callee =
+            callees.add(
                 new MethodRef(
                     call.owner().asInternalName(),
                     call.name().stringValue(),
-                    call.type().stringValue());
-            check(at, callee, operatorRoute, found);
-            if (adapter(callee.owner())) {
-              queue.addAll(targets(callee));
-            }
+                    call.type().stringValue()));
           } else if (element instanceof InvokeDynamicInstruction indy) {
             for (var argument : indy.bootstrapArgs()) {
-              if (argument instanceof DirectMethodHandleDesc handle) {
-                var callee =
+              if (argument instanceof DirectMethodHandleDesc handle
+                  && handle.lookupDescriptor().startsWith("(")) {
+                callees.add(
                     new MethodRef(
-                        internal(handle.owner()), handle.methodName(), handle.lookupDescriptor());
-                check(at, callee, operatorRoute, found);
-                if (adapter(callee.owner())) {
-                  queue.addAll(targets(callee));
+                        internal(handle.owner()), handle.methodName(), handle.lookupDescriptor()));
+              }
+            }
+          }
+          for (var callee : callees) {
+            var site = sites.merge(callee, 1, Integer::sum);
+            check(at, callee, site, operatorRoute, found);
+            if (adapter(callee.owner())) {
+              queue.addAll(targets(callee));
+              if (callee.name().equals("<init>")) {
+                // An instance of an adapter class (an anonymous Runnable handed to an executor, a
+                // local class): any of its methods may run, so all of them are walked.
+                load(callee.owner())
+                    .ifPresent(
+                        model ->
+                            model
+                                .methods()
+                                .forEach(
+                                    m ->
+                                        queue.add(
+                                            new MethodRef(
+                                                callee.owner(),
+                                                m.methodName().stringValue(),
+                                                m.methodType().stringValue()))));
+              }
+            } else if (!UNIVERSAL.contains(callee.owner())) {
+              // A call through a JDK or memory-api interface (Runnable.run, Function.apply, a
+              // memory-api SPI) runs whichever adapter class implements it.
+              for (var sub : subtypesOf(callee.owner())) {
+                var override = new MethodRef(sub, callee.name(), callee.descriptor());
+                if (method(override).isPresent()) {
+                  queue.add(override);
                 }
               }
             }
@@ -401,34 +638,47 @@ class RoutePrincipalConformanceTest {
     }
 
     private void check(
-        MethodRef at, MethodRef callee, boolean operatorRoute, Map<String, String> found) {
+        MethodRef at,
+        MethodRef callee,
+        int site,
+        boolean operatorRoute,
+        Map<String, String> found) {
       var params = parameters(callee.descriptor());
-      var namesSegment = params.contains(SCOPE);
       var passesPrincipal = params.contains(PRINCIPAL);
-      var touchesData = callee.descriptor().contains(MODEL);
-      if (callee.owner().equals(MEMORY)) {
-        if (touchesData && !passesPrincipal) {
+      var where = " at " + at + "#" + site;
+      var call = callee + callee.descriptor().replace("Lcom/integrallis/memory/", "L") + where;
+      if (engine(callee.owner())) {
+        // Anything past the adapter boundary that takes no principal: the facade's unchecked forms,
+        // its accessors to other stores (engine(), sessions(), secured(), dreaming()), and every
+        // method of those stores, whatever types it carries.
+        if (!passesPrincipal) {
           found.putIfAbsent(
-              (hasCheckedTwin(callee) ? "unchecked-twin " : "no-principal ") + callee,
-              at.toString());
-        }
-      } else if (RAW_OWNERS.contains(callee.owner())) {
-        if (touchesData && !passesPrincipal) {
-          found.putIfAbsent("raw-store " + callee, at.toString());
+              (hasCheckedTwin(callee) ? "unchecked-twin " : "no-principal ") + call, at.toString());
         }
       } else if (adapter(callee.owner())
-          && namesSegment
+          && params.contains(SCOPE)
           && !passesPrincipal
           && hasCheckedTwin(callee)
           && !(at.owner().equals(callee.owner())
               && at.name().equals(callee.name())
               && parameters(at.descriptor()).contains(PRINCIPAL))) {
-        found.putIfAbsent("unchecked-twin " + callee, at.toString());
+        found.putIfAbsent("unchecked-twin " + call, at.toString());
+      }
+      if (callee.owner().equals(PRINCIPAL_CLASS) && callee.name().equals("<init>")) {
+        // The canonical constructor, not a factory: a principal assembled field by field.
+        found.putIfAbsent(
+            (operatorRoute ? "subject-as-operator " : "principal-constructed ") + call,
+            at.toString());
       }
       if (operatorRoute
           && callee.owner().equals(PRINCIPAL_CLASS)
           && (callee.name().equals("user") || callee.name().equals("agent"))) {
-        found.putIfAbsent("subject-as-operator " + callee, at.toString());
+        found.putIfAbsent("subject-as-operator " + call, at.toString());
+      }
+      if (operatorRoute && callee.owner().equals(APPROVAL) && callee.name().equals("<init>")) {
+        // An approval the route wrote itself: principalFor on it would act as whoever the route
+        // named (a body field, the subject), the shape of #474 with the factory hidden.
+        found.putIfAbsent("forged-approval " + call, at.toString());
       }
     }
 
@@ -482,6 +732,9 @@ class RoutePrincipalConformanceTest {
         subtypes = new HashMap<>();
         var direct = new HashMap<String, Set<String>>();
         for (var name : adapterClassNames()) {
+          if (!withFixture && name.startsWith(FIXTURE)) {
+            continue;
+          }
           load(name)
               .ifPresent(
                   model -> {
@@ -550,8 +803,13 @@ class RoutePrincipalConformanceTest {
       var names = new ArrayList<String>();
       for (var anchor :
           List.<Class<?>>of(
-              MemoryServerApplication.class, com.integrallis.memory.mcp.MemoryTools.class)) {
-        var prefix = anchor == MemoryServerApplication.class ? SERVER : MCP;
+              MemoryServerApplication.class,
+              com.integrallis.memory.mcp.MemoryTools.class,
+              com.integrallis.memory.guardfixture.AdminRouteFixture.class)) {
+        var prefix =
+            anchor == MemoryServerApplication.class
+                ? SERVER
+                : anchor == com.integrallis.memory.mcp.MemoryTools.class ? MCP : FIXTURE;
         try {
           var location =
               Path.of(anchor.getProtectionDomain().getCodeSource().getLocation().toURI());
@@ -582,8 +840,17 @@ class RoutePrincipalConformanceTest {
       return names;
     }
 
+    /**
+     * The facade and the stores below it: the boundary a route must cross with a principal. Value
+     * types the engine hands back (a proposal, a task's status) are not stores; a call on one reads
+     * what a principal-checked call already returned.
+     */
+    private static boolean engine(String owner) {
+      return STORES.contains(owner);
+    }
+
     private static boolean adapter(String owner) {
-      return owner.startsWith(SERVER) || owner.startsWith(MCP);
+      return owner.startsWith(SERVER) || owner.startsWith(MCP) || owner.startsWith(FIXTURE);
     }
 
     private static List<java.lang.classfile.Annotation> annotations(ClassModel model) {
@@ -593,24 +860,29 @@ class RoutePrincipalConformanceTest {
           .orElse(List.of());
     }
 
-    /** The class-level {@code @RequestMapping} path, with a trailing slash; empty without one. */
+    /** The class-level {@code @RequestMapping} path; empty without one. */
     private static String basePath(ClassModel model) {
       for (var annotation : annotations(model)) {
-        if (!annotation
+        if (annotation
             .classSymbol()
             .descriptorString()
             .equals("Lorg/springframework/web/bind/annotation/RequestMapping;")) {
-          continue;
+          return pathOf(annotation);
         }
-        for (var element : annotation.elements()) {
-          var name = element.name().stringValue();
-          if ((name.equals("value") || name.equals("path"))
-              && element.value() instanceof java.lang.classfile.AnnotationValue.OfArray array
-              && !array.values().isEmpty()
-              && array.values().getFirst()
-                  instanceof java.lang.classfile.AnnotationValue.OfString path) {
-            return path.stringValue() + "/";
-          }
+      }
+      return "";
+    }
+
+    /** A mapping annotation's first {@code value} or {@code path}; empty without one. */
+    private static String pathOf(java.lang.classfile.Annotation annotation) {
+      for (var element : annotation.elements()) {
+        var name = element.name().stringValue();
+        if ((name.equals("value") || name.equals("path"))
+            && element.value() instanceof java.lang.classfile.AnnotationValue.OfArray array
+            && !array.values().isEmpty()
+            && array.values().getFirst()
+                instanceof java.lang.classfile.AnnotationValue.OfString path) {
+          return path.stringValue();
         }
       }
       return "";
