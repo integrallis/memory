@@ -575,6 +575,23 @@ Existing scenarios this builds on: 03 (review), 04 (events), 07 (user and tenant
 - **Prediction: PASS, moderate confidence.** Admission runs under the store's write lock, and
   segment keys never collide across channels. Not yet observed under HTTP concurrency in e2e; the
   same-key race is the part most likely to surprise.
+- **What happened.** It passed locally, where auto sizing gives a pool of four embedders, and failed
+  on CI, where it gives one: 17 of 50 writes answered 400 `batchIndex out of range`. The prediction
+  missed this, because I had not read the single-instance path. The scenario now pins the pool at two
+  (`MEMORY_EMBEDDER_WORKERS=2`), and the single-instance case is ent-21.
+
+### ent-21 concurrent-writes-on-a-single-embedder
+
+- **Story.** On a small machine, where the embedder pool resolves to one instance, concurrent
+  ingestion into two channels still stores every message.
+- **Setup.** `MEMORY_EMBEDDER_WORKERS=1`, config `embedderWorkers: 1`.
+- **Steps.** ent-20's fifty concurrent writes, then `records` per channel.
+- **Expected.** Every write 201; twenty-five records per channel.
+- **Exercises.** The embedder under concurrent requests.
+- **Found, not predicted.** With a pool size of one, `MemoryServerConfig.embedder` returns a bare
+  `ModelJarsEmbedder` (`MemoryServerConfig.java:93-96`), whose javadoc calls the handle thread-safe
+  (`ModelJarsEmbedder.java:34`). The model's `RotaryTable` keeps per-call state (models
+  `RotaryTable.java:340-367`), so concurrent calls race. Locally, 41 of 50 writes failed. #466.
 
 ## 3. Predicted and measured
 
@@ -605,10 +622,16 @@ reports as a pass.
 | ent-17 | one-deploy-event-reaches-every-segment | FAIL | fails as expected | #461 (owner decision on blast radius) | step 5: `body contains 'release-seven'` |
 | ent-18 | tenant-boundary-between-two-companies | PASS | passed | | |
 | ent-19 | restart-keeps-the-workspace | PASS | passed | | |
-| ent-20 | two-channels-writing-at-once | PASS (moderate) | passed | | |
+| ent-20 | two-channels-writing-at-once | PASS (moderate) | passed with a pool of two; failed on CI under auto sizing (pool of one) | | see ent-21 |
+| ent-21 | concurrent-writes-on-a-single-embedder | not predicted (found by ent-20 on CI) | fails as expected | #466 (bug) | step 1: `41 of 50 parallel sub-steps failed`, 400 `batchIndex out of range` |
 
-Every one of the nineteen scenarios that ran came out as predicted: eleven pass, eight fail on a
-named gap. ent-09 has not been run; it is marked `slow:` and CI's default run skips it.
+Nineteen of the twenty catalogued scenarios ran, and on the local machine every one came out as
+predicted: twelve pass and seven fail on a named gap. Phase 1 also predicted ent-09 to fail on the
+CI configuration; it now runs with facts on and is marked slow. The phase 1 summary miscounted the
+same table as "eleven pass, eight fail": the table itself had twelve PASS rows. CI then found a defect the prediction missed:
+ent-20 failed under auto sizing, where the embedder pool is one instance. That defect is now ent-21
+(#466), and ent-20 pins a pool of two. ent-09 has not been run; it is marked `slow:` and CI's default
+run skips it.
 
 The mapping gap itself, the API conflating the person with the partition, is #457. It underlies
 #458, #459, #460 and #388.
@@ -622,10 +645,10 @@ is on `tools/reachability/allowlist.txt` as #448 debt, and #390 is open. No new 
 
 ## 4. Cost and constraints
 
-- Twenty new server boots in the e2e job (ent-19 boots twice; ent-09 is skipped unless slow
+- Twenty-one new server boots in the e2e job (ent-19 boots twice; ent-09 is skipped unless slow
   scenarios are on). The whole suite took 6m 22s locally. Each boot loads the default embedder;
   only ent-09 needs a generation model.
-- `memory.server.trust.corroborated` is now set by ent-12, so its entry left
-  `tools/reachability/e2e-allowlist.txt`.
+- `memory.server.trust.corroborated` (ent-12) and `memory.server.embedder-workers` (ent-20, ent-21)
+  are now set by scenarios, so their entries left `tools/reachability/e2e-allowlist.txt`.
 - No product code changes here. Each gap is a live test: when a fix lands, its scenario passes, and
   the build fails until `expectedToFail` is removed from it.
