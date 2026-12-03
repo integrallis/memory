@@ -311,4 +311,62 @@ class TaskWriteRevertTest {
     assertThat(Optional.of(lines.getLast().detail()))
         .hasValueSatisfying(d -> assertThat(d).contains("task revert"));
   }
+
+  /**
+   * A task write the update gate held for review (#70) is retired by the revert, and its review
+   * item is withdrawn with it, journalled with the revert id: accepting it afterwards would make a
+   * retired record the belief, so the attempt is refused and says why.
+   */
+  @Test
+  void revertingAHeldTaskWriteWithdrawsItsReviewItemAndAcceptingItIsRefused() {
+    store.reviewQueue(true);
+    admit(command(USER, "A", "./gradlew build", T0), new float[] {1, 0, 0, 0}, T0);
+    store.admit(
+        command(CODER, "P", "make all", T1),
+        new float[] {0, 1, 0, 0},
+        AdmissionSettings.defaults().withUpdateGate(true, 0.5),
+        d -> {},
+        T1,
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+    var item = store.reviewItems(USER, ReviewItem.Status.OPEN).getFirst();
+    assertThat(item.candidateId()).isEqualTo("P");
+
+    var plan = store.planTaskRevert(CODER, T1);
+    assertThat(plan.retire()).containsExactly("P");
+    var outcome =
+        store.applyTaskRevert(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
+
+    assertThat(store.reviewItems(USER, ReviewItem.Status.OPEN))
+        .as("the held write's review item is withdrawn with it")
+        .isEmpty();
+    assertThat(store.reviewItems(USER, ReviewItem.Status.RESOLVED))
+        .singleElement()
+        .satisfies(
+            withdrawn -> {
+              assertThat(withdrawn.id()).isEqualTo(item.id());
+              assertThat(withdrawn.resolution().orElseThrow().reason())
+                  .contains(outcome.revertId());
+            });
+    assertThat(lines)
+        .anySatisfy(
+            line -> {
+              assertThat(line.detail()).contains(outcome.revertId()).contains(item.id());
+            });
+    assertThatThrownBy(
+            () ->
+                store.resolve(
+                    USER,
+                    item.id(),
+                    com.integrallis.memory.api.review.ReviewResolution.Action.ACCEPT_CANDIDATE,
+                    "jordan",
+                    WriteAuthority.HUMAN,
+                    "accept it anyway",
+                    T2.plusSeconds(60)))
+        .hasMessageContaining(item.id())
+        .hasMessageContaining(outcome.revertId());
+    assertThat(currentCommands())
+        .extracting(MemoryRecord::id)
+        .as("the incumbent the held write never replaced stays the belief")
+        .containsExactly("A");
+  }
 }
