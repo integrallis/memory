@@ -38,8 +38,10 @@ jobs:
           mkdir -p build/ci
           { git rev-parse HEAD; uname -a; nproc; java -version; } > build/ci/host.txt 2>&1
       # #466: the embedder race only shows on EmbeddingGemma, so ConcurrentEmbeddingTest needs its
-      # weights. The same cache, keyed the same way, as the e2e job; MEMORY_FETCH_TEST_WEIGHTS lets
-      # the test download them when the cache is cold instead of skipping.
+      # weights; MEMORY_FETCH_TEST_WEIGHTS lets the test download them when the cache is cold instead
+      # of skipping. This job writes its own entry (modeljars-build-*), never the e2e job's: one
+      # shared key was saved first by this job (needs: build), with only the weights it loads, and
+      # the e2e job could then never add its own.
       - name: Model cache key from the marker coordinates
         id: markers
         run: |
@@ -49,7 +51,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.modeljars/cache
-          key: modeljars-${{ steps.markers.outputs.key }}
+          key: modeljars-build-${{ steps.markers.outputs.key }}
       - name: Build
         # `build` does not run javadoc; it is named here so a broken reference fails CI rather than
         # the Central publish, where javadoc jars are required.
@@ -190,7 +192,8 @@ jobs:
     # memory-e2e/src/e2eTest/resources/scenarios against it over HTTP: the product stories and a
     # pinned LongMemEval-S retrieval sample. Real in-process embedders through ModelJars (gemma for
     # the stories, MiniLM for the sample); no API key is present and no hosted model is called.
-    # Model weights are cached under ~/.modeljars/cache, keyed by the marker coordinates declared in
+    # Model weights are cached under ~/.modeljars/cache in this job's own entry (modeljars-e2e-*,
+    # restored, then saved on a miss), keyed by the marker coordinates declared in
     # memory-server/build.gradle.kts, so a marker bump downloads afresh. The LongMemEval-S file (MIT)
     # is cached by its pinned SHA-256; it never enters the repository. A cold run downloads both.
     name: End-to-end scenarios against the running server
@@ -215,7 +218,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.modeljars/cache
-          key: modeljars-${{ steps.markers.outputs.key }}
+          key: modeljars-e2e-${{ steps.markers.outputs.key }}
       - name: Cache the LongMemEval-S dataset
         uses: actions/cache@v4
         with:

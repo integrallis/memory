@@ -18,6 +18,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - `RealEmbeddingRecallTest`, `IndexRouteParityTest` and `ReadmeSnippetsTest` fail under CI (the
     `CI` variable set) when their model cannot load, instead of skipping. They read MiniLM from the
     model-weights cache the build job restores (#477).
+  - The build and e2e jobs each write their own weights cache entry (`modeljars-build-*`,
+    `modeljars-e2e-*`). With one shared key the build job, which runs first, saved it holding only
+    the weights it loads, and the e2e job could never add its own.
   - Stronger assertions, each shown failing against a mutation main's version passed:
     `MemoryRecallAdvisorBudgetTest` (a budget that fits two of three memories drops the tail and
     says so), the LangChain4j retriever test (relevant memories only, the limit, the caller's
