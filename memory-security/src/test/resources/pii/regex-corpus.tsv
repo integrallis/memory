@@ -87,7 +87,7 @@ EMAIL,PHONE	Write to ops@example.com or call 415-555-0192.
 -	Release 2026.11.3/2026.11.4 notes are in the wiki.
 # --- epoch timestamps (#479): a bare run of 13 digits starting with 1 (milliseconds, 2001-2033),
 # or a bare run of 10 or 13 digits after a timestamp label (ts=, epoch, unix, time, *stamp, *_at,
-# created, updated, expires) and within 2000 to mid-2036. A bare 10-digit run with no label stays a
+# created, updated, expires) and within 2000 to 2033-05-18 (below 2,000,000,000). A bare 10-digit run with no label stays a
 # phone, and a phone label (tel, phone, mobile, ...) always wins (review of #487).
 -	Log line ts=1764720000 worker started.
 -	The event was stamped 1764720000123 by the collector.
@@ -108,7 +108,7 @@ PHONE	Reach the Salem office at +1 978 555 0192.
 PHONE	His mobile in Shanghai is 13812345678.
 PHONE	Mobile 2125550192 if the desk is empty.
 PHONE	Call +17605550192 for the Palm Springs office.
--	"expires_at": 2051222400
+-	"expires_at": 1951222400
 -	ISBN (paperback): 0306406152
 # --- phones the first #479 rules missed although main flagged them (review of #487)
 PHONE	Tel: 1131234567
@@ -118,3 +118,6 @@ PHONE	Egypt mobile 1012345678
 PHONE	phone_at: 4155550192
 PHONE	created_at 2125550192 is the desk
 PHONE	His number 0-306-40615-2
+PHONE	created_at 2025550192 is the DC desk
+PHONE	updated 2015550123 for the Newark office
+PHONE	time: 2065550100 is the Seattle line
