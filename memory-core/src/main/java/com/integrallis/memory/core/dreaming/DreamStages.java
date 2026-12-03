@@ -94,16 +94,26 @@ public final class DreamStages {
    */
   public static final String RESERVED_PREFIX = "dreaming.";
 
+  static {
+    // One namespace, two names: the engine-provenance list must reserve dreaming's prefix.
+    if (!com.integrallis.memory.api.provenance.EngineProvenance.RESERVED_PREFIXES.contains(
+        RESERVED_PREFIX)) {
+      throw new IllegalStateException(RESERVED_PREFIX + " is not engine provenance");
+    }
+  }
+
   /** Metadata key on a pattern note naming the memory it notes as recurring. */
   public static final String PATTERN_OF_KEY = RESERVED_PREFIX + "patternOf";
 
   /**
    * Whether {@code record} is a pattern note dreaming wrote: it carries {@link #PATTERN_OF_KEY} and
-   * was written under CONSOLIDATION authority, which only dreaming's acceptance stamps on a record
-   * carrying a reserved key. User metadata spelled the same way is not enough.
+   * the proposal stamp ({@link ProposedGeneration#PROPOSAL_KEY}) acceptance writes, under
+   * CONSOLIDATION authority. All three are engine provenance a caller's write may not state, so
+   * user metadata cannot pass for a note.
    */
   static boolean isNote(MemoryRecord record) {
     return record.metadata().containsKey(PATTERN_OF_KEY)
+        && record.metadata().containsKey(ProposedGeneration.PROPOSAL_KEY)
         && com.integrallis.memory.api.provenance.WriteAuthority.of(record.metadata())
             .filter(a -> a == com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION)
             .isPresent();
@@ -129,27 +139,30 @@ public final class DreamStages {
   }
 
   /**
-   * When {@code record} was stated: the earliest of the turns it was promoted from, when it was
-   * extracted from a session ({@code derivedFrom} names those turns by id, and they are still in
-   * that session's transcript), otherwise when it was recorded. An extracted fact is recorded when
-   * extraction runs, which can be after the user took it back in the same session; dated at its
-   * source turn, the retraction still reaches it.
+   * When {@code record} was stated: the earliest of the session turns it was promoted from, when
+   * promotion stamped them ({@code wm.sourceTurns}, engine provenance a caller cannot state) and
+   * they are still in that session's transcript under the ids the session gave them; otherwise when
+   * it was recorded. An extracted fact is recorded when extraction runs, which can be after the
+   * user took it back in the same session; dated at its source turn, the retraction still reaches
+   * it. {@code derivedFrom} is never read here: a caller may state it.
    */
   static java.time.Instant statedAt(MemoryRecord record, List<Transcript> transcripts) {
     var recorded = record.validity().recordedAt();
-    var from = record.metadata().get(Derivation.DERIVED_FROM_KEY);
+    var from =
+        record.metadata().get(com.integrallis.memory.core.WorkingMemorySessions.SOURCE_TURNS);
     var session = record.scope().sessionId();
     if (from == null || from.isBlank() || session.isEmpty()) {
       return recorded;
     }
-    var turns = Set.of(from.split(","));
+    var turns = Set.copyOf(java.util.Arrays.asList(from.split(",")));
     java.time.Instant earliest = null;
     for (var transcript : transcripts) {
       if (!transcript.sessionId().equals(session.get())) {
         continue;
       }
       for (var message : transcript.messages()) {
-        if (turns.contains(message.turnId())
+        if (message.id() != null
+            && turns.contains(message.id())
             && (earliest == null || message.createdAt().isBefore(earliest))) {
           earliest = message.createdAt();
         }

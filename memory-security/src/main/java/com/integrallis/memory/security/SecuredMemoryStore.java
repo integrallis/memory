@@ -230,31 +230,35 @@ public final class SecuredMemoryStore {
   }
 
   /**
-   * Refuses a write that sets a key in dreaming's namespace ({@link
-   * com.integrallis.memory.core.dreaming.DreamStages#RESERVED_PREFIX}) under any authority but
-   * CONSOLIDATION, which dreaming's acceptance stamps: provenance dreaming reads (a pattern note's
-   * source) cannot be forged by ordinary metadata.
+   * Refuses, on a caller's write, provenance only the engine stamps ({@link
+   * com.integrallis.memory.api.provenance.EngineProvenance}): a system authority (CONSOLIDATION)
+   * and any reserved key ({@code supersededBy}, {@code supersedes}, {@code proposal}, {@code
+   * wm.sourceTurns}, {@code dreaming.*}). Every user-facing surface writes through this store's
+   * caller paths ({@link #admit}, {@link #supersede}, {@link #admissible}); the engine's own writes
+   * (dreaming acceptance, consolidation's summaries) use {@link #admitDerived} and {@link
+   * #supersedeDerived}. The same line as #454's admission view: a caller's write is checked as the
+   * caller's, the system's is the system's.
    *
-   * @throws IllegalArgumentException naming the key
+   * @throws IllegalArgumentException naming the authority or key
    */
-  private static void requireNoReservedKeys(MemoryRecord candidate) {
-    var consolidation =
-        com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata())
-            .filter(a -> a == com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION)
-            .isPresent();
-    if (consolidation) {
-      return;
+  private static void requireCallerProvenance(MemoryRecord candidate) {
+    var authority = com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata());
+    if (authority
+        .filter(com.integrallis.memory.api.provenance.EngineProvenance::isSystemAuthority)
+        .isPresent()) {
+      throw new IllegalArgumentException(
+          "memory "
+              + candidate.id()
+              + " states authority "
+              + authority.get()
+              + ", which only the engine stamps on its own writes");
     }
-    for (var key : candidate.metadata().keySet()) {
-      if (key.startsWith(com.integrallis.memory.core.dreaming.DreamStages.RESERVED_PREFIX)) {
-        throw new IllegalArgumentException(
-            "memory "
-                + candidate.id()
-                + " sets "
-                + key
-                + ", a key only dreaming writes (authority CONSOLIDATION)");
-      }
-    }
+    com.integrallis.memory.api.provenance.EngineProvenance.reservedKeyIn(candidate.metadata())
+        .ifPresent(
+            key -> {
+              throw new IllegalArgumentException(
+                  "memory " + candidate.id() + " sets " + key + ", a key only the engine writes");
+            });
   }
 
   /**
@@ -572,7 +576,7 @@ public final class SecuredMemoryStore {
       AdmissionSettings settings,
       MemoryGovernor governor,
       Instant now) {
-    return admit(principal, candidate, embed, settings, governor, now, null);
+    return admit(principal, candidate, embed, settings, governor, now, null, false);
   }
 
   /**
@@ -589,7 +593,27 @@ public final class SecuredMemoryStore {
       MemoryGovernor governor,
       Instant now,
       long readEpoch) {
-    return admit(principal, candidate, embed, settings, governor, now, Long.valueOf(readEpoch));
+    return admit(
+        principal, candidate, embed, settings, governor, now, Long.valueOf(readEpoch), false);
+  }
+
+  /**
+   * Admission of a record the engine itself wrote (dreaming acceptance, consolidation's summaries):
+   * checked for the principal it is written for exactly as {@link #admit} is, except that it may
+   * carry the provenance only the engine stamps (a system authority, reserved keys). No user-facing
+   * surface calls it.
+   *
+   * @param readEpoch the erasure epoch the derivation captured, or null when it read nothing
+   */
+  public AdmissionDecision admitDerived(
+      Principal principal,
+      MemoryRecord candidate,
+      java.util.function.Function<String, float[]> embed,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      Long readEpoch) {
+    return admit(principal, candidate, embed, settings, governor, now, readEpoch, true);
   }
 
   private AdmissionDecision admit(
@@ -599,8 +623,9 @@ public final class SecuredMemoryStore {
       AdmissionSettings settings,
       MemoryGovernor governor,
       Instant now,
-      Long readEpoch) {
-    var prepared = admissible(principal, candidate);
+      Long readEpoch,
+      boolean engine) {
+    var prepared = admissible(principal, candidate, engine);
     var embedding = embed.apply(prepared.content());
     return readEpoch == null
         ? store.admit(prepared, embedding, settings, governor, now)
@@ -621,6 +646,10 @@ public final class SecuredMemoryStore {
    *     candidate lacks
    */
   public MemoryRecord admissible(Principal principal, MemoryRecord candidate) {
+    return admissible(principal, candidate, false);
+  }
+
+  private MemoryRecord admissible(Principal principal, MemoryRecord candidate, boolean engine) {
     requireTenant(principal, candidate.scope());
     requireWritable(principal, candidate.scope());
     requireComponents(candidate);
@@ -629,7 +658,9 @@ public final class SecuredMemoryStore {
     if (com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata()).isEmpty()) {
       throw new MissingWriteAuthorityException(candidate.id());
     }
-    requireNoReservedKeys(candidate);
+    if (!engine) {
+      requireCallerProvenance(candidate);
+    }
     if (!evaluator.permits(principal, candidate, Permission.WRITE)) {
       throw new AccessDeniedException(principal, "write into " + candidate.scope().segmentKey());
     }
@@ -682,12 +713,47 @@ public final class SecuredMemoryStore {
       AdmissionSettings settings,
       MemoryGovernor governor,
       Instant now) {
+    return supersede(
+        principal, scope, id, expectedHash, replacement, embed, settings, governor, now, false);
+  }
+
+  /**
+   * As {@link #supersede}, for a replacement the engine itself wrote (dreaming acceptance): it may
+   * carry the provenance only the engine stamps. No user-facing surface calls it.
+   */
+  public com.integrallis.memory.api.admission.AdmissionDecision supersedeDerived(
+      Principal principal,
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      MemoryRecord replacement,
+      java.util.function.Function<String, float[]> embed,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now) {
+    return supersede(
+        principal, scope, id, expectedHash, replacement, embed, settings, governor, now, true);
+  }
+
+  private com.integrallis.memory.api.admission.AdmissionDecision supersede(
+      Principal principal,
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      MemoryRecord replacement,
+      java.util.function.Function<String, float[]> embed,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      boolean engine) {
     requireTenant(principal, scope);
     requireTenant(principal, replacement.scope());
     requireWritable(principal, scope);
     requireWritable(principal, replacement.scope());
     requireComponents(replacement);
-    requireNoReservedKeys(replacement);
+    if (!engine) {
+      requireCallerProvenance(replacement);
+    }
     var existing =
         store
             .get(scope, id)

@@ -687,6 +687,24 @@ class AgentIsolationConformanceTest {
                                 AdmissionSettings.defaults(),
                                 MemoryGovernor.none(),
                                 later()))));
+    // The engine's path (review of #467): the same caller checks, engine provenance allowed.
+    f.add(
+        cell(
+            "SecuredMemoryStore.admitDerived(Principal,MemoryRecord,Function,AdmissionSettings,"
+                + "MemoryGovernor,Instant,Long)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .admitDerived(
+                                who,
+                                ownedBy("planner", "w7", "x7"),
+                                EMBEDDER::embed,
+                                AdmissionSettings.defaults(),
+                                MemoryGovernor.none(),
+                                later(),
+                                null))));
     // #317, #340: the derived-write form, with the read epoch; the same checks apply.
     f.add(
         cell(
@@ -766,6 +784,25 @@ class AgentIsolationConformanceTest {
                                 "p1",
                                 null,
                                 ownedBy(who.id(), "w5", "Ship Tuesday."),
+                                EMBEDDER::embed,
+                                AdmissionSettings.defaults(),
+                                MemoryGovernor.none(),
+                                later()))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.supersedeDerived(Principal,MemoryScope,String,String,MemoryRecord,"
+                + "Function,AdmissionSettings,MemoryGovernor,Instant)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .supersedeDerived(
+                                who,
+                                JORDAN,
+                                "p1",
+                                null,
+                                ownedBy(who.id(), "w8", "Ship Wednesday."),
                                 EMBEDDER::embed,
                                 AdmissionSettings.defaults(),
                                 MemoryGovernor.none(),

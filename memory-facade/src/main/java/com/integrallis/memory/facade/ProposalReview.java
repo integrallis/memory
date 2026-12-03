@@ -104,7 +104,7 @@ import java.util.function.Function;
 public final class ProposalReview {
 
   /** Metadata naming the proposal a record was written by. */
-  public static final String PROPOSAL_KEY = "proposal";
+  public static final String PROPOSAL_KEY = ProposedGeneration.PROPOSAL_KEY;
 
   /**
    * What one change did when its proposal was accepted.
@@ -543,7 +543,9 @@ public final class ProposalReview {
     var now = clock.instant();
     return switch (change.operation()) {
       case ADD -> {
-        var decision = secured.admit(who, record.orElseThrow(), lookup, settings, governor, now);
+        // The proposal's records are the engine's (CONSOLIDATION, the proposal stamped).
+        var decision =
+            secured.admitDerived(who, record.orElseThrow(), lookup, settings, governor, now, null);
         yield new Applied(
             index,
             change.operation(),
@@ -573,7 +575,7 @@ public final class ProposalReview {
               closed ? "superseded by " + survivorId : "not found");
         }
         var decision =
-            secured.supersede(
+            secured.supersedeDerived(
                 who,
                 segment,
                 change.target().orElseThrow(),

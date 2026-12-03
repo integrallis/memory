@@ -465,7 +465,12 @@ public final class ProjectionWriteBack {
     var declared = edited.values().get("memory.metadata");
     if (declared instanceof Map<?, ?> map) {
       for (var entry : map.entrySet()) {
-        if (!NOT_INHERITED.contains((String) entry.getKey())) {
+        // Neither the store's links nor any provenance only the engine stamps (EngineProvenance):
+        // a file edit is a caller's write.
+        if (!NOT_INHERITED.contains((String) entry.getKey())
+            && com.integrallis.memory.api.provenance.EngineProvenance.reservedKeyIn(
+                    Map.of((String) entry.getKey(), ""))
+                .isEmpty()) {
           metadata.put((String) entry.getKey(), (String) entry.getValue());
         }
       }
@@ -495,7 +500,10 @@ public final class ProjectionWriteBack {
             content,
             metadata,
             now);
-    var unchanged = new LinkedHashMap<>(record.metadata());
+    var unchanged =
+        new LinkedHashMap<>(
+            com.integrallis.memory.api.provenance.EngineProvenance.withoutReserved(
+                record.metadata()));
     NOT_INHERITED.forEach(unchanged::remove);
     unchanged.remove(com.integrallis.memory.api.provenance.Verification.VERIFIED_KEY);
     var probe = new LinkedHashMap<>(metadata);

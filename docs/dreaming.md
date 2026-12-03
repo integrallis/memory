@@ -143,9 +143,17 @@ the record: the session's agent is the record's agent (or neither has one), and 
 a named owner names that one. One agent's conversation never retracts, confirms or notes another
 agent's memory. Duplicate merge compares records only within one scope and access policy.
 
-**Provenance.** A pattern note is recognised by what dreaming stamps: `dreaming.patternOf` on a
-record written under authority CONSOLIDATION. A write under any other authority that sets a
-`dreaming.` key is refused (`SecuredMemoryStore`), so user metadata cannot pass for a note.
+**Provenance.** A pattern note is recognised only by what the engine stamps: `dreaming.patternOf`,
+the `proposal` id acceptance writes, and authority CONSOLIDATION. None of these can be stated by a
+caller (`EngineProvenance`):
+- every user-facing surface writes through `SecuredMemoryStore`'s caller paths, which refuse the
+  system authority CONSOLIDATION and the reserved keys `supersededBy`, `supersedes`, `proposal`,
+  `wm.sourceTurns` and `dreaming.*`;
+- the engine's own writes (dreaming acceptance, consolidation's summaries, derived trunks) use
+  `admitDerived` and `supersedeDerived`.
+
+A fact extracted from a session is dated at the turns promotion stamps in `wm.sourceTurns`, never at
+a caller-stated `derivedFrom`.
 
 **Composition.** Stages that make sense alone can together propose what acceptance would refuse
 whole. A job of stages resolves that before it returns:
