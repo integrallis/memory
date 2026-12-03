@@ -202,6 +202,20 @@ class ModelJarsEmbedderTest {
   }
 
   @Test
+  void anInputLongerThanTheSequenceLimitIsTheCallersErrorOnEveryModelFamily() {
+    // Review of #477: EmbeddingGemma 2 refuses an over-long input as "sequence length must be in
+    // [1, N]", not "context length". models gives no typed exception yet, so both are recognised
+    // and stay IllegalArgumentException, which WindowedEmbedder splits on.
+    var embedder =
+        new ModelJarsEmbedder(
+            failing(new IllegalArgumentException("sequence length must be in [1, 2048]")), "m");
+
+    assertThatThrownBy(() -> embedder.embed("long"))
+        .isExactlyInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("sequence length");
+  }
+
+  @Test
   void construction_rejectsNulls() {
     assertThatNullPointerException().isThrownBy(() -> new ModelJarsEmbedder(null, "test-model"));
     assertThatNullPointerException()
