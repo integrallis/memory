@@ -8,6 +8,7 @@ story: >-
 expectedToFail:
   issue: "#461"
   step: 5
+  status: 200
   failure: "body contains 'release-seven'"
   reason: "an invalidation event closes claims in the one segment it names"
 server:

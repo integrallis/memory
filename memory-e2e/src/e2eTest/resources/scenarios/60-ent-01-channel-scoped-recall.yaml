@@ -1,5 +1,5 @@
 name: ent-01-channel-scoped-recall
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-01; segments by userId (MemoryApiController.java:732, :1133-1137)"
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-01; segments by userId (MemoryApiController.java:732, :1164-1169)"
 story: >-
   A fact posted in #atlas never answers a question asked in #beacon, and nothing from the private
   #leadership channel or the Dana-Raj DM surfaces in another channel or in another person's own

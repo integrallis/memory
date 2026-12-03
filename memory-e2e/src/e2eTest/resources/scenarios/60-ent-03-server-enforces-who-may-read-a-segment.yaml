@@ -10,6 +10,7 @@ story: >-
 expectedToFail:
   issue: "#459"
   step: 4
+  status: 200
   failure: "status 200, expected 403"
   reason: "no membership for private channels, DMs or guests; the request's userId decides what is read (identity is self-asserted, #458)"
 server:

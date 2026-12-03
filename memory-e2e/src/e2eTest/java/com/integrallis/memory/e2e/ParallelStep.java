@@ -26,9 +26,11 @@ import java.util.concurrent.CountDownLatch;
  * The {@code parallel} step: {@code parallel: {repeat: N, steps: [...]}} runs its sub-steps at the
  * same time against the same server, each an ordinary step with its own {@code expect} and {@code
  * save}. {@code repeat} (default 1) runs every sub-step N times, with {@code ${i}} in its strings
- * replaced by 1..N, so twenty-five concurrent writes are one line. Every sub-step is started behind
- * one gate and released together; the step waits for all of them and fails listing every sub-step
- * that failed, numbered in expansion order, rather than stopping at the first.
+ * replaced by 1..N (in {@code save} names too), so twenty-five concurrent writes are one line. A
+ * repeated sub-step that saves must put {@code ${i}} in each name it saves under, so no two repeats
+ * race for one variable. Every sub-step is started behind one gate and released together; the step
+ * waits for all of them and fails listing every sub-step that failed, numbered in expansion order,
+ * rather than stopping at the first. Any throwable a sub-step raises is a failure, never a pass.
  */
 final class ParallelStep {
 
@@ -43,6 +45,21 @@ final class ParallelStep {
     var repeat = args.path("repeat").asInt(1);
     if (repeat < 1) {
       throw new IllegalArgumentException("parallel.repeat must be 1 or more: " + repeat);
+    }
+    if (repeat > 1) {
+      for (var step : steps) {
+        step.path("save")
+            .fieldNames()
+            .forEachRemaining(
+                name -> {
+                  if (!name.contains("${i}")) {
+                    throw new IllegalArgumentException(
+                        "a repeated parallel sub-step saves '"
+                            + name
+                            + "' from every repeat into one variable; put ${i} in the name");
+                  }
+                });
+      }
     }
     var out = new ArrayList<JsonNode>();
     for (var i = 1; i <= repeat; i++) {
@@ -59,7 +76,9 @@ final class ParallelStep {
     }
     if (node.isObject()) {
       var copy = JsonNodeFactory.instance.objectNode();
-      node.properties().forEach(e -> copy.set(e.getKey(), withIndex(e.getValue(), index)));
+      node.properties()
+          .forEach(
+              e -> copy.set(e.getKey().replace("${i}", index), withIndex(e.getValue(), index)));
       return copy;
     }
     if (node.isArray()) {
@@ -77,7 +96,7 @@ final class ParallelStep {
    */
   static void run(List<Runnable> tasks) {
     var gate = new CountDownLatch(1);
-    var failures = new String[tasks.size()];
+    var failures = new Throwable[tasks.size()];
     var threads = new ArrayList<Thread>(tasks.size());
     for (var n = 0; n < tasks.size(); n++) {
       var index = n;
@@ -89,11 +108,12 @@ final class ParallelStep {
                     try {
                       gate.await();
                       task.run();
-                    } catch (AssertionError | RuntimeException e) {
-                      failures[index] = String.valueOf(e.getMessage());
-                    } catch (InterruptedException e) {
-                      Thread.currentThread().interrupt();
-                      failures[index] = "interrupted";
+                    } catch (
+                        Throwable e) { // every throwable, Errors included, is a failed sub-step
+                      if (e instanceof InterruptedException) {
+                        Thread.currentThread().interrupt();
+                      }
+                      failures[index] = e;
                     }
                   }));
     }
@@ -107,18 +127,45 @@ final class ParallelStep {
       }
     }
     var failed = new ArrayList<String>();
+    var thrown = new ArrayList<Throwable>();
     for (var n = 0; n < failures.length; n++) {
       if (failures[n] != null) {
-        failed.add("sub-step " + (n + 1) + ": " + failures[n]);
+        failed.add("sub-step " + (n + 1) + ": " + describe(failures[n]));
+        thrown.add(failures[n]);
       }
     }
     if (!failed.isEmpty()) {
-      throw new AssertionError(
+      throw new Failed(
           failed.size()
               + " of "
               + tasks.size()
               + " parallel sub-steps failed:\n  "
-              + String.join("\n  ", failed));
+              + String.join("\n  ", failed),
+          thrown);
+    }
+  }
+
+  /** An assertion's own message; any other throwable named by its type as well. */
+  private static String describe(Throwable failure) {
+    return failure instanceof AssertionError
+        ? String.valueOf(failure.getMessage())
+        : failure.getClass().getName() + ": " + failure.getMessage();
+  }
+
+  /** A parallel step with failed sub-steps, each failure kept for its outcome. */
+  static final class Failed extends AssertionError {
+
+    private static final long serialVersionUID = 1L;
+
+    private final transient List<Throwable> failures;
+
+    Failed(String message, List<Throwable> failures) {
+      super(message);
+      this.failures = List.copyOf(failures);
+    }
+
+    List<Throwable> failures() {
+      return failures;
     }
   }
 }

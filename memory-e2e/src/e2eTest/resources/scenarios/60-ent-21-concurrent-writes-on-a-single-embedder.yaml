@@ -3,14 +3,20 @@ source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-21, found by ent-20 on CI; Memor
 story: >-
   On a small machine, where the embedder pool resolves to one instance, the connector's workers
   still ingest #atlas and #beacon at the same time and every message is stored.
-# Synthetic functional fixture, not a benchmark. The same concurrent writes as ent-20, with the
-# embedder pinned at one instance: what auto sizing gives on any host with fewer than six cores,
-# GitHub's runners included.
+# Synthetic functional fixture, not a benchmark. The same concurrent writes as ent-20, doubled to a
+# hundred so the race shows on every run, with the embedder pinned at one instance: what auto sizing
+# gives on any host with fewer than six cores, GitHub's runners included. Every failed write must be
+# the race's own 400, so a dead server or another error cannot stand in for it. The race shows two
+# symptoms of the same shared model state: "batchIndex out of range" from RotaryTable and, at a
+# hundred writes, often "softmax input contains NaN" (measured: 10 local runs on an i7-9750H, 83 to
+# 100 of the 100 writes failed in each, every failure one of the two texts; all 10 failed).
 expectedToFail:
   issue: "#466"
   step: 1
-  failure: "parallel sub-steps failed"
-  reason: "a pool of one is a bare ModelJarsEmbedder with no serialisation, and concurrent calls race in the model (400 batchIndex out of range)"
+  status: 400
+  failure: "status 400, expected 201"
+  bodyContains: ["batchIndex out of range", "softmax input contains NaN"]
+  reason: "a pool of one is a bare ModelJarsEmbedder with no serialisation, and concurrent calls race in the model's RotaryTable"
 server:
   env:
     MEMORY_EMBEDDER_WORKERS: "1"
@@ -20,15 +26,15 @@ server:
     embedderWorkers: "1"
 steps:
   - parallel:
-      repeat: 25
+      repeat: 50
       steps:
         - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Atlas worker message ${i}: ledger item ${i} reconciled."}
         - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon worker message ${i}: map tile batch ${i} uploaded."}
   - records: {userId: ch-atlas, namespace: acme}
     expect:
-      count: {data: 25}
+      count: {data: 50}
       excludes: ["Beacon worker"]
   - records: {userId: ch-beacon, namespace: acme}
     expect:
-      count: {data: 25}
+      count: {data: 50}
       excludes: ["Atlas worker"]
