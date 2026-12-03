@@ -41,9 +41,7 @@ class ExpectedFailureTest {
     var file = dir.resolve("ent-xx.yaml");
     Files.writeString(
         file,
-        "name: ent-xx\nsource: test\nstory: a gap\n"
-            + expectedToFail
-            + "steps:\n  - config: {}\n");
+        "name: ent-xx\nsource: test\nstory: a gap\n" + expectedToFail + "steps:\n  - config: {}\n");
     return Scenario.read(file);
   }
 
@@ -73,11 +71,13 @@ class ExpectedFailureTest {
   void theFieldMustNameAnIssueAStepAndAReason() {
     assertThatThrownBy(() -> scenario("expectedToFail:\n  step: 2\n  reason: r\n"))
         .hasMessageContaining("issue");
-    assertThatThrownBy(() -> scenario("expectedToFail:\n  issue: \"470\"\n  step: 2\n  reason: r\n"))
+    assertThatThrownBy(
+            () -> scenario("expectedToFail:\n  issue: \"470\"\n  step: 2\n  reason: r\n"))
         .hasMessageContaining("#<number>");
     assertThatThrownBy(() -> scenario("expectedToFail:\n  issue: \"#470\"\n  reason: r\n"))
         .hasMessageContaining("step");
-    assertThatThrownBy(() -> scenario("expectedToFail:\n  issue: \"#470\"\n  step: 0\n  reason: r\n"))
+    assertThatThrownBy(
+            () -> scenario("expectedToFail:\n  issue: \"#470\"\n  step: 0\n  reason: r\n"))
         .hasMessageContaining("step");
     assertThatThrownBy(() -> scenario("expectedToFail:\n  issue: \"#470\"\n  step: 2\n"))
         .hasMessageContaining("reason");
@@ -97,7 +97,7 @@ class ExpectedFailureTest {
     var expected = scenario(FIELD).expectedToFail().orElseThrow();
     var failure =
         new ScenarioRunner.StepFailure(
-            3, "recall", "ent-xx step 3 (recall): body contains 'sk-live-4f9c'");
+            3, "recall", "ent-xx step 3 (recall): body contains 'sk-live'");
 
     assertThatCode(() -> expected.judge("ent-xx", Optional.of(failure))).doesNotThrowAnyException();
   }

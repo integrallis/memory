@@ -40,6 +40,8 @@ import java.util.Optional;
  * server:
  *   env:    environment for the server process (${dataDir} is its data directory)
  *   config: /api/v1/config keys and the values they must have, checked at every start
+ * expectedToFail: optional; a known gap, filed as an issue, that makes the scenario fail at a named
+ *         step (see {@link ExpectedFailure}). The scenario still runs; passing fails the build
  * steps:
  *   - remember: {userId: alice, text: ...}
  *     expect: {status: 201}
@@ -57,7 +59,8 @@ record Scenario(
     Optional<String> slow,
     Map<String, String> env,
     Map<String, String> config,
-    List<JsonNode> steps) {
+    List<JsonNode> steps,
+    Optional<ExpectedFailure> expectedToFail) {
 
   private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
 
@@ -91,7 +94,8 @@ record Scenario(
         slow,
         strings(server.path("env")),
         strings(server.path("config")),
-        List.copyOf(steps));
+        List.copyOf(steps),
+        ExpectedFailure.read(root.get("expectedToFail"), file));
   }
 
   private static String required(JsonNode root, String key, Path file) {

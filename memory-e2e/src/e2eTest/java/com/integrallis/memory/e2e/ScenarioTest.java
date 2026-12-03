@@ -22,6 +22,7 @@ import java.io.UncheckedIOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,7 +32,9 @@ import org.junit.jupiter.params.provider.MethodSource;
  * Every scenario under {@code src/e2eTest/resources/scenarios}, each against its own freshly
  * started server. A scenario marked {@code blocked} is reported as skipped with its reason, so it
  * stays visible in the count instead of disappearing. So is one marked {@code slow}, unless the run
- * includes slow scenarios ({@code -Pe2e.slow=true}).
+ * includes slow scenarios ({@code -Pe2e.slow=true}). One marked {@code expectedToFail} names a
+ * known gap by its issue: it runs, must fail at the step it names, and fails the build when it
+ * passes ({@link ExpectedFailure}).
  */
 class ScenarioTest {
 
@@ -83,7 +86,12 @@ class ScenarioTest {
             reason -> Assumptions.abort("slow, run with -Pe2e.slow=true to include it: " + reason));
     try (var server = RunningServer.start(scenario.name(), scenario.env())) {
       try {
-        new ScenarioRunner(scenario, server).run();
+        var expected = scenario.expectedToFail();
+        if (expected.isPresent()) {
+          runExpectingFailure(scenario, server, expected.get());
+        } else {
+          new ScenarioRunner(scenario, server).run();
+        }
       } catch (org.opentest4j.TestAbortedException skipped) {
         // A step found nothing it could check on this machine and said why: a skip, not a failure.
         throw skipped;
@@ -100,5 +108,24 @@ class ScenarioTest {
             e);
       }
     }
+  }
+
+  /**
+   * Runs a scenario that names a known gap ({@link ExpectedFailure}): it must fail at the step its
+   * issue names, and passing fails the build so the field is removed once the gap is fixed.
+   */
+  private static void runExpectingFailure(
+      Scenario scenario, RunningServer server, ExpectedFailure expected) {
+    Optional<ScenarioRunner.StepFailure> failed;
+    try {
+      new ScenarioRunner(scenario, server).run();
+      failed = Optional.empty();
+    } catch (ScenarioRunner.StepFailure failure) {
+      failed = Optional.of(failure);
+    }
+    expected.judge(scenario.name(), failed);
+    System.out.printf(
+        "[e2e] %s failed at step %d as expected (%s: %s)%n",
+        scenario.name(), expected.step(), expected.issue(), expected.reason());
   }
 }
