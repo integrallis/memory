@@ -171,7 +171,50 @@ final class RunningServer implements AutoCloseable {
     return lastStartup;
   }
 
+  /**
+   * Starts the process, retrying on a new port when the one {@link #freePort()} picked was taken by
+   * another process between the probe and the server's bind: the probe has to close its socket
+   * before the server can bind, so on a machine running other suites the port can go in between
+   * (scenario 93, 2026-12-03: "Port 49215 was already in use" on a restart). Any other failure to
+   * start, and a third taken port, fail as before.
+   */
   private void launch() {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        launchOnce();
+        return;
+      } catch (AssertionError e) {
+        if (attempt >= 3 || !portTakenIn(logText(), port)) {
+          throw e;
+        }
+        System.out.printf(
+            "[e2e] port %d was taken before the server bound it; starting again on another%n",
+            port);
+        stop();
+      }
+    }
+  }
+
+  /** Whether a start's log says its port was already in use when it tried to bind. */
+  static boolean portTakenIn(String log, int port) {
+    return log.contains("Port " + port + " was already in use");
+  }
+
+  private String logText() {
+    var out = new StringBuilder();
+    for (var file : List.of(stdout(), stderr())) {
+      try {
+        if (Files.exists(file)) {
+          out.append(Files.readString(file)).append('\n');
+        }
+      } catch (IOException | UncheckedIOException e) {
+        // An unreadable log cannot show a taken port; the original failure is rethrown.
+      }
+    }
+    return out.toString();
+  }
+
+  private void launchOnce() {
     port = freePort();
     starts++;
     var command = new ArrayList<String>();
