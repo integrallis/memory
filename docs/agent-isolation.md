@@ -38,7 +38,7 @@ Beyond the table:
 | a denied read is an `ACCESS_DENIED` journal line naming reader and owner | `AgentIsolationTest.withoutAGrantAnotherAgentsMemoriesAreNotReturnedAndTheDenialIsJournalled` |
 | a grant's cap bounds what is read, and the use is a `GRANT_USED` line | `AgentIsolationTest.aGrantLetsAnotherAgentReadUpToItsCapAndTheUseIsJournalled` |
 | the same three over HTTP (`agentId` on store and search requests), and `/config` | `AgentIsolationHttpTest` (memory-server) |
-| an unowned summary, arc, global or trunk whose derivation trail reaches another agent's record is read as that agent's, by recall, get and the change feed; one restating only the reader's or unowned records stays readable, and the user reads all of them (#480) | `LegacySummaryAgentPrivacyTest` (memory-facade) |
+| an unowned summary, arc, global or trunk (an engine derivation, CONSOLIDATION authority) whose derivation trail reaches another agent's record is read as that agent's; a caller-stated `derivedFrom` is never walked, so it neither hides the citing note nor tells the caller an id exists, by recall, get and the change feed; one restating only the reader's or unowned records stays readable, and the user reads all of them (#480) | `LegacySummaryAgentPrivacyTest` (memory-facade) |
 
 ## Every path
 

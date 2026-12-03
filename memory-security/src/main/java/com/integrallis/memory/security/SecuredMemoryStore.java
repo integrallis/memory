@@ -392,30 +392,86 @@ public final class SecuredMemoryStore {
 
   /**
    * The first agent other than {@code principal} whose record {@code record} restates, when {@code
-   * record} names no agent itself (#480). A summary, arc, global or trunk derived while agent
-   * privacy was off sits in the segment's scope, names no agent, and may restate several agents'
-   * records; read as "the user's own memory" it would hand one agent another's content once privacy
-   * is switched on. So under agent privacy an unowned derived record is read as owned by every
-   * agent its derivation trail ({@link com.integrallis.memory.api.model.Derivation}) reaches,
-   * through derived intermediates (a global's arcs, an arc's sections), and an agent reads it only
-   * when that is no agent but itself. A grant does not open it: a grant's cap counts records, and
-   * one summary can restate any number of them. Summaries written with privacy on name their agent
-   * or restate only unowned records, so they are unaffected; the segment's user reads them all. A
-   * claim walk's narration is not stored and is built only from claims the recall already admitted
-   * (grants and caps included), so it is not a stored derivation and is left alone.
+   * record} is one of the engine's own derivations and names no agent itself (#480). A summary,
+   * arc, global or trunk derived while agent privacy was off sits in the segment's scope, names no
+   * agent, and may restate several agents' records; read as "the user's own memory" it would hand
+   * one agent another's content once privacy is switched on. So under agent privacy such a record
+   * is read as owned by every agent its derivation trail reaches, through derived intermediates (a
+   * global's arcs, an arc's sections), and an agent reads it only when that is no agent but itself.
+   * A grant does not open it: a grant's cap counts records, and one summary can restate any number.
+   *
+   * <p>Only the engine's derivations are followed (review of #487): a record and each intermediate
+   * must carry the {@code CONSOLIDATION} authority, which no caller may state ({@link
+   * com.integrallis.memory.api.provenance.EngineProvenance}). A caller's {@code derivedFrom} is
+   * never walked, so citing another agent's id neither hides the citing note (which would tell the
+   * caller the id exists and is another agent's) nor hides a user's note from other agents. A claim
+   * walk's narration carries no authority and is left alone. The owners a record restates are
+   * computed once per record version and remembered ({@link #restatedOwners}); a trail longer than
+   * {@link #DERIVATION_WALK_LIMIT} records is treated as restating an unknown agent, so it is
+   * hidden from every agent rather than walked without bound.
    */
   private java.util.Optional<String> restatedForeignAgent(
       Principal principal, MemoryRecord record) {
-    var sourceIds = com.integrallis.memory.api.model.Derivation.sourceIdsOf(record);
-    if (sourceIds.isEmpty() || store.get(record.scope(), record.id()).isEmpty()) {
+    if (record.scope().agentId().isPresent() || !engineDerivation(record)) {
       return java.util.Optional.empty();
     }
-    var pending = new java.util.ArrayDeque<String>(sourceIds);
+    for (var owner : restatedOwners(record)) {
+      if (!owner.equals(principal.id())) {
+        return java.util.Optional.of(owner);
+      }
+    }
+    return java.util.Optional.empty();
+  }
+
+  /** How many records one derivation trail may visit before it is treated as unknown (#480). */
+  static final int DERIVATION_WALK_LIMIT = 10_000;
+
+  /** The owner reported for a trail too long to walk: no agent's id, so no agent reads it. */
+  private static final String UNKNOWN_OWNER = "(a derivation trail too long to walk)";
+
+  /** Whether {@code record} is one of the engine's derivations: CONSOLIDATION, with sources. */
+  private static boolean engineDerivation(MemoryRecord record) {
+    return com.integrallis.memory.api.provenance.WriteAuthority.of(record.metadata())
+            .filter(com.integrallis.memory.api.provenance.EngineProvenance::isSystemAuthority)
+            .isPresent()
+        && !com.integrallis.memory.api.model.Derivation.sourceIdsOf(record).isEmpty();
+  }
+
+  /**
+   * The agents whose records {@code record}'s engine derivation trail reaches, remembered per
+   * segment, id and content hash: a stored version never changes its sources, and a source's scope
+   * never changes. Bounded at 4096 entries, least recently used first out.
+   */
+  private final java.util.Map<String, java.util.Set<String>> restatedOwnersCache =
+      java.util.Collections.synchronizedMap(
+          new java.util.LinkedHashMap<String, java.util.Set<String>>(256, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(
+                java.util.Map.Entry<String, java.util.Set<String>> eldest) {
+              return size() > 4096;
+            }
+          });
+
+  private java.util.Set<String> restatedOwners(MemoryRecord record) {
+    var key =
+        record.scope().segmentKey() + "\u0000" + record.id() + "\u0000" + record.contentHash();
+    var known = restatedOwnersCache.get(key);
+    if (known != null) {
+      return known;
+    }
+    var owners = new java.util.LinkedHashSet<String>();
+    var pending =
+        new java.util.ArrayDeque<String>(
+            com.integrallis.memory.api.model.Derivation.sourceIdsOf(record));
     var seen = new java.util.HashSet<String>();
     while (!pending.isEmpty()) {
       var id = pending.poll();
       if (!seen.add(id)) {
         continue;
+      }
+      if (seen.size() > DERIVATION_WALK_LIMIT) {
+        owners.add(UNKNOWN_OWNER);
+        break;
       }
       var source = store.get(record.scope(), id);
       if (source.isEmpty()) {
@@ -423,14 +479,14 @@ public final class SecuredMemoryStore {
       }
       var owner = source.get().scope().agentId();
       if (owner.isPresent()) {
-        if (!owner.get().equals(principal.id())) {
-          return owner;
-        }
-        continue;
+        owners.add(owner.get());
+      } else if (engineDerivation(source.get())) {
+        pending.addAll(com.integrallis.memory.api.model.Derivation.sourceIdsOf(source.get()));
       }
-      pending.addAll(com.integrallis.memory.api.model.Derivation.sourceIdsOf(source.get()));
     }
-    return java.util.Optional.empty();
+    var result = java.util.Set.copyOf(owners);
+    restatedOwnersCache.put(key, result);
+    return result;
   }
 
   /**
