@@ -30,12 +30,25 @@ import java.util.regex.Pattern;
  */
 public final class HeuristicIntentClassifier implements IntentClassifier {
 
-  /** Temporal patterns: questions about when or the order of events. */
+  private static final String MONTH =
+      "(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|june?|july?|aug(ust)?|sep(t(ember)?)?"
+          + "|oct(ober)?|nov(ember)?|dec(ember)?)";
+
+  /**
+   * Temporal patterns, a deliberately minimal set (PR #451 final check). TEMPORAL skips the
+   * reranker, and every broader rule tried lost to a new ordinary phrasing ("what happened in the
+   * stack trace", "after 2000 entries", "when should I"), so the gate skips only on "when
+   * did/was/were", "how long ago", an ISO date or an explicit calendar date ("on 3 March", "3 March
+   * 2024", "March 3"). Everything else reranks, plainly temporal questions included: a missed skip
+   * costs a rerank, a false one loses it.
+   */
   private static final List<Pattern> TEMPORAL =
       List.of(
-          Pattern.compile(
-              "\\b(when|what time|how long ago|last time|first time|on\\s+\\d|in\\s+\\d{4})"),
-          Pattern.compile("\\b(happened|occurred|took place|was on|scheduled for)"));
+          Pattern.compile("\\bwhen\\s+(did|was|were)\\b"),
+          Pattern.compile("\\bhow\\s+long\\s+ago\\b"),
+          Pattern.compile("\\b\\d{4}-\\d{2}-\\d{2}\\b"),
+          Pattern.compile("\\b\\d{1,2}(st|nd|rd|th)?\\s+" + MONTH + "\\b"),
+          Pattern.compile("\\b" + MONTH + "\\s+\\d{1,2}(st|nd|rd|th)?\\b"));
 
   /** Entity patterns: questions about people, places, organisations. */
   private static final List<Pattern> ENTITY =
@@ -57,12 +70,16 @@ public final class HeuristicIntentClassifier implements IntentClassifier {
           Pattern.compile("\\b(earlier|just now|a moment ago|in this conversation|we said|i said)"),
           Pattern.compile("\\b(what did (we|i|you) say|remind me of)"));
 
-  /** Contradiction patterns: checking whether something has changed. */
+  /**
+   * Contradiction patterns, a deliberately minimal set (PR #451 final check): "is that still true"
+   * and "does this contradict". "Did this change" also reads "which files did this change", "no
+   * longer" reads "no longer maintained", "conflict with" reads "merge conflict with main"; they
+   * and everything else rerank.
+   */
   private static final List<Pattern> CONTRADICTION =
       List.of(
-          Pattern.compile(
-              "\\b(did that change|has that changed|is that still true|no longer|now says)"),
-          Pattern.compile("\\b(contradict|conflict with|opposite of|different from before)"));
+          Pattern.compile("\\bis\\s+(that|this|it)\\s+still\\s+true\\b"),
+          Pattern.compile("\\b(does|did|do)\\s+(this|that|it)\\s+contradict\\b"));
 
   @Override
   public Intent classify(String query) {

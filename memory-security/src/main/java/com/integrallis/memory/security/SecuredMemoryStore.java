@@ -360,12 +360,60 @@ public final class SecuredMemoryStore {
   }
 
   /**
+   * Whether {@code principal} may read {@code record} at all: the evaluator's READ check
+   * (visibility, grants, clearance) and agent isolation. The one predicate every read that builds
+   * from records uses before it restates them: recall, the claim walk inside it, and the REST walk
+   * route (PR #451 final check), so a claim above the caller's clearance contributes nothing to any
+   * of them.
+   */
+  public boolean mayRead(Principal principal, MemoryRecord record) {
+    return evaluator.permits(principal, record, Permission.READ)
+        && visibleUnderIsolation(principal, record);
+  }
+
+  /**
+   * Whether agent isolation would let {@code principal} see {@code record} at all: its own or an
+   * unowned record, or one whose owner granted it. A grant's cap is not counted here; this answers
+   * "may this record reach the caller", which is what the difficulty gate must restrict itself to
+   * (PR #451 review), and {@link #isolate} still enforces the cap on what is served.
+   */
+  private boolean visibleUnderIsolation(Principal principal, MemoryRecord record) {
+    var policy = isolation;
+    if (!policy.agentPrivate()
+        || principal.type() != com.integrallis.memory.api.security.PrincipalType.AGENT) {
+      return true;
+    }
+    var owner = record.scope().agentId().orElse(null);
+    return owner == null
+        || owner.equals(principal.id())
+        || policy.grantFor(principal.id(), owner).isPresent();
+  }
+
+  /**
    * Applies agent isolation to a read (#83): for an agent principal, memories another agent wrote
    * are kept only through a grant and at most its cap; every owner whose memories were read through
-   * a grant, and every owner whose memories were withheld, is one journal line per read.
+   * a grant, and every owner whose memories were withheld, is one journal line per read. In a
+   * hybrid recall "withheld" means withheld from the result: another agent's records that held one
+   * of the first k positions of the fused order, or a granted owner's records refused for the cap,
+   * not every unreadable record the recall passed over (PR #451 re-review).
    */
   private List<MemoryRecord> isolate(
       Principal principal, MemoryScope scope, List<MemoryRecord> found, Instant now) {
+    return isolate(principal, scope, found, now, java.util.Map.of());
+  }
+
+  /**
+   * As {@link #isolate(Principal, MemoryScope, List, Instant)}, with records a claim walk narrated
+   * through a grant: they reached the caller inside an unowned narration, not as themselves, so
+   * they are counted toward each owner's GRANT_USED line here (PR #451 final check). The audit then
+   * does not depend on whether expansion is narrated.
+   */
+  private List<MemoryRecord> isolate(
+      Principal principal,
+      MemoryScope scope,
+      List<MemoryRecord> found,
+      Instant now,
+      java.util.Map<String, Integer> narratedThroughGrant) {
     var policy = isolation;
     if (!policy.agentPrivate()
         || principal.type() != com.integrallis.memory.api.security.PrincipalType.AGENT) {
@@ -388,6 +436,7 @@ public final class SecuredMemoryStore {
         withheld.merge(owner, 1, Integer::sum);
       }
     }
+    narratedThroughGrant.forEach((owner, n) -> granted.merge(owner, n, Integer::sum));
     granted.forEach(
         (owner, n) ->
             store.journalRead(
@@ -632,17 +681,82 @@ public final class SecuredMemoryStore {
       Instant now,
       boolean touch) {
     requireTenant(principal, scope);
-    return validate(
-        isolate(
-            principal,
-            scope,
-            readable(
-                principal,
-                scope,
-                store.recall(scope, queryText, query, k, filter, now, touch),
-                now),
-            now),
-        now);
+    // What the caller may be served, enforced inside recall (PR #451 reviews): a record it may not
+    // read takes no part in ranking, the reranker, the gate or the claim walk, and a granted
+    // owner's records beyond the grant's cap take no place and are not touched. What isolation
+    // withheld from the result is remembered and handed to isolate() after the served records, so
+    // the read journals it; isolate() drops those again, so they never reach the caller. A record
+    // the evaluator denies is never handed to isolate(), which would keep an unowned one; one
+    // withheld for the caller's clearance is handed to readable(), which counts it for operators
+    // (#462) and drops it.
+    var withheld = new java.util.LinkedHashMap<String, MemoryRecord>();
+    var withheldByClearance = new java.util.LinkedHashMap<String, MemoryRecord>();
+    var granted = new java.util.HashMap<String, Integer>();
+    var walked = new java.util.LinkedHashMap<String, MemoryRecord>();
+    var access =
+        new MemoryStore.RecallAccess() {
+          @Override
+          public boolean readable(MemoryRecord record) {
+            return mayRead(principal, record);
+          }
+
+          @Override
+          public boolean admit(MemoryRecord record) {
+            var owner = record.scope().agentId().orElse(null);
+            if (!isolation.agentPrivate()
+                || principal.type() != com.integrallis.memory.api.security.PrincipalType.AGENT
+                || owner == null
+                || owner.equals(principal.id())) {
+              return true;
+            }
+            var grant = isolation.grantFor(principal.id(), owner);
+            if (grant.isEmpty()) {
+              return false;
+            }
+            var used = granted.getOrDefault(owner, 0);
+            if (used >= grant.get().cap()) {
+              return false;
+            }
+            granted.put(owner, used + 1);
+            return true;
+          }
+
+          @Override
+          public void withheld(MemoryRecord record) {
+            if (evaluator.permits(principal, record, Permission.READ)) {
+              withheld.putIfAbsent(record.id(), record);
+            } else if (!principal.clearance().admits(record.access().sensitivity())) {
+              withheldByClearance.putIfAbsent(record.id(), record);
+            }
+          }
+
+          @Override
+          public void walked(MemoryRecord record) {
+            walked.putIfAbsent(record.id(), record);
+          }
+        };
+    var recalled =
+        new java.util.ArrayList<>(
+            store.recall(scope, queryText, query, k, filter, now, touch, access));
+    recalled.addAll(withheldByClearance.values());
+    var found = new java.util.ArrayList<>(readable(principal, scope, recalled, now));
+    found.addAll(withheld.values());
+    // Walked claims served inside a narration rather than as themselves: count the granted ones
+    // toward GRANT_USED. One served as itself (narration off) is in `found` and counted there.
+    var servedIds = new java.util.HashSet<String>();
+    found.forEach(record -> servedIds.add(record.id()));
+    var narrated = new java.util.LinkedHashMap<String, Integer>();
+    for (var record : walked.values()) {
+      var owner = record.scope().agentId().orElse(null);
+      if (servedIds.contains(record.id())
+          || owner == null
+          || owner.equals(principal.id())
+          || isolation.grantFor(principal.id(), owner).isEmpty()) {
+        continue;
+      }
+      narrated.merge(owner, 1, Integer::sum);
+    }
+    return validate(isolate(principal, scope, found, now, narrated), now);
   }
 
   /**

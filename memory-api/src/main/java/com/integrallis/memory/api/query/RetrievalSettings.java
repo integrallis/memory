@@ -613,13 +613,18 @@ public record RetrievalSettings(
     var quota = trustQuota < 1.0 ? " trustQuota=" + trustQuota : "";
     var profile =
         profileCapTokens > 0 ? " profile=" + profileCapTokens + " cadence=" + profileCadence : "";
-    var fusion = fusionType != FusionType.RRF ? " fusion=" + fusionType.name().toLowerCase() : "";
-    return "%s floor=%.2f overFetch=%d rrfK=%d recency=%s diversity=%s"
+    var fusion =
+        fusionType != FusionType.RRF
+            ? " fusion=" + fusionType.name().toLowerCase(java.util.Locale.ROOT)
+            : "";
+    // The smoothing constant belongs to rank fusion: printed for RRF only, where it applies.
+    var rrfK = fusionType == FusionType.RRF ? " rrfK=" + fusionSmoothing : "";
+    return "%s floor=%.2f overFetch=%d%s recency=%s diversity=%s"
             .formatted(
                 retrievers,
                 similarityFloor,
                 overFetch,
-                fusionSmoothing,
+                rrfK,
                 recencyEnabled ? "w=%.2f".formatted(semanticWeight) : "off",
                 diversityEnabled ? "λ=%.2f".formatted(diversityLambda) : "off")
         + importance

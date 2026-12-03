@@ -413,7 +413,10 @@ public class MemoryServerConfig {
       @Value("${memory.server.retrieval.graph-hops:0}") int graphHops,
       @Value("${memory.server.retrieval.narrate-expansion:true}") boolean narrateExpansion,
       @Value("${memory.server.retrieval.recency:0.80}") String recency,
-      @Value("${memory.server.retrieval.source-channel:false}") boolean sourceChannel) {
+      @Value("${memory.server.retrieval.source-channel:false}") boolean sourceChannel,
+      @Value("${memory.server.retrieval.fusion:rrf}") String fusion,
+      @Value("${memory.server.rerank.difficulty-gate:0}") float difficultyGate,
+      @Value("${memory.server.rerank.enabled:false}") boolean rerank) {
     var settings =
         switch (mode) {
           case "hybrid" -> RetrievalSettings.defaults().hybrid();
@@ -424,6 +427,10 @@ public class MemoryServerConfig {
                   "unknown retrieval mode '" + mode + "' — expected hybrid, semantic or lexical");
         };
     settings = settings.withGraphHops(graphHops).withNarratedExpansion(narrateExpansion);
+    // #71/#12: the fusion algorithm, and #289: the difficulty-gated rerank. describe() names both
+    // when they leave the default, so the CONFIG line and /config carry them.
+    settings = settings.withFusionType(fusionType(fusion, mode, sourceChannel));
+    settings = settings.withDifficultyGateThreshold(difficultyGate(difficultyGate, rerank, mode));
     if (sourceChannel) {
       // #266: the source layer as its own retriever; served text changes, so it is a switch.
       settings = settings.withSourceChannel(true);
@@ -441,6 +448,105 @@ public class MemoryServerConfig {
     // The configuration is part of the evidence: record it beside anything this server produces.
     System.out.println("[memory-server] retrieval: " + settings.describe());
     return settings;
+  }
+
+  /** {@code memory.server.retrieval.fusion}: {@code rrf}, {@code additive} or {@code adaptive}. */
+  static com.integrallis.memory.api.query.FusionType fusionType(
+      String fusion, String mode, boolean sourceChannel) {
+    var type = fusionType(fusion);
+    // One ranking is never fused (MemoryStore recall caps it as it stands), so a non-default
+    // fusion over a single retriever would be reported on /config and change nothing. The source
+    // channel adds a second ranking, so with it on a fusion choice does apply.
+    if (type != com.integrallis.memory.api.query.FusionType.RRF
+        && !"hybrid".equals(mode)
+        && !sourceChannel) {
+      throw new IllegalArgumentException(
+          "memory.server.retrieval.fusion="
+              + fusion.strip()
+              + " fuses rankings, and memory.server.retrieval.mode="
+              + mode
+              + " produces one (set mode=hybrid or source-channel=true, or leave fusion at rrf)");
+    }
+    return type;
+  }
+
+  /** {@code memory.server.retrieval.fusion}: {@code rrf}, {@code additive} or {@code adaptive}. */
+  static com.integrallis.memory.api.query.FusionType fusionType(String fusion) {
+    return switch (fusion.strip().toLowerCase(java.util.Locale.ROOT)) {
+      case "rrf" -> com.integrallis.memory.api.query.FusionType.RRF;
+      case "additive" -> com.integrallis.memory.api.query.FusionType.ADDITIVE;
+      case "adaptive" -> com.integrallis.memory.api.query.FusionType.ADAPTIVE;
+      default ->
+          throw new IllegalArgumentException(
+              "unknown memory.server.retrieval.fusion '"
+                  + fusion
+                  + "' — expected rrf, additive or adaptive");
+    };
+  }
+
+  /**
+   * {@code memory.server.rerank.difficulty-gate} (#289), checked against what it gates: it decides
+   * when to skip the reranker by reading the semantic ranking, so a gate with the reranker off or
+   * with lexical-only retrieval would never act. Such a configuration stops the server rather than
+   * running as if the gate were in force.
+   */
+  static float difficultyGate(float gate, boolean rerank, String mode) {
+    if (!(gate >= 0.0f && gate <= 1.0f)) {
+      throw new IllegalArgumentException(
+          "memory.server.rerank.difficulty-gate must be in [0, 1] (0 is off): " + gate);
+    }
+    if (gate > 0.0f && !rerank) {
+      throw new IllegalArgumentException(
+          "memory.server.rerank.difficulty-gate="
+              + gate
+              + " needs memory.server.rerank.enabled=true: the gate only decides when to skip"
+              + " the reranker, so with no reranker it would do nothing");
+    }
+    if (gate > 0.0f && "lexical".equals(mode)) {
+      throw new IllegalArgumentException(
+          "memory.server.rerank.difficulty-gate="
+              + gate
+              + " reads the semantic ranking, and memory.server.retrieval.mode=lexical has none");
+    }
+    return gate;
+  }
+
+  /**
+   * {@code memory.server.retrieval.intent-gate} (#391): {@code off} (none) or {@code heuristic}.
+   * {@code model} is the issue's third value, and is refused: no model-backed intent classifier
+   * exists in this codebase, and accepting the value would run with no gate while reporting one.
+   */
+  static com.integrallis.memory.api.inference.IntentClassifier intentClassifier(
+      String gate, boolean rerank) {
+    return switch (gate.strip().toLowerCase(java.util.Locale.ROOT)) {
+      case "off" -> null;
+      // The gate's only effect is skipping the reranker, so with none it would do nothing while
+      // /config reported it on: refused, as a difficulty gate without the reranker is.
+      case "heuristic" -> {
+        if (!rerank) {
+          throw new IllegalArgumentException(
+              "memory.server.retrieval.intent-gate=heuristic needs memory.server.rerank.enabled=true:"
+                  + " the gate only decides when to skip the reranker, so with no reranker it would"
+                  + " do nothing");
+        }
+        yield new com.integrallis.memory.core.inference.HeuristicIntentClassifier();
+      }
+      case "model" ->
+          throw new IllegalArgumentException(
+              "memory.server.retrieval.intent-gate=model: no model-backed intent classifier exists"
+                  + " yet (#391 item 3); use heuristic or off");
+      default ->
+          throw new IllegalArgumentException(
+              "unknown memory.server.retrieval.intent-gate '"
+                  + gate
+                  + "' — expected off or heuristic");
+    };
+  }
+
+  /** The CONFIG line's intent-gate suffix: empty when off, the normalised value otherwise. */
+  static String intentGateSuffix(String intentGate) {
+    var normalised = intentGate.strip().toLowerCase(java.util.Locale.ROOT);
+    return "off".equals(normalised) ? "" : " intentGate=" + normalised;
   }
 
   /**
@@ -593,6 +699,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.erasure.purge-margin:PT1H}") String purgeMargin,
       @Value("${memory.server.erasure.purge-batch:100}") int purgeBatch,
       @Value("${memory.server.erasure.ledger:}") String erasureLedger,
+      @Value("${memory.server.retrieval.intent-gate:off}") String intentGate,
       com.integrallis.memory.server.profile.MemoryProfile profile,
       com.integrallis.memory.api.inference.PredicateResolver predicateResolver,
       com.integrallis.memory.api.inference.PredicateVocabulary vocabulary,
@@ -640,7 +747,9 @@ public class MemoryServerConfig {
             // every store has registered its purge step (erasureResume), not on build.
             .purgeWindow(java.time.Duration.parse(purgeWindow))
             .purgeSchedule(java.time.Duration.parse(purgeMargin), purgeBatch)
-            .resumeErasuresOnBuild(false);
+            .resumeErasuresOnBuild(false)
+            // The intent gate (#391): off unless memory.server.retrieval.intent-gate names one.
+            .intentClassifier(intentClassifier(intentGate, rerank));
     // The dreaming job (#29): a Dream bean when the application defines one, otherwise the
     // identity stage alone. /config reports which ("dreaming.dream").
     dreams.ifAvailable(builder::dream);
@@ -770,7 +879,8 @@ public class MemoryServerConfig {
             + " persistence="
             + (dataDir == null || dataDir.isBlank() ? "off" : dataDir)
             + " index="
-            + indexKind);
+            + indexKind
+            + intentGateSuffix(intentGate));
     // Attached before build() (#317), so no pass runs with the journal detached; with no audit
     // journal configured, the deployment says it has none.
     builder.admissionJournal(

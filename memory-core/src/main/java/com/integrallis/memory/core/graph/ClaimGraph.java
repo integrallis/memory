@@ -123,19 +123,14 @@ public final class ClaimGraph {
   private ClaimGraph() {}
 
   /**
-   * Assembles the graph of everything believed in {@code scope} at {@code believedAt}.
+   * Assembles the graph of what is believed in {@code scope} at {@code believedAt}, from the claims
+   * {@code readable} admits only, so a walk never follows an edge its caller may not read (#233).
+   * There is deliberately no unfiltered form (PR #451 review): a graph built from every claim is
+   * how a walk narration once carried another agent's private claim. A caller that may read every
+   * claim says so with {@code record -> true}.
    *
    * <p>This is the whole-segment form, for spikes and small segments. A production path seeds from
-   * an entity and expands, which is why {@link #neighbours} exists; the index this builds is what
-   * that would come from.
-   */
-  public static ClaimGraph assemble(MemoryStore store, MemoryScope scope, Instant believedAt) {
-    return assemble(store, scope, believedAt, record -> true);
-  }
-
-  /**
-   * Assembles from the claims {@code readable} admits only: the form a caller with partial access
-   * uses, so a walk never follows an edge its caller may not read (#233).
+   * an entity and expands, which is why {@link #neighbours} exists.
    *
    * @param readable which records the graph may contain
    */
@@ -206,6 +201,12 @@ public final class ClaimGraph {
    * exactly on every single-hop split while returning smaller sets — which is the thing a fixed
    * depth cannot do, since the two hop types want opposite adjustments.
    *
+   * <p>The question-derived depth is at least 2 (count plus one, with a question naming no relation
+   * still walking two hops), but the cap is applied last and has no floor under it: an operator's
+   * {@code graphHops=1} walks exactly one hop. Until 2026-12-02 the minimum of 2 was applied after
+   * the cap, so a cap of 1 walked two hops. For any cap of 2 or more the order makes no difference,
+   * so count-plus-one (E47, compared there against a fixed depth of three) is unchanged.
+   *
    * @param text the question
    * @param cap never walk deeper than this, whatever the question names
    */
@@ -221,7 +222,7 @@ public final class ClaimGraph {
         named++;
       }
     }
-    return Math.max(2, Math.min(cap, named + 1));
+    return Math.min(cap, Math.max(2, named + 1));
   }
 
   /** Every relation this view asserts, as normalised keys. */

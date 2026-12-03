@@ -130,6 +130,7 @@ public final class Memory implements AutoCloseable {
             builder.retrieval,
             builder.reranker,
             builder.rerankOverFetch);
+    engine.intentClassifier(builder.intentClassifier);
     this.attachmentStore = builder.attachmentStore;
     this.taskOutcomeGate = builder.taskOutcomeGate;
     this.secured =
@@ -784,7 +785,14 @@ public final class Memory implements AutoCloseable {
     for (var trunk :
         ClaimTrunk.compact(
             engine, scope, strategy, maxHops, maxClaims, now, shared.and(ClaimTrunk::notRemoved))) {
-      var record = ClaimTrunk.toRecord(trunk, scope, "trunk-" + java.util.UUID.randomUUID(), now);
+      // A trunk restates its claims, so it is readable only as widely as the narrowest of them, by
+      // the rule summaries use (AccessPolicy.narrowest, #477): highest sensitivity, narrowest
+      // visibility (PR #451 final check).
+      var record =
+          ClaimTrunk.toRecord(trunk, scope, "trunk-" + java.util.UUID.randomUUID(), now)
+              .withAccess(
+                  com.integrallis.memory.api.security.AccessPolicy.narrowest(
+                      trunk.claims().stream().map(MemoryRecord::access).toList()));
       var decision =
           secured.admitDerived(
               engineToken,
@@ -2168,6 +2176,7 @@ public final class Memory implements AutoCloseable {
     private com.integrallis.memory.core.dreaming.DreamCadence.Ticker dreamTicker =
         com.integrallis.memory.core.dreaming.DreamCadence.Ticker.daemon();
     private boolean taskOutcomeGate;
+    private com.integrallis.memory.api.inference.IntentClassifier intentClassifier;
 
     public Builder embedder(Embedder embedder) {
       this.embedder = embedder;
@@ -2453,6 +2462,19 @@ public final class Memory implements AutoCloseable {
      */
     public Builder taskOutcomeGate(boolean on) {
       this.taskOutcomeGate = on;
+      return this;
+    }
+
+    /**
+     * The intent gate (#391): classifies each recall query and routes it, off unless given. A
+     * temporal or contradiction query skips the reranker; nothing else changes, expansion depth
+     * included. Whether routing helps is unmeasured, so nothing installs one by default.
+     *
+     * @param classifier the classifier, or {@code null} for none
+     */
+    public Builder intentClassifier(
+        com.integrallis.memory.api.inference.IntentClassifier classifier) {
+      this.intentClassifier = classifier;
       return this;
     }
 
