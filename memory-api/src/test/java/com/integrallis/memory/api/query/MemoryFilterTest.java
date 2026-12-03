@@ -243,4 +243,31 @@ class MemoryFilterTest {
 
     assertThat(a).isEqualTo(b).hasSameHashCodeAs(b);
   }
+
+  /**
+   * #293 re-review: with both axes, validity is read as known at {@code knownAt}. A claim recorded
+   * after it (a retraction the system learned later) does not close the window for that reading.
+   */
+  @Test
+  void validAtIsReadAsKnownAtWhenBothAxesAreGiven() {
+    var retractedLater =
+        record(MemoryType.SEMANTIC, Map.of())
+            .withValidity(
+                com.integrallis.memory.api.temporal.TemporalValidity.startingAt(T0, T0)
+                    .invalidate(
+                        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                            T0,
+                            com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED,
+                            "jordan",
+                            T2)));
+    assertThat(MemoryFilter.any().validAt(T1).knownAt(T1).matches(retractedLater))
+        .as("as known at T1, the retraction recorded at T2 had not happened")
+        .isTrue();
+    assertThat(MemoryFilter.any().validAt(T1).knownAt(T3).matches(retractedLater))
+        .as("as known at T3, it never held")
+        .isFalse();
+    assertThat(MemoryFilter.any().validAt(T1).matches(retractedLater))
+        .as("validAt alone reads as known now")
+        .isFalse();
+  }
 }
