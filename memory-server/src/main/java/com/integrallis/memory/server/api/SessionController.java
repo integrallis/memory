@@ -145,7 +145,12 @@ public class SessionController {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(ApiResponse.error("No session " + sessionId + " for " + userId));
     }
-    return ResponseEntity.ok(ApiResponse.success(toResponse(sessionId, userId, caller, 0, 0)));
+    // The segment's erasure epoch (#340), for a write the client derives from this transcript.
+    return ResponseEntity.ok()
+        .header(
+            MemoryApiController.ERASURE_EPOCH_RESPONSE,
+            String.valueOf(memory.engine().erasureEpoch(caller.scope().segment())))
+        .body(ApiResponse.success(toResponse(sessionId, userId, caller, 0, 0)));
   }
 
   /** Extracts the unconsumed turns and promotes them into long-term memory through admission. */

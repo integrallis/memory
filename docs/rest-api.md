@@ -251,11 +251,24 @@ is attached, so it never keeps an erased segment's lines.
 `/config` reports `erasure.followOnDerivationsDropped` and `erasure.tierDerivationsDropped`, and
 the maintenance response's consolidation block reports `droppedByErasure`.
 
-**Known limit: client derivations.** The read-epoch check applies to the system's own derivations
-only. The Java overload `Memory.remember(principal, record, readEpoch)` was removed (review of #467):
-no surface reached it. No client surface sets `derivedFrom` or `rekeyedFrom` today. A caller that
-reads a record, waits out an erasure of its segment, and then writes a record derived from it
-through `remember` has that record kept: the store cannot see the caller's read. The erasure itself never reads
+**Client derivations (#340).** The store cannot see a client's reads, so a client that writes
+something it worked out from what it read names the read:
+
+- Every read carries the segment's erasure epoch in the `Memory-Erasure-Epoch` response header:
+  `GET /api/v1/memories/{type}/{id}`, `POST /api/v1/memories/search` and
+  `GET /api/v1/sessions/{id}`.
+- A derived write hands it back in the `If-Erasure-Epoch` request header, on
+  `POST /api/v1/memories` or `PUT /api/v1/memories/{type}/{id}`. MCP's `memory_store` takes the
+  same value as `readEpoch`; the Java API is `Memory.remember(principal, record, readEpoch)`.
+- If the segment was erased since that epoch, the write is refused with 409 (the
+  `ErasureConflictAdvice` message) and nothing is written, so nothing restating the erased data is
+  stored after the erasure certificate.
+- For a single-record POST and for `memory_store`, the check is made again under the store's lock,
+  so an erasure that races the write is caught. For PUT, and for a POST that is split into extracted
+  facts, the check runs once before the write.
+- A write without the header is a plain write: the store cannot know it was derived.
+
+The erasure itself never reads
 or scans the journal however large it is; the purge pass removes the lines and counts them on the
 certificate. A roll-forward runs per segment,
 under that segment's exclusion and in the background, so erasures of other segments never wait for
