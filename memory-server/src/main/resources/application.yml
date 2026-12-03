@@ -354,6 +354,20 @@ memory:
       # server stops. Off by default: the #289 gate arms have not run. /api/v1/config reports it as
       # rerankDifficultyGate.
       difficulty-gate: ${MEMORY_RERANK_DIFFICULTY_GATE:0}
+    testing:
+      # Test infrastructure, never for a deployment. enabled is the test-only switch: every setting
+      # below stops the server at startup unless it is true, and /api/v1/config reports it
+      # (testing). Off by default and nothing a deployment needs.
+      enabled: ${MEMORY_TESTING_ENABLED:false}
+      chat-replay:
+        # Recorded-model replay for local chat stages (fact extraction, summarizer): record runs the
+        # real ModelJars model and writes each request and response to a fixture under dir, keyed
+        # by a hash of model id, chat template and prompt; replay serves them from that fixture
+        # without opening the model and fails loudly on a prompt nobody recorded (ChatReplay, format
+        # version 1). /config reports chatReplay, chatReplayDir and the served, recorded and missed
+        # counts; a stage's route then starts with record or replay.
+        mode: ${MEMORY_TESTING_CHAT_REPLAY:off} # off | record | replay
+        dir: ${MEMORY_TESTING_CHAT_REPLAY_DIR:}
 
 spring:
   application:

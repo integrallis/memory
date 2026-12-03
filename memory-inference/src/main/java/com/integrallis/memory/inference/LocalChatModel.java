@@ -44,7 +44,7 @@ import org.modeljars.ModelJars;
  * what #134's S1 measurements ran under (amendment A6). An open or a session that runs out of heap
  * is rethrown as an {@link IllegalStateException} naming that property.
  */
-public final class LocalChatModel implements ChatModel, AutoCloseable {
+public final class LocalChatModel implements ChatReplay.Recordable, AutoCloseable {
 
   /** The prefix a configured model id carries to select a local ModelJars model. */
   public static final String PREFIX = "modeljars:";
@@ -177,6 +177,21 @@ public final class LocalChatModel implements ChatModel, AutoCloseable {
   public String route() {
     var qualification = runtime.executionQualification();
     return "modeljars/" + qualification.backend() + " template=" + qualification.promptTemplate();
+  }
+
+  /**
+   * The artifact this runtime verified and the backend and template its qualification selected, for
+   * a chat replay recording ({@link ChatReplay}): the descriptor's SHA-256 of the weights, or the
+   * qualification's when the descriptor carries none.
+   */
+  @Override
+  public ChatReplay.Provenance provenance() {
+    var qualification = runtime.executionQualification();
+    return new ChatReplay.Provenance(
+        coordinate,
+        runtime.descriptor().sha256().orElse(qualification.artifactSha256()),
+        qualification.backend(),
+        qualification.promptTemplate());
   }
 
   @Override

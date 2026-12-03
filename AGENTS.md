@@ -14,6 +14,7 @@ the code does now, not what it is expected to do later.
 ./gradlew :memory-e2e:e2eTest -Pe2e.slow=true                 # also the scenarios tagged `slow:`
 ./gradlew :memory-e2e:e2eTest -Pe2e.slow=only                 # only the scenarios tagged `slow:`
 ./gradlew :memory-e2e:e2eTest -Pe2e.bootJar=<jar> -Pe2e.scenario=<part>  # against another build, e.g. main's
+./gradlew :memory-e2e:agentTest  # the Java agent-loop family against the booted server (CI: PRs and main)
 ```
 
 A scenario whose YAML carries `slow: <reason>` (real generation-model weights, minutes of CPU
@@ -113,7 +114,54 @@ Coverage and MFCQI gates attach as modules gain executable code; they are not re
 - Deterministic. Fixed seeds, pinned model markers, committed fixtures. A flaky test is a broken
   test — quarantine it, do not retry until green.
 - Numeric kernels are gated against a real reference oracle within tolerance.
-- Model-dependent tests use record/replay, not live calls.
+- Model-dependent tests use record/replay, not live calls: `ChatReplay` (memory-inference), below.
+
+### Recorded-model replay (`ChatReplay`)
+
+Test infrastructure, never on in a deployment. `ChatReplay.open(mode, dir, modelId, opener)` wraps
+a local chat model:
+
+- `record` runs the real ModelJars model and writes each request and response to
+  `<dir>/<coordinate, ':' as '_'>.json`, format `memory-chat-replay` version 1. The file names the
+  model id, coordinate, the weights' SHA-256, backend and chat template; each entry is keyed by a
+  SHA-256 of model id, template, system text, user text and output cap.
+- `replay` serves from that file without opening the model. A prompt nobody recorded throws
+  (`chat replay miss`, with the key and file); a file whose entry no longer matches its key, of
+  another version or recorded from another model is refused when opened.
+- `off` opens the model unchanged.
+
+The server reaches it through `memory.server.testing.chat-replay.mode` and `.dir`
+(`MEMORY_TESTING_CHAT_REPLAY`, `MEMORY_TESTING_CHAT_REPLAY_DIR`), refused at startup unless
+`memory.server.testing.enabled=true`, and reported on `/api/v1/config` (`testing`, `chatReplay*`).
+memory-e2e scenario 90 replays fact extraction recorded from Qwen3.5 4B. To record a server
+fixture, start the bootJar with `MEMORY_TESTING_ENABLED=true MEMORY_TESTING_CHAT_REPLAY=record
+MEMORY_TESTING_CHAT_REPLAY_DIR=<memory-e2e/src/e2eTest/resources/chat-replay>`, drive exactly the
+scenario's requests, and commit the file. Replay cannot notice that a coordinate's artifact or
+template changed since recording; re-record when a model marker moves.
+
+### Agent-loop tests (`memory-e2e` `agentTest`)
+
+For flows YAML cannot express: an agent whose next call depends on what the server answered,
+several agents at once, and model turns. A test lives in
+`memory-e2e/src/agentTest/java/com/integrallis/memory/e2e` (the package gives it e2eTest's
+`RunningServer` and `ServerClient`). To write one:
+
+1. Subclass `ScriptedAgent` with a user id, an agent id and a turn bound, and implement
+   `next(Transcript)`: read the responses so far and return the next `Call` (the helpers
+   `remember`, `recall` and `get` add the agent's identity), or empty to stop. Give each call a
+   `why`; `Transcript.because(prefix)` finds turns by it.
+2. Start the server with `RunningServer.start(name, env)`, putting the switches in `env`, and
+   assert `/api/v1/config` (`server.configValue`) before relying on them.
+3. Run the agents with `AgentRun.concurrently(server, agents)`: one virtual thread and one HTTP
+   client each.
+4. For a model's words, use `AgentModels.open(coordinate)`: replayed from
+   `src/agentTest/resources/chat-replay` by default; `./gradlew :memory-e2e:agentTest
+   -Pagent.record=true` records the fixture from the real model, to be committed.
+5. Assert on the transcripts and on the server afterwards. Synthetic content is for functional
+   assertions only (who can read what, did the loop act on what it read); quality numbers belong
+   in memory-bench.
+
+`GrantSharingAgentTest` is the worked example.
 
 ## Benchmarks
 

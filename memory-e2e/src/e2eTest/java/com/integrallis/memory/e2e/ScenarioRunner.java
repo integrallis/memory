@@ -70,6 +70,19 @@ import java.util.regex.Pattern;
  * and {@code save}, {@code ${i}} in it replaced by 1..N. It fails listing every sub-step that
  * failed. A failing step is a {@link StepFailure} carrying its number, which is what a scenario's
  * {@code expectedToFail} names ({@link ExpectedFailure}).
+ *
+ * <p>{@code task.begin}, {@code task.note}, {@code task.end} and {@code task.status} drive {@code
+ * /api/v1/tasks} ({@link TaskSteps}): {@code taskId} goes into the path, everything else is the
+ * body or query as the route takes it; begin and note expect 201 unless told otherwise.
+ *
+ * <p>{@code corpus} ingests a slice of a published dataset named by its SHA-256 and compares each
+ * item's {@code found/evidence} outcome in the top {@code k} with its pin ({@link CorpusStep}); a
+ * corpus without a SHA-256 is refused.
+ *
+ * <p>{@code mcp} stops the server, runs memory-mcp-server over stdio against its data directory,
+ * calls one tool with the MCP SDK's client, and starts the server again ({@link McpStep}). Its
+ * status is 0 for an answer and 1 for an answer flagged {@code isError}; its body is {@code
+ * {isError, text, tools}}.
  */
 final class ScenarioRunner {
 
@@ -444,6 +457,24 @@ final class ScenarioRunner {
         new LongMemEvalSample(args, http).run();
         yield null;
       }
+      // TaskController.java:159-235, through TaskSteps: task scopes for coding agents (#292).
+      case "task.begin", "task.note", "task.end", "task.status" -> {
+        var request = TaskSteps.request(kind, args);
+        yield http.send(request.method(), request.path(), request.body());
+      }
+      // A published, SHA-256-pinned dataset slice with pinned per-item outcomes (CorpusStep).
+      case "corpus" -> {
+        new CorpusStep(args, http, E2eSettings.datasetCache()).run();
+        yield null;
+      }
+      // memory-mcp-server over stdio against the stopped server's data directory (McpStep); the
+      // server is started again on the same directory and environment afterwards.
+      case "mcp" -> {
+        var answer = new ServerClient.Response[1];
+        server.restart(dir -> answer[0] = new McpStep(E2eSettings.mcpLauncher()).run(args, dir));
+        assertConfig();
+        yield answer[0];
+      }
       default -> throw new IllegalArgumentException("unknown step kind '" + kind + "'");
     };
   }
@@ -526,7 +557,14 @@ final class ScenarioRunner {
   private void check(String kind, JsonNode expect, ServerClient.Response response) {
     var failures = new ArrayList<Assertion>();
     var status =
-        expect.path("status").asInt(kind.equals("remember") ? 201 : kind.equals("cli") ? 0 : 200);
+        expect
+            .path("status")
+            .asInt(
+                kind.equals("remember")
+                    ? 201
+                    : kind.equals("cli") || kind.equals("mcp")
+                        ? 0
+                        : kind.startsWith("task.") ? TaskSteps.defaultStatus(kind) : 200);
     if (response.status() != status) {
       failures.add(
           new Assertion("status", "status " + response.status() + ", expected " + status, ""));

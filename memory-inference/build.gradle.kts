@@ -6,6 +6,9 @@ dependencies {
     // ModelJars resolves a model marker on the classpath, verifies its weights, and hands back a
     // ready backend — so inference runs in this process with no server to stand up.
     implementation("org.modeljars:modeljars:${providers.gradleProperty("modeljarsVersion").get()}")
+    // The chat replay fixture's JSON (ChatReplay). Already on the runtime classpath through
+    // ModelJars at this version; declared because this module now calls it directly.
+    implementation("com.fasterxml.jackson.core:jackson-core:2.22.3")
 
     // Exercising the whole pipeline on real vectors needs the engine and its default stores.
     testImplementation(project(":memory-core"))
@@ -20,4 +23,24 @@ dependencies {
     // raced on. Opened offline by ConcurrentEmbeddingTest, so a build without its weights cached
     // skips that case rather than downloading them.
     testRuntimeOnly("org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1")
+
+    // The smallest qualified chat model the repository already uses (demos/workbench), for the
+    // chat replay fixture RealModelRecordTest re-records on request. Only the marker is fetched
+    // by default; its weights load only when that opt-in test runs.
+    testRuntimeOnly("org.modeljars.huggingface:huggingfacetb.smollm2-360m-instruct-gguf.q8_0:2.0.0-q8_0.1")
+}
+
+// -PchatReplay.record=true re-records the committed chat replay fixture from the real model
+// (RealModelRecordTest); without it that test skips and the committed fixture is only replayed.
+tasks.named<Test>("test") {
+    if (providers.gradleProperty("chatReplay.record").getOrElse("false").toBoolean()) {
+        systemProperty(
+            "memory.chatReplay.recordDir",
+            layout.projectDirectory.dir("src/test/resources/chat-replay").asFile.absolutePath,
+        )
+        // The qualified backend is native (rust-ffm), as for memory-server's launch line.
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
+        maxHeapSize = "2g"
+        outputs.upToDateWhen { false }
+    }
 }

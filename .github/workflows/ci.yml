@@ -254,6 +254,61 @@ jobs:
             memory-e2e/build/reports/tests/e2eTest/
           retention-days: 30
 
+  agent:
+    # The Java agent-loop family (memory-e2e agentTest): scripted agents whose next call depends
+    # on the server's answers, several at once, against memory-server's bootJar as its own process.
+    # Real-model turns are served by chat replay from committed fixtures, so no generation weights
+    # are downloaded; the embedder's are cached in this job's own entry (modeljars-agent-*), as the
+    # build and e2e jobs keep theirs. Runs on pull requests and on every push to main.
+    name: Agent-loop tests against the running server
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Model cache key from the marker coordinates
+        id: markers
+        run: |
+          grep -o '"org\.modeljars\.huggingface:[^"]*"' memory-server/build.gradle.kts | sort | tee markers.txt
+          echo "key=$(sha256sum markers.txt | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Cache model weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.modeljars/cache
+          key: modeljars-agent-${{ steps.markers.outputs.key }}
+      - name: Run the agent tests
+        run: >
+          ./gradlew :memory-e2e:agentTest -PreleasedArtifactsOnly=true
+          --max-workers=2 --no-daemon --console=plain
+      - name: Count the agent test results
+        # Zero tests run is a failure: a job that ran nothing has proven nothing.
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, re, sys
+          tests = fails = skipped = 0
+          for f in glob.glob("memory-e2e/build/test-results/agentTest/*.xml"):
+              m = re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', open(f).read(600))
+              if m:
+                  tests += int(m[1]); skipped += int(m[2]); fails += int(m[3]) + int(m[4])
+          print(f"{tests} agent tests, {fails} failures or errors, {skipped} skipped")
+          sys.exit(1 if tests - skipped == 0 or fails else 0)
+          PY
+      - name: Retain server logs and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-results
+          path: |
+            memory-e2e/build/agent/**/*.log
+            memory-e2e/build/test-results/agentTest/
+          retention-days: 30
+
   harness:
     name: Harness self-checks (protocol records, pure functions)
     runs-on: ubuntu-latest

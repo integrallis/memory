@@ -99,6 +99,10 @@ public class ConfigController {
   @org.springframework.beans.factory.annotation.Autowired
   private ObjectProvider<com.integrallis.memory.api.admission.TypedDecisionGate> decisionGates;
 
+  /** {@code memory.server.testing.*}: test infrastructure, reported so it cannot hide. */
+  @org.springframework.beans.factory.annotation.Autowired
+  private ObjectProvider<com.integrallis.memory.server.ChatReplayWiring.Settings> chatReplay;
+
   @org.springframework.beans.factory.annotation.Autowired
   private com.integrallis.memory.server.access.ApiAccessConfiguration.Bind bind;
 
@@ -425,6 +429,10 @@ public class ConfigController {
     config.put(
         "hostedClientsConstructed",
         String.valueOf(com.integrallis.memory.server.HostedModels.constructed()));
+    // Test infrastructure (memory.server.testing.*): whether the test-only switch is on, and
+    // whether
+    // local chat stages answer from recorded fixtures (chat replay) and how often they did.
+    chatReplay.ifAvailable(settings -> config.putAll(settings.describe()));
     config.put("consolidation", String.valueOf(consolidation));
     // Consolidation builds its own summarizer from summarizer.model when the summarizer stage is
     // off (#241), so where it runs is reported separately from summarizerRoute.

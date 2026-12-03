@@ -188,6 +188,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
   twin with the writer's id committing first (first to commit wins, nothing committed is lost) and
   weights the 412-after-apply fault up; `tools/floor-mutations/mutate.sh` reports a mutation as
   caught only when a seed fails with the invariant that mutation breaks.
+- Infrastructure for representative usage tests (test only; nothing changes for a deployment):
+  - **Recorded-model replay**, `ChatReplay` in memory-inference: `record` writes a real local
+    model's answers to a versioned fixture (format `memory-chat-replay` version 1, naming the
+    coordinate, the weights' SHA-256, backend and chat template), `replay` serves them without
+    opening the model and fails loudly on a prompt nobody recorded. `LocalChatModel` names its
+    artifact (`provenance()`). memory-inference now declares jackson-core, already on its runtime
+    classpath through ModelJars.
+  - memory-server: `memory.server.testing.enabled` (default false) and
+    `memory.server.testing.chat-replay.mode` / `.dir` (default off). Any chat replay mode stops
+    the server unless the test-only switch is on. `/api/v1/config` reports `testing`,
+    `chatReplay`, `chatReplayDir`, `chatReplayFixtures`, `chatReplayServed`,
+    `chatReplayRecorded` and `chatReplayMisses`; a replayed stage's route starts with `replay`.
+  - memory-e2e: an `agentTest` source set and CI job (pull requests and main) for scripted
+    agents against the booted server; ScenarioRunner step kinds `task.begin`, `task.note`,
+    `task.end`, `task.status`, `corpus` (a published, SHA-256-pinned dataset slice with pinned
+    per-item outcomes) and `mcp` (memory-mcp-server over stdio on the server's data directory);
+    scenarios 90 to 93.
 - Fixes from the review of #456 (admission):
   - **Admission quota.** The quota is per writer, keyed on the segment's user, never on the
     `authority` a write claims, so naming another authority no longer gets round it. Agents share
