@@ -284,6 +284,8 @@ class ExpectedFailureTest {
             4, outcome(200, "{}", "status 200, expected 403", "body contains 'hiring freeze'"));
     var other = failureAt(4, outcome(200, "{}", "status 200, expected 403", "data has 9 elements"));
 
+    assertThat(allowing.alsoFailing()).containsExactly("body contains 'hiring freeze'");
+    assertThat(strict.alsoFailing()).isEmpty();
     assertThatThrownBy(() -> strict.judge("ent-xx", Optional.of(leak)))
         .isInstanceOf(AssertionError.class)
         .hasMessageContaining("body contains 'hiring freeze'");

@@ -13,6 +13,7 @@ expectedToFail:
   status: 400
   failure: "status 400, expected 200"
   bodyContains: "forget preview does not take [author]"
+  alsoFailing: ["body does not contain"]
   reason: "no author field and no author-scoped forget or erasure; the forget preview refuses the author selector"
 server:
   config:
