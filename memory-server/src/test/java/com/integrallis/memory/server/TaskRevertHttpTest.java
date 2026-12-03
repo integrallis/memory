@@ -160,4 +160,31 @@ class TaskRevertHttpTest {
     noAuthority.put("fingerprint", "f");
     send("/api/v1/memories/task-revert/apply", noAuthority, 400);
   }
+
+  /**
+   * Review N6 (decision): the segment's user may revert their agent's task, naming it as {@code
+   * writerAgentId}; an agent may revert only its own writes.
+   */
+  @Test
+  void theUserRevertsTheirAgentsTaskAndAnAgentCannotRevertAnothersTask() throws Exception {
+    claim("rv-4", "./gradlew build", "2026-11-01T09:00:00Z");
+    var superseding = claim("rv-4", "make all", "2026-11-02T09:00:00Z");
+    var since = createdAt("rv-4", superseding);
+
+    var asOther = task("rv-4", since);
+    asOther.put("agentId", "planner");
+    asOther.put("writerAgentId", "coder");
+    send("/api/v1/memories/task-revert/preview", asOther, 403);
+
+    var asUser = new LinkedHashMap<String, Object>();
+    asUser.put("userId", "rv-4");
+    asUser.put("writerAgentId", "coder");
+    asUser.put("since", since);
+    var plan = send("/api/v1/memories/task-revert/preview", asUser, 200).path("data");
+    assertThat(plan.path("retire").toString()).contains(superseding);
+    asUser.put("fingerprint", plan.path("fingerprint").asString());
+    asUser.put("authority", "HUMAN");
+    var outcome = send("/api/v1/memories/task-revert/apply", asUser, 200).path("data");
+    assertThat(outcome.path("retired").toString()).contains(superseding);
+  }
 }
