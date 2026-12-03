@@ -50,7 +50,10 @@ class DreamCompositionTest {
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
   private static final Instant T1 = T0.plusSeconds(3600);
   private static final Instant T2 = T0.plusSeconds(7200);
-  private static final Clock CLOCK = Clock.fixed(T0, ZoneOffset.UTC);
+
+  /** The facade's clock, after every write and turn: acceptance closes records at this time. */
+  private static final Clock CLOCK = Clock.fixed(T0.plusSeconds(86_400), ZoneOffset.UTC);
+
   private static final String[] TEXTS = {
     "Jordan works at Initech.",
     "Jordan drinks green tea.",

@@ -164,35 +164,31 @@ class MemoryDreamStagesTest {
     }
   }
 
+  /**
+   * A job of stages never proposes this (StagedDream's precedence drops the SUPERSEDE whose
+   * survivor an INVALIDATE closes), so the conflict is built by a job that is not one: preflight is
+   * the guard for every job, staged or not.
+   */
   @Test
   void aSurvivorTheSameProposalClosesIsRefusedBeforeAnythingIsWritten() {
-    var dream =
-        Dream.staged(
-            CLOCK,
-            List.of(
-                new com.integrallis.memory.core.dreaming.DreamStage() {
-                  @Override
-                  public String name() {
-                    return "contradictory";
-                  }
-
-                  @Override
-                  public List<Change> propose(
-                      com.integrallis.memory.core.dreaming.Generation generation,
-                      List<com.integrallis.memory.core.dreaming.Transcript> transcripts) {
-                    var first = generation.record("first").orElseThrow();
-                    var why =
-                        com.integrallis.memory.core.dreaming.Deliberation.of(
-                            name(),
-                            List.of(
-                                new com.integrallis.memory.core.dreaming.Citation.RecordInput(
-                                    "first", first.contentHash())),
-                            "both");
-                    return List.of(
-                        Change.supersedeBy("second", "first", why),
-                        Change.invalidate("first", why));
-                  }
-                }));
+    Dream dream =
+        (scope, generation, transcripts) -> {
+          var first = generation.record("first").orElseThrow();
+          var why =
+              com.integrallis.memory.core.dreaming.Deliberation.of(
+                  "contradictory",
+                  List.of(
+                      new com.integrallis.memory.core.dreaming.Citation.RecordInput(
+                          "first", first.contentHash())),
+                  "both");
+          return new com.integrallis.memory.core.dreaming.ProposedGeneration(
+              generation.scope(),
+              generation.basis(),
+              List.of(),
+              T0,
+              List.of("contradictory"),
+              List.of(Change.supersedeBy("second", "first", why), Change.invalidate("first", why)));
+        };
     try (var memory = builder().dream(dream).build()) {
       memory.remember(SELF, note("first", "Jordan prefers email.", "a"));
       memory.remember(SELF, note("second", "Jordan prefers email.", "b"));

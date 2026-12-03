@@ -56,6 +56,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - The one-argument `MemoryStore.typedDecisionGate` uses `DEFAULT_GATE_CONTRADICTS_AT` (0.8) as
     every other entry point does.
 
+- Dreaming stages, review of #452. Each problem was reproduced by a failing test first.
+  - A pattern note no longer closes its source. It used to copy the source's metadata, including
+    `subject`/`predicate`, so admitting it was read as a contradiction. It now carries only
+    `derivedFrom` and `patternOf` and takes the source's access policy.
+  - A job of stages composes its stages' changes into a proposal acceptance takes whole. An
+    INVALIDATE wins on its target, no record is closed twice, no survivor is closed, and a VERIFY
+    or ADD about a record another stage closes is dropped (precedence in `StagedDream` and
+    docs/dreaming.md). Before, two retractions of one fact, or a merge plus a retraction of one
+    duplicate pair, made a proposal that preflight refused, and every later run proposed it again.
+  - stale-invalidation reaches only records recorded before the retracting turn, so a fact
+    re-asserted after a retraction stays.
+  - duplicate-merge compares only records in one scope (tenant, user, agent, session) and under
+    one access policy.
+  - Pattern-note ids are a SHA-256 of the source id and the sorted session ids, where they were a
+    `List.hashCode`. When the sessions a memory recurs in grow, its note is superseded instead of
+    joined by another.
 - Admission switches the server could not reach are properties now (#448 WP2), every one off or
   at the library default, reported on `/api/v1/config`, and documented in `application.yml`:
   - The typed decision gate (#69): `memory.server.admission.decision-gate.enabled` (off) asks, for
