@@ -5,11 +5,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 - Fixes from the review of #456 (admission):
-  - **Admission quota.** The quota is per writer, keyed on the principal the request names (its
-    `agentId`, else its `userId`), never on the `authority` it claims, so naming another authority
-    no longer gets round it and one agent no longer spends another's count. `AdmissionQuota`'s
-    methods take that writer (`AdmissionQuota.writerOf(scope)`) instead of a `WriteAuthority`.
-  - Exact duplicates are neither refused nor counted by the quota.
+  - **Admission quota.** The quota is per writer, keyed on the segment's user, never on the
+    `authority` a write claims, so naming another authority no longer gets round it. Agents share
+    their user's count until agent identity is bound to a credential (#458 S1): an unauthenticated
+    `agentId` could otherwise be rotated to reset it. `AdmissionQuota`'s methods take that writer
+    (`AdmissionQuota.writerOf(scope)`) instead of a `WriteAuthority`.
+  - Exact duplicates, and updates that change nothing, are neither refused nor counted.
   - A PUT past the quota is a 429 that leaves the old version current. Before, the old version was
     closed and nothing was stored.
   - A session promotion past the quota keeps the refused memories staged, listed in
@@ -21,12 +22,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - The gate is asked about exactly the incumbent adjudication acts on: the most-trusted open claim
     whose text differs. Ties between equally trusted claims now fall to the one valid from latest,
     then recorded latest, then id, on both the gated and the ungated path.
-  - A gate DUPLICATE passes the same validity check exact dedup applies.
+  - A gate DUPLICATE passes the same validity check exact dedup applies. A gate NEW means no
+    supersession and nothing more: near-duplicate handling and the write run as they do when the
+    rule finds no incumbent.
   - A perfect-oracle gate now decides as the ungated rule does over 150 random sequences of writes.
   - The gate is asked before the write lock on every write route: admit, PUT (`supersede`),
     `admitForSupersession`, and the OKF re-import through the new
     `MemoryStore.atomicallyGated`. The answer is re-validated under the lock on the incumbent's id,
     content hash and validity.
+  - Every lookup the gate and quota path makes goes through one candidate lookup with an access
+    view (all records for now), which also keys prepared answers. Prepared answers are keyed on the
+    segment, claim key, text and view rather than the record id, so an OKF re-import whose carried
+    verifications change still uses the answer asked for it. A dreaming proposal's acceptance
+    prepares its answers before taking the lock, too.
+  - `/config` adds `decisionGateDiscarded` (stale or late answers), `decisionGateModelCalls`,
+    `decisionGateStaleFallbacks` and `decisionGateUnderLockFallbacks`; `decisionGateCalls` counts
+    answers applied. A timed-out classification is not interrupted; its late answer is discarded.
   - A gate that throws, answers nothing usable or exceeds
     `memory.server.admission.decision-gate.timeout` (default `PT10S`) no longer fails the write:
     the (subject, predicate) rule decides, and `/config` adds `decisionGateFailures` and

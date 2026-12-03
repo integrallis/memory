@@ -143,13 +143,20 @@ public final class AdmissionWiring {
         on && gate instanceof LocalDecisionGate local ? local.id() : "");
     config.put("decisionGateRoute", route(on, models, gate));
     config.put("decisionGateEvidence", models.decisionGateEvidence());
+    // Answers an admission applied (#475 review), and answers thrown away: stale under the lock,
+    // or arriving after the timeout. The local model's own call count is reported beside them.
+    config.put("decisionGateCalls", on ? String.valueOf(engine.gateAnswersUsed()) : "");
+    config.put("decisionGateDiscarded", on ? String.valueOf(engine.gateAnswersDiscarded()) : "");
     config.put(
-        "decisionGateCalls",
+        "decisionGateModelCalls",
         on && gate instanceof LocalDecisionGate local ? "" + local.calls() : "");
     // Gate answers found stale under the write lock and asked again, and admissions decided by
     // the (subject, predicate) rule after MemoryStore.MAX_GATE_ATTEMPTS stale answers.
     config.put("decisionGateReRuns", String.valueOf(engine.gateReRuns()));
+    // The rule decided although a gate was installed: the total, then why.
     config.put("decisionGateFallbacks", String.valueOf(engine.gateFallbacks()));
+    config.put("decisionGateStaleFallbacks", String.valueOf(engine.gateStaleFallbacks()));
+    config.put("decisionGateUnderLockFallbacks", String.valueOf(engine.gateUnderLockFallbacks()));
     // Classifications that threw, timed out or answered nothing usable: each admission they
     // belonged to was decided by the (subject, predicate) rule (#456 review).
     config.put("decisionGateFailures", String.valueOf(engine.gateFailures()));

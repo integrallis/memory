@@ -77,9 +77,10 @@ memory:
       update-gate: ${MEMORY_ADMISSION_UPDATE_GATE:0}
       quota:
         # #56: the most records one writer may write into one segment, counted in memory from start
-        # (a restart resets it). The writer is the principal a request names (its agentId, else its
-        # userId), never the authority it claims; an exact duplicate is neither refused nor
-        # counted. The write past it is a 429 (a PUT leaves the old version current) and a REFUSED
+        # (a restart resets it). The writer is the user the segment belongs to: its agents share
+        # its count until agent identity is bound to a credential (#458), since an unauthenticated
+        # agentId could be rotated to reset it; never the authority a write claims. An exact
+        # duplicate, or an update that changes nothing, is neither refused nor counted. The write past it is a 429 (a PUT leaves the old version current) and a REFUSED
         # journal line; a session promotion keeps what it refused staged, answering 429 when it
         # admitted nothing. /api/v1/config reports admissionQuota. Empty = none. Unmeasured: the
         # poisoning fixture has not been run against it.
@@ -98,7 +99,10 @@ memory:
         # re-validated under it. A classification that throws, answers nothing usable or takes
         # longer than timeout (ISO-8601) never fails the write: the (subject, predicate) rule
         # decides and /config counts it (decisionGateFailures). The local runtime serves one
-        # classification at a time; waiting for it counts against the same timeout.
+        # classification at a time; waiting for it counts against the same timeout. A timed-out
+        # classification is not interrupted; its late answer is discarded (decisionGateDiscarded).
+        # decisionGateCalls counts answers applied; decisionGateStaleFallbacks and
+        # decisionGateUnderLockFallbacks count admissions the rule decided, and why.
         enabled: ${MEMORY_ADMISSION_DECISION_GATE:false}
         model: ${MEMORY_ADMISSION_DECISION_GATE_MODEL:modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2}
         duplicate-threshold: ${MEMORY_ADMISSION_DECISION_GATE_DUPLICATE:0.7}
