@@ -328,11 +328,13 @@ public final class MemoryStore implements AutoCloseable {
    *
    * @param id what this view is, as a value
    * @param admits whether the write may compare with, close or name a stored record
+   * @param system whether this is the system's own write ({@link #system}) rather than a caller's
    */
-  public record CandidateAccess(String id, java.util.function.Predicate<MemoryRecord> admits) {
+  public record CandidateAccess(
+      String id, java.util.function.Predicate<MemoryRecord> admits, boolean system) {
 
     /** Every record: the engine's own writes, and the default nowhere a caller can reach. */
-    static final CandidateAccess ALL = new CandidateAccess("system: all", record -> true);
+    static final CandidateAccess ALL = new CandidateAccess("system: all", record -> true, true);
 
     public CandidateAccess {
       java.util.Objects.requireNonNull(id, "id");
@@ -341,7 +343,7 @@ public final class MemoryStore implements AutoCloseable {
 
     /** A caller's view, {@code id} naming what its rule depends on. */
     public static CandidateAccess of(String id, java.util.function.Predicate<MemoryRecord> admits) {
-      return new CandidateAccess(id, admits);
+      return new CandidateAccess(id, admits, false);
     }
 
     /**
@@ -350,7 +352,7 @@ public final class MemoryStore implements AutoCloseable {
      */
     public static CandidateAccess system(String why) {
       java.util.Objects.requireNonNull(why, "why");
-      return new CandidateAccess("system: " + why, record -> true);
+      return new CandidateAccess("system: " + why, record -> true, true);
     }
 
     @Override
@@ -2002,7 +2004,7 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(record, "record");
     Objects.requireNonNull(embedding, "embedding");
     synchronized (writeLock) {
-      requireDerivationWithinSegment(record);
+      requireDerivationWithinSegment(record, CandidateAccess.ALL);
       // The raw engine's write: no caller's reach to narrow it (#469 review).
       requireNotAllSourcesAbsent(record, CandidateAccess.ALL);
       rememberLocked(record, embedding);
@@ -2033,7 +2035,7 @@ public final class MemoryStore implements AutoCloseable {
     {
       requireOwnedSupersessionMarker(record);
       recordConstruction(record.scope(), record.validity().recordedAt());
-      write(record, embedding);
+      write(record, embedding, CandidateAccess.ALL);
       commitIndexes();
       // Every write is a journal line (#50), this one included: it bypasses admission, and the
       // line says so, because a record that appeared without a decision is exactly what an auditor
@@ -2179,7 +2181,7 @@ public final class MemoryStore implements AutoCloseable {
         if (readEpoch != null) {
           requireEpoch(candidate.scope(), readEpoch);
         } else {
-          requireDerivationWithinSegment(candidate);
+          requireDerivationWithinSegment(candidate, access);
           requireNotAllSourcesAbsent(candidate, access);
         }
         requireOwnedSupersessionMarker(candidate);
@@ -2879,7 +2881,7 @@ public final class MemoryStore implements AutoCloseable {
         // incumbent rather than retiring it. Default (no predicate set) is backward-compatible:
         // every type is treated as conflict-bearing.
         if (typeConflictBearing != null && !typeConflictBearing.test(candidate.typeId())) {
-          write(candidate, embedding);
+          write(candidate, embedding, access);
           return new AdmissionDecision.Admitted(candidate);
         }
         // Through the one candidate lookup (#475 review): the candidate's key, widened to relations
@@ -2968,7 +2970,7 @@ public final class MemoryStore implements AutoCloseable {
             var similarEnough =
                 incumbentVector.isPresent() && similarity >= settings.updateGateThreshold();
             if (!signalled || !similarEnough) {
-              write(candidate, embedding);
+              write(candidate, embedding, access);
               return new AdmissionDecision.PossibleUpdate(
                   candidate,
                   incumbent.id(),
@@ -3001,7 +3003,7 @@ public final class MemoryStore implements AutoCloseable {
                                 incumbent.contentHash(),
                                 settings.writerId(),
                                 now)));
-            write(bounded, embedding);
+            write(bounded, embedding, access);
             return new AdmissionDecision.Contradicts(bounded, incumbent.id());
           }
           var candidateTrust = com.integrallis.memory.api.provenance.Trust.of(candidate.metadata());
@@ -3009,7 +3011,7 @@ public final class MemoryStore implements AutoCloseable {
           // the incumbent is still written — discarding raw memory is something this store never
           // does — but it does not get to close the incumbent's validity.
           if (!trustAllowsRetiring(candidateTrust, incumbentTrustLevel)) {
-            write(candidate, embedding);
+            write(candidate, embedding, access);
             return new AdmissionDecision.ContradictsUntrusted(
                 candidate, incumbent.id(), candidateTrust, incumbentTrustLevel);
           }
@@ -3021,7 +3023,7 @@ public final class MemoryStore implements AutoCloseable {
             // Admitted, not superseding: stored beside the incumbent, which keeps its validity --
             // the same shape as an under-trusted claim, for an authority the scope does not let
             // retire what is already there (#22).
-            write(candidate, embedding);
+            write(candidate, embedding, access);
             return new AdmissionDecision.SupersessionDenied(
                 candidate, incumbent.id(), writer.get());
           }
@@ -3042,7 +3044,7 @@ public final class MemoryStore implements AutoCloseable {
               incumbent
                   .withValidity(incumbent.validity().invalidate(claim))
                   .withMetadata(SUPERSEDED_BY_KEY, superseding.id()));
-          write(superseding, embedding);
+          write(superseding, embedding, access);
           return new AdmissionDecision.Contradicts(superseding, incumbent.id());
         }
       }
@@ -3064,13 +3066,13 @@ public final class MemoryStore implements AutoCloseable {
                 .map(record -> record.typeId().equals(candidate.typeId()))
                 .orElse(false);
         if (sameType) {
-          write(candidate, embedding);
+          write(candidate, embedding, access);
           return new AdmissionDecision.NearDuplicate(candidate, neighbour.id(), neighbour.score());
         }
       }
     }
 
-    write(candidate, embedding);
+    write(candidate, embedding, access);
     return new AdmissionDecision.Admitted(candidate);
   }
 
@@ -3384,7 +3386,7 @@ public final class MemoryStore implements AutoCloseable {
       for (var entry : next.entrySet()) {
         var old = byId.get(entry.getKey());
         var replacement = entry.getValue();
-        write(replacement, vectors.get(entry.getKey()));
+        write(replacement, vectors.get(entry.getKey()), CandidateAccess.ALL);
         writeWithExistingEmbedding(retireForRekey(old, replacement, plan.id(), writerId, now));
         versions.put(old.id(), replacement.id());
       }
@@ -3505,7 +3507,7 @@ public final class MemoryStore implements AutoCloseable {
                     () ->
                         new IllegalStateException(
                             "no stored embedding to carry over for " + version.id()));
-        write(restored, vector);
+        write(restored, vector, CandidateAccess.ALL);
         writeWithExistingEmbedding(retireForRekey(version, restored, revertId, writerId, now));
         versions.put(version.id(), restored.id());
         var detail = "predicate consolidation " + planId + " reverted";
@@ -3834,7 +3836,7 @@ public final class MemoryStore implements AutoCloseable {
                   .vectorOf(original.id())
                   .orElseThrow(
                       () -> new IllegalStateException("no stored embedding for " + original.id()));
-          write(restored, vector);
+          write(restored, vector, CandidateAccess.ALL);
           var detail = "reverted by " + writerId;
           journalIfPresent(restored, AdmissionJournal.Outcome.ADMITTED, original.id(), detail, now);
         }
@@ -3899,10 +3901,10 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * As {@link #supersede(MemoryScope, String, String, MemoryRecord, float[], AdmissionSettings,
-   * MemoryGovernor, Instant, String, CandidateAccess)}, for a replacement derived from what its writer read at
-   * erasure epoch {@code readEpoch} (#340): refused with {@link StaleErasureEpochException},
-   * writing nothing, if the segment was erased since. Checked under the write lock with the rest,
-   * so an erasure cannot land between the check and the write.
+   * MemoryGovernor, Instant, String, CandidateAccess)}, for a replacement derived from what its
+   * writer read at erasure epoch {@code readEpoch} (#340): refused with {@link
+   * StaleErasureEpochException}, writing nothing, if the segment was erased since. Checked under
+   * the write lock with the rest, so an erasure cannot land between the check and the write.
    */
   public AdmissionDecision supersede(
       MemoryScope scope,
@@ -4847,7 +4849,7 @@ public final class MemoryStore implements AutoCloseable {
     synchronized (writeLock) {
       requireEpoch(candidate.scope(), readEpoch);
       recordConstruction(candidate.scope(), now);
-      write(held, embedding);
+      write(held, embedding, CandidateAccess.ALL);
       putReviewAt(
           reviewKeyOf(candidate.scope(), item.id()),
           ReviewItemCodec.encode(item),
@@ -6786,10 +6788,10 @@ public final class MemoryStore implements AutoCloseable {
     }
   }
 
-  private void write(MemoryRecord record, float[] embedding) {
+  private void write(MemoryRecord record, float[] embedding, CandidateAccess access) {
     requireWriteLock();
     requireStorableId(record.id());
-    requireDerivationWithinSegment(record);
+    requireDerivationWithinSegment(record, access);
     requireOwnedSupersessionMarker(record);
     putRecord(keyOf(record.scope(), record.id()), record);
     reindexLookups(record);
@@ -6849,9 +6851,16 @@ public final class MemoryStore implements AutoCloseable {
    * times — admission is where a derivation enters the store, and re-checking an already-admitted
    * record would only add a way for an unrelated erasure to break an unrelated write.
    */
-  private void requireDerivationWithinSegment(MemoryRecord record) {
+  private void requireDerivationWithinSegment(MemoryRecord record, CandidateAccess access) {
     var sources = com.integrallis.memory.api.model.Derivation.sourceIdsOf(record);
-    if (sources.isEmpty()) {
+    // Only for the system's own writes (#469 review). For a caller's write the answer must be the
+    // same whether a cited id exists in another segment or nowhere at all, or refusing it would
+    // tell the caller that some other tenant or user holds that id; so a caller's write is treated
+    // as citing an absent source, which is allowed (requireNotAllSourcesAbsent still refuses a
+    // decision whose every source is absent, alike). A caller cannot read another segment, so it
+    // cannot restate one; the engine's own derivations (consolidation, trunks, dreaming) read only
+    // their segment and keep this check.
+    if (sources.isEmpty() || !access.system()) {
       return;
     }
     for (var sourceId : sources) {

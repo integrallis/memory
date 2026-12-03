@@ -683,6 +683,12 @@ public final class Consolidation {
     if (pendingSources.contains(memoryId)) {
       return List.of();
     }
+    // A source the backend cannot read (absent, or outside the reading principal's reach, which
+    // the backend answers as absent) is not pending (#469 review): a summary over it would carry
+    // nothing of it but its id, naming a memory the principal may not know exists.
+    if (backend.get(memoryId).isEmpty()) {
+      return List.of();
+    }
     pendingSources.add(memoryId);
     if (pendingSources.size() < sectionSize) {
       return List.of();

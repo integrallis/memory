@@ -462,7 +462,17 @@ public final class Memory implements AutoCloseable {
     var isolatedAgent =
         secured.isolation().agentPrivate()
             && who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT;
+    var agent = who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT;
     return entries.stream()
+        // An agent never reads a refusal line (#469 review): refusals name what was refused, and
+        // that would tell the agent another agent's memory exists. Operators read them in the
+        // audit file; the user the segment belongs to reads them here.
+        .filter(
+            entry ->
+                !agent
+                    || entry.outcome()
+                        != com.integrallis.memory.api.admission.AdmissionJournal.Outcome
+                            .ACCESS_DENIED)
         .filter(
             entry ->
                 stored.contains(entry.recordId())
@@ -1690,8 +1700,11 @@ public final class Memory implements AutoCloseable {
   public Optional<List<com.integrallis.memory.api.admission.AdmissionJournal.Entry>> journalHistory(
       Principal who, MemoryScope scope, String id) {
     requireActsFor(who, scope, "read the journal of");
-    // A record's decisions are as private as the record (#83): read it as the caller first.
-    secured.get(who, scope, id);
+    // A record's decisions are as private as the record (#83): read it as the caller first, and
+    // answer one it may not read as one that does not exist (#469 review).
+    if (secured.get(who, scope, id).isEmpty()) {
+      return engine.journalHistory(scope, id).map(entries -> List.of());
+    }
     return engine
         .journalHistory(scope, id)
         .map(lines -> lines.stream().filter(entry -> clearedFor(who, entry)).toList());
@@ -2092,8 +2105,11 @@ public final class Memory implements AutoCloseable {
           public List<MemoryRecord> records() {
             // Read when the tier is built, to rebuild its progress from the derivation trail
             // (#228). Governance records (forge.*) are never offered to a tier (the server's
-            // ConsolidationService skips them), so they are never pending sources either.
-            return engine.records(scope).stream()
+            // ConsolidationService skips them), so they are never pending sources either. Only
+            // what the principal may read (#469 review): a tier summarizes its pending sources from
+            // this list, so an unfiltered read would derive a summary of memories the principal
+            // reads as missing.
+            return secured.since(who, scope, Instant.MIN).stream()
                 .filter(record -> !record.typeId().startsWith("forge."))
                 .filter(record -> withinTier(record))
                 .toList();
