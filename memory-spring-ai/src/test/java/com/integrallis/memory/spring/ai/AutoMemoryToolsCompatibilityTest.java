@@ -87,7 +87,9 @@ class AutoMemoryToolsCompatibilityTest {
         new float[] {1, 0, 0},
         AdmissionSettings.defaults(),
         d -> {},
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private ProjectionWriteBack.Report applyAsAgentTool() throws IOException {
@@ -98,7 +100,9 @@ class AutoMemoryToolsCompatibilityTest {
         text -> new float[] {0, (float) text.length(), 1},
         AdmissionSettings.defaults(),
         NOW,
-        WriteAuthority.AGENT_TOOL);
+        WriteAuthority.AGENT_TOOL,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private MemoryRecord current(String content) {

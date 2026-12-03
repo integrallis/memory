@@ -116,7 +116,9 @@ final class ProjectionScenario {
         new float[] {1, 0, 1},
         AdmissionSettings.defaults(),
         d -> {},
-        T_IMPORT);
+        T_IMPORT,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     var email =
         MemoryRecord.create(
@@ -126,7 +128,14 @@ final class ProjectionScenario {
             "Jordan prefers email for project updates.",
             Map.of("authority", "HUMAN", "subject", "jordan", "predicate", "prefers_channel"),
             T_EMAIL);
-    store.admit(email, new float[] {1, 0, 0}, AdmissionSettings.defaults(), d -> {}, T_EMAIL);
+    store.admit(
+        email,
+        new float[] {1, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T_EMAIL,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     store.verify(SCOPE, email.id(), Verification.by("riley", T_VERIFY, Trust.CORROBORATED));
 
     store.admit(
@@ -140,7 +149,9 @@ final class ProjectionScenario {
         new float[] {0, 1, 0},
         AdmissionSettings.defaults(),
         d -> {},
-        T_FREEZE);
+        T_FREEZE,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     store.admit(
         MemoryRecord.create(
@@ -153,7 +164,9 @@ final class ProjectionScenario {
         new float[] {0, 0, 1},
         AdmissionSettings.defaults(),
         d -> {},
-        T_BUILD);
+        T_BUILD,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     // An attested computation (#59): the value comes from a built-in computation, run here, and
     // carries its attestation; every other record in the scenario is asserted.
@@ -175,7 +188,9 @@ final class ProjectionScenario {
         new float[] {0, 1, 1},
         AdmissionSettings.defaults(),
         d -> {},
-        T_INVOICE);
+        T_INVOICE,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     var verified = store.get(SCOPE, email.id()).orElseThrow();
     store.supersede(
@@ -193,7 +208,9 @@ final class ProjectionScenario {
         AdmissionSettings.defaults(),
         d -> {},
         T_PHONE,
-        "riley");
+        "riley",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     store.invalidate(
         SCOPE,

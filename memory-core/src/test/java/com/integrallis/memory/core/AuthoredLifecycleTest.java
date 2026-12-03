@@ -88,7 +88,14 @@ class AuthoredLifecycleTest {
   }
 
   private AdmissionDecision admit(MemoryRecord record, Instant now) {
-    return store.admit(record, VECTOR, AdmissionSettings.defaults(), d -> {}, now);
+    return store.admit(
+        record,
+        VECTOR,
+        AdmissionSettings.defaults(),
+        d -> {},
+        now,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private List<String> recalled(Instant now) {

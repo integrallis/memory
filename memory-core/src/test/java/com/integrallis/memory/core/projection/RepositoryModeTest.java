@@ -148,7 +148,9 @@ class RepositoryModeTest {
         dir,
         text -> new float[] {0, 0, 1},
         AdmissionSettings.defaults(),
-        NOW);
+        NOW,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private static List<Path> grep(Path dir, String text) throws IOException {

@@ -117,7 +117,14 @@ class JournalCompletenessTest {
   @Test
   void aSupersedeJournalsTheClosedVersionAsWellAsTheReplacement() {
     var original = record("m1", "Jordan prefers email.");
-    store.admit(original, new float[] {1, 0, 0}, AdmissionSettings.defaults(), d -> {}, T0);
+    store.admit(
+        original,
+        new float[] {1, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     store.supersede(
         SCOPE,
         "m1",
@@ -127,7 +134,9 @@ class JournalCompletenessTest {
         AdmissionSettings.defaults(),
         d -> {},
         T1,
-        "riley");
+        "riley",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     assertThat(outcomesFor("m1")).containsExactly(Outcome.ADMITTED, Outcome.RETIRED);
     assertThat(
@@ -143,7 +152,14 @@ class JournalCompletenessTest {
   @Test
   void aRecordsHistoryIsReconstructibleFromTheJournalAlone() {
     var original = record("m1", "Jordan prefers email.");
-    store.admit(original, new float[] {1, 0, 0}, AdmissionSettings.defaults(), d -> {}, T0);
+    store.admit(
+        original,
+        new float[] {1, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     store.verify(SCOPE, "m1", Verification.by("riley", T0.plusSeconds(60), Trust.CORROBORATED));
     // A verification is metadata, so the version a writer must name is the verified one.
     var verified = store.get(SCOPE, "m1").orElseThrow().contentHash();
@@ -156,7 +172,9 @@ class JournalCompletenessTest {
         AdmissionSettings.defaults(),
         d -> {},
         T1,
-        "riley");
+        "riley",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     store.invalidate(
         SCOPE,
         "m2",
@@ -185,7 +203,9 @@ class JournalCompletenessTest {
                     new float[] {1, thread, i},
                     AdmissionSettings.defaults(),
                     d -> {},
-                    T0);
+                    T0,
+                    com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                        "test: writes the engine directly"));
               }
             });
       }

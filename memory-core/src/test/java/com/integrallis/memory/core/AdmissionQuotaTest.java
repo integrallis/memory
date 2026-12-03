@@ -73,21 +73,27 @@ class AdmissionQuotaTest {
               new float[] {1, 0, 0},
               SETTINGS,
               GOVERNOR,
-              NOW);
+              NOW,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "test: writes the engine directly"));
       var r2 =
           store.admit(
               record(WriteAuthority.HUMAN, "second"),
               new float[] {0, 1, 0},
               SETTINGS,
               GOVERNOR,
-              NOW);
+              NOW,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "test: writes the engine directly"));
       var r3 =
           store.admit(
               record(WriteAuthority.HUMAN, "third"),
               new float[] {0, 0, 1},
               SETTINGS,
               GOVERNOR,
-              NOW);
+              NOW,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "test: writes the engine directly"));
 
       assertThat(r1).isInstanceOf(AdmissionDecision.Admitted.class);
       assertThat(r2).isInstanceOf(AdmissionDecision.Admitted.class);
@@ -108,10 +114,22 @@ class AdmissionQuotaTest {
 
       var human =
           store.admit(
-              record(WriteAuthority.HUMAN, "a"), new float[] {1, 0, 0}, SETTINGS, GOVERNOR, NOW);
+              record(WriteAuthority.HUMAN, "a"),
+              new float[] {1, 0, 0},
+              SETTINGS,
+              GOVERNOR,
+              NOW,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "test: writes the engine directly"));
       var agent =
           store.admit(
-              record(WriteAuthority.AGENT, "b"), new float[] {0, 1, 0}, SETTINGS, GOVERNOR, NOW);
+              record(WriteAuthority.AGENT, "b"),
+              new float[] {0, 1, 0},
+              SETTINGS,
+              GOVERNOR,
+              NOW,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "test: writes the engine directly"));
 
       assertThat(human).isInstanceOf(AdmissionDecision.Admitted.class);
       assertThat(agent).isInstanceOf(AdmissionDecision.Refused.class);
@@ -134,7 +152,9 @@ class AdmissionQuotaTest {
               new float[] {1, 0, 0},
               SETTINGS,
               GOVERNOR,
-              NOW);
+              NOW,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "test: writes the engine directly"));
       var r2 =
           store.admit(
               MemoryRecord.create(
@@ -142,7 +162,9 @@ class AdmissionQuotaTest {
               new float[] {0, 1, 0},
               SETTINGS,
               GOVERNOR,
-              NOW);
+              NOW,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "test: writes the engine directly"));
       var r3 =
           store.admit(
               MemoryRecord.create(
@@ -150,7 +172,9 @@ class AdmissionQuotaTest {
               new float[] {0, 0, 1},
               SETTINGS,
               GOVERNOR,
-              NOW);
+              NOW,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "test: writes the engine directly"));
 
       assertThat(r1).isInstanceOf(AdmissionDecision.Admitted.class);
       assertThat(r2).isInstanceOf(AdmissionDecision.Refused.class);
@@ -169,7 +193,9 @@ class AdmissionQuotaTest {
               new float[] {1, 0, 0},
               SETTINGS,
               GOVERNOR,
-              NOW);
+              NOW,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "test: writes the engine directly"));
 
       assertThat(r1)
           .isInstanceOf(AdmissionDecision.Refused.class)

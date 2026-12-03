@@ -54,7 +54,14 @@ final class AgentTypesFixture {
       Map<String, String> metadata,
       Instant at) {
     var record = MemoryRecord.create(id, SCOPE, typeId, content, metadata, at);
-    store.admit(record, vector(id), AdmissionSettings.defaults(), decision -> {}, at);
+    store.admit(
+        record,
+        vector(id),
+        AdmissionSettings.defaults(),
+        decision -> {},
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     return store.get(SCOPE, id).orElseThrow();
   }
 

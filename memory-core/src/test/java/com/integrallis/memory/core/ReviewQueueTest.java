@@ -81,7 +81,9 @@ class ReviewQueueTest {
         v,
         AdmissionSettings.defaults(),
         d -> {},
-        at);
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   /**
@@ -220,14 +222,18 @@ class ReviewQueueTest {
         new float[] {1, 0, 0},
         AdmissionSettings.defaults(),
         d -> {},
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     meta.put("trust", "untrusted");
     first.admit(
         MemoryRecord.create("new", SCOPE, MemoryType.SEMANTIC, "Jordan works at Globex.", meta, T1),
         new float[] {0, 1, 0},
         AdmissionSettings.defaults(),
         d -> {},
-        T1);
+        T1,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     // A second store over the same documents (a restart over durable storage) sees the open item.
     var second = new MemoryStore(documents, new BruteForceVectorIndex(3), null, settings);
@@ -323,14 +329,18 @@ class ReviewQueueTest {
         new float[] {0, 0, 1},
         AdmissionSettings.defaults(),
         d -> {},
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     meta.put("trust", "untrusted");
     store.admit(
         MemoryRecord.create("k-new", other, MemoryType.SEMANTIC, "Kim works at Initech.", meta, T1),
         new float[] {1, 1, 0},
         AdmissionSettings.defaults(),
         d -> {},
-        T1);
+        T1,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     assertThat(store.openReviewCount()).isEqualTo(2);
     store.resolve(

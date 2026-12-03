@@ -152,7 +152,9 @@ class ExcisionResidueTest {
           new float[] {1, 0, 0},
           AdmissionSettings.defaults(),
           MemoryGovernor.none(),
-          T0);
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
 
       // The admission trail names the subject; that is the point of it. After erasure it must not.
       assertThat(entries).anyMatch(e -> e.toJsonLine().contains("jordan-quill"));

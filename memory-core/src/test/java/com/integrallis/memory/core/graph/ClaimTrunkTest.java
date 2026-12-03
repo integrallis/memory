@@ -75,7 +75,9 @@ class ClaimTrunkTest {
         vector,
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        at);
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   @Test
@@ -165,7 +167,9 @@ class ClaimTrunkTest {
         new float[16],
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
 
     assertThat(ClaimTrunk.compact(store, SCOPE, 2, 50, NOW))
@@ -341,7 +345,9 @@ class ClaimTrunkTest {
         new float[16],
         AdmissionSettings.defaults().withoutSemanticDedup(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     remove("c2", InvalidationReason.RETRACTED);
     var at = NOW.minus(Duration.ofDays(1));
 
@@ -358,7 +364,9 @@ class ClaimTrunkTest {
                     new float[16],
                     AdmissionSettings.defaults().withoutSemanticDedup(),
                     MemoryGovernor.none(),
-                    at));
+                    at,
+                    com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                        "test: writes the engine directly")));
 
     assertThat(done.retired()).containsExactly("t1");
     assertThat(done.retiredForEndTime()).isEqualTo(1);

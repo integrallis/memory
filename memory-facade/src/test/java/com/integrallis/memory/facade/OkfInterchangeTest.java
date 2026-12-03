@@ -260,6 +260,23 @@ class OkfInterchangeTest {
     assertThat(first.engine().records(SCOPE)).isEmpty();
   }
 
+  /**
+   * Review of #469: trust is not part of what a reading says, so changing the trust a deployment
+   * gives imports does not make an unchanged re-import supersede its earlier reading.
+   */
+  @Test
+  void aChangedImportTrustDoesNotMakeAnUnchangedReimportSupersede() throws IOException {
+    var in = bundle(dir.resolve("in"));
+    first.importOkf(SELF, SCOPE, in);
+    var before = said(first);
+
+    var again =
+        first.importOkf(SELF, SCOPE, in, com.integrallis.memory.api.provenance.Trust.UNTRUSTED);
+
+    assertThat(again.items()).allMatch(i -> i.outcome() == OkfImport.Outcome.DUPLICATE);
+    assertThat(said(first)).isEqualTo(before);
+  }
+
   @Test
   void anExportNeverOverwritesADirectoryThatHoldsAnything() throws IOException {
     first.importOkf(SELF, SCOPE, bundle(dir.resolve("in")));

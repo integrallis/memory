@@ -76,7 +76,9 @@ class CandidateAccessTest {
         new float[] {1, 0, 0, 0},
         SETTINGS,
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     store.typedDecisionGate(
         (c, i) -> new TypedDecisionGate.Result(TypedDecisionGate.Decision.NEW, 0.99), 0.7, 0.8);
     var viewA = MemoryStore.CandidateAccess.of("test-view-a", record -> true);
@@ -104,15 +106,22 @@ class CandidateAccessTest {
         .hasMessageContaining("no prepared gate answer");
   }
 
+  /**
+   * #469 review: a view's identity is its id, a value. A second request building the same view with
+   * a fresh lambda is the same view (it used to throw: a static registry compared rules by object
+   * identity), and nothing is kept per id, so views built per request leave nothing behind.
+   */
   @Test
-  void viewIdsAreUniquePerAccessRule() {
-    Predicate<MemoryRecord> rule = record -> true;
-    assertThat(MemoryStore.CandidateAccess.of("test-unique", rule))
-        .isEqualTo(MemoryStore.CandidateAccess.of("test-unique", rule));
-    assertThatThrownBy(() -> MemoryStore.CandidateAccess.of("test-unique", record -> false))
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> MemoryStore.CandidateAccess.of("all", rule))
-        .isInstanceOf(IllegalArgumentException.class);
+  void aViewIsItsIdAValueWithNoRegistry() {
+    for (var i = 0; i < 10_000; i++) {
+      var id = "request " + i;
+      Predicate<MemoryRecord> fresh = record -> true;
+      assertThat(MemoryStore.CandidateAccess.of(id, fresh))
+          .isEqualTo(MemoryStore.CandidateAccess.of(id, record -> true));
+    }
+    assertThat(MemoryStore.CandidateAccess.of("a", r -> true))
+        .isNotEqualTo(MemoryStore.CandidateAccess.of("b", r -> true));
+    assertThat(MemoryStore.CandidateAccess.system("why").id()).isEqualTo("system: why");
   }
 
   @Test
@@ -159,34 +168,130 @@ class CandidateAccessTest {
   void theAdmissionPathReadsStoredRecordsOnlyThroughTheCandidateLookup() throws Exception {
     var source =
         Files.readString(Path.of("src/main/java/com/integrallis/memory/core/MemoryStore.java"));
-    var admissionPath =
-        List.of(
-            "decide",
-            "admitLocked",
-            "supersedeLocked",
-            "claimsOnKey",
-            "gateIncumbent",
-            "askGate",
-            "stillAnswers",
-            "gated",
-            "preparedAnswer",
-            "holdsExactly",
-            "reassertedReadingOf",
-            "adjudicationIncumbent",
-            "knownPredicatesVisible");
-    var forbidden =
-        List.of("lookup(", "index.search(", " get(", "(get(", "documents.", "knownPredicates(");
-    for (var method : admissionPath) {
-      var bodies = bodiesOf(source, method);
-      assertThat(bodies).as("method %s exists", method).isNotEmpty();
-      for (var body : bodies) {
-        for (var pattern : forbidden) {
+    // #469 review: no hand-kept method list. Every MemoryStore method reachable from an engine
+    // entry point that admits, supersedes or re-verifies is covered, found by following calls; a
+    // method is left out only by naming it below with the reason it may read the store directly.
+    var reachable = reachableFrom(source, ENTRY_POINTS);
+    assertThat(reachable).as("the entry points are found").containsAll(ENTRY_POINTS);
+    assertThat(EXEMPT.keySet()).as("exemptions naming no reachable method").isSubsetOf(reachable);
+    for (var method : reachable) {
+      if (SANCTIONED.contains(method) || EXEMPT.containsKey(method)) {
+        continue;
+      }
+      for (var body : bodiesOf(source, method)) {
+        for (var pattern : FORBIDDEN) {
           assertThat(body)
               .as("%s reads stored records without the access view (%s)", method, pattern)
               .doesNotContain(pattern);
         }
       }
     }
+  }
+
+  /** The engine's entry points that admit, supersede or act on existing records. */
+  static final List<String> ENTRY_POINTS =
+      List.of(
+          "admit",
+          "supersede",
+          "admitForSupersession",
+          "supersedeReading",
+          "addVerifications",
+          "atomicallyGated");
+
+  /**
+   * Every form of a direct read: the raw lookups and indexes by any reference, the record read by
+   * id however it is spelt, and the unfiltered claim helpers (#469 review G1).
+   */
+  static final List<String> FORBIDDEN =
+      List.of(
+          "lookup(",
+          "index.",
+          "textIndex",
+          "idsBy",
+          "documents.",
+          "Documents.",
+          "rawDocuments",
+          " get(",
+          "(get(",
+          "this.get(",
+          "withClaimKeyOf(",
+          "knownPredicates(");
+
+  /** The view's own implementation: every read through these is filtered by the access view. */
+  static final java.util.Set<String> SANCTIONED =
+      java.util.Set.of(
+          "candidates",
+          "candidate",
+          "visibleNeighbours",
+          "knownPredicatesVisible",
+          "candidateVector");
+
+  /**
+   * Methods reachable from an entry point that read the store directly, each with why that cannot
+   * compare a caller's write with, close or name a record outside its reach. Reviewed; the guard
+   * does not look inside them, so adding one is a decision.
+   */
+  static final java.util.Map<String, String> EXEMPT =
+      java.util.Map.ofEntries(
+          java.util.Map.entry("write", "writes the candidate"),
+          java.util.Map.entry("writeWithExistingEmbedding", "writes the candidate"),
+          java.util.Map.entry("commitIndexes", "makes writes visible; reads nothing"),
+          java.util.Map.entry("putReview", "stores a review item"),
+          java.util.Map.entry("putReviewAt", "stores a review item"),
+          java.util.Map.entry("reviewItems", "the review queue's own items, not records"),
+          java.util.Map.entry("recordConstruction", "the construction record, not a memory"),
+          java.util.Map.entry("provenanceEpoch", "the erasure epoch a write is stamped with"),
+          java.util.Map.entry("epochOf", "the erasure epoch a write is stamped with"),
+          java.util.Map.entry("entryFor", "journal bookkeeping"),
+          java.util.Map.entry("nextSequence", "journal bookkeeping"),
+          java.util.Map.entry("journalConsolidation", "journal bookkeeping"),
+          java.util.Map.entry(
+              "addVerificationsLocked",
+              "acts on the record its entry point checked against the view (requireWithinReach)"),
+          java.util.Map.entry(
+              "supersedeReadingLocked",
+              "acts on the records its entry point checked against the view (requireWithinReach)"),
+          java.util.Map.entry(
+              "settleSupersessionLocked", "settles the caller's own pending reading, by id"),
+          java.util.Map.entry(
+              "cascadeFrom", "the derived-source cascade after the writer's own retirement"),
+          java.util.Map.entry(
+              "flagDerived", "the derived-source cascade after the writer's own retirement"),
+          java.util.Map.entry(
+              "requireDerivationWithinSegment",
+              "within the segment every outcome is the same whatever a source's visibility (it"
+                  + " goes on), so it reveals nothing there; it refuses only a source in another"
+                  + " segment, which no access view governs"));
+
+  /** The MemoryStore methods reachable from {@code entries} by name, not entering exemptions. */
+  static java.util.Set<String> reachableFrom(String source, List<String> entries) {
+    var seen = new java.util.TreeSet<String>();
+    var stack = new java.util.ArrayDeque<>(entries);
+    var call = java.util.regex.Pattern.compile("(?<![\\w.])(\\w+)\\(|this\\.(\\w+)\\(");
+    while (!stack.isEmpty()) {
+      var name = stack.pop();
+      if (seen.contains(name)) {
+        continue;
+      }
+      var bodies = bodiesOf(source, name);
+      if (bodies.isEmpty()) {
+        continue;
+      }
+      seen.add(name);
+      if (SANCTIONED.contains(name) || EXEMPT.containsKey(name)) {
+        continue;
+      }
+      for (var body : bodies) {
+        var matcher = call.matcher(body);
+        while (matcher.find()) {
+          var callee = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
+          if (!seen.contains(callee) && !Character.isUpperCase(callee.charAt(0))) {
+            stack.push(callee);
+          }
+        }
+      }
+    }
+    return seen;
   }
 
   /** The bodies of every method declared with this name, found by brace matching. */

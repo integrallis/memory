@@ -204,8 +204,9 @@ class AgentIsolationHttpTest {
                             "authority",
                             "AGENT"))))
         .andExpect(status().isForbidden());
+    // #469 review: a write to a memory the agent may not read answers as for a missing id.
     mvc.perform(delete(path).param("userId", "iso-dana").param("agentId", "reviewer"))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isNotFound());
 
     var tool =
         mvc.perform(

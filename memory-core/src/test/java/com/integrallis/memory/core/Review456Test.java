@@ -96,7 +96,13 @@ class Review456Test {
 
   private AdmissionDecision admit(MemoryRecord r) {
     return store.admit(
-        r, vector(), AdmissionSettings.defaults(), MemoryGovernor.none(), r.createdAt());
+        r,
+        vector(),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        r.createdAt(),
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private AdmissionDecision supersede(String id, MemoryRecord replacement, Instant now) {
@@ -109,7 +115,9 @@ class Review456Test {
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
         now,
-        "writer");
+        "writer",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private long openOnKey() {

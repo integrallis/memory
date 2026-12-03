@@ -206,7 +206,14 @@ class LangChain4jAdaptersTest {
     assertThat(sessions.discards().stagedOverwritten()).isZero();
     var promoted =
         sessions.promote(
-            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T0, true);
+            SESSION,
+            EMBEDDER,
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            T0,
+            true,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
     assertThat(promoted.admitted()).isEqualTo(1);
   }
 
@@ -265,7 +272,8 @@ class LangChain4jAdaptersTest {
         EMBEDDER.embed("Jordan prefers window seats."),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system("test: writes the engine directly"));
     engine.admit(
         MemoryRecord.create(
             "m2",
@@ -277,7 +285,8 @@ class LangChain4jAdaptersTest {
         EMBEDDER.embed("Window seats were sold out on the Lisbon flight."),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system("test: writes the engine directly"));
     // Distractors in the same segment that share no word with the query, and a memory that does
     // share them but belongs to someone else. With a single memory seeded, a retriever that
     // ignored the query, the limit or the caller's segment returned the same single hit.
@@ -292,7 +301,8 @@ class LangChain4jAdaptersTest {
           EMBEDDER.embed(distractor),
           AdmissionSettings.defaults(),
           MemoryGovernor.none(),
-          T0);
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system("test: writes the engine directly"));
     }
     engine.admit(
         MemoryRecord.create(
@@ -305,7 +315,8 @@ class LangChain4jAdaptersTest {
         EMBEDDER.embed("Kim prefers window seats too."),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system("test: writes the engine directly"));
     var relevant = List.of("m1", "m2");
 
     // The limit holds: two memories are relevant, one is asked for.
@@ -363,7 +374,9 @@ class LangChain4jAdaptersTest {
         EMBEDDER.embed("Jordan has 5 window seats booked."),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     var retriever =
         MemoryContentRetriever.builder()
             .store(secured)
@@ -384,7 +397,9 @@ class LangChain4jAdaptersTest {
         EMBEDDER.embed("Jordan's note."),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     var retriever =
         MemoryContentRetriever.builder()
             .store(secured)
@@ -429,7 +444,9 @@ class LangChain4jAdaptersTest {
         EMBEDDER.embed("Jordan prefers window seats."),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     var retriever =
         MemoryContentRetriever.builder()
             .store(secured)
@@ -806,7 +823,14 @@ class LangChain4jAdaptersTest {
 
     var promoted =
         sessions.promote(
-            SESSION, EMBEDDER, AdmissionSettings.defaults(), MemoryGovernor.none(), T0, true);
+            SESSION,
+            EMBEDDER,
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            T0,
+            true,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
     assertThat(promoted.admitted()).isEqualTo(1);
   }
 
@@ -930,7 +954,9 @@ class LangChain4jAdaptersTest {
         EMBEDDER.embed(content),
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private static Optional<Class<?>> type(String name) {

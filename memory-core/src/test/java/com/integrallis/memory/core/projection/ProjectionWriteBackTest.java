@@ -71,7 +71,9 @@ class ProjectionWriteBackTest {
         dir,
         text -> new float[] {0, 0, 1},
         AdmissionSettings.defaults(),
-        NOW);
+        NOW,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private void edit(String path, String from, String to) throws IOException {
@@ -97,7 +99,9 @@ class ProjectionWriteBackTest {
             fresh,
             text -> new float[] {0, 0, 1},
             AdmissionSettings.defaults(),
-            NOW);
+            NOW,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(report.changes()).isEmpty();
     assertThat(journalSize()).isEqualTo(before);
@@ -389,7 +393,9 @@ class ProjectionWriteBackTest {
             text -> new float[] {0, 0, 1},
             AdmissionSettings.defaults(),
             NOW,
-            WriteAuthority.AGENT_TOOL);
+            WriteAuthority.AGENT_TOOL,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
 
     assertThat(report.changes()).singleElement().extracting(c -> c.kind()).isEqualTo(Kind.CREATED);
     var created = store.get(ProjectionScenario.SCOPE, "deploy_window").orElseThrow();
@@ -471,7 +477,9 @@ class ProjectionWriteBackTest {
         AdmissionSettings.defaults(),
         d -> {},
         NOW,
-        "riley");
+        "riley",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     edit("contact-preference-2.md", "phone calls", "video calls");
 
     var change =

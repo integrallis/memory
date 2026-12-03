@@ -71,7 +71,14 @@ class HistoryAndSinceTest {
   }
 
   private static void admit(MemoryStore store, MemoryRecord record, float[] vector, Instant at) {
-    store.admit(record, vector, AdmissionSettings.defaults(), MemoryGovernor.none(), at);
+    store.admit(
+        record,
+        vector,
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private static List<String> ids(List<MemoryRecord> records) {

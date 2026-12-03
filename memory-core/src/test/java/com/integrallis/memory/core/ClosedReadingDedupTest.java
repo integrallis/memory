@@ -78,7 +78,9 @@ class ClosedReadingDedupTest {
         embedding,
         AdmissionSettings.defaults().withoutSemanticDedup(),
         observed::add,
-        Instant.now());
+        Instant.now(),
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   @Test

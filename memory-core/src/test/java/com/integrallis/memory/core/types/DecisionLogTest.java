@@ -145,7 +145,9 @@ class DecisionLogTest {
         AgentTypesFixture.vector("foreign"),
         com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
         d -> {},
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     assertThatThrownBy(
             () -> decide("d-1", "Ship it.", T1, "rationale", "Because.", "derivedFrom", "foreign"))

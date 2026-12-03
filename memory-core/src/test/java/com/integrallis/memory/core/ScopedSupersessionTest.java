@@ -73,7 +73,9 @@ class ScopedSupersessionTest {
         vector,
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        at);
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private float[] queryVector() {

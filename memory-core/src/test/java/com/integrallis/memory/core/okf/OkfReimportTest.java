@@ -1158,7 +1158,9 @@ class OkfReimportTest {
                       EMBEDDER.embed(spoof.content()),
                       AdmissionSettings.defaults(),
                       d -> {},
-                      LATER));
+                      LATER,
+                      com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                          "test: writes the engine directly")));
       org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
           .isThrownBy(() -> s.remember(spoof, EMBEDDER.embed(spoof.content())));
       org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
@@ -1173,7 +1175,9 @@ class OkfReimportTest {
                       AdmissionSettings.defaults(),
                       d -> {},
                       LATER,
-                      "test"));
+                      "test",
+                      com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                          "test: writes the engine directly")));
       importAt(s, bundle, LATER);
       assertThat(current(s)).extracting(MemoryRecord::id).containsExactly(original.id());
     }

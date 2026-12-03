@@ -240,7 +240,9 @@ class DerivedStalenessTest {
         AdmissionSettings.defaults(),
         decision -> {},
         T1,
-        "jordan");
+        "jordan",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     assertThat(current("a")).isFalse();
     assertThat(current("t")).isFalse();
@@ -273,7 +275,9 @@ class DerivedStalenessTest {
         new float[] {0, 0.5f, 0.5f},
         AdmissionSettings.defaults(),
         decision -> {},
-        T1);
+        T1,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     assertThat(current("claim")).isFalse();
     assertThat(current("claim-summary")).isFalse();
@@ -284,7 +288,14 @@ class DerivedStalenessTest {
     store.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
 
     store.invalidate(
-        SCOPE, "a", record("a").contentHash(), InvalidationReason.RETRACTED, "jordan", T1);
+        SCOPE,
+        "a",
+        record("a").contentHash(),
+        InvalidationReason.RETRACTED,
+        "jordan",
+        T1,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     assertThat(current("t")).isFalse();
   }

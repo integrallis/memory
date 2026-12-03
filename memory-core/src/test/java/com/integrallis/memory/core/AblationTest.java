@@ -251,7 +251,9 @@ class AblationTest {
             unit(link.subject().equals("igor-of-kiev") ? 0 : index + 1, dimensions),
             AdmissionSettings.defaults(),
             MemoryGovernor.none(),
-            at);
+            at,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
       }
       return store
           .recall(
@@ -435,7 +437,9 @@ class AblationTest {
             claim[0].equals("incumbent") ? new float[] {0, 1, 0} : new float[] {1, 0, 0},
             AdmissionSettings.defaults(),
             MemoryGovernor.none(),
-            T0);
+            T0,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
       }
       store
           .reviewItems(SCOPE, com.integrallis.memory.api.review.ReviewItem.Status.OPEN)

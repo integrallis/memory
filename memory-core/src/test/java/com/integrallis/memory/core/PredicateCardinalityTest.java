@@ -90,13 +90,17 @@ class PredicateCardinalityTest {
           new float[] {1, 0, 0},
           AdmissionSettings.defaults(),
           MemoryGovernor.none(),
-          T0);
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
       return store.admit(
           MemoryRecord.create("second", SCOPE, MemoryType.SEMANTIC, "german", metadata, T1),
           new float[] {0, 1, 0},
           AdmissionSettings.defaults(),
           MemoryGovernor.none(),
-          T1);
+          T1,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
     }
   }
 

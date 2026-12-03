@@ -68,7 +68,9 @@ class VocabularyWideningAdmissionTest {
         v,
         AdmissionSettings.defaults().withoutSemanticDedup(),
         d -> {},
-        at);
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   @Test

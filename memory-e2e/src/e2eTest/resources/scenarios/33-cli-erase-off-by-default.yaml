@@ -23,6 +23,13 @@ steps:
   - request: {method: GET, path: "/api/v1/admin/erasure/dsar-off"}
     expect:
       status: 404
+  - note: no method reveals it either (a route that exists answers 405 to the wrong method)
+    request: {method: PUT, path: /api/v1/admin/erasure, body: {}}
+    expect:
+      status: 404
+  - request: {method: DELETE, path: "/api/v1/admin/erasure/dsar-off"}
+    expect:
+      status: 404
   - cli: {user: moss, env: {MEMORY_ERASURE_CREDENTIAL: anything}, args: [erase, --status, --request-id, dsar-off, -o, json]}
     expect:
       status: 6

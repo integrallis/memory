@@ -73,7 +73,9 @@ class TrustedSupersessionTest {
         vector,
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        at);
+        at,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   @Test
@@ -185,7 +187,9 @@ class TrustedSupersessionTest {
         vector,
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     // Written before trust existed: an ordinary REPORTED claim corrects it, an untrusted one does
     // not. Defaulting the other way would either quarantine every existing memory or hand every

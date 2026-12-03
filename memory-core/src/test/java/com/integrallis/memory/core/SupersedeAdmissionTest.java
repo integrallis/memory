@@ -77,7 +77,14 @@ class SupersedeAdmissionTest {
 
   private MemoryRecord seed(String id, String content) {
     var r = record(id, content, "HUMAN");
-    store.admit(r, new float[] {1, 0, 0}, AdmissionSettings.defaults(), d -> {}, T0);
+    store.admit(
+        r,
+        new float[] {1, 0, 0},
+        AdmissionSettings.defaults(),
+        d -> {},
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     return store.get(SCOPE, id).orElseThrow();
   }
 
@@ -91,7 +98,9 @@ class SupersedeAdmissionTest {
         AdmissionSettings.defaults(),
         d -> {},
         T1,
-        "riley");
+        "riley",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private List<Outcome> outcomes() {

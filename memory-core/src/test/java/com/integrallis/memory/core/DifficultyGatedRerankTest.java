@@ -87,7 +87,9 @@ class DifficultyGatedRerankTest {
         embedding,
         com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
         com.integrallis.memory.api.admission.MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   private List<MemoryRecord> recall(float[] queryEmbedding, int k) {
@@ -133,7 +135,9 @@ class DifficultyGatedRerankTest {
         new float[] {1, 0, 0, 0},
         com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
         com.integrallis.memory.api.admission.MemoryGovernor.none(),
-        T0);
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
 
     rerankCalls.set(0);
     // Filter asks for validity at a time before the record was created.
@@ -207,13 +211,17 @@ class DifficultyGatedRerankTest {
           new float[] {1, 0, 0, 0},
           com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
           com.integrallis.memory.api.admission.MemoryGovernor.none(),
-          T0);
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
       gatedStore.admit(
           MemoryRecord.create("m2", SCOPE, MemoryType.SEMANTIC, "beta", Map.of(), T0),
           new float[] {0.99f, 0.14f, 0, 0},
           com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
           com.integrallis.memory.api.admission.MemoryGovernor.none(),
-          T0);
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
       withGate =
           gatedStore
               .recall(SCOPE, "query", new float[] {1, 0, 0, 0}, 2, MemoryFilter.any(), T0)
@@ -229,13 +237,17 @@ class DifficultyGatedRerankTest {
           new float[] {1, 0, 0, 0},
           com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
           com.integrallis.memory.api.admission.MemoryGovernor.none(),
-          T0);
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
       plainStore.admit(
           MemoryRecord.create("m2", SCOPE, MemoryType.SEMANTIC, "beta", Map.of(), T0),
           new float[] {0.99f, 0.14f, 0, 0},
           com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
           com.integrallis.memory.api.admission.MemoryGovernor.none(),
-          T0);
+          T0,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
       withoutGate =
           plainStore
               .recall(SCOPE, "query", new float[] {1, 0, 0, 0}, 2, MemoryFilter.any(), T0)

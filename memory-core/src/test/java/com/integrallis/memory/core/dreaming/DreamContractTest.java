@@ -446,7 +446,9 @@ class DreamContractTest {
             AdmissionSettings.defaults(),
             d -> {},
             at,
-            "writer-" + i);
+            "writer-" + i,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
       } else {
         store.invalidate(SCOPE, id, at);
       }

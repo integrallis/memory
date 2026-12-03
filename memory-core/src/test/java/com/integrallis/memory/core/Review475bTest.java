@@ -78,7 +78,14 @@ class Review475bTest {
   }
 
   private AdmissionDecision admit(MemoryRecord r) {
-    return store.admit(r, vector(), SETTINGS, MemoryGovernor.none(), r.createdAt());
+    return store.admit(
+        r,
+        vector(),
+        SETTINGS,
+        MemoryGovernor.none(),
+        r.createdAt(),
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -109,12 +116,19 @@ class Review475bTest {
     store.atomicallyGated(
         List.of(MemoryStore.GateCandidate.of(redacted)),
         SETTINGS,
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"),
         () ->
             store.atomically(
                 JORDAN,
                 snapshot ->
                     store.admit(
-                        redacted, vector(), SETTINGS, MemoryGovernor.none(), T0.plusSeconds(1))));
+                        redacted,
+                        vector(),
+                        SETTINGS,
+                        MemoryGovernor.none(),
+                        T0.plusSeconds(1),
+                        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                            "test: writes the engine directly"))));
 
     assertThat(store.gateUnderLockFallbacks()).isZero();
     assertThat(store.gateAnswersUsed()).isEqualTo(1);
@@ -153,6 +167,7 @@ class Review475bTest {
     store.atomicallyGated(
         List.of(MemoryStore.GateCandidate.replacing(replacement, "t")),
         SETTINGS,
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"),
         () ->
             store.atomically(
                 JORDAN,
@@ -166,7 +181,9 @@ class Review475bTest {
                         SETTINGS,
                         MemoryGovernor.none(),
                         T0.plusSeconds(1),
-                        "dreaming")));
+                        "dreaming",
+                        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                            "test: writes the engine directly"))));
 
     assertThat(asked).as("never asked about the version the change closes").doesNotContain("t");
     assertThat(store.gateStaleFallbacks()).isZero();
@@ -194,6 +211,7 @@ class Review475bTest {
             MemoryStore.GateCandidate.of(aAgain),
             MemoryStore.GateCandidate.of(b)),
         SETTINGS,
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"),
         () -> null);
 
     assertThat(store.gateReRuns()).as("nothing moved while the gate was asked").isZero();
