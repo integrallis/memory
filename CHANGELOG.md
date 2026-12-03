@@ -239,6 +239,63 @@ Records what has changed in the codebase. Entries are factual and added as work 
     other.
   - The one-argument `MemoryStore.typedDecisionGate` uses `DEFAULT_GATE_CONTRADICTS_AT` (0.8) as
     every other entry point does.
+- Fixes from the review of #454. **Agent isolation in admission:** while agent memories are
+  private, admission compared a candidate with every record of the segment, so one agent's
+  `remember` of a claim closed another agent's private claim and its decision named that record;
+  an OKF import, reading a concept's history segment-wide, superseded and re-verified another
+  agent's reading and reported its id. Admission now compares a caller's write only with records
+  the caller may write (`SecuredMemoryStore.mayTouch`: write permission plus agent ownership), the import reads a concept's history through the same filter, and an
+  agent-scoped import's record id mixes in the agent, since the content hash covers the segment
+  but not the agent and two agents importing one text named, and overwrote, one record. **Every
+  engine write that compares with existing records now takes the acting reach explicitly**
+  (`MemoryStore.CandidateAccess`, one type with #475's view, #469 review): `MemoryStore.admit`, `supersede`, `admitForSupersession`,
+  `supersedeReading`, `addVerifications`, `WorkingMemorySessions.promote` and
+  `ProjectionWriteBack.apply` cannot be called without one, so a supersede's replacement (REST
+  PUT, a dreaming replacement), a session or task promotion (REST promote, the Spring AI and
+  LangChain4j capture) and an import are held to the writer's reach like a `remember`; the
+  system's own writes (consolidation, benchmarks, tests of the engine) pass
+  `CandidateAccess.system(reason)`. **Security fix, a behaviour change with isolation off too:** the
+  reach is write permission, which includes clearance and visibility, so a writer no longer closes
+  a record it cannot write (a lower-clearance agent's claim used to supersede a CONFIDENTIAL
+  incumbent), and a record it cannot write is not deduplicated against either: the same text from
+  that writer is stored again, as its own record, rather than reported as a duplicate (which named
+  the record). Cross-agent supersession with isolation off is unchanged between writers who may
+  write each other's records. **Trust:** an imported verification
+  conferred CORROBORATED for any `by` in the bundle; it now confers the trust the receiver gives
+  the import (`TrustPolicy` source `okf-import` on the server, REPORTED embedded), which is also
+  the records' own trust. **Erasure route:** the controller is registered only when
+  `memory.server.erasure.enabled` is true (the `ErasureRouteGate` interceptor is deleted), so a
+  disabled server answers every method and path variant exactly as for any unknown path; the
+  CANTOR restore guard moved to `ErasureRestoreGuard` so it stays registered; the CLI recognises
+  the disabled route by a 404 without the memory-server envelope. **Import bounds:**
+  `memory.server.okf.max-files` (default 1000) and `memory.server.okf.max-bytes` (default
+  10,000,000) answer 413 before anything is written, colliding paths (a file that is also a
+  directory, names differing only in case) answer 400 instead of 500, and `/api/v1/config`
+  reports `okf.maxFiles` and `okf.maxBytes`. **Forget:** applying a dry run that listed only part
+  of what matched (more than 100) without naming ids is refused, nothing retired. **Embedded
+  erase:** a purge pass that fails after the erasure reports "erased, purge pending" as a warning
+  with exit 0. **Erasure switch:** `memory.server.erasure.enabled` is parsed once
+  (`ErasureSwitch`), strictly: `true` or `false`, anything else refuses to start; the route's
+  registration, `/api/v1/config` and the startup line read the same value (before, "on" reported
+  enabled on a server with no route). **Paths:** collisions are checked after NFC normalisation and
+  case folding, so names a case- or normalisation-insensitive file system would merge are refused
+  with 400; a path's bytes count toward `max-bytes`. **Request bodies:** every API request body is
+  capped before it is parsed, `memory.server.max-request-bytes` (default 32 MiB), 413 unread,
+  reported as `maxRequestBytes`. **With #475 (round c):** the access view is one type,
+  `CandidateAccess`, required on `admit`, `supersede` (no longer hardwired to every record),
+  `admitForSupersession`, `supersedeReading`, `addVerifications` and `atomicallyGated`; its
+  identity is its id, a value, with no process-wide registry (the registry refused a second request
+  with a fresh lambda and never shrank). The structure guard now follows every method reachable from
+  those entry points and forbids any reference to the raw indexes (`idsBy*`, `documents`,
+  `rawDocuments`, `index`, `textIndex`) or a direct read by id; the few methods allowed to are named
+  with a reason. Admission's lookups name a `Lookup` kind, not an index. The near-duplicate search no
+  longer stops at 5,120 neighbours: it widens to the whole segment if it must, counted and logged.
+  Existence oracles closed: a stale If-Match update or retraction follows the superseded-by chain only through
+  versions the writer may see, so a chain ending in another agent's private record names neither its
+  id nor its hash; an update or retraction (REST PUT, DELETE, `SecuredMemoryStore.supersede`) of a
+  memory the caller may not read answers as for a missing id (404), the refusal journalled without
+  the id; a decision log's sources count only if the writer may see them. A GET by id of another
+  agent's private memory still answers 403, as #83 decided.
 
 - Dreaming stages, review of #452. Each problem was reproduced by a failing test first.
   - A pattern note no longer closes its source. It used to copy the source's metadata, including

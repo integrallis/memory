@@ -663,7 +663,7 @@ public class MemoryApiController {
     // never the one asking, let any caller supersede any tenant's memory.
     var tenant = namespaceOf(request.namespace());
     var who = principalFor(request.userId(), tenant, request.agentId());
-    var existing = findOwn(request.userId(), tenant, request.agentId(), id, type);
+    var existing = findOwnForWrite(request.userId(), tenant, request.agentId(), id, type);
     if (existing.isEmpty()) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(ApiResponse.error("Memory not found"));
@@ -767,7 +767,7 @@ public class MemoryApiController {
     // As the requester, in the requester's segment (#175), never as the record's owner.
     var user = requireUser(userId);
     var tenant = namespaceOf(namespace);
-    var existing = findOwn(user, tenant, agentId, id, type);
+    var existing = findOwnForWrite(user, tenant, agentId, id, type);
     if (existing.isEmpty()) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(ApiResponse.error("Memory not found"));
@@ -1280,6 +1280,21 @@ public class MemoryApiController {
     return memory
         .get(principalFor(userId, tenant, agentId), MemoryScope.of(tenant, userId), id)
         .filter(record -> record.typeId().equals(typeId));
+  }
+
+  /**
+   * {@link #findOwn} for a write (PUT, DELETE): a memory the caller may not read is answered as one
+   * that does not exist (#469 review), since 403 there and 404 for a missing id told a writer which
+   * ids exist. The read already journalled the refusal. A memory the caller may read but not write
+   * is still refused with 403 by the write itself.
+   */
+  private Optional<MemoryRecord> findOwnForWrite(
+      String userId, String tenant, String agentId, String id, String typeId) {
+    try {
+      return findOwn(userId, tenant, agentId, id, typeId);
+    } catch (com.integrallis.memory.security.SecuredMemoryStore.AccessDeniedException refused) {
+      return Optional.empty();
+    }
   }
 
   /** The request's user, required as it is on every other endpoint; absent is a 400. */

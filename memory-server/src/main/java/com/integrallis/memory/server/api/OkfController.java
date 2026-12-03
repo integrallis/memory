@@ -66,6 +66,11 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>A bundle the validator finds errors in (a concept with no front matter, no {@code type}) is
  * answered 422, with the validator's findings as {@code data}, and nothing of it is imported.
  *
+ * <p>An import is bounded (#454 review): more than {@code memory.server.okf.max-files} files or
+ * {@code max-bytes} bytes is answered 413, and paths that collide (a file that is also a directory,
+ * names differing only in case) 400, before anything is written. The records and the bundle's
+ * verifications take the trust the server's TrustPolicy gives the source {@code okf-import}.
+ *
  * <p>Status codes: 403 when the caller may not act for the scope or the scope's write policy does
  * not admit {@code IMPORT} (nothing is read or written); 400 for a missing user, an empty bundle or
  * a path that is not a relative {@code .md} file inside the bundle. A concept refused by a
@@ -78,10 +83,20 @@ public class OkfController {
 
   private static final String DEFAULT_NAMESPACE = "default";
 
-  private final Memory memory;
+  /** The source the server's TrustPolicy is asked about for an import (#454 review). */
+  static final String IMPORT_SOURCE = "okf-import";
 
-  public OkfController(Memory memory) {
+  private final Memory memory;
+  private final OkfImportLimits limits;
+  private final com.integrallis.memory.api.provenance.TrustPolicy trustPolicy;
+
+  public OkfController(
+      Memory memory,
+      OkfImportLimits limits,
+      com.integrallis.memory.api.provenance.TrustPolicy trustPolicy) {
     this.memory = memory;
+    this.limits = limits;
+    this.trustPolicy = trustPolicy;
   }
 
   /**
@@ -124,6 +139,7 @@ public class OkfController {
     if (command.files().isEmpty()) {
       throw new IllegalArgumentException("files is empty: an OKF bundle has at least one file");
     }
+    limits.requireWithin(command.files());
     var tenant = namespaceOf(command.namespace());
     var who = principalOf(command.userId(), tenant, command.agentId());
     var scope = MemoryScope.of(tenant, command.userId());
@@ -138,7 +154,10 @@ public class OkfController {
     }
     try {
       OkfExport.writeTree(new TreeMap<>(command.files()), bundle);
-      var report = memory.importOkf(who, scope, bundle);
+      // Trust is the receiver's to assign (#454 review): what the TrustPolicy gives the import
+      // source, for the records and every verification their bundle carries.
+      var report =
+          memory.importOkf(who, scope, bundle, trustPolicy.trustFor(tenant, IMPORT_SOURCE));
       return ResponseEntity.ok(
           ApiResponse.success(
               report.fields(),
@@ -183,6 +202,13 @@ public class OkfController {
         .body(
             new ApiResponse<>(
                 false, e.result().fields(), null, e.getMessage(), java.time.Instant.now()));
+  }
+
+  /** A bundle over memory.server.okf.max-files or max-bytes: 413, nothing imported. */
+  @ExceptionHandler(OkfImportLimits.TooLargeException.class)
+  public ResponseEntity<ApiResponse<Void>> tooLarge(OkfImportLimits.TooLargeException e) {
+    return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+        .body(ApiResponse.error(e.getMessage()));
   }
 
   @ExceptionHandler(IllegalArgumentException.class)

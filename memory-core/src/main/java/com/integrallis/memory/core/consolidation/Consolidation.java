@@ -423,7 +423,9 @@ public final class Consolidation {
                     AdmissionSettings.defaults(),
                     MemoryGovernor.none(),
                     record.validity().recordedAt(),
-                    readEpoch);
+                    readEpoch,
+                    com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                        "consolidation: a tier writes its own summaries"));
             return decision instanceof AdmissionDecision.ExactDuplicate duplicate
                 ? duplicate.existingId()
                 : record.id();

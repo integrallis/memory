@@ -210,8 +210,45 @@ public final class OkfImport {
       Embedder embedder,
       AdmissionSettings settings,
       Instant now) {
-    return importBundle(
-        store, scope, bundle, embedder, settings, now, java.util.function.UnaryOperator.identity());
+    return importBundle(store, scope, bundle, embedder, settings, now, Access.UNCHECKED);
+  }
+
+  /**
+   * What an import may do as its caller (#454 review).
+   *
+   * @param admissible the caller's admission checks on each new record: answers the record to
+   *     store, or throws to refuse that concept
+   * @param view whose reach the import acts with ({@link
+   *     com.integrallis.memory.core.MemoryStore.CandidateAccess}): the concept's earlier readings
+   *     are read through it, and every admission, supersession and re-verification the engine makes
+   *     for the import is held to it, so an import never supersedes, re-verifies, deduplicates
+   *     against or names a record outside the caller's reach
+   * @param trust the trust the receiver gives this import: what every carried verification confers,
+   *     and the record's own trust, never a level the bundle could declare
+   */
+  public record Access(
+      java.util.function.UnaryOperator<MemoryRecord> admissible,
+      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
+      Trust trust) {
+
+    /**
+     * No checks, everything reachable, verifications conferring CORROBORATED: the package-private
+     * store-level import this package's tests of the OKF mapping use (a verification at that level
+     * is what makes an authored reading VALIDATED). Every surface imports through {@code
+     * Memory.importOkf}, which passes the receiver's trust instead.
+     */
+    static final Access UNCHECKED =
+        new Access(
+            java.util.function.UnaryOperator.identity(),
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "an OKF import with no caller: this package's tests of the mapping"),
+            Trust.CORROBORATED);
+
+    public Access {
+      Objects.requireNonNull(admissible, "admissible");
+      Objects.requireNonNull(view, "view");
+      Objects.requireNonNull(trust, "trust");
+    }
   }
 
   /**
@@ -232,9 +269,9 @@ public final class OkfImport {
       Embedder embedder,
       AdmissionSettings settings,
       Instant now,
-      java.util.function.UnaryOperator<MemoryRecord> admissible) {
+      Access access) {
     Objects.requireNonNull(store, "store");
-    Objects.requireNonNull(admissible, "admissible");
+    Objects.requireNonNull(access, "access");
     Objects.requireNonNull(embedder, "embedder");
     Objects.requireNonNull(settings, "settings");
     var loaded = OkfBundle.load(bundle);
@@ -257,7 +294,7 @@ public final class OkfImport {
         // Mapped once outside the lock, for what does not depend on the store: whether it is a
         // concept at all, and the embedding of its content.
         var readEpoch = store.erasureEpoch(scope);
-        var draft = map(concept, scope, now, Vouched.NONE);
+        var draft = map(concept, scope, now, Vouched.NONE, access.trust());
         if (draft.skip() != null) {
           items.add(new Item(concept.id(), "", Outcome.SKIPPED, draft.skip()));
           continue;
@@ -270,10 +307,11 @@ public final class OkfImport {
             store.atomicallyGated(
                 List.of(MemoryStore.GateCandidate.of(draft.record())),
                 settings,
+                access.view(),
                 () -> {
                   store.requireEpoch(scope, readEpoch);
                   return importOne(
-                      store, scope, concept, embedding, settings, now, readEpoch, admissible);
+                      store, scope, concept, embedding, settings, now, readEpoch, access);
                 });
         if (!imported.homeless().isEmpty()) {
           homeless.put(concept.id(), imported.homeless());
@@ -308,18 +346,21 @@ public final class OkfImport {
       AdmissionSettings settings,
       Instant now,
       long readEpoch,
-      java.util.function.UnaryOperator<MemoryRecord> admissible) {
-    var all = store.history(scope, PREFIX + concept.id(), PREDICATE);
+      Access access) {
+    // Only the readings this caller may touch (#454 review): under agent privacy another agent's
+    // reading of the same concept is neither superseded, re-verified nor named.
+    var all = touchable(store.history(scope, PREFIX + concept.id(), PREDICATE), access);
     // An earlier import of this concept that stopped between its admit and its supersede (a
     // failed write) left its reading marked pending. That supersession is finished first, through
     // the same gated supersedeReading, and only that one: a reading a gate decision left current
     // carries no mark, and no later import reverses the gate (#367).
-    var repaired = completePending(store, scope, current(all), settings, now, readEpoch);
+    var repaired =
+        completePending(access.view(), store, scope, current(all), settings, now, readEpoch);
     if (!repaired.isEmpty()) {
-      all = store.history(scope, PREFIX + concept.id(), PREDICATE);
+      all = touchable(store.history(scope, PREFIX + concept.id(), PREDICATE), access);
     }
     var vouched = Vouched.of(all);
-    var mapped = map(concept, scope, now, vouched);
+    var mapped = map(concept, scope, now, vouched, access.trust());
     var priors = current(all);
     var content = fingerprint(mapped.record());
     var earlier = all;
@@ -333,11 +374,13 @@ public final class OkfImport {
               scope,
               now,
               vouched.changedFrom(
-                  String.join(",", earlier.stream().map(MemoryRecord::id).toList())));
+                  String.join(",", earlier.stream().map(MemoryRecord::id).toList())),
+              access.trust());
     }
     MemoryRecord record;
     try {
-      record = Objects.requireNonNull(admissible.apply(mapped.record()), "admissible record");
+      record =
+          Objects.requireNonNull(access.admissible().apply(mapped.record()), "admissible record");
     } catch (RuntimeException refusedByCaller) {
       return new Imported(
           new Item(
@@ -375,7 +418,7 @@ public final class OkfImport {
             new Item(concept.id(), stored.id(), Outcome.DUPLICATE, repaired + "unchanged"),
             mapped.homeless());
       }
-      store.addVerifications(scope, stored.id(), added, readEpoch);
+      store.addVerifications(scope, stored.id(), added, readEpoch, access.view());
       return new Imported(
           new Item(
               concept.id(),
@@ -388,8 +431,9 @@ public final class OkfImport {
     // cleared once the supersession is settled, so a failed write between the two is recognisable.
     var decision =
         priors.isEmpty()
-            ? store.admit(record, embedding, settings, d -> {}, now, readEpoch)
-            : store.admitForSupersession(record, embedding, settings, now, readEpoch);
+            ? store.admit(record, embedding, settings, d -> {}, now, readEpoch, access.view())
+            : store.admitForSupersession(
+                record, embedding, settings, now, readEpoch, access.view());
     switch (decision) {
       case AdmissionDecision.Refused refused -> {
         return new Imported(
@@ -419,7 +463,8 @@ public final class OkfImport {
           continue;
         }
         note(
-            store.supersedeReading(scope, prior.id(), record.id(), settings, now, readEpoch),
+            store.supersedeReading(
+                scope, prior.id(), record.id(), settings, now, readEpoch, access.view()),
             closed,
             refused,
             bounded);
@@ -506,6 +551,7 @@ public final class OkfImport {
    * store's gated supersedeReading, and says what happened.
    */
   private static Superseded supersedeAll(
+      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
       MemoryStore store,
       MemoryScope scope,
       String supersedingId,
@@ -521,7 +567,7 @@ public final class OkfImport {
         continue;
       }
       note(
-          store.supersedeReading(scope, prior.id(), supersedingId, settings, now, readEpoch),
+          store.supersedeReading(scope, prior.id(), supersedingId, settings, now, readEpoch, view),
           closed,
           refused,
           bounded);
@@ -544,6 +590,7 @@ public final class OkfImport {
    * @return a detail prefix ({@code "repaired: ...; "}), or "" when nothing was pending
    */
   private static String completePending(
+      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
       MemoryStore store,
       MemoryScope scope,
       List<MemoryRecord> current,
@@ -560,7 +607,8 @@ public final class OkfImport {
               .filter(r -> !r.id().equals(pending.id()))
               .filter(r -> !r.metadata().containsKey(MemoryStore.SUPERSESSION_PENDING_KEY))
               .toList();
-      var outcome = supersedeAll(store, scope, pending.id(), others, settings, now, readEpoch);
+      var outcome =
+          supersedeAll(view, store, scope, pending.id(), others, settings, now, readEpoch);
       store.settleSupersession(scope, pending.id(), readEpoch);
       notes.add(pending.id() + " " + (others.isEmpty() ? "settled" : outcome.detail()));
     }
@@ -577,6 +625,17 @@ public final class OkfImport {
    * (supersession pointers, trust, access). A verification records this fingerprint as the content
    * it vouched for. A SHA-256, hex.
    */
+  private static String sha256(String text) {
+    try {
+      return java.util.HexFormat.of()
+          .formatHex(
+              java.security.MessageDigest.getInstance("SHA-256")
+                  .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   static String fingerprint(MemoryRecord record) {
     var out = new StringBuilder();
     out.append(record.typeId()).append('\u0000');
@@ -683,16 +742,26 @@ public final class OkfImport {
   /** The note a carried verification records: the fingerprint of the content it verified. */
   static final String VERIFIED_CONTENT = "okf: verified content sha256:";
 
+  /** The readings a caller may touch, in their order. */
+  private static List<MemoryRecord> touchable(List<MemoryRecord> readings, Access access) {
+    return readings.stream().filter(access.view().admits()).toList();
+  }
+
   /** The pure mapping from a concept to a candidate record on its first import. */
   static Mapped map(OkfBundle.Concept concept, MemoryScope scope, Instant now) {
-    return map(concept, scope, now, Vouched.NONE);
+    return map(concept, scope, now, Vouched.NONE, Trust.REPORTED);
+  }
+
+  static Mapped map(OkfBundle.Concept concept, MemoryScope scope, Instant now, Vouched vouched) {
+    return map(concept, scope, now, vouched, Trust.REPORTED);
   }
 
   /**
    * The pure mapping from a concept to a candidate record; {@code vouched} is what each
    * verification entry has already vouched for on the concept's earlier readings.
    */
-  static Mapped map(OkfBundle.Concept concept, MemoryScope scope, Instant now, Vouched vouched) {
+  static Mapped map(
+      OkfBundle.Concept concept, MemoryScope scope, Instant now, Vouched vouched, Trust trust) {
     if (!concept.parsed()) {
       return new Mapped(null, List.of(), "no front matter");
     }
@@ -716,6 +785,10 @@ public final class OkfImport {
     var metadata = new TreeMap<String, String>();
     var homeless = new ArrayList<String>();
     metadata.put(WriteAuthority.KEY, WriteAuthority.IMPORT.name());
+    // The receiver decides how far an import is believed (#454 review); REPORTED is the absent key.
+    if (trust != Trust.REPORTED) {
+      metadata.put(Trust.TRUST_KEY, trust.declared());
+    }
     metadata.put("subject", PREFIX + concept.id());
     metadata.put("predicate", PREDICATE);
     if (!concept.type().strip().equals(type)) {
@@ -786,7 +859,10 @@ public final class OkfImport {
             "verified[" + i + "] (not carried: " + OkfBundle.timestampProblem(v.get("at")) + ")");
         continue;
       }
-      verifications.add(Verification.by(by, at.toInstant(), Trust.CORROBORATED));
+      // The trust the receiver gives this import, never a level of the bundle's (#454 review): a
+      // `verified:` line is a claim of the sender's, and carrying it at CORROBORATED let any bundle
+      // raise a memory's standing by writing one.
+      verifications.add(Verification.by(by, at.toInstant(), trust));
       positions.add(i);
     }
     // The normative text's Attested Computation (SPEC.md §10.2) puts its contract at the top level.
@@ -901,7 +977,14 @@ public final class OkfImport {
             0L,
             MemoryRecord.DEFAULT_IMPORTANCE,
             unverified.access());
-    var id = concept.id() + "--" + draft.contentHash().substring(0, 12);
+    // The content hash covers the segment but not the agent, so two agents importing the same text
+    // would name the same record and the second write would replace the first (#454 review). An
+    // agent-scoped import mixes the agent into the suffix; a user-scoped one keeps the id it had.
+    var suffix =
+        scope.agentId().isEmpty()
+            ? draft.contentHash()
+            : sha256(draft.contentHash() + '\u001F' + scope.agentId().get());
+    var id = concept.id() + "--" + suffix.substring(0, 12);
     return new Mapped(
         new MemoryRecord(
             id,

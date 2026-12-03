@@ -2048,7 +2048,8 @@ public final class WorkingMemorySessions {
       AdmissionSettings settings,
       MemoryGovernor governor,
       Instant now,
-      boolean clearStaged) {
+      boolean clearStaged,
+      MemoryStore.CandidateAccess view) {
     return promote(
         scope,
         embedder,
@@ -2056,14 +2057,15 @@ public final class WorkingMemorySessions {
         governor,
         now,
         clearStaged,
-        com.integrallis.memory.api.provenance.WriteAuthority.AGENT);
+        com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+        view);
   }
 
   /**
-   * As {@link #promote(MemoryScope, Embedder, AdmissionSettings, MemoryGovernor, Instant,
-   * boolean)}, stamping {@code unstated} on each staged memory that declares no authority of its
-   * own (#292): a task scope's success commit carries the authority of whoever reported the
-   * outcome, such as a verifier, where a plain promotion carries the agent's.
+   * As {@link #promote(MemoryScope, Embedder, AdmissionSettings, MemoryGovernor, Instant, boolean,
+   * MemoryStore.CandidateAccess)}, stamping {@code unstated} on each staged memory that declares no
+   * authority of its own (#292): a task scope's success commit carries the authority of whoever
+   * reported the outcome, such as a verifier, where a plain promotion carries the agent's.
    */
   public PromotionResult promote(
       MemoryScope scope,
@@ -2072,7 +2074,9 @@ public final class WorkingMemorySessions {
       MemoryGovernor governor,
       Instant now,
       boolean clearStaged,
-      com.integrallis.memory.api.provenance.WriteAuthority unstated) {
+      com.integrallis.memory.api.provenance.WriteAuthority unstated,
+      MemoryStore.CandidateAccess view) {
+    Objects.requireNonNull(view, "view");
     Objects.requireNonNull(embedder, "embedder");
     Objects.requireNonNull(unstated, "unstated");
     // Held across admission (#305): the staging area cleared at the end is exactly the one
@@ -2080,10 +2084,11 @@ public final class WorkingMemorySessions {
     // so a candidate staged meanwhile waits and is not erased by the clear.
     return serialized(
         scope,
-        () -> promoteLocked(scope, embedder, settings, governor, now, clearStaged, unstated));
+        () -> promoteLocked(view, scope, embedder, settings, governor, now, clearStaged, unstated));
   }
 
   private PromotionResult promoteLocked(
+      MemoryStore.CandidateAccess view,
       MemoryScope scope,
       Embedder embedder,
       AdmissionSettings settings,
@@ -2149,7 +2154,13 @@ public final class WorkingMemorySessions {
       }
       var decision =
           longTerm.admit(
-              promoted, embedder.embed(promoted.content()), settings, governor, now, readEpoch);
+              promoted,
+              embedder.embed(promoted.content()),
+              settings,
+              governor,
+              now,
+              readEpoch,
+              view);
       switch (decision) {
         case AdmissionDecision.Admitted ignored -> {
           admitted++;

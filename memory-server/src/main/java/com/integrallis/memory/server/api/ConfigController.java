@@ -136,6 +136,10 @@ public class ConfigController {
   private final ErasureAuthority erasureAuthority;
   private final com.integrallis.memory.facade.Memory memory;
   private final com.integrallis.memory.api.provenance.TrustPolicy trustPolicy;
+
+  @org.springframework.beans.factory.annotation.Autowired private OkfImportLimits okfLimits;
+
+  @org.springframework.beans.factory.annotation.Autowired private RequestSizeLimit requestSizeLimit;
   private final com.integrallis.memory.server.trunk.TrunkService trunks;
 
   @SuppressWarnings("checkstyle:ParameterNumber")
@@ -158,7 +162,7 @@ public class ConfigController {
       @Value("${memory.server.consolidation.enabled:false}") boolean consolidation,
       @Value("${memory.server.data-dir:}") String dataDir,
       @Value("${memory.server.audit.journal:}") String journalFile,
-      @Value("${memory.server.erasure.enabled:false}") boolean erasureEnabled,
+      ErasureSwitch erasureSwitch,
       ErasureAuthority erasureAuthority,
       com.integrallis.memory.facade.Memory memory,
       com.integrallis.memory.api.provenance.TrustPolicy trustPolicy,
@@ -169,7 +173,7 @@ public class ConfigController {
       ObjectProvider<com.integrallis.memory.server.consolidation.ConsolidationService>
           consolidationService) {
     this.consolidationService = consolidationService;
-    this.erasureEnabled = erasureEnabled;
+    this.erasureEnabled = erasureSwitch.enabled();
     this.erasureAuthority = erasureAuthority;
     this.memory = memory;
     this.trustPolicy = trustPolicy;
@@ -569,6 +573,11 @@ public class ConfigController {
                 ? "admitted"
                 : "refused")
             + " as IMPORT by the default write policy)");
+    // The import route's bounds (#454 review), from the bean the route checks.
+    config.put("okf.maxFiles", String.valueOf(okfLimits.maxFiles()));
+    config.put("okf.maxBytes", String.valueOf(okfLimits.maxBytes()));
+    // Every API request body is capped before it is parsed (#469 review).
+    config.put("maxRequestBytes", String.valueOf(requestSizeLimit.maxBytes()));
     // The gates compaction passes through (#268): the same policy, trust gate and pins.
     config.put("compaction", com.integrallis.memory.core.Compaction.describeGates());
     // What a derived memory does when a source is retired (#267), read from the store that acts.

@@ -357,10 +357,18 @@ public class MemoryServerConfig {
    * <p>Announced at startup so the answer to "is erasure reachable here" is in the log rather than
    * inferred from configuration files, which is the same reason the verticals loader prints.
    */
+  /** memory.server.erasure.enabled, parsed once and strictly (#469 review). */
+  @Bean
+  public com.integrallis.memory.server.api.ErasureSwitch erasureSwitch(
+      org.springframework.core.env.Environment environment) {
+    return new com.integrallis.memory.server.api.ErasureSwitch(environment);
+  }
+
   @Bean
   public com.integrallis.memory.api.erasure.ErasureAuthority erasureAuthority(
-      @Value("${memory.server.erasure.enabled:false}") boolean enabled,
+      com.integrallis.memory.server.api.ErasureSwitch erasureSwitch,
       @Value("${memory.server.erasure.shared-secret:}") String sharedSecret) {
+    var enabled = erasureSwitch.enabled();
     var discovered = com.integrallis.memory.api.erasure.ErasureAuthority.discover();
     var authority =
         discovered == com.integrallis.memory.api.erasure.ErasureAuthority.denyAll()

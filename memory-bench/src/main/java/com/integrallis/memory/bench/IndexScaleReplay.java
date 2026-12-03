@@ -381,7 +381,15 @@ public final class IndexScaleReplay {
                 turn.content(),
                 metadata,
                 turn.at());
-        var decision = store.admit(record, vector, admission, MemoryGovernor.none(), NOW);
+        var decision =
+            store.admit(
+                record,
+                vector,
+                admission,
+                MemoryGovernor.none(),
+                NOW,
+                com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                    "benchmark: writes the engine directly"));
         var row = new LinkedHashMap<String, Object>();
         row.put("id", record.id());
         row.put("best", best.isEmpty() ? null : best.getFirst().score());

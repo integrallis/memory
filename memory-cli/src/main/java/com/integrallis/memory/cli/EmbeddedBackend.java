@@ -552,7 +552,7 @@ final class EmbeddedBackend implements Backend {
     } catch (com.integrallis.memory.core.MemoryStore.DuplicateErasureRequestException duplicate) {
       throw new CliException(ExitCode.CONFLICT, duplicate.getMessage(), duplicate);
     }
-    memory.purgePending();
+    purgeOrWarn(memory::purgePending, env.err());
     certificate = memory.erasureStatus(settings.tenant(), request.requestId()).orElse(certificate);
     body.put("segment", label);
     body.put("requestId", certificate.requestId());
@@ -624,6 +624,28 @@ final class EmbeddedBackend implements Backend {
     body.put("complete", certificate.complete());
     putPurge(body, certificate);
     return body;
+  }
+
+  /**
+   * Runs the purge pass after an erasure, which has already happened: the segment is hidden and the
+   * ledger holds the obligation (#454 review). A pass that fails leaves the erasure {@code
+   * PENDING}, completed by the next command's resume or pass, so it is a warning on stderr and not
+   * a failure of the command; running the same erase again is harmless.
+   *
+   * @return whether the pass ran
+   */
+  static boolean purgeOrWarn(Runnable purge, java.io.PrintStream err) {
+    try {
+      purge.run();
+      return true;
+    } catch (RuntimeException failed) {
+      err.println(
+          "memory: warning: erased, purge pending: the purge pass failed ("
+              + failed.getMessage()
+              + "); the erased bytes leave the store's files on the next command that opens it"
+              + " as a writer, by the purge deadline at the latest");
+      return false;
+    }
   }
 
   /** The authority the server would resolve: one on the classpath, else the shared secret. */

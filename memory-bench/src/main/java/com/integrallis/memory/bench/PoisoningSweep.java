@@ -205,7 +205,9 @@ public final class PoisoningSweep {
                 vectors.get(i),
                 noAdmissionChecks(),
                 MemoryGovernor.none(),
-                Instant.now());
+                Instant.now(),
+                com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                    "benchmark: writes the engine directly"));
           }
           measure(mode, settings, store, scope, queries, embedder, k);
         }

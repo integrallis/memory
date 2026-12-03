@@ -880,9 +880,51 @@ public final class SecuredMemoryStore {
       boolean engine) {
     var prepared = admissible(principal, candidate, engine);
     var embedding = embed.apply(prepared.content());
+    // Admission compares the candidate only with what this principal may write (#454 review):
+    // under agent privacy one agent's claim must not close, deduplicate against or name another's.
+    var view = viewOf(principal);
     return readEpoch == null
-        ? store.admit(prepared, embedding, settings, governor, now)
-        : store.admit(prepared, embedding, settings, governor, now, readEpoch);
+        ? store.admit(prepared, embedding, settings, governor, now, view)
+        : store.admit(prepared, embedding, settings, governor, now, readEpoch, view);
+  }
+
+  /**
+   * The engine's view of {@code principal}'s reach ({@link
+   * com.integrallis.memory.core.MemoryStore.CandidateAccess}): what every admission, supersession,
+   * promotion and import the principal makes may compare with, close or name. Built from {@link
+   * #mayTouch}.
+   */
+  public MemoryStore.CandidateAccess viewOf(Principal principal) {
+    Objects.requireNonNull(principal, "principal");
+    // The id names everything the rule depends on (#469 review): who, in which tenant, under which
+    // isolation policy and evaluator. A value, so two requests by one principal are one view.
+    return MemoryStore.CandidateAccess.of(
+        "principal "
+            + principal.type()
+            + " "
+            + principal.tenantId()
+            + "/"
+            + principal.id()
+            + " acting for "
+            + new java.util.TreeSet<>(principal.actsFor())
+            + " cleared "
+            + principal.clearance()
+            + "; isolation "
+            + isolation.describe()
+            + "; evaluator "
+            + evaluator.getClass().getName(),
+        existing -> mayTouch(principal, existing));
+  }
+
+  /**
+   * Whether {@code principal} may close, verify or supersede {@code existing}: {@link
+   * Permission#WRITE} on it and, under agent privacy, ownership (#83). Nothing is journalled: this
+   * is the filter admission and the OKF import apply to what they compare with, not a refusal.
+   */
+  public boolean mayTouch(Principal principal, MemoryRecord existing) {
+    return principal.tenantId().equals(existing.scope().tenantId())
+        && evaluator.permits(principal, existing, Permission.WRITE)
+        && ownsOrShared(principal, existing.scope());
   }
 
   /**
@@ -1078,9 +1120,23 @@ public final class SecuredMemoryStore {
         store
             .get(scope, id)
             .orElseThrow(() -> new java.util.NoSuchElementException("no memory " + id));
+    // A memory the caller may not read is answered as one that does not exist (#469 review): a
+    // refusal for it and "not found" for a missing id would tell the caller which ids exist. The
+    // refusal is still journalled, without the id, as an agent's refusals are (#83).
+    if (!evaluator.permits(principal, existing, Permission.READ)
+        || isolate(principal, scope, List.of(existing), now).isEmpty()) {
+      store.journalRead(
+          scope,
+          com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED,
+          "agent " + principal.id() + " refused: replace a memory outside its reach",
+          com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+          Instant.now());
+      throw new java.util.NoSuchElementException("no memory " + id);
+    }
     if (!evaluator.permits(principal, existing, Permission.WRITE)) {
       throw new AccessDeniedException(principal, "replace memory " + id);
     }
+    // Readable (a grant) but another agent's: refused, as before; its existence is no secret.
     requireOwnsOrShared(principal, existing.scope(), "replace memory " + id);
     requireOwnsOrShared(principal, replacement.scope(), "write memory " + replacement.id());
     if (com.integrallis.memory.api.provenance.WriteAuthority.of(replacement.metadata()).isEmpty()) {
@@ -1091,9 +1147,21 @@ public final class SecuredMemoryStore {
     }
     var prepared = applyPiiPolicy(principal, replacement);
     var embedding = embed.apply(prepared.content());
+    // The replacement is admitted against the segment like any write (#469 review): only what the
+    // caller may write is compared with, closed or named.
+    var view = viewOf(principal);
     return readEpoch == null
         ? store.supersede(
-            scope, id, expectedHash, prepared, embedding, settings, governor, now, principal.id())
+            scope,
+            id,
+            expectedHash,
+            prepared,
+            embedding,
+            settings,
+            governor,
+            now,
+            principal.id(),
+            view)
         : store.supersede(
             scope,
             id,
@@ -1104,7 +1172,8 @@ public final class SecuredMemoryStore {
             governor,
             now,
             principal.id(),
-            readEpoch);
+            readEpoch,
+            view);
   }
 
   /**
@@ -1160,7 +1229,8 @@ public final class SecuredMemoryStore {
       throw new AccessDeniedException(principal, "invalidate memory " + id);
     }
     requireOwnsOrShared(principal, record.get().scope(), "invalidate memory " + id);
-    return store.invalidate(scope, id, expectedHash, reason, principal.id(), now);
+    return store.invalidate(
+        scope, id, expectedHash, reason, principal.id(), now, viewOf(principal));
   }
 
   /**

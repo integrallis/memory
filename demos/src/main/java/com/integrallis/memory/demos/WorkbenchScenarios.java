@@ -216,7 +216,14 @@ public final class WorkbenchScenarios {
     narrate("Staged memories promote through admission (dedup + contradiction discipline)");
     var result =
         sessions.promote(
-            scope, embedder, AdmissionSettings.defaults(), MemoryGovernor.none(), tick(), true);
+            scope,
+            embedder,
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            tick(),
+            true,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "demo: writes the engine directly"));
     System.out.println(
         "   promoted="
             + result.admitted()

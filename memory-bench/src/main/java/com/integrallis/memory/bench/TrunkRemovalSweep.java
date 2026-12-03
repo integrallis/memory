@@ -223,7 +223,9 @@ public final class TrunkRemovalSweep {
               StaleTierSweep.HASHING.embed(write.content()),
               AdmissionSettings.defaults(),
               MemoryGovernor.none(),
-              last);
+              last,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "benchmark: writes the engine directly"));
         }
         var built = compact(store, scope, last, record -> true, null);
         var trunkCounter = 0;
@@ -233,7 +235,9 @@ public final class TrunkRemovalSweep {
               StaleTierSweep.HASHING.embed(trunk.narrative()),
               AdmissionSettings.defaults().withoutSemanticDedup(),
               MemoryGovernor.none(),
-              last);
+              last,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "benchmark: writes the engine directly"));
         }
         trunksBuilt += built.size();
         segments++;

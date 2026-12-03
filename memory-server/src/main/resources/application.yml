@@ -292,6 +292,17 @@ memory:
       strategy: ${MEMORY_TRUNK_STRATEGY:fixed}
       max-hops: ${MEMORY_TRUNK_MAX_HOPS:3}
       target-claims: ${MEMORY_TRUNK_TARGET_CLAIMS:8}
+    # The largest API request body, in bytes, read before anything parses it (#469 review): a
+    # larger one is answered 413 unread. Generous by default (32 MiB, above the import's own
+    # max-bytes plus its JSON); /api/v1/config reports it as maxRequestBytes.
+    max-request-bytes: ${MEMORY_MAX_REQUEST_BYTES:33554432}
+    okf:
+      # How large one POST /api/v1/okf/import may be (#454 review): files, and bytes of text summed
+      # over them. Every concept is embedded and admitted under the store's write lock, so the
+      # route refuses a larger bundle with 413 before writing anything. Generous defaults: a
+      # bundle a person or an export writes is far smaller. /api/v1/config reports both.
+      max-files: ${MEMORY_OKF_MAX_FILES:1000}
+      max-bytes: ${MEMORY_OKF_MAX_BYTES:10000000}
     trust:
       # Which INGESTION SOURCES this deployment believes, comma-separated, keyed on the request's
       # `source` field (the connector or tool that fetched the text) — never on who wrote the
@@ -302,6 +313,9 @@ memory:
       authoritative: ${MEMORY_TRUST_AUTHORITATIVE:}
       corroborated: ${MEMORY_TRUST_CORROBORATED:}
       untrusted: ${MEMORY_TRUST_UNTRUSTED:}
+      # An OKF import (POST /api/v1/okf/import) is the source `okf-import`: name it here to set the
+      # trust its records and every verification their bundle carries take; a bundle's own
+      # `verified:` lines never confer more.
     derived:
       # What a derived memory (summary, section, arc, global, trunk) does when a source it cites is
       # forgotten, retracted, superseded or contradicted (#267): off (nothing; the behaviour every
