@@ -1,0 +1,402 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.store.vectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.integrallis.memory.api.erasure.ErasureCertificate;
+import com.integrallis.memory.api.erasure.ErasureMethod;
+import com.integrallis.memory.api.erasure.PurgeStatus;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.store.embedded.FileDocumentStore;
+import com.integrallis.vectors.storage.backend.HeapStorageBackend;
+import com.integrallis.vectors.storage.backend.StorageBackend;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Fault injection beyond the review's four (#455): the commit protocol's other outcomes, the
+ * local-copy rules, the vectors restore point, the ledger outside the data directory, and the
+ * latency of an erasure while an upload is slow.
+ */
+class ObjectStoreFloorFaultsTest {
+
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
+  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+
+  @TempDir Path dir;
+
+  private static ObjectStoreFloor.Builder floor(StorageBackend backend, Path local) {
+    return ObjectStoreFloor.builder(backend, "scopes/acme-jordan", local)
+        .commitInterval(Duration.ZERO);
+  }
+
+  private static void closeStores(ObjectStoreFloor floor) {
+    floor.documentStore().close();
+    floor.sessionStore().close();
+    floor.attachmentStore().close();
+    floor.erasureLedger().close();
+  }
+
+  private static ErasureCertificate certificate(String requestId) {
+    return new ErasureCertificate(
+        SCOPE,
+        requestId,
+        T0,
+        1,
+        ErasureMethod.PHYSICAL_DELETE,
+        "test",
+        OptionalInt.empty(),
+        PurgeStatus.PENDING,
+        T0.plus(Duration.ofHours(24)),
+        Optional.empty(),
+        1,
+        true);
+  }
+
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          return new float[] {1, 0, 0};
+        }
+
+        @Override
+        public int dimension() {
+          return 3;
+        }
+      };
+
+  @Test
+  @DisplayName(
+      "a lost response whose read-back also fails stays pending and the next commit adopts it")
+  void anUnknownOutcomeIsResolvedByTheNextCommit() throws Exception {
+    var heap = new HeapStorageBackend();
+    var faults = new Faults(heap);
+    try (var a = floor(faults, dir.resolve("a")).open()) {
+      a.documentStore().put("k1", "one");
+      a.commit();
+      a.documentStore().put("k2", "two");
+      faults.throwAfterNextManifestPut = true;
+      faults.failManifestReads = 1;
+      assertThatThrownBy(a::commit).hasMessageContaining("unknown");
+      a.documentStore().put("k3", "three");
+      a.commit();
+      assertThat(a.describe()).containsEntry("commitFailures", "0");
+      closeStores(a);
+    }
+    try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
+      assertThat(fresh.documentStore().get("k2")).contains("two");
+      assertThat(fresh.documentStore().get("k3")).contains("three");
+      closeStores(fresh);
+    }
+  }
+
+  @Test
+  @DisplayName("a commit that never landed is retried under new keys and nothing is overwritten")
+  void aFailedPutIsRetriedUnderNewKeys() throws Exception {
+    var heap = new HeapStorageBackend();
+    var faults = new Faults(heap);
+    try (var a = floor(faults, dir.resolve("a")).open()) {
+      a.documentStore().put("k1", "one");
+      faults.failNextManifestPutBeforeApplying = true;
+      assertThatThrownBy(a::commit).hasMessageContaining("did not land");
+      a.commit();
+      assertThat(faults.overwrites).as("no key written twice").isEmpty();
+      closeStores(a);
+    }
+    try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
+      assertThat(fresh.documentStore().get("k1")).contains("one");
+      closeStores(fresh);
+    }
+  }
+
+  @Test
+  @DisplayName("a compaction this directory recorded is shipped whole after a crash before commit")
+  void aRecordedCompactionIsShipped() throws Exception {
+    var heap = new HeapStorageBackend();
+    var local = dir.resolve("a");
+    var a = floor(heap, local).open();
+    a.documentStore().put("k1", "one");
+    a.documentStore().put("gone", "erased");
+    a.commit();
+    a.documentStore().delete("gone");
+    a.documentStore().compact();
+    closeStores(a); // the process dies before any commit ships the compacted log
+    try (var reopened = floor(heap, dir.resolve("a2-unused")).open()) {
+      closeStores(reopened); // another directory: a restore, untouched by the compaction
+    }
+    // Reopen the same directory: the compaction is recorded, so it is accepted and shipped.
+    try (var reopened = floor(heap, local).lockLocalCache(false).open()) {
+      reopened.commit();
+      closeStores(reopened);
+    }
+    try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
+      assertThat(fresh.documentStore().get("k1")).contains("one");
+      assertThat(fresh.documentStore().get("gone")).isEmpty();
+      closeStores(fresh);
+    }
+  }
+
+  @Test
+  @DisplayName("a local log that diverged without a recorded compaction is refused")
+  void anUnrecordedDivergenceIsRefused() throws Exception {
+    var heap = new HeapStorageBackend();
+    var local = dir.resolve("a");
+    try (var a = floor(heap, local).open()) {
+      a.documentStore().put("k1", "one");
+      closeStores(a);
+    }
+    Files.delete(local.resolve("memories.log"));
+    try (var other = new FileDocumentStore(local.resolve("memories.log"))) {
+      other.put("k1", "rewritten by someone else");
+    }
+    assertThatThrownBy(() -> floor(heap, local).open())
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("disagree on [memories]");
+  }
+
+  @Test
+  @DisplayName(
+      "a restore hydrates the vectors generation the descriptor names, not a newer CURRENT")
+  void vectorsRestoreAtTheDescriptorsGeneration() throws Exception {
+    var heap = new HeapStorageBackend();
+    var a = floor(heap, dir.resolve("a")).open();
+    var index = a.vectorIndex(EMBEDDER).orElseThrow();
+    a.documentStore().put("memory:m1", "first");
+    index.upsert(
+        MemoryRecord.create("m1", SCOPE, MemoryType.SEMANTIC, "first", Map.of(), T0),
+        new float[] {1, 0, 0});
+    index.commit();
+    awaitVectorsCurrentAtLeast(heap, ((VectorCollectionIndex) index).storedGeneration());
+    a.commit();
+    var committedVectors = vectorsCurrent(heap);
+    index.upsert(
+        MemoryRecord.create("m2", SCOPE, MemoryType.SEMANTIC, "second", Map.of(), T0),
+        new float[] {0, 1, 0});
+    index.commit();
+    index.close(); // ships the newer generation; the floor never commits it
+    assertThat(vectorsCurrent(heap)).isGreaterThan(committedVectors);
+
+    try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
+      var restored = (VectorCollectionIndex) fresh.vectorIndex(EMBEDDER).orElseThrow();
+      assertThat(restored.storedGeneration()).isEqualTo(committedVectors);
+      assertThat(restored.contains("m1")).isTrue();
+      assertThat(restored.contains("m2")).isFalse();
+      restored.close();
+      closeStores(fresh);
+    }
+  }
+
+  @Test
+  @DisplayName("an erasure ledger outside the data directory survives a wiped data directory")
+  void aLedgerOutsideTheDataDirectory() throws Exception {
+    var heap = new HeapStorageBackend();
+    var data = dir.resolve("data");
+    var ledgerFile = dir.resolve("elsewhere/erasures.log");
+    try (var a = floor(heap, data).ledgerFile(ledgerFile).open()) {
+      a.documentStore().put("k1", "one");
+      a.erasureLedger().record(certificate("req-1"));
+      closeStores(a);
+    }
+    deleteTree(data);
+    try (var again = floor(heap, data).ledgerFile(ledgerFile).open()) {
+      assertThat(again.restored()).isTrue();
+      assertThat(again.documentStore().get("k1")).contains("one");
+      assertThat(again.erasureLedger().entries()).extracting("requestId").containsExactly("req-1");
+      closeStores(again);
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "an erasure-ledger write returns within its bound while a slow upload holds the floor")
+  void ledgerLatencyIsBoundedDuringASlowUpload() throws Exception {
+    var heap = new HeapStorageBackend();
+    var slow = new Faults(heap);
+    try (var a = floor(slow, dir.resolve("a")).ledgerCommitWait(Duration.ofMillis(200)).open()) {
+      a.documentStore().put("big", "x".repeat(1 << 16));
+      slow.segmentPutDelayMillis = 2_000;
+      var upload = CompletableFuture.runAsync(a::commit);
+      Thread.sleep(100); // the upload holds the floor
+      var started = System.nanoTime();
+      a.erasureLedger().record(certificate("req-slow"));
+      var tookMillis = (System.nanoTime() - started) / 1_000_000;
+      System.out.println("[ObjectStoreFloorFaultsTest] ledger write took " + tookMillis + " ms");
+      assertThat(tookMillis).isLessThan(1_000);
+      assertThat(a.describe()).containsEntry("erasureLedger", "pending");
+      upload.get();
+      slow.segmentPutDelayMillis = 0;
+      a.commit();
+      assertThat(a.describe()).containsEntry("erasureLedger", "committed");
+      closeStores(a);
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "while the bucket is down an erasure is recorded locally, reported pending, and ships later")
+  void anErasureWhileTheBucketIsDown() throws Exception {
+    var heap = new HeapStorageBackend();
+    var faults = new Faults(heap);
+    try (var a = floor(faults, dir.resolve("a")).ledgerCommitWait(Duration.ofMillis(500)).open()) {
+      a.documentStore().put("k1", "one");
+      a.commit();
+      faults.down = true;
+      a.erasureLedger().record(certificate("req-down")); // does not throw
+      assertThat(a.erasureLedger().entries()).extracting("requestId").containsExactly("req-down");
+      assertThat(a.describe()).containsEntry("erasureLedger", "pending");
+      assertThat(a.lag()).isPositive();
+      assertThatThrownBy(a::purgeHistory).isInstanceOf(RuntimeException.class);
+      faults.down = false;
+      a.purgeHistory();
+      assertThat(a.describe())
+          .containsEntry("erasureLedger", "committed")
+          .containsEntry("lagMillis", "0");
+      closeStores(a);
+    }
+  }
+
+  private static long vectorsCurrent(StorageBackend backend) throws IOException {
+    var bytes = backend.get("scopes/acme-jordan/vectors/CURRENT");
+    return bytes == null ? -1 : ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getLong();
+  }
+
+  private static void awaitVectorsCurrentAtLeast(StorageBackend backend, long generation)
+      throws Exception {
+    var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+    while (vectorsCurrent(backend) < generation) {
+      if (System.nanoTime() > deadline) {
+        throw new AssertionError("vectors generation " + generation + " never shipped");
+      }
+      Thread.sleep(20);
+    }
+  }
+
+  private static void deleteTree(Path root) throws IOException {
+    try (var paths = Files.walk(root)) {
+      for (var path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+        Files.delete(path);
+      }
+    }
+  }
+
+  /** A real backend with switchable faults. */
+  static final class Faults implements StorageBackend {
+    private final StorageBackend delegate;
+    volatile boolean down;
+    volatile boolean throwAfterNextManifestPut;
+    volatile boolean failNextManifestPutBeforeApplying;
+    volatile int failManifestReads;
+    volatile long segmentPutDelayMillis;
+    final List<String> overwrites = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final java.util.Set<String> written =
+        java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    Faults(StorageBackend delegate) {
+      this.delegate = delegate;
+    }
+
+    private void up() throws IOException {
+      if (down) {
+        throw new IOException("the bucket is down");
+      }
+    }
+
+    @Override
+    public void put(String key, byte[] value) throws IOException {
+      up();
+      if (key.contains("/segments/") && segmentPutDelayMillis > 0) {
+        try {
+          Thread.sleep(segmentPutDelayMillis);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+      }
+      if (!key.contains("/vectors/") && !written.add(key)) {
+        overwrites.add(key);
+      }
+      delegate.put(key, value);
+    }
+
+    @Override
+    public byte[] get(String key) throws IOException {
+      up();
+      return delegate.get(key);
+    }
+
+    @Override
+    public StoredValue getWithEtag(String key) throws IOException {
+      up();
+      if (key.endsWith("MANIFEST") && failManifestReads > 0) {
+        failManifestReads--;
+        throw new IOException("read timed out");
+      }
+      return delegate.getWithEtag(key);
+    }
+
+    @Override
+    public byte[] getRange(String key, long offset, int length) throws IOException {
+      up();
+      return delegate.getRange(key, offset, length);
+    }
+
+    @Override
+    public List<String> list(String prefix) throws IOException {
+      up();
+      return delegate.list(prefix);
+    }
+
+    @Override
+    public void delete(String key) throws IOException {
+      up();
+      delegate.delete(key);
+    }
+
+    @Override
+    public ConditionalPutResult conditionalPut(String key, byte[] value, String expectedEtag)
+        throws IOException {
+      up();
+      if (key.endsWith("MANIFEST") && failNextManifestPutBeforeApplying) {
+        failNextManifestPutBeforeApplying = false;
+        throw new IOException("connection reset before the put was sent");
+      }
+      var result = delegate.conditionalPut(key, value, expectedEtag);
+      if (key.endsWith("MANIFEST") && throwAfterNextManifestPut && result.succeeded()) {
+        throwAfterNextManifestPut = false;
+        throw new IOException("read timed out (the put was applied)");
+      }
+      return result;
+    }
+  }
+}

@@ -16,6 +16,7 @@ server:
     MEMORY_STORAGE_PREFIX: "e2e/floor/"
     MEMORY_STORAGE_COMMIT_INTERVAL: PT0.2S
     MEMORY_STORAGE_RETAIN_GENERATIONS: "3"
+    MEMORY_STORAGE_MAX_LAG: PT30S
   config:
     embedder: gemma
     persistence: "${dataDir}"
@@ -26,6 +27,7 @@ server:
     storage.vectors: "shipped to e2e/floor/vectors/"
     storage.retainGenerations: "3"
     storage.commitInterval: PT0.2S
+    storage.maxLag: PT30S
 steps:
   - config: {}
     expect:
@@ -51,6 +53,8 @@ steps:
         data.storage.restoredFromBucket: "true"
         data.storage.restoreMillis: "<present>"
         data.storage.commitFailures: "0"
+        data.storage.lagMillis: "0"
+        data.storage.erasureLedger: committed
       excludes: ["secret", "accessKey", "AWS_"]
   - recall: {userId: hana, query: "When does Hana's passport expire?", limit: 3}
     expect:
