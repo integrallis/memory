@@ -1,0 +1,44 @@
+name: ent-01-channel-scoped-recall
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-01; segments by userId (MemoryApiController.java:700, :1133-1137)"
+story: >-
+  A fact posted in #atlas never answers a question asked in #beacon, and nothing from the private
+  #leadership channel or the Dana-Raj DM surfaces in another channel or in another person's own
+  conversation.
+# Synthetic functional fixture (ENTERPRISE-SCENARIOS.md section 1), not a benchmark. Channels, DMs
+# and people are segments, named by the connector through userId: the only mapping the REST API
+# allows (see "Mapping gap" in ENTERPRISE-SCENARIOS.md).
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+steps:
+  - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Atlas launches in the first week of March."}
+  - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon launches at the end of March."}
+  - remember: {userId: ch-leadership, namespace: acme, authority: HUMAN, source: slack, text: "Mei and Priya agreed a hiring freeze for Beacon."}
+    save: {leadership: data.id}
+  - remember: {userId: dm-dana-raj, namespace: acme, authority: HUMAN, source: slack, text: "Dana told Raj she is interviewing elsewhere."}
+    save: {dm: data.id}
+  - note: "a question in #beacon is answered from #beacon only"
+    recall: {userId: ch-beacon, namespace: acme, query: "When do we launch?", limit: 10}
+    expect:
+      top: {k: 1, text: "end of March"}
+      excludes: ["first week of March", "hiring freeze", "interviewing"]
+  - recall: {userId: ch-atlas, namespace: acme, query: "When do we launch?", limit: 10}
+    expect:
+      top: {k: 1, text: "first week of March"}
+      excludes: ["end of March", "hiring freeze", "interviewing"]
+  - note: "the channel bot answering in #beacon reads #beacon only"
+    recall: {userId: ch-beacon, namespace: acme, agentId: atlas-assistant, query: "Is there a hiring freeze?", limit: 10}
+    expect:
+      excludes: ["hiring freeze", "interviewing"]
+  - note: "Tom's own conversation holds nothing of anyone's channels or DMs"
+    recall: {userId: u-tom, namespace: acme, query: "Is there a hiring freeze or is anyone interviewing?", limit: 10}
+    expect:
+      count: {data: 0}
+  - note: "knowing the id is not enough to read a private channel's record from another segment"
+    get: {id: "${leadership}", userId: ch-beacon, namespace: acme}
+    expect: {status: 404, excludes: ["hiring freeze"]}
+  - get: {id: "${leadership}", userId: u-tom, namespace: acme}
+    expect: {status: 404, excludes: ["hiring freeze"]}
+  - get: {id: "${dm}", userId: ch-atlas, namespace: acme}
+    expect: {status: 404, excludes: ["interviewing"]}

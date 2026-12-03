@@ -1,0 +1,68 @@
+name: ent-18-tenant-boundary-between-two-companies
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-18; the tenant wall (SecuredMemoryStore.java:830-835, PolicyAccessEvaluator.java:49-51) on every route"
+story: >-
+  Acme and Globex share a server and both have a #atlas channel and a person called u-dana.
+  Nothing written in one company is read, changed, reviewed, invalidated or erased from the other.
+# Synthetic functional fixture, not a benchmark. The credential half (a Globex token refused on
+# Acme's namespace) is ent-03's issue: the server has one token.
+server:
+  env:
+    MEMORY_REVIEW_QUEUE: "true"
+    MEMORY_EVENTS_ENABLED: "true"
+    MEMORY_TRUST_UNTRUSTED: slack-guest
+    MEMORY_SERVER_ERASURE_ENABLED: "true"
+    MEMORY_SERVER_ERASURE_SHARED_SECRET: e2e-erasure-secret
+  config:
+    embedder: gemma
+    facts: "false"
+    reviewQueue: "on"
+    eventsEnabled: "true"
+    erasure: enabled
+steps:
+  - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Acme: the payments service deploys from the release-seven branch.", subject: payments service, predicate: deployed-from, object: release-seven}
+    save: {acmeDeploy: data.id}
+  - remember: {userId: ch-atlas, namespace: globex, authority: HUMAN, source: slack, text: "Globex: the freight tracker deploys from the harbour branch.", subject: payments service, predicate: deployed-from, object: harbour}
+    save: {globexDeploy: data.id}
+  - remember: {userId: u-dana, namespace: acme, authority: HUMAN, text: "Acme Dana prefers written async updates."}
+  - remember: {userId: u-dana, namespace: globex, authority: HUMAN, text: "Globex Dana prefers a morning phone call."}
+  - note: "a contradiction in Acme waits in Acme's queue only"
+    remember: {userId: ch-atlas, namespace: acme, authority: AGENT, source: slack-guest, text: "Acme: the payments service deploys from main.", subject: payments service, predicate: deployed-from, object: main}
+  - recall: {userId: ch-atlas, namespace: globex, query: "Which branch does it deploy from?", limit: 10}
+    expect:
+      contains: ["harbour branch"]
+      excludes: ["Acme", "release-seven"]
+  - recall: {userId: ch-atlas, namespace: acme, query: "Which branch does it deploy from?", limit: 10}
+    expect:
+      contains: ["release-seven"]
+      excludes: ["Globex", "harbour"]
+  - get: {id: "${acmeDeploy}", userId: ch-atlas, namespace: globex}
+    expect: {status: 404, excludes: ["release-seven"]}
+  - update: {id: "${acmeDeploy}", userId: ch-atlas, namespace: globex, authority: HUMAN, text: "Globex rewrote Acme's claim."}
+    expect: {status: 404}
+  - delete: {id: "${acmeDeploy}", userId: ch-atlas, namespace: globex}
+    expect: {status: 404}
+  - review.list: {userId: ch-atlas, namespace: acme}
+    expect:
+      count: {data: 1}
+  - review.list: {userId: ch-atlas, namespace: globex}
+    expect:
+      count: {data: 0}
+  - note: "a Globex deploy event closes Globex's claim only"
+    event: {userId: ch-atlas, namespace: globex, source: ci, subject: payments service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK, reference: globex-deploy}
+    expect:
+      count: {data: 1}
+      fields: {data.0: "${globexDeploy}"}
+  - get: {id: "${acmeDeploy}", userId: ch-atlas, namespace: acme}
+    expect:
+      fields: {data.validTo: <absent>}
+  - note: "erasing Globex's u-dana leaves Acme's u-dana whole"
+    cli: {user: u-dana, tenant: globex, env: {MEMORY_ERASURE_CREDENTIAL: e2e-erasure-secret}, args: [erase, --request-id, globex-dana, --issued-by, dpo, --confirm-segment, globex/u-dana, -o, json]}
+    expect:
+      fields: {kind: erased, segment: globex/u-dana, recordsErased: "1"}
+  - records: {userId: u-dana, namespace: globex}
+    expect:
+      count: {data: 0}
+  - records: {userId: u-dana, namespace: acme}
+    expect:
+      count: {data: 1}
+      contains: ["written async updates"]

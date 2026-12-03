@@ -1,0 +1,39 @@
+name: ent-14-offboarding-erases-the-person-keeps-the-decisions
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-14; segment erasure #317 (ErasureController, CLI memory erase), segments independent"
+story: >-
+  Dana leaves the company. Her personal memory, her own notes and her copilot's, is erased; the
+  decision she made in #atlas stays.
+# Synthetic functional fixture, not a benchmark. Erasure on, with the shared-secret authority as in
+# 32-cli-forget-and-erase.
+server:
+  env:
+    MEMORY_SERVER_ERASURE_ENABLED: "true"
+    MEMORY_SERVER_ERASURE_SHARED_SECRET: e2e-erasure-secret
+  config:
+    embedder: gemma
+    facts: "false"
+    erasure: enabled
+steps:
+  - remember: {userId: u-dana, namespace: acme, authority: HUMAN, type: persona, text: "Dana prefers written async updates."}
+  - remember: {userId: u-dana, namespace: acme, agentId: dana-copilot, authority: AGENT, text: "Copilot note: Dana is preparing her self review."}
+  - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: "slack:dana", entities: [dana], text: "Dana decided reconciliation runs nightly."}
+    save: {decision: data.id}
+  - records: {userId: u-dana, namespace: acme}
+    expect:
+      count: {data: 2}
+  - cli: {user: u-dana, tenant: acme, env: {MEMORY_ERASURE_CREDENTIAL: e2e-erasure-secret}, args: [erase, --request-id, offboard-dana, --issued-by, people-team, --confirm-segment, acme/u-dana, -o, json]}
+    expect:
+      fields: {kind: erased, segment: acme/u-dana, recordsErased: "2"}
+  - records: {userId: u-dana, namespace: acme}
+    expect:
+      count: {data: 0}
+  - recall: {userId: u-dana, namespace: acme, query: "How does Dana like updates?", limit: 5}
+    expect:
+      count: {data: 0}
+  - note: "the project decision she made stays"
+    recall: {userId: ch-atlas, namespace: acme, query: "When does reconciliation run?", limit: 5}
+    expect:
+      top: {k: 1, text: "reconciliation runs nightly"}
+  - get: {id: "${decision}", userId: ch-atlas, namespace: acme}
+    expect:
+      fields: {data.validTo: <absent>}

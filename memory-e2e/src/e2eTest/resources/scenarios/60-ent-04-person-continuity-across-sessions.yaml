@@ -1,0 +1,38 @@
+name: ent-04-person-continuity-across-sessions
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-04; sessions over REST (SessionController.java), TurnExtractor promotion (TurnExtractor.java:49-63)"
+story: >-
+  What Dana tells her assistant in one thread is there in the next conversation, in a different
+  thread, after the first thread is gone.
+# Synthetic functional fixture, not a benchmark.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+steps:
+  - request:
+      method: POST
+      path: /api/v1/sessions/thread-a/messages
+      body: {userId: u-dana, namespace: acme, agentId: dana-copilot, role: user, content: "I prefer written async updates and no meetings before ten."}
+    expect: {status: 201}
+  - request:
+      method: POST
+      path: /api/v1/sessions/thread-a/messages
+      body: {userId: u-dana, namespace: acme, agentId: dana-copilot, role: user, content: "I am taking over the ledger migration from Raj."}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/thread-a/promote?userId=u-dana&namespace=acme&agentId=dana-copilot"}
+    expect:
+      fields: {data.promoted: "2"}
+  - note: "the first thread ends"
+    request: {method: DELETE, path: "/api/v1/sessions/thread-a?userId=u-dana&namespace=acme&agentId=dana-copilot"}
+  - note: "a new thread, the next day"
+    request:
+      method: POST
+      path: /api/v1/sessions/thread-b/messages
+      body: {userId: u-dana, namespace: acme, agentId: dana-copilot, role: user, content: "Can you draft my weekly update?"}
+    expect: {status: 201}
+  - recall: {userId: u-dana, namespace: acme, agentId: dana-copilot, query: "How does Dana like to be updated?", limit: 3}
+    expect:
+      top: {k: 3, text: "written async updates"}
+  - recall: {userId: u-dana, namespace: acme, agentId: dana-copilot, query: "What is Dana working on?", limit: 3}
+    expect:
+      top: {k: 3, text: "ledger migration"}

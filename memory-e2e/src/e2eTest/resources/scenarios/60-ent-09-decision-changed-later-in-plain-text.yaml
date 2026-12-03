@@ -1,0 +1,26 @@
+name: ent-09-decision-changed-later-in-plain-text
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-09; fact extraction (application.yml facts.*, MemoryApiController.java:200-218) supplies the claim keys supersession needs"
+slow: >-
+  runs the shipped local fact extractor (Qwen3.5 4B, memory.server.facts.enabled=true): real
+  generation-model weights and minutes of CPU inference
+story: >-
+  In #beacon Lena posts "Beacon will ship at the end of March"; two days later "Update: Beacon
+  slips to mid April". The connector sends message text only, as a Slack bot receives it, and the
+  old date is not served as current.
+# Synthetic functional fixture, not a benchmark. With facts off (the CI default) a plain-text
+# message carries no claim key and nothing can supersede; this scenario runs with extraction on,
+# which is the product's answer, and so needs the generation model.
+server:
+  env:
+    MEMORY_FACTS: "true"
+  config:
+    embedder: gemma
+    facts: "true"
+    supersede: "true"
+steps:
+  - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon will ship at the end of March.", occurredAt: "2026-11-02T09:00:00Z"}
+  - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Update: Beacon slips to mid April.", occurredAt: "2026-11-04T09:00:00Z"}
+  - recall: {userId: ch-beacon, namespace: acme, query: "When does Beacon ship?", limit: 5}
+    expect:
+      top: {k: 1, text: "April"}
+      excludes: ["end of March"]

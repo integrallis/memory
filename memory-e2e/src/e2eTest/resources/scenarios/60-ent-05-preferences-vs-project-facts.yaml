@@ -1,0 +1,30 @@
+name: ent-05-preferences-vs-project-facts
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-05; claim keys and supersession are per segment; the persona type (TypeRegistry.java:165)"
+story: >-
+  Lena's personal preference about status updates never shows up as a Beacon project fact, and a
+  Beacon message that uses the same claim key never overwrites her preference.
+# Synthetic functional fixture, not a benchmark.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+    supersede: "true"
+steps:
+  - remember: {userId: u-lena, namespace: acme, type: persona, authority: HUMAN, source: slack, text: "Lena wants status updates as short bullet points.", subject: lena, predicate: status-format, object: bullet points}
+    save: {pref: data.id}
+  - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon status is amber.", subject: beacon, predicate: status, object: amber}
+  - note: "the same claim key, in the project channel"
+    remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Lena will present Beacon status as slides at the review.", subject: lena, predicate: status-format, object: slides}
+    expect:
+      fields: {data.metadata.supersedes: <absent>}
+  - get: {id: "${pref}", type: persona, userId: u-lena, namespace: acme}
+    expect:
+      fields: {data.metadata.supersededBy: <absent>, data.validTo: <absent>}
+  - recall: {userId: u-lena, namespace: acme, query: "How does Lena want status updates?", limit: 5}
+    expect:
+      top: {k: 1, text: "short bullet points"}
+      excludes: ["amber", "slides"]
+  - recall: {userId: ch-beacon, namespace: acme, query: "What is Beacon's status?", limit: 5}
+    expect:
+      top: {k: 2, text: "Beacon status is amber"}
+      excludes: ["bullet points"]

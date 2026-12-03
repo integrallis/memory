@@ -1,0 +1,27 @@
+name: ent-15-offboarding-reaches-what-the-person-said-in-channels
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-15; erasure is whole-segment (ErasureController.java:67-72); forget preview selects type, predicate, from, to only (ForgetController.java:66-67)"
+story: >-
+  In #atlas-eng Dana wrote a personal message and made a project decision. On her erasure request
+  the personal message goes, selected by its author, while her decision in the same channel stays.
+# Synthetic functional fixture, not a benchmark. The author is carried as entities: [dana] and
+# source slack:dana, the only places a connector can put it today; the forget below selects on it.
+# No such selector exists (the field set is fixed and anything else is refused), so its shape is a
+# placeholder the fix may change.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+steps:
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:dana", entities: [dana], text: "Dana: I am out next week for a medical procedure."}
+    save: {personal: data.id}
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:dana", entities: [dana], text: "Dana: decision, the ledger cutover happens on a weekend.", subject: atlas, predicate: cutover-day, object: weekend}
+    save: {decision: data.id}
+  - note: "preview a forget of what Dana authored that is not a decision"
+    request:
+      method: POST
+      path: /api/v1/memories/forget/preview
+      body: {userId: ch-atlas-eng, namespace: acme, author: dana, type: semantic}
+    expect:
+      status: 200
+      contains: ["${personal}"]
+      excludes: ["${decision}"]

@@ -1,0 +1,39 @@
+name: ent-16-deploy-event-closes-a-stale-claim
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-16; the invalidation-event webhook #26 (EventController.java)"
+story: >-
+  #atlas-eng holds "the payments service deploys from the release-seven branch". Sam's CI deploys
+  from release-eight and posts an event; the old claim closes, is no longer served, still answers as
+  of before the deploy, and replaying the event changes nothing.
+# Synthetic functional fixture, not a benchmark.
+server:
+  env:
+    MEMORY_EVENTS_ENABLED: "true"
+  config:
+    embedder: gemma
+    facts: "false"
+    eventsEnabled: "true"
+steps:
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The payments service deploys from the release-seven branch.", subject: payments service, predicate: deployed-from, object: release-seven}
+    save: {deploy: data.id, before: data.createdAt}
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The payments service is owned by the ledger team.", subject: payments service, predicate: owner, object: ledger team}
+    save: {owner: data.id}
+  - event: {userId: ch-atlas-eng, namespace: acme, source: ci, subject: Payments Service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK, reference: deploy-ent16}
+    expect:
+      count: {data: 1}
+      fields: {data.0: "${deploy}", message: "closed 1 claims"}
+  - event: {userId: ch-atlas-eng, namespace: acme, source: ci, subject: Payments Service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK, reference: deploy-ent16}
+    expect:
+      count: {data: 0}
+      fields: {message: "no open claim matched"}
+  - recall: {userId: ch-atlas-eng, namespace: acme, query: "Which branch does the payments service deploy from?", limit: 5}
+    expect:
+      excludes: ["release-seven"]
+  - get: {id: "${owner}", userId: ch-atlas-eng, namespace: acme}
+    expect:
+      fields: {data.validTo: <absent>}
+  - get: {id: "${deploy}", userId: ch-atlas-eng, namespace: acme}
+    expect:
+      fields: {data.invalidations.0.reason: SUPERSEDED, data.invalidations.0.writerId: "event:ci"}
+  - recall: {userId: ch-atlas-eng, namespace: acme, query: "Which branch does the payments service deploy from?", limit: 5, validAt: "${before}"}
+    expect:
+      top: {k: 1, text: "release-seven"}
