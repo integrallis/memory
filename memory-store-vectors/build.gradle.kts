@@ -23,6 +23,9 @@ dependencies {
     api("com.integrallis:vectors-storage:${property("vectorsVersion")}")
 
     testImplementation(testFixtures(project(":memory-api")))
+    // The floor's fault simulation opens a real Memory over restored directories, so the erasure
+    // invariant is checked through the facade's own restore guard (#455). Test scope only.
+    testImplementation(project(":memory-facade"))
 }
 
 // The floor's fault simulation (#455): -Pfloor.sim.seeds=500 -Pfloor.sim.steps=200 is the long run.
