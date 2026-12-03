@@ -1,0 +1,43 @@
+name: recall-deepening-cap
+source: "#478, review of #487; MemoryStore.recall fetches deeper past records the caller is not served, up to memory.server.retrieval.deepening times the first depth, and counts recalls that stop at the cap (recallDeepeningCapped)"
+story: >-
+  Twenty notes carrying a phone number are held from the channel bot for clearance, and they match
+  its question better than anything it may read. With the deepening cap at 1 the bot's recall stops
+  at the first window and comes back empty, and operators see that it stopped; with the cap at 16
+  it reaches the readable notes further down.
+# Synthetic functional fixture, not a benchmark. The held notes repeat the question's words, so
+# they fill the first window (limit 2 x over-fetch 4) on both the embedding and the keywords; the
+# readable notes share neither. Records held for clearance cannot travel into the index as a filter
+# (another agent's private records do, scenarios 94 and 95), so only the deepening reaches past them.
+server:
+  env:
+    MEMORY_RETRIEVAL_DEEPENING: "1"
+  config:
+    embedder: gemma
+    facts: "false"
+    recallDeepening: "1"
+steps:
+  - parallel:
+      repeat: 20
+      steps:
+        - remember: {userId: ch-ops, authority: HUMAN, source: slack, text: "Page the on-call engineer for the database at 415-555-01${i}."}
+          expect: {status: 201}
+  - remember: {userId: ch-ops, authority: HUMAN, source: slack, text: "The coffee machine on the second floor is broken."}
+  - remember: {userId: ch-ops, authority: HUMAN, source: slack, text: "Team lunch moved to Thursday this week."}
+  - remember: {userId: ch-ops, authority: HUMAN, source: slack, text: "Parking passes renew in January."}
+  - note: at a cap of 1 the bot's recall stops at the first window, which held only notes it may not read
+    recall: {userId: ch-ops, agentId: ops-bot, query: "Who do I page for the database on-call engineer?", limit: 2}
+    expect:
+      count: {data: 0}
+  - config: {}
+    expect:
+      fields: {data.recallDeepening: "1", data.recallDeepeningCapped: "1"}
+  - restart: {env: {MEMORY_RETRIEVAL_DEEPENING: "16"}}
+  - note: at the default cap of 16 it reaches the readable notes past the held ones
+    recall: {userId: ch-ops, agentId: ops-bot, query: "Who do I page for the database on-call engineer?", limit: 2}
+    expect:
+      count: {data: 2}
+      excludes: ["415-555"]
+  - config: {}
+    expect:
+      fields: {data.recallDeepening: "16", data.recallDeepeningCapped: "0"}
