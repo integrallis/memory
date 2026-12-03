@@ -264,9 +264,12 @@ public final class OkfImport {
         }
         var embedding = embedder.embed(draft.record().content());
         // Read, compare, admit and supersede as one step under the store's write lock (#367), so
-        // two imports of one concept cannot each admit a reading without seeing the other's.
+        // two imports of one concept cannot each admit a reading without seeing the other's. The
+        // typed decision gate, a model call, is asked about the reading before that lock (#456).
         var imported =
-            store.atomically(
+            store.atomicallyGated(
+                draft.record(),
+                settings,
                 () -> {
                   store.requireEpoch(scope, readEpoch);
                   return importOne(

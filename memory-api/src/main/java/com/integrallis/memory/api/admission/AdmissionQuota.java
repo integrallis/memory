@@ -16,10 +16,13 @@
 package com.integrallis.memory.api.admission;
 
 import com.integrallis.memory.api.model.MemoryScope;
-import com.integrallis.memory.api.provenance.WriteAuthority;
 
 /**
  * Whether a writer has exceeded their admission quota for a segment (#56).
+ *
+ * <p>A writer is the principal a scope names ({@link #writerOf}): an agent by its id, otherwise the
+ * user the scope belongs to. Never the {@code WriteAuthority} a write claims, which the caller
+ * chooses and could change to get round the bound (#456 review).
  *
  * <p>A quota is a last-line defence against injection: even an authority that is allowed to write
  * by the {@link WritePolicy} can be bounded in how many records it may add, so an attacker that
@@ -56,28 +59,36 @@ public interface AdmissionQuota {
   }
 
   /**
-   * Whether this quota permits one more admission from {@code authority} into {@code scope}.
+   * Whether this quota permits one more admission from {@code writer} into {@code scope}.
    *
-   * @param authority the authority the candidate carries
+   * @param writer the writing principal, as {@link #writerOf} names it
    * @param scope the segment the candidate targets
    * @return null when the quota is not exceeded; otherwise a refusal reason beginning with {@link
    *     #REFUSAL_PREFIX}
    */
-  String mayAdmit(WriteAuthority authority, MemoryScope scope);
+  String mayAdmit(String writer, MemoryScope scope);
 
-  /** Records that one admission from {@code authority} into {@code scope} was accepted. */
-  void record(WriteAuthority authority, MemoryScope scope);
+  /** Records that one admission from {@code writer} into {@code scope} wrote a record. */
+  void record(String writer, MemoryScope scope);
+
+  /**
+   * The writer a scope names: {@code agent:<id>} when it names an agent, else {@code user:<scope
+   * id>}.
+   */
+  static String writerOf(MemoryScope scope) {
+    return scope.agentId().map(agent -> "agent:" + agent).orElse("user:" + scope.scopeId());
+  }
 
   /** Every writer is unbounded; the default everywhere. */
   static AdmissionQuota none() {
     return new AdmissionQuota() {
       @Override
-      public String mayAdmit(WriteAuthority authority, MemoryScope scope) {
+      public String mayAdmit(String writer, MemoryScope scope) {
         return null;
       }
 
       @Override
-      public void record(WriteAuthority authority, MemoryScope scope) {}
+      public void record(String writer, MemoryScope scope) {}
 
       @Override
       public String describe() {

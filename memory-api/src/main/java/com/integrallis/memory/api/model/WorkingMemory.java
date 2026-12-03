@@ -284,12 +284,6 @@ public record WorkingMemory(
         scope, messages, summary, staged, next, maxTokens, ttl, createdAt, lastAccessedAt);
   }
 
-  /** The staging area emptied, after a promotion that clears. */
-  public WorkingMemory withoutStaged() {
-    return new WorkingMemory(
-        scope, messages, summary, List.of(), data, maxTokens, ttl, createdAt, lastAccessedAt);
-  }
-
   /** The staging area without the memories whose ids are given; the rest stay in order. */
   public WorkingMemory withoutStaged(java.util.Set<String> ids) {
     Objects.requireNonNull(ids, "ids");

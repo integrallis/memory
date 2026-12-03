@@ -2073,6 +2073,7 @@ public final class WorkingMemorySessions {
     var refused = 0;
     var leftStanding = 0;
     var byType = new HashMap<String, Integer>();
+    var keptStaged = new ArrayList<String>();
 
     for (var staged : memory.staged()) {
       var from = extractedFrom(staged);
@@ -2132,14 +2133,24 @@ public final class WorkingMemorySessions {
           leftStanding++;
           byType.merge(promoted.typeId(), 1, Integer::sum);
         }
-        // Not written: the scope's policy does not let this authority admit.
-        case AdmissionDecision.Refused ignored -> refused++;
+        // Not written: the scope's policy does not let this authority admit, or the writer's
+        // quota is spent. A quota refusal is retryable, so that memory stays staged (#456).
+        case AdmissionDecision.Refused r -> {
+          refused++;
+          if (com.integrallis.memory.api.admission.AdmissionQuota.isQuotaRefusal(r.reason())) {
+            keptStaged.add(staged.id());
+          }
+        }
       }
     }
 
     if (clearStaged) {
-      // Not save(): every staged memory went through admission, which journalled it.
-      write(memory.withoutStaged().touched(now));
+      // Not save(): every staged memory went through admission, which journalled it. What the
+      // quota refused is kept for a later promotion.
+      var promotedIds = new java.util.HashSet<String>();
+      memory.staged().forEach(r -> promotedIds.add(r.id()));
+      promotedIds.removeAll(keptStaged);
+      write(memory.withoutStaged(promotedIds).touched(now));
     }
     // A left-standing memory is a review item exactly when the store's queue is on (#84): admit
     // queues it under the write lock, so the count is what the queue now holds from this call.
@@ -2153,7 +2164,8 @@ public final class WorkingMemorySessions {
             refused,
             leftStanding,
             queued,
-            byType);
+            byType,
+            keptStaged);
     announce(() -> listener.sessionPromoted(scope, result));
     return result;
   }

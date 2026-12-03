@@ -160,9 +160,24 @@ public class SessionController {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(ApiResponse.error("No session " + sessionId + " for " + userId));
     }
-    var promoted = promote(caller);
+    var result = promoteResult(caller);
+    if (!result.keptStaged().isEmpty()) {
+      if (result.admitted()
+              + result.contradictions()
+              + result.nearDuplicates()
+              + result.leftStanding()
+          == 0) {
+        // Nothing admitted: the quota refused all of it, and all of it is still staged.
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+            .body(ApiResponse.error("Nothing promoted: " + keptStaged(result)));
+      }
+      return ResponseEntity.ok(
+          ApiResponse.success(
+              toResponse(sessionId, userId, caller, 0, result.admitted()),
+              "Promoted " + result.admitted() + "; " + keptStaged(result)));
+    }
     return ResponseEntity.ok(
-        ApiResponse.success(toResponse(sessionId, userId, caller, 0, promoted)));
+        ApiResponse.success(toResponse(sessionId, userId, caller, 0, result.admitted())));
   }
 
   /**
@@ -202,13 +217,27 @@ public class SessionController {
   }
 
   private int promote(Caller caller) {
+    return promoteResult(caller).admitted();
+  }
+
+  private com.integrallis.memory.api.model.PromotionResult promoteResult(Caller caller) {
     // Extraction marks turns consumed, so it is a write and is checked as one: a caller refused
     // the promotion must not have changed the session on the way to the refusal.
     memory.extract(caller.who(), caller.scope(), turns);
     var result = memory.promote(caller.who(), caller.scope());
     counters.promotions.incrementAndGet();
     counters.recordsPromoted.addAndGet(result.admitted());
-    return result.admitted();
+    return result;
+  }
+
+  /**
+   * What a promotion kept staged because the writer's admission quota refused it (#56, #456
+   * review), for the response: retryable, so they wait for a later promotion.
+   */
+  private static String keptStaged(com.integrallis.memory.api.model.PromotionResult result) {
+    return result.keptStaged().size()
+        + " kept staged (quota exceeded; retry later): "
+        + String.join(", ", result.keptStaged());
   }
 
   private int compact(Caller caller) {

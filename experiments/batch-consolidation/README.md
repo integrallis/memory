@@ -1,5 +1,11 @@
 # Batched n-to-1 consolidation and grouped-per-session extraction (#72)
 
+> **Amendment, 2026-12-02 (not part of the frozen protocol below).** The code these arms ran on
+> was deleted in #456: `MemoryStore#batchAdmit`, `BatchAdmissionDecision`,
+> `AdmissionSettings.groupedPerSessionExtraction` and `FactExtractor#extractBatch`. `batchAdmit`
+> never wrote a merged record and the grouping flag had no reader, so no arm here can run on the
+> current tree. Rebuilding the feature is tracked in #72. The protocol text below is unchanged.
+
 **Frozen:** 2026-11-15
 **Issue:** #72
 

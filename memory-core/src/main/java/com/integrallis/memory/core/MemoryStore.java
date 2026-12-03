@@ -258,7 +258,25 @@ public final class MemoryStore implements AutoCloseable {
   private volatile double gateDuplicateAt = DEFAULT_GATE_DUPLICATE_AT;
 
   /** The gate's confidence at or above which CONTRADICTS proceeds to supersession (#69). */
-  private volatile double gateContradictsAt = DEFAULT_GATE_DUPLICATE_AT;
+  private volatile double gateContradictsAt = DEFAULT_GATE_CONTRADICTS_AT;
+
+  /** How long one classification may take before the (subject, predicate) rule decides (#69). */
+  private volatile java.time.Duration gateTimeout = DEFAULT_GATE_TIMEOUT;
+
+  /** {@code memory.server.admission.decision-gate.timeout} unless set: ten seconds. */
+  public static final java.time.Duration DEFAULT_GATE_TIMEOUT = java.time.Duration.ofSeconds(10);
+
+  /** Classifications that threw, timed out or answered nothing usable (#69, #456 review). */
+  private final java.util.concurrent.atomic.AtomicLong gateFailures =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * Gate answers asked outside the write lock for an admission that runs under it (#456 review D5),
+   * by candidate: {@link #gated} puts one here before it takes the lock, and the admission inside
+   * reads it. An admission under the lock that finds none never asks the gate there.
+   */
+  private final ThreadLocal<java.util.Map<String, GateAnswer>> preparedGate =
+      ThreadLocal.withInitial(java.util.HashMap::new);
 
   /**
    * How many times an admission asks the typed decision gate before giving up on it (#69). The gate
@@ -278,16 +296,19 @@ public final class MemoryStore implements AutoCloseable {
       new java.util.concurrent.atomic.AtomicLong();
 
   /**
-   * What the gate answered about one incumbent, asked outside the write lock; {@code result} is
-   * null when there was no incumbent to ask about.
+   * What the gate answered about one incumbent, asked outside the write lock. {@link #NONE}: there
+   * was no incumbent to ask about, and the answer holds only while there still is none. {@link
+   * #RULE}: decide by the (subject, predicate) rule alone (the gate failed, or its answers kept
+   * going stale), whatever the incumbent is now.
    */
   private record GateAnswer(
       String incumbentId,
       String incumbentHash,
+      com.integrallis.memory.api.temporal.TemporalValidity incumbentValidity,
       com.integrallis.memory.api.admission.TypedDecisionGate.Result result) {
 
-    /** Decide with the (subject, predicate) rule alone. */
-    static final GateAnswer NONE = new GateAnswer(null, null, null);
+    static final GateAnswer NONE = new GateAnswer(null, null, null, null);
+    static final GateAnswer RULE = new GateAnswer(null, null, null, null);
   }
 
   /** Graphiti's duplicate threshold, the first setting #69 names. */
@@ -389,7 +410,7 @@ public final class MemoryStore implements AutoCloseable {
    * @param gate the decision model, or {@code null} to remove
    */
   public void typedDecisionGate(com.integrallis.memory.api.admission.TypedDecisionGate gate) {
-    typedDecisionGate(gate, DEFAULT_GATE_DUPLICATE_AT, DEFAULT_GATE_DUPLICATE_AT);
+    typedDecisionGate(gate, DEFAULT_GATE_DUPLICATE_AT, DEFAULT_GATE_CONTRADICTS_AT);
   }
 
   /**
@@ -406,6 +427,26 @@ public final class MemoryStore implements AutoCloseable {
       com.integrallis.memory.api.admission.TypedDecisionGate gate,
       double duplicateAt,
       double contradictsAt) {
+    typedDecisionGate(gate, duplicateAt, contradictsAt, DEFAULT_GATE_TIMEOUT);
+  }
+
+  /**
+   * As {@link #typedDecisionGate(com.integrallis.memory.api.admission.TypedDecisionGate, double,
+   * double)}, with how long one classification may take. A classification that takes longer, throws
+   * or answers nothing usable is a failure: the (subject, predicate) rule decides that admission,
+   * and the failure is counted in {@link #gateFailures()}. A failing gate never fails an admission.
+   *
+   * @param timeout positive; the longest one classification may take
+   */
+  public void typedDecisionGate(
+      com.integrallis.memory.api.admission.TypedDecisionGate gate,
+      double duplicateAt,
+      double contradictsAt,
+      java.time.Duration timeout) {
+    Objects.requireNonNull(timeout, "timeout");
+    if (timeout.isZero() || timeout.isNegative()) {
+      throw new IllegalArgumentException("gate timeout must be positive: " + timeout);
+    }
     if (!(duplicateAt >= 0.0 && duplicateAt <= 1.0)
         || !(contradictsAt >= 0.0 && contradictsAt <= 1.0)) {
       throw new IllegalArgumentException(
@@ -417,8 +458,19 @@ public final class MemoryStore implements AutoCloseable {
     synchronized (writeLock) {
       this.gateDuplicateAt = duplicateAt;
       this.gateContradictsAt = contradictsAt;
+      this.gateTimeout = timeout;
       this.typedDecisionGate = gate;
     }
+  }
+
+  /** How long one classification may take before the (subject, predicate) rule decides (#69). */
+  public java.time.Duration gateTimeout() {
+    return gateTimeout;
+  }
+
+  /** Classifications that threw, timed out or answered nothing usable since start (#69). */
+  public long gateFailures() {
+    return gateFailures.get();
   }
 
   /** Gate answers found stale under the write lock and asked again since start (#69). */
@@ -447,6 +499,8 @@ public final class MemoryStore implements AutoCloseable {
             + gateDuplicateAt
             + " contradicts>="
             + gateContradictsAt
+            + " timeout="
+            + gateTimeout
             + " fallback=subject-predicate";
   }
 
@@ -1905,21 +1959,43 @@ public final class MemoryStore implements AutoCloseable {
       governor.onAdmission(decision);
       return decision;
     }
-    if (authority.isPresent()) {
-      var quotaRefusal = quota.mayAdmit(authority.get(), candidate.scope());
-      if (quotaRefusal != null) {
-        decision = new AdmissionDecision.Refused(candidate, quotaRefusal);
-        journalOf(decision, now);
-        governor.onAdmission(decision);
-        return decision;
-      }
+    // Per writer (#56, #456 review): the principal the scope names, never the role a write
+    // claims, so naming another authority does not get round it.
+    var writer = com.integrallis.memory.api.admission.AdmissionQuota.writerOf(candidate.scope());
+    var quotaRefusal = quota.mayAdmit(writer, candidate.scope());
+    if (quotaRefusal != null && !holdsExactly(candidate, settings)) {
+      decision = new AdmissionDecision.Refused(candidate, quotaRefusal);
+      journalOf(decision, now);
+      governor.onAdmission(decision);
+      return decision;
     }
+    // The typed decision gate (#69) is a model call: gated() asks it before the write lock is
+    // taken and re-validates the answer under it; the admission below reads that answer.
+    var decided =
+        gated(
+            candidate,
+            settings,
+            null,
+            () -> admitLocked(candidate, embedding, settings, policy, governor, now, readEpoch));
+    cascadeRetiredSources();
+    // Every decision reaches the governor, the in-lock quota refusal included (#456 review).
+    governor.onAdmission(decided);
+    return decided;
+  }
+
+  /** {@link #admit}'s locked half: everything from the epoch check to the journal line. */
+  private AdmissionDecision admitLocked(
+      MemoryRecord candidate,
+      float[] embedding,
+      AdmissionSettings settings,
+      com.integrallis.memory.api.admission.WritePolicy policy,
+      MemoryGovernor governor,
+      Instant now,
+      Long readEpoch) {
+    AdmissionDecision decision;
     String reasserted = null;
-    // The typed decision gate (#69) is a model call: asked here, outside the write lock, and
-    // re-validated under it. Snapshotted so one admission asks one gate throughout.
-    var gate = typedDecisionGate;
-    for (var attempt = 1; ; attempt++) {
-      var answer = gate == null ? GateAnswer.NONE : askGate(gate, candidate, settings);
+    var writer = com.integrallis.memory.api.admission.AdmissionQuota.writerOf(candidate.scope());
+    {
       synchronized (writeLock) {
         if (readEpoch != null) {
           requireEpoch(candidate.scope(), readEpoch);
@@ -1931,25 +2007,19 @@ public final class MemoryStore implements AutoCloseable {
         recordConstruction(candidate.scope(), now);
         // Quota is checked again inside the lock so concurrent admissions from the same writer
         // do not race past the limit; the fast-path check above skips the lock when already over.
-        if (authority.isPresent() && quota.mayAdmit(authority.get(), candidate.scope()) != null) {
-          decision =
-              new AdmissionDecision.Refused(
-                  candidate, quota.mayAdmit(authority.get(), candidate.scope()));
+        var lockedRefusal = quota.mayAdmit(writer, candidate.scope());
+        if (lockedRefusal != null && !holdsExactly(candidate, settings)) {
+          decision = new AdmissionDecision.Refused(candidate, lockedRefusal);
           journalOf(decision, now);
           return decision;
         }
-        if (gate != null && !stillAnswers(answer, candidate, settings)) {
-          if (attempt < MAX_GATE_ATTEMPTS) {
-            // The incumbent moved while the gate was being asked: ask again about the new one.
-            gateReRuns.incrementAndGet();
-            continue;
-          }
-          gateFallbacks.incrementAndGet();
-          answer = GateAnswer.NONE;
-        }
-        decision = decide(candidate, embedding, settings, policy, now, answer);
-        if (authority.isPresent()) {
-          quota.record(authority.get(), candidate.scope());
+        decision =
+            decide(
+                candidate, embedding, settings, policy, now, preparedAnswer(candidate, settings));
+        // Counted only for what was written: an exact duplicate or a refusal stores nothing.
+        if (!(decision instanceof AdmissionDecision.ExactDuplicate)
+            && !(decision instanceof AdmissionDecision.Refused)) {
+          quota.record(writer, candidate.scope());
         }
         // Read under the lock, so the closed reading named is the one this decision saw; and only
         // when a journal will carry it, so the hot path with no journal pays nothing.
@@ -1971,20 +2041,55 @@ public final class MemoryStore implements AutoCloseable {
         // land after an erasure that removed the candidate had redacted the journal.
         journalOf(decision, now, reasserted);
       }
-      break;
     }
-    cascadeRetiredSources();
-    governor.onAdmission(decision);
     return decision;
   }
 
   /**
-   * The claim the typed decision gate is asked about (#69): the current reading on the candidate's
-   * (subject, predicate), widened through the installed equivalence as admission widens it. Of the
-   * open-ended claims, the one valid from latest (recorded latest, then id, on a tie); with none
-   * open, the latest recorded. Empty when admission would not adjudicate.
+   * The claim adjudication acts on (#456 review D3/D4): of the open-ended claims on the matched key
+   * whose text differs from the candidate's, the most trusted; ties to the one valid from latest,
+   * then recorded latest, then id. Cardinality excludes a many-valued pair unless {@code
+   * ignoreCardinality} (the gate has decided the pair contradicts). {@code excludeId}, when given,
+   * is a version about to be closed (an update's own predecessor). Most-trusted rather than latest:
+   * otherwise an attacker shields themselves by planting one untrusted claim and having every later
+   * claim compared with that instead of the authoritative record.
    */
-  private Optional<MemoryRecord> gateIncumbent(MemoryRecord candidate, AdmissionSettings settings) {
+  private Optional<MemoryRecord> adjudicationIncumbent(
+      MemoryRecord candidate,
+      List<MemoryRecord> existing,
+      String subject,
+      String matchedPredicate,
+      boolean ignoreCardinality,
+      String excludeId) {
+    var order =
+        Comparator.comparing(
+                (MemoryRecord r) -> com.integrallis.memory.api.provenance.Trust.of(r.metadata()))
+            .thenComparing(r -> r.validity().validFrom())
+            .thenComparing(r -> r.validity().recordedAt())
+            .thenComparing(MemoryRecord::id);
+    return existing.stream()
+        .filter(r -> excludeId == null || !excludeId.equals(r.id()))
+        // Open-ended, not "believed right now". A claim whose validity begins LATER than this
+        // one is still a claim on the same key and still contradicts it.
+        .filter(r -> r.validity().isOpenValidity())
+        // Cardinality decides whether a second value contradicts the first. "Employer" holds one
+        // value at a time, so a new one supersedes; "language" holds many.
+        .filter(r -> ignoreCardinality || !(isMultiValued(candidate) || isMultiValued(r)))
+        // Compared with the predicate the lookup matched, so a declared vocabulary corrects
+        // across names (#54's review).
+        .filter(r -> subject.equals(r.metadata().get("subject")))
+        .filter(r -> matchedPredicate.equals(r.metadata().get("predicate")))
+        .filter(r -> !r.content().equals(candidate.content()))
+        .max(order);
+  }
+
+  /**
+   * The claims on the candidate's key, widened through the installed equivalence only when the
+   * exact key finds none, and the predicate the lookup matched; empty when admission would not
+   * adjudicate this candidate at all.
+   */
+  private Optional<java.util.Map.Entry<List<MemoryRecord>, String>> claimsOnKey(
+      MemoryRecord candidate, AdmissionSettings settings) {
     if (!settings.contradictionDetection()) {
       return Optional.empty();
     }
@@ -1996,49 +2101,186 @@ public final class MemoryStore implements AutoCloseable {
       return Optional.empty();
     }
     var existing = lookup(idsByClaimKey, candidate.scope(), subject + KEY_SEPARATOR + predicate);
+    var matched = predicate;
     if (existing.isEmpty()) {
       for (var alternative :
           equivalence.alternativesFor(predicate, knownPredicates(candidate.scope(), 256))) {
-        existing = lookup(idsByClaimKey, candidate.scope(), subject + KEY_SEPARATOR + alternative);
-        if (!existing.isEmpty()) {
+        var widened =
+            lookup(idsByClaimKey, candidate.scope(), subject + KEY_SEPARATOR + alternative);
+        if (!widened.isEmpty()) {
+          existing = widened;
+          matched = alternative;
           break;
         }
       }
     }
-    var order =
-        Comparator.comparing((MemoryRecord r) -> r.validity().isOpenValidity())
-            .thenComparing(r -> r.validity().validFrom())
-            .thenComparing(r -> r.validity().recordedAt())
-            .thenComparing(MemoryRecord::id);
-    return existing.stream().max(order);
+    return Optional.of(java.util.Map.entry(existing, matched));
   }
 
-  /** Asks the gate about the current incumbent, holding no lock: a model call may take seconds. */
+  /**
+   * The claim the typed decision gate is asked about (#69): exactly the incumbent adjudication acts
+   * on when the gate decides (cardinality aside), never a closed record.
+   */
+  private Optional<MemoryRecord> gateIncumbent(
+      MemoryRecord candidate, AdmissionSettings settings, String excludeId) {
+    return claimsOnKey(candidate, settings)
+        .flatMap(
+            claims ->
+                adjudicationIncumbent(
+                    candidate,
+                    claims.getKey(),
+                    candidate.metadata().get("subject"),
+                    claims.getValue(),
+                    true,
+                    excludeId));
+  }
+
+  /**
+   * Asks the gate about the incumbent, holding no lock: a model call may take seconds. Bounded by
+   * the gate's timeout; a classification that throws, times out or answers nothing usable is a
+   * failure, counted, and the (subject, predicate) rule decides.
+   */
   private GateAnswer askGate(
       com.integrallis.memory.api.admission.TypedDecisionGate gate,
       MemoryRecord candidate,
-      AdmissionSettings settings) {
-    var incumbent = gateIncumbent(candidate, settings);
+      AdmissionSettings settings,
+      String excludeId) {
+    var incumbent = gateIncumbent(candidate, settings, excludeId);
     if (incumbent.isEmpty()) {
       return GateAnswer.NONE;
     }
-    var result = gate.classify(candidate, incumbent.get());
-    return new GateAnswer(incumbent.get().id(), incumbent.get().contentHash(), result);
+    var asked = incumbent.get();
+    var task = new java.util.concurrent.FutureTask<>(() -> gate.classify(candidate, asked));
+    Thread.ofVirtual().name("memory-decision-gate").start(task);
+    try {
+      var result = task.get(gateTimeout.toNanos(), java.util.concurrent.TimeUnit.NANOSECONDS);
+      if (result == null || result.decision() == null || !Double.isFinite(result.confidence())) {
+        gateFailures.incrementAndGet();
+        return GateAnswer.RULE;
+      }
+      return new GateAnswer(asked.id(), asked.contentHash(), asked.validity(), result);
+    } catch (InterruptedException e) {
+      task.cancel(true);
+      Thread.currentThread().interrupt();
+      gateFailures.incrementAndGet();
+      return GateAnswer.RULE;
+    } catch (java.util.concurrent.ExecutionException
+        | java.util.concurrent.TimeoutException
+        | RuntimeException e) {
+      task.cancel(true);
+      gateFailures.incrementAndGet();
+      return GateAnswer.RULE;
+    }
   }
 
   /**
    * Under the write lock: whether {@code answer} is about the incumbent admission would ask about
-   * now, with the content it had when asked. No incumbent then and none now also holds.
+   * now, with the content and the validity it had when asked. No incumbent then and none now also
+   * holds; {@link GateAnswer#RULE} always holds.
    */
   private boolean stillAnswers(
-      GateAnswer answer, MemoryRecord candidate, AdmissionSettings settings) {
-    var now = gateIncumbent(candidate, settings);
+      GateAnswer answer, MemoryRecord candidate, AdmissionSettings settings, String excludeId) {
+    if (answer == GateAnswer.RULE) {
+      return true;
+    }
+    var now = gateIncumbent(candidate, settings, excludeId);
     if (answer.result() == null) {
       return now.isEmpty();
     }
     return now.isPresent()
         && now.get().id().equals(answer.incumbentId())
-        && now.get().contentHash().equals(answer.incumbentHash());
+        && now.get().contentHash().equals(answer.incumbentHash())
+        && now.get().validity().equals(answer.incumbentValidity());
+  }
+
+  private static String preparedKey(MemoryRecord candidate) {
+    return candidate.scope().segmentKey()
+        + KEY_SEPARATOR
+        + candidate.id()
+        + KEY_SEPARATOR
+        + candidate.content();
+  }
+
+  /**
+   * Runs {@code lockedWork} under the write lock with the typed decision gate's answer for {@code
+   * candidate} asked beforehand, outside it (#456 review D5), and re-validated inside: when the
+   * incumbent changed meanwhile the gate is asked again, at most {@link #MAX_GATE_ATTEMPTS} times,
+   * and then the (subject, predicate) rule decides ({@link #gateFallbacks()}). With no gate, or
+   * when the caller already holds the lock, the work just runs; an admission under the lock with no
+   * prepared answer never asks the gate there.
+   *
+   * @param excludeId a version {@code lockedWork} closes before admitting, or null
+   */
+  private <T> T gated(
+      MemoryRecord candidate,
+      AdmissionSettings settings,
+      String excludeId,
+      java.util.function.Supplier<T> lockedWork) {
+    var gate = typedDecisionGate;
+    if (gate == null || Thread.holdsLock(writeLock)) {
+      synchronized (writeLock) {
+        return lockedWork.get();
+      }
+    }
+    var key = preparedKey(candidate);
+    for (var attempt = 1; ; attempt++) {
+      var answer = askGate(gate, candidate, settings, excludeId);
+      synchronized (writeLock) {
+        if (!stillAnswers(answer, candidate, settings, excludeId)) {
+          if (attempt < MAX_GATE_ATTEMPTS) {
+            // The incumbent moved while the gate was being asked: ask again about the new one.
+            gateReRuns.incrementAndGet();
+            continue;
+          }
+          gateFallbacks.incrementAndGet();
+          answer = GateAnswer.RULE;
+        }
+        var prepared = preparedGate.get();
+        prepared.put(key, answer);
+        try {
+          return lockedWork.get();
+        } finally {
+          prepared.remove(key);
+        }
+      }
+    }
+  }
+
+  /**
+   * Runs {@code work} under the write lock with the typed decision gate asked about {@code
+   * candidate} beforehand, outside it, so an admission of {@code candidate} that {@code work} makes
+   * under the lock uses that answer and no model is called while every writer waits (#456 review
+   * D5). For a read-decide-write sequence such as an OKF re-import (#367), which must be one step
+   * to every other writer: the calls inside take the same lock again, which they may (it is
+   * reentrant). With no gate installed it just runs {@code work} under the lock.
+   */
+  public <T> T atomicallyGated(
+      MemoryRecord candidate, AdmissionSettings settings, java.util.function.Supplier<T> work) {
+    Objects.requireNonNull(candidate, "candidate");
+    Objects.requireNonNull(settings, "settings");
+    Objects.requireNonNull(work, "work");
+    return gated(candidate, settings, null, work);
+  }
+
+  /**
+   * The gate's answer for an admission running under the write lock: the one {@link #gated}
+   * prepared, already validated; with none prepared, {@link GateAnswer#NONE} when there is no
+   * incumbent to ask about, else the (subject, predicate) rule, counted as a fallback, since the
+   * gate is never asked under the lock.
+   */
+  private GateAnswer preparedAnswer(MemoryRecord candidate, AdmissionSettings settings) {
+    if (typedDecisionGate == null) {
+      return GateAnswer.NONE;
+    }
+    var answer = preparedGate.get().get(preparedKey(candidate));
+    if (answer != null) {
+      return answer;
+    }
+    if (gateIncumbent(candidate, settings, null).isEmpty()) {
+      return GateAnswer.NONE;
+    }
+    gateFallbacks.incrementAndGet();
+    return GateAnswer.RULE;
   }
 
   /**
@@ -2066,6 +2308,23 @@ public final class MemoryStore implements AutoCloseable {
     var intersection = new java.util.HashSet<>(tokensA);
     intersection.retainAll(tokensB);
     return (double) intersection.size() / union.size();
+  }
+
+  /**
+   * Whether exact dedup will find the candidate already held: such a write stores nothing, so the
+   * admission quota neither refuses nor counts it (#456 review).
+   */
+  private boolean holdsExactly(MemoryRecord candidate, AdmissionSettings settings) {
+    if (!settings.exactDedup()) {
+      return false;
+    }
+    for (var record : lookup(idsByContentHash, candidate.scope(), candidate.contentHash())) {
+      if (record.contentHash().equals(candidate.contentHash())
+          && alreadyHoldsReading(record, candidate)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -2293,6 +2552,8 @@ public final class MemoryStore implements AutoCloseable {
         // relation's cardinality, has decided this claim contradicts the incumbent.
         var gateSaysContradicts = false;
         // Asked outside the lock and validated against this incumbent before decide() ran.
+        // The incumbent it was asked about is exactly the one adjudication below acts on when
+        // the gate decides (adjudicationIncumbent, cardinality aside): never a closed record.
         var asked =
             gateAnswer.result() == null ? null : get(candidate.scope(), gateAnswer.incumbentId());
         if (asked != null && asked.isPresent()) {
@@ -2300,7 +2561,10 @@ public final class MemoryStore implements AutoCloseable {
           var result = gateAnswer.result();
           switch (result.decision()) {
             case DUPLICATE -> {
-              if (result.confidence() >= gateDuplicateAt) {
+              // Only a reading the store still holds can make the candidate a duplicate: the same
+              // validity check exact dedup applies (alreadyHoldsReading).
+              if (result.confidence() >= gateDuplicateAt
+                  && alreadyHoldsReading(incumbent, candidate)) {
                 return new AdmissionDecision.ExactDuplicate(candidate, incumbent.id());
               }
             }
@@ -2329,36 +2593,16 @@ public final class MemoryStore implements AutoCloseable {
         //
         // Why most-trusted rather than first-found: otherwise an attacker shields themselves by
         // planting one untrusted claim and superseding that instead of the authoritative record.
-        MemoryRecord incumbent = null;
-        var incumbentTrustLevel = com.integrallis.memory.api.provenance.Trust.UNTRUSTED;
-        for (var record : existing) {
-          // Open-ended, not "believed right now". A claim whose validity begins LATER than this
-          // one is still a claim on the same key and still contradicts it; skipping it left two
-          // open-ended claims overlapping, both reading as current at query time.
-          if (!record.validity().isOpenValidity()) {
-            continue;
-          }
-          // Cardinality decides whether a second value contradicts the first. "Employer" holds
-          // one value at a time, so a new one supersedes; "language" holds many, so a second is
-          // an addition, not a contradiction.
-          if (!gateSaysContradicts && (isMultiValued(candidate) || isMultiValued(record))) {
-            continue;
-          }
-          // Compared with the predicate the lookup matched. Comparing with the candidate's own
-          // predicate made the widening above dead: a widened incumbent never had the
-          // candidate's predicate, so it was always skipped and a declared vocabulary never
-          // corrected across names (found in #54's review).
-          if (!subject.equals(record.metadata().get("subject"))
-              || !matchedPredicate.equals(record.metadata().get("predicate"))
-              || record.content().equals(candidate.content())) {
-            continue;
-          }
-          var level = com.integrallis.memory.api.provenance.Trust.of(record.metadata());
-          if (incumbent == null || level.compareTo(incumbentTrustLevel) > 0) {
-            incumbent = record;
-            incumbentTrustLevel = level;
-          }
-        }
+        // Ties between equally trusted claims fall to the one valid from latest, then recorded
+        // latest, then id: one deterministic choice, shared with the typed decision gate.
+        var incumbent =
+            adjudicationIncumbent(
+                    candidate, existing, subject, matchedPredicate, gateSaysContradicts, null)
+                .orElse(null);
+        var incumbentTrustLevel =
+            incumbent == null
+                ? com.integrallis.memory.api.provenance.Trust.UNTRUSTED
+                : com.integrallis.memory.api.provenance.Trust.of(incumbent.metadata());
 
         if (incumbent != null) {
           // #70: update gate. With the gate on, a claim on an incumbent's key supersedes it only
@@ -3290,6 +3534,36 @@ public final class MemoryStore implements AutoCloseable {
       Instant now,
       String writerId) {
     Objects.requireNonNull(replacement, "replacement");
+    // The typed decision gate is asked about the replacement before the lock, as if the version it
+    // replaces were already closed, and never about that version (#456 review D2, D5).
+    return gated(
+        replacement,
+        settings,
+        id,
+        () ->
+            supersedeLocked(
+                scope,
+                id,
+                expectedHash,
+                replacement,
+                embedding,
+                settings,
+                governor,
+                now,
+                writerId));
+  }
+
+  /** {@link #supersede}'s locked half. */
+  private AdmissionDecision supersedeLocked(
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      MemoryRecord replacement,
+      float[] embedding,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      String writerId) {
     synchronized (writeLock) {
       requireOwnedSupersessionMarker(replacement);
       var current = requireCurrent(scope, id, expectedHash, replacement, now);
@@ -3303,6 +3577,14 @@ public final class MemoryStore implements AutoCloseable {
       var refusal = refusalOf(authority, policy);
       if (refusal == null) {
         refusal = retirementRefusal(authority, policy, "supersede");
+      }
+      if (refusal == null) {
+        // The writer's admission quota too (#456 review D1): refused after the close, it left the
+        // memory retired with nothing in its place.
+        refusal =
+            quota.mayAdmit(
+                com.integrallis.memory.api.admission.AdmissionQuota.writerOf(replacement.scope()),
+                replacement.scope());
       }
       if (refusal != null) {
         return decided(new AdmissionDecision.Refused(replacement, refusal), governor, now);
@@ -5192,17 +5474,31 @@ public final class MemoryStore implements AutoCloseable {
     }
   }
 
-  /** Creates a supersession intent only if its read epoch still belongs to the segment. */
+  /**
+   * Admits a reading whose caller will finish a gated supersession under {@link #atomicallyGated},
+   * only if its read epoch still belongs to the segment. The durable pending marker is store-owned:
+   * ordinary admit/remember and other new-record writes refuse it. A failed write leaves it for the
+   * next import; settling removes it.
+   */
   public AdmissionDecision admitForSupersession(
       MemoryRecord candidate,
       float[] embedding,
       AdmissionSettings settings,
       Instant now,
       long readEpoch) {
-    synchronized (writeLock) {
-      requireEpoch(candidate.scope(), readEpoch);
-      return admitForSupersession(candidate, embedding, settings, now);
+    Objects.requireNonNull(candidate, "candidate");
+    if (candidate.metadata().containsKey(SUPERSESSION_PENDING_KEY)) {
+      throw new IllegalArgumentException("reserved metadata: " + SUPERSESSION_PENDING_KEY);
     }
+    var marked = candidate.withMetadata(SUPERSESSION_PENDING_KEY, "okf-import");
+    return gated(
+        marked,
+        settings,
+        null,
+        () -> {
+          requireEpoch(candidate.scope(), readEpoch);
+          return admitPendingLocked(marked, embedding, settings, now);
+        });
   }
 
   /** Settles a supersession intent only under the epoch in which it was read. */
@@ -5210,22 +5506,6 @@ public final class MemoryStore implements AutoCloseable {
     synchronized (writeLock) {
       requireEpoch(scope, readEpoch);
       return settleSupersession(scope, id);
-    }
-  }
-
-  /**
-   * Runs {@code work} under this store's write lock, so a read-decide-write sequence made of
-   * several calls is one step to every other writer (#367).
-   *
-   * <p>The calls inside take the same lock again, which they may: it is reentrant. A caller that
-   * reads the segment, compares, then admits and supersedes, as {@code OkfImport} does per concept,
-   * would otherwise race another writer between the read and the write, and two imports of one
-   * concept could each admit a reading without seeing the other's.
-   */
-  public <T> T atomically(java.util.function.Supplier<T> work) {
-    Objects.requireNonNull(work, "work");
-    synchronized (writeLock) {
-      return work.get();
     }
   }
 
@@ -5346,20 +5626,10 @@ public final class MemoryStore implements AutoCloseable {
   // Only explicit supersession admission can create the reserved marker. Guarded by writeLock.
   private MemoryRecord pendingAdmission;
 
-  /**
-   * Admits a reading whose caller will finish a gated supersession under {@link #atomically}. The
-   * durable pending marker is store-owned: ordinary admit/remember and other new-record writes
-   * refuse it. A failed write leaves it for the next import; settling removes it.
-   */
-  public AdmissionDecision admitForSupersession(
-      MemoryRecord candidate, float[] embedding, AdmissionSettings settings, Instant now) {
-    Objects.requireNonNull(candidate, "candidate");
+  private AdmissionDecision admitPendingLocked(
+      MemoryRecord marked, float[] embedding, AdmissionSettings settings, Instant now) {
     synchronized (writeLock) {
-      if (candidate.metadata().containsKey(SUPERSESSION_PENDING_KEY)) {
-        throw new IllegalArgumentException("reserved metadata: " + SUPERSESSION_PENDING_KEY);
-      }
       var previous = pendingAdmission;
-      var marked = candidate.withMetadata(SUPERSESSION_PENDING_KEY, "okf-import");
       pendingAdmission = marked;
       try {
         return admit(marked, embedding, settings, d -> {}, now);
