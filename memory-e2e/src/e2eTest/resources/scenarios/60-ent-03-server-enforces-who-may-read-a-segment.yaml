@@ -1,5 +1,5 @@
 name: ent-03-server-enforces-who-may-read-a-segment
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-03; the principal is built from request fields (MemoryApiController.java:1240-1244); one server token (ApiAccess.java:90-101); attachments only narrow (Attachments.java:30-33)"
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-03; the principal is built from request fields (MemoryApiController.java:1272-1276); one server token (ApiAccess.java:90-101); attachments only narrow (Attachments.java:30-33)"
 story: >-
   Tom is not a member of the private #leadership channel and Victor is a guest in #atlas-partners
   only. When a request on their behalf names a segment they do not belong to, the server refuses it
@@ -7,6 +7,11 @@ story: >-
 # Synthetic functional fixture, not a benchmark. The third case of the catalogue, a Globex
 # credential refused on Acme's namespace, cannot be written as a step: the server has one token for
 # every tenant, so there is no Globex credential to send. It is recorded in the issue, not faked.
+expectedToFail:
+  issue: "#459"
+  step: 4
+  failure: "status 200, expected 403"
+  reason: "no membership for private channels, DMs or guests; the request's userId decides what is read (identity is self-asserted, #458)"
 server:
   config:
     embedder: gemma

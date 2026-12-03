@@ -59,7 +59,6 @@ memory.server.trunk.max-claims  debt-2026-12-02 #448
 memory.server.trunk.max-hops  debt-2026-12-02 #448
 memory.server.trunk.strategy  debt-2026-12-02 #448
 memory.server.trunk.target-claims  debt-2026-12-02 #448
-memory.server.trust.corroborated  debt-2026-12-02 #448
 memory.server.types.verticals  debt-2026-12-02 #448
 memory.server.validation.file-root  debt-2026-12-02 #448
 memory.server.validation.validator  debt-2026-12-02 #448

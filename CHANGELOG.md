@@ -4,6 +4,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- memory-e2e gains an enterprise scenario suite (`60-ent-01` .. `60-ent-20`,
+  `memory-e2e/ENTERPRISE-SCENARIOS.md`): a Slack-like workspace driven over HTTP against the booted
+  server, using synthetic functional fixtures rather than a benchmark. Eleven scenarios pass. Seven
+  fail on gaps filed as #388, #459, #460, #461, #462, #463 and #464, with the mapping gap filed as
+  #457 and identity as #458. One (`slow:`) needs the local extractor. The harness gains
+  `expectedToFail:` (a gap scenario runs, must fail at the named step, and fails the build once it
+  passes) and a `parallel` step kind.
 - Concurrency, PII and request-field fixes (#466, #470, #471, #462, part of #473):
   - `ModelJarsEmbedder` serialises every call into its model (#466). The pure-Java
     `GgufEmbeddingBackend` is documented not thread-safe, and the server's pool of one handed a bare

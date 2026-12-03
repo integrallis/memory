@@ -7,6 +7,11 @@ story: >-
 # source slack:dana, the only places a connector can put it today; the forget below selects on it.
 # No such selector exists (the field set is fixed and anything else is refused), so its shape is a
 # placeholder the fix may change.
+expectedToFail:
+  issue: "#460"
+  step: 3
+  failure: "status 400, expected 200"
+  reason: "no author field and no author-scoped forget or erasure; the forget preview refuses the author selector"
 server:
   config:
     embedder: gemma

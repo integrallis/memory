@@ -7,6 +7,11 @@ story: >-
   later message: it waits for review.
 # Synthetic functional fixture, not a benchmark. Needs an owner decision on how a role or decision
 # owner is expressed (ENTERPRISE-SCENARIOS.md ent-08).
+expectedToFail:
+  issue: "#464"
+  step: 2
+  failure: "data.metadata.supersedes ="
+  reason: "no stakeholder role or decision owner; equal trust and HUMAN authority let a later message retire the decision (needs an owner decision)"
 server:
   env:
     MEMORY_REVIEW_QUEUE: "true"

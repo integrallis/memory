@@ -1,5 +1,5 @@
 name: ent-09-decision-changed-later-in-plain-text
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-09; fact extraction (application.yml facts.*, MemoryApiController.java:200-218) supplies the claim keys supersession needs"
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-09; fact extraction (application.yml facts.*, MemoryApiController.java:200-210) supplies the claim keys supersession needs"
 slow: >-
   runs the shipped local fact extractor (Qwen3.5 4B, memory.server.facts.enabled=true): real
   generation-model weights and minutes of CPU inference
