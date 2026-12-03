@@ -53,6 +53,45 @@ class ErasureAuthorityTest {
   }
 
   @Test
+  void withoutACredentialTheAuthorityIsNeverAsked() {
+    var asked = new java.util.concurrent.atomic.AtomicInteger();
+    ErasureAuthority permissive =
+        request -> {
+          asked.incrementAndGet();
+          return new ErasureAuthority.Decision.Allowed("ticket-system");
+        };
+
+    for (var credential : java.util.List.of(Optional.<String>empty(), Optional.of("  "))) {
+      assertThat(
+              ErasureAuthority.decide(
+                  permissive, new ErasureAuthority.Request("acme/kade", "D-1", "x", credential)))
+          .isEqualTo(new ErasureAuthority.Decision.Denied(ErasureAuthority.CREDENTIAL_REQUIRED));
+    }
+    assertThat(asked).hasValue(0);
+
+    assertThat(
+            ErasureAuthority.decide(
+                permissive,
+                new ErasureAuthority.Request("acme/kade", "D-1", "x", Optional.of("token"))))
+        .isEqualTo(new ErasureAuthority.Decision.Allowed("ticket-system"));
+    assertThat(asked).hasValue(1);
+  }
+
+  @Test
+  void anAuthorityThatThrowsOrAnswersNothingDenies() {
+    var request = new ErasureAuthority.Request("acme/kade", "D-1", "x", Optional.of("token"));
+    assertThat(
+            ErasureAuthority.decide(
+                r -> {
+                  throw new IllegalStateException("down");
+                },
+                request))
+        .isEqualTo(new ErasureAuthority.Decision.Denied(ErasureAuthority.FAILED));
+    assertThat(ErasureAuthority.decide(r -> null, request))
+        .isEqualTo(new ErasureAuthority.Decision.Denied(ErasureAuthority.FAILED));
+  }
+
+  @Test
   void anApprovalNamingNobodyIsRefused() {
     assertThatIllegalArgumentException()
         .isThrownBy(() -> new ErasureAuthority.Decision.Allowed(" "));

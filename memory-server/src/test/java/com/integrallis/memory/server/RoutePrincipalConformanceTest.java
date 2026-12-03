@@ -131,12 +131,6 @@ class RoutePrincipalConformanceTest {
         "a dry run's count of what would go, after the erasure authority allowed the request; a"
             + " number, never a record");
     allowed.put(
-        "MemoryApiController#createMemory -> raw-store MemoryStore#knownPredicates",
-        "the segment's predicate vocabulary handed to fact extraction before the principal-checked"
-            + " write; nothing is returned to the caller from it. Not isolated per agent: proposed"
-            + " as its own issue (predicate names of another agent's private memories can shape an"
-            + " agent's extracted claims)");
-    allowed.put(
         "MemoryApiController#createMemory -> raw-store MemoryStore#requireEpoch",
         "compares the If-Erasure-Epoch the client sent with the segment's erasure counter (#340);"
             + " a refusal, never a read, and the write itself is principal-checked");

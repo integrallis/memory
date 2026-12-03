@@ -7455,6 +7455,20 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * The relations this scope already holds among the claims {@code access} admits, most frequent
+   * first: what a caller's fact extraction may be offered, so a relation of a record the caller may
+   * not read (another agent's private memory) is never handed to it.
+   *
+   * @param scope the scope to read
+   * @param limit at most this many, most frequent first
+   * @param access the records that count
+   */
+  public List<String> knownPredicates(MemoryScope scope, int limit, CandidateAccess access) {
+    Objects.requireNonNull(access, "access");
+    return knownPredicatesVisible(scope, limit, access);
+  }
+
+  /**
    * {@link #knownPredicates} counting only the claims {@code access} admits, for admission's
    * equivalence widening (#475 review): a relation the view hides is not one the candidate's
    * relation can be widened to.

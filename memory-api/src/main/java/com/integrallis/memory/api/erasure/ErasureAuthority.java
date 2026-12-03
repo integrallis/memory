@@ -38,6 +38,13 @@ import java.util.ServiceLoader;
  * one for destructive endpoints: a flag flipped to expose the route, and authorisation assumed to
  * have been configured somewhere else. Here, exposing the route grants nothing.
  *
+ * <p><b>The credential is the capability, until credential identity.</b> In token mode (one server
+ * token, no per-caller identity) holding {@code X-Erasure-Credential} is what makes a caller an
+ * erasure operator (owner decision on #474): a request without one is refused by {@link #decide}
+ * before any authority is asked, so an authority is never consulted about a caller who presented
+ * nothing. Credential identity (S1, #458) replaces this with a per-caller {@code erasure}
+ * capability.
+ *
  * <p>This interface deliberately says nothing about <em>how</em> a caller proves who they are.
  * {@link Request#credential()} is opaque — a bearer token, a signed approval, a ticket id — because
  * the engine has no business parsing it and no business logging it.
@@ -137,6 +144,41 @@ public interface ErasureAuthority {
    * could set to any name.
    */
   String SHARED_SECRET_HOLDER = "shared-secret-holder";
+
+  /**
+   * The refusal for a request that carries no credential (#474, owner decision B): until credential
+   * identity brings per-caller capabilities (S1, #458), holding the erasure credential is the
+   * erasure capability, so a caller without one is refused before any authority is asked.
+   */
+  String CREDENTIAL_REQUIRED = "an erasure credential is required";
+
+  /**
+   * Asks {@code authority} about {@code request} the way every erasure path must: refused with
+   * {@link #CREDENTIAL_REQUIRED}, without asking, when the request carries no credential (holding
+   * one is the erasure capability until S1, #458); and an authority that throws is a denial, never
+   * an allowance. The server's erasure routes and the embedded CLI decide through this one method,
+   * so the rule cannot differ between them.
+   */
+  static Decision decide(ErasureAuthority authority, Request request) {
+    Objects.requireNonNull(authority, "authority");
+    Objects.requireNonNull(request, "request");
+    if (authority == DENY_ALL) {
+      // Nothing installed: say so, whatever the request carries. Nothing is asked either way.
+      return DENY_ALL.authorize(request);
+    }
+    if (request.credential().filter(value -> !value.isBlank()).isEmpty()) {
+      return new Decision.Denied(CREDENTIAL_REQUIRED);
+    }
+    try {
+      var decision = authority.authorize(request);
+      return decision == null ? new Decision.Denied(FAILED) : decision;
+    } catch (RuntimeException e) {
+      return new Decision.Denied(FAILED);
+    }
+  }
+
+  /** The refusal when the authority threw or answered nothing. */
+  String FAILED = "erasure authorisation failed";
 
   /** The refusal returned when nothing has been configured to allow anything. */
   String UNCONFIGURED = "no erasure authority is configured";

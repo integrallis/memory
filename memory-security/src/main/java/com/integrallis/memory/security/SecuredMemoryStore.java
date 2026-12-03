@@ -360,6 +360,21 @@ public final class SecuredMemoryStore {
   }
 
   /**
+   * The relations of the claims in {@code scope} that {@code principal} may read ({@link
+   * #mayRead}), most frequent first: the vocabulary a caller's fact extraction is offered. Another
+   * agent's private claims, or claims above the caller's clearance, contribute no relation.
+   */
+  public List<String> knownPredicates(Principal principal, MemoryScope scope, int limit) {
+    requireTenant(principal, scope);
+    return store.knownPredicates(
+        scope,
+        limit,
+        MemoryStore.CandidateAccess.of(
+            "read view of " + principal.type() + " " + principal.tenantId() + "/" + principal.id(),
+            record -> mayRead(principal, record)));
+  }
+
+  /**
    * Whether {@code principal} may read {@code record} at all: the evaluator's READ check
    * (visibility, grants, clearance) and agent isolation. The one predicate every read that builds
    * from records uses before it restates them: recall, the claim walk inside it, and the REST walk
@@ -1054,11 +1069,20 @@ public final class SecuredMemoryStore {
    *
    * <p>Guarded as a WRITE, not a READ. A verification changes a record's trust, and trust decides
    * which claims may supersede which — so a principal who could verify anything they can read could
-   * raise the standing of a memory they may not modify, and then let admission act on it.
+   * raise the standing of a memory they may not modify, and then let admission act on it. A
+   * read-only attachment refuses it, as every other write.
+   *
+   * <p>The event is recorded as the principal's ({@code by} = the principal's id), whatever {@code
+   * verification.by()} says: a verifier named by the caller would let anyone put an auditor's name
+   * on a check the auditor never made (#474's class).
    */
   public Optional<MemoryRecord> verify(
       Principal principal, MemoryScope scope, String id, Verification verification) {
     requireTenant(principal, scope);
+    requireWritable(principal, scope);
+    var asCaller =
+        new Verification(
+            principal.id(), verification.at(), verification.conferred(), verification.note());
     var existing = store.get(scope, id);
     if (existing.isEmpty()
         || hiddenFrom(principal, scope, existing.get(), "verify a memory outside its reach")) {
@@ -1068,7 +1092,7 @@ public final class SecuredMemoryStore {
       throw new AccessDeniedException(principal, "verify memory " + id);
     }
     requireOwnsOrShared(principal, existing.get().scope(), "verify memory " + id);
-    return store.verify(scope, id, verification);
+    return store.verify(scope, id, asCaller);
   }
 
   /**

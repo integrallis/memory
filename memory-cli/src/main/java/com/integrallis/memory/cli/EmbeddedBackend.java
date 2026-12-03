@@ -515,19 +515,13 @@ final class EmbeddedBackend implements Backend {
               + " and got "
               + request.confirmSegment());
     }
-    com.integrallis.memory.api.erasure.ErasureAuthority.Decision decision;
-    try {
-      decision =
-          authority()
-              .authorize(
-                  new com.integrallis.memory.api.erasure.ErasureAuthority.Request(
-                      label, request.requestId(), request.issuedBy(), credential()));
-    } catch (RuntimeException e) {
-      // An authority that fails is a denial, never an allowance, as on the server.
-      decision =
-          new com.integrallis.memory.api.erasure.ErasureAuthority.Decision.Denied(
-              "erasure authorisation failed");
-    }
+    // As on the server (#474, owner decision B): no credential, no authority asked; a throwing
+    // authority denies.
+    var decision =
+        com.integrallis.memory.api.erasure.ErasureAuthority.decide(
+            authority(),
+            new com.integrallis.memory.api.erasure.ErasureAuthority.Request(
+                label, request.requestId(), request.issuedBy(), credential()));
     if (decision
         instanceof com.integrallis.memory.api.erasure.ErasureAuthority.Decision.Denied denied) {
       throw new CliException(ExitCode.REFUSED, denied.reason());
@@ -594,16 +588,11 @@ final class EmbeddedBackend implements Backend {
       throw CliException.notFound(
           "erasure is disabled for this store: set " + ERASURE_ENABLED + "=true");
     }
-    com.integrallis.memory.api.erasure.ErasureAuthority.Decision decision;
-    try {
-      decision =
-          authority()
-              .authorize(
-                  new com.integrallis.memory.api.erasure.ErasureAuthority.Request(
-                      label, requestId, "erasure status", credential()));
-    } catch (RuntimeException e) {
-      throw missing;
-    }
+    var decision =
+        com.integrallis.memory.api.erasure.ErasureAuthority.decide(
+            authority(),
+            new com.integrallis.memory.api.erasure.ErasureAuthority.Request(
+                label, requestId, "erasure status", credential()));
     if (!(decision
         instanceof com.integrallis.memory.api.erasure.ErasureAuthority.Decision.Allowed)) {
       throw missing;

@@ -187,15 +187,8 @@ public class ErasureController {
             command.issuedBy(),
             Optional.ofNullable(credential).filter(value -> !value.isBlank()));
 
-    ErasureAuthority.Decision decision;
-    try {
-      decision = authority.authorize(request);
-    } catch (RuntimeException e) {
-      // An authority that fails is a denial, never an allowance. Logged without the request, whose
-      // toString withholds the credential anyway, because the message may carry its own detail.
-      log.warn("erasure authority threw; refusing request {}", command.requestId(), e);
-      decision = new ErasureAuthority.Decision.Denied("erasure authorisation failed");
-    }
+    // No credential, no authority asked (owner decision B on #474); a throwing authority denies.
+    var decision = ErasureAuthority.decide(authority, request);
 
     if (decision instanceof ErasureAuthority.Decision.Denied denied) {
       // Logged at warn: refused erasures are exactly as interesting to an auditor as granted ones,
@@ -330,19 +323,14 @@ public class ErasureController {
     }
     var scope = MemoryScope.of(tenantId, subjectId);
     var label = tenantId + "/" + subjectId;
-    ErasureAuthority.Decision decision;
-    try {
-      decision =
-          authority.authorize(
-              new ErasureAuthority.Request(
-                  label,
-                  requestId,
-                  "erasure status",
-                  Optional.ofNullable(credential).filter(value -> !value.isBlank())));
-    } catch (RuntimeException e) {
-      log.warn("erasure authority threw; refusing status of request {}", requestId, e);
-      decision = new ErasureAuthority.Decision.Denied("erasure authorisation failed");
-    }
+    var decision =
+        ErasureAuthority.decide(
+            authority,
+            new ErasureAuthority.Request(
+                label,
+                requestId,
+                "erasure status",
+                Optional.ofNullable(credential).filter(value -> !value.isBlank())));
     var found =
         decision instanceof ErasureAuthority.Decision.Allowed
             ? memory
