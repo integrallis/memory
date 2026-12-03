@@ -177,13 +177,15 @@ class GrantSharingAgentTest {
             .doesNotContain("Commit: ");
       }
 
-      // After both finished: a direct read of a coder note by the planner is refused outright.
+      // After both finished: a direct read of a coder note by the planner is refused outright. An
+      // unreadable memory answers 404, as one that does not exist does (owner decision, #469), so
+      // the answer does not confirm that the coder's note exists.
       var noteId = notes.getFirst().response().body().path("data").path("id").asText();
       var direct =
           server
               .client()
               .get("/api/v1/memories/semantic/" + noteId + "?userId=ops&agentId=planner");
-      assertThat(direct.status()).isEqualTo(403);
+      assertThat(direct.status()).isEqualTo(404);
       assertThat(direct.raw()).doesNotContain("Done: ");
     }
   }
