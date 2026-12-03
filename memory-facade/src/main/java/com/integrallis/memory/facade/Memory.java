@@ -254,6 +254,20 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * Admits a memory the caller derived from what it read (#317, #340): {@code readEpoch} is the
+   * segment's {@code engine().erasureEpoch(scope)}, captured before the caller read the sources. If
+   * the segment was erased since, the write is refused with {@code
+   * MemoryStore.StaleErasureEpochException}, so a decision or summary computed from erased data is
+   * never written; the caller reads again (the erased data is gone) or drops it. The store cannot
+   * see a caller's reads, so this is the way a client derivation is held to the same rule as the
+   * system's own.
+   */
+  public AdmissionDecision remember(Principal who, MemoryRecord record, long readEpoch) {
+    return secured.admit(
+        who, record, embedder::embed, admission, governor, clock.instant(), readEpoch);
+  }
+
+  /**
    * Admits under caller-chosen admission settings.
    *
    * <p>For records this system derived rather than received. A summary or a trunk is addressed by

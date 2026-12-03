@@ -119,7 +119,13 @@ public final class MemoryTools {
                 Parameter.optional(
                     "agentId",
                     "string",
-                    "The agent making the call, when an agent acts for the user (#83)")),
+                    "The agent making the call, when an agent acts for the user (#83)"),
+                Parameter.optional(
+                    "readEpoch",
+                    "string",
+                    "For a memory worked out from earlier reads: the segment's erasure epoch when"
+                        + " they were read (REST reads carry it as Memory-Erasure-Epoch). If the"
+                        + " user's data was erased since, nothing is stored (#340).")),
             this::store),
         new MemoryToolSpec(
             "memory_search",
@@ -321,12 +327,23 @@ public final class MemoryTools {
                   clock.instant());
           // The MCP surface stamps its own authority (#22): a write here is the agent calling a
           // tool.
-          var decision =
-              memory.remember(
-                  principal(args),
-                  record.withMetadata(
-                      com.integrallis.memory.api.provenance.WriteAuthority.KEY,
-                      com.integrallis.memory.api.provenance.WriteAuthority.AGENT_TOOL.name()));
+          var stamped =
+              record.withMetadata(
+                  com.integrallis.memory.api.provenance.WriteAuthority.KEY,
+                  com.integrallis.memory.api.provenance.WriteAuthority.AGENT_TOOL.name());
+          var readEpoch = text(args, "readEpoch", "").trim();
+          AdmissionDecision decision;
+          try {
+            // A client derivation (#340): refused when the segment was erased since it was read.
+            decision =
+                readEpoch.isEmpty()
+                    ? memory.remember(principal(args), stamped)
+                    : memory.remember(principal(args), stamped, Long.parseLong(readEpoch));
+          } catch (com.integrallis.memory.core.MemoryStore.StaleErasureEpochException erased) {
+            return "Not stored: the user's memory was erased after it was read (erasure epoch "
+                + readEpoch
+                + "); nothing worked out from the erased data is kept. Read again and retry.";
+          }
           return switch (decision) {
             case AdmissionDecision.Admitted admitted ->
                 "Stored memory " + admitted.candidate().id();

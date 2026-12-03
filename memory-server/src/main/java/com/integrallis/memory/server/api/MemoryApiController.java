@@ -160,6 +160,10 @@ public class MemoryApiController {
 
   @PostMapping
   public ResponseEntity<ApiResponse<MemoryResponse>> createMemory(
+      @org.springframework.web.bind.annotation.RequestHeader(
+              value = ERASURE_EPOCH_REQUEST,
+              required = false)
+          Long readEpoch,
       @Valid @RequestBody MemoryRequest request) {
     requireKnownType(request.memoryType());
 
@@ -168,6 +172,11 @@ public class MemoryApiController {
     var authority = authorityOf(request);
     var tenant = namespaceOf(request.namespace());
     var scope = scopeFor(tenant, request.userId(), request.agentId(), request.sessionId());
+    // A client derivation (#340): refused before anything runs when the segment was erased since
+    // the client read it. The single-record write below rechecks under the store's lock.
+    if (readEpoch != null) {
+      memory.engine().requireEpoch(scope, readEpoch);
+    }
 
     var metadata = new HashMap<String, String>();
     metadata.put(WriteAuthority.KEY, authority.name());
@@ -254,8 +263,11 @@ public class MemoryApiController {
               com.integrallis.memory.api.temporal.TemporalValidity.startingAt(
                   validFrom.get(), arrived));
     }
+    var writer = principalFor(request.userId(), tenant, request.agentId());
     var decision =
-        memory.remember(principalFor(request.userId(), tenant, request.agentId()), record);
+        readEpoch == null
+            ? memory.remember(writer, record)
+            : memory.remember(writer, record, readEpoch);
 
     // Nothing was written: the scope's write policy does not let this authority admit (#22). A
     // refusal, so 403 with the reason, never the 201 every written path answers with.
@@ -589,6 +601,7 @@ public class MemoryApiController {
             record ->
                 ResponseEntity.ok()
                     .eTag(etagOf(record.contentHash()))
+                    .header(ERASURE_EPOCH_RESPONSE, epochOf(record.scope()))
                     .body(ApiResponse.success(toResponse(record))))
         .orElseGet(
             () ->
@@ -608,6 +621,10 @@ public class MemoryApiController {
       @PathVariable String id,
       @org.springframework.web.bind.annotation.RequestHeader(value = "If-Match", required = false)
           String ifMatch,
+      @org.springframework.web.bind.annotation.RequestHeader(
+              value = ERASURE_EPOCH_REQUEST,
+              required = false)
+          Long readEpoch,
       @Valid @RequestBody MemoryRequest request) {
     requireKnownType(type);
     refuseCreateOnlyFields(request);
@@ -622,6 +639,11 @@ public class MemoryApiController {
     }
 
     var old = existing.get();
+    // A client derivation (#340): an update computed before an erasure of the segment is refused
+    // before anything is written.
+    if (readEpoch != null) {
+      memory.engine().requireEpoch(old.scope(), readEpoch);
+    }
     // #266: a source record is the text facts were checked against; it is never rewritten in
     // place. Store the new text and let extraction cite it.
     if (com.integrallis.memory.api.model.SourceLayer.TYPE_ID.equals(old.typeId())) {
@@ -797,7 +819,9 @@ public class MemoryApiController {
       }
     }
     var page = selected.stream().map(this::toResponse).toList();
-    return ResponseEntity.ok(ApiResponse.success(page));
+    return ResponseEntity.ok()
+        .header(ERASURE_EPOCH_RESPONSE, epochOf(scope))
+        .body(ApiResponse.success(page));
   }
 
   // ------------------------------------------------------------------
@@ -1053,6 +1077,23 @@ public class MemoryApiController {
   }
 
   /** The request's write authority (#22); absent or unknown is a refusal (400), never a default. */
+  /**
+   * The response header every read carries (#340): the segment's erasure epoch, which a client
+   * hands back on a write derived from what it read ({@link #ERASURE_EPOCH_REQUEST}).
+   */
+  public static final String ERASURE_EPOCH_RESPONSE = "Memory-Erasure-Epoch";
+
+  /**
+   * The request header a derived write carries: the epoch the client read under. When the segment
+   * has been erased since, the write is a 409 and nothing is written.
+   */
+  public static final String ERASURE_EPOCH_REQUEST = "If-Erasure-Epoch";
+
+  /** The segment's current erasure epoch, as {@link #ERASURE_EPOCH_RESPONSE} carries it. */
+  private String epochOf(MemoryScope scope) {
+    return String.valueOf(memory.engine().erasureEpoch(scope.segment()));
+  }
+
   private static WriteAuthority authorityOf(MemoryRequest request) {
     if (request.authority() == null || request.authority().isBlank()) {
       throw new SecuredMemoryStore.MissingWriteAuthorityException("(request)");

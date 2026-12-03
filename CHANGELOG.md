@@ -112,9 +112,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
     only by it, never by `derivedFrom`.
   - A pattern note is recognised by `dreaming.patternOf`, the `proposal` stamp
     (`ProposedGeneration.PROPOSAL_KEY`) and CONSOLIDATION.
-  - `Memory.remember(Principal, MemoryRecord, long readEpoch)` and the public read-epoch
-    `SecuredMemoryStore.admit` overload are removed. No surface reached them; the engine's
-    derivations use `admitDerived`. Both reachability-allowlist entries they needed are gone.
+  - Client derivations are held to the erasure rule on every surface (#340), which removes the
+    read-epoch overloads' last two reachability-allowlist entries.
+    - REST reads (record GET, search, session GET) carry `Memory-Erasure-Epoch`.
+    - `POST`/`PUT /api/v1/memories` accept `If-Erasure-Epoch`; MCP `memory_store` accepts
+      `readEpoch`; the Java API is `Memory.remember(principal, record, readEpoch)`.
+    - A write whose epoch is older than the segment's current one gets 409, and nothing is written.
 - Admission switches the server could not reach are properties now (#448 WP2), every one off or
   at the library default, reported on `/api/v1/config`, and documented in `application.yml`:
   - The typed decision gate (#69): `memory.server.admission.decision-gate.enabled` (off) asks, for
