@@ -229,6 +229,44 @@ public final class SecuredMemoryStore {
     return isolation;
   }
 
+  /**
+   * Refuses a write that sets a key in dreaming's namespace ({@link
+   * com.integrallis.memory.core.dreaming.DreamStages#RESERVED_PREFIX}) under any authority but
+   * CONSOLIDATION, which dreaming's acceptance stamps: provenance dreaming reads (a pattern note's
+   * source) cannot be forged by ordinary metadata.
+   *
+   * @throws IllegalArgumentException naming the key
+   */
+  private static void requireNoReservedKeys(MemoryRecord candidate) {
+    var consolidation =
+        com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata())
+            .filter(a -> a == com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION)
+            .isPresent();
+    if (consolidation) {
+      return;
+    }
+    for (var key : candidate.metadata().keySet()) {
+      if (key.startsWith(com.integrallis.memory.core.dreaming.DreamStages.RESERVED_PREFIX)) {
+        throw new IllegalArgumentException(
+            "memory "
+                + candidate.id()
+                + " sets "
+                + key
+                + ", a key only dreaming writes (authority CONSOLIDATION)");
+      }
+    }
+  }
+
+  /**
+   * Whether {@code principal} holds {@code permission} on {@code record} under the access
+   * evaluator. Answers only; writes nothing, journals nothing. Acceptance asks it of every record a
+   * proposal would write or close before writing any (#29), so a proposal is refused whole rather
+   * than applied in part.
+   */
+  public boolean permits(Principal principal, MemoryRecord record, Permission permission) {
+    return evaluator.permits(principal, record, permission);
+  }
+
   /** Refuses a write whose scope lacks a component the policy requires (#83). */
   private void requireComponents(MemoryRecord candidate) {
     requireComponents(candidate.scope(), candidate.id());
@@ -591,6 +629,7 @@ public final class SecuredMemoryStore {
     if (com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata()).isEmpty()) {
       throw new MissingWriteAuthorityException(candidate.id());
     }
+    requireNoReservedKeys(candidate);
     if (!evaluator.permits(principal, candidate, Permission.WRITE)) {
       throw new AccessDeniedException(principal, "write into " + candidate.scope().segmentKey());
     }
@@ -648,6 +687,7 @@ public final class SecuredMemoryStore {
     requireWritable(principal, scope);
     requireWritable(principal, replacement.scope());
     requireComponents(replacement);
+    requireNoReservedKeys(replacement);
     var existing =
         store
             .get(scope, id)

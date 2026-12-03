@@ -20,6 +20,7 @@ com.integrallis.memory.core.inference.HeuristicIntentClassifier#<init>  debt-202
 com.integrallis.memory.core.retrieval.ReciprocalRankFusion#<init>  debt-2026-12-02 #448
 
 # WP3 dreaming stages (in progress)
+com.integrallis.memory.core.dreaming.Transcript#<init>  library-only: value-type convenience for a session no agent owns, for applications building Transcripts for their own Dream; the facade builds them with the owner
 com.integrallis.memory.core.dreaming.Dream#noop  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.DreamTriggers#anyActive  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.DreamTriggers#withEveryAdmissions  debt-2026-12-02 #448

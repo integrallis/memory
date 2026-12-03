@@ -1162,7 +1162,7 @@ public final class Memory implements AutoCloseable {
                   out.add(
                       // Failed turns (#296) are not conversation to consolidate.
                       new com.integrallis.memory.core.dreaming.Transcript(
-                          id, session.contextMessages())));
+                          id, session.scope().agentId(), session.contextMessages())));
     }
     return out;
   }

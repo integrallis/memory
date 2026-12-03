@@ -804,6 +804,7 @@ class AgentIsolationConformanceTest {
           "Memory.attach(Principal,MemoryScope,AccessMode)",
           "SecuredMemoryStore.attach(Principal,MemoryScope,AccessMode)",
           "SecuredMemoryStore.ownsOrShared(Principal,MemoryScope)",
+          "SecuredMemoryStore.permits(Principal,MemoryRecord,Permission)",
           "SecuredMemoryStore.requireOwnsOrShared(Principal,MemoryScope,String)",
           "SecuredMemoryStore.requireNotIsolatedAgent(Principal,MemoryScope,String)",
           "SecuredMemoryStore.journalWithheld(Principal,MemoryScope,String,int)");

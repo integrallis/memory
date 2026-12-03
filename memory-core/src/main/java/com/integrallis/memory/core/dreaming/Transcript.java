@@ -28,16 +28,25 @@ import java.util.Objects;
  * edit what it was shown.
  *
  * @param sessionId the session the messages belong to; non-blank
+ * @param agentId the agent whose session it is, or empty for the user's own; a stage acts on a
+ *     record from these turns only when the record is this owner's ({@link DreamStages})
  * @param messages the turns, in order; copied
  */
-public record Transcript(String sessionId, List<MemoryMessage> messages) {
+public record Transcript(
+    String sessionId, java.util.Optional<String> agentId, List<MemoryMessage> messages) {
 
   public Transcript {
     Objects.requireNonNull(sessionId, "sessionId");
+    Objects.requireNonNull(agentId, "agentId");
     if (sessionId.isBlank()) {
       throw new IllegalArgumentException("sessionId must not be blank");
     }
     messages = List.copyOf(messages);
+  }
+
+  /** A transcript of the user's own session: no agent owns it. */
+  public Transcript(String sessionId, List<MemoryMessage> messages) {
+    this(sessionId, java.util.Optional.empty(), messages);
   }
 
   /**
