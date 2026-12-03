@@ -399,6 +399,95 @@ abstract class DreamStagesHttpTest {
     List<String> on() {
       return DreamStages.NAMES;
     }
+
+    // ---------------------------------------------------------------- review of #452 over REST
+
+    private String runAcceptAndRerun(String user) throws Exception {
+      var first = read(post("/api/v1/dreaming/run").param("userId", user));
+      var id = first.path("id").asString();
+      mvc.perform(post("/api/v1/dreaming/proposals/" + id + "/accept").param("userId", user))
+          .andExpect(status().isOk());
+      var second = read(post("/api/v1/dreaming/run").param("userId", user));
+      assertThat(second.path("changes").asInt()).as("changes after acceptance").isZero();
+      return id;
+    }
+
+    @Test
+    void twoTurnsRetractingOneFactAreAcceptedWholeAndSettle() throws Exception {
+      var user = "u-two-retractions";
+      store(user, "Jordan works at Hooli.", "semantic");
+      append(user, "s1", "No, Jordan works at Hooli.");
+      append(user, "s2", "Wrong: Jordan works at Hooli.");
+      runAcceptAndRerun(user);
+    }
+
+    @Test
+    void aRetractedDuplicatePairIsAcceptedWholeAndSettles() throws Exception {
+      var user = "u-dup-retracted";
+      store(user, "Jordan works at Pied Piper.", "semantic", "work");
+      store(user, "Jordan works at Pied Piper.", "semantic", "jobs");
+      append(user, "s1", "No, Jordan works at Pied Piper.");
+      var first = read(post("/api/v1/dreaming/run").param("userId", user));
+      var diff =
+          read(
+              get("/api/v1/dreaming/proposals/" + first.path("id").asString() + "/diff")
+                  .param("userId", user));
+      var ops = new ArrayList<String>();
+      diff.path("entries").forEach(e -> ops.add(e.path("op").asString()));
+      assertThat(ops).containsExactly("INVALIDATE", "INVALIDATE");
+      mvc.perform(
+              post("/api/v1/dreaming/proposals/" + first.path("id").asString() + "/accept")
+                  .param("userId", user))
+          .andExpect(status().isOk());
+      assertThat(read(post("/api/v1/dreaming/run").param("userId", user)).path("changes").asInt())
+          .isZero();
+    }
+
+    @Test
+    void aFactReassertedAfterItsRetractionStaysOpen() throws Exception {
+      var user = "u-reasserted";
+      store(user, "Jordan lives in Oslo.", "semantic", "home");
+      append(user, "s1", "No, Jordan lives in Oslo.");
+      runAcceptAndRerun(user);
+      var again = store(user, "Jordan lives in Oslo.", "semantic", "home-2026");
+      assertThat(read(post("/api/v1/dreaming/run").param("userId", user)).path("changes").asInt())
+          .as("changes after the user re-asserted the fact")
+          .isZero();
+      var scope = com.integrallis.memory.api.model.MemoryScope.of("default", user);
+      assertThat(memory.engine().get(scope, again).orElseThrow().validity().isOpenValidity())
+          .isTrue();
+    }
+
+    @Test
+    void aPatternNoteOfAClaimLeavesItsSourceOpen() throws Exception {
+      var user = "u-claim-pattern";
+      var body =
+          mvc.perform(
+                  post("/api/v1/memories")
+                      .contentType(MediaType.APPLICATION_JSON)
+                      .content(
+                          json.writeValueAsString(
+                              Map.of(
+                                  "userId", user,
+                                  "text", "Jordan cycles to work.",
+                                  "memoryType", "semantic",
+                                  "authority", "AGENT",
+                                  "subject", "Jordan",
+                                  "predicate", "commutes-by",
+                                  "object", "bicycle"))))
+              .andExpect(status().isCreated())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      var source = json.readTree(body).path("data").path("id").asString();
+      append(user, "s1", "Reminder: Jordan cycles to work.");
+      append(user, "s2", "Again, Jordan cycles to work.");
+      runAcceptAndRerun(user);
+      var scope = com.integrallis.memory.api.model.MemoryScope.of("default", user);
+      assertThat(memory.engine().get(scope, source).orElseThrow().validity().isOpenValidity())
+          .as("the source after accepting its pattern note")
+          .isTrue();
+    }
   }
 
   // ------------------------------------------------------------------ a stage beside a Dream bean

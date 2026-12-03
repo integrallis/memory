@@ -1,0 +1,92 @@
+name: dream-stages-compose
+source: "review of #452 (D4-D6); DreamStages, StagedDream composition, ProposalReview preflight"
+story: >-
+  With every dreaming stage on, what one run proposes is accepted whole and settles: two turns
+  retracting one fact close it once, a retracted duplicate pair is retracted rather than merged, a
+  pattern note about a claim leaves the claim open, and a fact I re-assert after a retraction is
+  not retracted again by the old turn.
+# The off arm is scenario 20 (every switch at its default, nothing proposed). Each story has its
+# own user, so the stages meet only the overlaps the story builds.
+server:
+  env:
+    MEMORY_DREAM_STAGE_DUPLICATE_MERGE: "true"
+    MEMORY_DREAM_STAGE_STALE_INVALIDATION: "true"
+    MEMORY_DREAM_STAGE_VERIFICATION_BACKFILL: "true"
+    MEMORY_DREAM_STAGE_PATTERN_NOTES: "true"
+  config:
+    dreaming.dream: configured
+    dreaming.stages: "duplicate-merge,stale-invalidation,verification-backfill,pattern-notes"
+steps:
+  - note: two turns retract one fact
+    remember: {userId: mira, authority: HUMAN, text: "Mira works at Hooli."}
+    save: {fact: data.id}
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: mira, role: user, content: "No, Mira works at Hooli."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/s2/messages, body: {userId: mira, role: user, content: "Wrong: Mira works at Hooli."}}
+    expect: {status: 201}
+  - dream: {userId: mira}
+    expect:
+      fields: {data.changes: "1"}
+    save: {retractions: data.id}
+  - proposal.accept: {id: "${retractions}", userId: mira}
+    expect:
+      fields: {data.applied.0.op: INVALIDATE, data.applied.0.target: "${fact}"}
+  - dream: {userId: mira}
+    expect:
+      fields: {data.changes: "0"}
+
+  - note: a retracted duplicate pair is retracted, not merged
+    remember: {userId: nils, authority: HUMAN, text: "Nils works at Pied Piper.", topics: [work]}
+  - remember: {userId: nils, authority: HUMAN, text: "Nils works at Pied Piper.", topics: [jobs]}
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: nils, role: user, content: "No, Nils works at Pied Piper."}}
+    expect: {status: 201}
+  - dream: {userId: nils}
+    expect:
+      fields: {data.changes: "2"}
+    save: {pair: data.id}
+  - proposal.diff: {id: "${pair}", userId: nils}
+    expect:
+      fields: {data.entries.0.op: INVALIDATE, data.entries.1.op: INVALIDATE}
+      excludes: ["SUPERSEDE"]
+  - proposal.accept: {id: "${pair}", userId: nils}
+    expect:
+      count: {data.applied: 2}
+  - dream: {userId: nils}
+    expect:
+      fields: {data.changes: "0"}
+
+  - note: a pattern note about a claim leaves the claim open
+    remember: {userId: olga, authority: HUMAN, text: "Olga cycles to work.", subject: Olga, predicate: commutes-by, object: bicycle}
+    save: {claim: data.id}
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: olga, role: user, content: "Reminder: Olga cycles to work."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/s2/messages, body: {userId: olga, role: user, content: "Again, Olga cycles to work."}}
+    expect: {status: 201}
+  - dream: {userId: olga}
+    save: {noted: data.id}
+  - proposal.diff: {id: "${noted}", userId: olga}
+    expect:
+      fields: {data.entries.0.op: ADD, data.entries.0.stage: pattern-notes}
+  - proposal.accept: {id: "${noted}", userId: olga}
+  - get: {userId: olga, id: "${claim}"}
+    expect:
+      fields: {data.invalidations.0: <absent>}
+  - dream: {userId: olga}
+    expect:
+      fields: {data.changes: "0"}
+
+  - note: a fact re-asserted after its retraction is not retracted again by the old turn
+    remember: {userId: pia, authority: HUMAN, text: "Pia lives in Oslo.", topics: [home]}
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: pia, role: user, content: "No, Pia lives in Oslo."}}
+    expect: {status: 201}
+  - dream: {userId: pia}
+    save: {retracted: data.id}
+  - proposal.accept: {id: "${retracted}", userId: pia}
+  - remember: {userId: pia, authority: HUMAN, text: "Pia lives in Oslo.", topics: [home-2026]}
+    save: {again: data.id}
+  - dream: {userId: pia}
+    expect:
+      fields: {data.changes: "0"}
+  - get: {userId: pia, id: "${again}"}
+    expect:
+      fields: {data.invalidations.0: <absent>}

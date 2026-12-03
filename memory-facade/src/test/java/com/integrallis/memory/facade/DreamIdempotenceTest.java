@@ -48,6 +48,13 @@ class DreamIdempotenceTest {
   private static final MemoryScope JORDAN = MemoryScope.of("acme", "jordan");
   private static final Principal SELF = Principal.user("jordan", "acme");
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+
+  /** The turns, after every fixture record: a turn speaks of what was recorded before it. */
+  private static final Instant T1 = T0.plusSeconds(60);
+
+  /** A user write after the first acceptance. */
+  private static final Instant T2 = T0.plusSeconds(120);
+
   private static final Clock CLOCK = Clock.fixed(T0, ZoneOffset.UTC);
 
   private static final Embedder EMBEDDER =
@@ -88,29 +95,62 @@ class DreamIdempotenceTest {
       var second = memory.dream(SELF, JORDAN);
       assertThat(second.stages()).containsExactlyElementsOf(stages);
       assertThat(second.changes()).as("changes proposed after acceptance").isEmpty();
+
+      // An interleaved user write (review of #452, D6): something new, and, where the retraction
+      // was accepted, the retracted fact re-asserted after it. Neither is anything the old turns
+      // speak of, so a run still proposes nothing. (Without stale-invalidation the original stays
+      // open, and a re-assertion would be a new duplicate, rightly merged.)
+      if (stages.contains("stale-invalidation")) {
+        memory.remember(
+            SELF,
+            MemoryRecord.create(
+                "again",
+                JORDAN,
+                "semantic",
+                "Jordan works at Initech.",
+                Map.of("authority", "AGENT", "topics", "work-2026"),
+                T2));
+      }
+      remember(memory, "new", "Jordan is learning Portuguese.", "languages", T2);
+      var third = memory.dream(SELF, JORDAN);
+      assertThat(third.changes()).as("changes proposed after a user write").isEmpty();
     }
   }
 
   /** One segment that exercises every stage, each on records of its own. */
   static void fixture(Memory memory) {
-    remember(memory, "dup-1", "Jordan prefers window seats.", "travel");
-    remember(memory, "dup-2", "Jordan prefers window seats.", "flights");
-    remember(memory, "stale", "Jordan works at Initech.", "work");
-    remember(memory, "confirmed", "Jordan drinks green tea.", "food");
-    remember(memory, "recurring", "Jordan runs on Sundays.", "sport");
-    memory.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", T0));
+    remember(memory, "dup-1", "Jordan prefers window seats.", "travel", T0);
+    remember(memory, "dup-2", "Jordan prefers window seats.", "flights", T0);
+    // Claim-keyed (review of #452, D4): a pattern note copying subject/predicate was admitted as
+    // a contradiction of its own source and closed it.
+    claim(memory, "stale", "Jordan works at Initech.", "employer");
+    claim(memory, "confirmed", "Jordan drinks green tea.", "drinks");
+    claim(memory, "recurring", "Jordan runs on Sundays.", "runs-on");
+    memory.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", T1));
     memory.append(
-        JORDAN.withSession("s1"), MemoryMessage.user("Yes, Jordan drinks green tea.", T0));
+        JORDAN.withSession("s1"), MemoryMessage.user("Yes, Jordan drinks green tea.", T1));
     memory.append(
-        JORDAN.withSession("s2"), MemoryMessage.user("Reminder: Jordan runs on Sundays.", T0));
+        JORDAN.withSession("s2"), MemoryMessage.user("Reminder: Jordan runs on Sundays.", T1));
     memory.append(
-        JORDAN.withSession("s3"), MemoryMessage.user("As always, Jordan runs on Sundays.", T0));
+        JORDAN.withSession("s3"), MemoryMessage.user("As always, Jordan runs on Sundays.", T1));
   }
 
-  private static void remember(Memory memory, String id, String text, String topic) {
+  private static void remember(Memory memory, String id, String text, String topic, Instant at) {
     memory.remember(
         SELF,
         MemoryRecord.create(
-            id, JORDAN, "semantic", text, Map.of("authority", "AGENT", "topics", topic), T0));
+            id, JORDAN, "semantic", text, Map.of("authority", "AGENT", "topics", topic), at));
+  }
+
+  private static void claim(Memory memory, String id, String text, String predicate) {
+    memory.remember(
+        SELF,
+        MemoryRecord.create(
+            id,
+            JORDAN,
+            "semantic",
+            text,
+            Map.of("authority", "AGENT", "subject", "jordan", "predicate", predicate),
+            T0));
   }
 }
