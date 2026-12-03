@@ -234,7 +234,6 @@ com.integrallis.memory.api.query.MemoryFilter#minImportance  debt-2026-12-02 #44
 com.integrallis.memory.api.query.MemoryFilter#withMetadata  debt-2026-12-02 #448
 com.integrallis.memory.api.security.AccessPolicy#ownedBy  debt-2026-12-02 #448
 com.integrallis.memory.api.security.AccessPolicy#withGrant  debt-2026-12-02 #448
-com.integrallis.memory.api.security.AccessPolicy#withVisibility  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.TemporalValidity#holdsAt  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.TemporalValidity#invalidate  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.TemporalValidity#isValidAt  debt-2026-12-02 #448
