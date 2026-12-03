@@ -143,6 +143,8 @@ class TaskWriteRevertTest {
   private List<MemoryRecord> currentCommands() {
     return store.history(USER, "build", "command").stream()
         .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
+        // a version held for review is stored, not believed: it is not recalled until decided
+        .filter(r -> !"pending".equals(r.metadata().get(MemoryStore.REVIEW_KEY)))
         .toList();
   }
 
@@ -265,7 +267,7 @@ class TaskWriteRevertTest {
         .singleElement()
         .satisfies(
             held -> {
-              assertThat(held.incumbentId()).isEqualTo("A");
+              assertThat(held.recordId()).isEqualTo("A");
               assertThat(held.taskWriteId()).isEqualTo("B");
               assertThat(held.currentId()).contains("D");
             });

@@ -24,6 +24,7 @@ import com.integrallis.memory.security.SecuredMemoryStore;
 import com.integrallis.memory.server.api.dto.ApiResponse;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -38,14 +39,17 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * A compensating revert of one task's direct writes over REST (#293), always two steps. {@code POST
  * /api/v1/memories/task-revert/preview} with {@code userId}, {@code namespace}, {@code agentId},
- * {@code sessionId} and {@code since} (an ISO-8601 instant: when the task started) lists what would
- * be retired, reinstated and held for review, with the fingerprint the dry run is bound to, and
- * changes nothing. {@code POST /api/v1/memories/task-revert/apply} with the same fields plus {@code
+ * {@code writerAgentId}, {@code sessionId}, {@code since} (an ISO-8601 instant: when the task
+ * started) and optionally {@code until} (when it ended) lists what would be retired, reinstated,
+ * held for review and left alone, with the fingerprint the dry run is bound to, and changes
+ * nothing. {@code POST /api/v1/memories/task-revert/apply} with the same fields plus {@code
  * fingerprint} and {@code authority} does it and answers with what was done.
  *
- * <p>The task is named by its writer: the request's agent (none: the user's own direct writes) and
- * session when given, which is also the principal the request acts as, as on every write route. A
- * revert retires by claim and writes reinstated beliefs as new versions; it never deletes.
+ * <p>The task is named by its writer: {@code writerAgentId} when given, else the request's {@code
+ * agentId} (none: the user's own direct writes), and the session when given. The principal is the
+ * request's, as on every write route: the user may revert their own writes and any of their agents'
+ * tasks; an agent only its own (403 otherwise). A revert retires by claim and writes reinstated
+ * beliefs as new versions; it never deletes.
  *
  * <p>Status codes: 400 for a missing user, a malformed {@code since}, an unknown field or a missing
  * or unknown authority; 409 when the segment moved since the dry run (nothing is reverted; preview
@@ -60,10 +64,19 @@ public class TaskRevertController {
 
   /** The fields each route reads; anything else is refused (#231). */
   private static final Set<String> PREVIEW_FIELDS =
-      Set.of("userId", "namespace", "agentId", "sessionId", "since");
+      Set.of("userId", "namespace", "agentId", "writerAgentId", "sessionId", "since", "until");
 
   private static final Set<String> APPLY_FIELDS =
-      Set.of("userId", "namespace", "agentId", "sessionId", "since", "fingerprint", "authority");
+      Set.of(
+          "userId",
+          "namespace",
+          "agentId",
+          "writerAgentId",
+          "sessionId",
+          "since",
+          "until",
+          "fingerprint",
+          "authority");
 
   private final Memory memory;
 
@@ -71,8 +84,8 @@ public class TaskRevertController {
     this.memory = memory;
   }
 
-  /** The request's writer, principal and start instant. */
-  private record Task(Principal who, MemoryScope writer, Instant since) {
+  /** The request's writer, principal and window. */
+  private record Task(Principal who, MemoryScope writer, Instant since, Instant until) {
 
     static Task of(Map<String, Object> request) {
       var userId =
@@ -87,9 +100,13 @@ public class TaskRevertController {
                   () ->
                       new IllegalArgumentException(
                           "since is required: the ISO-8601 instant the task started"));
+      var until = text(request, "until").map(Task::instant).orElse(null);
+      // The writer is the caller's own agent, or the agent the user names (review N6); the
+      // facade refuses an agent naming any writer but itself.
+      var writerAgent = text(request, "writerAgentId").or(() -> agentId);
       var writer = MemoryScope.of(tenant, userId);
-      if (agentId.isPresent()) {
-        writer = writer.withAgent(agentId.get());
+      if (writerAgent.isPresent()) {
+        writer = writer.withAgent(writerAgent.get());
       }
       var sessionId = text(request, "sessionId");
       if (sessionId.isPresent()) {
@@ -99,7 +116,7 @@ public class TaskRevertController {
           agentId.isPresent()
               ? Principal.agent(agentId.get(), tenant, userId)
               : Principal.user(userId, tenant);
-      return new Task(who, writer, since);
+      return new Task(who, writer, since, until);
     }
 
     private static Instant instant(String value) {
@@ -107,7 +124,7 @@ public class TaskRevertController {
         return Instant.parse(value);
       } catch (java.time.format.DateTimeParseException e) {
         throw new IllegalArgumentException(
-            "since must be an ISO-8601 instant, e.g. 2026-09-07T00:00:00Z: " + value, e);
+            "since and until must be ISO-8601 instants, e.g. 2026-09-07T00:00:00Z: " + value, e);
       }
     }
   }
@@ -120,7 +137,7 @@ public class TaskRevertController {
           Map<String, Object> request) {
     requireKnown(request, PREVIEW_FIELDS, "preview");
     var task = Task.of(request);
-    var plan = memory.previewTaskRevert(task.who(), task.writer(), task.since());
+    var plan = memory.previewTaskRevert(task.who(), task.writer(), task.since(), task.until());
     return ResponseEntity.ok(
         ApiResponse.success(
             toBody(plan),
@@ -152,7 +169,8 @@ public class TaskRevertController {
                 .orElseThrow(
                     () -> new SecuredMemoryStore.MissingWriteAuthorityException("(task revert)")));
     var outcome =
-        memory.applyTaskRevert(task.who(), task.writer(), task.since(), fingerprint, authority);
+        memory.applyTaskRevert(
+            task.who(), task.writer(), task.since(), task.until(), fingerprint, authority);
     var body = new LinkedHashMap<String, Object>();
     body.put("revertId", outcome.revertId());
     body.put("retired", outcome.retired());
@@ -180,6 +198,7 @@ public class TaskRevertController {
     body.put("agentId", plan.writer().agentId().orElse(null));
     body.put("sessionId", plan.writer().sessionId().orElse(null));
     body.put("since", plan.since().toString());
+    body.put("until", plan.until().map(Instant::toString).orElse(null));
     body.put("fingerprint", plan.fingerprint());
     body.put("empty", plan.isEmpty());
     body.put("retire", plan.retire());
@@ -188,21 +207,25 @@ public class TaskRevertController {
         plan.reinstate().stream()
             .map(r -> Map.of("incumbentId", r.incumbentId(), "supersededBy", r.supersededBy()))
             .toList());
-    body.put(
-        "review",
-        plan.review().stream()
-            .map(
-                h -> {
-                  var row = new LinkedHashMap<String, Object>();
-                  row.put("incumbentId", h.incumbentId());
-                  row.put("taskWriteId", h.taskWriteId());
-                  row.put("currentId", h.currentId().orElse(null));
-                  row.put("reason", h.reason());
-                  return (Map<String, Object>) row;
-                })
-            .toList());
+    body.put("review", held(plan.review()));
+    body.put("left", held(plan.left()));
     body.put("rendered", plan.render());
     return body;
+  }
+
+  private static List<Map<String, Object>> held(List<TaskRevertPlan.Held> list) {
+    return list.stream()
+        .map(
+            h -> {
+              var row = new LinkedHashMap<String, Object>();
+              row.put("kind", h.kind().name());
+              row.put("recordId", h.recordId());
+              row.put("taskWriteId", h.taskWriteId());
+              row.put("currentId", h.currentId().orElse(null));
+              row.put("reason", h.reason());
+              return (Map<String, Object>) row;
+            })
+        .toList();
   }
 
   private static void requireKnown(Map<String, Object> request, Set<String> fields, String route) {

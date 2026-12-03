@@ -1587,26 +1587,31 @@ public final class Memory implements AutoCloseable {
 
   /**
    * The dry run of reverting one task's direct writes (#293): what {@link #applyTaskRevert} would
-   * retire, reinstate and hold for review. Writes nothing. The task is named by its writer ({@code
-   * writer}'s agent, none for the user writing directly, and its session when named) and the
-   * instant it started; see {@link com.integrallis.memory.core.TaskRevertPlan}.
+   * retire, reinstate, hold for review and leave alone. Writes nothing. The task is named by its
+   * writer ({@code writer}'s agent, none for the user writing directly, and its session when named)
+   * and its window; see {@link com.integrallis.memory.core.TaskRevertPlan}.
    *
-   * <p>Refused unless the caller acts for the segment, and, while agent memories are private, to an
-   * agent naming another agent as the writer (#83).
+   * <p>Held to the same per-record checks as {@link #invalidate}: a record the caller may not read
+   * and write (another owner's private record, one above its clearance, under agent privacy another
+   * agent's) is not seen, so it is neither listed nor retired. Refused unless the caller acts for
+   * the segment; an agent reverts only its own writes, whatever the isolation policy, so the user's
+   * direct writes and another agent's task are the user's to revert (refused with an ACCESS_DENIED
+   * line).
+   *
+   * @param until the end of the task's window, exclusive; null for none
    */
   public com.integrallis.memory.core.TaskRevertPlan previewTaskRevert(
-      Principal who, MemoryScope writer, Instant since) {
+      Principal who, MemoryScope writer, Instant since, Instant until) {
     requireMayRevert(who, writer, "preview a task revert in");
-    return engine.planTaskRevert(writer, since);
+    return engine.planTaskRevert(writer, since, until, revertView(who));
   }
 
   /**
-   * Applies a task revert's dry run (#293), bound to its {@code fingerprint}: retires the task's
-   * records still current, reinstates as new versions the beliefs they superseded, and holds for
-   * review each belief something other than the task changed since. Refused as {@link
-   * #previewTaskRevert}, and by a read-only attachment; the engine refuses a stale dry run ({@link
-   * com.integrallis.memory.core.TaskRevertPlan.StaleException}) and an authority the scope's policy
-   * does not let admit and supersede ({@link
+   * Applies a task revert's dry run (#293), bound to its {@code fingerprint}, over the same view as
+   * {@link #previewTaskRevert}. Refused as that is, and by a read-only attachment; the engine
+   * refuses a stale dry run ({@link com.integrallis.memory.core.TaskRevertPlan.StaleException}),
+   * and an authority the scope's policy does not let admit and supersede, or a non-HUMAN authority
+   * retiring a HUMAN-authored record ({@link
    * com.integrallis.memory.core.TaskRevertPlan.RefusedException}). The retired records reach the
    * consolidation tiers and claim trunks as any other removal does.
    */
@@ -1614,6 +1619,7 @@ public final class Memory implements AutoCloseable {
       Principal who,
       MemoryScope writer,
       Instant since,
+      Instant until,
       String fingerprint,
       com.integrallis.memory.api.provenance.WriteAuthority authority) {
     requireMayRevert(who, writer, "revert a task in");
@@ -1622,16 +1628,49 @@ public final class Memory implements AutoCloseable {
       throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, writer);
     }
     var outcome =
-        engine.applyTaskRevert(writer, since, fingerprint, who.id(), authority, clock.instant());
+        engine.applyTaskRevert(
+            writer,
+            since,
+            until,
+            fingerprint,
+            who.id(),
+            authority,
+            clock.instant(),
+            revertView(who));
     sourcesRemoved(who, writer.segment(), outcome.retired());
     return outcome;
   }
 
+  /**
+   * What a task revert by {@code who} may see and touch: the records it may read and may write, the
+   * checks {@code invalidate} applies one record at a time (review B2).
+   */
+  private MemoryStore.CandidateAccess revertView(Principal who) {
+    var touch = secured.viewOf(who);
+    return MemoryStore.CandidateAccess.of(
+        touch.id() + "; readable",
+        record -> secured.mayRead(who, record) && touch.admits().test(record));
+  }
+
   private void requireMayRevert(Principal who, MemoryScope writer, String what) {
     requireActsFor(who, writer, what);
-    // An agent reverts only what it may write (#83), as a forget is: while agent memories are
-    // private, another agent's task is refused with an ACCESS_DENIED line.
-    secured.requireOwnsOrShared(who, writer, what + " " + writer.segmentKey());
+    if (who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT
+        && !writer.agentId().equals(Optional.of(who.id()))) {
+      var detail =
+          what
+              + " "
+              + writer.segmentKey()
+              + " for writer "
+              + writer.agentId().orElse("(the user)")
+              + ": an agent reverts only its own writes";
+      engine.journalRead(
+          writer.segment(),
+          com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED,
+          "agent " + who.id() + " refused: " + detail,
+          com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+          clock.instant());
+      throw new SecuredMemoryStore.AccessDeniedException(who, detail);
+    }
   }
 
   /** Retires each id under a FORGOTTEN claim citing the dry run; called under the write lock. */

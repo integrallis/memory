@@ -3777,61 +3777,88 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * The dry run of reverting one task's direct writes (#293): what {@link #applyTaskRevert} would
-   * retire, reinstate and hold for review, read under the write lock so it describes one state.
-   * Writes nothing and journals nothing. See {@link TaskRevertPlan} for what counts as the task's.
+   * retire, reinstate, hold for review and leave alone, read under the write lock so it describes
+   * one state. Writes nothing and journals nothing. See {@link TaskRevertPlan} for what counts as
+   * the task's.
    *
    * @param writer the segment, narrowed to the task's agent (none: the user writing directly) and
    *     optionally its session
    * @param since the instant the task started; inclusive
+   * @param until the instant it ended, exclusive; null for no bound
+   * @param access what the caller may read and write: records it does not admit are not seen
    */
-  public TaskRevertPlan planTaskRevert(MemoryScope writer, Instant since) {
+  public TaskRevertPlan planTaskRevert(
+      MemoryScope writer, Instant since, Instant until, CandidateAccess access) {
     Objects.requireNonNull(writer, "writer");
     Objects.requireNonNull(since, "since");
+    Objects.requireNonNull(access, "access");
     synchronized (writeLock) {
-      return TaskRevertPlan.compute(segmentRecords(writer.segment()), writer, since);
+      return TaskRevertPlan.compute(
+          segmentRecords(writer.segment()), writer, since, until, access.admits());
     }
   }
 
   /**
    * Reverts one task's direct writes (#293), in the {@link #revertPredicateConsolidation} pattern:
-   * history is written, never erased. Under the write lock the dry run is computed again and must
-   * match {@code fingerprint}; then each record the task wrote that is still current is retired by
-   * a RETRACTED claim at its own valid-from (so as known now it never held, while a query as of
-   * earlier knowledge still finds it), each earlier belief a task write superseded is written again
-   * as a new version, and each belief something other than the task changed since is written as a
-   * held version with a review item. Every record retired or written carries {@link
-   * TaskRevertPlan#TASK_REVERT_KEY}, and each gets a journal line naming the revert, so reverting
-   * twice reverts nothing the second time.
+   * history is written, never erased. Under the write lock the dry run is computed again over the
+   * same view and must match {@code fingerprint} (an apply of a dry run already applied is a no-op
+   * answering that revert's id); then:
+   *
+   * <ul>
+   *   <li>each task record to retire gets a RETRACTED claim at its own valid-from, recorded now: as
+   *       known now it never held, as known before the revert it still answers; an open review item
+   *       on it is withdrawn;
+   *   <li>each belief to reinstate is written as a new version and the original is closed at its
+   *       own valid-from (a SUPERSEDED claim recorded now), so exactly one of them holds as known
+   *       now; the new version must come out current, or the apply fails loudly;
+   *   <li>each held belief is written as a held version with a CONFLICT or INFERRED review item,
+   *       and each pinned task write gets an INFERRED review item and stays;
+   * </ul>
+   *
+   * <p>Every record retired or written carries {@link TaskRevertPlan#TASK_REVERT_KEY}, and every
+   * journal line names the revert and the agent whose record it is, so reverting twice reverts
+   * nothing the second time.
    *
    * @param by who asked, named on every claim
    * @param authority the authority the revert carries; the scope's policy must let it admit (a
-   *     reinstated version is a write) and supersede (a retirement closes a record)
+   *     reinstated version is a write) and supersede (a retirement closes a record), and only a
+   *     HUMAN authority retires a HUMAN-authored record
+   * @param access the caller's view, as for {@link #planTaskRevert}
    * @throws TaskRevertPlan.StaleException if the segment moved since the dry run (journalled
    *     CONFLICT); nothing is reverted
-   * @throws TaskRevertPlan.RefusedException if the policy refuses the authority (journalled
+   * @throws TaskRevertPlan.RefusedException if the policy or the authority gate refuses (journalled
    *     REFUSED); nothing is reverted
    */
   public TaskRevertPlan.Outcome applyTaskRevert(
       MemoryScope writer,
       Instant since,
+      Instant until,
       String fingerprint,
       String by,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
-      Instant now) {
+      Instant now,
+      CandidateAccess access) {
     Objects.requireNonNull(writer, "writer");
     Objects.requireNonNull(since, "since");
     Objects.requireNonNull(fingerprint, "fingerprint");
     Objects.requireNonNull(by, "by");
     Objects.requireNonNull(now, "now");
+    Objects.requireNonNull(access, "access");
     var segment = writer.segment();
     synchronized (writeLock) {
-      var plan = TaskRevertPlan.compute(segmentRecords(segment), writer, since);
+      var records = segmentRecords(segment);
+      var plan = TaskRevertPlan.compute(records, writer, since, until, access.admits());
       var revertId = plan.revertId();
       if (!plan.fingerprint().equals(fingerprint)) {
-        journalConsolidation(
+        var asked = TaskRevertPlan.revertIdOf(fingerprint);
+        if (records.stream()
+            .anyMatch(r -> asked.equals(r.metadata().get(TaskRevertPlan.TASK_REVERT_KEY)))) {
+          // This dry run was applied already: answering it again changes nothing (review N1).
+          return new TaskRevertPlan.Outcome(asked, List.of(), List.of(), List.of());
+        }
+        journalRevert(
             segment,
             "(task-revert)",
-            null,
             null,
             AdmissionJournal.Outcome.CONFLICT,
             null,
@@ -3843,18 +3870,11 @@ public final class MemoryStore implements AutoCloseable {
       if (plan.isEmpty()) {
         return new TaskRevertPlan.Outcome(revertId, List.of(), List.of(), List.of());
       }
-      var policy = writePolicies.forScope(segment);
-      var refusal =
-          retirementRefusal(java.util.Optional.ofNullable(authority), policy, "revert a task");
-      if (refusal == null && authority != null && !policy.mayAdmit(authority)) {
-        refusal =
-            "authority " + authority + " may not admit in this scope (" + policy.describe() + ")";
-      }
+      var refusal = taskRevertRefusal(segment, plan, authority);
       if (refusal != null) {
-        journalConsolidation(
+        journalRevert(
             segment,
             "(task-revert)",
-            null,
             null,
             AdmissionJournal.Outcome.REFUSED,
             null,
@@ -3864,11 +3884,12 @@ public final class MemoryStore implements AutoCloseable {
         throw new TaskRevertPlan.RefusedException(refusal);
       }
       var cause = "task revert " + revertId + " by " + by;
-      var taskContent = new java.util.HashSet<String>();
+      var taskValidFroms =
+          TaskRevertPlan.taskValidFroms(
+              records.stream().filter(access.admits()).toList(), writer, since, until);
       var retired = new ArrayList<String>();
       for (var id : plan.retire()) {
         var record = get(segment, id).orElseThrow();
-        taskContent.add(record.contentHash());
         var claim =
             InvalidationClaim.of(
                 record.validity().validFrom(), InvalidationReason.RETRACTED, by, now);
@@ -3881,7 +3902,7 @@ public final class MemoryStore implements AutoCloseable {
                 .withoutMetadata(REVIEW_KEY)
                 .withMetadata(TaskRevertPlan.TASK_REVERT_KEY, revertId));
         retired.add(id);
-        journalConsolidation(
+        journalRevert(
             record,
             AdmissionJournal.Outcome.RETIRED,
             null,
@@ -3895,55 +3916,95 @@ public final class MemoryStore implements AutoCloseable {
             now);
       }
       var restored = new ArrayList<TaskRevertPlan.Restored>();
+      var restoredIds = new java.util.HashMap<String, String>();
       for (var reinstatement : plan.reinstate()) {
-        var taskWrite = get(segment, reinstatement.supersededBy()).orElseThrow();
-        taskContent.add(taskWrite.contentHash());
-        var version =
-            reinstatedVersion(segment, reinstatement.incumbentId(), revertId, taskContent, now);
-        writeReinstated(version, reinstatement.incumbentId());
-        restored.add(new TaskRevertPlan.Restored(reinstatement.incumbentId(), version.id()));
-        journalConsolidation(
+        var original = get(segment, reinstatement.incumbentId()).orElseThrow();
+        var version = reinstatedVersion(original, revertId, taskValidFroms, now);
+        writeReinstated(version, original.id());
+        if (!get(segment, version.id()).map(TaskRevertPlan::isCurrent).orElse(false)) {
+          throw new IllegalStateException(
+              "task revert " + revertId + " wrote " + version.id() + " closed; it must be current");
+        }
+        // Closed at its own valid-from, recorded now: as known now only the new version holds,
+        // and a read as of earlier knowledge still finds the original (review S3).
+        var closing =
+            InvalidationClaim.causedBy(
+                original.validity().validFrom(),
+                InvalidationReason.SUPERSEDED,
+                version.contentHash(),
+                by,
+                now);
+        writeWithExistingEmbedding(original.withValidity(original.validity().invalidate(closing)));
+        restored.add(new TaskRevertPlan.Restored(original.id(), version.id()));
+        restoredIds.put(original.id(), version.id());
+        journalRevert(
+            original,
+            AdmissionJournal.Outcome.RETIRED,
+            version.id(),
+            cause + ": reinstated as " + version.id(),
+            authority,
+            now);
+        journalRevert(
             version,
             AdmissionJournal.Outcome.ADMITTED,
-            taskWrite.id(),
-            cause + ": reinstated " + reinstatement.incumbentId() + ", superseded by the task",
+            original.id(),
+            cause
+                + ": reinstated "
+                + original.id()
+                + ", superseded by task write "
+                + reinstatement.supersededBy(),
             authority,
             now);
       }
       var items = new ArrayList<String>();
       for (var held : plan.review()) {
-        get(segment, held.taskWriteId()).ifPresent(t -> taskContent.add(t.contentHash()));
-        var version =
-            reinstatedVersion(segment, held.incumbentId(), revertId, taskContent, now)
-                .withMetadata(REVIEW_KEY, "pending");
-        writeReinstated(version, held.incumbentId());
+        String candidate;
+        com.integrallis.memory.api.review.ReviewItem.Kind kind;
+        MemoryRecord journalled;
+        if (held.kind() == TaskRevertPlan.Held.Kind.PINNED) {
+          journalled = get(segment, held.recordId()).orElseThrow();
+          candidate = journalled.id();
+          kind = com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED;
+        } else {
+          var original = get(segment, held.recordId()).orElseThrow();
+          journalled =
+              reinstatedVersion(original, revertId, taskValidFroms, now)
+                  .withMetadata(REVIEW_KEY, "pending");
+          writeReinstated(journalled, original.id());
+          candidate = journalled.id();
+          kind =
+              held.currentId().isPresent()
+                  ? com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT
+                  : com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED;
+        }
+        var incumbent =
+            held.kind() == TaskRevertPlan.Held.Kind.PINNED
+                ? java.util.Optional.<String>empty()
+                : held.currentId().map(id -> restoredIds.getOrDefault(id, id));
         var item =
             new com.integrallis.memory.api.review.ReviewItem(
                 "review-" + java.util.UUID.randomUUID(),
                 segment,
-                held.currentId().isPresent()
-                    ? com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT
-                    : com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED,
-                version.id(),
-                held.currentId(),
-                held.currentId().isPresent() ? List.of() : List.of(held.incumbentId()),
+                kind,
+                candidate,
+                incumbent,
+                kind == com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED
+                        && held.kind() != TaskRevertPlan.Held.Kind.PINNED
+                    ? List.of(held.recordId())
+                    : List.of(),
                 cause + ": " + held.reason(),
                 com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
                 now,
                 java.util.Optional.empty());
         putReview(reviewKeyOf(segment, item.id()), ReviewItemCodec.encode(item));
         items.add(item.id());
-        journalConsolidation(
-            version,
-            AdmissionJournal.Outcome.ADMITTED,
-            held.incumbentId(),
-            cause
-                + ": held "
-                + held.incumbentId()
-                + " for review "
-                + item.id()
-                + ", "
-                + held.reason(),
+        journalRevert(
+            journalled,
+            held.kind() == TaskRevertPlan.Held.Kind.PINNED
+                ? AdmissionJournal.Outcome.REFUSED
+                : AdmissionJournal.Outcome.ADMITTED,
+            held.kind() == TaskRevertPlan.Held.Kind.PINNED ? null : held.recordId(),
+            cause + ": " + held.reason() + "; review " + item.id(),
             authority,
             now);
       }
@@ -3951,6 +4012,80 @@ public final class MemoryStore implements AutoCloseable {
       cascadeRetiredSources();
       return new TaskRevertPlan.Outcome(revertId, retired, restored, items);
     }
+  }
+
+  /**
+   * Why the scope's policy or the authority gate refuses a task revert, or null. The policy must
+   * let the authority admit and supersede. And, as admission's trust gate keeps a less-trusted
+   * claim from retiring a more-trusted one, a revert retires a HUMAN-authored record only under a
+   * HUMAN authority (review S1).
+   */
+  private String taskRevertRefusal(
+      MemoryScope segment,
+      TaskRevertPlan plan,
+      com.integrallis.memory.api.provenance.WriteAuthority authority) {
+    var policy = writePolicies.forScope(segment);
+    var refusal =
+        retirementRefusal(java.util.Optional.ofNullable(authority), policy, "revert a task");
+    if (refusal != null) {
+      return refusal;
+    }
+    if (authority != null && !policy.mayAdmit(authority)) {
+      return "authority " + authority + " may not admit in this scope (" + policy.describe() + ")";
+    }
+    for (var id : plan.retire()) {
+      var record = get(segment, id).orElseThrow();
+      if (authorityOf(record).orElse(null)
+              == com.integrallis.memory.api.provenance.WriteAuthority.HUMAN
+          && authority != com.integrallis.memory.api.provenance.WriteAuthority.HUMAN) {
+        return "authority "
+            + authority
+            + " may not retire "
+            + id
+            + ", which a HUMAN authority wrote; revert as HUMAN";
+      }
+    }
+    return null;
+  }
+
+  /** A revert's journal line, naming the agent whose record it is (review N3). */
+  private void journalRevert(
+      MemoryRecord record,
+      AdmissionJournal.Outcome outcome,
+      String otherId,
+      String detail,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      Instant now) {
+    var current = journal;
+    if (current == null) {
+      return;
+    }
+    current.record(
+        new AdmissionJournal.Entry(
+            nextSequence(record.scope()),
+            now,
+            record.scope().segmentKey(),
+            record.id(),
+            outcome,
+            Optional.ofNullable(record.metadata().get("subject")),
+            Optional.ofNullable(record.metadata().get("predicate")),
+            Optional.ofNullable(otherId),
+            detail,
+            Optional.ofNullable(authority),
+            record.scope().agentId()));
+  }
+
+  /** A revert's journal line naming no stored record (a refusal or a conflict). */
+  private void journalRevert(
+      MemoryScope segment,
+      String id,
+      String otherId,
+      AdmissionJournal.Outcome outcome,
+      String subject,
+      String detail,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      Instant now) {
+    journalConsolidation(segment, id, subject, null, outcome, otherId, detail, authority, now);
   }
 
   /**
@@ -3997,32 +4132,24 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * A new version of {@code incumbentId} for a task revert: its content and metadata without the
-   * supersession pointer, its own valid-from, and only the claims the task's writes did not cause,
-   * recorded at {@code now} under {@code <id>~<revertId>}.
+   * A new version of {@code original} for a task revert: its content and metadata without the
+   * supersession pointer, its own valid-from, and only the claims the task's writes did not cause
+   * (matched by {@link TaskRevertPlan#causedByTask}), recorded at {@code now} under {@code
+   * <id>~<revertId>}.
    */
-  private MemoryRecord reinstatedVersion(
-      MemoryScope segment,
-      String incumbentId,
-      String revertId,
-      java.util.Set<String> taskContent,
-      Instant now) {
-    var original = get(segment, incumbentId).orElseThrow();
+  private static MemoryRecord reinstatedVersion(
+      MemoryRecord original, String revertId, java.util.Set<Instant> taskValidFroms, Instant now) {
     var metadata = new java.util.LinkedHashMap<>(original.metadata());
     metadata.remove(SUPERSEDED_BY_KEY);
     metadata.remove(REVIEW_KEY);
     metadata.put(TaskRevertPlan.TASK_REVERT_KEY, revertId);
-    metadata.put(TaskRevertPlan.REINSTATES_KEY, incumbentId);
-    var kept = new java.util.LinkedHashSet<InvalidationClaim>();
-    for (var claim : original.validity().invalidations()) {
-      if (claim.causeContentHash().map(taskContent::contains).orElse(false)) {
-        continue;
-      }
-      kept.add(claim);
-    }
+    metadata.put(TaskRevertPlan.REINSTATES_KEY, original.id());
+    var kept =
+        new java.util.LinkedHashSet<>(
+            TaskRevertPlan.claimsNotCausedByTask(original, taskValidFroms));
     return version(
         original,
-        incumbentId + "~" + revertId,
+        original.id() + "~" + revertId,
         metadata,
         new com.integrallis.memory.api.temporal.TemporalValidity(
             original.validity().validFrom(), kept, now, Instant.MAX),

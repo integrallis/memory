@@ -26,9 +26,10 @@ the committed fixture (`memory-core/src/test/resources/journal/v1-fixture.ndjson
 byte for byte (`JournalFormatV1Test`), so an encoding change is caught either way.
 
 A record's history (`AdmissionJournal.history`, facade `journalHistory`, REST
-`GET /api/v1/audit/journal`) is every line naming it, following `otherId` forward from each
-retirement or supersession, in sequence order: the record's validity timeline from the journal
-alone.
+`GET /api/v1/audit/journal`) is every line naming it, as its `recordId` or as the `otherId` of a
+line about another record (a claim that superseded it, one it left standing, a duplicate of it),
+following `otherId` forward from each retirement or supersession, in sequence order: the record's
+validity timeline from the journal alone.
 
 A `CONSTRUCTED` line (#55) records a scope's construction: its first admission, or its first
 admission after the construction in force changed. Its detail names the revision, the first twelve

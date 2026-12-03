@@ -591,17 +591,23 @@ class AgentIsolationConformanceTest {
     // #293: a task revert names its writer; the planner's task is the planner's to revert.
     f.add(
         cell(
-            "Memory.previewTaskRevert(Principal,MemoryScope,Instant)",
-            (x, who) -> unlessDenied(() -> x.memory.previewTaskRevert(who, PLANNER_SCOPE, T0))));
+            "Memory.previewTaskRevert(Principal,MemoryScope,Instant,Instant)",
+            (x, who) ->
+                unlessDenied(() -> x.memory.previewTaskRevert(who, PLANNER_SCOPE, T0, null))));
     f.add(
         cell(
-            "Memory.applyTaskRevert(Principal,MemoryScope,Instant,String,WriteAuthority)",
+            "Memory.applyTaskRevert(Principal,MemoryScope,Instant,Instant,String,WriteAuthority)",
             (x, who) ->
                 unlessDenied(
                     () -> {
-                      var plan = x.memory.previewTaskRevert(who, PLANNER_SCOPE, later());
+                      var plan = x.memory.previewTaskRevert(who, PLANNER_SCOPE, later(), null);
                       x.memory.applyTaskRevert(
-                          who, PLANNER_SCOPE, later(), plan.fingerprint(), WriteAuthority.HUMAN);
+                          who,
+                          PLANNER_SCOPE,
+                          later(),
+                          null,
+                          plan.fingerprint(),
+                          WriteAuthority.HUMAN);
                     })));
     f.add(
         cell(
@@ -1040,10 +1046,28 @@ class AgentIsolationConformanceTest {
     }
   }
 
+  /**
+   * Paths an agent may take only for its own writes whatever the isolation policy (#293 review N6):
+   * a task revert undoes a writer's task, and another agent's task is the user's to revert.
+   */
+  static final Set<String> OWN_WRITES_ONLY =
+      Set.of(
+          "Memory.previewTaskRevert(Principal,MemoryScope,Instant,Instant)",
+          "Memory.applyTaskRevert(Principal,MemoryScope,Instant,Instant,String,WriteAuthority)");
+
   @ParameterizedTest(name = "{0}")
   @MethodSource("table")
   void withIsolationOffAnotherAgentReachesEverythingAsBefore(Cell cell) {
     try (var open = new Fixture(IsolationPolicy.open())) {
+      if (OWN_WRITES_ONLY.contains(cell.path())) {
+        assertThat(cell.probe().reaches(open, CODER))
+            .as("%s as coder: an agent reverts only its own writes", cell.path())
+            .isFalse();
+        assertThat(open.deniedLineNames("coder"))
+            .as("%s journals the refusal", cell.path())
+            .isTrue();
+        return;
+      }
       assertThat(cell.probe().reaches(open, CODER)).as("%s as coder", cell.path()).isTrue();
     }
   }
