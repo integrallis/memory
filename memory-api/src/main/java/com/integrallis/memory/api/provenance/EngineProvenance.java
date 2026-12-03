@@ -49,9 +49,17 @@ import java.util.Set;
  */
 public final class EngineProvenance {
 
+  /**
+   * On an engine derivation that names no agent (a segment's summary, arc, global or trunk): the
+   * agents whose records it restates, comma-separated, empty for none (#480, re-review of #487).
+   * Stamped when the derivation is written, so agent isolation reads it instead of walking the
+   * derivation trail; only the engine may state it, or a caller could unhide a summary.
+   */
+  public static final String RESTATES_AGENTS = "restatesAgents";
+
   /** The metadata keys only the engine writes. */
   public static final Set<String> RESERVED_KEYS =
-      Set.of("supersededBy", "supersedes", "proposal", "wm.sourceTurns");
+      Set.of("supersededBy", "supersedes", "proposal", "wm.sourceTurns", RESTATES_AGENTS);
 
   /** The metadata key prefixes only the engine writes. */
   public static final Set<String> RESERVED_PREFIXES = Set.of("dreaming.");
