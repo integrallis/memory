@@ -101,7 +101,8 @@ class DifficultyGateReadsUnservedHitsTest {
         v,
         AdmissionSettings.defaults(),
         d -> {},
-        at);
+        at,
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"));
   }
 
   private static void plain(MemoryStore store, String id, String content, float... v) {
@@ -111,6 +112,7 @@ class DifficultyGateReadsUnservedHitsTest {
         v,
         AdmissionSettings.defaults(),
         d -> {},
-        T0);
+        T0,
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"));
   }
 }
