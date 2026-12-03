@@ -101,6 +101,24 @@ class EngineProvenanceConformanceTest {
             "Memory.supersede(Principal,MemoryScope,String,String,MemoryRecord,long)",
             (m, r) ->
                 m.supersede(SELF, JORDAN, "existing", null, r, m.engine().erasureEpoch(JORDAN))),
+        // Staging (review of #467, fourth pass): a staged record is promoted on the caller's
+        // behalf,
+        // so it is a caller's write too, refused when staged.
+        new Path(
+            "TaskScope.note(MemoryRecord) then succeed",
+            (m, r) -> {
+              try (var task = m.openTask(SELF, JORDAN, TaskOptions.defaults())) {
+                task.note(r);
+                task.succeed();
+              }
+            }),
+        new Path(
+            "WorkingMemorySessions.stage(MemoryScope,MemoryRecord,Instant) then promote",
+            (m, r) -> {
+              var session = JORDAN.withSession("s-stage");
+              m.sessions().stage(session, r, T0);
+              m.promote(SELF, session);
+            }),
         new Path(
             "SecuredMemoryStore.admissible(Principal,MemoryRecord)",
             (m, r) -> m.secured().admissible(SELF, r)));

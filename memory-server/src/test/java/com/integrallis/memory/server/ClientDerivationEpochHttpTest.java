@@ -192,4 +192,32 @@ class ClientDerivationEpochHttpTest {
         .isTrue();
     assertThat(memory.engine().records(scope)).hasSize(1);
   }
+
+  /**
+   * Deliberate and conservative: an erasure advances the segment's epoch even when there was
+   * nothing to erase, so a write handing back the epoch read before it is refused. The store keeps
+   * no record of what an epoch covered, so it cannot tell a harmless empty erasure from one that
+   * removed what the client read.
+   */
+  @Test
+  void anErasureOfAnEmptySegmentStillRefusesAWriteFromBeforeIt() throws Exception {
+    var user = "u-epoch-empty";
+    var epoch =
+        mvc.perform(
+                post("/api/v1/memories/search")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(Map.of("userId", user, "query", "anything"))))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getHeader("Memory-Erasure-Epoch");
+    erase(user, "DSAR-empty");
+    mvc.perform(
+            post("/api/v1/memories")
+                .header("If-Erasure-Epoch", epoch)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body(user, "Jordan prefers tea.")))
+        .andExpect(status().isConflict());
+    assertThat(memory.engine().records(MemoryScope.of("default", user))).isEmpty();
+  }
 }
