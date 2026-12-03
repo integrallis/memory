@@ -45,8 +45,9 @@ import org.modeljars.ModelLoadOptions;
  *
  * <p>Two real models: the smallest qualified one (MiniLM, an encoder with learned positions), and
  * the server's default (EmbeddingGemma, whose rotary position state is what the CI failure raced
- * on). Both are opened offline: a build without the weights in its cache skips the case rather than
- * downloading them. CI exercises the same path end to end in scenario 38.
+ * on). Opened offline unless {@code MEMORY_FETCH_TEST_WEIGHTS=true}, which CI's build job sets
+ * beside a weights cache; locally, a build without the weights cached skips the case. Scenario 38
+ * drives the same path end to end.
  */
 class ConcurrentEmbeddingTest {
 
@@ -68,6 +69,15 @@ class ConcurrentEmbeddingTest {
     OPEN.values().forEach(ModelJarsEmbedder::close);
   }
 
+  /**
+   * Whether the weights may be downloaded: CI's build job sets {@code
+   * MEMORY_FETCH_TEST_WEIGHTS=true} beside a model-weights cache, so these cases run there rather
+   * than skip. Locally, absent weights skip the case and nothing is downloaded.
+   */
+  private static boolean fetchWeights() {
+    return "true".equals(System.getenv("MEMORY_FETCH_TEST_WEIGHTS"));
+  }
+
   private static ModelJarsEmbedder shared(String coordinate) {
     var embedder =
         OPEN.computeIfAbsent(
@@ -76,7 +86,8 @@ class ConcurrentEmbeddingTest {
               try {
                 return new ModelJarsEmbedder(
                     ModelJars.openEmbedding(
-                        ModelJar.of(c), ModelLoadOptions.builder().offline(true).build()),
+                        ModelJar.of(c),
+                        ModelLoadOptions.builder().offline(!fetchWeights()).build()),
                     c);
               } catch (RuntimeException | LinkageError e) {
                 return null;

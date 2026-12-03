@@ -112,6 +112,44 @@ class ProjectionWriteBackTest {
   }
 
   @Test
+  void anEditNeitherInheritsPiiNotesNorLowersSensitivity() throws IOException {
+    // Review of #477 (#462): the secured path's PII notes describe the text an edit replaces, and
+    // this path runs no PII protector to recompute them, so it drops them and keeps the access
+    // policy rather than resetting a CONFIDENTIAL record to the default.
+    var flagged =
+        MemoryRecord.create(
+                "dana-mobile",
+                ProjectionScenario.SCOPE,
+                MemoryType.SEMANTIC,
+                "Dana's mobile is 415-555-0192.",
+                Map.of(
+                    WriteAuthority.KEY,
+                    "HUMAN",
+                    "pii",
+                    "PHONE",
+                    "piiSensitivity",
+                    "INTERNAL->CONFIDENTIAL (PHONE)"),
+                NOW.minusSeconds(60))
+            .withAccess(
+                com.integrallis.memory.api.security.AccessPolicy.defaults()
+                    .withSensitivity(com.integrallis.memory.api.security.Sensitivity.CONFIDENTIAL));
+    store.remember(flagged, new float[] {0, 0, 1});
+    Projection.render(store, ProjectionScenario.SCOPE, dir);
+
+    edit(Projection.pathOf(flagged), "415-555-0192", "the shared inbox");
+    apply();
+
+    var current =
+        store.records(ProjectionScenario.SCOPE).stream()
+            .filter(r -> r.validity().isOpenValidity() && r.content().contains("shared inbox"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(current.metadata()).doesNotContainKeys("pii", "piiSensitivity");
+    assertThat(current.access().sensitivity())
+        .isEqualTo(com.integrallis.memory.api.security.Sensitivity.CONFIDENTIAL);
+  }
+
+  @Test
   void theStrictReaderParsesEveryFileTheRendererWrites() throws Exception {
     for (var file : ProjectionFormatTest.recordFiles()) {
       var parsed = FrontMatter.parse(Files.readString(file));

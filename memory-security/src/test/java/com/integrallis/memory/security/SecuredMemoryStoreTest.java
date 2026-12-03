@@ -239,6 +239,37 @@ class SecuredMemoryStoreTest {
   }
 
   @Test
+  void anUpdateRecomputesPiiNotesInsteadOfCopyingThemForward() {
+    // Review of #477: an update starts from the old version's metadata (REST PUT, CLI update), so a
+    // copied pii/piiSensitivity note would describe text the update removed.
+    admitAs(JORDAN_SELF, "Reach me at jordan@example.com after five.");
+    var old = engine.get(JORDAN, "p1").orElseThrow();
+    var replacement =
+        MemoryRecord.create(
+            "p2",
+            JORDAN,
+            MemoryType.SEMANTIC,
+            "Jordan prefers the shared inbox now.",
+            new java.util.HashMap<>(old.metadata()),
+            T1);
+
+    store.supersede(
+        JORDAN_SELF,
+        JORDAN,
+        "p1",
+        null,
+        replacement,
+        text -> new float[] {0, 1, 0},
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T1);
+
+    var updated = engine.get(JORDAN, "p2").orElseThrow();
+    assertThat(updated.metadata()).doesNotContainKeys("pii", "piiSensitivity");
+    assertThat(updated.access().sensitivity()).isEqualTo(Sensitivity.INTERNAL);
+  }
+
+  @Test
   void aFindingNeverLowersARecordAlreadyAboveConfidential() {
     store.admit(
         JORDAN_SELF,
