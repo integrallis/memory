@@ -24,10 +24,20 @@ PHONE	Berlin +49 30 901820 extension 12.
 PHONE	Sydney support +61 2 9374 4000.
 PHONE	Tokyo branch +81 3-1234-5678.
 PHONE	Reach Sam on 555-0192-4471 after six.
+# --- phone numbers main's pattern caught that a first version of the new one missed (review of #477)
+PHONE	Mi movil es 612 345 678.
+PHONE	Reach her at +1.415.555.0192 after five.
+PHONE	Contact: tel:+14155550192
+PHONE	Phone:415-555-0192
+PHONE	Call 415-555-0192x123 for billing
+PHONE	Message me at https://wa.me/14155550192 today
+PHONE	Reach 415-555-0192/415-555-0193
 # --- public IP addresses that must be caught
 IP_ADDRESS	The attacker connected from 8.8.4.4 twice.
 IP_ADDRESS	Customer's home IP was 52.14.3.9 during the session.
 IP_ADDRESS	Allow-list 151.101.1.69:443 for the CDN.
+IP_ADDRESS	client 2607:f8b0:4005:80a::200e connected
+IP_ADDRESS	Customer's IPv6 was 2a02:8070:c18c:a100:a1b2:c3d4:e5f6:7890 at checkout.
 # --- other kinds still caught
 EMAIL	Reach me at jordan@example.com after five.
 NATIONAL_ID	SSN 123-45-6789 on the form.
@@ -67,3 +77,11 @@ EMAIL,PHONE	Write to ops@example.com or call 415-555-0192.
 -	The budget is 12 500 000 for the year.
 -	Pi to eight places is 3.14159265.
 -	Ticket ATLAS-20451 is blocked on review.
+# --- shapes the widened phone and new IPv6 checks must still refuse
+-	The standup is at 09:30:00 and the retro at 16:00:00.
+-	The switch reports MAC 00:1A:2B:3C:4D:5E on port 7.
+-	Link-local fe80::1ff:fe23:4567:890a and loopback ::1 are on the host.
+-	The ULA prefix fd12:3456:789a::/48 is for the lab.
+-	Docs example 2001:db8::1 in the runbook.
+-	Upgraded the agent to v1.2.3.4 on every node.
+-	Release 2026.11.3/2026.11.4 notes are in the wiki.

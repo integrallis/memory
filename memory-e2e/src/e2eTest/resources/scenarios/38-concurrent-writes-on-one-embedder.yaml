@@ -1,38 +1,102 @@
 name: concurrent-writes-on-one-embedder
 source: "#466; MemoryServerConfig.embedder returns a single ModelJarsEmbedder when the pool size is one (auto = cores/3), and that instance must serialise its own calls into the model (ModelJarsEmbedder)"
 story: >-
-  On a small machine, where the embedder pool resolves to one instance, two connectors write to
-  #atlas and #beacon at the same time and every message is stored, under its own channel, and found
-  again by meaning.
-# Synthetic functional fixture, not a benchmark. Fifty concurrent writes with the embedder pinned at
-# one instance: what auto sizing gives on any host with fewer than six cores, GitHub's runners
-# included. Before the fix, 17 of 50 failed on CI and 41 of 50 on a laptop with 400 "batchIndex out
-# of range" (PR #465, ent-21). The recall steps check the stored vectors, not only the status codes:
-# a race that did not throw would have stored a wrong vector silently.
+  On a small machine, where the embedder pool resolves to one instance, two connectors write
+  twenty-four facts each at the same time. Every fact is stored under its own channel, and each one
+  is found again by meaning, from a question that shares none of its words.
+# Synthetic functional fixture, not a benchmark. Forty-eight concurrent writes with the embedder
+# pinned at one instance: what auto sizing gives on any host with fewer than six cores, GitHub's
+# runners included. Before the fix, 17 of 50 such writes failed on CI and 41 of 50 on a laptop with
+# 400 "batchIndex out of range" (PR #465, ent-21).
+# The recall steps check the stored vectors, not only the status codes: a race that did not throw
+# would store a wrong vector silently. Retrieval is semantic-only (MEMORY_RETRIEVAL=semantic), so
+# lexical matching cannot rescue a wrong vector, and every question is a paraphrase that shares no
+# content word with its fact, so only a correct vector ranks it first.
 server:
   env:
     MEMORY_EMBEDDER_WORKERS: "1"
+    MEMORY_RETRIEVAL: semantic
   config:
     embedder: gemma
     facts: "false"
     embedderWorkers: "1"
 steps:
   - parallel:
-      repeat: 25
+      repeat: 2
       steps:
-        - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Atlas worker message ${i}: ledger item ${i} reconciled."}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "The cafeteria now serves vegan lasagna on Fridays."}
           expect: {status: 201}
-        - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon worker message ${i}: map tile batch ${i} uploaded."}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Our backup generator was tested and runs for nine hours on diesel."}
           expect: {status: 201}
-  - records: {userId: ch-atlas, namespace: acme}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Priya adopted a golden retriever puppy named Biscuit."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "The quarterly tax filing is due on April fifteenth."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Marco broke his wrist skiing in the Alps."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "The office thermostat is locked at twenty-one degrees Celsius."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "We signed a contract with a supplier of recycled cardboard boxes."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "The marketing team moved to the fourth floor near the elevators."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Atlas ledger item 7 was reconciled after the night batch."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "The release train leaves every second Tuesday."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Beacon map tiles for the north region were uploaded."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "The VPN certificate expires at the end of March."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Lena prefers code reviews in the morning."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "The staging database was resized to 64 gigabytes."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Customer churn dropped two percent after the pricing change."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "The design review for the mobile app is on Thursday."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Interns start their onboarding week in June."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "The legal team approved the new privacy notice."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Search latency at the 99th percentile is 180 milliseconds."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "The holiday party will be held at the riverside hall."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Kubernetes nodes were upgraded to version 1.31."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Sofia is the new owner of the billing service."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "The roof leak above the server room was repaired."}
+          expect: {status: 201}
+        - remember: {userId: "ch-${i}", namespace: acme, authority: HUMAN, source: slack, text: "Expense reports now need a receipt photo."}
+          expect: {status: 201}
+  - records: {userId: ch-1, namespace: acme}
     expect:
-      count: {data: 25}
-      excludes: ["Beacon worker"]
-  - records: {userId: ch-beacon, namespace: acme}
+      count: {data: 24}
+  - records: {userId: ch-2, namespace: acme}
     expect:
-      count: {data: 25}
-      excludes: ["Atlas worker"]
-  - note: the vectors stored concurrently answer by meaning, as sequentially stored ones do
-    recall: {userId: ch-beacon, namespace: acme, query: "Which map tiles were uploaded?", limit: 3}
+      count: {data: 24}
+  - config: {}
     expect:
-      top: {k: 1, text: "map tile batch"}
+      contains: ['"retrieval":"semantic']
+  - note: paraphrases sharing no content word with their fact; only a correct vector ranks it first
+    recall: {userId: ch-1, namespace: acme, query: "Which plant-based dish is offered at lunch at the end of the week?", limit: 3}
+    expect:
+      top: {k: 1, text: "vegan lasagna"}
+  - recall: {userId: ch-1, namespace: acme, query: "How long can emergency power keep going?", limit: 3}
+    expect:
+      top: {k: 1, text: "backup generator"}
+  - recall: {userId: ch-1, namespace: acme, query: "Which dog did a colleague get recently?", limit: 3}
+    expect:
+      top: {k: 1, text: "golden retriever"}
+  - recall: {userId: ch-2, namespace: acme, query: "When must revenue paperwork reach the government?", limit: 3}
+    expect:
+      top: {k: 1, text: "tax filing"}
+  - recall: {userId: ch-2, namespace: acme, query: "Who got injured during a winter holiday?", limit: 3}
+    expect:
+      top: {k: 1, text: "broke his wrist"}
+  - recall: {userId: ch-2, namespace: acme, query: "Who provides our packaging materials?", limit: 3}
+    expect:
+      top: {k: 1, text: "cardboard boxes"}

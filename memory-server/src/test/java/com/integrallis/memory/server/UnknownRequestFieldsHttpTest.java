@@ -237,10 +237,71 @@ class UnknownRequestFieldsHttpTest {
         .andExpect(jsonPath("$.error", containsString("scopes")));
   }
 
+  @Test
+  void aQueryParameterTheRouteDoesNotTakeIsRefused() throws Exception {
+    // A misspelt agentId once read as the user: the same silent drop as an unknown body field.
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                    "/api/v1/records")
+                .param("userId", "uf-q")
+                .param("agentid", "helper"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", containsString("agentid")));
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                    "/api/v1/records")
+                .param("userId", "uf-q")
+                .param("agentId", "helper"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void aSearchFilterTheServerDoesNotApplyIsRefusedWhenSetAwayFromItsDefault() throws Exception {
+    // includeRaptorSummaries / includeRaptorLeaves read as filters; RAPTOR does not exist here, so
+    // asking to exclude them (false) would be silently ignored. The harness's own value (true, the
+    // reference default) is accepted and reported as not applied.
+    send(
+            "/api/v1/memories/search",
+            Map.of("userId", "uf-r", "query", "tea", "includeRaptorSummaries", false))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", containsString("includeRaptorSummaries")));
+    send(
+            "/api/v1/memories/search",
+            Map.of("userId", "uf-r", "query", "tea", "includeRaptorLeaves", false))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", containsString("includeRaptorLeaves")));
+    send(
+            "/api/v1/memories/search",
+            Map.of(
+                "userId",
+                "uf-r",
+                "query",
+                "tea",
+                "includeRaptorSummaries",
+                true,
+                "includeRaptorLeaves",
+                true))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Memory-Ignored-Fields", containsString("includeRaptorLeaves")));
+  }
+
   @Autowired
   @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
   private org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
       handlers;
+
+  /** By reflection, so this test also compiles (and fails) against a build without the check. */
+  @SuppressWarnings("unchecked")
+  private static List<String> uncheckedComponents(Class<?> type) {
+    try {
+      return (List<String>)
+          com.integrallis.memory.server.api.BodyFieldsAdvice.class
+              .getMethod("uncheckedComponents", Class.class)
+              .invoke(null, type);
+    } catch (ReflectiveOperationException e) {
+      throw new AssertionError("BodyFieldsAdvice.uncheckedComponents is missing", e);
+    }
+  }
 
   @Test
   void everyRouteThatBindsABodyChecksItsFields() {
@@ -263,7 +324,13 @@ class UnknownRequestFieldsHttpTest {
                                 a.annotationType()
                                     .getName()
                                     .equals("com.integrallis.memory.server.api.RequestKeys"));
-                if (type.isRecord() || declaresKeys) {
+                if (type.isRecord()) {
+                  // Every nested record must sit in a shape the check descends into.
+                  uncheckedComponents(type)
+                      .forEach(path -> unchecked.add(mapping + " -> nested " + path));
+                  continue;
+                }
+                if (declaresKeys) {
                   continue;
                 }
                 unchecked.add(mapping + " -> " + method + " binds " + type.getSimpleName());

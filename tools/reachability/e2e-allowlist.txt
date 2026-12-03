@@ -42,7 +42,6 @@ memory.server.rerank.enabled  debt-2026-12-02 #448
 memory.server.rerank.model  debt-2026-12-02 #448
 memory.server.rerank.over-fetch  debt-2026-12-02 #448
 memory.server.retrieval.graph-hops  debt-2026-12-02 #448
-memory.server.retrieval.mode  debt-2026-12-02 #448
 memory.server.retrieval.narrate-expansion  debt-2026-12-02 #448
 memory.server.retrieval.recency  debt-2026-12-02 #448
 memory.server.retrieval.source-channel  debt-2026-12-02 #448
