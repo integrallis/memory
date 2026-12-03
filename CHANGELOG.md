@@ -72,6 +72,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - Pattern-note ids are a SHA-256 of the source id and the sorted session ids, where they were a
     `List.hashCode`. When the sessions a memory recurs in grow, its note is superseded instead of
     joined by another.
+  - pattern-notes no longer counts a turn that retracts the text (`No, X`, read by the same parser
+    stale-invalidation uses) as a recurrence, so a fact retracted in two sessions is not noted as
+    recurring.
 - Admission switches the server could not reach are properties now (#448 WP2), every one off or
   at the library default, reported on `/api/v1/config`, and documented in `application.yml`:
   - The typed decision gate (#69): `memory.server.admission.decision-gate.enabled` (off) asks, for
