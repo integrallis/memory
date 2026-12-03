@@ -234,6 +234,19 @@ public final class ObjectStoreFloor implements DurableStorage {
   private String currentDescriptorKey = "";
   private long lastVectorsGeneration = -1;
 
+  /** The attempt the bucket's manifest named when this directory last saw it (open or commit). */
+  private volatile String head = "";
+
+  /** The attempt whose conditional put is in flight, kept in the marker until it is resolved. */
+  private volatile String pendingAttempt = "";
+
+  /**
+   * An attempt a previous process of this directory had in flight when it stopped (from the
+   * marker), which may still land late; it counts as this process's own until a commit of this
+   * process lands, after which its put (expecting an older etag) can no longer.
+   */
+  private volatile Set<String> inheritedAttempts = Set.of();
+
   /** Whether attempts since the last collection may have left objects behind. */
   private boolean orphansPossible = true;
 
@@ -489,10 +502,24 @@ public final class ObjectStoreFloor implements DurableStorage {
                   + " wrote, or move the local copy aside to start a new floor from it.");
         }
         this.generation = -1;
+        // An attempt a previous process had in flight against an empty bucket may still land.
+        var inherited = new java.util.TreeSet<>(marker.inherited());
+        if (!marker.pending().isEmpty()) {
+          inherited.add(marker.pending());
+        }
+        this.inheritedAttempts = Set.copyOf(inherited);
         writeMarker(-1);
       } else {
-        restoredLogs = settle(current);
+        restoredLogs = settle(current, marker);
         this.generation = current.generation();
+        this.head = current.writer();
+        var inherited = new java.util.TreeSet<>(marker.inherited());
+        if (!marker.pending().isEmpty()) {
+          inherited.add(marker.pending());
+        }
+        if (!inherited.contains(current.writer())) {
+          this.inheritedAttempts = Set.copyOf(inherited);
+        }
         this.currentDescriptorKey = descriptorKey(current);
         writeMarker(current.generation());
       }
@@ -923,6 +950,12 @@ public final class ObjectStoreFloor implements DurableStorage {
             "cannot write generation " + next + " of the object-store floor under '" + prefix + "'",
             e);
       }
+      try {
+        pendingAttempt = attempt;
+        writeMarker(generation); // the attempt is on disk before its put can land
+      } catch (IOException e) {
+        throw new UncheckedIOException("cannot record a commit attempt in the floor's marker", e);
+      }
       String newEtag;
       try {
         newEtag = manifests.compareAndPut(manifest, etag);
@@ -985,7 +1018,11 @@ public final class ObjectStoreFloor implements DurableStorage {
           cause != null ? cause : new IOException("conditional put refused, manifest unchanged"));
     }
     var found = loaded.manifest();
-    if (found.isEmpty() || !found.writer().startsWith(writer + ".")) {
+    if (found.isEmpty()
+        || !(found.writer().startsWith(writer + "." + session + ".")
+            || inheritedAttempts.contains(found.writer()))) {
+      // Not an attempt this process made in this session: another process, even one with this
+      // directory's writer id (a copied directory, a restored marker), has committed. Fence.
       throw fence(found);
     }
     try {
@@ -1065,6 +1102,9 @@ public final class ObjectStoreFloor implements DurableStorage {
 
   /** Bookkeeping after a generation became this floor's current one. */
   private void committed(FloorDescriptor descriptor) {
+    head = descriptor.writer();
+    pendingAttempt = "";
+    inheritedAttempts = Set.of();
     commits.incrementAndGet();
     retryDelayMillis = 1_000;
     try {
@@ -1311,7 +1351,16 @@ public final class ObjectStoreFloor implements DurableStorage {
    *
    * @return whether any log was restored, in whole or in part, from the bucket
    */
-  private boolean settle(FloorDescriptor current) throws IOException {
+  private boolean settle(FloorDescriptor current, Marker marker) throws IOException {
+    // Only when the bucket still names the generation this directory last saw (the head it opened
+    // on or committed, or the attempt it had in flight) is local state the bucket lacks this
+    // directory's own, built on the bucket's head. Otherwise another writer has committed since,
+    // and local writes the bucket does not hold are from before that: refused, never shipped.
+    var ours =
+        !current.writer().isEmpty()
+            && (current.writer().equals(marker.head())
+                || current.writer().equals(marker.pending())
+                || marker.inherited().contains(current.writer()));
     var refused = new ArrayList<String>();
     var restoredAny = false;
     for (var chain : chains) {
@@ -1332,6 +1381,9 @@ public final class ObjectStoreFloor implements DurableStorage {
         continue;
       }
       if (localIncarnation > store.incarnation()) {
+        if (!ours) {
+          throw stale(current, marker, chain.name, "an unshipped compaction");
+        }
         // A compaction this directory made and has not shipped: the next commit ships it whole.
         LOG.log(
             System.Logger.Level.INFO,
@@ -1348,6 +1400,9 @@ public final class ObjectStoreFloor implements DurableStorage {
       if (localLength >= store.length()) {
         var digest = prefixDigest(chain.file, store.length());
         if (digest != null && hex(cloneDigest(digest).digest()).equals(store.sha256())) {
+          if (localLength > store.length() && !ours) {
+            throw stale(current, marker, chain.name, "unshipped writes");
+          }
           chain.continueFrom(store, digest, 0);
           continue;
         }
@@ -1379,6 +1434,26 @@ public final class ObjectStoreFloor implements DurableStorage {
               + " this copy belongs to.");
     }
     return restoredAny;
+  }
+
+  /** The refusal for local state the bucket lacks when another writer has committed since. */
+  private IllegalStateException stale(
+      FloorDescriptor current, Marker marker, String log, String what) {
+    return new IllegalStateException(
+        "this directory's "
+            + what
+            + " in the "
+            + log
+            + " log are from generation "
+            + marker.generation()
+            + "; the bucket is at "
+            + current.generation()
+            + " by writer "
+            + current.writer()
+            + ". Another writer has committed since this directory last saw the floor, so shipping"
+            + " them would overwrite its commits. Nothing was written. Move "
+            + localCache
+            + " aside to restore from the floor.");
   }
 
   /** The digest of {@code file}'s first {@code length} bytes, or {@code null} if it is shorter. */
@@ -1599,16 +1674,23 @@ public final class ObjectStoreFloor implements DurableStorage {
     return prefix + GENERATIONS + String.format("%020d", generation) + "-" + attempt;
   }
 
-  /** The local marker: the generation last committed here, and this directory's writer id. */
-  private record Marker(long generation, String writer) {}
+  /**
+   * The local marker: the generation last committed here, this directory's writer id, the attempt
+   * the bucket named when this directory last saw it ({@code head}), and the attempt in flight.
+   */
+  private record Marker(
+      long generation, String writer, String head, String pending, Set<String> inherited) {}
 
   private static Marker readMarker(Path localCache) throws IOException {
     var file = localCache.resolve(MARKER);
     if (!Files.isRegularFile(file)) {
-      return new Marker(-1, null);
+      return new Marker(-1, null, "", "", Set.of());
     }
     var generation = -1L;
     String writer = null;
+    var head = "";
+    var pending = "";
+    var inherited = new java.util.TreeSet<String>();
     for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
       var parts = line.trim().split(" ");
       try {
@@ -1616,6 +1698,12 @@ public final class ObjectStoreFloor implements DurableStorage {
           generation = Long.parseLong(parts[1]);
         } else if (parts.length == 2 && parts[0].equals("writer")) {
           writer = parts[1];
+        } else if (parts.length == 2 && parts[0].equals("head")) {
+          head = parts[1];
+        } else if (parts.length == 2 && parts[0].equals("pending")) {
+          pending = parts[1];
+        } else if (parts.length == 2 && parts[0].equals("inherited")) {
+          inherited.add(parts[1]);
         } else if (!line.isBlank()) {
           throw new NumberFormatException("unknown line");
         }
@@ -1623,7 +1711,7 @@ public final class ObjectStoreFloor implements DurableStorage {
         throw new IOException("unreadable floor marker " + file + ": '" + line + "'", e);
       }
     }
-    return new Marker(generation, writer);
+    return new Marker(generation, writer, head, pending, Set.copyOf(inherited));
   }
 
   /** Writes the marker, forced, renamed into place, and the directory forced after the rename. */
@@ -1635,6 +1723,15 @@ public final class ObjectStoreFloor implements DurableStorage {
         out.append("generation ").append(number).append('\n');
       }
       out.append("writer ").append(writer).append('\n');
+      if (!head.isEmpty()) {
+        out.append("head ").append(head).append('\n');
+      }
+      if (!pendingAttempt.isEmpty()) {
+        out.append("pending ").append(pendingAttempt).append('\n');
+      }
+      for (var attempt : inheritedAttempts) {
+        out.append("inherited ").append(attempt).append('\n');
+      }
       var tmp = localCache.resolve(MARKER + ".tmp");
       Files.writeString(tmp, out.toString(), StandardCharsets.UTF_8);
       try (var channel =

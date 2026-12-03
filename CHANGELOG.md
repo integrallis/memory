@@ -286,6 +286,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
   the oldest unshipped write; with no commit interval a failed commit is retried with backoff; the
   vectors generation is read before the logs, so a restore never brings vectors back ahead of their
   records. `FloorFaultSimulationTest` checks the floor's invariants under randomized faults.
+  After a third review, the floor fences on any doubt: an attempt is this process's own only if it
+  carries this process's session (a fresh token per open, in every attempt key) or is an attempt a
+  previous process of this directory had in flight (kept in the marker); a manifest naming this
+  directory's writer id with another session (a copied directory, a restored marker) fences. A local
+  log holding writes or a compaction the bucket lacks is shipped only when the bucket still names
+  the generation this directory last saw; otherwise opening refuses, naming both generations and
+  the other writer. `tools/floor-mutations/mutate.sh` reintroduces each defect the reviews found and
+  checks that the simulation catches it.
 - `SummarySurvivalSweep` (#265) selects its cases: `-Psurvival.caseIds=<id,..>` runs exactly those
   cases in that order (an unknown id is an error), `-Psurvival.sample=<n>:<seed>` draws a
   deterministic sample stratified by question type (proportional by largest remainder, at least
