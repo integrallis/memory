@@ -1,26 +1,14 @@
 name: ent-21-concurrent-writes-on-a-single-embedder
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-21, found by ent-20 on CI; MemoryServerConfig.embedder returns a bare ModelJarsEmbedder when the pool size is one (auto = cores/3, MemoryServerConfig.java:74-76, :93-96)"
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-21, found by ent-20 on CI (#466, fixed by #477: ModelJarsEmbedder serialises every call into its model)"
 story: >-
   On a small machine, where the embedder pool resolves to one instance, the connector's workers
   still ingest #atlas and #beacon at the same time and every message is stored.
 # Synthetic functional fixture, not a benchmark. The same concurrent writes as ent-20, doubled to a
-# hundred so the race shows on every run, with the embedder pinned at one instance: what auto sizing
-# gives on any host with fewer than six cores, GitHub's runners included. Every failed write must be
-# the race's own 400, so a dead server or another error cannot stand in for it. The race corrupts
-# shared model state and shows more than one symptom: "batchIndex out of range" from RotaryTable,
-# the model's softmax guard reporting NaN or positive infinity in its input ("softmax input
-# contains ..."), all 400; and a 500 behind Spring's generic "Internal Server Error" body, whose
-# cause in the server log is an ArrayIndexOutOfBoundsException in the model's
-# EncoderForwardPass.embedTokens (models EncoderForwardPass.java:330). A 500 from another defect
-# would also be accepted here: the generic body cannot tell them apart. Measured on an i7-9750H with
-# 100 writes: 18 local runs, all failed, 82 to 100 writes in each.
-expectedToFail:
-  issue: "#466"
-  step: 1
-  status: [400, 500]
-  failure: ", expected 201"
-  bodyContains: ["batchIndex out of range", "softmax input contains", "Internal Server Error"]
-  reason: "a pool of one is a bare ModelJarsEmbedder with no serialisation, and concurrent calls race on the model's shared state (RotaryTable, encoder buffers)"
+# hundred, with the embedder pinned at one instance: what auto sizing gives on any host with fewer
+# than six cores, GitHub's runners included. Found by ent-20 on CI and filed as #466; before #477
+# serialised ModelJarsEmbedder, 18 local runs all failed (82 to 100 of the writes, with
+# "batchIndex out of range", "softmax input contains" NaN or positive infinity, or a 500 from the
+# model's encoder). It now runs as a plain scenario: every write must be stored.
 server:
   env:
     MEMORY_EMBEDDER_WORKERS: "1"
