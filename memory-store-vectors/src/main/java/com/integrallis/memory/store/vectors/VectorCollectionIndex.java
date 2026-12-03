@@ -315,19 +315,26 @@ public final class VectorCollectionIndex implements VectorIndex {
    *     with other collections
    * @param localCache a local directory used as the working copy (must be absolute)
    * @param dimension the embedding dimension
+   * @param generation the vectors generation an empty cache is hydrated at: {@link #CURRENT} for
+   *     the one the bucket's {@code CURRENT} names, a generation number for that one (an {@link
+   *     ObjectStoreFloor} passes the one its descriptor records, so the logs and the vectors come
+   *     back at the same commit), or a negative number to hydrate nothing
    * @throws EmbeddingSpaceMismatchException if the collection records a recipe
    */
   public static VectorCollectionIndex persistentIn(
-      StorageBackend backend, String keyPrefix, Path localCache, int dimension) {
+      StorageBackend backend, String keyPrefix, Path localCache, int dimension, long generation) {
     var shipping = Shipping.of(backend, keyPrefix);
     Objects.requireNonNull(localCache, "localCache");
-    shipping.hydrate(localCache);
+    shipping.hydrate(localCache, generation);
     return openAt(localCache, dimension, shipping);
   }
 
+  /** Hydrate at the generation the bucket's {@code CURRENT} names. */
+  public static final long CURRENT = Long.MIN_VALUE;
+
   /**
    * Persistent over an object store, bound to an embedding recipe (#61): {@link
-   * #persistentIn(StorageBackend, String, Path, int)} with the recipe checks of {@link
+   * #persistentIn(StorageBackend, String, Path, int, long)} with the recipe checks of {@link
    * #persistentIn(Path, EmbeddingRecipe)}.
    *
    * <p>The recipe sidecar is written to the bucket ({@code <keyPrefix>recipe.json}) before any
@@ -335,15 +342,20 @@ public final class VectorCollectionIndex implements VectorIndex {
    * so a collection restored from the bucket alone carries its recipe and a restore after a commit
    * killed part-way still opens ({@code RecipeAnchorTrapTest}, {@code ObjectStoreFloorTest}).
    *
+   * @param generation as for {@link #persistentIn(StorageBackend, String, Path, int, long)}
    * @throws EmbeddingSpaceMismatchException if the collection records another recipe, or holds
    *     vectors and records none
    */
   public static VectorCollectionIndex persistentIn(
-      StorageBackend backend, String keyPrefix, Path localCache, EmbeddingRecipe recipe) {
+      StorageBackend backend,
+      String keyPrefix,
+      Path localCache,
+      EmbeddingRecipe recipe,
+      long generation) {
     var shipping = Shipping.of(backend, keyPrefix);
     Objects.requireNonNull(localCache, "localCache");
     Objects.requireNonNull(recipe, "recipe");
-    shipping.hydrate(localCache);
+    shipping.hydrate(localCache, generation);
     var index = openAt(localCache, recipe, shipping);
     try {
       shipping.putRecipe(localCache);
@@ -373,7 +385,7 @@ public final class VectorCollectionIndex implements VectorIndex {
      * Pulls the bucket's current generation and its recipe sidecar into {@code localCache} when it
      * holds no collection; a local collection is the working copy and is left alone.
      */
-    void hydrate(Path localCache) {
+    void hydrate(Path localCache, long generation) {
       if (holdsCollection(localCache)) {
         return;
       }
@@ -384,12 +396,44 @@ public final class VectorCollectionIndex implements VectorIndex {
           // Unanchored until a pulled manifest names it; vectors ignores it otherwise.
           Files.write(localCache.resolve(FileFormat.RECIPE_FILE), recipe);
         }
-        com.integrallis.vectors.db.GenerationSync.pull(backend, prefix, localCache);
+        if (generation == CURRENT) {
+          com.integrallis.vectors.db.GenerationSync.pull(backend, prefix, localCache);
+        } else if (generation >= 0) {
+          pullGeneration(localCache, generation);
+        }
       } catch (IOException e) {
         throw new UncheckedIOException(
             "cannot restore the vectors collection from the object store under '" + prefix + "'",
             e);
       }
+    }
+
+    /**
+     * Downloads {@code gen-N/} as vectors' {@code GenerationSync.pull} downloads the generation
+     * {@code CURRENT} names, then publishes the local {@code CURRENT} last, with vectors' own
+     * atomic write. Refuses when the bucket no longer holds that generation.
+     */
+    private void pullGeneration(Path localCache, long generation) throws IOException {
+      var name = FileFormat.generationDirName(generation);
+      var keys = backend.list(prefix + name + "/");
+      if (keys.isEmpty()) {
+        throw new IOException(
+            "the object store holds no vectors generation "
+                + generation
+                + " under '"
+                + prefix
+                + "', which the floor's descriptor names");
+      }
+      var target = localCache.resolve(name);
+      Files.createDirectories(target);
+      for (var key : keys) {
+        var data = backend.get(key);
+        if (data == null) {
+          throw new IOException("vectors object " + key + " vanished during the restore");
+        }
+        Files.write(target.resolve(key.substring(key.lastIndexOf('/') + 1)), data);
+      }
+      GenerationDirectory.writeCurrentAtomic(localCache, generation);
     }
 
     /** Ships the local recipe sidecar, if any, unless the bucket already holds the same bytes. */

@@ -43,6 +43,7 @@ com.integrallis.memory.api.erasure.StaleForgetException#previewId  library-only:
 com.integrallis.memory.core.MemoryStore#forget  library-only: outright single-record deletion for code embedding MemoryStore (demos/workbench); no surface by design (DELETE retires, erasure removes a segment); exposing it is an owner decision
 
 # WP6 object-store floor (in progress)
+com.integrallis.memory.store.vectors.ObjectStoreFloor$Builder#ledgerCommitWait  library tuning: how long an erasure-ledger write waits for its floor commit; the server uses the default bound (5 s), and the library tests shorten it
 com.integrallis.memory.store.vectors.ObjectStoreFloor#open  library entry point: the one-call form of builder(...).open() that Memory.Builder.persistentIn(DurableStorage) documents for applications; the server and CLI use builder() or the static readers
 com.integrallis.memory.store.vectors.EmbeddingSpaceMismatchException#requested  debt-2026-12-02 #448
 com.integrallis.memory.store.vectors.EmbeddingSpaceMismatchException#stored  debt-2026-12-02 #448

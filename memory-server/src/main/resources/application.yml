@@ -21,6 +21,11 @@ management:
       show-components: never
       probes:
         enabled: true
+      group:
+        readiness:
+          # objectStorageFloor (#61) is DOWN while the object-store floor is further behind the
+          # local logs than memory.server.storage.max-lag; always UP without a floor.
+          include: readinessState,objectStorageFloor
 
 memory:
   server:
@@ -61,6 +66,10 @@ memory:
       # Generations kept for point-in-time restores (ObjectStoreFloor.restoreAt). An erasure purge
       # deletes every generation but the newest, so no retained one holds an erased segment.
       retain-generations: ${MEMORY_STORAGE_RETAIN_GENERATIONS:2}
+      # Readiness (/actuator/health/readiness) reports DOWN while the bucket is further behind the
+      # local logs than this; empty = five commit intervals. /api/v1/config reports the lag as
+      # storage.lagMillis and storage.lagBytes, and every failing commit logs a WARN with it.
+      max-lag: ${MEMORY_STORAGE_MAX_LAG:}
     embedder: ${MEMORY_EMBEDDER:gemma} # gemma | minilm
     audit:
       # Newline-delimited JSON of every admission decision -- admitted, duplicate, superseded,

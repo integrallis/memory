@@ -63,6 +63,7 @@ public class ObjectStorage {
    * @param path the root directory of a {@code local-file} backend
    * @param commitInterval how often the floor group-commits
    * @param retainGenerations how many generations the bucket keeps for point-in-time reads
+   * @param maxLag how far behind the bucket may fall before readiness reports DOWN
    */
   public record Settings(
       String backend,
@@ -72,11 +73,13 @@ public class ObjectStorage {
       String region,
       String path,
       Duration commitInterval,
-      int retainGenerations) {
+      int retainGenerations,
+      Duration maxLag) {
 
     /** The default: no backend. */
     public static Settings none() {
-      return new Settings("none", "", "memory/", "", "", "", Duration.ofSeconds(1), 2);
+      return new Settings(
+          "none", "", "memory/", "", "", "", Duration.ofSeconds(1), 2, Duration.ofSeconds(5));
     }
 
     /** Whether a backend is configured. */
@@ -89,10 +92,30 @@ public class ObjectStorage {
       var out = new LinkedHashMap<String, String>();
       out.put("backend", backend);
       out.put("bucket", bucket);
-      out.put("endpoint", endpoint);
+      out.put("endpoint", redacted(endpoint));
       out.put("region", region);
       out.put("path", path);
+      out.put("maxLag", maxLag.toString());
       return out;
+    }
+
+    /**
+     * {@code endpoint} with any user information replaced by {@code ***}: a URL like {@code
+     * http://key:secret@minio:9000} is accepted (the AWS SDK ignores the user part; credentials
+     * come from its provider chain) but never reported or logged as typed.
+     */
+    static String redacted(String endpoint) {
+      if (endpoint == null || endpoint.isBlank()) {
+        return endpoint;
+      }
+      var at = endpoint.indexOf('@');
+      var scheme = endpoint.indexOf("://");
+      var slash = endpoint.indexOf('/', scheme < 0 ? 0 : scheme + 3);
+      if (at < 0 || (slash >= 0 && at > slash)) {
+        return endpoint;
+      }
+      var start = scheme < 0 ? 0 : scheme + 3;
+      return endpoint.substring(0, start) + "***" + endpoint.substring(at);
     }
   }
 
@@ -105,12 +128,14 @@ public class ObjectStorage {
       @Value("${memory.server.storage.region:}") String region,
       @Value("${memory.server.storage.path:}") String path,
       @Value("${memory.server.storage.commit-interval:PT1S}") String commitInterval,
-      @Value("${memory.server.storage.retain-generations:2}") int retainGenerations) {
+      @Value("${memory.server.storage.retain-generations:2}") int retainGenerations,
+      @Value("${memory.server.storage.max-lag:}") String maxLag) {
     var kind = backend == null || backend.isBlank() ? "none" : backend.trim();
     if (!BACKENDS.contains(kind)) {
       throw new IllegalArgumentException(
           "unknown memory.server.storage.backend '" + kind + "' — expected one of " + BACKENDS);
     }
+    var interval = Duration.parse(commitInterval);
     return new Settings(
         kind,
         bucket,
@@ -118,8 +143,13 @@ public class ObjectStorage {
         endpoint,
         region,
         path,
-        Duration.parse(commitInterval),
-        retainGenerations);
+        interval,
+        retainGenerations,
+        maxLag == null || maxLag.isBlank()
+            ? (interval.isZero() || interval.isNegative()
+                ? Duration.ofSeconds(5)
+                : interval.multipliedBy(5))
+            : Duration.parse(maxLag));
   }
 
   /**
@@ -147,6 +177,37 @@ public class ObjectStorage {
         .ownsBackend(true)
         .backendName(settings.backend())
         .open();
+  }
+
+  /**
+   * Readiness for the floor (#61): DOWN while the bucket is further behind the local logs than
+   * {@code memory.server.storage.max-lag}, so an orchestrator stops sending writes a lost disk
+   * would lose; UP otherwise, and always UP without a floor. Part of the readiness group
+   * (application.yml).
+   */
+  @Bean("objectStorageFloor")
+  org.springframework.boot.health.contributor.HealthIndicator objectStorageFloorHealth(
+      org.springframework.beans.factory.ObjectProvider<com.integrallis.memory.facade.Memory> memory,
+      Settings settings) {
+    return () -> {
+      var serving = memory.getIfAvailable();
+      var floor =
+          serving == null
+              ? java.util.Optional.<com.integrallis.memory.api.store.DurableStorage>empty()
+              : serving.durableStorage();
+      if (floor.isEmpty() || !(floor.get() instanceof ObjectStoreFloor objectStore)) {
+        return org.springframework.boot.health.contributor.Health.up().build();
+      }
+      var lag = objectStore.lag();
+      var builder =
+          lag.compareTo(settings.maxLag()) > 0
+              ? org.springframework.boot.health.contributor.Health.down()
+              : org.springframework.boot.health.contributor.Health.up();
+      return builder
+          .withDetail("lagMillis", lag.toMillis())
+          .withDetail("maxLagMillis", settings.maxLag().toMillis())
+          .build();
+    };
   }
 
   static StorageBackend backend(Settings settings) {

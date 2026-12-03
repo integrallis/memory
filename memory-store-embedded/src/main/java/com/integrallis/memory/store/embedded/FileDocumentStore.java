@@ -343,6 +343,7 @@ public final class FileDocumentStore implements DocumentStore {
           }
           forceDirectory(log);
           compactions++;
+          onCompacted.run();
         } catch (IOException e) {
           deleteQuietly(temp);
           throw new UncheckedIOException("cannot compact document log at " + log, e);
@@ -368,6 +369,18 @@ public final class FileDocumentStore implements DocumentStore {
       }
       target.force(true);
     }
+  }
+
+  private volatile Runnable onCompacted = () -> {};
+
+  /**
+   * Runs {@code listener} after every successful compaction, once the rewritten log is in place and
+   * before any write can follow it (the write lock is held), so the listener sees exactly the
+   * rewritten log (#61: the object-store floor records it as a compaction it may ship, telling a
+   * real compaction from a log that lost its tail). It must not call back into this store's writes.
+   */
+  public void onCompacted(Runnable listener) {
+    this.onCompacted = Objects.requireNonNull(listener, "listener");
   }
 
   /** Serialises compactions of this store; never held with {@link #writeLock} first. */

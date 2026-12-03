@@ -267,7 +267,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   point-in-time copy with the newest ledger), `FileDocumentStore.readCommitted`. The object-store
   `VectorCollectionIndex.persistentIn` openers now hydrate an empty cache from the bucket and apply
   the same recipe checks as the file-backed ones. No timing is claimed; restore times are printed by
-  the tests only.
+  the tests only. After an adversarial review: every object written before the conditional put
+  (descriptor, segments) is keyed by its commit attempt and never overwritten; a put whose response
+  was lost, or that a retry answered 412, is resolved by reading the manifest back (adopted when it
+  names the attempt, fenced when it names another writer); a local log that is a strict prefix of the
+  committed one gets its tail back from the bucket and a divergent one is accepted only when this
+  directory recorded the compaction that produced it; a restore hydrates the vectors generation the
+  descriptor records; erasure-ledger writes wait at most `ledgerCommitWait` for their commit and
+  never fail because the bucket is down (the erasure response says `durableFloor: pending`); the lag
+  is reported (`storage.lagMillis`, `storage.lagBytes`), logged at WARN on every failing commit, and
+  readiness goes DOWN past `memory.server.storage.max-lag` (default five commit intervals); an
+  endpoint's user information is redacted from `/api/v1/config`.
 - `SummarySurvivalSweep` (#265) selects its cases: `-Psurvival.caseIds=<id,..>` runs exactly those
   cases in that order (an unknown id is an error), `-Psurvival.sample=<n>:<seed>` draws a
   deterministic sample stratified by question type (proportional by largest remainder, at least
