@@ -112,4 +112,35 @@ record Scenario(
   public String toString() {
     return name;
   }
+
+  /**
+   * Refuses two scenario files sharing a numeric prefix ({@code 12-a.yaml}, {@code 12-b.yaml}): a
+   * number names one scenario, and two branches picking the same free number would otherwise both
+   * run under it unnoticed.
+   *
+   * @throws IllegalStateException naming every file of each shared number
+   */
+  static void requireUniqueNumbers(java.util.List<java.nio.file.Path> files) {
+    var byNumber = new java.util.TreeMap<Integer, java.util.List<String>>();
+    for (var file : files) {
+      var name = file.getFileName().toString();
+      var digits = name.replaceFirst("^(\\d+).*$", "$1");
+      if (!digits.equals(name)) {
+        byNumber
+            .computeIfAbsent(Integer.parseInt(digits), k -> new java.util.ArrayList<>())
+            .add(name);
+      }
+    }
+    var shared = new java.util.ArrayList<String>();
+    byNumber.forEach(
+        (number, names) -> {
+          if (names.size() > 1) {
+            shared.add(number + ": " + String.join(", ", names.stream().sorted().toList()));
+          }
+        });
+    if (!shared.isEmpty()) {
+      throw new IllegalStateException(
+          "scenario numbers must be unique; shared: " + String.join("; ", shared));
+    }
+  }
 }

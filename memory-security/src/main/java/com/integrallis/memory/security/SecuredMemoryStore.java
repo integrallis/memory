@@ -714,7 +714,49 @@ public final class SecuredMemoryStore {
       MemoryGovernor governor,
       Instant now) {
     return supersede(
-        principal, scope, id, expectedHash, replacement, embed, settings, governor, now, false);
+        principal,
+        scope,
+        id,
+        expectedHash,
+        replacement,
+        embed,
+        settings,
+        governor,
+        now,
+        false,
+        null);
+  }
+
+  /**
+   * As {@link #supersede(Principal, MemoryScope, String, String, MemoryRecord,
+   * java.util.function.Function, AdmissionSettings, MemoryGovernor, Instant)}, for a replacement
+   * the caller derived from what it read at erasure epoch {@code readEpoch} (#340): refused with
+   * {@code MemoryStore.StaleErasureEpochException}, writing nothing, if the segment was erased
+   * since, checked under the store's lock at write time.
+   */
+  public com.integrallis.memory.api.admission.AdmissionDecision supersede(
+      Principal principal,
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      MemoryRecord replacement,
+      java.util.function.Function<String, float[]> embed,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      long readEpoch) {
+    return supersede(
+        principal,
+        scope,
+        id,
+        expectedHash,
+        replacement,
+        embed,
+        settings,
+        governor,
+        now,
+        false,
+        Long.valueOf(readEpoch));
   }
 
   /**
@@ -732,7 +774,17 @@ public final class SecuredMemoryStore {
       MemoryGovernor governor,
       Instant now) {
     return supersede(
-        principal, scope, id, expectedHash, replacement, embed, settings, governor, now, true);
+        principal,
+        scope,
+        id,
+        expectedHash,
+        replacement,
+        embed,
+        settings,
+        governor,
+        now,
+        true,
+        null);
   }
 
   private com.integrallis.memory.api.admission.AdmissionDecision supersede(
@@ -745,7 +797,8 @@ public final class SecuredMemoryStore {
       AdmissionSettings settings,
       MemoryGovernor governor,
       Instant now,
-      boolean engine) {
+      boolean engine,
+      Long readEpoch) {
     requireTenant(principal, scope);
     requireTenant(principal, replacement.scope());
     requireWritable(principal, scope);
@@ -770,16 +823,21 @@ public final class SecuredMemoryStore {
       throw new AccessDeniedException(principal, "write into " + replacement.scope().segmentKey());
     }
     var prepared = applyPiiPolicy(principal, replacement);
-    return store.supersede(
-        scope,
-        id,
-        expectedHash,
-        prepared,
-        embed.apply(prepared.content()),
-        settings,
-        governor,
-        now,
-        principal.id());
+    var embedding = embed.apply(prepared.content());
+    return readEpoch == null
+        ? store.supersede(
+            scope, id, expectedHash, prepared, embedding, settings, governor, now, principal.id())
+        : store.supersede(
+            scope,
+            id,
+            expectedHash,
+            prepared,
+            embedding,
+            settings,
+            governor,
+            now,
+            principal.id(),
+            readEpoch);
   }
 
   /**

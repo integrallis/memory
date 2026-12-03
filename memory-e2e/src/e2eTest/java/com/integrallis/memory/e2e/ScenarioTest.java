@@ -41,10 +41,12 @@ class ScenarioTest {
       assertThat(url).as("scenarios directory on the e2eTest classpath").isNotNull();
       var dir = Path.of(url.toURI());
       var filter = E2eSettings.scenarioFilter();
-      try (var files = Files.list(dir)) {
+      try (var all = Files.list(dir)) {
+        var yaml = all.filter(f -> f.getFileName().toString().endsWith(".yaml")).toList();
+        // Every file, before the filter: a shared number fails every run, not only a full one.
+        Scenario.requireUniqueNumbers(yaml);
         var list =
-            files
-                .filter(f -> f.getFileName().toString().endsWith(".yaml"))
+            yaml.stream()
                 .filter(f -> filter.map(s -> selected(f, s)).orElse(true))
                 .sorted()
                 .map(Scenario::read)

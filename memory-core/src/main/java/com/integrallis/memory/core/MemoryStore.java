@@ -3808,6 +3808,28 @@ public final class MemoryStore implements AutoCloseable {
       MemoryGovernor governor,
       Instant now,
       String writerId) {
+    return supersede(
+        scope, id, expectedHash, replacement, embedding, settings, governor, now, writerId, null);
+  }
+
+  /**
+   * As {@link #supersede(MemoryScope, String, String, MemoryRecord, float[], AdmissionSettings,
+   * MemoryGovernor, Instant, String)}, for a replacement derived from what its writer read at
+   * erasure epoch {@code readEpoch} (#340): refused with {@link StaleErasureEpochException},
+   * writing nothing, if the segment was erased since. Checked under the write lock with the rest,
+   * so an erasure cannot land between the check and the write.
+   */
+  public AdmissionDecision supersede(
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      MemoryRecord replacement,
+      float[] embedding,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      String writerId,
+      Long readEpoch) {
     Objects.requireNonNull(replacement, "replacement");
     // The typed decision gate is asked about the replacement before the lock, as if the version it
     // replaces were already closed, and never about that version (#456 review D2, D5).
@@ -3843,6 +3865,9 @@ public final class MemoryStore implements AutoCloseable {
       String writerId,
       CandidateAccess access) {
     synchronized (writeLock) {
+      if (readEpoch != null) {
+        requireEpoch(scope, readEpoch);
+      }
       requireOwnedSupersessionMarker(replacement);
       var current = requireCurrent(scope, id, expectedHash, replacement, now);
       // Every reason the replacement might not be stored is settled BEFORE the old version is

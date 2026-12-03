@@ -279,6 +279,17 @@ public final class Memory implements AutoCloseable {
     return secured.admit(who, record, embedder::embed, settings, governor, clock.instant());
   }
 
+  /**
+   * As {@link #remember(Principal, MemoryRecord, AdmissionSettings)}, for a record the caller
+   * derived from what it read at erasure epoch {@code readEpoch} (#340): refused, writing nothing,
+   * if the segment was erased since, checked under the store's lock at write time.
+   */
+  public AdmissionDecision remember(
+      Principal who, MemoryRecord record, AdmissionSettings settings, long readEpoch) {
+    return secured.admit(
+        who, record, embedder::embed, settings, governor, clock.instant(), readEpoch);
+  }
+
   /** Hybrid recall (meaning and keywords) of what the caller may see. */
   public List<MemoryRecord> recall(Principal who, MemoryScope scope, String query, int k) {
     return recall(who, scope, query, k, MemoryFilter.any());
@@ -471,6 +482,32 @@ public final class Memory implements AutoCloseable {
       String id,
       com.integrallis.memory.api.temporal.InvalidationReason reason) {
     return invalidate(who, scope, id, reason, null);
+  }
+
+  /**
+   * As {@link #supersede(Principal, MemoryScope, String, String, MemoryRecord)}, for a replacement
+   * the caller derived from what it read at erasure epoch {@code readEpoch} (#340): refused with
+   * {@code MemoryStore.StaleErasureEpochException}, writing nothing, if the segment was erased
+   * since, checked under the store's lock at write time.
+   */
+  public AdmissionDecision supersede(
+      Principal who,
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      MemoryRecord replacement,
+      long readEpoch) {
+    return secured.supersede(
+        who,
+        scope,
+        id,
+        expectedHash,
+        replacement,
+        embedder::embed,
+        admission,
+        governor,
+        clock.instant(),
+        readEpoch);
   }
 
   /**
