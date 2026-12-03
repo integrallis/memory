@@ -83,7 +83,15 @@ class NoRegressionAgainstMainPhonesTest {
             "+91 98765 43210",
             "+55 11 91234-5678",
             "+7 495 123-45-67",
-            "+353 1 234 5678")
+            "+353 1 234 5678",
+            // Review of #487: the first #479 rules missed these.
+            "Tel: 1131234567",
+            "Delhi landline 1123456789",
+            "UK office 1632960123",
+            "Egypt mobile 1012345678",
+            "phone_at: 4155550192",
+            "created_at 2125550192 is the desk",
+            "His number 0-306-40615-2")
             .stream());
   }
 
