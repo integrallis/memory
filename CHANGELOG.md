@@ -132,6 +132,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
     `SecuredMemoryStore.EngineToken`. `Memory` claims the token once when it builds the store
     (`claimEngineToken`), so `memory.secured()` cannot reach them. `ProposalReview`'s constructor
     takes the token.
+  - The threat model is documented (`EngineToken` javadoc, docs/dreaming.md) and asserted
+    (`EngineTokenTest.inProcessCodeIsTrustedByDesign`). Engine provenance is enforced against
+    every surface and caller path. Code in the embedding JVM is trusted and can bypass it by
+    design.
     - e2e scenario numbers are unique: the loader refuses two files sharing a numeric prefix.
       `12-token-required` and `13-loopback-only` become `54-token-required` and
       `55-loopback-only`.
