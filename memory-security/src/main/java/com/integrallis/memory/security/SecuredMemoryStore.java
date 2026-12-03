@@ -384,9 +384,53 @@ public final class SecuredMemoryStore {
       return true;
     }
     var owner = record.scope().agentId().orElse(null);
-    return owner == null
-        || owner.equals(principal.id())
-        || policy.grantFor(principal.id(), owner).isPresent();
+    if (owner == null) {
+      return restatedForeignAgent(principal, record).isEmpty();
+    }
+    return owner.equals(principal.id()) || policy.grantFor(principal.id(), owner).isPresent();
+  }
+
+  /**
+   * The first agent other than {@code principal} whose record {@code record} restates, when {@code
+   * record} names no agent itself (#480). A summary, arc, global or trunk derived while agent
+   * privacy was off sits in the segment's scope, names no agent, and may restate several agents'
+   * records; read as "the user's own memory" it would hand one agent another's content once privacy
+   * is switched on. So under agent privacy an unowned derived record is read as owned by every
+   * agent its derivation trail ({@link com.integrallis.memory.api.model.Derivation}) reaches,
+   * through derived intermediates (a global's arcs, an arc's sections), and an agent reads it only
+   * when that is no agent but itself. A grant does not open it: a grant's cap counts records, and
+   * one summary can restate any number of them. Summaries written with privacy on name their agent
+   * or restate only unowned records, so they are unaffected; the segment's user reads them all. A
+   * claim walk's narration is not stored and is built only from claims the recall already admitted
+   * (grants and caps included), so it is not a stored derivation and is left alone.
+   */
+  private java.util.Optional<String> restatedForeignAgent(
+      Principal principal, MemoryRecord record) {
+    var sourceIds = com.integrallis.memory.api.model.Derivation.sourceIdsOf(record);
+    if (sourceIds.isEmpty() || store.get(record.scope(), record.id()).isEmpty()) {
+      return java.util.Optional.empty();
+    }
+    var pending = new java.util.ArrayDeque<String>(sourceIds);
+    var seen = new java.util.HashSet<String>();
+    while (!pending.isEmpty()) {
+      var id = pending.poll();
+      if (!seen.add(id)) {
+        continue;
+      }
+      var source = store.get(record.scope(), id);
+      if (source.isEmpty()) {
+        continue;
+      }
+      var owner = source.get().scope().agentId();
+      if (owner.isPresent()) {
+        if (!owner.get().equals(principal.id())) {
+          return owner;
+        }
+        continue;
+      }
+      pending.addAll(com.integrallis.memory.api.model.Derivation.sourceIdsOf(source.get()));
+    }
+    return java.util.Optional.empty();
   }
 
   /**
@@ -422,9 +466,19 @@ public final class SecuredMemoryStore {
     var kept = new java.util.ArrayList<MemoryRecord>(found.size());
     var granted = new java.util.LinkedHashMap<String, Integer>();
     var withheld = new java.util.LinkedHashMap<String, Integer>();
+    var restated = new java.util.LinkedHashMap<String, Integer>();
     for (var record : found) {
       var owner = record.scope().agentId().orElse(null);
-      if (owner == null || owner.equals(principal.id())) {
+      if (owner == null) {
+        var foreign = restatedForeignAgent(principal, record);
+        if (foreign.isPresent()) {
+          restated.merge(foreign.get(), 1, Integer::sum);
+        } else {
+          kept.add(record);
+        }
+        continue;
+      }
+      if (owner.equals(principal.id())) {
         kept.add(record);
         continue;
       }
@@ -466,6 +520,19 @@ public final class SecuredMemoryStore {
                     + (policy.grantFor(principal.id(), owner).isPresent()
                         ? " (over the grant's cap)"
                         : " (no grant)"),
+                com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+                now));
+    restated.forEach(
+        (owner, n) ->
+            store.journalRead(
+                scope,
+                com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED,
+                "agent "
+                    + principal.id()
+                    + " withheld "
+                    + n
+                    + " unowned derived restating "
+                    + owner,
                 com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
                 now));
     return kept;
