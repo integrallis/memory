@@ -20,7 +20,6 @@ com.integrallis.memory.core.inference.HeuristicIntentClassifier#<init>  debt-202
 com.integrallis.memory.core.retrieval.ReciprocalRankFusion#<init>  debt-2026-12-02 #448
 
 # WP3 dreaming stages (in progress)
-com.integrallis.memory.core.dreaming.Transcript#<init>  library-only: value-type convenience for a session no agent owns, for applications building Transcripts for their own Dream; the facade builds them with the owner
 com.integrallis.memory.core.dreaming.Dream#noop  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.DreamTriggers#anyActive  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.DreamTriggers#withEveryAdmissions  debt-2026-12-02 #448
@@ -258,7 +257,6 @@ com.integrallis.memory.core.WorkingMemorySessions#promote  debt-2026-12-02 #448
 com.integrallis.memory.core.WorkingMemorySessions#storeTtlSessionsResaved  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory#expireSessions  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory#recall  debt-2026-12-02 #448
-com.integrallis.memory.facade.Memory#remember  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory#session  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#accessEvaluator  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#clock  debt-2026-12-02 #448
@@ -279,7 +277,6 @@ com.integrallis.memory.inference.LocalChatModel#tokenCount  debt-2026-12-02 #448
 com.integrallis.memory.inference.LocalChatModel$Usage#decodeTokensPerSecond  debt-2026-12-02 #448
 com.integrallis.memory.inference.ModelJarsEmbedder#modelId  debt-2026-12-02 #448
 com.integrallis.memory.inference.ModelRef#hosted  debt-2026-12-02 #448
-com.integrallis.memory.security.SecuredMemoryStore#admit  debt-2026-12-02 #448 (the read-epoch overload: reached only from Memory#remember(Principal,MemoryRecord,long), itself listed; its engine callers moved to admitDerived)
 com.integrallis.memory.security.SecuredMemoryStore#<init>  debt-2026-12-02 #448
 com.integrallis.memory.security.SecuredMemoryStore#recall  debt-2026-12-02 #448
 com.integrallis.memory.security.SecuredMemoryStore#withDefaults  debt-2026-12-02 #448

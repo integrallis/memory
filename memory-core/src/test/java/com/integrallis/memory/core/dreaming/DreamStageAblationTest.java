@@ -159,6 +159,7 @@ class DreamStageAblationTest {
     var transcript =
         new Transcript(
             "s1",
+            java.util.Optional.empty(),
             List.of(MemoryMessage.user("no, berlin", TURN), MemoryMessage.assistant("ack", T0)));
 
     var stage = DreamStages.of(CLOCK).staleInvalidation();
@@ -173,7 +174,8 @@ class DreamStageAblationTest {
   void staleInvalidationAloneProducesNothingWhenNoContradictionMarkerIsPresent() {
     var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
     var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
-    var transcript = new Transcript("s1", List.of(MemoryMessage.user("berlin", T0)));
+    var transcript =
+        new Transcript("s1", java.util.Optional.empty(), List.of(MemoryMessage.user("berlin", T0)));
 
     var stage = DreamStages.of(CLOCK).staleInvalidation();
     var changes = stage.propose(generation, List.of(transcript));
@@ -185,7 +187,9 @@ class DreamStageAblationTest {
   void verificationBackfillAloneProducesAVerifyWhenATranscriptConfirmsARecord() {
     var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
     var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
-    var transcript = new Transcript("s1", List.of(MemoryMessage.user("yes, berlin", TURN)));
+    var transcript =
+        new Transcript(
+            "s1", java.util.Optional.empty(), List.of(MemoryMessage.user("yes, berlin", TURN)));
 
     var stage = DreamStages.of(CLOCK).verificationBackfill();
     var changes = stage.propose(generation, List.of(transcript));
@@ -199,7 +203,8 @@ class DreamStageAblationTest {
   void verificationBackfillAloneProducesNothingWhenNoConfirmationMarkerIsPresent() {
     var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
     var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
-    var transcript = new Transcript("s1", List.of(MemoryMessage.user("berlin", T0)));
+    var transcript =
+        new Transcript("s1", java.util.Optional.empty(), List.of(MemoryMessage.user("berlin", T0)));
 
     var stage = DreamStages.of(CLOCK).verificationBackfill();
     var changes = stage.propose(generation, List.of(transcript));
@@ -211,8 +216,12 @@ class DreamStageAblationTest {
   void patternNotesAloneProducesAnAddWhenTheRecordTextAppearsInTwoSessionTranscripts() {
     var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
     var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
-    var t1 = new Transcript("s1", List.of(MemoryMessage.user("visited berlin", T0)));
-    var t2 = new Transcript("s2", List.of(MemoryMessage.user("also in berlin", T0)));
+    var t1 =
+        new Transcript(
+            "s1", java.util.Optional.empty(), List.of(MemoryMessage.user("visited berlin", T0)));
+    var t2 =
+        new Transcript(
+            "s2", java.util.Optional.empty(), List.of(MemoryMessage.user("also in berlin", T0)));
 
     var stage = DreamStages.of(CLOCK).patternNotes();
     var changes = stage.propose(generation, List.of(t1, t2));
@@ -242,7 +251,9 @@ class DreamStageAblationTest {
   void staleInvalidationSkipsARecordAlreadyClosed() {
     var r1 = closed(MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0));
     var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
-    var t1 = new Transcript("s1", List.of(MemoryMessage.user("no, berlin", TURN)));
+    var t1 =
+        new Transcript(
+            "s1", java.util.Optional.empty(), List.of(MemoryMessage.user("no, berlin", TURN)));
 
     assertThat(DreamStages.of(CLOCK).staleInvalidation().propose(generation, List.of(t1)))
         .isEmpty();
@@ -251,7 +262,9 @@ class DreamStageAblationTest {
   @Test
   void verificationBackfillSkipsAClosedRecordAndOneItAlreadyVerifiedFromTheSameTurn() {
     var stage = DreamStages.of(CLOCK).verificationBackfill();
-    var t1 = new Transcript("s1", List.of(MemoryMessage.user("yes, berlin", TURN)));
+    var t1 =
+        new Transcript(
+            "s1", java.util.Optional.empty(), List.of(MemoryMessage.user("yes, berlin", TURN)));
     var open = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
     var proposed =
         stage.propose(
@@ -276,7 +289,9 @@ class DreamStageAblationTest {
                 new Generation(SCOPE, List.of(verified), java.util.Optional.empty()), List.of(t1)))
         .as("already verified from this turn")
         .isEmpty();
-    var t2 = new Transcript("s2", List.of(MemoryMessage.user("yes, berlin", TURN)));
+    var t2 =
+        new Transcript(
+            "s2", java.util.Optional.empty(), List.of(MemoryMessage.user("yes, berlin", TURN)));
     assertThat(
             stage.propose(
                 new Generation(SCOPE, List.of(verified), java.util.Optional.empty()),
@@ -294,8 +309,12 @@ class DreamStageAblationTest {
   void patternNotesSkipANoteTheGenerationHoldsAndNeverNoteANote() {
     var stage = DreamStages.of(CLOCK).patternNotes();
     var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
-    var t1 = new Transcript("s1", List.of(MemoryMessage.user("visited berlin", T0)));
-    var t2 = new Transcript("s2", List.of(MemoryMessage.user("also in berlin", T0)));
+    var t1 =
+        new Transcript(
+            "s1", java.util.Optional.empty(), List.of(MemoryMessage.user("visited berlin", T0)));
+    var t2 =
+        new Transcript(
+            "s2", java.util.Optional.empty(), List.of(MemoryMessage.user("also in berlin", T0)));
     var note =
         stage
             .propose(
@@ -312,7 +331,9 @@ class DreamStageAblationTest {
   void patternNotesAloneProducesNothingWhenTheRecordAppearsInOnlyOneSession() {
     var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
     var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
-    var t1 = new Transcript("s1", List.of(MemoryMessage.user("visited berlin", T0)));
+    var t1 =
+        new Transcript(
+            "s1", java.util.Optional.empty(), List.of(MemoryMessage.user("visited berlin", T0)));
 
     var stage = DreamStages.of(CLOCK).patternNotes();
     var changes = stage.propose(generation, List.of(t1));
@@ -333,9 +354,14 @@ class DreamStageAblationTest {
     var t1 =
         new Transcript(
             "s1",
+            java.util.Optional.empty(),
             List.of(MemoryMessage.user("no, berlin", TURN), MemoryMessage.user("yes, rome", TURN)));
-    var t2 = new Transcript("s2", List.of(MemoryMessage.user("visited oslo", TURN)));
-    var t3 = new Transcript("s3", List.of(MemoryMessage.user("back in oslo", TURN)));
+    var t2 =
+        new Transcript(
+            "s2", java.util.Optional.empty(), List.of(MemoryMessage.user("visited oslo", TURN)));
+    var t3 =
+        new Transcript(
+            "s3", java.util.Optional.empty(), List.of(MemoryMessage.user("back in oslo", TURN)));
 
     var dream =
         Dream.staged(
@@ -423,7 +449,9 @@ class DreamStageAblationTest {
             Map.of("topics", "again"),
             TURN.plusSeconds(1));
     var generation = new Generation(SCOPE, List.of(before, after), java.util.Optional.empty());
-    var t1 = new Transcript("s1", List.of(MemoryMessage.user("no, berlin", TURN)));
+    var t1 =
+        new Transcript(
+            "s1", java.util.Optional.empty(), List.of(MemoryMessage.user("no, berlin", TURN)));
 
     assertThat(DreamStages.of(CLOCK).staleInvalidation().propose(generation, List.of(t1)))
         .extracting(c -> c.target().orElseThrow())
@@ -442,14 +470,22 @@ class DreamStageAblationTest {
         stage.propose(
             generation,
             List.of(
-                new Transcript("Aa", List.of(MemoryMessage.user("berlin", TURN))),
-                new Transcript("s9", List.of(MemoryMessage.user("berlin", TURN)))));
+                new Transcript(
+                    "Aa", java.util.Optional.empty(), List.of(MemoryMessage.user("berlin", TURN))),
+                new Transcript(
+                    "s9",
+                    java.util.Optional.empty(),
+                    List.of(MemoryMessage.user("berlin", TURN)))));
     var two =
         stage.propose(
             generation,
             List.of(
-                new Transcript("BB", List.of(MemoryMessage.user("berlin", TURN))),
-                new Transcript("s9", List.of(MemoryMessage.user("berlin", TURN)))));
+                new Transcript(
+                    "BB", java.util.Optional.empty(), List.of(MemoryMessage.user("berlin", TURN))),
+                new Transcript(
+                    "s9",
+                    java.util.Optional.empty(),
+                    List.of(MemoryMessage.user("berlin", TURN)))));
     assertThat(one.getFirst().record().orElseThrow().id())
         .isNotEqualTo(two.getFirst().record().orElseThrow().id());
   }
@@ -509,13 +545,23 @@ class DreamStageAblationTest {
     var stage = DreamStages.of(CLOCK).patternNotes();
     var retracted =
         List.of(
-            new Transcript("s1", List.of(MemoryMessage.user("no, berlin", TURN))),
-            new Transcript("s2", List.of(MemoryMessage.user("wrong: berlin", TURN))));
+            new Transcript(
+                "s1", java.util.Optional.empty(), List.of(MemoryMessage.user("no, berlin", TURN))),
+            new Transcript(
+                "s2",
+                java.util.Optional.empty(),
+                List.of(MemoryMessage.user("wrong: berlin", TURN))));
     assertThat(stage.propose(generation, retracted)).as("two retractions").isEmpty();
     var once =
         List.of(
-            new Transcript("s1", List.of(MemoryMessage.user("visited berlin", TURN))),
-            new Transcript("s2", List.of(MemoryMessage.user("correction: berlin", TURN))));
+            new Transcript(
+                "s1",
+                java.util.Optional.empty(),
+                List.of(MemoryMessage.user("visited berlin", TURN))),
+            new Transcript(
+                "s2",
+                java.util.Optional.empty(),
+                List.of(MemoryMessage.user("correction: berlin", TURN))));
     assertThat(stage.propose(generation, once)).as("one recurrence and one retraction").isEmpty();
   }
 
@@ -570,7 +616,9 @@ class DreamStageAblationTest {
         MemoryRecord.create(
             "d3", SCOPE, MemoryType.EPISODIC, "x", Map.of("k", "3"), TURN.plusSeconds(2));
     var generation = new Generation(SCOPE, List.of(d1, d2, d3), java.util.Optional.empty());
-    var t1 = new Transcript("s1", List.of(MemoryMessage.user("no, x", TURN)));
+    var t1 =
+        new Transcript(
+            "s1", java.util.Optional.empty(), List.of(MemoryMessage.user("no, x", TURN)));
     var proposal =
         Dream.staged(
                 CLOCK,

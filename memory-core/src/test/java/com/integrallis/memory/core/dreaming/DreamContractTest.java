@@ -185,7 +185,11 @@ class DreamContractTest {
   void aStageThatBreaksTheRulesFailsTheJobAndNoPartialProposalIsReturned() {
     var m1 = record("m1", "Jordan prefers email.");
     var generation = new Generation(SCOPE, List.of(m1), Optional.empty());
-    var transcript = new Transcript("s1", List.of(MemoryMessage.user("I moved to Lisbon.", T0)));
+    var transcript =
+        new Transcript(
+            "s1",
+            java.util.Optional.empty(),
+            List.of(MemoryMessage.user("I moved to Lisbon.", T0)));
     var good = new Citation.RecordInput("m1", m1.contentHash());
 
     assertRefused(
@@ -462,7 +466,7 @@ class DreamContractTest {
                 ? MemoryMessage.user("turn " + t + " " + random.nextInt(100), at)
                 : MemoryMessage.assistant("reply " + t, at));
       }
-      out.add(new Transcript("s" + s, messages));
+      out.add(new Transcript("s" + s, java.util.Optional.empty(), messages));
     }
     return out;
   }

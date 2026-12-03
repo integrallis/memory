@@ -192,6 +192,7 @@ class ProposalFormatV1Test {
     var transcript =
         new Transcript(
             "s1",
+            java.util.Optional.empty(),
             List.of(
                 MemoryMessage.user("I left Initech last month.", T1),
                 MemoryMessage.assistant("Noted. Where are you now?", T1.plusSeconds(5)),
