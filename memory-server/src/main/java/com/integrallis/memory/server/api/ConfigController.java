@@ -555,6 +555,11 @@ public class ConfigController {
     config.put("attachmentsPersisted", String.valueOf(memory.secured().attachments().persisted()));
     // Agents as principals (#83): what is required, whether agents are private, which grants exist.
     config.put("isolationPolicy", memory.secured().isolation().describe());
+    // Records withheld from recalls for clearance since start (#462, owner decision): a count for
+    // operators only; the caller's response carries no hint, and each such recall is one journal
+    // line with the count and the caller.
+    config.put(
+        "recallWithheldByClearance", String.valueOf(memory.secured().recallWithheldByClearance()));
     // The authored lifecycle (#58): status is surfaced and not filtered, stale_after retires as
     // STALE when maintenance runs. Not per type: both are the author's, on each record.
     config.put(
