@@ -42,7 +42,9 @@ import java.util.regex.Pattern;
  *       decimals, thousands written with spaces (a first group of one or two digits) and dotted
  *       runs are refused, except international numbers, {@code 415.555.0192} and {@code
  *       01.23.45.67.89}. No real phone number that main's pattern flagged is missed ({@code
- *       NoRegressionAgainstMainPhonesTest}).
+ *       NoRegressionAgainstMainPhonesTest}). Unix timestamps (a bare 10- or 13-digit run starting
+ *       with 1, or any bare run after a {@code ts=}/{@code epoch}/{@code _at} label) and ISBNs
+ *       ({@link #isbn}) are refused as phones, and ISBNs as cards (#479).
  *   <li>An IP address is PII when it is a public IPv4 address, or a global unicast IPv6 address
  *       outside the documentation prefix, either of which can identify a subscriber's connection.
  *       Private (RFC 1918), loopback, link-local, carrier-grade NAT, documentation (RFC 5737),
@@ -90,8 +92,12 @@ public final class RegexPiiProtector implements PiiProtector {
         var candidate = matcher.group();
         var keep =
             switch (entry.getKey()) {
-              case CREDIT_CARD -> luhnValid(candidate);
-              case PHONE -> isPhone(candidate);
+              case CREDIT_CARD ->
+                  luhnValid(candidate) && !isbn(text, matcher.start(), matcher.end());
+              case PHONE ->
+                  isPhone(candidate)
+                      && !isbn(text, matcher.start(), matcher.end())
+                      && !epochTimestamp(text, matcher.start(), candidate);
               case IP_ADDRESS ->
                   isPublicAddress(candidate) && !writtenAsVersion(text, matcher.start());
               default -> true;
@@ -207,6 +213,74 @@ public final class RegexPiiProtector implements PiiProtector {
     var first = Integer.parseInt(groups.getFirst(), 16);
     var second = groups.size() > 1 ? Integer.parseInt(groups.get(1), 16) : 0;
     return first >= 0x2000 && first <= 0x3fff && !(first == 0x2001 && second == 0x0db8);
+  }
+
+  private static final Pattern ISBN_LABEL = Pattern.compile("(?i)\\bISBN(?:-1[03])?:?\\s*$");
+  private static final Pattern EPOCH_LABEL =
+      Pattern.compile("(?i)(?:\\bts|stamp|\\bepoch|\\bunix|_at|_ms)\\s*[=:]?\\s*$");
+  private static final Pattern ISBN10_GROUPS = Pattern.compile("[0-9]+-[0-9]+-[0-9]+-[0-9]");
+
+  /**
+   * Whether the digits at {@code [start, end)} are an ISBN (#479), which raised records to {@code
+   * CONFIDENTIAL} as a phone (and, by Luhn chance, as a card). An ISBN-13 starts 978 or 979 and
+   * carries its check digit; it is recognised with or without a label, since a phone number of 13
+   * digits with that prefix and a valid ISBN check is not written without its {@code +}. An ISBN-10
+   * passes its check by chance for one number in eleven, so it is recognised only after an {@code
+   * ISBN} label or in its hyphenated four-group shape ({@code 0-306-40615-2}); an {@code X} check
+   * digit right after the match counts.
+   */
+  static boolean isbn(String text, int start, int end) {
+    var candidate = text.substring(start, end);
+    if (!candidate.matches("[0-9 -]+")) {
+      return false;
+    }
+    var digits = candidate.replaceAll("[^0-9]", "");
+    var labelled = ISBN_LABEL.matcher(text.substring(Math.max(0, start - 10), start)).find();
+    if (digits.length() == 13 && (digits.startsWith("978") || digits.startsWith("979"))) {
+      var sum = 0;
+      for (var i = 0; i < 12; i++) {
+        sum += (digits.charAt(i) - '0') * (i % 2 == 0 ? 1 : 3);
+      }
+      return (10 - sum % 10) % 10 == digits.charAt(12) - '0';
+    }
+    var checkX =
+        digits.length() == 9 && text.substring(end).matches("(?s)-?[Xx](?![0-9A-Za-z_]).*");
+    var ten = checkX ? digits + "X" : digits;
+    if (ten.length() != 10) {
+      return false;
+    }
+    var shaped =
+        checkX
+            ? candidate.matches("[0-9]+-[0-9]+-[0-9]+")
+            : ISBN10_GROUPS.matcher(candidate).matches();
+    if (!labelled && !shaped) {
+      return false;
+    }
+    var sum = 0;
+    for (var i = 0; i < 10; i++) {
+      var c = ten.charAt(i);
+      sum += (c == 'X' ? 10 : c - '0') * (10 - i);
+    }
+    return sum % 11 == 0;
+  }
+
+  /**
+   * Whether a phone-shaped candidate is a Unix timestamp (#479): a bare run (no separators, no
+   * {@code +}) of 10 digits (seconds) or 13 (milliseconds) starting with 1, which is every instant
+   * from 2001-09-09 to 2033-05-18. No NANP number starts with 1, a bare 10-digit national number
+   * elsewhere starts with its trunk 0 or a mobile prefix, and an 11-digit mobile ({@code
+   * 13812345678}) has neither length, so the corpus's bare phones stay phones. After a timestamp
+   * label ({@code ts=}, {@code epoch}, {@code created_at:}) any bare run of 10 to 13 digits is one.
+   */
+  static boolean epochTimestamp(String text, int start, String candidate) {
+    if (!candidate.chars().allMatch(Character::isDigit)) {
+      return false;
+    }
+    var length = candidate.length();
+    if (EPOCH_LABEL.matcher(text.substring(Math.max(0, start - 12), start)).find()) {
+      return length >= 10 && length <= 13;
+    }
+    return (length == 10 || length == 13) && candidate.charAt(0) == '1';
   }
 
   /** {@code version 1.2.3.4}, {@code v1.2.3.4}, {@code build 1.2.3.4}: a version, not a host. */
