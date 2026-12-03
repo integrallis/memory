@@ -692,6 +692,15 @@ class AgentIsolationConformanceTest {
             }));
     f.add(
         cell(
+            "SecuredMemoryStore.admissibleDerived(Principal,MemoryRecord)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory
+                            .secured()
+                            .admissibleDerived(who, ownedBy("planner", "w6d", "x6d")))));
+    f.add(
+        cell(
             "SecuredMemoryStore.admissible(Principal,MemoryRecord)",
             (x, who) ->
                 unlessDenied(

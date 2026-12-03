@@ -3849,7 +3849,8 @@ public final class MemoryStore implements AutoCloseable {
                 governor,
                 now,
                 writerId,
-                CandidateAccess.ALL));
+                CandidateAccess.ALL,
+                readEpoch));
   }
 
   /** {@link #supersede}'s locked half. */
@@ -3863,7 +3864,8 @@ public final class MemoryStore implements AutoCloseable {
       MemoryGovernor governor,
       Instant now,
       String writerId,
-      CandidateAccess access) {
+      CandidateAccess access,
+      Long readEpoch) {
     synchronized (writeLock) {
       if (readEpoch != null) {
         requireEpoch(scope, readEpoch);

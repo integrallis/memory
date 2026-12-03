@@ -649,6 +649,16 @@ public final class SecuredMemoryStore {
     return admissible(principal, candidate, false);
   }
 
+  /**
+   * As {@link #admissible(Principal, MemoryRecord)}, for a record the engine itself writes
+   * (dreaming acceptance): the same checks and PII rewrite, except that it may carry the provenance
+   * only the engine stamps. What {@link #admitDerived} will store, so acceptance prepares the typed
+   * gate's answers (#475) from the records it will actually write. No user-facing surface calls it.
+   */
+  public MemoryRecord admissibleDerived(Principal principal, MemoryRecord candidate) {
+    return admissible(principal, candidate, true);
+  }
+
   private MemoryRecord admissible(Principal principal, MemoryRecord candidate, boolean engine) {
     requireTenant(principal, candidate.scope());
     requireWritable(principal, candidate.scope());
