@@ -4,6 +4,25 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Principal bypasses (#474, #157, #473, #268):
+  - Erasure runs as the approver the `ErasureAuthority` established, a service principal acting
+    for the subject (`ErasureAuthority.Decision.Allowed#principalFor`), on the REST route and the
+    embedded CLI alike. Before, it ran as `Principal.user(subjectId)`, so the certificate's
+    `issuedBy` was the subject whose data went. The certificate and the response now name the
+    approver; the body's `issuedBy` (CLI `--issued-by`) is an unauthenticated claim the authority
+    receives and is never certified. `ErasureAuthority.sharedSecret` approves as
+    `shared-secret-holder` instead of echoing the request's `issuedBy`, and an `Allowed` naming
+    nobody is refused. The capability check before the authority is asked needs credential
+    identity (S1, #458).
+  - `RoutePrincipalConformanceTest` reads the bytecode of every server route, and of the memory-mcp
+    catalog behind `/memories/tools/{name}`, and fails when one reaches the memory without the
+    caller's principal (an unchecked twin of a checked method, a raw store call, an operator route
+    acting as the data subject). `RetirePathConformanceTest` enumerates every call outside
+    `MemoryStore` to a retiring method and requires each to state its gate.
+  - Working-memory tests #157 asked for: read-only, cross-user, cross-tenant and stray-agent
+    appends and clears refused (`WorkingMemoryPrincipalTest`), the MCP server's read-only and
+    other-user tests extended to `working_memory_add` and `working_memory_clear`, and e2e scenarios
+    85 (erasure issuer) and 86 (working-memory writes under a read-only attachment).
 - #226 blend normalisation measured: three scales for the relevance fed to the recency and
   importance blends (raw, divided by the candidate maximum, rank mapped to [0, 1]) on
   LongMemEval-S, HotpotQA and 2WikiMultihopQA. No arm differed from the shipped one (divide by

@@ -367,9 +367,11 @@ its order:
 The document is kind `erased`, with the server's certificate fields (`segment`, `requestId`,
 `erasedAt`, `recordsErased`, `method`, `issuedBy`, `approvedBy`, `complete`, `journal`,
 `journalEntriesRedacted`, `structuredEntriesErased`, `cantorReceiptsErased`, `purgeStatus`,
-`purgeDeadline`, `purgedAt`, `overdue`). Embedded, the purge pass runs before the command returns,
-so `purgeStatus` is `PURGED`; a server purges in the background by `purgeDeadline`. It takes no
-`--agent`.
+`purgeDeadline`, `purgedAt`, `overdue`). `issuedBy` and `approvedBy` name the approver the
+erasure authority established (`shared-secret-holder` under the shared secret), never the
+`--issued-by` value, which the authority receives as an unauthenticated claim (#474). Embedded,
+the purge pass runs before the command returns, so `purgeStatus` is `PURGED`; a server purges in
+the background by `purgeDeadline`. It takes no `--agent`.
 
 ### `memory task`
 

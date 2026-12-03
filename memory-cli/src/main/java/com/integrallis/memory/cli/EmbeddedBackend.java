@@ -532,9 +532,8 @@ final class EmbeddedBackend implements Backend {
         instanceof com.integrallis.memory.api.erasure.ErasureAuthority.Decision.Denied denied) {
       throw new CliException(ExitCode.REFUSED, denied.reason());
     }
-    var approvedBy =
-        ((com.integrallis.memory.api.erasure.ErasureAuthority.Decision.Allowed) decision)
-            .approvedBy();
+    var allowed = (com.integrallis.memory.api.erasure.ErasureAuthority.Decision.Allowed) decision;
+    var approvedBy = allowed.approvedBy();
     var body = new LinkedHashMap<String, Object>();
     if (request.dryRun()) {
       body.put("segment", label);
@@ -547,8 +546,8 @@ final class EmbeddedBackend implements Backend {
     com.integrallis.memory.api.erasure.ErasureCertificate certificate;
     try {
       certificate =
-          memory.erase(
-              Principal.user(settings.user(), settings.tenant()), segment(), request.requestId());
+          // As the approver, acting for the segment's user (#474), as the server erases.
+          memory.erase(allowed.principalFor(segment()), segment(), request.requestId());
     } catch (com.integrallis.memory.core.MemoryStore.DuplicateErasureRequestException duplicate) {
       throw new CliException(ExitCode.CONFLICT, duplicate.getMessage(), duplicate);
     }

@@ -628,6 +628,12 @@ Two current gaps found while writing this are filed separately and fixed in S1: 
 erasure acts as `Principal.user(subjectId)` and certifies an `issuedBy` from the request body
 (#474).
 
+Interim, before S1: `/memories/consolidate` checks the caller's principal through
+`Memory.requireMayConsolidate` (2181fcf1), and erasure runs as the approver the `ErasureAuthority`
+established, a service principal acting for the subject, which the certificate names as its issuer;
+the body's `issuedBy` is an unauthenticated claim the authority receives (#474). The capability check
+before the authority is asked still needs S1.
+
 ## 12. Owner decisions 2026-12-02
 
 The owner answered the five questions this proposal raised, each with the recommendation it made.

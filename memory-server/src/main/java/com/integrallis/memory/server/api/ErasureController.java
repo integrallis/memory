@@ -138,7 +138,9 @@ public class ErasureController {
    * @param tenantId the tenant owning the segment
    * @param subjectId the subject whose memories go
    * @param requestId the erasure request being fulfilled, from the privacy process
-   * @param issuedBy who is performing it, for the certificate and the trail
+   * @param issuedBy who the caller says is performing it: handed to the {@link ErasureAuthority} as
+   *     an unauthenticated claim, never certified (#474). The certificate's issuer is the approver
+   *     the authority established from the credential.
    * @param confirmSegment must equal {@code tenantId/subjectId}, restated by hand
    * @param dryRun report the scope without erasing
    */
@@ -201,7 +203,8 @@ public class ErasureController {
       log.warn("erasure refused for request {}: {}", command.requestId(), denied.reason());
       return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(denied.reason()));
     }
-    var approvedBy = ((ErasureAuthority.Decision.Allowed) decision).approvedBy();
+    var allowed = (ErasureAuthority.Decision.Allowed) decision;
+    var approvedBy = allowed.approvedBy();
 
     if (command.dryRun()) {
       var body = new LinkedHashMap<String, Object>();
@@ -227,8 +230,9 @@ public class ErasureController {
     try {
       certificate =
           memory.erase(
-              com.integrallis.memory.api.security.Principal.user(
-                  command.subjectId(), command.tenantId()),
+              // As the approver the authority established, acting for the subject (#474): never
+              // the subject itself, and never the body's issuedBy.
+              allowed.principalFor(scope),
               scope,
               command.requestId(),
               begun -> {
