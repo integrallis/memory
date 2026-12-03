@@ -29,6 +29,21 @@ import java.util.regex.Pattern;
  * nobody mistakes this default for a compliance guarantee; deployments under real obligations plug
  * an NER-grade protector into the same SPI. Card numbers are additionally Luhn-checked so that
  * arbitrary sixteen-digit strings are not flagged.
+ *
+ * <p><b>Operational text is not PII</b> (#462). A finding raises a record to {@code CONFIDENTIAL}
+ * under the default handling, which agent principals cannot read, so a false positive hides the
+ * record from every agent. The phone and IP patterns therefore reject the shapes operational facts
+ * carry, pinned by a labelled corpus ({@code RegexPiiCorpusTest}):
+ *
+ * <ul>
+ *   <li>A phone candidate is a run of 7 to 15 digits (E.164's maximum) not embedded in a longer
+ *       token. Dates, year ranges, versions and semver, decimals, digit groups of three (thousands)
+ *       and any dotted run other than the North American {@code 415.555.0192} are refused.
+ *   <li>An IP address is PII when it is a public IPv4 address, which can identify a subscriber's
+ *       connection. Private (RFC 1918), loopback, link-local, carrier-grade NAT, documentation (RFC
+ *       5737), benchmarking, multicast and reserved addresses identify infrastructure, not people,
+ *       and are not flagged; nor is a dotted quad written as a version ({@code version 1.2.3.4}).
+ * </ul>
  */
 public final class RegexPiiProtector implements PiiProtector {
 
@@ -42,10 +57,13 @@ public final class RegexPiiProtector implements PiiProtector {
     PATTERNS.put(
         PiiType.IP_ADDRESS,
         Pattern.compile(
-            "\\b(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\\b"));
+            "(?<![0-9.])(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})(?![0-9]|\\.[0-9])"));
     // Last on purpose: the phone pattern is greedy over digit runs and would otherwise claim
-    // card numbers and ids that the more specific patterns above already explain.
-    PATTERNS.put(PiiType.PHONE, Pattern.compile("\\+?[0-9][0-9 ().-]{7,}[0-9]"));
+    // card numbers and ids that the more specific patterns above already explain. Not inside a
+    // longer token (a ticket id, a dotted version, a host:port), and not followed by more of one.
+    PATTERNS.put(
+        PiiType.PHONE,
+        Pattern.compile("(?<![\\w.:/+-])[+(]?[0-9][0-9 ().-]{5,}[0-9](?![\\w:/]|[.-][0-9])"));
   }
 
   @Override
@@ -54,28 +72,88 @@ public final class RegexPiiProtector implements PiiProtector {
     for (var entry : PATTERNS.entrySet()) {
       var matcher = entry.getValue().matcher(text);
       while (matcher.find()) {
-        if (entry.getKey() == PiiType.CREDIT_CARD && !luhnValid(matcher.group())) {
-          continue;
+        var candidate = matcher.group();
+        var keep =
+            switch (entry.getKey()) {
+              case CREDIT_CARD -> luhnValid(candidate);
+              case PHONE -> isPhone(candidate);
+              case IP_ADDRESS ->
+                  isPublicAddress(candidate) && !writtenAsVersion(text, matcher.start());
+              default -> true;
+            };
+        if (keep) {
+          findings.add(new Finding(entry.getKey(), matcher.start(), matcher.end()));
         }
-        if (entry.getKey() == PiiType.PHONE && looksLikeTimestamp(matcher.group())) {
-          continue;
-        }
-        findings.add(new Finding(entry.getKey(), matcher.start(), matcher.end()));
       }
     }
     return List.copyOf(findings);
   }
 
   private static final Pattern ISO_DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+  private static final Pattern DATE = Pattern.compile("[0-9]{1,4}[./-][0-9]{1,2}[./-][0-9]{1,4}");
+  private static final Pattern YEAR_RANGE = Pattern.compile("(?:19|20)[0-9]{2}-(?:19|20)[0-9]{2}");
+  private static final Pattern NANP_DOTTED = Pattern.compile("[0-9]{3}\\.[0-9]{3}\\.[0-9]{4}");
+  private static final Pattern THOUSANDS = Pattern.compile("[0-9]{1,3}(?: [0-9]{3})+");
+  private static final Pattern VERSION_WORD =
+      Pattern.compile("(?i)(?:\\bv|\\bver\\.?|\\bversion|\\brelease|\\bbuild)\\s*$");
 
   /**
-   * Rejects phone candidates that are actually timestamps: the greedy phone pattern happily eats
-   * "2026-09-02 20" out of a bracketed log prefix, and benchmark drivers prefix every stored memory
-   * with exactly that — found live when the very first stored memory came back PII-flagged. A digit
-   * run containing an ISO date is a date, not a phone number.
+   * Whether a phone-shaped candidate is a phone number rather than a date, a version, an amount or
+   * an id. The rules are the corpus's boundaries, each a shape operational text was measured to
+   * carry (#462); the timestamp rule came first, found live when benchmark drivers' {@code
+   * [2026-09-02 20:00:00]} prefixes came back PII-flagged.
    */
-  private static boolean looksLikeTimestamp(String candidate) {
-    return ISO_DATE.matcher(candidate).find();
+  static boolean isPhone(String candidate) {
+    var digits = candidate.chars().filter(Character::isDigit).count();
+    var international = candidate.startsWith("+");
+    if (digits < (international ? 8 : 7) || digits > 15) {
+      return false;
+    }
+    if (ISO_DATE.matcher(candidate).find()
+        || DATE.matcher(candidate).matches()
+        || YEAR_RANGE.matcher(candidate).matches()) {
+      return false;
+    }
+    if (candidate.indexOf('.') >= 0 && !NANP_DOTTED.matcher(candidate).matches()) {
+      return false;
+    }
+    if (!international && THOUSANDS.matcher(candidate).matches()) {
+      return false;
+    }
+    var opened = candidate.chars().filter(c -> c == '(').count();
+    var closed = candidate.chars().filter(c -> c == ')').count();
+    if (opened != closed) {
+      return false;
+    }
+    // A bare run of digits is a phone only at a national number's length or more.
+    var separated = candidate.chars().anyMatch(c -> !Character.isDigit(c) && c != '+');
+    return separated || digits >= 10;
+  }
+
+  /** Whether a dotted quad is a public IPv4 address, the only kind that can identify a person. */
+  static boolean isPublicAddress(String candidate) {
+    var octets =
+        java.util.Arrays.stream(candidate.split("\\.")).mapToInt(Integer::parseInt).toArray();
+    var a = octets[0];
+    var b = octets[1];
+    var c = octets[2];
+    return !(a == 0
+        || a == 10
+        || a == 127
+        || a >= 224
+        || (a == 100 && b >= 64 && b <= 127)
+        || (a == 169 && b == 254)
+        || (a == 172 && b >= 16 && b <= 31)
+        || (a == 192 && b == 168)
+        || (a == 192 && b == 0 && (c == 0 || c == 2))
+        || (a == 198 && (b == 18 || b == 19))
+        || (a == 198 && b == 51 && c == 100)
+        || (a == 203 && b == 0 && c == 113));
+  }
+
+  /** {@code version 1.2.3.4}, {@code v1.2.3.4}, {@code build 1.2.3.4}: a version, not a host. */
+  private static boolean writtenAsVersion(String text, int start) {
+    return VERSION_WORD.matcher(text.substring(Math.max(0, start - 12), start)).find();
   }
 
   /** Rejects digit runs that merely look like card numbers. */

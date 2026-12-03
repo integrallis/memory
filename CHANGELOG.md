@@ -4,6 +4,33 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Concurrency, PII and request-field fixes (#466, #470, #471, #462, part of #473):
+  - `ModelJarsEmbedder` serialises every call into its model (#466). The pure-Java
+    `GgufEmbeddingBackend` is documented not thread-safe, and the server's pool of one handed a bare
+    instance to concurrent writes: CI saw 17 of 50 concurrent writes fail with 400 "batchIndex out
+    of range". Concurrent calls on one instance now return vectors bit-identical to sequential ones
+    (`ConcurrentEmbeddingTest`, EmbeddingGemma and MiniLM; e2e scenario 38 at one worker). The
+    javadoc's "the handle is thread-safe" claim is corrected. `LocalReranker`, `LocalDecisionGate`
+    and `LocalChatModel` (batch 1) already serialised their calls; the summariser and extractors go
+    through `LocalChatModel`.
+  - `MemoryStore#forget(scope, id)`, the single-record hard delete, is removed (#470, owner decision).
+    The workbench's delete retracts (a journalled invalidation); records leave the store's bytes only
+    by segment erasure.
+  - Every route that binds a JSON body refuses a field it does not take with a 400 naming it (#471):
+    record bodies (store and search included, which used to accept and report unknown fields),
+    nested records, map bodies (each declares its keys with `@RequestKeys`), and `/tools/{name}`
+    (the tool's declared parameters). Search fields bound for the reference harnesses but not
+    applied are still accepted and named in `Memory-Ignored-Fields`. The MemoryAgentBench adapter
+    stopped sending `enableMacroAttention` and `authority` on search, which had no effect.
+  - PII patterns no longer flag versions, dates, semver, ports or private hosts (#462), pinned by a
+    labelled corpus (`RegexPiiCorpusTest`, 50 rows). Decision: a public IPv4 address is PII; private,
+    loopback, link-local, CGNAT, documentation and reserved addresses are not. When PII handling
+    raises a record's sensitivity, its metadata carries `piiSensitivity` (e.g.
+    `INTERNAL->CONFIDENTIAL (PHONE)`) and the write response's message says agents cannot read it; a
+    finding no longer lowers a record already above `CONFIDENTIAL`.
+  - `POST /api/v1/memories/consolidate` acts as the caller (part of #473): it takes an optional
+    `agentId` and is refused, as `/maintenance` is, to an agent while agent memories are private and
+    through a read-only attachment (`Memory.requireMayConsolidate`).
 - Fixes from the review of #456 (admission):
   - **Admission quota.** The quota is per writer, keyed on the segment's user, never on the
     `authority` a write claims, so naming another authority no longer gets round it. Agents share

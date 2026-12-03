@@ -79,7 +79,10 @@ public class EventController {
   }
 
   @PostMapping
-  public ResponseEntity<ApiResponse<List<String>>> apply(@RequestBody Map<String, String> request) {
+  public ResponseEntity<ApiResponse<List<String>>> apply(
+      @com.integrallis.memory.server.api.RequestKeys(checkedBy = "EventController.apply: FIELDS")
+          @RequestBody
+          Map<String, String> request) {
     // An event closes claims, so an unknown field is refused rather than dropped (#244).
     var unknown = new java.util.TreeSet<>(request.keySet());
     unknown.removeAll(FIELDS);

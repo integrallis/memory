@@ -95,7 +95,7 @@ public final class GuardedMemoryTools {
             List.of(),
             args -> {
               if (!args.isEmpty())
-                throw new IllegalArgumentException("Snapshot takes no arguments");
+                throw notExactly(args.keySet(), java.util.Set.of(), "tool cantor_guarded_snapshot");
               return render.apply(session.snapshot(principal));
             }));
   }
@@ -112,8 +112,23 @@ public final class GuardedMemoryTools {
         List.of(MemoryToolSpec.Parameter.required(argument, type, argument)),
         args -> {
           if (!args.keySet().equals(java.util.Set.of(argument)))
-            throw new IllegalArgumentException("Unexpected or missing tool arguments");
+            throw notExactly(args.keySet(), java.util.Set.of(argument), "tool " + name);
           return render.apply(action.apply(args));
         });
+  }
+
+  /** The 400 for a body that is not exactly {@code fields}, naming what is extra and missing. */
+  private static IllegalArgumentException notExactly(
+      java.util.Set<String> named, java.util.Set<String> fields, String what) {
+    var unknown = new java.util.TreeSet<>(named);
+    unknown.removeAll(fields);
+    var missing = new java.util.TreeSet<>(fields);
+    missing.removeAll(named);
+    return new IllegalArgumentException(
+        (unknown.isEmpty() ? "" : "unknown fields " + unknown + "; ")
+            + (missing.isEmpty() ? "" : "missing fields " + missing + "; ")
+            + what
+            + " takes "
+            + new java.util.TreeSet<>(fields));
   }
 }

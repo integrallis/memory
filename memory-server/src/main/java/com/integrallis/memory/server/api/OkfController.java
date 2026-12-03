@@ -92,7 +92,6 @@ public class OkfController {
    * @param agentId the agent importing on the user's behalf, if any (#83)
    * @param files the bundle: relative {@code .md} path to text
    */
-  @BodyFields(strict = true)
   public record ImportCommand(
       @NotBlank String userId,
       String namespace,

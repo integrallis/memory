@@ -67,9 +67,8 @@ the detail names the reasons and the record's `staleSource` mark. Under `retire-
 derived record whose sources are all retired writes a `RETIRED` line: `otherId` is the last source
 to go, and the detail says `SOURCE_RETIRED`. If the write policy does not let `CONSOLIDATION`
 retire, the record writes a `REFUSED` line and is flagged instead. These lines follow the source's
-own line. A record deleted outright (`MemoryStore.forget(scope, id)`) writes `EXCISED`. So does
-every record derived from it, whatever the policy; a derived one's detail names the record it was
-derived from.
+own line. There is no single-record hard delete (`MemoryStore.forget(scope, id)` was removed by
+#470): records leave the store's bytes only by segment erasure, which writes one `EXCISED` line.
 
 The policy decides only what the store does to the derived record. With consolidation on, the
 consolidation tier re-derives its own summaries under every value, `off` included, whenever a

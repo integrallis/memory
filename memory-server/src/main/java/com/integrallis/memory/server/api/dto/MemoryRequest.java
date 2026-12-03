@@ -15,17 +15,15 @@
  */
 package com.integrallis.memory.server.api.dto;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
 
 /**
  * Request body for storing a memory, ported from the reference's {@code
  * controller/dto/MemoryRequest.java:15-33}. {@code namespace} maps to our tenant and defaults to
- * {@code "default"} as the reference did.
+ * {@code "default"} as the reference did. A field it has no component for is refused with a 400
+ * naming it (#471).
  */
-@JsonIgnoreProperties(ignoreUnknown = true)
-@com.integrallis.memory.server.api.BodyFields(strict = false)
 public record MemoryRequest(
     @NotBlank(message = "Text is required") String text,
     @NotBlank(message = "Memory type is required") String memoryType,

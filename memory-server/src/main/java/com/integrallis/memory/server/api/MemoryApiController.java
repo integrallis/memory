@@ -334,6 +334,15 @@ public class MemoryApiController {
                   near.existingId(), near.similarity());
           default -> "Memory created successfully";
         };
+    // PII handling raised the record's sensitivity (#462): said here and in its metadata, because
+    // a CONFIDENTIAL record is withheld from agent principals and would otherwise just go missing.
+    var raised = stored.metadata().get(SecuredMemoryStore.PII_SENSITIVITY_METADATA_KEY);
+    if (raised != null) {
+      message +=
+          "; PII handling raised its sensitivity "
+              + raised
+              + ", so agent principals (clearance INTERNAL) cannot read it";
+    }
     return ResponseEntity.status(HttpStatus.CREATED)
         .header(DECISION_HEADER, decisionName(decision))
         .body(ApiResponse.success(toResponse(stored), message));
@@ -431,14 +440,20 @@ public class MemoryApiController {
    */
   @PostMapping("/consolidate")
   public ResponseEntity<ApiResponse<List<String>>> consolidate(
-      @RequestBody Map<String, String> request) {
+      @com.integrallis.memory.server.api.RequestKeys({"userId", "namespace", "agentId"})
+          @RequestBody
+          Map<String, String> request) {
     var userId = request.get("userId");
     if (userId == null || userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
     }
     var tenant = namespaceOf(request.get("namespace"));
     var scope = MemoryScope.of(tenant, userId);
-    var derived = consolidation.flush(scope, Instant.now());
+    // As the caller (part of #473): an isolated agent or a read-only attachment is refused, as on
+    // /maintenance, before consolidation's own principal writes anything.
+    var derived =
+        consolidation.flush(
+            principalFor(userId, tenant, request.get("agentId")), scope, Instant.now());
     return ResponseEntity.ok(
         ApiResponse.success(derived, consolidation.enabled() ? "Flushed" : "Consolidation is off"));
   }
@@ -451,7 +466,8 @@ public class MemoryApiController {
    */
   @PostMapping("/trunks")
   public ResponseEntity<ApiResponse<List<String>>> rebuildTrunks(
-      @RequestBody Map<String, String> request) {
+      @com.integrallis.memory.server.api.RequestKeys({"userId", "namespace"}) @RequestBody
+          Map<String, String> request) {
     var userId = request.get("userId");
     if (userId == null || userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
@@ -876,7 +892,17 @@ public class MemoryApiController {
    */
   @PostMapping("/maintenance")
   public ResponseEntity<ApiResponse<Map<String, Object>>> maintenance(
-      @RequestBody Map<String, Object> request) {
+      @com.integrallis.memory.server.api.RequestKeys({
+            "userId",
+            "namespace",
+            "deduplicate",
+            "similarity",
+            "consolidateType",
+            "olderThanDays",
+            "minimumToFold"
+          })
+          @RequestBody
+          Map<String, Object> request) {
     var userId = String.valueOf(request.getOrDefault("userId", ""));
     if (userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
@@ -962,7 +988,17 @@ public class MemoryApiController {
    */
   @PostMapping("/walk")
   public ResponseEntity<ApiResponse<Map<String, Object>>> walk(
-      @RequestBody Map<String, Object> request) {
+      @com.integrallis.memory.server.api.RequestKeys({
+            "userId",
+            "namespace",
+            "query",
+            "maxHops",
+            "maxSeeds",
+            "maxPaths",
+            "agentId"
+          })
+          @RequestBody
+          Map<String, Object> request) {
     var userId = String.valueOf(request.getOrDefault("userId", ""));
     if (userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
@@ -1046,7 +1082,11 @@ public class MemoryApiController {
 
   @PostMapping("/tools/{name}")
   public ResponseEntity<ApiResponse<String>> callTool(
-      @PathVariable String name, @RequestBody Map<String, Object> arguments) {
+      @PathVariable String name,
+      @com.integrallis.memory.server.api.RequestKeys(
+              checkedBy = "callTool: the tool's declared parameters")
+          @RequestBody
+          Map<String, Object> arguments) {
     var spec = tools.tool(name);
     if (spec.isEmpty()) {
       throw new IllegalArgumentException(
@@ -1055,6 +1095,18 @@ public class MemoryApiController {
               + " (available: "
               + tools.specs().stream().map(com.integrallis.memory.mcp.MemoryToolSpec::name).toList()
               + ")");
+    }
+    // An argument the tool does not declare is refused, naming it (#471): the handler would drop
+    // it.
+    var declared =
+        spec.get().parameters().stream()
+            .map(com.integrallis.memory.mcp.MemoryToolSpec.Parameter::name)
+            .collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new));
+    var unknown = new java.util.TreeSet<>(arguments.keySet());
+    unknown.removeAll(declared);
+    if (!unknown.isEmpty()) {
+      throw new IllegalArgumentException(
+          "unknown fields " + unknown + "; tool " + name + " takes " + declared);
     }
     return ResponseEntity.ok(ApiResponse.success(spec.get().call(arguments)));
   }

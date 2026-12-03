@@ -91,7 +91,17 @@ public class ReviewController {
 
   @PostMapping("/{id}/resolve")
   public ResponseEntity<ApiResponse<ReviewItem>> resolve(
-      @PathVariable String id, @RequestBody Map<String, String> request) {
+      @PathVariable String id,
+      @com.integrallis.memory.server.api.RequestKeys({
+            "userId",
+            "namespace",
+            "agentId",
+            "action",
+            "authority",
+            "reason"
+          })
+          @RequestBody
+          Map<String, String> request) {
     var userId = require(request, "userId");
     var tenant = request.getOrDefault("namespace", DEFAULT_NAMESPACE);
     if (tenant == null || tenant.isBlank()) {

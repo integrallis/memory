@@ -92,6 +92,8 @@ public class MemoryServerConfig {
     // harness does, so concurrent stores actually use the machine. 0 = auto.
     var poolSize = embedderPoolSize(workers);
     if (poolSize == 1) {
+      // Safe under concurrent requests: the instance serialises its own calls into the model,
+      // which is not thread-safe (#466); a pool only adds instances, it is not what makes it safe.
       System.out.println("[memory-server] embedder tier: " + tier + " (" + coordinate + ")");
       return ModelJarsEmbedder.open(coordinate);
     }

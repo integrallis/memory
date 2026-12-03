@@ -77,7 +77,10 @@ public class ForgetController {
 
   @PostMapping("/preview")
   public ResponseEntity<ApiResponse<ForgetPreview>> preview(
-      @RequestBody Map<String, Object> request) {
+      @com.integrallis.memory.server.api.RequestKeys(
+              checkedBy = "ForgetController.requireKnown: PREVIEW_FIELDS")
+          @RequestBody
+          Map<String, Object> request) {
     requireKnown(request, PREVIEW_FIELDS, "preview");
     var userId =
         text(request, "userId")
@@ -98,7 +101,10 @@ public class ForgetController {
 
   @PostMapping("/apply")
   public ResponseEntity<ApiResponse<ForgetCertificate>> apply(
-      @RequestBody Map<String, Object> request) {
+      @com.integrallis.memory.server.api.RequestKeys(
+              checkedBy = "ForgetController.requireKnown: APPLY_FIELDS")
+          @RequestBody
+          Map<String, Object> request) {
     requireKnown(request, APPLY_FIELDS, "apply");
     var userId =
         text(request, "userId")

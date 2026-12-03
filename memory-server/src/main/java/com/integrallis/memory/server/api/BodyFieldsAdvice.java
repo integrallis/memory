@@ -19,6 +19,7 @@ import com.integrallis.memory.server.api.dto.ApiResponse;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.util.Arrays;
@@ -43,17 +44,26 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Enforces {@link BodyFields} on request bodies (#244, option C).
+ * Refuses request-body fields a route does not take (#244, #471).
  *
- * <p>Jackson drops a field a record has no component for, which is its default and the server's. A
- * dropped field is a setting that changed nothing, and nothing said so. For a body type marked
- * {@link BodyFields}, this reads the JSON's field names before Jackson binds it. A strict type
- * refuses an unknown field with a 400 that names it. A lenient type records unknown fields and
- * bound-but-ignored ones, and the response carries them in the {@value #HEADER} header and appends
- * them to its message.
+ * <p>Jackson drops a field a record has no component for. A dropped field is a setting that changed
+ * nothing, and nothing said so: a search naming {@code scopes} was answered from {@code userId}
+ * alone, a confident answer to a question nobody asked (#471). So this reads the JSON's field names
+ * before Jackson binds the body, on every route that binds one:
+ *
+ * <ul>
+ *   <li>a record body refuses any field it has no component for, at the top level and inside nested
+ *       record components (an {@code attestation}), with a 400 naming the field and the route's
+ *       fields;
+ *   <li>a {@code Map} body refuses any key its {@link RequestKeys} does not list, or leaves the
+ *       check to the handler that {@link RequestKeys#checkedBy()} names;
+ *   <li>a record's {@link BodyFields#ignored()} components, bound but not applied, are accepted and
+ *       named in the {@value #HEADER} header and appended to the response message.
+ * </ul>
  */
 @RestControllerAdvice
 public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<Object> {
@@ -85,7 +95,7 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
       MethodParameter parameter,
       Type targetType,
       Class<? extends HttpMessageConverter<?>> converterType) {
-    return marked(targetType) != null;
+    return isRecord(targetType) || keysOf(parameter) != null;
   }
 
   @Override
@@ -96,23 +106,45 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
       Class<? extends HttpMessageConverter<?>> converterType)
       throws IOException {
     var bytes = message.getBody().readAllBytes();
-    var type = (Class<?>) targetType;
-    var rule = marked(targetType);
-    var named = fieldNames(bytes);
-    var components = componentsOf(type);
-    var unknown = new TreeSet<>(named);
-    unknown.removeAll(components);
-    if (rule.strict()) {
+    var tree = tree(bytes);
+    if (isRecord(targetType)) {
+      var type = (Class<?>) targetType;
+      var unknown = new TreeSet<String>();
+      unknownIn(type, tree, "", unknown);
       if (!unknown.isEmpty()) {
         throw new UnknownFieldsException(
-            "unknown fields " + unknown + "; this route takes " + new TreeSet<>(components));
+            "unknown fields "
+                + unknown
+                + "; this route takes "
+                + new TreeSet<>(componentsOf(type)));
+      }
+      var rule = type.getAnnotation(BodyFields.class);
+      if (rule != null && tree != null && tree.isObject()) {
+        var ignored =
+            Arrays.stream(rule.ignored())
+                .filter(name -> tree.has(name))
+                .collect(Collectors.toCollection(TreeSet::new));
+        if (!ignored.isEmpty()) {
+          RequestContextHolder.currentRequestAttributes()
+              .setAttribute(ATTRIBUTE, List.copyOf(ignored), RequestAttributes.SCOPE_REQUEST);
+        }
       }
     } else {
-      var ignored = new TreeSet<>(unknown);
-      Arrays.stream(rule.ignored()).filter(named::contains).forEach(ignored::add);
-      if (!ignored.isEmpty()) {
-        RequestContextHolder.currentRequestAttributes()
-            .setAttribute(ATTRIBUTE, List.copyOf(ignored), RequestAttributes.SCOPE_REQUEST);
+      var keys = keysOf(parameter);
+      if (keys.checkedBy().isEmpty() && tree != null && tree.isObject()) {
+        var allowed = Set.of(keys.value());
+        var unknown = new TreeSet<String>();
+        tree.properties()
+            .forEach(
+                e -> {
+                  if (!allowed.contains(e.getKey())) {
+                    unknown.add(e.getKey());
+                  }
+                });
+        if (!unknown.isEmpty()) {
+          throw new UnknownFieldsException(
+              "unknown fields " + unknown + "; this route takes " + new TreeSet<>(allowed));
+        }
       }
     }
     var headers = message.getHeaders();
@@ -127,6 +159,38 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
         return headers;
       }
     };
+  }
+
+  /**
+   * Collects the fields of {@code node} that {@code type} has no component for, descending into
+   * components that are themselves records (and lists of them), each named by its path.
+   */
+  private static void unknownIn(Class<?> type, JsonNode node, String path, Set<String> unknown) {
+    if (node == null || !node.isObject()) {
+      return;
+    }
+    var components = new java.util.HashMap<String, RecordComponent>();
+    Arrays.stream(type.getRecordComponents()).forEach(c -> components.put(c.getName(), c));
+    node.properties()
+        .forEach(
+            entry -> {
+              var component = components.get(entry.getKey());
+              if (component == null) {
+                unknown.add(path + entry.getKey());
+              } else if (component.getType().isRecord()) {
+                unknownIn(
+                    component.getType(), entry.getValue(), path + entry.getKey() + ".", unknown);
+              } else if (List.class.isAssignableFrom(component.getType())
+                  && component.getGenericType() instanceof ParameterizedType list
+                  && list.getActualTypeArguments()[0] instanceof Class<?> element
+                  && element.isRecord()
+                  && entry.getValue().isArray()) {
+                var i = 0;
+                for (var item : entry.getValue()) {
+                  unknownIn(element, item, path + entry.getKey() + "[" + i++ + "].", unknown);
+                }
+              }
+            });
   }
 
   @Override
@@ -191,8 +255,12 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
 
   // ----------------------------------------------------------------
 
-  private static BodyFields marked(Type targetType) {
-    return targetType instanceof Class<?> type ? type.getAnnotation(BodyFields.class) : null;
+  private static boolean isRecord(Type targetType) {
+    return targetType instanceof Class<?> type && type.isRecord();
+  }
+
+  private static RequestKeys keysOf(MethodParameter parameter) {
+    return parameter.getParameterAnnotation(RequestKeys.class);
   }
 
   private static Set<String> componentsOf(Class<?> type) {
@@ -205,18 +273,12 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
         .collect(Collectors.toUnmodifiableSet());
   }
 
-  /** The body's top-level field names; none when it is not a JSON object (binding reports that). */
-  private Set<String> fieldNames(byte[] bytes) {
+  /** The body as a tree; null when it is not JSON (binding reports that). */
+  private JsonNode tree(byte[] bytes) {
     try {
-      var tree = json.readTree(bytes);
-      if (tree == null || !tree.isObject()) {
-        return Set.of();
-      }
-      return tree.properties().stream()
-          .map(java.util.Map.Entry::getKey)
-          .collect(Collectors.toUnmodifiableSet());
+      return json.readTree(bytes);
     } catch (JacksonException malformed) {
-      return Set.of();
+      return null;
     }
   }
 }

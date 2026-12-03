@@ -64,7 +64,10 @@ public class CantorController {
       @RequestHeader(value = "Authorization", required = false) String auth,
       @PathVariable String tenant,
       @PathVariable String subject,
-      @RequestBody Map<String, Object> body) {
+      @com.integrallis.memory.server.api.RequestKeys(
+              checkedBy = "GroundedAdmission.validateRequest: REQUEST_FIELDS")
+          @RequestBody
+          Map<String, Object> body) {
     var who = access.authenticate(auth);
     return ApiResponse.success(admission.ingest(sessions.session(who, tenant, subject), who, body));
   }
@@ -74,7 +77,18 @@ public class CantorController {
       @RequestHeader(value = "Authorization", required = false) String auth,
       @PathVariable String tenant,
       @PathVariable String subject,
-      @RequestBody Map<String, Object> body) {
+      @com.integrallis.memory.server.api.RequestKeys({
+            "question",
+            "validAt",
+            "knownAt",
+            "resourceId",
+            "environment",
+            "k",
+            "candidateLimit",
+            "maxHops"
+          })
+          @RequestBody
+          Map<String, Object> body) {
     var who = access.authenticate(auth);
     return ApiResponse.success(answerer.answer(sessions.session(who, tenant, subject), who, body));
   }
@@ -91,7 +105,21 @@ public class CantorController {
       @RequestHeader(value = "Authorization", required = false) String auth,
       @PathVariable String tenant,
       @PathVariable String subject,
-      @RequestBody Map<String, Object> body) {
+      @com.integrallis.memory.server.api.RequestKeys({
+            "entity",
+            "relation",
+            "value",
+            "resourceId",
+            "environment",
+            "validAt",
+            "knownAt",
+            "k",
+            "candidateLimit",
+            "depth",
+            "factCap"
+          })
+          @RequestBody
+          Map<String, Object> body) {
     var who = access.authenticate(auth);
     return ApiResponse.success(impact.preview(sessions.session(who, tenant, subject), who, body));
   }

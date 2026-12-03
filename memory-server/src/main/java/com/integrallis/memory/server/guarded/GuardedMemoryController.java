@@ -67,7 +67,9 @@ public class GuardedMemoryController {
       @RequestHeader(value = "Authorization", required = false) String authorization,
       @PathVariable String tenant,
       @PathVariable String subject,
-      @RequestBody Map<String, Object> body) {
+      @com.integrallis.memory.server.api.RequestKeys(checkedBy = "GuardedMemoryController.exact")
+          @RequestBody
+          Map<String, Object> body) {
     var bound = bound(authorization, tenant, subject);
     exact(body, Set.of("events"));
     return ApiResponse.success(
@@ -83,7 +85,9 @@ public class GuardedMemoryController {
       @RequestHeader(value = "Authorization", required = false) String authorization,
       @PathVariable String tenant,
       @PathVariable String subject,
-      @RequestBody Map<String, Object> body) {
+      @com.integrallis.memory.server.api.RequestKeys(checkedBy = "GuardedMemoryController.exact")
+          @RequestBody
+          Map<String, Object> body) {
     var bound = bound(authorization, tenant, subject);
     exact(body, Set.of("resolutions"));
     return ApiResponse.success(
@@ -100,7 +104,9 @@ public class GuardedMemoryController {
       @RequestHeader(value = "Authorization", required = false) String authorization,
       @PathVariable String tenant,
       @PathVariable String subject,
-      @RequestBody Map<String, Object> body) {
+      @com.integrallis.memory.server.api.RequestKeys(checkedBy = "GuardedMemoryController.exact")
+          @RequestBody
+          Map<String, Object> body) {
     var bound = bound(authorization, tenant, subject);
     exact(body, Set.of("query", "catalogVersion", "resource"));
     var resource = StructuredMemoryTools.object(body.get("resource"));
@@ -158,7 +164,10 @@ public class GuardedMemoryController {
       @PathVariable String subject,
       @PathVariable String key,
       @PathVariable String name,
-      @RequestBody Map<String, Object> arguments) {
+      @com.integrallis.memory.server.api.RequestKeys(
+              checkedBy = "GuardedMemoryTools: exactly the tool's argument")
+          @RequestBody
+          Map<String, Object> arguments) {
     var spec =
         toolsFor(authorization, tenant, subject, key).specs().stream()
             .filter(tool -> tool.name().equals(name))
@@ -188,8 +197,7 @@ public class GuardedMemoryController {
   }
 
   private static void exact(Map<String, Object> body, Set<String> fields) {
-    if (!body.keySet().equals(fields))
-      throw new IllegalArgumentException("Unexpected or missing fields");
+    if (!body.keySet().equals(fields)) throw notExactly(body.keySet(), fields, "this route");
   }
 
   private static String text(Map<String, Object> body, String key) {
@@ -228,4 +236,19 @@ public class GuardedMemoryController {
   }
 
   private record Bound(Principal principal, GuardedMemorySession session) {}
+
+  /** The 400 for a body that is not exactly {@code fields}, naming what is extra and missing. */
+  private static IllegalArgumentException notExactly(
+      java.util.Set<String> named, java.util.Set<String> fields, String what) {
+    var unknown = new java.util.TreeSet<>(named);
+    unknown.removeAll(fields);
+    var missing = new java.util.TreeSet<>(fields);
+    missing.removeAll(named);
+    return new IllegalArgumentException(
+        (unknown.isEmpty() ? "" : "unknown fields " + unknown + "; ")
+            + (missing.isEmpty() ? "" : "missing fields " + missing + "; ")
+            + what
+            + " takes "
+            + new java.util.TreeSet<>(fields));
+  }
 }

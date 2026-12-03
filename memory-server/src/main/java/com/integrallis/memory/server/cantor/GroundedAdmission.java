@@ -626,7 +626,7 @@ public final class GroundedAdmission {
 
   private static void validateRequest(Map<String, Object> input) {
     if (!input.keySet().equals(REQUEST_FIELDS))
-      throw new IllegalArgumentException("Unexpected or missing document fields");
+      throw notExactly(input.keySet(), REQUEST_FIELDS, "a document");
     for (String field : List.of("docId", "text", "resourceId", "environment")) text(input, field);
     integer(input, "recordedAt");
     long from = integer(input, "validFrom");
@@ -749,5 +749,20 @@ public final class GroundedAdmission {
       result.put("serial", serial);
       return StructuredData.copyMap(result);
     }
+  }
+
+  /** The 400 for a body that is not exactly {@code fields}, naming what is extra and missing. */
+  private static IllegalArgumentException notExactly(
+      java.util.Set<String> named, java.util.Set<String> fields, String what) {
+    var unknown = new java.util.TreeSet<>(named);
+    unknown.removeAll(fields);
+    var missing = new java.util.TreeSet<>(fields);
+    missing.removeAll(named);
+    return new IllegalArgumentException(
+        (unknown.isEmpty() ? "" : "unknown fields " + unknown + "; ")
+            + (missing.isEmpty() ? "" : "missing fields " + missing + "; ")
+            + what
+            + " takes "
+            + new java.util.TreeSet<>(fields));
   }
 }
