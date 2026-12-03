@@ -68,9 +68,21 @@ class ObjectStorageRestoreHttpTest {
   static HttpResponse<String> send(
       ConfigurableApplicationContext app, String method, String path, Object body)
       throws Exception {
+    return send(app, method, path, body, Map.of());
+  }
+
+  static HttpResponse<String> send(
+      ConfigurableApplicationContext app,
+      String method,
+      String path,
+      Object body,
+      Map<String, String> headers)
+      throws Exception {
     var port = ((WebServerApplicationContext) app).getWebServer().getPort();
+    var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
+    headers.forEach(builder::header);
     var request =
-        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+        builder
             .header("Authorization", "Bearer " + TOKEN)
             .header("Content-Type", "application/json")
             .method(
@@ -221,6 +233,120 @@ class ObjectStorageRestoreHttpTest {
     try (var app = boot(temp.resolve("second"), storage(bucket))) {
       assertThat(config(app)).containsEntry("storage.restoredFromBucket", "false");
       assertThat(search(app, "floor-user", "bees on the roof")).doesNotContain("Jordan keeps bees");
+    }
+  }
+
+  /**
+   * The acknowledged-loss window is surfaced (#61 review): with the bucket unwritable, commits
+   * fail, /config reports the lag, readiness goes DOWN past max-lag, an erasure answers 200 saying
+   * it is recorded locally and pending on the floor; once the bucket is writable again the lag
+   * clears, readiness comes back, and the erasure's status says committed.
+   */
+  @Test
+  void aFailingBucketIsVisibleInConfigReadinessAndTheErasureResponse() throws Exception {
+    var bucket = temp.resolve("bucket");
+    var args =
+        new java.util.ArrayList<>(
+            List.of(
+                "--memory.server.storage.backend=local-file",
+                "--memory.server.storage.path=" + bucket,
+                "--memory.server.storage.prefix=tenants/acme/",
+                "--memory.server.storage.commit-interval=PT0.2S",
+                "--memory.server.storage.max-lag=PT1S",
+                "--memory.server.erasure.enabled=true",
+                "--memory.server.erasure.shared-secret=correct-horse"));
+    try (var app = boot(temp.resolve("data"), args.toArray(String[]::new))) {
+      assertThat(config(app)).containsEntry("storage.maxLag", "PT1S");
+      remember(app, "lag-user", "Jordan keeps bees on the roof in Lisbon.");
+      assertThat(readiness(app)).isEqualTo(200);
+
+      writable(bucket, false);
+      try {
+        remember(app, "lag-user", "Jordan's bees swarmed in May.");
+        awaitReadiness(app, 503);
+        var config = config(app);
+        assertThat(Long.parseLong(config.get("storage.lagMillis"))).isPositive();
+        assertThat(Long.parseLong(config.get("storage.lagBytes"))).isPositive();
+        assertThat(Long.parseLong(config.get("storage.commitFailures"))).isPositive();
+
+        var erased =
+            send(
+                app,
+                "POST",
+                "/api/v1/admin/erasure",
+                Map.of(
+                    "tenantId", "default",
+                    "subjectId", "lag-user",
+                    "requestId", "DSAR-LAG",
+                    "issuedBy", "dpo@acme",
+                    "confirmSegment", "default/lag-user",
+                    "dryRun", false),
+                Map.of("X-Erasure-Credential", "correct-horse"));
+        assertThat(erased.statusCode()).as(erased.body()).isEqualTo(200);
+        assertThat(erased.body()).contains("\"durableFloor\":\"pending\"");
+      } finally {
+        writable(bucket, true);
+      }
+      awaitReadiness(app, 200);
+      var status =
+          send(
+              app,
+              "GET",
+              "/api/v1/admin/erasure/DSAR-LAG?tenantId=default&subjectId=lag-user",
+              null,
+              Map.of("X-Erasure-Credential", "correct-horse"));
+      assertThat(status.body()).contains("\"durableFloor\":\"committed\"");
+      assertThat(config(app)).containsEntry("storage.lagMillis", "0");
+    }
+  }
+
+  @Test
+  void anEndpointsUserInformationIsNeverReported() throws Exception {
+    var bucket = temp.resolve("bucket");
+    try (var app =
+        boot(
+            temp.resolve("data"),
+            "--memory.server.storage.backend=local-file",
+            "--memory.server.storage.path=" + bucket,
+            "--memory.server.storage.endpoint=http://floorkey:floorsecret@minio:9000")) {
+      var response = send(app, "GET", "/api/v1/config", null);
+      assertThat(config(app)).containsEntry("storage.endpoint", "http://***@minio:9000");
+      assertThat(response.body()).doesNotContain("floorsecret").doesNotContain("floorkey");
+    }
+  }
+
+  private static void remember(ConfigurableApplicationContext app, String user, String text)
+      throws Exception {
+    var stored =
+        send(
+            app,
+            "POST",
+            "/api/v1/memories",
+            Map.of("userId", user, "memoryType", "semantic", "text", text, "authority", "AGENT"));
+    assertThat(stored.statusCode()).as(stored.body()).isEqualTo(201);
+  }
+
+  private static int readiness(ConfigurableApplicationContext app) throws Exception {
+    return send(app, "GET", "/actuator/health/readiness", null).statusCode();
+  }
+
+  private static void awaitReadiness(ConfigurableApplicationContext app, int status)
+      throws Exception {
+    var deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+    while (readiness(app) != status) {
+      if (System.nanoTime() > deadline) {
+        throw new AssertionError("readiness never answered " + status);
+      }
+      Thread.sleep(100);
+    }
+  }
+
+  /** Makes every directory under {@code root} writable or not, as a full or broken disk would. */
+  private static void writable(Path root, boolean on) throws Exception {
+    try (var paths = Files.walk(root)) {
+      for (var path : paths.filter(Files::isDirectory).toList()) {
+        assertThat(path.toFile().setWritable(on)).as("chmod " + path).isTrue();
+      }
     }
   }
 

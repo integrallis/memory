@@ -171,4 +171,103 @@ class ObjectStoreFloorFacadeTest {
           .isEqualTo(PurgeStatus.PURGED);
     }
   }
+
+  /**
+   * An erasure while the bucket is down (#455 review): the request completes and says the purge is
+   * pending, nothing is certified PURGED while the bucket cannot be purged, and the first pass
+   * after the bucket returns completes the floor step and certifies it, with the bucket clean.
+   */
+  @Test
+  void anErasureWhileTheBucketIsDownCompletesWhenItReturns() throws Exception {
+    var bucketDir = directory.resolve("bucket");
+    var backend = new Switchable(bucket());
+    try (var memory =
+        open(
+            ObjectStoreFloor.builder(backend, "scopes/acme", directory.resolve("local"))
+                .ledgerCommitWait(Duration.ofMillis(300))
+                .open())) {
+      memory.remember(JORDAN_SELF, record(memory, JORDAN, "m1", ERASED));
+      memory.remember(RILEY_SELF, record(memory, RILEY, "r1", KEPT));
+      ((ObjectStoreFloor) memory.durableStorage().orElseThrow()).commit();
+
+      backend.down = true;
+      var certificate = memory.erase(JORDAN_SELF, JORDAN, "DSAR-DOWN");
+      assertThat(certificate.purgeStatus()).isEqualTo(PurgeStatus.PENDING);
+      assertThat(memory.durableStorage().orElseThrow().describe())
+          .containsEntry("erasureLedger", "pending");
+      clock.advance(Duration.ofHours(1));
+      org.assertj.core.api.Assertions.assertThatThrownBy(memory::purgePending)
+          .isInstanceOf(RuntimeException.class);
+      assertThat(memory.erasureStatus("acme", "DSAR-DOWN").orElseThrow().purgeStatus())
+          .as("nothing certified while the bucket cannot be purged")
+          .isEqualTo(PurgeStatus.PENDING);
+
+      backend.down = false;
+      memory.purgePending();
+      assertThat(memory.erasureStatus("acme", "DSAR-DOWN").orElseThrow().purgeStatus())
+          .isEqualTo(PurgeStatus.PURGED);
+      assertThat(DiskScan.find(bucketDir, ERASED)).isEmpty();
+      assertThat(DiskScan.find(bucketDir, KEPT)).isNotEmpty();
+    }
+  }
+
+  /** A real backend that can be switched off, as an unreachable bucket is. */
+  private static final class Switchable
+      implements com.integrallis.vectors.storage.backend.StorageBackend {
+    private final com.integrallis.vectors.storage.backend.StorageBackend delegate;
+    volatile boolean down;
+
+    Switchable(com.integrallis.vectors.storage.backend.StorageBackend delegate) {
+      this.delegate = delegate;
+    }
+
+    private void up() throws java.io.IOException {
+      if (down) {
+        throw new java.io.IOException("the bucket is unreachable");
+      }
+    }
+
+    @Override
+    public void put(String key, byte[] value) throws java.io.IOException {
+      up();
+      delegate.put(key, value);
+    }
+
+    @Override
+    public byte[] get(String key) throws java.io.IOException {
+      up();
+      return delegate.get(key);
+    }
+
+    @Override
+    public StoredValue getWithEtag(String key) throws java.io.IOException {
+      up();
+      return delegate.getWithEtag(key);
+    }
+
+    @Override
+    public byte[] getRange(String key, long offset, int length) throws java.io.IOException {
+      up();
+      return delegate.getRange(key, offset, length);
+    }
+
+    @Override
+    public java.util.List<String> list(String prefix) throws java.io.IOException {
+      up();
+      return delegate.list(prefix);
+    }
+
+    @Override
+    public void delete(String key) throws java.io.IOException {
+      up();
+      delegate.delete(key);
+    }
+
+    @Override
+    public ConditionalPutResult conditionalPut(String key, byte[] value, String expectedEtag)
+        throws java.io.IOException {
+      up();
+      return delegate.conditionalPut(key, value, expectedEtag);
+    }
+  }
 }

@@ -373,7 +373,18 @@ class ObjectStoreFloorTest {
         assertThatThrownBy(b::commit).hasMessageContaining("another writer");
         closeStores(b);
       }
+      a.documentStore().put("k4", "a keeps committing");
+      a.commit();
       closeStores(a);
+    }
+    // The winner's floor still opens and restores, with none of the loser's writes in it.
+    try (var restored = floor(backend, dir.resolve("restored")).open()) {
+      assertThat(restored.restored()).isTrue();
+      assertThat(restored.documentStore().get("k")).contains("from a");
+      assertThat(restored.documentStore().get("k2")).contains("from a again");
+      assertThat(restored.documentStore().get("k4")).contains("a keeps committing");
+      assertThat(restored.documentStore().get("k3")).isEmpty();
+      closeStores(restored);
     }
   }
 

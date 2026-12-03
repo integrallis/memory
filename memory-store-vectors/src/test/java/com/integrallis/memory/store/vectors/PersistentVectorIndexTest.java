@@ -177,13 +177,17 @@ class PersistentVectorIndexTest {
     var cache = dir.resolve("cache");
     Files.createDirectories(cache);
     var backend = new com.integrallis.vectors.storage.backend.LocalFileStorageBackend(dir);
-    try (var index = VectorCollectionIndex.persistentIn(backend, "test-scope", cache, 3)) {
+    try (var index =
+        VectorCollectionIndex.persistentIn(
+            backend, "test-scope", cache, 3, VectorCollectionIndex.CURRENT)) {
       index.upsert(record("a", "jordan lives in berlin", Map.of()), new float[] {1, 0, 0});
       index.upsert(record("b", "jordan works at acme", Map.of()), new float[] {0, 1, 0});
       index.commit();
     }
 
-    try (var reopened = VectorCollectionIndex.persistentIn(backend, "test-scope", cache, 3)) {
+    try (var reopened =
+        VectorCollectionIndex.persistentIn(
+            backend, "test-scope", cache, 3, VectorCollectionIndex.CURRENT)) {
       assertThat(ids(reopened.search(new float[] {1, 0, 0}, 10, MemoryFilter.any())))
           .contains("a", "b");
     }
