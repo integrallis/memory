@@ -237,10 +237,14 @@ public final class RegexPiiProtector implements PiiProtector {
           "(?i)(?<![a-z])(?:tel|telephone|phone|call|mobile|cell|whatsapp|fax|landline|number|sms"
               + "|dial|reach)(?![a-z])");
 
-  /** Instants a labelled timestamp may name, in seconds: 2000-01-01 to mid-July 2036. */
+  /**
+   * Instants a labelled timestamp may name, in seconds: 2000-01-01 up to 2033-05-18. The upper
+   * bound stops below 2,000,000,000 so that NANP numbers with area codes 201-209 (Newark, DC,
+   * Seattle) after a timestamp label stay phones (re-review of #487).
+   */
   private static final long EPOCH_FROM = 946_684_800L;
 
-  private static final long EPOCH_TO = 2_100_000_000L;
+  private static final long EPOCH_TO = 2_000_000_000L;
 
   /** Whether a phone label sits in the 24 characters before {@code start}. */
   private static boolean phoneLabelled(String text, int start) {
@@ -295,7 +299,7 @@ public final class RegexPiiProtector implements PiiProtector {
    *       international number is written bare at with that leading digit; or
    *   <li>10 or 13 digits right after a timestamp label ({@code ts=}, {@code epoch}, {@code unix},
    *       {@code time}, {@code *stamp}, {@code *_at}, {@code created}, {@code "expires_at":}),
-   *       naming an instant from 2000 to mid-July 2036 ({@link #EPOCH_FROM}, {@link #EPOCH_TO}).
+   *       naming an instant from 2000 to 2033-05-18 ({@link #EPOCH_FROM}, {@link #EPOCH_TO}).
    * </ul>
    *
    * A bare 10-digit run with no label stays a phone (review of #487): {@code 1131234567} is a Delhi
