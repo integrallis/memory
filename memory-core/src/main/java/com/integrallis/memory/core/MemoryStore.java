@@ -971,7 +971,7 @@ public final class MemoryStore implements AutoCloseable {
               entryFor(
                   c.candidate(),
                   AdmissionJournal.Outcome.SUPERSESSION_REFUSED,
-                  null,
+                  c.unseatedId(),
                   "candidate less trusted than the incumbent",
                   now);
           case AdmissionDecision.SupersessionDenied d ->

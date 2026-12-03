@@ -17,7 +17,7 @@ auditor asks about are journalled too (`GRANT_USED`, `ACCESS_DENIED`, #83).
 | `outcome` | yes | ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED, FORGET_PREVIEWED, FORGET_APPLIED, STALE_SOURCE, TASK_SETTLED |
 | `authority` | yes | the write authority the decision carried (#22), `UNSPECIFIED` for internal writes |
 | `subject`, `predicate` | when a claim | the claim's subject and relation |
-| `otherId` | when there is one | the record duplicated, superseded, or replacing this one |
+| `otherId` | when there is one | the record duplicated, superseded, or replacing this one; for NEAR_DUPLICATE the neighbour, for SUPERSESSION_REFUSED the incumbent left standing |
 | `detail` | yes | a short human-readable reason |
 | `agent` | when there is one | the agent that produced the line (#307): the agent component of the scope the memory, staged memory or task was written under. Journal reads use it under agent privacy ([agent-isolation.md](agent-isolation.md#the-journal)); lines written before it existed carry none |
 
