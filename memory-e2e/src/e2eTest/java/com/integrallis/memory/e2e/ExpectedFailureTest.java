@@ -294,4 +294,28 @@ class ExpectedFailureTest {
         .isInstanceOf(AssertionError.class)
         .hasMessageContaining("data has 9 elements");
   }
+
+  @Test
+  void aRaceWithSeveralSymptomsListsEachStatusAndText() throws IOException {
+    var expected =
+        scenario(
+                "expectedToFail:\n  issue: \"#466\"\n  step: 1\n  status: [400, 500]\n"
+                    + "  failure: \"expected 201\"\n"
+                    + "  bodyContains: [\"batchIndex out of range\", \"Internal Server Error\"]\n"
+                    + "  reason: r\n")
+            .expectedToFail()
+            .orElseThrow();
+    var race =
+        outcome(400, "{\"error\":\"batchIndex out of range: 3\"}", "status 400, expected 201");
+    var crash = outcome(500, "{\"error\":\"Internal Server Error\"}", "status 500, expected 201");
+    var unrelated = outcome(400, "{\"error\":\"userId is required\"}", "status 400, expected 201");
+    var teapot = outcome(418, "{\"error\":\"Internal Server Error\"}", "status 418, expected 201");
+
+    assertThatCode(() -> expected.judge("ent-xx", Optional.of(failureAt(1, race, crash))))
+        .doesNotThrowAnyException();
+    assertThatThrownBy(() -> expected.judge("ent-xx", Optional.of(failureAt(1, race, unrelated))))
+        .isInstanceOf(AssertionError.class);
+    assertThatThrownBy(() -> expected.judge("ent-xx", Optional.of(failureAt(1, race, teapot))))
+        .isInstanceOf(AssertionError.class);
+  }
 }
