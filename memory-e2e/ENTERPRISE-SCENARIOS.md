@@ -638,7 +638,7 @@ reports as a pass.
 | # | Scenario | Predicted | Measured | Issue | Failure at the named step |
 |---|---|---|---|---|---|
 | ent-01 | channel-scoped-recall | PASS | passed | | |
-| ent-02 | one-recall-across-segments | FAIL | fails as expected (status 200) | #476 (REST slice of #388) | step 4: `'ledger cutover happens on a weekend' is not in the top 2` |
+| ent-02 | one-recall-across-segments | FAIL | fails as expected (status 400 since #471) | #476 (REST slice of #388) | step 4: `status 400, expected 200`, body naming `scopes`; until #477 it was a 200 answering from `userId` alone (`'ledger cutover happens on a weekend' is not in the top 2`) |
 | ent-03 | server-enforces-who-may-read-a-segment | FAIL | fails as expected (status 200) | #459 (and #458) | step 4: `status 200, expected 403; body contains 'hiring freeze'` |
 | ent-04 | person-continuity-across-sessions | PASS | passed | | |
 | ent-05 | preferences-vs-project-facts | PASS | passed | | |
@@ -647,7 +647,7 @@ reports as a pass.
 | ent-08 | role-precedence-under-a-plain-connector | FAIL | fails as expected (status 201) | #464 (owner decision) | step 2: `data.metadata.supersedes = '<id>', expected '<absent>'` |
 | ent-09 | decision-changed-later-in-plain-text | unknown | skipped (`slow:`), not run here | | needs the local Qwen3.5 4B extractor; `-Pe2e.slow=true` |
 | ent-10 | bot-with-private-memory-and-grants | PASS | passed | | |
-| ent-11 | agent-reads-operational-facts | FAIL | fails as expected (status 200) | #462 | step 4: `'is live' is not in the top 1` (fixture now carries the version string only) |
+| ent-11 | agent-reads-operational-facts | FAIL | failed as expected until #477; passes since | #462 (fixed by #477) | was step 4: `'is live' is not in the top 1`; the marker is removed |
 | ent-12 | guest-message-cannot-retire-a-fact | PASS | passed | | |
 | ent-13 | secrets-in-a-channel-are-not-served | FAIL | fails as expected (status 200) | #463 | step 2: `body contains 'sk-live-4f9c2b7e1a0d'` |
 | ent-14 | offboarding-erases-the-person-keeps-the-decisions | PASS | passed | | |
@@ -657,7 +657,7 @@ reports as a pass.
 | ent-18 | tenant-boundary-between-two-companies | PASS | passed | | |
 | ent-19 | restart-keeps-the-workspace | PASS | passed | | |
 | ent-20 | two-channels-writing-at-once | PASS (moderate) | passed with a pool of two; failed on CI under auto sizing (pool of one) | | see ent-21 |
-| ent-21 | concurrent-writes-on-a-single-embedder | not predicted (found by ent-20 on CI) | fails as expected (status 400 or 500) | #466 (bug) | step 1: every failed write 400 with `batchIndex out of range` or `softmax input contains` (NaN or positive infinity), or 500 (an `ArrayIndexOutOfBoundsException` in the model's encoder, behind the generic error body); 100 writes, 18 of 18 local runs failed, 82 to 100 of the writes in each |
+| ent-21 | concurrent-writes-on-a-single-embedder | not predicted (found by ent-20 on CI) | failed as expected until #477; passes since | #466 (bug, fixed by #477) | was step 1: 400 `batchIndex out of range` / `softmax input contains`, or 500; 18 of 18 local runs failed, 82 to 100 of 100 writes each; the marker is removed |
 
 Nineteen of the twenty catalogued scenarios ran, and on the local machine every one came out as
 predicted: twelve pass and seven fail on a named gap. Phase 1 also predicted ent-09 to fail on the
@@ -671,8 +671,13 @@ The mapping gap itself, the API conflating the person with the partition, is #45
 #458, #459, #460 and #476 (the REST slice of #388).
 
 One incidental observation from ent-02: the search route accepted the unknown `scopes` field without
-an error and answered from `userId` alone. A misspelt or unsupported field on search is ignored
-silently.
+an error and answered from `userId` alone. That was fixed by #477 (#471): every route now refuses a
+field it does not take, naming it, and ent-02's marker is pinned to that 400.
+
+**After #477.** #477 serialised the embedder (#466) and stopped the PII patterns flagging versions
+and private hosts (#462). ent-21 and ent-11 now pass as plain scenarios with their markers removed;
+the harness required exactly that, since a marked scenario that passes fails the build. Six gaps
+remain open and marked: #476, #459, #460, #461, #463 and #464.
 
 The trust quota (#390), noticed while reading, is already tracked: `RetrievalSettings#withTrustQuota`
 is on `tools/reachability/allowlist.txt` as #448 debt, and #390 is open. No new issue was filed.

@@ -4,16 +4,8 @@ story: >-
   Sam posts in #atlas-eng "Atlas release 2026.11.3 is live". The channel bot, answering in
   #atlas-eng, can find it, as anyone reading the channel can.
 # Synthetic functional fixture, not a benchmark. A version string is an operational fact, not
-# personal data. The fixture carries the version only, so the scenario pins that false positive;
-# whether a host address counts as personal data is a decision recorded in #462. Only the behaviour
-# owed is asserted, never the defect itself (no step asserts the pii annotation), so any fix that
-# lets the bot read the release surfaces as "remove expectedToFail".
-expectedToFail:
-  issue: "#462"
-  step: 4
-  status: 200
-  failure: "'is live' is not in the top 1"
-  reason: "the PII phone pattern matches the version string 2026.11.3, the record becomes CONFIDENTIAL, and agent principals cannot read it"
+# personal data. Until #477 fixed #462 the phone pattern matched "2026.11.3", the record became
+# CONFIDENTIAL and the bot never saw it; this scenario carried expectedToFail #462 until then.
 server:
   config:
     embedder: gemma

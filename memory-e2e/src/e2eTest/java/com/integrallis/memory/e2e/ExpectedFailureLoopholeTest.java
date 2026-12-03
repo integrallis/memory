@@ -39,6 +39,27 @@ class ExpectedFailureLoopholeTest {
     return Scenario.read(Path.of(url.toURI())).expectedToFail().orElseThrow();
   }
 
+  /**
+   * ent-21's marker as it stood until #477 fixed the race (#466): the scenario no longer carries
+   * it, and the harness must still refuse a dead server for any race marker of this shape.
+   */
+  private static ExpectedFailure raceMarker() throws Exception {
+    var file = java.nio.file.Files.createTempFile("ent-21-race", ".yaml");
+    try {
+      java.nio.file.Files.writeString(
+          file,
+          "name: ent-21\nsource: test\nstory: race\n"
+              + "expectedToFail:\n  issue: \"#466\"\n  step: 1\n  status: [400, 500]\n"
+              + "  failure: \", expected 201\"\n"
+              + "  bodyContains: [\"batchIndex out of range\", \"softmax input contains\","
+              + " \"Internal Server Error\"]\n"
+              + "  reason: r\nsteps:\n  - config: {}\n");
+      return Scenario.read(file).expectedToFail().orElseThrow();
+    } finally {
+      java.nio.file.Files.deleteIfExists(file);
+    }
+  }
+
   private static int closedPort() throws Exception {
     try (var socket = new ServerSocket(0)) {
       return socket.getLocalPort();
@@ -47,7 +68,7 @@ class ExpectedFailureLoopholeTest {
 
   @Test
   void aServerThatIsNotRunningDoesNotSatisfyTheEmbedderRace() throws Exception {
-    var expected = expectationOf("80-ent-21-concurrent-writes-on-a-single-embedder.yaml");
+    var expected = raceMarker();
     var http = new ServerClient("http://127.0.0.1:" + closedPort(), Optional.empty());
     var tasks = new ArrayList<Runnable>();
     for (var i = 0; i < 4; i++) {
@@ -174,9 +195,10 @@ class ExpectedFailureLoopholeTest {
     var cause =
         new ScenarioRunner.CheckFailed(
             new ScenarioRunner.Outcome(
-                200,
-                "{}",
+                400,
+                "{\"error\":\"search does not take [scopes]\"}",
                 List.of(
+                    new ScenarioRunner.Assertion("status", "status 400, expected 200", ""),
                     new ScenarioRunner.Assertion(
                         "top", "'ledger cutover happens on a weekend' is not in the top 2", "[]"),
                     new ScenarioRunner.Assertion("excludes", "body contains 'map tiles'", ""))),

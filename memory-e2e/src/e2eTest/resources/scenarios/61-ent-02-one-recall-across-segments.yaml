@@ -5,14 +5,17 @@ story: >-
   decision posted in #atlas-eng, in one recall over the project's channels that never brings in
   #beacon.
 # Synthetic functional fixture, not a benchmark. The request names the project's segments in one
-# search as `scopes`; no such field exists today (SearchRequest.java:51-84 has one userId), so the
-# exact shape is a placeholder the fix may change, and this scenario changes with it.
+# search as `scopes`; no such field exists today (SearchRequest has one userId), so the exact shape
+# is a placeholder the fix may change, and this scenario changes with it. Since #471 (in #477) the
+# search refuses the unknown field with a 400 naming it; before, it answered from userId alone.
 expectedToFail:
   issue: "#476"
   step: 4
-  status: 200
-  failure: "'ledger cutover happens on a weekend' is not in the top 2"
-  reason: "no REST route reads more than one segment (#476, the REST slice of #388); the search route ignores the scopes field and answers from userId alone"
+  status: 400
+  failure: "status 400, expected 200"
+  bodyContains: "scopes"
+  alsoFailing: ["is not in the top 2"]
+  reason: "no REST route reads more than one segment (#476, the REST slice of #388); since #471 the search refuses the scopes field by name instead of answering from userId alone"
 server:
   config:
     embedder: gemma
