@@ -192,6 +192,16 @@ class DreamCompositionTest {
     }
   }
 
+  @Test
+  void aFactRetractedInTwoSessionsIsNotNotedAsRecurring() {
+    try (var m = memory(List.of("pattern-notes"))) {
+      remember(m, "src", TEXTS[0], Map.of("topics", "work"), T0);
+      say(m, "s1", "No, " + TEXTS[0], T1);
+      say(m, "s2", "Wrong: " + TEXTS[0], T1);
+      assertThat(m.dream(SELF, JORDAN).changes()).isEmpty();
+    }
+  }
+
   // ------------------------------------------------------------------ randomized composition
 
   static Stream<Object[]> combinations() {

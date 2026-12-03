@@ -501,4 +501,21 @@ class DreamStageAblationTest {
       }
     };
   }
+
+  @Test
+  void aTurnRetractingTheTextIsNotARecurrence() {
+    var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
+    var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
+    var stage = DreamStages.of(CLOCK).patternNotes();
+    var retracted =
+        List.of(
+            new Transcript("s1", List.of(MemoryMessage.user("no, berlin", TURN))),
+            new Transcript("s2", List.of(MemoryMessage.user("wrong: berlin", TURN))));
+    assertThat(stage.propose(generation, retracted)).as("two retractions").isEmpty();
+    var once =
+        List.of(
+            new Transcript("s1", List.of(MemoryMessage.user("visited berlin", TURN))),
+            new Transcript("s2", List.of(MemoryMessage.user("correction: berlin", TURN))));
+    assertThat(stage.propose(generation, once)).as("one recurrence and one retraction").isEmpty();
+  }
 }
