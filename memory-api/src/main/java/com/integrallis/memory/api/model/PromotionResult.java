@@ -36,6 +36,8 @@ import java.util.Map;
  * @param queuedForReview of {@code leftStanding}, those the store queued as review items (#84,
  *     #292); zero when the review queue is off
  * @param byTypeId how many landed under each memory type, counting all written forms
+ * @param keptStaged ids of staged memories the admission quota refused (#56, #456 review): counted
+ *     in {@code refused} and kept staged for a later promotion, since a quota refusal is retryable
  */
 public record PromotionResult(
     int admitted,
@@ -45,10 +47,34 @@ public record PromotionResult(
     int refused,
     int leftStanding,
     int queuedForReview,
-    Map<String, Integer> byTypeId) {
+    Map<String, Integer> byTypeId,
+    java.util.List<String> keptStaged) {
 
   public PromotionResult {
     byTypeId = Map.copyOf(byTypeId);
+    keptStaged = java.util.List.copyOf(keptStaged);
+  }
+
+  /** As the canonical constructor, with nothing kept staged. */
+  public PromotionResult(
+      int admitted,
+      int duplicates,
+      int contradictions,
+      int nearDuplicates,
+      int refused,
+      int leftStanding,
+      int queuedForReview,
+      Map<String, Integer> byTypeId) {
+    this(
+        admitted,
+        duplicates,
+        contradictions,
+        nearDuplicates,
+        refused,
+        leftStanding,
+        queuedForReview,
+        byTypeId,
+        java.util.List.of());
   }
 
   /** The counts promotion reported before #292, with nothing refused, left standing or queued. */

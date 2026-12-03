@@ -104,7 +104,8 @@ public final class AdmissionWiring {
       boolean enabled,
       TypedDecisionGate gate,
       double duplicateThreshold,
-      double contradictionThreshold) {
+      double contradictionThreshold,
+      java.time.Duration timeout) {
     if (!enabled) {
       return;
     }
@@ -112,7 +113,7 @@ public final class AdmissionWiring {
       throw new IllegalStateException(
           "memory.server.admission.decision-gate.enabled=true but no TypedDecisionGate serves it");
     }
-    memory.engine().typedDecisionGate(gate, duplicateThreshold, contradictionThreshold);
+    memory.engine().typedDecisionGate(gate, duplicateThreshold, contradictionThreshold, timeout);
     System.out.println(
         "[memory-server] admission: "
             + memory.engine().describeSupersessionPath()
@@ -149,6 +150,10 @@ public final class AdmissionWiring {
     // the (subject, predicate) rule after MemoryStore.MAX_GATE_ATTEMPTS stale answers.
     config.put("decisionGateReRuns", String.valueOf(engine.gateReRuns()));
     config.put("decisionGateFallbacks", String.valueOf(engine.gateFallbacks()));
+    // Classifications that threw, timed out or answered nothing usable: each admission they
+    // belonged to was decided by the (subject, predicate) rule (#456 review).
+    config.put("decisionGateFailures", String.valueOf(engine.gateFailures()));
+    config.put("decisionGateTimeout", on ? engine.gateTimeout().toString() : "");
     // Per-writer admission quota (#56); a refusal is a 429 and a REFUSED journal line.
     config.put("admissionQuota", engine.admissionQuota().describe());
   }

@@ -17,16 +17,15 @@ package com.integrallis.memory.core;
 
 import com.integrallis.memory.api.admission.AdmissionQuota;
 import com.integrallis.memory.api.model.MemoryScope;
-import com.integrallis.memory.api.provenance.WriteAuthority;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * An in-memory admission quota with per-authority, per-segment limits (#56).
+ * An in-memory admission quota with per-writer, per-segment limits (#56).
  *
- * <p>Each (authority, segment-key) pair has its own counter. When the counter reaches the limit,
- * further admissions from that authority into that segment are refused. Counters are never
+ * <p>Each (writer, segment-key) pair has its own counter. When the counter reaches the limit,
+ * further admissions from that writer into that segment are refused. Counters are never
  * decremented: the quota is a ceiling, not a token bucket. A server restart resets all counters,
  * which is acceptable for a first-line defence whose purpose is to bound burst injection, not to
  * enforce a long-term accounting.
@@ -37,14 +36,14 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class InMemoryAdmissionQuota implements AdmissionQuota {
 
-  /** Key: {@code authority.name() + "|" + scope.segmentKey()}. */
+  /** Key: {@code writer + "|" + scope.segmentKey()}. */
   private final Map<String, AtomicLong> counts = new ConcurrentHashMap<>();
 
   private final long limit;
 
   /**
-   * @param limit the maximum number of admissions per authority per segment; 0 means every
-   *     admission is refused
+   * @param limit the maximum number of admissions per writer per segment; 0 means every admission
+   *     is refused
    */
   public InMemoryAdmissionQuota(long limit) {
     if (limit < 0) {
@@ -54,13 +53,13 @@ public final class InMemoryAdmissionQuota implements AdmissionQuota {
   }
 
   @Override
-  public String mayAdmit(WriteAuthority authority, MemoryScope scope) {
-    var key = key(authority, scope);
+  public String mayAdmit(String writer, MemoryScope scope) {
+    var key = key(writer, scope);
     var current = counts.getOrDefault(key, new AtomicLong(0)).get();
     if (current >= limit) {
       return REFUSAL_PREFIX
           + ": "
-          + authority
+          + writer
           + " has reached its limit of "
           + limit
           + " in "
@@ -70,8 +69,8 @@ public final class InMemoryAdmissionQuota implements AdmissionQuota {
   }
 
   @Override
-  public void record(WriteAuthority authority, MemoryScope scope) {
-    counts.computeIfAbsent(key(authority, scope), k -> new AtomicLong(0)).incrementAndGet();
+  public void record(String writer, MemoryScope scope) {
+    counts.computeIfAbsent(key(writer, scope), k -> new AtomicLong(0)).incrementAndGet();
   }
 
   @Override
@@ -79,13 +78,13 @@ public final class InMemoryAdmissionQuota implements AdmissionQuota {
     return "per-writer-per-segment max=" + limit + " counters=in-memory (reset on restart)";
   }
 
-  /** The count for one (authority, segment) pair; useful in tests. */
-  public long count(WriteAuthority authority, MemoryScope scope) {
-    var counter = counts.get(key(authority, scope));
+  /** The count for one (writer, segment) pair; useful in tests. */
+  public long count(String writer, MemoryScope scope) {
+    var counter = counts.get(key(writer, scope));
     return counter == null ? 0 : counter.get();
   }
 
-  private static String key(WriteAuthority authority, MemoryScope scope) {
-    return authority.name() + "|" + scope.segmentKey();
+  private static String key(String writer, MemoryScope scope) {
+    return writer + "|" + scope.segmentKey();
   }
 }

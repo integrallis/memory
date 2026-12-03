@@ -211,14 +211,19 @@ public class MemoryServerConfig {
   @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
       name = "memory.server.admission.decision-gate.enabled",
       havingValue = "true")
-  public com.integrallis.memory.api.admission.TypedDecisionGate decisionGate(StageModels models) {
+  public com.integrallis.memory.api.admission.TypedDecisionGate decisionGate(
+      StageModels models,
+      @Value("${memory.server.admission.decision-gate.timeout:PT10S}") String timeout) {
     var model = models.decisionGate();
     if (!model.local()) {
       throw new IllegalStateException(
           "memory.server.admission.decision-gate.model must be a modeljars: model; got "
               + model.configured());
     }
-    return com.integrallis.memory.inference.LocalDecisionGate.open(model.configured());
+    // The runtime serves one classification at a time; a caller waits for it no longer than the
+    // store's gate timeout, after which the (subject, predicate) rule decides.
+    return com.integrallis.memory.inference.LocalDecisionGate.open(
+        model.configured(), java.time.Duration.parse(timeout));
   }
 
   /**
@@ -601,10 +606,18 @@ public class MemoryServerConfig {
       @Value("${memory.server.facts.attribution:off}") String attribution,
       @Value("${memory.server.admission.quota.max-per-writer:}") String quotaMaxPerWriter,
       @Value("${memory.server.admission.decision-gate.enabled:false}") boolean decisionGate,
-      @Value("${memory.server.admission.decision-gate.duplicate-threshold:0.7}")
+      // One default for each threshold, the store's own (#456 review D7).
+      @Value(
+              "${memory.server.admission.decision-gate.duplicate-threshold:"
+                  + com.integrallis.memory.core.MemoryStore.DEFAULT_GATE_DUPLICATE_AT
+                  + "}")
           double gateDuplicateAt,
-      @Value("${memory.server.admission.decision-gate.contradiction-threshold:0.8}")
+      @Value(
+              "${memory.server.admission.decision-gate.contradiction-threshold:"
+                  + com.integrallis.memory.core.MemoryStore.DEFAULT_GATE_CONTRADICTS_AT
+                  + "}")
           double gateContradictsAt,
+      @Value("${memory.server.admission.decision-gate.timeout:PT10S}") String gateTimeout,
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.admission.TypedDecisionGate>
           decisionGates) {
@@ -736,7 +749,12 @@ public class MemoryServerConfig {
     com.integrallis.memory.server.profile.ProfileApplier.afterBuild(memory, profile);
     memory.engine().admissionQuota(AdmissionWiring.quota(quotaMaxPerWriter));
     AdmissionWiring.installGate(
-        memory, decisionGate, decisionGates.getIfAvailable(), gateDuplicateAt, gateContradictsAt);
+        memory,
+        decisionGate,
+        decisionGates.getIfAvailable(),
+        gateDuplicateAt,
+        gateContradictsAt,
+        java.time.Duration.parse(gateTimeout));
     // The declared relation schema is authoritative for cardinality, and the extractor's per-record
     // guess is the fallback. Without this the store read only what a model wrote on each claim, so
     // a deployment could declare `language` multi-valued and be overruled every time -- see

@@ -49,9 +49,9 @@ public final class LocalDecisionGate implements TypedDecisionGate, AutoCloseable
   /** The question every candidate is asked against its incumbent. */
   static final Choice QUESTION =
       new Choice(
-          "Compare the NEW memory with the EXISTING memory about the same subject and relation."
-              + " Is the NEW memory a duplicate of it, does it contradict it, or does it add"
-              + " something new beside it?",
+          "The JSON object holds two memories about the same subject and relation: \"existing\""
+              + " is stored, \"new\" is arriving. Is the new memory a duplicate of the existing"
+              + " one, does it contradict it, or does it add something new beside it?",
           LABELS,
           Map.of(
               "duplicate", "states the same fact as the existing memory, perhaps in other words",
@@ -60,26 +60,73 @@ public final class LocalDecisionGate implements TypedDecisionGate, AutoCloseable
 
   private final String coordinate;
   private final ModelJarDecisionRuntime runtime;
+  private final java.time.Duration maxWait;
   private final AtomicLong calls = new AtomicLong();
 
-  private LocalDecisionGate(String coordinate, ModelJarDecisionRuntime runtime) {
+  /**
+   * One runtime, used by one classification at a time: ModelJars does not document {@link
+   * ModelJarDecisionRuntime} as safe for concurrent calls, so they are serialised, and a caller
+   * waits for its turn at most {@code maxWait} (the store's gate timeout) before giving up.
+   */
+  private final java.util.concurrent.locks.ReentrantLock turn =
+      new java.util.concurrent.locks.ReentrantLock(true);
+
+  private LocalDecisionGate(
+      String coordinate, ModelJarDecisionRuntime runtime, java.time.Duration maxWait) {
     this.coordinate = coordinate;
     this.runtime = runtime;
+    this.maxWait = maxWait;
   }
 
-  /** Opens {@code modeljars:<marker coordinate>} or the bare coordinate. */
-  public static LocalDecisionGate open(String configured) {
+  /**
+   * Opens {@code modeljars:<marker coordinate>} or the bare coordinate, waiting at most {@code
+   * maxWait} for the runtime when another classification holds it.
+   */
+  public static LocalDecisionGate open(String configured, java.time.Duration maxWait) {
     Objects.requireNonNull(configured, "configured");
+    Objects.requireNonNull(maxWait, "maxWait");
     var coordinate =
         configured.startsWith(LocalChatModel.PREFIX)
             ? configured.substring(LocalChatModel.PREFIX.length())
             : configured;
-    return new LocalDecisionGate(coordinate, ModelJars.openDecisionRuntime(coordinate));
+    return new LocalDecisionGate(coordinate, ModelJars.openDecisionRuntime(coordinate), maxWait);
   }
 
-  /** The evidence the question is asked about: the incumbent, then the candidate. */
+  /**
+   * The evidence the question is asked about, as one JSON object with the incumbent under {@code
+   * existing} and the candidate under {@code new}, each a JSON string: a memory whose text writes
+   * {@code \nNEW:} or a closing quote stays inside its own string and cannot pose as the other
+   * (#456 review).
+   */
   static String state(MemoryRecord candidate, MemoryRecord incumbent) {
-    return "EXISTING: " + incumbent.content().strip() + "\nNEW: " + candidate.content().strip();
+    return "{\"existing\": "
+        + jsonString(incumbent.content().strip())
+        + ", \"new\": "
+        + jsonString(candidate.content().strip())
+        + "}";
+  }
+
+  /** {@code text} as a JSON string literal (RFC 8259 escaping). */
+  static String jsonString(String text) {
+    var out = new StringBuilder(text.length() + 2).append('"');
+    for (var i = 0; i < text.length(); i++) {
+      var c = text.charAt(i);
+      switch (c) {
+        case '"' -> out.append("\\\"");
+        case '\\' -> out.append("\\\\");
+        case '\n' -> out.append("\\n");
+        case '\r' -> out.append("\\r");
+        case '\t' -> out.append("\\t");
+        default -> {
+          if (c < 0x20) {
+            out.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) c));
+          } else {
+            out.append(c);
+          }
+        }
+      }
+    }
+    return out.append('"').toString();
   }
 
   /** The store's result for a verdict: its winner, with the winner's probability. */
@@ -100,8 +147,18 @@ public final class LocalDecisionGate implements TypedDecisionGate, AutoCloseable
     Objects.requireNonNull(candidate, "candidate");
     Objects.requireNonNull(incumbent, "incumbent");
     Verdict verdict;
-    synchronized (this) {
+    try {
+      if (!turn.tryLock(maxWait.toNanos(), java.util.concurrent.TimeUnit.NANOSECONDS)) {
+        throw new IllegalStateException("decision runtime busy for longer than " + maxWait);
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("interrupted waiting for the decision runtime", e);
+    }
+    try {
       verdict = runtime.decide(QUESTION, state(candidate, incumbent));
+    } finally {
+      turn.unlock();
     }
     calls.incrementAndGet();
     return resultOf(verdict);
