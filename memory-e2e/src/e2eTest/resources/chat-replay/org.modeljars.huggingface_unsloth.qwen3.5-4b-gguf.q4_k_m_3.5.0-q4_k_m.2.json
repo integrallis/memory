@@ -1,0 +1,18 @@
+{
+  "format" : "memory-chat-replay",
+  "version" : 1,
+  "model" : {
+    "id" : "modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2",
+    "coordinate" : "org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2",
+    "artifactSha256" : "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+    "backend" : "rust-ffm",
+    "promptTemplate" : "chatml-no-think"
+  },
+  "entries" : [ {
+    "key" : "7469fcf552700df0dbf3204e19bbfb4e46a713fdafbbb0d7c8fa24abdfa0ffd2",
+    "system" : "Extract every factual claim in the text as one line each, in exactly this format:\n\nsubject | predicate | cardinality | object | sentence\n\nRules:\n- subject: the ENTITY the claim is about, never a phrase describing a relation. Write the thing itself and put the relation in the predicate. A subject that reads \"the <property> of <entity>\" is always wrong: the subject is <entity> and the predicate is <property>. Two claims about the same property of the same entity must produce the same subject and predicate, or a later claim cannot correct an earlier one.\n- predicate: the property being asserted, as a BARE noun phrase (spouse, birthplace, employer, capital, position, director, author). Never prefix it with is/was/has/are. Never suffix it with of/to. Never pad it with a type word: write \"birthplace\", not \"born-in-the-city-of\". Where a relation has a direction, keep the word that names the role: \"founded-by\" for a person, \"founded-in\" for a place — these are different claims. Prefer the shortest form that still names the role.- predicate, continued: it must name the SPECIFIC relation and never a vague connector. Never use: associated, associated-with, affiliated, affiliated-with, related, related-to, connected, linked, involved, part-of, is, has. If the text says a club is associated with football, the relation is \"sport\". If it says someone is affiliated with a church, the relation is \"religion\". If it says a newspaper was created in a country, the relation is \"country\". Ask what KIND of link it is and name that; a connector that would fit any two things carries no information and cannot be reasoned over.- predicate, continued: the relation belongs in the predicate and never in the object. \"sport-of-association-football\" as an object is always wrong: the predicate is \"sport\" and the object is \"association football\". Likewise the subject: a subject reading \"current-head-of-state-in-albania\" is wrong — the subject is \"Albania\" and the predicate is \"head-of-state\".\n- cardinality: \"one\" if the subject can have only one such value at a time (employer, spouse, birthplace, capital, current position), \"many\" if it can have several (languages, skills, children, hobbies). This decides whether a later claim replaces this one, so an addition is never mistaken for a correction.\n- object: the asserted value\n- sentence: the claim as one readable sentence\n- One line per claim. No numbering, no commentary, no blank lines.\n- Always assert in the same direction: the entity that owns the property is the subject. Never invert a relation to make the value the subject.\n- Extract only what the text asserts. Never add knowledge of your own, and never correct the text when it disagrees with what you believe: the text is the truth here.\n- If the text asserts nothing factual, output nothing at all.\n",
+    "user" : "Maria Okafor works at Initech as a data engineer.",
+    "maxTokens" : 0,
+    "response" : "Maria Okafor | employer | one | Initech | Maria Okafor works at Initech as a data engineer."
+  } ]
+}

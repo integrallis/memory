@@ -1,0 +1,18 @@
+{
+  "format" : "memory-chat-replay",
+  "version" : 1,
+  "model" : {
+    "id" : "modeljars:org.modeljars.huggingface:huggingfacetb.smollm2-360m-instruct-gguf.q8_0:2.0.0-q8_0.1",
+    "coordinate" : "org.modeljars.huggingface:huggingfacetb.smollm2-360m-instruct-gguf.q8_0:2.0.0-q8_0.1",
+    "artifactSha256" : "48ab3034d0dd401fbc721eb1df3217902fee7dab9078992d66431f09b7750201",
+    "backend" : "rust-ffm",
+    "promptTemplate" : "chatml"
+  },
+  "entries" : [ {
+    "key" : "188bf202d583414c3983f79d2194710e97ba4484be431e7dfb8a3878713147ec",
+    "system" : "You answer in one short sentence.",
+    "user" : "What is the capital of France?",
+    "maxTokens" : 24,
+    "response" : "Paris"
+  } ]
+}

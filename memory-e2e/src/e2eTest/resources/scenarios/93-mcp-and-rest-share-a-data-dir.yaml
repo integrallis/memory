@@ -1,0 +1,42 @@
+name: mcp-and-rest-share-a-data-dir
+source: >-
+  #46 memory-mcp-server over stdio (McpMemoryServerMain --data-dir, the launcher
+  :memory-mcp-server:installDist installs) on the server's data directory, through the mcp step
+  (McpStep) and the MCP Java SDK's stock client.
+story: >-
+  A memory I store over REST is found by an agent through the MCP server on the same data
+  directory, and a memory the agent stores through MCP is recalled over REST once the server
+  is back; the MCP server acts for one user and refuses another's.
+server:
+  env:
+    # The MCP launcher's default embedder (McpMemoryServerMain.DEFAULT_EMBEDDER): one model writes
+    # the directory either way.
+    MEMORY_EMBEDDER: minilm
+  config:
+    embedder: minilm
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "Dana's staging database is on port 5433."}
+  - mcp:
+      user: dana
+      tool: memory_search
+      arguments: {query: "Which port is the staging database on?", userId: dana}
+    expect:
+      contains: ["port 5433", "memory_store", "memory_search"]
+  - mcp:
+      user: dana
+      tool: memory_store
+      arguments: {text: "Dana rotates the staging credentials every Friday.", userId: dana}
+    expect:
+      fields: {isError: "false"}
+      contains: ["Stored memory mem-"]
+  - recall: {userId: dana, query: "When are the staging credentials rotated?", limit: 3}
+    expect:
+      top: {k: 3, text: "rotates the staging credentials every Friday"}
+  - note: the MCP server acts for dana only; a call naming another user is refused in the tool's channel
+    mcp:
+      user: dana
+      tool: memory_search
+      arguments: {query: "staging", userId: mallory}
+    expect:
+      status: 1
+      fields: {isError: "true"}

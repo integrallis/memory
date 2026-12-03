@@ -1,0 +1,56 @@
+name: task-steps-outcome-gate
+source: >-
+  #292 task scopes over /api/v1/tasks (TaskController.java begin/note/end/status) driven by the
+  task.* steps (TaskSteps); the outcome gate is memory.server.tasks.outcome-gate
+  (application.yml, MEMORY_TASKS_OUTCOME_GATE), as TaskHttpTest exercises it in-process.
+story: >-
+  As a coding agent I open a task, note what I tried, and end it. With the outcome gate on, the
+  notes of a success I only claimed are discarded and only a success a verifier reported is
+  kept; with the gate off, my own word is enough.
+server:
+  env:
+    MEMORY_TASKS_OUTCOME_GATE: "true"
+steps:
+  - config: {}
+    expect:
+      fields: {data.taskOutcomeGate: "true"}
+  - task.begin: {userId: kai, agentId: coder}
+    save: {claimed: data.taskId}
+  - task.note: {taskId: "${claimed}", userId: kai, agentId: coder, text: "The flaky login test needs a fixed clock seed."}
+    expect:
+      fields: {data.staged: "1"}
+  - task.status: {taskId: "${claimed}", userId: kai, agentId: coder}
+    expect:
+      fields: {data.state: OPEN, data.staged: "1"}
+  - note: a success the agent only claims is refused by the gate
+    task.end: {taskId: "${claimed}", userId: kai, agentId: coder, outcome: succeeded, authority: AGENT}
+    expect:
+      fields: {data.outcome: SUCCEEDED, data.promoted: "0", data.outcomeGate: "true", data.gateRefused: "true"}
+  - recall: {userId: kai, agentId: coder, query: "How do I fix the flaky login test?", limit: 10}
+    expect:
+      excludes: ["fixed clock seed"]
+  - task.begin: {userId: kai, agentId: coder}
+    save: {verified: data.taskId}
+  - task.note: {taskId: "${verified}", userId: kai, agentId: coder, text: "The deploy succeeds once the build cache is cleared."}
+  - note: a success a verifier reports is promoted
+    task.end: {taskId: "${verified}", userId: kai, agentId: coder, outcome: succeeded, authority: VERIFIER, command: "./gradlew check", exitCode: 0}
+    expect:
+      fields: {data.promoted: "1", data.gateRefused: "false", data.authority: VERIFIER}
+  - recall: {userId: kai, agentId: coder, query: "How do I make the deploy succeed?", limit: 5}
+    expect:
+      top: {k: 5, text: "build cache is cleared"}
+  - note: a second end of a settled task is a 404
+    task.end: {taskId: "${verified}", userId: kai, agentId: coder, outcome: failed}
+    expect: {status: 404}
+  - note: the gate off over the same data
+    restart:
+      env: {MEMORY_TASKS_OUTCOME_GATE: "false"}
+  - config: {}
+    expect:
+      fields: {data.taskOutcomeGate: "false"}
+  - task.begin: {userId: kai, agentId: coder}
+    save: {trusted: data.taskId}
+  - task.note: {taskId: "${trusted}", userId: kai, agentId: coder, text: "Pin the JDK patch release in the toolchain file."}
+  - task.end: {taskId: "${trusted}", userId: kai, agentId: coder, outcome: succeeded, authority: AGENT}
+    expect:
+      fields: {data.promoted: "1", data.outcomeGate: "false", data.gateRefused: "false"}

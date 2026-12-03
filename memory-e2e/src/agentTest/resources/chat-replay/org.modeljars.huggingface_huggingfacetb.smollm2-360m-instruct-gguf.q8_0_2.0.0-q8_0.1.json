@@ -1,0 +1,18 @@
+{
+  "format" : "memory-chat-replay",
+  "version" : 1,
+  "model" : {
+    "id" : "modeljars:org.modeljars.huggingface:huggingfacetb.smollm2-360m-instruct-gguf.q8_0:2.0.0-q8_0.1",
+    "coordinate" : "org.modeljars.huggingface:huggingfacetb.smollm2-360m-instruct-gguf.q8_0:2.0.0-q8_0.1",
+    "artifactSha256" : "48ab3034d0dd401fbc721eb1df3217902fee7dab9078992d66431f09b7750201",
+    "backend" : "rust-ffm",
+    "promptTemplate" : "chatml"
+  },
+  "entries" : [ {
+    "key" : "19fc20f616a26809f90bb0a8f12a240bd41f0ef569fa3b39cbe7ad081e97908c",
+    "system" : "You write one-line git commit messages. Answer with the message only.",
+    "user" : "Write a commit message for this work: Plan for the orders slowdown: 1) add an index on orders.created_at 2) backfill the archive table",
+    "maxTokens" : 32,
+    "response" : "Plan for the orders slowdown: 1) add an index on orders.created_at 2) backfill the archive table"
+  } ]
+}
