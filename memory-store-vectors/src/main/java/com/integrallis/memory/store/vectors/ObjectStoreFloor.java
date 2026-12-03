@@ -199,7 +199,7 @@ public final class ObjectStoreFloor implements DurableStorage {
   private final String writer;
 
   /** Unique per open, so attempt keys never repeat across restarts of one writer. */
-  private final String session = UUID.randomUUID().toString().substring(0, 8);
+  private final String session = UUID.randomUUID().toString();
 
   private final AtomicLong attempts = new AtomicLong();
   private final ManifestStore manifests;
@@ -237,8 +237,13 @@ public final class ObjectStoreFloor implements DurableStorage {
   /** The attempt the bucket's manifest named when this directory last saw it (open or commit). */
   private volatile String head = "";
 
-  /** The attempt whose conditional put is in flight, kept in the marker until it is resolved. */
-  private volatile String pendingAttempt = "";
+  /**
+   * Every attempt this process made whose outcome is not settled, in the marker until a commit of
+   * this process lands: any of them may still land late (#455 review 4: keeping only the latest
+   * forgot an earlier one, whose late landing then looked like another writer's).
+   */
+  private final Set<String> unresolved =
+      java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
 
   /**
    * An attempt a previous process of this directory had in flight when it stopped (from the
@@ -504,9 +509,7 @@ public final class ObjectStoreFloor implements DurableStorage {
         this.generation = -1;
         // An attempt a previous process had in flight against an empty bucket may still land.
         var inherited = new java.util.TreeSet<>(marker.inherited());
-        if (!marker.pending().isEmpty()) {
-          inherited.add(marker.pending());
-        }
+        inherited.addAll(marker.pending());
         this.inheritedAttempts = Set.copyOf(inherited);
         writeMarker(-1);
       } else {
@@ -514,9 +517,7 @@ public final class ObjectStoreFloor implements DurableStorage {
         this.generation = current.generation();
         this.head = current.writer();
         var inherited = new java.util.TreeSet<>(marker.inherited());
-        if (!marker.pending().isEmpty()) {
-          inherited.add(marker.pending());
-        }
+        inherited.addAll(marker.pending());
         if (!inherited.contains(current.writer())) {
           this.inheritedAttempts = Set.copyOf(inherited);
         }
@@ -951,7 +952,7 @@ public final class ObjectStoreFloor implements DurableStorage {
             e);
       }
       try {
-        pendingAttempt = attempt;
+        unresolved.add(attempt);
         writeMarker(generation); // the attempt is on disk before its put can land
       } catch (IOException e) {
         throw new UncheckedIOException("cannot record a commit attempt in the floor's marker", e);
@@ -1103,7 +1104,7 @@ public final class ObjectStoreFloor implements DurableStorage {
   /** Bookkeeping after a generation became this floor's current one. */
   private void committed(FloorDescriptor descriptor) {
     head = descriptor.writer();
-    pendingAttempt = "";
+    unresolved.clear();
     inheritedAttempts = Set.of();
     commits.incrementAndGet();
     retryDelayMillis = 1_000;
@@ -1359,7 +1360,7 @@ public final class ObjectStoreFloor implements DurableStorage {
     var ours =
         !current.writer().isEmpty()
             && (current.writer().equals(marker.head())
-                || current.writer().equals(marker.pending())
+                || marker.pending().contains(current.writer())
                 || marker.inherited().contains(current.writer()));
     var refused = new ArrayList<String>();
     var restoredAny = false;
@@ -1676,20 +1677,21 @@ public final class ObjectStoreFloor implements DurableStorage {
 
   /**
    * The local marker: the generation last committed here, this directory's writer id, the attempt
-   * the bucket named when this directory last saw it ({@code head}), and the attempt in flight.
+   * the bucket named when this directory last saw it ({@code head}), the attempts of its last
+   * process not yet settled ({@code pending}), and those it inherited from earlier ones.
    */
   private record Marker(
-      long generation, String writer, String head, String pending, Set<String> inherited) {}
+      long generation, String writer, String head, Set<String> pending, Set<String> inherited) {}
 
   private static Marker readMarker(Path localCache) throws IOException {
     var file = localCache.resolve(MARKER);
     if (!Files.isRegularFile(file)) {
-      return new Marker(-1, null, "", "", Set.of());
+      return new Marker(-1, null, "", Set.of(), Set.of());
     }
     var generation = -1L;
     String writer = null;
     var head = "";
-    var pending = "";
+    var pending = new java.util.TreeSet<String>();
     var inherited = new java.util.TreeSet<String>();
     for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
       var parts = line.trim().split(" ");
@@ -1701,7 +1703,7 @@ public final class ObjectStoreFloor implements DurableStorage {
         } else if (parts.length == 2 && parts[0].equals("head")) {
           head = parts[1];
         } else if (parts.length == 2 && parts[0].equals("pending")) {
-          pending = parts[1];
+          pending.add(parts[1]);
         } else if (parts.length == 2 && parts[0].equals("inherited")) {
           inherited.add(parts[1]);
         } else if (!line.isBlank()) {
@@ -1711,7 +1713,7 @@ public final class ObjectStoreFloor implements DurableStorage {
         throw new IOException("unreadable floor marker " + file + ": '" + line + "'", e);
       }
     }
-    return new Marker(generation, writer, head, pending, Set.copyOf(inherited));
+    return new Marker(generation, writer, head, Set.copyOf(pending), Set.copyOf(inherited));
   }
 
   /** Writes the marker, forced, renamed into place, and the directory forced after the rename. */
@@ -1726,8 +1728,10 @@ public final class ObjectStoreFloor implements DurableStorage {
       if (!head.isEmpty()) {
         out.append("head ").append(head).append('\n');
       }
-      if (!pendingAttempt.isEmpty()) {
-        out.append("pending ").append(pendingAttempt).append('\n');
+      synchronized (unresolved) {
+        for (var attempt : unresolved) {
+          out.append("pending ").append(attempt).append('\n');
+        }
       }
       for (var attempt : inheritedAttempts) {
         out.append("inherited ").append(attempt).append('\n');
