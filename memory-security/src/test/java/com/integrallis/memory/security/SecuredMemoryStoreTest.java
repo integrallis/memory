@@ -111,12 +111,13 @@ class SecuredMemoryStoreTest {
 
   @Test
   void segmentVisibilityAdmitsTheSubjectAndTheirAgentsButNotOtherUsers() {
+    // A memory the caller may not read answers as a missing one (#469 review, superseding the
+    // refusal #83 raised), so get() does not tell an id that exists from one that does not.
     stored(memory("m1", "Jordan prefers email.", AccessPolicy.defaults()));
 
     assertThat(store.get(JORDAN_SELF, JORDAN, "m1")).isPresent();
     assertThat(store.get(ACME_ASSISTANT, JORDAN, "m1")).isPresent();
-    assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
-        .isThrownBy(() -> store.get(ACME_OTHER_USER, JORDAN, "m1"));
+    assertThat(store.get(ACME_OTHER_USER, JORDAN, "m1")).isEmpty();
   }
 
   @Test
@@ -124,8 +125,7 @@ class SecuredMemoryStoreTest {
     stored(memory("m1", "A private note.", AccessPolicy.ownedBy("jordan")));
 
     assertThat(store.get(JORDAN_SELF, JORDAN, "m1")).isPresent();
-    assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
-        .isThrownBy(() -> store.get(ACME_ASSISTANT, JORDAN, "m1"));
+    assertThat(store.get(ACME_ASSISTANT, JORDAN, "m1")).isEmpty();
   }
 
   @Test
@@ -150,8 +150,7 @@ class SecuredMemoryStoreTest {
                 .withGrant(new AccessGrant("kim", Set.of(Permission.READ)))));
 
     assertThat(store.get(ACME_OTHER_USER, JORDAN, "m1")).isPresent();
-    assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
-        .isThrownBy(() -> store.get(ACME_ASSISTANT, JORDAN, "m1"));
+    assertThat(store.get(ACME_ASSISTANT, JORDAN, "m1")).isEmpty();
   }
 
   // --- clearance ------------------------------------------------------------
@@ -172,10 +171,8 @@ class SecuredMemoryStoreTest {
     assertThat(store.get(JORDAN_SELF, JORDAN, "m1")).isPresent();
     // Everyone else is gated as before: a colleague admitted by TENANT visibility but below
     // the record's sensitivity, and the subject's own agent without clearance.
-    assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
-        .isThrownBy(() -> store.get(ACME_OTHER_USER, JORDAN, "m1"));
-    assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
-        .isThrownBy(() -> store.get(ACME_ASSISTANT, JORDAN, "m1"));
+    assertThat(store.get(ACME_OTHER_USER, JORDAN, "m1")).isEmpty();
+    assertThat(store.get(ACME_ASSISTANT, JORDAN, "m1")).isEmpty();
     assertThat(store.get(ACME_ASSISTANT.withClearance(Sensitivity.RESTRICTED), JORDAN, "m1"))
         .isPresent();
   }

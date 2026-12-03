@@ -482,10 +482,17 @@ class MemoryVerbsTest {
             List.of("retract", id),
             List.of("history", id),
             List.of("blame", id))) {
+      // #469 review (superseding #83's refusal): another agent's private memory answers exactly
+      // as an id that was never stored, so the exit code and message tell it nothing.
+      var missing = "mem-00000000-0000-0000-0000-000000000000";
       var all = new ArrayList<>(List.of("--agent", "coder"));
       all.addAll(args);
       var run = memory(isolated, all.toArray(String[]::new));
-      assertThat(run.exit()).as(args + " " + run.err()).isEqualTo(ExitCode.REFUSED.code());
+      var none = new ArrayList<>(List.of("--agent", "coder"));
+      none.addAll(args.stream().map(a -> a.equals(id) ? missing : a).toList());
+      var control = memory(isolated, none.toArray(String[]::new));
+      assertThat(run.exit()).as(args + " " + run.err()).isEqualTo(control.exit()).isNotZero();
+      assertThat(run.err().replace(id, "ID")).isEqualTo(control.err().replace(missing, "ID"));
     }
     var recall = memory(isolated, "--agent", "coder", "recall", "ship", "-o", "json");
     assertThat(recall.exit()).isZero();

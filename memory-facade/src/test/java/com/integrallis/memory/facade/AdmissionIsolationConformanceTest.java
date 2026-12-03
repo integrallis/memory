@@ -241,7 +241,89 @@ class AdmissionIsolationConformanceTest {
                       MemoryGovernor.none(),
                       T0);
             }));
+    w.put(
+        "SecuredMemoryStore.supersede(Principal,MemoryScope,String,String,MemoryRecord,Function,AdmissionSettings,MemoryGovernor,Instant,long)",
+        new Probe(
+            AdmissionIsolationConformanceTest::plannerClaim,
+            (m, who) -> {
+              coderScratch(m);
+              return m.secured()
+                  .supersede(
+                      who,
+                      CODER_SCOPE,
+                      "c0",
+                      null,
+                      coderClaim(),
+                      EMBEDDER::embed,
+                      AdmissionSettings.defaults(),
+                      MemoryGovernor.none(),
+                      T0,
+                      m.engine().erasureEpoch(JORDAN));
+            }));
+    w.put(
+        "Memory.remember(Principal,MemoryRecord,AdmissionSettings,long)",
+        new Probe(
+            AdmissionIsolationConformanceTest::plannerClaim,
+            (m, who) ->
+                m.remember(
+                    who,
+                    coderClaim(),
+                    AdmissionSettings.defaults(),
+                    m.engine().erasureEpoch(JORDAN))));
+    w.put(
+        "Memory.supersede(Principal,MemoryScope,String,String,MemoryRecord,long)",
+        new Probe(
+            AdmissionIsolationConformanceTest::plannerClaim,
+            (m, who) -> {
+              coderScratch(m);
+              return m.supersede(
+                  who, CODER_SCOPE, "c0", null, coderClaim(), m.engine().erasureEpoch(JORDAN));
+            }));
+    // The engine-only paths (#467) take a token only a facade can claim, once per wrapper; the
+    // probe claims one from a second wrapper over the same engine, under the same isolation, so the
+    // view these paths pass is the one under test.
+    w.put(
+        "SecuredMemoryStore.admitDerived(EngineToken,Principal,MemoryRecord,Function,AdmissionSettings,MemoryGovernor,Instant,Long)",
+        new Probe(
+            AdmissionIsolationConformanceTest::plannerClaim,
+            (m, who) -> {
+              var wrapper = engineWrapper(m);
+              return wrapper.admitDerived(
+                  wrapper.claimEngineToken(),
+                  who,
+                  coderClaim(),
+                  EMBEDDER::embed,
+                  AdmissionSettings.defaults(),
+                  MemoryGovernor.none(),
+                  T0,
+                  null);
+            }));
+    w.put(
+        "SecuredMemoryStore.supersedeDerived(EngineToken,Principal,MemoryScope,String,String,MemoryRecord,Function,AdmissionSettings,MemoryGovernor,Instant)",
+        new Probe(
+            AdmissionIsolationConformanceTest::plannerClaim,
+            (m, who) -> {
+              coderScratch(m);
+              var wrapper = engineWrapper(m);
+              return wrapper.supersedeDerived(
+                  wrapper.claimEngineToken(),
+                  who,
+                  CODER_SCOPE,
+                  "c0",
+                  null,
+                  coderClaim(),
+                  EMBEDDER::embed,
+                  AdmissionSettings.defaults(),
+                  MemoryGovernor.none(),
+                  T0);
+            }));
     return w;
+  }
+
+  private static SecuredMemoryStore engineWrapper(Memory m) {
+    var wrapper = SecuredMemoryStore.withDefaults(m.engine());
+    wrapper.isolation(m.secured().isolation());
+    return wrapper;
   }
 
   /**
@@ -298,6 +380,9 @@ class AdmissionIsolationConformanceTest {
           "Memory.verify(Principal,MemoryScope,String,Verification)",
           "Memory.versions(Principal,MemoryScope,String)",
           "SecuredMemoryStore.admissible(Principal,MemoryRecord)",
+          // Checks a record as admission would and answers it as it would be stored, comparing it
+          // with nothing in the segment (#467).
+          "SecuredMemoryStore.admissibleDerived(EngineToken,Principal,MemoryRecord)",
           "SecuredMemoryStore.applyEvent(Principal,MemoryScope,InvalidationEvent)",
           "SecuredMemoryStore.attach(Principal,MemoryScope,AccessMode)",
           "SecuredMemoryStore.erase(Principal,MemoryScope,String,Instant,boolean)",
@@ -308,6 +393,7 @@ class AdmissionIsolationConformanceTest {
           "SecuredMemoryStore.journalWithheld(Principal,MemoryScope,String,int)",
           "SecuredMemoryStore.mayTouch(Principal,MemoryRecord)",
           "SecuredMemoryStore.ownsOrShared(Principal,MemoryScope)",
+          "SecuredMemoryStore.permits(Principal,MemoryRecord,Permission)",
           "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,Instant)",
           "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,Instant,boolean)",
           "SecuredMemoryStore.recall(Principal,MemoryScope,float[],int,MemoryFilter,Instant)",
