@@ -1,0 +1,26 @@
+name: decision-gate-timeout
+source: "#69 typed decision gate; #456 review (a gate failure never fails admission; memory.server.admission.decision-gate.timeout)"
+story: >-
+  When the decision model cannot answer within the timeout I set, my write is still decided, by
+  the (subject, predicate) rule, exactly as with the gate off, and the server counts the failure.
+slow: >-
+  Opens the real Qwen3.5 4B Q4_K_M weights (about 2.7 GB, downloaded on first use) through
+  ModelJars' decision runtime; a 1 ms timeout makes every classification fail.
+server:
+  env:
+    MEMORY_ADMISSION_DECISION_GATE: "true"
+    MEMORY_ADMISSION_DECISION_GATE_TIMEOUT: PT0.001S
+  config:
+    decisionGate: "true"
+    decisionGateTimeout: PT0.001S
+    decisionGateFailures: "0"
+steps:
+  - remember: {userId: hal, authority: HUMAN, subject: hal, predicate: city, object: Berlin, text: "Hal lives in Berlin."}
+    expect: {status: 201}
+  - remember: {userId: hal, authority: HUMAN, subject: hal, predicate: city, object: Lisbon, text: "Hal moved to Lisbon."}
+    expect:
+      status: 201
+      headers: {Memory-Decision: CONTRADICTS}
+  - config: {}
+    expect:
+      fields: {data.decisionGateFailures: "1"}

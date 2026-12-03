@@ -135,7 +135,7 @@ class SupersessionGateHttpTest {
         .andExpect(
             jsonPath("$.data.supersedePath")
                 .value(
-                    "typed-decision-gate duplicate>=0.7 new>=0.7 contradicts>=0.8"
+                    "typed-decision-gate duplicate>=0.7 new>=0.7 contradicts>=0.8 timeout=PT10S"
                         + " fallback=subject-predicate"))
         .andExpect(jsonPath("$.data.decisionGate").value("true"))
         .andExpect(

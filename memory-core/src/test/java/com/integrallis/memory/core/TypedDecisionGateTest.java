@@ -221,7 +221,7 @@ class TypedDecisionGateTest {
         0.8);
     assertThat(store.describeSupersessionPath())
         .isEqualTo(
-            "typed-decision-gate duplicate>=0.7 new>=0.7 contradicts>=0.8"
+            "typed-decision-gate duplicate>=0.7 new>=0.7 contradicts>=0.8 timeout=PT10S"
                 + " fallback=subject-predicate");
   }
 

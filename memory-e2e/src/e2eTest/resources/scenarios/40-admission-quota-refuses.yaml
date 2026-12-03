@@ -1,10 +1,12 @@
 name: admission-quota-refuses
-source: "#56 per-writer admission quota; #448 WP2 (memory.server.admission.quota.max-per-writer, MemoryApiController refusalStatus)"
+source: "#56 per-writer admission quota; #448 WP2 (memory.server.admission.quota.max-per-writer); #456 review (per writer, PUT, promotion)"
 story: >-
-  With an admission quota of two per writer, a writer's third memory in my segment is refused
-  with 429 and nothing is stored, the refusal is in the decision journal, another writer is not
-  bounded by the first one's count, and the server says which quota it runs.
-# The contrast is 41-admission-quota-off.yaml: the same three writes, no quota, all stored.
+  With an admission quota of two per writer, my third memory in my segment is refused with 429
+  and nothing is stored, the refusal is in the decision journal, naming another authority does not
+  get round it while another agent writing into my segment has its own count, an update past the
+  quota is refused and leaves the memory it would have replaced current, and a session promotion
+  past the quota keeps what it could not admit staged and says so.
+# The contrast is 41-admission-quota-off.yaml: the same writes, no quota, all stored.
 server:
   env:
     MEMORY_ADMISSION_QUOTA_MAX_PER_WRITER: "2"
@@ -14,6 +16,7 @@ server:
 steps:
   - remember: {userId: quinn, authority: AGENT, text: "Quinn's flight to Oslo leaves at 07:40."}
     expect: {status: 201}
+    save: {flight: data.id}
   - remember: {userId: quinn, authority: AGENT, text: "Quinn's hotel in Oslo is near the harbour."}
     expect: {status: 201}
   - note: the third write from the same writer into the same segment is past the quota
@@ -21,13 +24,49 @@ steps:
     expect:
       status: 429
       contains: ["quota exceeded"]
+  - note: naming another authority is the same writer
+    remember: {userId: quinn, authority: HUMAN, text: "Quinn's return flight is on Sunday."}
+    expect: {status: 429}
   - recall: {userId: quinn, query: "When is Quinn's return flight?", limit: 5}
     expect:
       excludes: ["return flight is on Sunday"]
-  - note: the refusal is a REFUSED line in the segment's journal
+  - note: the refusals are REFUSED lines in the segment's journal
     request: {method: GET, path: "/api/v1/journal?userId=quinn"}
     expect:
       contains: ["REFUSED", "quota exceeded"]
-  - note: per writer - a person writing into the same segment is not bounded by the agent's count
-    remember: {userId: quinn, authority: HUMAN, text: "Quinn's return flight is on Sunday."}
+  - note: an update past the quota is refused, and the memory it would replace stays current
+    update: {id: "${flight}", userId: quinn, authority: AGENT, text: "Quinn's flight to Oslo moved to 09:15."}
+    expect:
+      status: 429
+  - get: {id: "${flight}", userId: quinn}
+    expect:
+      fields:
+        data.text: "Quinn's flight to Oslo leaves at 07:40."
+        data.metadata.supersededBy: <absent>
+  - note: another agent writing into the same segment has its own count
+    remember: {userId: quinn, agentId: planner, authority: AGENT, text: "Quinn's return flight is on Sunday."}
     expect: {status: 201}
+  - note: a session promotion past the quota keeps what it could not admit staged
+    request:
+      method: POST
+      path: /api/v1/sessions/trip/messages
+      body: {userId: rory, role: user, content: "I booked the ferry."}
+    expect: {status: 201}
+  - request:
+      method: POST
+      path: /api/v1/sessions/trip/messages
+      body: {userId: rory, role: user, content: "I packed the tent."}
+    expect: {status: 201}
+  - request:
+      method: POST
+      path: /api/v1/sessions/trip/messages
+      body: {userId: rory, role: user, content: "I renewed my passport."}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/trip/promote?userId=rory"}
+    expect:
+      status: 200
+      contains: ["1 kept staged", "quota exceeded"]
+  - request: {method: POST, path: "/api/v1/sessions/trip/promote?userId=rory"}
+    expect:
+      status: 429
+      contains: ["1 kept staged"]
