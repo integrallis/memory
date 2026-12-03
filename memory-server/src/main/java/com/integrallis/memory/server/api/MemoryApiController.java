@@ -787,6 +787,7 @@ public class MemoryApiController {
   public ResponseEntity<ApiResponse<List<MemoryResponse>>> searchMemories(
       @Valid @RequestBody SearchRequest request) {
     warnAboutIgnoredFields(request);
+    refuseUnappliedFilters(request);
 
     var tenant = namespaceOf(request.namespace());
     var scope = MemoryScope.of(tenant, request.userId());
@@ -1289,6 +1290,29 @@ public class MemoryApiController {
       throw new IllegalArgumentException("userId is required");
     }
     return userId;
+  }
+
+  /**
+   * Fields that read as filters but that this server does not apply are refused when set away from
+   * the reference's default (review of #477). {@code includeRaptorSummaries} and {@code
+   * includeRaptorLeaves} default to true, and there are no RAPTOR tiers here, so true changes
+   * nothing and is reported in {@code Memory-Ignored-Fields}; false asks to exclude something and
+   * would be silently ignored, so it is a 400.
+   */
+  private static void refuseUnappliedFilters(SearchRequest request) {
+    var refused = new java.util.TreeSet<String>();
+    if (Boolean.FALSE.equals(request.includeRaptorSummaries())) {
+      refused.add("includeRaptorSummaries");
+    }
+    if (Boolean.FALSE.equals(request.includeRaptorLeaves())) {
+      refused.add("includeRaptorLeaves");
+    }
+    if (!refused.isEmpty()) {
+      throw new IllegalArgumentException(
+          refused
+              + " set to false asks to exclude RAPTOR tiers, which this server does not have, so the"
+              + " filter cannot be applied; omit the field or send true");
+    }
   }
 
   private void warnAboutIgnoredFields(SearchRequest request) {

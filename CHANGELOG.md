@@ -34,6 +34,33 @@ Records what has changed in the codebase. Entries are factual and added as work 
     `recallWithheldByClearance` on `/api/v1/config`, and one `ACCESS_DENIED` audit-journal line per
     such recall with the count and the caller's id, never a record id or content
     (`SecuredMemoryStore.recallWithheldByClearance`).
+  - Review of the above (#477):
+    - The phone pattern again catches every real number main's pattern caught
+      (`NoRegressionAgainstMainPhonesTest`, main's pattern as the oracle): `612 345 678`,
+      `+1.415.555.0192`, `tel:+14155550192`, `Phone:415-555-0192`, `415-555-0192x123`,
+      `https://wa.me/14155550192`, `01.23.45.67.89` and slash-separated pairs. A global unicast
+      IPv6 address outside `2001:db8::/32` is now PII like a public IPv4 address. The corpus has 66
+      rows.
+    - PII notes and the raised sensitivity are recomputed on every update, never copied forward
+      (REST `PUT`, the CLI's `update`, both through `SecuredMemoryStore.supersede`). Projection
+      write-back, which runs on the unsecured engine with no PII protector, drops the notes and
+      keeps the old reading's access policy, so an edit never lowers a record's sensitivity.
+    - The stdio MCP server in memory-mcp no longer strips arguments a tool does not declare, so the
+      catalog's refusal names them there too.
+    - Unknown fields are refused inside records held in a `Set`, an array, a `Map` with string keys
+      or an `Optional`, and the route guard fails on a body shape the check cannot descend into.
+    - Every `/api/**` route refuses a query parameter it does not declare, with a 400 naming it
+      (`QueryParametersGate`): a misspelt `agentid` read as the user.
+    - Search refuses `includeRaptorSummaries` or `includeRaptorLeaves` set to false: there are no
+      RAPTOR tiers to exclude. True, the reference's default, is still accepted and reported.
+    - Consolidation under agent privacy runs one tier per writing agent: it reads as that agent and
+      writes summaries into its scope, so they are exactly as private as their sources. Before,
+      every agent store answered 403 although the record was written. A tier is now built over its
+      whole segment, not the first caller's narrowed scope. A consolidation failure after an
+      admitted write never fails that write: it is counted (`consolidationFailures` on `/config`)
+      and logged.
+    - CI's build job restores the model-weights cache, so `ConcurrentEmbeddingTest` runs its
+      EmbeddingGemma cases there; scenario 38 checks the stored vectors semantically.
   - `POST /api/v1/memories/consolidate` acts as the caller (part of #473): it takes an optional
     `agentId` and is refused, as `/maintenance` is, to an agent while agent memories are private and
     through a read-only attachment (`Memory.requireMayConsolidate`).

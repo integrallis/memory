@@ -163,9 +163,12 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
 
   /**
    * Collects the fields of {@code node} that {@code type} has no component for, descending into
-   * components that are themselves records (and lists of them), each named by its path.
+   * every component that holds records: a record, a {@code Collection} ({@code List}, {@code Set})
+   * or array of records, a {@code Map} with string keys and record values, and an {@code Optional}
+   * of a record. Each unknown field is named by its path ({@code attestation.runtim}, {@code
+   * items[2].nme}, {@code byName.ana.nme}).
    */
-  private static void unknownIn(Class<?> type, JsonNode node, String path, Set<String> unknown) {
+  static void unknownIn(Class<?> type, JsonNode node, String path, Set<String> unknown) {
     if (node == null || !node.isObject()) {
       return;
     }
@@ -177,20 +180,117 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
               var component = components.get(entry.getKey());
               if (component == null) {
                 unknown.add(path + entry.getKey());
-              } else if (component.getType().isRecord()) {
-                unknownIn(
-                    component.getType(), entry.getValue(), path + entry.getKey() + ".", unknown);
-              } else if (List.class.isAssignableFrom(component.getType())
-                  && component.getGenericType() instanceof ParameterizedType list
-                  && list.getActualTypeArguments()[0] instanceof Class<?> element
-                  && element.isRecord()
-                  && entry.getValue().isArray()) {
-                var i = 0;
-                for (var item : entry.getValue()) {
-                  unknownIn(element, item, path + entry.getKey() + "[" + i++ + "].", unknown);
-                }
+              } else {
+                descend(
+                    component.getGenericType(), entry.getValue(), path + entry.getKey(), unknown);
               }
             });
+  }
+
+  /** Checks {@code value} against the declared {@code type}, where that type holds records. */
+  private static void descend(Type type, JsonNode value, String path, Set<String> unknown) {
+    if (value == null || value.isNull()) {
+      return;
+    }
+    if (type instanceof Class<?> plain) {
+      if (plain.isRecord()) {
+        unknownIn(plain, value, path + ".", unknown);
+      } else if (plain.isArray() && value.isArray()) {
+        var i = 0;
+        for (var item : value) {
+          descend(plain.getComponentType(), item, path + "[" + i++ + "]", unknown);
+        }
+      }
+      return;
+    }
+    if (type instanceof java.lang.reflect.GenericArrayType array && value.isArray()) {
+      var i = 0;
+      for (var item : value) {
+        descend(array.getGenericComponentType(), item, path + "[" + i++ + "]", unknown);
+      }
+      return;
+    }
+    if (!(type instanceof ParameterizedType generic)
+        || !(generic.getRawType() instanceof Class<?> raw)) {
+      return;
+    }
+    var arguments = generic.getActualTypeArguments();
+    if (java.util.Collection.class.isAssignableFrom(raw) && value.isArray()) {
+      var i = 0;
+      for (var item : value) {
+        descend(arguments[0], item, path + "[" + i++ + "]", unknown);
+      }
+    } else if (java.util.Map.class.isAssignableFrom(raw) && value.isObject()) {
+      value
+          .properties()
+          .forEach(e -> descend(arguments[1], e.getValue(), path + "." + e.getKey(), unknown));
+    } else if (java.util.Optional.class.equals(raw)) {
+      descend(arguments[0], value, path, unknown);
+    }
+  }
+
+  /**
+   * The components, anywhere under a request record, that hold records in a shape {@link
+   * #unknownIn} does not descend into (a map keyed by records, a raw container, a wildcard), named
+   * by path. {@code UnknownRequestFieldsHttpTest} requires none on any route, so a new body shape
+   * cannot quietly accept unknown nested fields.
+   */
+  public static List<String> uncheckedComponents(Class<?> type) {
+    var out = new java.util.ArrayList<String>();
+    uncheckedIn(type, type.getSimpleName(), out, new java.util.HashSet<>());
+    return List.copyOf(out);
+  }
+
+  private static void uncheckedIn(
+      Class<?> type, String path, List<String> out, Set<Class<?>> seen) {
+    if (!seen.add(type)) {
+      return;
+    }
+    for (var component : type.getRecordComponents()) {
+      uncheckedType(component.getGenericType(), path + "." + component.getName(), out, seen);
+    }
+  }
+
+  private static void uncheckedType(Type type, String path, List<String> out, Set<Class<?>> seen) {
+    if (type instanceof Class<?> plain) {
+      if (plain.isRecord()) {
+        uncheckedIn(plain, path, out, seen);
+      } else if (plain.isArray()) {
+        uncheckedType(plain.getComponentType(), path + "[]", out, seen);
+      } else if (java.util.Collection.class.isAssignableFrom(plain)
+          || java.util.Map.class.isAssignableFrom(plain)
+          || java.util.Optional.class.equals(plain)) {
+        out.add(path + " (raw " + plain.getSimpleName() + ")");
+      }
+      return;
+    }
+    if (type instanceof java.lang.reflect.GenericArrayType array) {
+      uncheckedType(array.getGenericComponentType(), path + "[]", out, seen);
+      return;
+    }
+    if (type instanceof ParameterizedType generic && generic.getRawType() instanceof Class<?> raw) {
+      var arguments = generic.getActualTypeArguments();
+      if (java.util.Collection.class.isAssignableFrom(raw)
+          || java.util.Optional.class.equals(raw)) {
+        uncheckedType(arguments[0], path + "[]", out, seen);
+      } else if (java.util.Map.class.isAssignableFrom(raw)) {
+        if (holdsRecord(arguments[0])) {
+          out.add(path + " (map keyed by a record)");
+        }
+        uncheckedType(arguments[1], path + "{}", out, seen);
+      }
+      return;
+    }
+    if (holdsRecord(type)) {
+      out.add(path + " (" + type.getTypeName() + ")");
+    }
+  }
+
+  private static boolean holdsRecord(Type type) {
+    return type instanceof Class<?> plain
+        ? plain.isRecord()
+        : type instanceof java.lang.reflect.WildcardType
+            || type instanceof java.lang.reflect.TypeVariable;
   }
 
   @Override

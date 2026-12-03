@@ -3,8 +3,9 @@ name: CI
 # The repository's own verification, run on every push to main and every pull request: the full
 # Gradle build (format check, static analysis, javadoc, every unit test) and the harness's
 # self-checks. Until 2026-11-02 the only verification was a local ./gradlew build recorded in each
-# PR; this is that command, run by a machine the author does not control. No model is downloaded
-# and no key is needed: the tests use toy embedders and the probe test is gated off by design.
+# PR; this is that command, run by a machine the author does not control. No key is needed. The
+# build job restores the e2e job's model-weights cache so the embedder concurrency test (#466) runs
+# on real weights; the probe test is gated off by design.
 
 on:
   push:
@@ -35,9 +36,24 @@ jobs:
         run: |
           mkdir -p build/ci
           { git rev-parse HEAD; uname -a; nproc; java -version; } > build/ci/host.txt 2>&1
+      # #466: the embedder race only shows on EmbeddingGemma, so ConcurrentEmbeddingTest needs its
+      # weights. The same cache, keyed the same way, as the e2e job; MEMORY_FETCH_TEST_WEIGHTS lets
+      # the test download them when the cache is cold instead of skipping.
+      - name: Model cache key from the marker coordinates
+        id: markers
+        run: |
+          grep -o '"org\.modeljars\.huggingface:[^"]*"' memory-server/build.gradle.kts | sort | tee markers.txt
+          echo "key=$(sha256sum markers.txt | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Cache model weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.modeljars/cache
+          key: modeljars-${{ steps.markers.outputs.key }}
       - name: Build
         # `build` does not run javadoc; it is named here so a broken reference fails CI rather than
         # the Central publish, where javadoc jars are required.
+        env:
+          MEMORY_FETCH_TEST_WEIGHTS: "true"
         run: ./gradlew build javadoc --max-workers=4 --no-daemon
       - name: Count the test results
         if: always()

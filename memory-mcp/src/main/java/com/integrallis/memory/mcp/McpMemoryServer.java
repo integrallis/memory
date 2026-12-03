@@ -57,14 +57,7 @@ public final class McpMemoryServer {
       toolSpecs.add(
           new McpServerFeatures.SyncToolSpecification(
               McpSchema.Tool.builder(spec.name(), schema).description(spec.description()).build(),
-              (exchange, request) -> {
-                try {
-                  var result = spec.call(filterArgs(request.arguments(), spec));
-                  return resultOf(result);
-                } catch (Exception e) {
-                  return resultOf("Error: " + e.getMessage());
-                }
-              }));
+              (exchange, request) -> callTool(spec, request.arguments())));
     }
 
     var resourceSpecs = new ArrayList<McpServerFeatures.SyncResourceSpecification>();
@@ -148,15 +141,28 @@ public final class McpMemoryServer {
     };
   }
 
-  private static Map<String, Object> filterArgs(Map<String, Object> raw, MemoryToolSpec spec) {
-    var declared = spec.parameters().stream().map(MemoryToolSpec.Parameter::name).toList();
-    var filtered = new LinkedHashMap<String, Object>();
-    for (var name : declared) {
-      if (raw.containsKey(name)) {
-        filtered.put(name, raw.get(name));
-      }
+  /**
+   * Calls a tool with the arguments exactly as the client sent them (#471, #237): an argument the
+   * tool does not declare reaches it, and the catalog's own check ({@code
+   * MemoryTools.declaredArgumentsOnly}) refuses it by name. Filtering here once dropped it
+   * silently, so the agent was answered as though it had applied. A JSON null is an absent
+   * argument.
+   */
+  static McpSchema.CallToolResult callTool(MemoryToolSpec spec, Map<String, Object> raw) {
+    var arguments = new LinkedHashMap<String, Object>();
+    if (raw != null) {
+      raw.forEach(
+          (key, value) -> {
+            if (value != null) {
+              arguments.put(key, value);
+            }
+          });
     }
-    return filtered;
+    try {
+      return resultOf(spec.call(arguments));
+    } catch (Exception e) {
+      return resultOf("Error: " + e.getMessage());
+    }
   }
 
   private static McpSchema.CallToolResult resultOf(String text) {
