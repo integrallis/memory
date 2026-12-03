@@ -4,6 +4,65 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Three retrieval switches that existed only inside the engine are reachable, all off by default
+  and unmeasured: `memory.server.retrieval.fusion` = `rrf` (default) | `additive` | `adaptive`
+  (#71, #12; `RetrievalSettings.withFusionType`), `memory.server.rerank.difficulty-gate` = a cosine
+  in `[0, 1]`, `0` off (#289; `withDifficultyGateThreshold`), and
+  `memory.server.retrieval.intent-gate` = `off` (default) | `heuristic` (#391;
+  `HeuristicIntentClassifier`). `/api/v1/config` reports `fusion`, `rerankDifficultyGate` (blank
+  with rerank off) and `intentGate`, and counts what the precision stage did since start as
+  `rerankRuns`, `rerankSkippedByGate` and `rerankSkippedByIntent` (`MemoryStore` accessors of the
+  same names). The server refuses to start on a difficulty gate without
+  `memory.server.rerank.enabled=true` or over lexical-only retrieval, and on `intent-gate=model`,
+  since no model-backed intent classifier exists. The intent gate no longer raises claim-walk depth
+  for an entity query: `graph-hops` means the same with the gate on or off (an operator's `0` stays
+  `0`), and the unused `Intent.isEntity`/`Intent.isTemporal` are removed (the temporal channel boost
+  they were meant for is unbuilt, #391). The facade gains `Memory.Builder.intentClassifier`, and
+  `MemoryStore.intentClassifier()` reports what is installed.
+  `ClaimGraph.depthFor` applies `graph-hops` as a hard cap with nothing under it: `graph-hops=1`
+  walks exactly one hop (it walked two, because the question-derived minimum of 2 was applied
+  after the cap). Caps of 2 and above are unchanged.
+  From the #451 review:
+  - The difficulty gate decides from the served records' semantic scores only: a record held for
+    review, or one the caller may not read (another agent's private memory), no longer skips the
+    caller's rerank. `MemoryStore.recall` gains an overload that takes a `served` predicate, and
+    `SecuredMemoryStore` passes its read check.
+  - `AdaptiveFusion` keeps the candidates of a zero-weight channel, ranked last, instead of dropping
+    them. Every fusion now returns the union of its inputs truncated to k.
+  - The server refuses `intent-gate=heuristic` without `rerank.enabled=true`, and a non-default
+    fusion with a single retriever.
+  - `HeuristicIntentClassifier`'s temporal rules are bounded. Conditional "when", "whenever",
+    numerals, units, sizes and "what happened to X" are no longer TEMPORAL; this is checked by a
+    labelled functional corpus (since extended, below).
+  - `describe()` prints `rrfK=` for rrf only.
+  - The Spring AI starter gains `integrallis.memory.retrieval.{fusion,difficulty-gate,intent-gate}`
+    and `integrallis.memory.rerank.{enabled,over-fetch}`, which uses the application's `Reranker`
+    bean. A gate with no reranker stops the context.
+  - Secured recall skips records the caller may not read before the result is cut to k and before
+    the reranker sees it. An agent now gets up to k of its own memories when another agent's private
+    ones rank above them; before this it could get none. The read still journals what isolation
+    withheld. Each retriever still fetches `k × overFetch` candidates.
+  - From the #451 re-review: an unreadable record is removed from every channel's ranking before
+    fusion, so it shapes neither the rank nor the score of what is served. The claim walk builds its
+    graph only from claims the caller may read, so a walk narration never carries another agent's
+    private claim. A granted owner's records over the grant's cap take no result slot and are not
+    touched. The access-denied journal line counts only records withheld from the result: those
+    that held one of the first k fused positions, or were over a cap. `MemoryStore.recall` takes a
+    `RecallAccess` (readable / admit / withheld) instead of a predicate. A claim walk counts claims
+    read through a grant against the grant's cap together with the served records, so a walk never
+    narrates more of a granted agent's claims than the cap allows. `ClaimGraph.assemble` no longer
+    has an unfiltered overload: every graph is built through a readable predicate.
+  - The heuristic intent gate is deliberately narrow. It skips rerank only on "when did/was/were",
+    "how long ago", an ISO date or an explicit calendar date (TEMPORAL), and "is that still true"
+    or "does this contradict" (CONTRADICTION); every other query reranks, plainly temporal ones
+    included. The labelled corpus has 75 queries and requires zero false skips.
+  - A grant spent by a claim walk is journalled as GRANT_USED whether the walk is narrated or
+    listed (`RecallAccess.walked`). The REST walk route builds its graph with the same read
+    predicate as recall (`SecuredMemoryStore.mayRead`: evaluator READ, clearance included, and
+    agent isolation), not agent ownership alone. A trunk, built or re-derived, takes the highest
+    sensitivity and the narrowest visibility of the claims it narrates, so a CONFIDENTIAL claim's
+    text no longer lands in a default-access trunk. Summaries and trunks share one rule:
+    #477's summary-access helper moves from `Consolidation` to `AccessPolicy.narrowest`.
 - memory-e2e gains an enterprise scenario suite (`60-ent-01` .. `80-ent-21`,
   `memory-e2e/ENTERPRISE-SCENARIOS.md`): a Slack-like workspace driven over HTTP against the booted
   server, using synthetic functional fixtures rather than a benchmark. Fourteen scenarios pass,
