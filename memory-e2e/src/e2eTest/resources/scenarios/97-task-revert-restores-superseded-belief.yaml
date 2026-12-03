@@ -1,0 +1,100 @@
+name: task-revert-restores-superseded-belief
+source: >-
+  #293 compensating task revert: TaskRevertController (POST /api/v1/memories/task-revert/preview
+  and /apply) over Memory.previewTaskRevert / applyTaskRevert (MemoryStore.planTaskRevert /
+  applyTaskRevert).
+story: >-
+  As a coding agent whose task failed, I undo what the task wrote to memory directly. I preview the
+  revert and nothing changes; I apply it, and the build command I knew before the task is the
+  current belief again, while what I wrote before the task and what other writers wrote are left
+  alone. The journal names the revert, and reverting a second time changes nothing.
+# The task is named by its writer (the agent, and its session when one is named) and the instant it
+# started, which is the recordedAt (createdAt) of its first write. Synthetic functional fixture.
+server:
+  env:
+    MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
+  config:
+    embedder: gemma
+    facts: "false"
+    auditJournal: "${dataDir}/journal.ndjson"
+steps:
+  - note: before the task, the agent knew how to build
+    remember: {userId: kai, agentId: coder, authority: AGENT, subject: build, predicate: command, object: "./gradlew build", text: "The build command is ./gradlew build.", validFrom: "2026-11-01T09:00:00Z"}
+    save: {before: data.id}
+  - note: the task's first write supersedes it
+    remember: {userId: kai, agentId: coder, authority: AGENT, subject: build, predicate: command, object: "make all", text: "The build command is make all.", validFrom: "2026-11-02T09:00:00Z"}
+    expect:
+      headers: {Memory-Decision: CONTRADICTS}
+    save: {superseding: data.id}
+  - get: {id: "${superseding}", userId: kai, agentId: coder}
+    save: {since: data.createdAt}
+  - remember: {userId: kai, agentId: coder, authority: AGENT, text: "The nightly CI job runs on Fridays only."}
+    save: {added: data.id}
+  - note: another writer (the user, directly) writes during the task
+    remember: {userId: kai, authority: HUMAN, text: "Kai prefers tabs over spaces in every repository."}
+    save: {other: data.id}
+  - recall: {userId: kai, query: "What is the build command?", limit: 5}
+    expect:
+      top: {k: 1, text: "make all"}
+  - note: the dry run lists the task's two writes and the belief to reinstate, and changes nothing
+    request:
+      method: POST
+      path: /api/v1/memories/task-revert/preview
+      body: {userId: kai, agentId: coder, since: "${since}"}
+    expect:
+      status: 200
+      fields:
+        data.empty: "false"
+        data.reinstate.0.incumbentId: "${before}"
+        data.reinstate.0.supersededBy: "${superseding}"
+      count: {data.retire: 2, data.reinstate: 1, data.review: 0}
+      contains: ["${superseding}", "${added}", "(dry run)"]
+      excludes: ["${other}"]
+    save: {fingerprint: data.fingerprint}
+  - recall: {userId: kai, query: "What is the build command?", limit: 5}
+    expect:
+      top: {k: 1, text: "make all"}
+  - request:
+      method: POST
+      path: /api/v1/memories/task-revert/apply
+      body: {userId: kai, agentId: coder, since: "${since}", fingerprint: "${fingerprint}", authority: AGENT}
+    expect:
+      status: 200
+      fields:
+        data.reinstated.0.incumbentId: "${before}"
+      count: {data.retired: 2, data.reinstated: 1, data.reviewItems: 0}
+    save: {restored: data.reinstated.0.restoredId, revert: data.revertId}
+  - note: the belief the task replaced is current again, as a new version
+    recall: {userId: kai, query: "What is the build command?", limit: 5}
+    expect:
+      top: {k: 1, text: "./gradlew build"}
+      excludes: ["make all", "nightly CI job"]
+  - get: {id: "${restored}", userId: kai, agentId: coder}
+    expect:
+      fields: {data.text: "The build command is ./gradlew build."}
+  - note: the other writer's memory is untouched
+    recall: {userId: kai, query: "Does Kai prefer tabs or spaces?", limit: 5}
+    expect:
+      top: {k: 1, text: "tabs over spaces"}
+  - note: the journal names the revert
+    journal: {userId: kai, id: "${restored}"}
+    expect:
+      contains: ["${revert}"]
+  - note: reverting the same task again reverts nothing
+    request:
+      method: POST
+      path: /api/v1/memories/task-revert/preview
+      body: {userId: kai, agentId: coder, since: "${since}"}
+    expect:
+      fields: {data.empty: "true"}
+    save: {again: data.fingerprint}
+  - request:
+      method: POST
+      path: /api/v1/memories/task-revert/apply
+      body: {userId: kai, agentId: coder, since: "${since}", fingerprint: "${again}", authority: AGENT}
+    expect:
+      status: 200
+      count: {data.retired: 0, data.reinstated: 0}
+  - recall: {userId: kai, query: "What is the build command?", limit: 5}
+    expect:
+      top: {k: 1, text: "./gradlew build"}
