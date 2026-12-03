@@ -23,11 +23,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
     applied are still accepted and named in `Memory-Ignored-Fields`. The MemoryAgentBench adapter
     stopped sending `enableMacroAttention` and `authority` on search, which had no effect.
   - PII patterns no longer flag versions, dates, semver, ports or private hosts (#462), pinned by a
-    labelled corpus (`RegexPiiCorpusTest`, 50 rows). Decision: a public IPv4 address is PII; private,
-    loopback, link-local, CGNAT, documentation and reserved addresses are not. When PII handling
+    labelled corpus (`RegexPiiCorpusTest`, 50 rows). Owner decision (2026-12-02): only a public
+    IPv4 address is PII; private, loopback, link-local, CGNAT, documentation and reserved addresses
+    are not. When PII handling
     raises a record's sensitivity, its metadata carries `piiSensitivity` (e.g.
     `INTERNAL->CONFIDENTIAL (PHONE)`) and the write response's message says agents cannot read it; a
     finding no longer lowers a record already above `CONFIDENTIAL`.
+  - A record withheld from a recall because the caller is not cleared for it leaves no hint in the
+    response (#462, owner decision 2026-12-02). Operators get a count only:
+    `recallWithheldByClearance` on `/api/v1/config`, and one `ACCESS_DENIED` audit-journal line per
+    such recall with the count and the caller's id, never a record id or content
+    (`SecuredMemoryStore.recallWithheldByClearance`).
   - `POST /api/v1/memories/consolidate` acts as the caller (part of #473): it takes an optional
     `agentId` and is refused, as `/maintenance` is, to an agent while agent memories are private and
     through a read-only attachment (`Memory.requireMayConsolidate`).

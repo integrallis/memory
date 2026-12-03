@@ -55,6 +55,9 @@ public final class SecuredMemoryStore {
   /** Metadata key under which annotated PII findings travel with a record. */
   public static final String PII_METADATA_KEY = "pii";
 
+  private final java.util.concurrent.atomic.AtomicLong withheldByClearance =
+      new java.util.concurrent.atomic.AtomicLong();
+
   /**
    * Metadata naming a sensitivity raise PII handling made, {@code <before>-><after> (<kinds>)}
    * (#462): present exactly when a finding raised the record's level.
@@ -504,6 +507,52 @@ public final class SecuredMemoryStore {
     return record;
   }
 
+  /**
+   * The recalled records {@code principal} may read. Those withheld because the caller's clearance
+   * is below their sensitivity are counted for operators only (#462, owner decision 2026-12-02):
+   * the caller sees no hint of them, {@link #recallWithheldByClearance()} adds the count, and one
+   * {@code ACCESS_DENIED} journal line names the caller and the count, never a record id or its
+   * content.
+   */
+  private List<MemoryRecord> readable(
+      Principal principal, MemoryScope scope, List<MemoryRecord> found, Instant now) {
+    var kept = new java.util.ArrayList<MemoryRecord>(found.size());
+    var withheld = 0;
+    for (var record : found) {
+      if (evaluator.permits(principal, record, Permission.READ)) {
+        kept.add(record);
+      } else if (!principal.clearance().admits(record.access().sensitivity())) {
+        withheld++;
+      }
+    }
+    if (withheld > 0) {
+      withheldByClearance.addAndGet(withheld);
+      store.journalRead(
+          scope,
+          com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED,
+          principal.type().name().toLowerCase(java.util.Locale.ROOT)
+              + " "
+              + principal.id()
+              + " recall withheld "
+              + withheld
+              + " above its clearance "
+              + principal.clearance(),
+          principal.type() == com.integrallis.memory.api.security.PrincipalType.AGENT
+              ? com.integrallis.memory.api.provenance.WriteAuthority.AGENT
+              : null,
+          now);
+    }
+    return kept;
+  }
+
+  /**
+   * Records withheld from recalls since start because the caller's clearance was below their
+   * sensitivity (#462): an operator's count, never shown to the caller.
+   */
+  public long recallWithheldByClearance() {
+    return withheldByClearance.get();
+  }
+
   /** Semantic recall, filtered to what the principal may read. */
   public List<MemoryRecord> recall(
       Principal principal,
@@ -517,9 +566,7 @@ public final class SecuredMemoryStore {
         isolate(
             principal,
             scope,
-            store.recall(scope, query, k, filter, now).stream()
-                .filter(record -> evaluator.permits(principal, record, Permission.READ))
-                .collect(Collectors.toList()),
+            readable(principal, scope, store.recall(scope, query, k, filter, now), now),
             now),
         now);
   }
@@ -555,9 +602,11 @@ public final class SecuredMemoryStore {
         isolate(
             principal,
             scope,
-            store.recall(scope, queryText, query, k, filter, now, touch).stream()
-                .filter(record -> evaluator.permits(principal, record, Permission.READ))
-                .collect(Collectors.toList()),
+            readable(
+                principal,
+                scope,
+                store.recall(scope, queryText, query, k, filter, now, touch),
+                now),
             now),
         now);
   }
