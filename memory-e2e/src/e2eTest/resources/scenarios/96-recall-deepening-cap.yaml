@@ -15,7 +15,8 @@ server:
   config:
     embedder: gemma
     facts: "false"
-    recallDeepening: "1"
+# recallDeepening is asserted in config steps, not here: server.config is checked again after the
+# restart, which changes it (ScenarioRunner, the restart step).
 steps:
   - parallel:
       repeat: 20
