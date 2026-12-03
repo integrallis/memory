@@ -92,7 +92,7 @@ class ClaimGraphTest {
         "Olga of Kiev died in the city of Rodez.",
         T0);
 
-    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);
     var twoHops =
         graph.walk("igor-of-kiev", 2).stream().filter(p -> p.edges().size() == 2).toList();
 
@@ -114,7 +114,7 @@ class ClaimGraphTest {
     // A later claim about the same (subject, predicate): admission retires the earlier one.
     claim("c4", "roy-rogers", "spouse", "John McVie", "Roy Rogers is married to John McVie.", T1);
 
-    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);
     var ends =
         graph.walk("roy-rogers", 2).stream()
             .filter(p -> p.edges().size() == 2)
@@ -132,8 +132,9 @@ class ClaimGraphTest {
     claim("c4", "roy-rogers", "spouse", "John McVie", "Roy Rogers is married to John McVie.", T1);
 
     var believedInJanuary =
-        ClaimGraph.assemble(store, SCOPE, T0.plus(Duration.ofDays(1))).walk("roy-rogers", 1);
-    var believedNow = ClaimGraph.assemble(store, SCOPE, NOW).walk("roy-rogers", 1);
+        ClaimGraph.assemble(store, SCOPE, T0.plus(Duration.ofDays(1)), record -> true)
+            .walk("roy-rogers", 1);
+    var believedNow = ClaimGraph.assemble(store, SCOPE, NOW, record -> true).walk("roy-rogers", 1);
 
     // Free time travel: a stored graph would need every edge versioned to answer this.
     assertThat(believedInJanuary).extracting(ClaimGraph.Path::end).containsExactly("Dale Evans");
@@ -145,7 +146,7 @@ class ClaimGraphTest {
     // "Who is married to Olga?" needs the inverse of the stored direction.
     claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor of Kiev is married to Olga.", T0);
 
-    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);
 
     assertThat(graph.incoming("Olga of Kiev")).hasSize(1);
     assertThat(graph.walk("olga-of-kiev", 1))
@@ -164,7 +165,7 @@ class ClaimGraphTest {
         T0);
     claim("c1", "a", "rel", "B", "A relates to B.", T0);
 
-    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);
 
     assertThat(graph.size()).isEqualTo(1); // the prose memory is still a memory, just not an edge
   }
@@ -175,7 +176,7 @@ class ClaimGraphTest {
     claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga of Kiev died in Rodez.", T0);
     claim("c3", "thomas-kyd", "birth-place", "London", "Thomas Kyd was born in London.", T0);
 
-    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);
     var seeds = graph.seedsIn("In which location did the spouse of Igor of Kiev pass away?", 5);
 
     // Only entities we hold claims about, and the longest match wins over its prefix.
@@ -187,7 +188,7 @@ class ClaimGraphTest {
     claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor of Kiev is married to Olga.", T0);
     claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga of Kiev died in Rodez.", T0);
 
-    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);
     var question = "In which location did the spouse of Igor of Kiev pass away?";
     var answers =
         graph.seedsIn(question, 3).stream()
@@ -209,7 +210,7 @@ class ClaimGraphTest {
       claim(
           "d" + i, "person-" + i, "death-place", "London", "Person " + i + " died in London.", T0);
     }
-    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);
 
     var walked = graph.walk("person-0", 3);
 
@@ -227,7 +228,7 @@ class ClaimGraphTest {
     }
     claim("far", "obscure-person", "death-place", "Rodez", "An obscure person died in Rodez.", T0);
 
-    var central = ClaimGraph.assemble(store, SCOPE, NOW).central(20);
+    var central = ClaimGraph.assemble(store, SCOPE, NOW, record -> true).central(20);
 
     // London (eight claims point at it) outranks Rodez (one), and both outrank any person, who is
     // only ever a subject and so is pointed at by nothing. Note Rodez still places well: PageRank
@@ -244,7 +245,8 @@ class ClaimGraphTest {
     claim("c2", "olga-of-kiev", "death-place", "Rodez", "Olga died in Rodez.", T0);
     claim("c3", "thomas-kyd", "birth-place", "London", "Thomas Kyd was born in London.", T0);
 
-    var reachable = ClaimGraph.assemble(store, SCOPE, NOW).reachableFrom("igor-of-kiev", 2);
+    var reachable =
+        ClaimGraph.assemble(store, SCOPE, NOW, record -> true).reachableFrom("igor-of-kiev", 2);
 
     // A set and its distances, computed breadth-first — enumerating paths to derive it would be
     // exponential work for a linear answer.
@@ -265,7 +267,9 @@ class ClaimGraphTest {
           "f" + i, "famous-" + i, "death-place", "London", "Famous " + i + " died in London.", T0);
     }
 
-    var ranked = ClaimGraph.assemble(store, SCOPE, NOW).rankedFrom(Set.of("igor-of-kiev"), 2);
+    var ranked =
+        ClaimGraph.assemble(store, SCOPE, NOW, record -> true)
+            .rankedFrom(Set.of("igor-of-kiev"), 2);
 
     assertThat(ranked).contains("rodez");
     assertThat(ranked.indexOf("rodez")).isLessThan(ranked.size());
@@ -277,7 +281,7 @@ class ClaimGraphTest {
   @Test
   void rankingWithNoReachableSeedIsEmptyRatherThanArbitrary() {
     claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
-    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);
 
     assertThat(graph.rankedFrom(Set.of("nobody-we-hold-claims-about"), 2)).isEmpty();
   }
@@ -287,7 +291,7 @@ class ClaimGraphTest {
     claim("c1", "our-mutual-friend", "author", "Charles Dickens", "Dickens wrote it.", T0);
     claim("c2", "charles-dickens", "spouse", "Catherine Dickens", "He married Catherine.", T0);
     claim("c3", "catherine-dickens", "citizen", "Belgium", "She is Belgian.", T0);
-    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);
 
     // Three relations named, so four hops are allowed — the count is a floor, because a chain
     // routinely needs a hop the phrasing skips.
@@ -300,12 +304,35 @@ class ClaimGraphTest {
     assertThat(graph.depthFor("anything at all", 0)).isEqualTo(0);
   }
 
+  /**
+   * The configured hops are a hard cap, with no floor under them: a question-derived depth of 2
+   * must not override an explicit 1. A chain A-B-C walked from A at a cap of 1 reaches B's claim
+   * and not C's.
+   */
+  @Test
+  void aCapOfOneWalksExactlyOneHop() {
+    claim("ab", "a", "knows", "B", "A knows B.", T0);
+    claim("bc", "b", "knows", "C", "B knows C.", T0);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);
+
+    var depth = graph.depthFor("who does A know?", 1);
+    assertThat(depth).isEqualTo(1);
+    var reached =
+        graph.walk("a", depth).stream()
+            .flatMap(path -> path.evidence().stream())
+            .map(MemoryRecord::id)
+            .collect(java.util.stream.Collectors.toSet());
+    assertThat(reached).contains("ab").doesNotContain("bc");
+    // The question-derived minimum still applies under a cap that allows it.
+    assertThat(graph.depthFor("who does A know?", 5)).isEqualTo(2);
+  }
+
   @Test
   void cyclesDoNotHangTheWalk() {
     claim("c1", "a", "knows", "B", "A knows B.", T0);
     claim("c2", "b", "knows", "A", "B knows A.", T0);
 
-    var graph = ClaimGraph.assemble(store, SCOPE, NOW);
+    var graph = ClaimGraph.assemble(store, SCOPE, NOW, record -> true);
 
     assertThat(graph.walk("a", 4)).isNotEmpty(); // terminates
   }

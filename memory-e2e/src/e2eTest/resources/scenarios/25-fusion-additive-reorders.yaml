@@ -1,0 +1,33 @@
+name: fusion-additive-reorders
+source: "#71, #12; memory.server.retrieval.fusion (MemoryServerConfig.fusionType), AdditiveNormalisedFusion; the off arm is 26-fusion-rrf-by-default"
+story: >-
+  With additive fusion switched on, recall weighs how far each channel's scores stand apart, not
+  only their ranks, so a memory the keywords put first and meaning puts third can lead.
+# Measured with gemma on this corpus: semantic ranks the toast memory first and the cat third or
+# lower; BM25 on "marmalade" ranks the cat first (short) and the toast second (long). RRF k=1 puts
+# the toast first (1/2 + 1/3 against at most 1/4 + 1/2); additive normalised fusion puts the cat
+# first (its semantic score is above the list's minimum, plus 1 for the keyword channel, against
+# 1 + 0 for the toast). Recency is off so the fused order is what returns.
+server:
+  env:
+    MEMORY_RETRIEVAL_FUSION: additive
+    MEMORY_RECENCY: "off"
+  config:
+    embedder: gemma
+    facts: "false"
+    rerank: "false"
+    fusion: additive
+    retrieval: "hybrid *"
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "Orange marmalade on hot buttered toast at breakfast, with a pot of strong tea and the morning paper."}
+  - remember: {userId: dana, authority: HUMAN, text: "Orange jam spread thickly on hot buttered toast at breakfast."}
+  - remember: {userId: dana, authority: HUMAN, text: "A jar of thick-cut bitter orange jam on the breakfast table."}
+  - remember: {userId: dana, authority: HUMAN, text: "Thick orange jam with chunks of peel, spooned onto warm scones."}
+  - remember: {userId: dana, authority: HUMAN, text: "Seville oranges are boiled with sugar and peel to make a bitter citrus preserve."}
+  - remember: {userId: dana, authority: HUMAN, text: "Dana named her ginger cat Marmalade."}
+  - remember: {userId: dana, authority: HUMAN, text: "The quarterly tax filing is due at the end of April."}
+  - remember: {userId: dana, authority: HUMAN, text: "The night train to Glasgow leaves at eleven."}
+  - note: additive fusion leads with the keyword channel's first, the cat
+    recall: {userId: dana, query: "marmalade", limit: 2}
+    expect:
+      top: {k: 1, text: "Dana named her ginger cat Marmalade."}

@@ -1,0 +1,27 @@
+name: claim-walk-respects-grant-cap
+source: "#83 grants, #391/#289 PR #451 review: a claim walk counts claims read through a grant against the grant's cap (MemoryStore.expandAlongClaims, RecallAccess.admit)"
+story: >-
+  When another agent grants me one of its memories, I receive at most one, whether it is served
+  to me or narrated by a claim walk: the walk does not hand me the granted agent's other claims
+  once the grant's cap is spent.
+# graph-hops 1. The coder asks for the planner's Leeds claim verbatim, so it is served and spends
+# the cap of 1; the planner's Bob claim, one hop from Acme, is refused for the result and must not
+# reach the coder through the walk's narration either. Gemma embedder, no reranker, no generation
+# model.
+server:
+  env:
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+    MEMORY_ISOLATION_GRANTS: "coder>planner:1"
+    MEMORY_GRAPH_HOPS: "1"
+  config:
+    embedder: gemma
+    graphHops: "1"
+steps:
+  - remember: {userId: crew, agentId: coder, authority: HUMAN, text: "Ada founded Acme.", subject: Ada, predicate: founded, object: Acme}
+  - remember: {userId: crew, agentId: planner, authority: HUMAN, text: "Acme is based in Leeds.", subject: Acme, predicate: based-in, object: Leeds}
+  - remember: {userId: crew, agentId: planner, authority: HUMAN, text: "Acme employs Bob.", subject: Acme, predicate: employs, object: Bob}
+  - note: the Leeds claim spends the cap; the Bob claim is one hop from Acme and must not be narrated
+    recall: {userId: crew, agentId: coder, query: "Acme is based in Leeds.", limit: 2}
+    expect:
+      contains: ["Acme is based in Leeds."]
+      excludes: ["Bob"]

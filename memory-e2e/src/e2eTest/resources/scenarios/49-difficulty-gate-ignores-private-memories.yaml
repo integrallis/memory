@@ -1,0 +1,40 @@
+name: difficulty-gate-ignores-private-memories
+source: "#289; PR #451 review: the difficulty gate decides from served records only (MemoryStore recall, SecuredMemoryStore read filter); memory.server.isolation.agent-private"
+story: >-
+  With agents kept private from each other, another agent's note that matches my question word
+  for word is neither served to me nor allowed to decide whether my recall is reranked: whether
+  the reranker ran says nothing about memories I cannot read. A claim walk from my own claim does
+  not narrate another agent's private claim either.
+# The planner's private note is the query verbatim (gemma cosine ~1.0, above the 0.95 gate); the
+# coder's own memories only share meaning with it. Before the fix the gate read the raw index hits,
+# so the planner's note skipped the coder's rerank (rerankSkippedByGate 1). Uses the local MS MARCO
+# MiniLM-L6 cross-encoder (a server marker, ~20 MB), no generation model.
+server:
+  env:
+    MEMORY_RERANK: "true"
+    MEMORY_RERANK_DIFFICULTY_GATE: "0.95"
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+    MEMORY_GRAPH_HOPS: "1"
+  config:
+    embedder: gemma
+    rerank: "true"
+    rerankDifficultyGate: "0.95"
+    graphHops: "1"
+steps:
+  - remember: {userId: ops, agentId: planner, authority: HUMAN, text: "The deploy key is kept in the vault behind the second door."}
+  - remember: {userId: ops, agentId: coder, authority: HUMAN, text: "Deploy notes: ship on Friday after the freeze lifts."}
+  - remember: {userId: ops, agentId: coder, authority: HUMAN, text: "Access keys rotate on the first of every month."}
+  - recall: {userId: ops, agentId: coder, query: "The deploy key is kept in the vault behind the second door.", limit: 2}
+    expect:
+      excludes: ["behind the second door"]
+  - config: {}
+    expect:
+      fields: {data.rerankRuns: "1", data.rerankSkippedByGate: "0"}
+  - remember: {userId: ops, agentId: coder, authority: HUMAN, text: "Ada founded Acme.", subject: Ada, predicate: founded, object: Acme}
+  - remember: {userId: ops, agentId: planner, authority: HUMAN, text: "Acme is based in Leeds.", subject: Acme, predicate: based-in, object: Leeds}
+  - note: >-
+      graph-hops 1 walks from Acme; the only claim one hop on is the planner's private one, so the
+      coder is served no walk narration mentioning it
+    recall: {userId: ops, agentId: coder, query: "Who founded Acme?", limit: 1}
+    expect:
+      excludes: ["Leeds"]

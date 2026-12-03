@@ -36,9 +36,11 @@ class HeuristicIntentClassifierTest {
   }
 
   @Test
-  void temporal_firstTime() {
-    assertThat(classifier.classify("What happened the first time they met?"))
-        .isEqualTo(Intent.TEMPORAL);
+  void firstTimeIsLeftToTheReranker() {
+    // "first time" also reads "the first time I run the installer" (PR #451 re-review): not a
+    // pattern precise enough to skip rerank on, so the gate leaves it alone.
+    assertThat(classifier.classify("What happened the first time they met?").skipsRerank())
+        .isFalse();
   }
 
   @Test
@@ -63,8 +65,15 @@ class HeuristicIntentClassifierTest {
   }
 
   @Test
-  void contradiction_didThatChange() {
-    assertThat(classifier.classify("Did that change?")).isEqualTo(Intent.CONTRADICTION);
+  void contradiction_isThatStillTrue() {
+    assertThat(classifier.classify("Is that still true?")).isEqualTo(Intent.CONTRADICTION);
+  }
+
+  @Test
+  void didThatChangeIsLeftToTheReranker() {
+    // "did this change" also reads "which files did this change" (PR #451 final check): outside
+    // the minimal contradiction skip set, so the gate leaves it alone.
+    assertThat(classifier.classify("Did that change?").skipsRerank()).isFalse();
   }
 
   @Test

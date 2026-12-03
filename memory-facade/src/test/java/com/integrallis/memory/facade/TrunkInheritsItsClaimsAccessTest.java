@@ -1,0 +1,116 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.facade;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.AccessPolicy;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.security.Sensitivity;
+import com.integrallis.memory.api.security.Visibility;
+import com.integrallis.memory.core.graph.ClaimTrunk;
+import com.integrallis.memory.core.graph.TrunkStrategy;
+import java.time.Instant;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * A trunk restates the claims it narrates, so it is readable only as widely as the narrowest of
+ * them (PR #451 final check, the rule #477 applies to summaries): the highest sensitivity and the
+ * most restrictive visibility of its claims. Before this, a trunk was written with the default
+ * policy, so a CONFIDENTIAL claim's text landed in a trunk any agent acting for the user could
+ * read.
+ */
+class TrunkInheritsItsClaimsAccessTest {
+
+  static final MemoryScope JORDAN = MemoryScope.of("acme", "jordan");
+  static final Principal USER = Principal.user("jordan", "acme");
+  static final Principal AGENT = Principal.agent("helper", "acme", "jordan");
+  static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+
+  static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var v = new float[4];
+          v[Math.floorMod(text.hashCode(), 4)] = 1;
+          return v;
+        }
+
+        @Override
+        public int dimension() {
+          return 4;
+        }
+      };
+
+  private static MemoryRecord claim(String id, String text, String predicate, String object) {
+    return MemoryRecord.create(
+        id,
+        JORDAN,
+        "semantic",
+        text,
+        Map.of("authority", "AGENT", "subject", "acme", "predicate", predicate, "object", object),
+        T0);
+  }
+
+  @Test
+  void aTrunkOverAConfidentialClaimIsConfidentialAndAnUnclearedAgentCannotReadIt() {
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      memory.remember(USER, claim("open", "Acme is based in Leeds.", "based-in", "Leeds"));
+      memory.remember(
+          USER,
+          claim("secret", "Acme is negotiating to acquire Globex.", "acquiring", "Globex")
+              .withAccess(AccessPolicy.defaults().withSensitivity(Sensitivity.CONFIDENTIAL)));
+
+      var written = memory.rebuildTrunks(USER, JORDAN, TrunkStrategy.fixed(1), 1, 50, T0);
+      assertThat(written).isNotEmpty();
+
+      var trunks =
+          memory.engine().records(JORDAN).stream()
+              .filter(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
+              .filter(r -> r.content().contains("Globex"))
+              .toList();
+      assertThat(trunks).isNotEmpty();
+      for (var trunk : trunks) {
+        assertThat(trunk.access().sensitivity()).isEqualTo(Sensitivity.CONFIDENTIAL);
+        assertThat(trunk.access().visibility()).isEqualTo(Visibility.SEGMENT);
+        assertThatThrownBy(() -> memory.get(AGENT, JORDAN, trunk.id()))
+            .isInstanceOf(
+                com.integrallis.memory.security.SecuredMemoryStore.AccessDeniedException.class);
+        assertThat(memory.get(USER, JORDAN, trunk.id())).isPresent();
+      }
+    }
+  }
+
+  @Test
+  void aTrunkOverDefaultClaimsKeepsTheDefaultPolicy() {
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      memory.remember(USER, claim("a", "Acme is based in Leeds.", "based-in", "Leeds"));
+      memory.remember(USER, claim("b", "Acme employs Bob.", "employs", "Bob"));
+      memory.rebuildTrunks(USER, JORDAN, TrunkStrategy.fixed(1), 1, 50, T0);
+      var trunks =
+          memory.engine().records(JORDAN).stream()
+              .filter(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
+              .toList();
+      assertThat(trunks).isNotEmpty();
+      trunks.forEach(t -> assertThat(t.access()).isEqualTo(AccessPolicy.defaults()));
+    }
+  }
+}

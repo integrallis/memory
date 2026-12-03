@@ -1,0 +1,38 @@
+name: rerank-without-gates
+source: "#289, #391; the off arm of 27-rerank-difficulty-gate and 28-intent-gate-skips-rerank: rerank on, neither gate set"
+story: >-
+  With the reranker on and no gate, every question is reranked, the certain one and the temporal
+  one included, and /config reports both gates off. With graph-hops at 1, an entity question
+  walks claim edges, exactly one hop deep: the control for the walk 28-intent-gate-skips-rerank
+  must not take.
+# Uses the local MS MARCO MiniLM-L6 cross-encoder (a server marker, ~20 MB), no generation model.
+server:
+  env:
+    MEMORY_RERANK: "true"
+    MEMORY_GRAPH_HOPS: "1"
+  config:
+    embedder: gemma
+    rerank: "true"
+    rerankDifficultyGate: "0.0"
+    intentGate: "off"
+    graphHops: "1"
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "Dana adopted a ginger cat called Marmalade in March."}
+  - remember: {userId: dana, authority: HUMAN, text: "Riley feeds the cat when Dana travels for work."}
+  - remember: {userId: dana, authority: HUMAN, text: "The cat sleeps on the windowsill above the radiator."}
+  - remember: {userId: dana, authority: HUMAN, text: "The night train to Glasgow leaves at eleven."}
+  - recall: {userId: dana, query: "Riley feeds the cat when Dana travels for work.", limit: 2}
+  - recall: {userId: dana, query: "When did Dana adopt the cat?", limit: 2}
+  - config: {}
+    expect:
+      fields: {data.rerankRuns: "2", data.rerankSkippedByGate: "0", data.rerankSkippedByIntent: "0"}
+  - remember: {userId: claims, authority: HUMAN, text: "Ada founded Acme.", subject: Ada, predicate: founded, object: Acme}
+  - remember: {userId: claims, authority: HUMAN, text: "Acme is based in Leeds.", subject: Acme, predicate: based-in, object: Leeds}
+  - remember: {userId: claims, authority: HUMAN, text: "Leeds is in Yorkshire.", subject: Leeds, predicate: located-in, object: Yorkshire}
+  - note: >-
+      at graph-hops 1 the same entity question is served a walk narration, and it walks exactly
+      one hop: the Leeds claim (one hop from Acme) is in it, the Yorkshire claim (two hops) is not
+    recall: {userId: claims, query: "Who founded Acme?", limit: 1}
+    expect:
+      contains: ["walk:", "Leeds"]
+      excludes: ["Yorkshire"]

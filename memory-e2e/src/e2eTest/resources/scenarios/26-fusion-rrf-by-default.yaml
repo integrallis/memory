@@ -1,0 +1,28 @@
+name: fusion-rrf-by-default
+source: "#71, #12; the off arm of 25-fusion-additive-reorders: no fusion property, so reciprocal rank fusion (k=1)"
+story: >-
+  With no fusion setting the server fuses by rank, says so on /config, and the memory both channels
+  rank highly leads.
+# The same corpus and query as 25-fusion-additive-reorders, with nothing set but recency off.
+server:
+  env:
+    MEMORY_RECENCY: "off"
+  config:
+    embedder: gemma
+    facts: "false"
+    rerank: "false"
+    fusion: rrf
+    retrieval: "hybrid *"
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "Orange marmalade on hot buttered toast at breakfast, with a pot of strong tea and the morning paper."}
+  - remember: {userId: dana, authority: HUMAN, text: "Orange jam spread thickly on hot buttered toast at breakfast."}
+  - remember: {userId: dana, authority: HUMAN, text: "A jar of thick-cut bitter orange jam on the breakfast table."}
+  - remember: {userId: dana, authority: HUMAN, text: "Thick orange jam with chunks of peel, spooned onto warm scones."}
+  - remember: {userId: dana, authority: HUMAN, text: "Seville oranges are boiled with sugar and peel to make a bitter citrus preserve."}
+  - remember: {userId: dana, authority: HUMAN, text: "Dana named her ginger cat Marmalade."}
+  - remember: {userId: dana, authority: HUMAN, text: "The quarterly tax filing is due at the end of April."}
+  - remember: {userId: dana, authority: HUMAN, text: "The night train to Glasgow leaves at eleven."}
+  - note: rank fusion leads with the toast, first by meaning and second by keyword
+    recall: {userId: dana, query: "marmalade", limit: 2}
+    expect:
+      top: {k: 1, text: "Orange marmalade on hot buttered toast at breakfast"}

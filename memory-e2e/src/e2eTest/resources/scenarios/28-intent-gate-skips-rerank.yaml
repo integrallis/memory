@@ -1,0 +1,49 @@
+name: intent-gate-skips-rerank
+source: "#391; memory.server.retrieval.intent-gate (MemoryServerConfig.intentClassifier), HeuristicIntentClassifier, MemoryStore recall's intent gate; the off arm is 29-rerank-without-gates"
+story: >-
+  With the reranker on and the heuristic intent gate set, a temporal question skips the reranker
+  while an ordinary one (a conditional "when" included) is reranked, and /config names the gate
+  and counts both. An entity
+  question does not walk claim edges when graph-hops is 0: the gate never deepens expansion past
+  what the operator set.
+# Uses the local MS MARCO MiniLM-L6 cross-encoder (a server marker, ~20 MB), no generation model.
+server:
+  env:
+    MEMORY_RERANK: "true"
+    MEMORY_RETRIEVAL_INTENT_GATE: heuristic
+    MEMORY_GRAPH_HOPS: "0"
+  config:
+    embedder: gemma
+    rerank: "true"
+    rerankDifficultyGate: "0.0"
+    intentGate: heuristic
+    graphHops: "0"
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "Dana adopted a ginger cat called Marmalade in March."}
+  - remember: {userId: dana, authority: HUMAN, text: "Riley feeds the cat when Dana travels for work."}
+  - remember: {userId: dana, authority: HUMAN, text: "The cat sleeps on the windowsill above the radiator."}
+  - remember: {userId: dana, authority: HUMAN, text: "The night train to Glasgow leaves at eleven."}
+  - note: temporal ("when did"), so the intent gate skips the reranker
+    recall: {userId: dana, query: "When did Dana adopt the cat?", limit: 2}
+  - config: {}
+    expect:
+      fields: {data.rerankRuns: "0", data.rerankSkippedByGate: "0", data.rerankSkippedByIntent: "1"}
+  - note: an ordinary question is reranked
+    recall: {userId: dana, query: "Who looks after the pet?", limit: 2}
+  - config: {}
+    expect:
+      fields: {data.rerankRuns: "1", data.rerankSkippedByGate: "0", data.rerankSkippedByIntent: "1"}
+  - note: a conditional "when" is not a temporal question, so it is reranked like any other
+    recall: {userId: dana, query: "What should I do when the cat stops eating?", limit: 2}
+  - config: {}
+    expect:
+      fields: {data.rerankRuns: "2", data.rerankSkippedByGate: "0", data.rerankSkippedByIntent: "1"}
+  - remember: {userId: claims, authority: HUMAN, text: "Ada founded Acme.", subject: Ada, predicate: founded, object: Acme}
+  - remember: {userId: claims, authority: HUMAN, text: "Acme is based in Leeds.", subject: Acme, predicate: based-in, object: Leeds}
+  - note: >-
+      "who founded" is an ENTITY query; with graph-hops 0 no walk narration (an id starting
+      walk:) is served, though 29-rerank-without-gates serves one for the same claims at 1 hop
+    recall: {userId: claims, query: "Who founded Acme?", limit: 1}
+    expect:
+      count: {data: 1}
+      excludes: ["walk:"]
