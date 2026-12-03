@@ -1,6 +1,7 @@
 # Credential-bound identity, membership and authorship
 
-Status: **proposal.** No product code is changed by this document. It designs the owner decisions
+Status: **proposal, with the owner's decisions of 2026-12-02 recorded in section 12.** No product
+code is changed by this document. It designs the owner decisions
 of 2026-12-02 on #458 (credential-bound identity) and #464 (role precedence by review), together
 with the issues they unblock: #457 (one `userId` is both the asker and the partition), #459
 (membership), #460 (author and author-scoped forget), #461 (event blast radius) and #388 (team
@@ -431,7 +432,7 @@ which keeps today's "a user reads their own segment" without an ACL entry per us
 
 In `principals`/`oidc` mode a segment with no ACL is reachable by its implicit `PERSON` owner and by
 bindings whose `partitions` allowlist names it (a service with `*` included). Everyone else is 403.
-This is closed by default; the alternative, open to the whole tenant, is open question Q2. In
+This is closed by default (owner decision D2, section 12). In
 `token` mode ACLs are not consulted, as today.
 
 ### 6.4 How membership composes with what exists
@@ -480,7 +481,8 @@ written under asserted identity can never be mistaken for one written under a cr
 - Static tokens: the `roles` field of the principal's entry.
 - **The ladder** is per tenant, operator configuration: `memory.server.roles.<tenant>.ladder`,
   ordered from highest, e.g. `vp > lead > engineer`. A principal's rank is its highest ladder role.
-  A role not on the ladder gives no rank. A role store editable over the API is open question Q5.
+  A role not on the ladder gives no rank. No API-editable role store is built unless a deployment
+  needs one (owner decision D5).
 
 ### 7.3 Precedence to review (#464, owner decision)
 
@@ -525,13 +527,12 @@ writes through a connector with `actingFor`, and their roles come from their bin
   `:766`; "`erase` is what removes bytes", `:1297`). Nothing in the code removes one record's bytes.
   A record-level erasure is a new erasure kind: the same purge pass, journal redaction and
   certificate, authorised by `ErasureAuthority`, selecting records by author within the named
-  partitions. Whether to build it, and when, is open question Q3. A departing person's own `PERSON`
+  partitions. It is slice S9, after forget by author in S4 (owner decision D3). A departing person's own `PERSON`
   segment is erased whole as today (ent-14 passes).
 
 ## 8. Events across segments (#461)
 
-Related, and needs the owner's blast-radius decision (Q4). With credential identity there is a
-basis for authorising it: `POST /api/v1/events` with `scopes` (a list, or `"*"` meaning every
+Decided (owner decision D4): it is built, as slice S8. Credential identity is what authorises it: `POST /api/v1/events` with `scopes` (a list, or `"*"` meaning every
 partition the credential may write), needing capability `events:multi`, and a preview/apply pair
 like forget's, so the hook sees how many claims in how many partitions it will close before it
 closes any. Each partition is checked as `applyEvent` checks one today (`SecuredMemoryStore.java:745-786`),
@@ -596,8 +597,9 @@ The default stays what #187 and #251 made it: bind `127.0.0.1`, `auth=token`, a 
 token (`ApiAccessConfiguration.java:57-70`, `:98-122`; `ApiTokens.java:32-41`). On loopback a single
 person is the only caller, so asserted identity costs nothing there. New: when the bind address is
 not loopback and the mode is `token`, the server warns at every start that identity is asserted
-(the treatment `auth=none` gets today, `ApiAccessConfiguration.java:111-114`). Whether that becomes a
-refusal is open question Q1.
+(the treatment `auth=none` gets today, `ApiAccessConfiguration.java:111-114`). A later release
+refuses to start in that configuration unless `memory.server.identity=asserted` is set (owner
+decision D1).
 
 ## 11. Rollout in test-first slices
 
@@ -616,29 +618,35 @@ to present credentials, the assertion it makes stays the same or gets stronger, 
 | **S5** role precedence to review (#464) | ladder config, `authorRoles`, `RoleOutranked`, always-queued item, rank check on resolve | **ent-08**, rewritten to send Priya and Raj through a connector with `actingFor` | ent-35 higher-role-contradiction-supersedes; ent-36 lower-role-resolver-cannot-accept; ent-37 role-from-oidc-claim (after S7) |
 | **S6** team recall (#388) | `SecuredMemoryStore.recall(principal, scopes, …)`, `scopes` on search, unknown search fields refused | **ent-02** | ent-38 non-member-scope-in-team-recall-is-refused; ent-39 team-recall-applies-agent-isolation |
 | **S7** OIDC | issuer config, JWKS cache, validation, claims mapping | none new (the S1-S6 scenarios rerun with JWT actors) | ent-40 jwt-expired, wrong `aud`, wrong `iss`, `alg: none`, unknown `kid` each 401; ent-41 claims-map-tenant-roles-groups. The JWKS is a static key set the harness serves on loopback; no external identity provider |
-| **S8** multi-segment events (#461), if Q4 is yes | `scopes` on events, preview/apply, `events:multi` | **ent-17** | ent-42 multi-segment-event-refused-without-capability; ent-43 event-preview-counts-before-closing |
-| **S9** record-level erasure by author, if Q3 is yes | new erasure kind under `ErasureAuthority` | none of the five (ent-15 flips at S4) | ent-44 author-erasure-removes-bytes-and-keeps-decisions, with the purge-pass checks scenario 32 makes for segment erasure |
+| **S8** multi-segment events (#461) | `scopes` on events, preview/apply, `events:multi` | **ent-17** | ent-42 multi-segment-event-refused-without-capability; ent-43 event-preview-counts-before-closing |
+| **S9** record-level erasure by author (#460) | new erasure kind under `ErasureAuthority` | none of the five (ent-15 flips at S4) | ent-44 author-erasure-removes-bytes-and-keeps-decisions, with the purge-pass checks scenario 32 makes for segment erasure |
 
-Order: S0 → S1 → S2 → S3 → S4 → S5, with S6 after S3 and S7 after S1. S8 and S9 wait on the owner.
+Order: S0 → S1 → S2 → S3 → S4 → S5, with S6 after S3, S7 after S1, S8 after S3 and S9 after S4.
 
-## 12. Open questions for the owner
+Two current gaps found while writing this are filed separately and fixed in S1: `POST
+/memories/consolidate` builds no principal for the caller (#473; S3 adds the partition gate), and
+erasure acts as `Principal.user(subjectId)` and certifies an `issuedBy` from the request body
+(#474).
 
-1. **Q1. Non-loopback with the bootstrap token.** Recommendation: warn from S1; refuse to start in
-   a later release unless `memory.server.identity=asserted` is set explicitly. A shared server with
-   asserted identity is the gap #458 describes, and an explicit setting makes running one a recorded
-   decision rather than a default.
-2. **Q2. A partition with no ACL in credential modes.** Closed (its implicit owner and allowlisted
-   services) or open to the tenant? Recommendation: closed. A connector that forgets to sync one
-   channel's membership then fails loudly instead of exposing a private channel.
-3. **Q3. Erasure by author.** Recommendation: ship forget by author in S4 (it flips ent-15 and
-   covers "no longer current"), and build record-level erasure (S9) as its own slice under
-   `ErasureAuthority`, because a departed person's health remark in a shared channel is erasure
-   territory, not retirement.
-4. **Q4. Multi-segment events (#461).** Recommendation: yes, with preview/apply, the
-   `events:multi` capability, and off unless a credential carries it.
-5. **Q5. Where roles live.** Recommendation: claims for OIDC and the principals file for static
-   tokens first, operator-owned like the structured accounts; an API-editable role store only if a
-   deployment needs roles that its identity provider cannot carry.
+## 12. Owner decisions 2026-12-02
+
+The owner answered the five questions this proposal raised, each with the recommendation it made.
+They are decisions now, and the sections above are written to them.
+
+1. **D1. Non-loopback with the bootstrap token.** From S1 the server warns at every start when the
+   bind address is not loopback and the mode is `token`. A later release refuses to start in that
+   configuration unless `memory.server.identity=asserted` is set explicitly, so running a shared
+   server with asserted identity is a recorded decision rather than a default (section 10.5).
+2. **D2. A partition with no ACL in credential modes** is reachable only by its implicit owner and
+   by services whose binding allowlists it (section 6.3). A connector that fails to sync a channel's
+   membership fails loudly instead of exposing a private channel.
+3. **D3. Offboarding.** Forget by author ships first (S4, which flips ent-15). Record-level erasure
+   by author follows as S9, under `ErasureAuthority` (section 7.4).
+4. **D4. Multi-segment events (#461)** are built (S8), with preview and apply and a dedicated
+   `events:multi` capability, off unless a credential carries it (section 8).
+5. **D5. Roles** come from identity-provider claims and the principals file first. An API-editable
+   role store is built only if a deployment needs roles its identity provider cannot carry
+   (section 7.2).
 
 ## 13. What this document does not decide or claim
 
