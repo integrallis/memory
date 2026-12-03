@@ -23,10 +23,10 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -64,6 +64,12 @@ import java.util.regex.Pattern;
  * <p>{@code restart} takes {@code append} (text appended to data-directory files while stopped, a
  * torn write) and {@code wipe: true} (the data directory emptied while stopped, a lost disk: the
  * object-store floor's restore, #61).
+ *
+ * <p>The {@code parallel} step ({@link ParallelStep}) runs its sub-steps at the same time: {@code
+ * parallel: {repeat: N, steps: [...]}}, each sub-step an ordinary step with its own {@code expect}
+ * and {@code save}, {@code ${i}} in it replaced by 1..N. It fails listing every sub-step that
+ * failed. A failing step is a {@link StepFailure} carrying its number, which is what a scenario's
+ * {@code expectedToFail} names ({@link ExpectedFailure}).
  */
 final class ScenarioRunner {
 
@@ -74,7 +80,7 @@ final class ScenarioRunner {
 
   private final Scenario scenario;
   private final RunningServer server;
-  private final Map<String, String> variables = new HashMap<>();
+  private final Map<String, String> variables = new ConcurrentHashMap<>();
 
   ScenarioRunner(Scenario scenario, RunningServer server) {
     this.scenario = scenario;
@@ -108,19 +114,66 @@ final class ScenarioRunner {
     for (var step : scenario.steps()) {
       index++;
       var kind = kindOf(step);
-      var args = substitute(step.path(kind));
       var label = "step " + index + " (" + kind + ")";
-      System.out.printf("[e2e] %s %s %s%n", scenario.name(), label, args);
       try {
-        var response = execute(kind, args);
-        if (response != null) {
-          check(kind, substitute(step.path("expect")), response);
-          save(step.path("save"), response);
+        if (kind.equals("parallel")) {
+          System.out.printf("[e2e] %s %s %s%n", scenario.name(), label, step.path(kind));
+          var subSteps = ParallelStep.expand(step.path(kind));
+          ParallelStep.run(subSteps.stream().<Runnable>map(sub -> () -> runStep(sub)).toList());
+        } else {
+          System.out.printf(
+              "[e2e] %s %s %s%n", scenario.name(), label, substitute(step.path(kind)));
+          runStep(step);
         }
       } catch (AssertionError e) {
-        throw new AssertionError(
-            scenario.name() + " " + label + ": " + e.getMessage() + note(step), e);
+        throw new StepFailure(
+            index, kind, scenario.name() + " " + label + ": " + e.getMessage() + note(step), e);
       }
+    }
+  }
+
+  /** One step: its request, then its expectations and saves. */
+  private void runStep(JsonNode step) {
+    var kind = kindOf(step);
+    if (kind.equals("parallel")) {
+      throw new IllegalArgumentException("a parallel step cannot nest another parallel step");
+    }
+    var response = execute(kind, substitute(step.path(kind)));
+    if (response != null) {
+      check(kind, substitute(step.path("expect")), response);
+      save(step.path("save"), response);
+    }
+  }
+
+  /**
+   * A step that failed: which one (1-based, as the scenario lists them) and why. What {@code
+   * expectedToFail} is judged against ({@link ExpectedFailure#judge}).
+   */
+  static final class StepFailure extends AssertionError {
+
+    private static final long serialVersionUID = 1L;
+
+    private final int step;
+    private final String kind;
+
+    StepFailure(int step, String kind, String message) {
+      super(message);
+      this.step = step;
+      this.kind = kind;
+    }
+
+    StepFailure(int step, String kind, String message, Throwable cause) {
+      super(message, cause);
+      this.step = step;
+      this.kind = kind;
+    }
+
+    int step() {
+      return step;
+    }
+
+    String kind() {
+      return kind;
     }
   }
 

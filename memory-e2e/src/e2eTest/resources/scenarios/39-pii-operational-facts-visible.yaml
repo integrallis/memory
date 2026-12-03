@@ -1,0 +1,29 @@
+name: pii-operational-facts-visible
+source: "#462; RegexPiiProtector phone and IP patterns refuse versions, dates, private hosts and ports (labelled corpus RegexPiiCorpusTest); SecuredMemoryStore records a raise in metadata.piiSensitivity and the write response says so"
+story: >-
+  Sam posts in #atlas-eng "Atlas release 2026.11.3 is live on host 10.0.4.12". The channel bot,
+  answering in #atlas-eng, can find it. When someone does post a phone number, the record is raised
+  to CONFIDENTIAL and the write says so, rather than the record quietly vanishing from the bot.
+# Synthetic functional fixture, not a benchmark. Ported from the enterprise suite's ent-11 (#465),
+# which carried expectedToFail #462: the phone pattern matched 2026.11.3 and the IP pattern the
+# private host, and agents (clearance INTERNAL) could not read the CONFIDENTIAL result.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+steps:
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "Atlas release 2026.11.3 is live on host 10.0.4.12."}
+    expect:
+      status: 201
+      fields: {data.metadata.pii: "<absent>", data.metadata.piiSensitivity: "<absent>"}
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The Atlas on-call rotation starts on Monday."}
+  - note: read by the channel bot, the release fact is found
+    recall: {userId: ch-atlas-eng, namespace: acme, agentId: atlas-assistant, query: "Which Atlas release is live?", limit: 5}
+    expect:
+      top: {k: 1, text: "is live on host"}
+  - note: a real phone number is still PII, and the raise is reported, not silent
+    remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "Page the Atlas on-call at 415-555-0192."}
+    expect:
+      status: 201
+      fields: {data.metadata.pii: "PHONE", data.metadata.piiSensitivity: "INTERNAL->CONFIDENTIAL (PHONE)"}
+      contains: ["raised its sensitivity"]

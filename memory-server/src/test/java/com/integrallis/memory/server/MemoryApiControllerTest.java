@@ -244,7 +244,7 @@ class MemoryApiControllerTest {
   }
 
   @Test
-  void searchFindsWhatWasStoredAndToleratesEveryAdapterField() throws Exception {
+  void searchFindsWhatWasStoredAndAcceptsEveryFieldTheAdapterSends() throws Exception {
     store(
         Map.of(
             "text", "The capital of Rodez discussion happened on Tuesday.",
@@ -252,8 +252,9 @@ class MemoryApiControllerTest {
             "userId", "user-search",
             "namespace", "bench"));
 
-    // The exact payload shape the adapter sends, *_memory_server.py:242-269 (PORTING.md) —
-    // including enableMacroAttention, which even the reference's DTO did not declare.
+    // The payload the MemoryAgentBench adapter sends (memory-bench/harness/run_memory_bench.py,
+    // search()). It stopped sending enableMacroAttention, which no DTO declared and which is now
+    // refused as an unknown field (#471).
     var payload =
         json.writeValueAsString(
             Authored.body(
@@ -271,8 +272,7 @@ class MemoryApiControllerTest {
                     Map.entry("raptorWeight", 0.4),
                     Map.entry("globalContextMode", false),
                     Map.entry("globalContextMaxLeaves", 30),
-                    Map.entry("enableReranking", false),
-                    Map.entry("enableMacroAttention", false))));
+                    Map.entry("enableReranking", false))));
 
     mvc.perform(
             post("/api/v1/memories/search")

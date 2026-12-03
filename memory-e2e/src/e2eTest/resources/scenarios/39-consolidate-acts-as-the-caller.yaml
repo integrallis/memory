@@ -1,0 +1,31 @@
+name: consolidate-acts-as-the-caller
+source: "part of #473; POST /api/v1/memories/consolidate now passes the caller's principal and is refused as /maintenance is (Memory.requireMayConsolidate); the full fix is credential identity slice S1"
+story: >-
+  With agent memories private, an agent cannot start consolidation over the whole segment it works
+  in, and neither can anyone through a read-only attachment; the segment's own user can.
+# Synthetic functional fixture, not a benchmark. Consolidation itself stays off (it needs a
+# summarizer model): the caller is checked before the route looks at whether it is on.
+server:
+  env:
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+  config:
+    embedder: gemma
+    facts: "false"
+    profile.isolation.agent-private: "true"
+steps:
+  - remember: {userId: dana, agentId: planner, authority: AGENT, text: "Planner: the rollback plan is in the runbook."}
+  - note: an agent is refused a segment-wide pass while agent memories are private
+    request: {method: POST, path: /api/v1/memories/consolidate, body: {userId: dana, agentId: planner}}
+    expect:
+      status: 403
+      contains: ["agent memories are private"]
+  - note: the segment's user may run it
+    request: {method: POST, path: /api/v1/memories/consolidate, body: {userId: dana}}
+    expect: {status: 200}
+  - request: {method: POST, path: /api/v1/attachments, body: {userId: erin, scope: erin, mode: READ_ONLY}}
+    expect: {status: 200}
+  - note: through a read-only attachment, the pass is refused
+    request: {method: POST, path: /api/v1/memories/consolidate, body: {userId: erin}}
+    expect:
+      status: 403
+      contains: ["read-only"]

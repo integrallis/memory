@@ -27,7 +27,6 @@ memory.server.dreaming.trigger.every-admissions  debt-2026-12-02 #448
 memory.server.dreaming.trigger.every-turns  debt-2026-12-02 #448
 memory.server.dreaming.trigger.on-session-end  debt-2026-12-02 #448
 memory.server.dreaming.trigger.schedule  debt-2026-12-02 #448
-memory.server.embedder-workers  debt-2026-12-02 #448
 memory.server.erasure.ledger  debt-2026-12-02 #448
 memory.server.erasure.purge-batch  debt-2026-12-02 #448
 memory.server.erasure.purge-margin  debt-2026-12-02 #448
