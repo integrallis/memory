@@ -153,7 +153,7 @@ settles.
 
 Every stage settles: accepting a proposal and running again over the same inputs proposes no
 changes and the run succeeds, for each stage alone and for all four together (`DreamIdempotenceTest`,
-`DreamStagesHttpTest`, e2e scenarios 21-25), including after a user write the old turns do not speak of.
+`DreamStagesHttpTest`, e2e scenarios 21-24 and 34), including after a user write the old turns do not speak of.
 
 The switched-on stages run in the order of the table, whatever order they are given in. With none on,
 the job is the identity stage. A stage switched on beside an application's own `Dream` bean stops
