@@ -6,22 +6,33 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 - Recall and PII fixes (#478, #480, #479):
   - Recall fills k behind unreadable records (#478). When records the caller may not read
-    (another agent's private ones, ones held for clearance) filled a retriever's `k × overFetch`
-    window, secured recall returned fewer than k, or none. Recall now fetches again at twice the
-    depth while a retriever came back full and fewer servable records than wanted remain; when
-    every hit is servable nothing is refetched, so an unnarrowed recall ranks as before
-    (`RecallFillsKBehindUnreadableTest` on the exact scan and the vectors index, semantic and
-    hybrid; `RecallFillsKBehindPrivateHttpTest`; e2e scenarios 94 and 95, which also cover
-    `memory.server.index`).
+    (another agent's private ones, ones held for clearance, pending ones, a granted owner's beyond
+    the cap) filled a retriever's `k × overFetch` window, secured recall returned fewer than k, or
+    none. Now, only when the first window comes back short: an isolated agent's readable owners
+    travel into the index as a filter (`MemoryFilter.ownedByAnyOf`, pushed down by the vectors
+    index), and what cannot travel is fetched at twice the depth up to
+    `memory.server.retrieval.deepening` (default 16) times the first depth. A recall that stops at
+    the cap returns what it found and is counted (`recallDeepening` and `recallDeepeningCapped` on
+    `/api/v1/config`). The window and the deepening count with one rule (readable, current, known,
+    not pending, within a grant's cap), and each record is decoded once per recall. A recall whose
+    first window fills ranks exactly as before. The vectors index no longer reads a short filtered
+    answer as exhausted until its candidate pool covered the collection: a filter matching 1 record
+    of 102 returned nothing at k=8 (`RecallFillsKBehindUnreadableTest`, exact scan and vectors,
+    semantic and hybrid, with bounded search counts; `RecallFillsKBehindPrivateHttpTest`; e2e
+    scenarios 94, 95 and 96, which also cover `memory.server.index` and the deepening cap).
   - Under agent privacy, a stored summary, arc, global or trunk that names no agent but whose
     derivation trail reaches another agent's record is read as that agent's (#480): written while
     agent privacy was off, it restated several agents' records and every agent read it once privacy
     was switched on. It is hidden from that agent's recall, get, since and history and journalled;
-    the user still reads it, and nothing is retired or re-derived (`LegacySummaryAgentPrivacyTest`).
-  - `RegexPiiProtector` no longer flags Unix timestamps (bare 10- or 13-digit runs starting with 1,
-    or any bare 10-13 digit run after a `ts=`/`epoch`/`_at` label) or ISBNs (ISBN-13 by prefix and
-    check digit; ISBN-10 after a label or in its four-group shape) as phones, nor ISBNs as cards
-    (#479). Corpus rows for both, and near-miss phones that must stay flagged.
+    the user still reads it, and nothing is retired or re-derived (the rebuild is #488). Only engine
+    derivations (CONSOLIDATION authority) are walked, never a caller-stated `derivedFrom`, the owners
+    are computed once per record version, and a trail over 10,000 records is hidden from every agent
+    (`LegacySummaryAgentPrivacyTest`).
+  - `RegexPiiProtector` no longer flags Unix timestamps (a bare 13-digit run starting with 1, or a
+    bare 10- or 13-digit run from 2000 to mid-2036 after a timestamp label) or ISBNs (ISBN-13 by
+    prefix and check digit, ISBN-10 only after an ISBN label) as phones, nor ISBNs as cards (#479).
+    A phone label (tel, phone, mobile, ...) before the number wins over both, and a bare 10-digit run
+    with no label stays a phone. Corpus rows for both, and every phone main flagged still flagged.
 - CI hygiene and tests that could not tell on from off:
   - The e2e job runs on pushes to main as well as on pull requests; before, a merge never ran it.
   - New nightly workflow `e2e-slow.yml` (also `workflow_dispatch`, and any PR that edits it) runs
