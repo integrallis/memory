@@ -85,3 +85,25 @@ EMAIL,PHONE	Write to ops@example.com or call 415-555-0192.
 -	Docs example 2001:db8::1 in the runbook.
 -	Upgraded the agent to v1.2.3.4 on every node.
 -	Release 2026.11.3/2026.11.4 notes are in the wiki.
+# --- epoch timestamps (#479): a bare run of 10 digits (seconds) or 13 (milliseconds) starting
+# with 1 is a Unix time between 2001 and 2033. No NANP number starts with 1, and neither does an
+# 11-digit Chinese mobile, so those stay phones (rows below).
+-	Log line ts=1764720000 worker started.
+-	The event was stamped 1764720000123 by the collector.
+-	The job ran at epoch 1764720000 and finished at 1764723600.
+-	created_at: 1764720000, updated_at: 1764720000999
+-	Unix time 1700000000 was in November 2023.
+# --- ISBNs (#479): an ISBN-13 (978 or 979, valid check digit) is not a phone or a card, labelled
+# or not; an ISBN-10 is recognised by its label or by its hyphenated four-group shape and check.
+-	ISBN 978-0-306-40615-7 is on the reading list.
+-	Order 978-1-4028-9462-6 for the team library.
+-	ISBN: 9780306406157
+-	ISBN-10 0-306-40615-2 in the old catalogue.
+-	The first edition is 0-8044-2957-X.
+-	Reprinted as 979-10-90636-07-1 in France.
+# --- near misses that must stay phones beside the #479 rules
+PHONE	The Boston desk is 978-555-0192.
+PHONE	Reach the Salem office at +1 978 555 0192.
+PHONE	His mobile in Shanghai is 13812345678.
+PHONE	Mobile 2125550192 if the desk is empty.
+PHONE	Call +17605550192 for the Palm Springs office.

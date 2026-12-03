@@ -35,7 +35,6 @@ memory.server.facts.canonical-predicates  debt-2026-12-02 #448
 memory.server.facts.model  debt-2026-12-02 #448
 memory.server.facts.vocabulary  debt-2026-12-02 #448
 memory.server.guarded.config  debt-2026-12-02 #448
-memory.server.index  debt-2026-12-02 #448
 memory.server.isolation.require-session  debt-2026-12-02 #448
 memory.server.profile  debt-2026-12-02 #448
 memory.server.rerank.model  debt-2026-12-02 #448

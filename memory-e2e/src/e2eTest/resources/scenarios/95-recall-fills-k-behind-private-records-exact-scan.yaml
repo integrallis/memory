@@ -1,0 +1,40 @@
+name: recall-fills-k-behind-private-records-exact-scan
+source: "#478; MemoryStore.recall fetched limit x overFetch candidates per retriever, so another agent's private records could fill the whole window; index=brute"
+story: >-
+  With agent memories private, the planner has written a hundred notes that match my question
+  better than anything I wrote. When I ask for two results I get two of my own notes, not fewer
+  and not none, and none of the planner's.
+# Synthetic functional fixture, not a benchmark. Each retriever fetched limit x overFetch (2 x 4)
+# candidates; every one was the planner's, so the coder's search came back empty. The planner's
+# notes repeat the question's words and meaning, so they lead both the embedding and the keyword
+# rankings.
+server:
+  env:
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+    MEMORY_SERVER_INDEX: brute
+  config:
+    embedder: gemma
+    facts: "false"
+    index: BruteForceVectorIndex
+    profile.isolation.agent-private: "true"
+steps:
+  - parallel:
+      repeat: 100
+      steps:
+        - remember: {userId: ops, agentId: planner, authority: AGENT, text: "Planner note ${i}: the deploy key is kept in the vault."}
+          expect: {status: 201}
+  - remember: {userId: ops, agentId: coder, authority: AGENT, text: "Coder: the deploy pipeline runs every night."}
+  - remember: {userId: ops, agentId: coder, authority: AGENT, text: "Coder: signing keys rotate on the first of the month."}
+  - remember: {userId: ops, agentId: coder, authority: AGENT, text: "Coder: the staging vault was migrated last week."}
+  - note: the coder asks for two and gets exactly two of its own
+    recall: {userId: ops, agentId: coder, query: "Where is the deploy key kept?", limit: 2}
+    expect:
+      count: {data: 2}
+      contains: ["Coder:"]
+      excludes: ["Planner note"]
+  - note: the planner still reads its own notes first
+    recall: {userId: ops, agentId: planner, query: "Where is the deploy key kept?", limit: 2}
+    expect:
+      count: {data: 2}
+      top: {k: 1, text: "Planner note"}
+      excludes: ["Coder:"]
