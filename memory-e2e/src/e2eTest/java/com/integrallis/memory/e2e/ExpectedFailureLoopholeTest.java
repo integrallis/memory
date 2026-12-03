@@ -167,4 +167,24 @@ class ExpectedFailureLoopholeTest {
         .extracting(s -> s.path("save").fieldNames().next())
         .containsExactly("id-1", "id-2", "id-3");
   }
+
+  @Test
+  void anotherFailedAssertionBesideTheNamedOneIsNotIgnored() throws Exception {
+    var expected = expectationOf("60-ent-02-one-recall-across-segments.yaml");
+    var cause =
+        new ScenarioRunner.CheckFailed(
+            new ScenarioRunner.Outcome(
+                200,
+                "{}",
+                List.of(
+                    new ScenarioRunner.Assertion(
+                        "top", "'ledger cutover happens on a weekend' is not in the top 2", "[]"),
+                    new ScenarioRunner.Assertion("excludes", "body contains 'map tiles'", ""))),
+            "x");
+    var failure = new ScenarioRunner.StepFailure(4, "recall", "m", cause);
+
+    assertThatThrownBy(() -> expected.judge("ent-02", Optional.of(failure)))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("body contains 'map tiles'");
+  }
 }
