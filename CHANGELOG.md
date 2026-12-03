@@ -154,6 +154,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - `POST /api/v1/memories/consolidate` acts as the caller (part of #473): it takes an optional
     `agentId` and is refused, as `/maintenance` is, to an agent while agent memories are private and
     through a read-only attachment (`Memory.requireMayConsolidate`).
+- Object-store floor, fourth review (#455 follow-up): every commit attempt whose outcome is not
+  settled stays in the floor's marker until a commit of the process lands (keeping only the latest
+  forgot an earlier one, whose late landing after a restart then looked like another writer's: the
+  directory refused to open or fenced itself). The per-process session in attempt keys is a full
+  UUID. The fault simulation replays any request still in flight, not only the latest, models a
+  twin with the writer's id committing first (first to commit wins, nothing committed is lost) and
+  weights the 412-after-apply fault up; `tools/floor-mutations/mutate.sh` reports a mutation as
+  caught only when a seed fails with the invariant that mutation breaks.
 - Fixes from the review of #456 (admission):
   - **Admission quota.** The quota is per writer, keyed on the segment's user, never on the
     `authority` a write claims, so naming another authority no longer gets round it. Agents share
