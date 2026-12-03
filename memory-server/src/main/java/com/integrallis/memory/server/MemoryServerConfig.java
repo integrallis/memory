@@ -699,6 +699,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.index:vectors}") String indexKind,
       @Value("${memory.server.vectors.rebuild:false}") boolean rebuildVectors,
       @Value("${memory.server.admission.last-write-wins:false}") boolean lastWriteWins,
+      @Value("${memory.server.retrieval.deepening:16}") int recallDeepening,
       @Value("${memory.server.admission.source-layer:false}") boolean sourceLayer,
       @Value("${memory.server.derived.on-source-retired:off}") String derivedOnSourceRetired,
       @Value("${memory.server.audit.journal:}") String journalFile,
@@ -925,6 +926,8 @@ public class MemoryServerConfig {
         .engine()
         .derivedSourcePolicy(
             com.integrallis.memory.api.model.DerivedSourcePolicy.parse(derivedOnSourceRetired));
+    // #478: how deep a secured recall may fetch past records the caller is not served.
+    memory.engine().recallDeepening(recallDeepening);
     if (lastWriteWins) {
       memory.engine().lastWriteWins(true);
       System.out.println(

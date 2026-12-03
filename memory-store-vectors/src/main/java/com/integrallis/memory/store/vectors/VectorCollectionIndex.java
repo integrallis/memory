@@ -1339,10 +1339,18 @@ public final class VectorCollectionIndex implements VectorIndex {
     // One beyond k (saturating, since callers pass huge k to mean "everything"), so a tie at the
     // k-th score is visible at all.
     var fetch = (int) Math.min((long) k + tombstones + 1, Integer.MAX_VALUE);
+    // A selective filter (an agent owner, #478) can match fewer of the engine's post-filter
+    // candidates than were asked for, while more matches exist beyond them: measured in the review
+    // of #487, a filter matching 1 record of 102 returned nothing at k=8 and that record at k=200.
+    // So with a filter, a short answer counts as exhausted only once the candidate pool covered the
+    // whole collection; until then the pool widens fourfold.
+    var filtered = !filter.isUnconstrained();
+    var expansion = 4.0f;
     while (true) {
       var request =
           SearchRequest.builder(unitQuery, fetch)
               .filter(pushedDown)
+              .filterExpansion(expansion)
               .includeVector(true)
               .includeText(false)
               .includeMetadata(false)
@@ -1359,8 +1367,13 @@ public final class VectorCollectionIndex implements VectorIndex {
       // engine's candidates contain the exact answer.
       scored.sort(
           Comparator.comparingDouble(ScoredId::score).reversed().thenComparing(ScoredId::id));
-      var exhausted =
-          hits.size() + tombstones < fetch || fetch >= Math.max(1, collection.physicalSize());
+      var physical = Math.max(1, collection.physicalSize());
+      var poolCoveredAll = !filtered || (double) fetch * expansion >= physical;
+      if (!poolCoveredAll && hits.size() < Math.min(fetch, physical)) {
+        expansion *= 4;
+        continue;
+      }
+      var exhausted = hits.size() + tombstones < fetch || fetch >= physical;
       var tieStraddlesK =
           scored.size() > k && scored.get(k - 1).score() == scored.getLast().score();
       if (exhausted || !tieStraddlesK) {

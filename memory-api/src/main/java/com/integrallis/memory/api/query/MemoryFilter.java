@@ -42,6 +42,9 @@ import java.util.Set;
  * @param scope if present, the segment (and optional agent/session) a memory must be in
  * @param typeIds the acceptable type identifiers; empty means any type
  * @param excludedTypeIds type identifiers never returned, whatever {@code typeIds} says (#266)
+ * @param ownerAgents if non-empty, the agent components a memory may have, with {@code ""} for a
+ *     memory no agent owns (#478): how a secured recall keeps another agent's private memories out
+ *     of an index's hit budget
  * @param validAt if present, the memory must have been true in the world at this instant
  * @param knownAt if present, the memory must have been the system's current record at this instant
  * @param minImportance the inclusive lower bound on importance, in {@code [0, 1]}
@@ -54,11 +57,32 @@ public record MemoryFilter(
     Optional<Instant> knownAt,
     double minImportance,
     Map<String, String> metadataEquals,
-    Set<String> excludedTypeIds) {
+    Set<String> excludedTypeIds,
+    Set<String> ownerAgents) {
 
   private static final MemoryFilter ANY =
       new MemoryFilter(
-          Optional.empty(), Set.of(), Optional.empty(), Optional.empty(), 0.0, Map.of(), Set.of());
+          Optional.empty(),
+          Set.of(),
+          Optional.empty(),
+          Optional.empty(),
+          0.0,
+          Map.of(),
+          Set.of(),
+          Set.of());
+
+  /** The seven-component form, for callers written before owner constraints existed (#478). */
+  public MemoryFilter(
+      Optional<MemoryScope> scope,
+      Set<String> typeIds,
+      Optional<Instant> validAt,
+      Optional<Instant> knownAt,
+      double minImportance,
+      Map<String, String> metadataEquals,
+      Set<String> excludedTypeIds) {
+    this(
+        scope, typeIds, validAt, knownAt, minImportance, metadataEquals, excludedTypeIds, Set.of());
+  }
 
   /** The six-component form, for callers written before type exclusion existed (#266). */
   public MemoryFilter(
@@ -68,13 +92,14 @@ public record MemoryFilter(
       Optional<Instant> knownAt,
       double minImportance,
       Map<String, String> metadataEquals) {
-    this(scope, typeIds, validAt, knownAt, minImportance, metadataEquals, Set.of());
+    this(scope, typeIds, validAt, knownAt, minImportance, metadataEquals, Set.of(), Set.of());
   }
 
   public MemoryFilter {
     Objects.requireNonNull(scope, "scope");
     typeIds = Set.copyOf(Objects.requireNonNull(typeIds, "typeIds"));
     excludedTypeIds = Set.copyOf(Objects.requireNonNull(excludedTypeIds, "excludedTypeIds"));
+    ownerAgents = Set.copyOf(Objects.requireNonNull(ownerAgents, "ownerAgents"));
     Objects.requireNonNull(validAt, "validAt");
     Objects.requireNonNull(knownAt, "knownAt");
     metadataEquals = Map.copyOf(Objects.requireNonNull(metadataEquals, "metadataEquals"));
@@ -108,7 +133,8 @@ public record MemoryFilter(
         knownAt,
         minImportance,
         metadataEquals,
-        excludedTypeIds);
+        excludedTypeIds,
+        ownerAgents);
   }
 
   /** Restricts to the given type identifiers, replacing any previously set types. */
@@ -120,7 +146,8 @@ public record MemoryFilter(
     // over an earlier exclusion of the same type.
     var excluded = new LinkedHashSet<>(excludedTypeIds);
     excluded.removeAll(set);
-    return new MemoryFilter(scope, set, validAt, knownAt, minImportance, metadataEquals, excluded);
+    return new MemoryFilter(
+        scope, set, validAt, knownAt, minImportance, metadataEquals, excluded, ownerAgents);
   }
 
   /**
@@ -137,7 +164,7 @@ public record MemoryFilter(
     var included = new LinkedHashSet<>(typeIds);
     included.removeAll(excluded);
     return new MemoryFilter(
-        scope, included, validAt, knownAt, minImportance, metadataEquals, excluded);
+        scope, included, validAt, knownAt, minImportance, metadataEquals, excluded, ownerAgents);
   }
 
   /**
@@ -155,7 +182,8 @@ public record MemoryFilter(
         knownAt,
         minImportance,
         metadataEquals,
-        excludedTypeIds);
+        excludedTypeIds,
+        ownerAgents);
   }
 
   /**
@@ -177,7 +205,8 @@ public record MemoryFilter(
         Optional.of(instant),
         minImportance,
         metadataEquals,
-        excludedTypeIds);
+        excludedTypeIds,
+        ownerAgents);
   }
 
   /**
@@ -191,7 +220,7 @@ public record MemoryFilter(
   /** Requires importance at or above {@code threshold}. */
   public MemoryFilter minImportance(double threshold) {
     return new MemoryFilter(
-        scope, typeIds, validAt, knownAt, threshold, metadataEquals, excludedTypeIds);
+        scope, typeIds, validAt, knownAt, threshold, metadataEquals, excludedTypeIds, ownerAgents);
   }
 
   /** Requires metadata to contain {@code key} with exactly {@code value}. */
@@ -201,13 +230,33 @@ public record MemoryFilter(
     var merged = new LinkedHashMap<>(metadataEquals);
     merged.put(key, value);
     return new MemoryFilter(
-        scope, typeIds, validAt, knownAt, minImportance, merged, excludedTypeIds);
+        scope, typeIds, validAt, knownAt, minImportance, merged, excludedTypeIds, ownerAgents);
+  }
+
+  /**
+   * Restricts to memories whose agent component is one of {@code agents}, {@code ""} standing for a
+   * memory no agent owns (#478). Pushed into the index, so memories outside the set take no hit.
+   */
+  public MemoryFilter ownedByAnyOf(java.util.Collection<String> agents) {
+    Objects.requireNonNull(agents, "agents");
+    return new MemoryFilter(
+        scope,
+        typeIds,
+        validAt,
+        knownAt,
+        minImportance,
+        metadataEquals,
+        excludedTypeIds,
+        Set.copyOf(agents));
   }
 
   /** Whether {@code record} satisfies every declared constraint. */
   public boolean matches(MemoryRecord record) {
     Objects.requireNonNull(record, "record");
     if (scope.isPresent() && !matchesScope(scope.get(), record.scope())) {
+      return false;
+    }
+    if (!ownerAgents.isEmpty() && !ownerAgents.contains(record.scope().agentId().orElse(""))) {
       return false;
     }
     if (!typeIds.isEmpty() && !typeIds.contains(record.typeId())) {

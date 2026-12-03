@@ -434,6 +434,14 @@ public final class MemoryStore implements AutoCloseable {
   // it is configured; recalls with no reranker or one candidate are counted in none of them.
   private final java.util.concurrent.atomic.AtomicLong rerankRuns =
       new java.util.concurrent.atomic.AtomicLong();
+
+  /** The #478 deepening's cap, as a multiple of a recall's first depth; 1 never deepens. */
+  private volatile int recallDeepening = 16;
+
+  /** Recalls whose window was still short when the deepening reached its cap (#478). */
+  private final java.util.concurrent.atomic.AtomicLong recallDeepeningCapped =
+      new java.util.concurrent.atomic.AtomicLong();
+
   private final java.util.concurrent.atomic.AtomicLong rerankSkippedByGate =
       new java.util.concurrent.atomic.AtomicLong();
   private final java.util.concurrent.atomic.AtomicLong rerankSkippedByIntent =
@@ -662,6 +670,32 @@ public final class MemoryStore implements AutoCloseable {
   /** Recalls whose candidates the reranker ordered, since start (#289). */
   public long rerankRuns() {
     return rerankRuns.get();
+  }
+
+  /**
+   * Caps how deep a secured recall fetches when records the caller is not served fill a retriever's
+   * window (#478, review of #487): at most {@code factor} times the first depth ({@code k ×
+   * overFetch}), doubling from it. Another agent's private records never count against it, since
+   * they are excluded inside the index; it bounds what cannot be, such as records held for
+   * clearance. 1 never fetches deeper. Default 16.
+   *
+   * @throws IllegalArgumentException if {@code factor} is below 1
+   */
+  public void recallDeepening(int factor) {
+    if (factor < 1) {
+      throw new IllegalArgumentException("recall deepening must be 1 or more: " + factor);
+    }
+    this.recallDeepening = factor;
+  }
+
+  /** The #478 deepening's cap, as a multiple of a recall's first depth. */
+  public int recallDeepening() {
+    return recallDeepening;
+  }
+
+  /** Secured recalls that stopped at the deepening cap with fewer results than asked (#478). */
+  public long recallDeepeningCapped() {
+    return recallDeepeningCapped.get();
   }
 
   /** Recalls whose rerank the difficulty gate skipped as already confident, since start (#289). */
@@ -5312,7 +5346,53 @@ public final class MemoryStore implements AutoCloseable {
    */
   private List<MemoryRecord> hydrateAndTouch(
       MemoryScope scope, List<ScoredId> hits, MemoryFilter filter, Instant now, boolean touch) {
-    return hydrateAndTouch(scope, hits, filter, now, touch, hits.size(), RecallAccess.ALL);
+    return hydrateAndTouch(
+        scope, hits, filter, now, touch, hits.size(), RecallAccess.ALL, id -> get(scope, id));
+  }
+
+  /**
+   * Whether a stored record can be served by a recall under {@code filter} at {@code now}: valid at
+   * the filter's instant (or now), known at its known-at instant, and not pending review. The one
+   * rule a secured window and the #478 deepening share (review of #487).
+   */
+  private static boolean servable(MemoryRecord memory, MemoryFilter filter, Instant now) {
+    return memory.validity().isValidAt(filter.validAt().orElse(now))
+        && filter.knownAt().map(memory.validity()::wasKnownAt).orElse(true)
+        && !"pending".equals(memory.metadata().get(REVIEW_KEY));
+  }
+
+  /**
+   * How many of the window's {@code wanted} places the retrieved hits would fill (#478, review of
+   * #487): distinct hits the caller may read, {@link #servable}, and admitted by a fresh {@link
+   * RecallAccess#admitter}, so a granted owner's records over the cap do not count. At most {@code
+   * wanted}.
+   */
+  private static int windowFilled(
+      Retrieved retrieved,
+      int wanted,
+      MemoryFilter filter,
+      Instant now,
+      RecallAccess access,
+      java.util.function.Function<String, Optional<MemoryRecord>> load) {
+    var admitter = access.admitter();
+    var seen = new java.util.HashSet<String>();
+    var filled = 0;
+    for (var ranking : retrieved.rankings()) {
+      for (var hit : ranking) {
+        if (!seen.add(hit.id())) {
+          continue;
+        }
+        var memory = load.apply(hit.id());
+        if (memory.isPresent()
+            && access.readable(memory.get())
+            && servable(memory.get(), filter, now)
+            && admitter.test(memory.get())
+            && ++filled >= wanted) {
+          return filled;
+        }
+      }
+    }
+    return filled;
   }
 
   /**
@@ -5330,23 +5410,23 @@ public final class MemoryStore implements AutoCloseable {
       Instant now,
       boolean touch,
       int window,
-      RecallAccess access) {
-    var current = filter.validAt().orElse(now);
-    var known = filter.knownAt();
+      RecallAccess access,
+      java.util.function.Function<String, Optional<MemoryRecord>> load) {
     var hits = new ArrayList<ScoredId>(Math.min(window, allHits.size()));
     for (var hit : allHits) {
       if (hits.size() >= window) {
         break;
       }
       if (access != RecallAccess.ALL) {
-        var refused =
-            get(scope, hit.id())
-                .filter(memory -> memory.validity().isValidAt(current))
-                .filter(memory -> known.map(memory.validity()::wasKnownAt).orElse(true))
-                .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)))
-                .filter(memory -> !access.admit(memory));
-        if (refused.isPresent()) {
-          access.withheld(refused.get());
+        // A secured window holds only what the caller is served (review of #487): a record that
+        // is gone, not current, not yet known or pending review takes no place, by the same rule
+        // the deepening counts with (servable), and one admit refuses is reported as withheld.
+        var memory = load.apply(hit.id()).filter(found -> servable(found, filter, now));
+        if (memory.isEmpty()) {
+          continue;
+        }
+        if (!access.admit(memory.get())) {
+          access.withheld(memory.get());
           continue;
         }
       }
@@ -5535,6 +5615,24 @@ public final class MemoryStore implements AutoCloseable {
     }
 
     /**
+     * A fresh, side-effect-free copy of {@link #admit}'s rule with its own counts (review of #487):
+     * the #478 deepening asks it how many places the hits would fill without spending the caps
+     * {@link #admit} enforces. Must agree with {@link #admit} given the same records in order.
+     */
+    default java.util.function.Predicate<MemoryRecord> admitter() {
+      return record -> true;
+    }
+
+    /**
+     * {@code filter} narrowed by what the caller may read that an index can evaluate (#478): the
+     * agent owners an isolated agent may be served ({@link MemoryFilter#ownedByAnyOf}). Used only
+     * when the first window comes back short, so a recall whose window fills ranks as before.
+     */
+    default MemoryFilter narrow(MemoryFilter filter) {
+      return filter;
+    }
+
+    /**
      * A record withheld from the caller's result: an unreadable one that held one of the first
      * {@code k} positions of the fused order before unreadable records were removed (so it would
      * have been served had the caller been allowed to read it), or one {@link #admit} refused.
@@ -5594,69 +5692,71 @@ public final class MemoryStore implements AutoCloseable {
             : settings.overFetch();
     var candidates = (int) Math.min((long) k * perResult, Integer.MAX_VALUE);
     var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
-    var readable = new java.util.HashMap<String, Boolean>();
+    // One decode per record per recall (review of #487): every round, the window and hydration
+    // read the same records.
+    var loaded = new java.util.HashMap<String, Optional<MemoryRecord>>();
+    java.util.function.Function<String, Optional<MemoryRecord>> load =
+        id -> loaded.computeIfAbsent(id, key -> get(scope, key));
     java.util.function.Predicate<String> mayRead =
-        id ->
-            readable.computeIfAbsent(id, key -> get(scope, key).map(access::readable).orElse(true));
+        id -> load.apply(id).map(access::readable).orElse(true);
     var retrieved = retrieve(queryText, queryEmbedding, filter, scoped, candidates);
-    // #478: each retriever fetches `candidates` hits, and the ones the caller may not read are
-    // removed below. When they fill a retriever's whole window (another agent's private records,
-    // records held for clearance), fewer than `wanted` servable records remain although more
-    // exist further down. Fetch again at twice the depth while a retriever came back full and the
-    // servable records still fall short; a retriever that returned less than it was asked for has
-    // nothing further to give. When every hit is servable nothing is fetched again, so a recall
-    // nobody's access narrows ranks exactly as before.
-    if (access != RecallAccess.ALL) {
-      var current = filter.validAt().orElse(now);
-      var known = filter.knownAt();
-      java.util.function.Predicate<String> servable =
-          id ->
-              mayRead.test(id)
-                  && get(scope, id)
-                      .filter(memory -> memory.validity().isValidAt(current))
-                      .filter(memory -> known.map(memory.validity()::wasKnownAt).orElse(true))
-                      .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)))
-                      .isPresent();
-      while (retrieved.saturated()
-          && candidates < Integer.MAX_VALUE
-          && retrieved.rankings().stream()
-                  .flatMap(List::stream)
-                  .map(ScoredId::id)
-                  .distinct()
-                  .filter(servable)
-                  .limit(wanted)
-                  .count()
-              < wanted) {
-        candidates = (int) Math.min(2L * candidates, Integer.MAX_VALUE);
-        retrieved = retrieve(queryText, queryEmbedding, filter, scoped, candidates);
-      }
-    }
-    var rankings = new ArrayList<List<ScoredId>>(retrieved.rankings());
     // One retriever needs no fusion, and fusing a single ranking would only add a rounding step.
     // The whole fused order is kept, and the cut to `wanted` happens at hydration after records the
     // caller will not be served are skipped (PR #451 review): cutting first let another agent's
     // private memories fill the window, so the reranker saw them and security then left the caller
     // with fewer than k although k readable memories matched. Fusion sorts before it truncates, so
     // the first `wanted` of the full order are the ones a cut to `wanted` returned.
-    if (access != RecallAccess.ALL && !rankings.isEmpty()) {
+    if (access != RecallAccess.ALL && !retrieved.rankings().isEmpty()) {
       // Unreadable records leave every channel before fusion (PR #451 re-review), so they shape
       // neither rank nor score of what the caller is served. First, the ones that would have held
-      // one of the k result positions are reported as withheld, which is what the access-denied
-      // journal line means.
-      var unfiltered =
-          rankings.size() == 1 ? rankings.getFirst() : fusion.fuse(List.copyOf(rankings), k);
+      // one of the k result positions of the first window are reported as withheld, which is what
+      // the access-denied journal line means.
+      var first = retrieved.rankings();
+      var unfiltered = first.size() == 1 ? first.getFirst() : fusion.fuse(first, k);
       for (var i = 0; i < Math.min(k, unfiltered.size()); i++) {
         var id = unfiltered.get(i).id();
         if (!mayRead.test(id)) {
-          get(scope, id).ifPresent(access::withheld);
+          load.apply(id).ifPresent(access::withheld);
         }
       }
+    }
+    // #478: each retriever fetches `candidates` hits, and those the caller is not served are
+    // skipped below. When they fill a retriever's whole window (another agent's private records,
+    // records held for clearance, pending ones, a granted owner's beyond the cap), fewer than
+    // `wanted` remain although more exist further down. Then the caller's own narrowing travels
+    // into the indexes as a filter (RecallAccess.narrow: the agent owners it may read), and what
+    // cannot travel is fetched at twice the depth while a retriever came back full and the window
+    // is still short, up to recallDeepening times the first depth. A recall that stops at that cap
+    // returns what it found and is counted (recallDeepeningCapped). When the first window is full,
+    // nothing is fetched again, so a recall nobody's access narrows ranks exactly as before.
+    if (access != RecallAccess.ALL
+        && retrieved.saturated()
+        && windowFilled(retrieved, wanted, filter, now, access, load) < wanted) {
+      var narrowed = access.narrow(scoped);
+      var limit =
+          (int) Math.min((long) candidates * Math.max(1, recallDeepening), Integer.MAX_VALUE);
+      var depth = candidates;
+      if (!narrowed.equals(scoped)) {
+        retrieved = retrieve(queryText, queryEmbedding, filter, narrowed, depth);
+      }
+      while (retrieved.saturated()
+          && windowFilled(retrieved, wanted, filter, now, access, load) < wanted) {
+        if (depth >= limit) {
+          recallDeepeningCapped.incrementAndGet();
+          break;
+        }
+        depth = (int) Math.min(2L * depth, limit);
+        retrieved = retrieve(queryText, queryEmbedding, filter, narrowed, depth);
+      }
+    }
+    var rankings = new ArrayList<List<ScoredId>>(retrieved.rankings());
+    if (access != RecallAccess.ALL) {
       rankings.replaceAll(
           ranking -> ranking.stream().filter(hit -> mayRead.test(hit.id())).toList());
     }
     var pool = Math.max(1, rankings.stream().mapToInt(List::size).sum());
     var fused = rankings.size() == 1 ? rankings.getFirst() : fusion.fuse(rankings, pool);
-    var recalled = hydrateAndTouch(scope, fused, filter, now, touch, wanted, access);
+    var recalled = hydrateAndTouch(scope, fused, filter, now, touch, wanted, access, load);
 
     // #391: Intent gate. Classify the query before the precision stage; the only routing it does
     // is skipping rerank. It never changes expansion depth: graphHops means the same thing with
