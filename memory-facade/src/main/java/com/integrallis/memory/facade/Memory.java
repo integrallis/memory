@@ -538,6 +538,15 @@ public final class Memory implements AutoCloseable {
    * the caller derived from what it read at erasure epoch {@code readEpoch} (#340): refused with
    * {@code MemoryStore.StaleErasureEpochException}, writing nothing, if the segment was erased
    * since, checked under the store's lock at write time.
+   *
+   * @param who the caller
+   * @param scope the segment holding the memory
+   * @param id the memory to replace
+   * @param expectedHash the content hash the caller expects to replace, or null to replace
+   *     unconditionally
+   * @param replacement the new version
+   * @param readEpoch the erasure epoch the replacement was derived at
+   * @return the admission decision for the replacement
    */
   public AdmissionDecision supersede(
       Principal who,
@@ -565,6 +574,13 @@ public final class Memory implements AutoCloseable {
    * exactly one succeeds; the other gets {@link
    * com.integrallis.memory.api.admission.StaleWriteException} naming the winner's hash. A null hash
    * replaces unconditionally (still atomically).
+   *
+   * @param who the caller
+   * @param scope the segment holding the memory
+   * @param id the memory to replace
+   * @param expectedHash the content hash the caller expects to replace, or null
+   * @param replacement the new version
+   * @return the admission decision for the replacement
    */
   public AdmissionDecision supersede(
       Principal who, MemoryScope scope, String id, String expectedHash, MemoryRecord replacement) {
@@ -580,7 +596,18 @@ public final class Memory implements AutoCloseable {
         clock.instant());
   }
 
-  /** Retires a memory only if it is still at {@code expectedHash} (#24). */
+  /**
+   * Retires a memory only if it is still at {@code expectedHash} (#24).
+   *
+   * @param who the caller
+   * @param scope the segment holding the memory
+   * @param id the memory to retire
+   * @param reason why it is retired
+   * @param provenanceRef a reference recorded with the retirement, or null
+   * @param expectedHash the content hash the caller expects to retire, or null to retire
+   *     unconditionally
+   * @return whether the memory was retired; false for a missing id, or one the caller may not read
+   */
   public boolean invalidate(
       Principal who,
       MemoryScope scope,
@@ -1701,8 +1728,9 @@ public final class Memory implements AutoCloseable {
       Principal who, MemoryScope scope, String id) {
     requireActsFor(who, scope, "read the journal of");
     // A record's decisions are as private as the record (#83): read it as the caller first, and
-    // answer one it may not read as one that does not exist (#469 review).
-    if (secured.get(who, scope, id).isEmpty()) {
+    // answer one it may not read as one that was never stored (#469 review). An id no record holds
+    // (an erased one, or a pseudo-id such as "(read)") keeps its lines, filtered as below.
+    if (engine.get(scope, id).isPresent() && secured.get(who, scope, id).isEmpty()) {
       return engine.journalHistory(scope, id).map(entries -> List.of());
     }
     return engine
