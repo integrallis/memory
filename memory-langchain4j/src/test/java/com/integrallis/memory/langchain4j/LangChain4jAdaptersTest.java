@@ -273,7 +273,8 @@ class LangChain4jAdaptersTest {
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
         T0,
-        com.integrallis.memory.core.MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     engine.admit(
         MemoryRecord.create(
             "m2",
@@ -286,7 +287,8 @@ class LangChain4jAdaptersTest {
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
         T0,
-        com.integrallis.memory.core.MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     // Distractors in the same segment that share no word with the query, and a memory that does
     // share them but belongs to someone else. With a single memory seeded, a retriever that
     // ignored the query, the limit or the caller's segment returned the same single hit.
@@ -302,7 +304,8 @@ class LangChain4jAdaptersTest {
           AdmissionSettings.defaults(),
           MemoryGovernor.none(),
           T0,
-          com.integrallis.memory.core.MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "test: writes the engine directly"));
     }
     engine.admit(
         MemoryRecord.create(
@@ -316,7 +319,8 @@ class LangChain4jAdaptersTest {
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
         T0,
-        com.integrallis.memory.core.MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
     var relevant = List.of("m1", "m2");
 
     // The limit holds: two memories are relevant, one is asked for.
