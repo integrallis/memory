@@ -42,9 +42,11 @@ import java.util.regex.Pattern;
  *       decimals, thousands written with spaces (a first group of one or two digits) and dotted
  *       runs are refused, except international numbers, {@code 415.555.0192} and {@code
  *       01.23.45.67.89}. No real phone number that main's pattern flagged is missed ({@code
- *       NoRegressionAgainstMainPhonesTest}). Unix timestamps (a bare 10- or 13-digit run starting
- *       with 1, or any bare run after a {@code ts=}/{@code epoch}/{@code _at} label) and ISBNs
- *       ({@link #isbn}) are refused as phones, and ISBNs as cards (#479).
+ *       NoRegressionAgainstMainPhonesTest}). Unix timestamps ({@link #epochTimestamp}: a bare
+ *       13-digit run starting with 1, or a bare 10- or 13-digit run in range after a timestamp
+ *       label) and ISBNs ({@link #isbn}: an ISBN-13 by prefix and check digit, an ISBN-10 only
+ *       after an ISBN label) are refused as phones, and ISBNs as cards (#479). A phone label
+ *       ({@code tel}, {@code phone}, {@code mobile}, ...) before the number wins over both.
  *   <li>An IP address is PII when it is a public IPv4 address, or a global unicast IPv6 address
  *       outside the documentation prefix, either of which can identify a subscriber's connection.
  *       Private (RFC 1918), loopback, link-local, carrier-grade NAT, documentation (RFC 5737),
@@ -215,10 +217,35 @@ public final class RegexPiiProtector implements PiiProtector {
     return first >= 0x2000 && first <= 0x3fff && !(first == 0x2001 && second == 0x0db8);
   }
 
-  private static final Pattern ISBN_LABEL = Pattern.compile("(?i)\\bISBN(?:-1[03])?:?\\s*$");
+  /** An ISBN label, possibly with a binding or edition note before the number. */
+  private static final Pattern ISBN_LABEL =
+      Pattern.compile("(?i)\\bISBN(?:-1[03])?\\b[^0-9]{0,24}$");
+
+  /** A timestamp label right before the number, quoted JSON keys included. */
   private static final Pattern EPOCH_LABEL =
-      Pattern.compile("(?i)(?:\\bts|stamp|\\bepoch|\\bunix|_at|_ms)\\s*[=:]?\\s*$");
-  private static final Pattern ISBN10_GROUPS = Pattern.compile("[0-9]+-[0-9]+-[0-9]+-[0-9]");
+      Pattern.compile(
+          "(?i)(?:\\bts|stamp|\\bepoch|\\bunix|\\btime|_at|_ms|\\bcreated|\\bupdated|\\bexpires?)"
+              + "[\"']?\\s*[=:]?\\s*[\"']?\\s*$");
+
+  /**
+   * A word that says a phone number follows (review of #487): it always wins over the timestamp and
+   * ISBN carve-outs, so {@code phone_at: 4155550192} or {@code His number 0-306-40615-2} stay
+   * phones. A letter may not follow it ({@code telemetry} is no label); {@code _} may.
+   */
+  private static final Pattern PHONE_LABEL =
+      Pattern.compile(
+          "(?i)(?<![a-z])(?:tel|telephone|phone|call|mobile|cell|whatsapp|fax|landline|number|sms"
+              + "|dial|reach)(?![a-z])");
+
+  /** Instants a labelled timestamp may name, in seconds: 2000-01-01 to mid-July 2036. */
+  private static final long EPOCH_FROM = 946_684_800L;
+
+  private static final long EPOCH_TO = 2_100_000_000L;
+
+  /** Whether a phone label sits in the 24 characters before {@code start}. */
+  private static boolean phoneLabelled(String text, int start) {
+    return PHONE_LABEL.matcher(text.substring(Math.max(0, start - 24), start)).find();
+  }
 
   /**
    * Whether the digits at {@code [start, end)} are an ISBN (#479), which raised records to {@code
@@ -226,16 +253,15 @@ public final class RegexPiiProtector implements PiiProtector {
    * carries its check digit; it is recognised with or without a label, since a phone number of 13
    * digits with that prefix and a valid ISBN check is not written without its {@code +}. An ISBN-10
    * passes its check by chance for one number in eleven, so it is recognised only after an {@code
-   * ISBN} label or in its hyphenated four-group shape ({@code 0-306-40615-2}); an {@code X} check
-   * digit right after the match counts.
+   * ISBN} label ({@code ISBN (paperback): 0306406152}); an {@code X} check digit right after the
+   * match counts. A phone label before the number wins over both.
    */
   static boolean isbn(String text, int start, int end) {
     var candidate = text.substring(start, end);
-    if (!candidate.matches("[0-9 -]+")) {
+    if (!candidate.matches("[0-9 -]+") || phoneLabelled(text, start)) {
       return false;
     }
     var digits = candidate.replaceAll("[^0-9]", "");
-    var labelled = ISBN_LABEL.matcher(text.substring(Math.max(0, start - 10), start)).find();
     if (digits.length() == 13 && (digits.startsWith("978") || digits.startsWith("979"))) {
       var sum = 0;
       for (var i = 0; i < 12; i++) {
@@ -243,17 +269,13 @@ public final class RegexPiiProtector implements PiiProtector {
       }
       return (10 - sum % 10) % 10 == digits.charAt(12) - '0';
     }
+    if (!ISBN_LABEL.matcher(text.substring(Math.max(0, start - 32), start)).find()) {
+      return false;
+    }
     var checkX =
         digits.length() == 9 && text.substring(end).matches("(?s)-?[Xx](?![0-9A-Za-z_]).*");
     var ten = checkX ? digits + "X" : digits;
     if (ten.length() != 10) {
-      return false;
-    }
-    var shaped =
-        checkX
-            ? candidate.matches("[0-9]+-[0-9]+-[0-9]+")
-            : ISBN10_GROUPS.matcher(candidate).matches();
-    if (!labelled && !shaped) {
       return false;
     }
     var sum = 0;
@@ -265,22 +287,34 @@ public final class RegexPiiProtector implements PiiProtector {
   }
 
   /**
-   * Whether a phone-shaped candidate is a Unix timestamp (#479): a bare run (no separators, no
-   * {@code +}) of 10 digits (seconds) or 13 (milliseconds) starting with 1, which is every instant
-   * from 2001-09-09 to 2033-05-18. No NANP number starts with 1, a bare 10-digit national number
-   * elsewhere starts with its trunk 0 or a mobile prefix, and an 11-digit mobile ({@code
-   * 13812345678}) has neither length, so the corpus's bare phones stay phones. After a timestamp
-   * label ({@code ts=}, {@code epoch}, {@code created_at:}) any bare run of 10 to 13 digits is one.
+   * Whether a phone-shaped candidate is a Unix timestamp (#479). Only a bare run (no separators, no
+   * {@code +}) with no phone label before it, and then either:
+   *
+   * <ul>
+   *   <li>13 digits starting with 1 (milliseconds from 2001 to 2033), a length no national or
+   *       international number is written bare at with that leading digit; or
+   *   <li>10 or 13 digits right after a timestamp label ({@code ts=}, {@code epoch}, {@code unix},
+   *       {@code time}, {@code *stamp}, {@code *_at}, {@code created}, {@code "expires_at":}),
+   *       naming an instant from 2000 to mid-July 2036 ({@link #EPOCH_FROM}, {@link #EPOCH_TO}).
+   * </ul>
+   *
+   * A bare 10-digit run with no label stays a phone (review of #487): {@code 1131234567} is a Delhi
+   * landline as easily as a 2005 timestamp. So does a labelled run outside the range, such as
+   * {@code created_at 2125550192}.
    */
   static boolean epochTimestamp(String text, int start, String candidate) {
-    if (!candidate.chars().allMatch(Character::isDigit)) {
+    if (!candidate.chars().allMatch(Character::isDigit) || phoneLabelled(text, start)) {
       return false;
     }
     var length = candidate.length();
-    if (EPOCH_LABEL.matcher(text.substring(Math.max(0, start - 12), start)).find()) {
-      return length >= 10 && length <= 13;
+    if (length != 10 && length != 13) {
+      return false;
     }
-    return (length == 10 || length == 13) && candidate.charAt(0) == '1';
+    var seconds = Long.parseLong(candidate) / (length == 13 ? 1000 : 1);
+    if (EPOCH_LABEL.matcher(text.substring(Math.max(0, start - 16), start)).find()) {
+      return seconds >= EPOCH_FROM && seconds < EPOCH_TO;
+    }
+    return length == 13 && candidate.charAt(0) == '1';
   }
 
   /** {@code version 1.2.3.4}, {@code v1.2.3.4}, {@code build 1.2.3.4}: a version, not a host. */
