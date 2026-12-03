@@ -28,6 +28,7 @@ memory is written under agent `planner` unless the row says otherwise; the grant
 | agent `reviewer` | `planner` | on | `coder>planner` (names another reader) | no |
 | user `jordan` (whom the agents act for) | `planner` | on | — | yes |
 | agent `coder` | no agent (the user's own memory) | on | — | yes |
+| agent `coder` | no agent, but derived from `planner`'s records (a summary or trunk written while agent-private was off, #480) | on | any | no |
 
 Beyond the table:
 
@@ -37,6 +38,7 @@ Beyond the table:
 | a denied read is an `ACCESS_DENIED` journal line naming reader and owner | `AgentIsolationTest.withoutAGrantAnotherAgentsMemoriesAreNotReturnedAndTheDenialIsJournalled` |
 | a grant's cap bounds what is read, and the use is a `GRANT_USED` line | `AgentIsolationTest.aGrantLetsAnotherAgentReadUpToItsCapAndTheUseIsJournalled` |
 | the same three over HTTP (`agentId` on store and search requests), and `/config` | `AgentIsolationHttpTest` (memory-server) |
+| an unowned summary, arc, global or trunk whose derivation trail reaches another agent's record is read as that agent's, by recall, get and the change feed; one restating only the reader's or unowned records stays readable, and the user reads all of them (#480) | `LegacySummaryAgentPrivacyTest` (memory-facade) |
 
 ## Every path
 
