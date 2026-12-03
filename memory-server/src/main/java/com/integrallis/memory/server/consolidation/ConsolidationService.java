@@ -191,8 +191,11 @@ public class ConsolidationService {
                     .map(id -> Principal.agent(id, segment.tenantId(), segment.scopeId()))
                     .orElseGet(
                         () ->
-                            Principal.agent(
-                                "consolidation", segment.tenantId(), segment.scopeId())),
+                            Principal.agent("consolidation", segment.tenantId(), segment.scopeId()))
+                    // The system's view of its owner's records: cleared for every sensitivity so
+                    // a CONFIDENTIAL source is summarised rather than refused, and the summary
+                    // inherits that sensitivity (Consolidation.write) so readers are unchanged.
+                    .withClearance(com.integrallis.memory.api.security.Sensitivity.RESTRICTED),
                 agent.map(segment::withAgent).orElse(segment),
                 summarizer,
                 sectionSize,

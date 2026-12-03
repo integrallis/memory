@@ -78,7 +78,13 @@ public final class LocalReranker implements Reranker, AutoCloseable {
       return List.of();
     }
     synchronized (this) {
-      return order(model.scoreAll(query, documents));
+      try {
+        return order(model.scoreAll(query, documents));
+      } catch (RuntimeException failed) {
+        // The model failing is not the caller's error: a server answers 503 (review of #477).
+        throw new com.integrallis.memory.api.inference.InferenceFailedException(
+            "reranking model " + coordinate + " failed: " + failed.getMessage(), failed);
+      }
     }
   }
 

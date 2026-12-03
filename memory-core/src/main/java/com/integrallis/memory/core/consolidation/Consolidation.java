@@ -132,6 +132,17 @@ public final class Consolidation {
      * which sources and sections no summary has condensed yet.
      */
     List<MemoryRecord> records();
+
+    /**
+     * Whether any record in the tier's segment holds {@code id}, whoever owns it. Checked before a
+     * new summary takes an id, under the system's own view of the segment, never as a principal a
+     * read can be refused to: another agent's summary holding the id is a reason to pick another
+     * id, not a failure (review of #477). The default reads through {@link #get}, which is right
+     * for a backend over the unsecured engine.
+     */
+    default boolean idTaken(String id) {
+      return get(id).isPresent();
+    }
   }
 
   private final Backend backend;
@@ -140,6 +151,13 @@ public final class Consolidation {
   private final int sectionSize;
   private final int arcSize;
   private final String writerId;
+
+  /**
+   * The id namespace of this tier's summaries: {@code sum-} for a tier over a whole segment, as
+   * before, and {@code sum-<agent>-} for a tier over one agent's records (review of #477), so tiers
+   * sharing a segment never contend for the same ids.
+   */
+  private final String idPrefix;
 
   private final List<String> pendingSources = new ArrayList<>();
   private final List<String> pendingSections = new ArrayList<>();
@@ -262,6 +280,11 @@ public final class Consolidation {
     this.sectionSize = sectionSize;
     this.arcSize = arcSize;
     this.writerId = Objects.requireNonNull(writerId, "writerId");
+    this.idPrefix =
+        scope
+            .agentId()
+            .map(agent -> "sum-" + agent.replaceAll("[^A-Za-z0-9_.-]", "_") + "-")
+            .orElse("sum-");
     rebuildFromStore();
   }
 
@@ -519,7 +542,7 @@ public final class Consolidation {
           live.isEmpty()
               ? null
               : write(
-                  unusedId("sum-s", () -> ++sectionCount),
+                  unusedId(idPrefix + "s", () -> ++sectionCount),
                   SECTION_TYPE,
                   "1",
                   live,
@@ -555,7 +578,7 @@ public final class Consolidation {
           rewritten.isEmpty()
               ? null
               : write(
-                  unusedId("sum-a", () -> ++arcCount),
+                  unusedId(idPrefix + "a", () -> ++arcCount),
                   ARC_TYPE,
                   "2",
                   rewritten,
@@ -589,8 +612,8 @@ public final class Consolidation {
    * keeps the new revision from landing on the id of the one it supersedes.
    */
   private String freshGlobalId() {
-    var base = "sum-g" + arcCount + "-" + sectionCount;
-    if (backend.get(base).isEmpty()) {
+    var base = idPrefix + "g" + arcCount + "-" + sectionCount;
+    if (!backend.idTaken(base)) {
       return base;
     }
     var revision = new int[1];
@@ -731,7 +754,7 @@ public final class Consolidation {
   private String deriveSection(Instant now) {
     var id =
         write(
-            unusedId("sum-s", () -> ++sectionCount),
+            unusedId(idPrefix + "s", () -> ++sectionCount),
             SECTION_TYPE,
             "1",
             pendingSources,
@@ -746,7 +769,7 @@ public final class Consolidation {
   private String deriveArc(Instant now) {
     var id =
         write(
-            unusedId("sum-a", () -> ++arcCount),
+            unusedId(idPrefix + "a", () -> ++arcCount),
             ARC_TYPE,
             "2",
             pendingSections,
@@ -767,14 +790,14 @@ public final class Consolidation {
   private String unusedId(String prefix, java.util.function.IntSupplier next) {
     while (true) {
       var id = prefix + next.getAsInt();
-      if (backend.get(id).isEmpty()) {
+      if (!backend.idTaken(id)) {
         return id;
       }
     }
   }
 
   private String refreshGlobal(Instant now) {
-    return refreshGlobal(now, "sum-g" + (arcCount) + "-" + sectionCount);
+    return refreshGlobal(now, freshGlobalId());
   }
 
   private String refreshGlobal(Instant now, String candidateId) {
@@ -805,9 +828,21 @@ public final class Consolidation {
     // Captured before the sources are read (#317, #340).
     var readEpoch = backend.erasureEpoch();
     var texts = new ArrayList<String>(sourceIds.size());
+    // A summary restates its sources, so it is at least as sensitive as the most sensitive one
+    // (review of #477); a default would let a CONFIDENTIAL source leak to INTERNAL readers.
+    var sensitivity = com.integrallis.memory.api.security.AccessPolicy.defaults().sensitivity();
     for (var sourceId : sourceIds) {
-      backend.get(sourceId).ifPresent(record -> texts.add(record.content()));
+      var source = backend.get(sourceId);
+      if (source.isPresent()) {
+        texts.add(source.get().content());
+        var sourceLevel = source.get().access().sensitivity();
+        if (sourceLevel.ordinal() > sensitivity.ordinal()) {
+          sensitivity = sourceLevel;
+        }
+      }
     }
+    var access =
+        com.integrallis.memory.api.security.AccessPolicy.defaults().withSensitivity(sensitivity);
     var summary = summarizer.summarize(List.copyOf(texts), instruction);
     if (summary == null || summary.isBlank()) {
       // One retry, then fail loudly: silently dropping a summary caps recall for reasons
@@ -829,7 +864,8 @@ public final class Consolidation {
     metadata.put(Trust.TRUST_KEY, weakestSourceTrust(sourceIds).declared());
     try {
       return backend.admit(
-          MemoryRecord.create(id, scope, typeId, summary, metadata, now), readEpoch);
+          MemoryRecord.create(id, scope, typeId, summary, metadata, now).withAccess(access),
+          readEpoch);
     } catch (IllegalArgumentException maybeTooLong) {
       var message = String.valueOf(maybeTooLong.getMessage());
       if (!message.contains("context length")) {
@@ -843,7 +879,8 @@ public final class Consolidation {
         throw maybeTooLong;
       }
       return backend.admit(
-          MemoryRecord.create(id, scope, typeId, compressed, metadata, now), readEpoch);
+          MemoryRecord.create(id, scope, typeId, compressed, metadata, now).withAccess(access),
+          readEpoch);
     }
   }
 
