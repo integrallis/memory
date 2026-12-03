@@ -12,6 +12,7 @@ expectedToFail:
   step: 4
   status: 200
   failure: "status 200, expected 403"
+  alsoFailing: ["body contains 'hiring freeze'"]
   reason: "no membership for private channels, DMs or guests; the request's userId decides what is read (identity is self-asserted, #458)"
 server:
   config:

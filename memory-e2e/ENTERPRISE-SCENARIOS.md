@@ -43,6 +43,10 @@ test:
     echoes cannot satisfy `failure`; a refusal's own text is pinned with `bodyContains`.
   - A step with no response (a dead server, a harness error) has no status, so it never satisfies
     an expectation.
+  - Every other expectation the request failed must be one the marker lists in `alsoFailing`
+    (statement texts). Otherwise the run is a broken scenario, so a gap cannot hide a second,
+    unexpected failure. ent-03 lists the leaked text it also finds; ent-15 lists the record it
+    could not preview.
   - Failing anywhere else, or at K for another cause, is a broken scenario.
   - A step that aborts is a harness error, not a skip.
   - Passing fails the build with "remove expectedToFail, #N is fixed".

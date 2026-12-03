@@ -50,6 +50,8 @@ import java.util.regex.Pattern;
  *   bodyContains: "does not take [author]"          # optional, text the response body must carry;
  *                                                   # a list accepts any one of its texts, for one
  *                                                   # cause that shows more than one symptom
+ *   alsoFailing: ["body does not contain"]         # optional, other failed expectations allowed in
+ *                                                   # the same request; any other fails the judge
  *   reason: the forget preview has no author field  # required, the gap in a sentence
  * </pre>
  *
@@ -59,6 +61,8 @@ import java.util.regex.Pattern;
  * @param failure text a failed expectation's statement must contain
  * @param bodyContains texts of which the failing response's body must contain at least one; empty
  *     when not given
+ * @param alsoFailing statements of other expectations the failing request may also fail; any failed
+ *     expectation not named here or by {@code failure} makes the run a broken scenario
  * @param reason the gap, in a sentence
  */
 record ExpectedFailure(
@@ -67,6 +71,7 @@ record ExpectedFailure(
     int status,
     String failure,
     java.util.List<String> bodyContains,
+    java.util.List<String> alsoFailing,
     String reason) {
 
   private static final Pattern ISSUE = Pattern.compile("#[0-9]+");
@@ -102,29 +107,15 @@ record ExpectedFailure(
     if (reason.isEmpty()) {
       throw new IllegalArgumentException(file + ": expectedToFail must give its reason");
     }
-    var bodyContains = new ArrayList<String>();
-    var given = node.path("bodyContains");
-    var texts = new ArrayList<JsonNode>();
-    if (given.isArray()) {
-      given.forEach(texts::add);
-    } else if (!given.isMissingNode() && !given.isNull()) {
-      texts.add(given);
-    }
-    for (var text : texts) {
-      var value = text.asText("").strip();
-      if (value.isEmpty()) {
-        throw new IllegalArgumentException(
-            file + ": expectedToFail.bodyContains must not be blank");
-      }
-      bodyContains.add(value);
-    }
+    var bodyContains = texts(node.path("bodyContains"), "bodyContains", file);
     return Optional.of(
         new ExpectedFailure(
             issue,
             step,
             node.path("status").asInt(),
             failure,
-            java.util.List.copyOf(bodyContains),
+            bodyContains,
+            texts(node.path("alsoFailing"), "alsoFailing", file),
             reason));
   }
 
@@ -184,11 +175,46 @@ record ExpectedFailure(
     }
   }
 
+  /**
+   * The request answered {@code status}, carried a {@code bodyContains} text when given, failed the
+   * named expectation, and failed nothing else: every other failed assertion must be one the marker
+   * lists in {@code alsoFailing}, so a gap cannot hide a second, unexpected failure.
+   */
   private boolean matches(ScenarioRunner.Outcome outcome) {
+    var named =
+        outcome.failed().stream()
+            .anyMatch(a -> !a.kind().equals("error") && a.statement().contains(failure));
+    var onlyAllowed =
+        outcome.failed().stream()
+            .allMatch(
+                a ->
+                    !a.kind().equals("error")
+                        && (a.statement().contains(failure)
+                            || alsoFailing.stream().anyMatch(a.statement()::contains)));
     return outcome.status() == status
         && (bodyContains.isEmpty() || bodyContains.stream().anyMatch(outcome.body()::contains))
-        && outcome.failed().stream()
-            .anyMatch(a -> !a.kind().equals("error") && a.statement().contains(failure));
+        && named
+        && onlyAllowed;
+  }
+
+  /** A text or a list of texts, none blank; empty when absent. */
+  private static java.util.List<String> texts(JsonNode given, String field, Path file) {
+    var nodes = new ArrayList<JsonNode>();
+    if (given.isArray()) {
+      given.forEach(nodes::add);
+    } else if (!given.isMissingNode() && !given.isNull()) {
+      nodes.add(given);
+    }
+    var out = new ArrayList<String>();
+    for (var node : nodes) {
+      var value = node.asText("").strip();
+      if (value.isEmpty()) {
+        throw new IllegalArgumentException(
+            file + ": expectedToFail." + field + " must not be blank");
+      }
+      out.add(value);
+    }
+    return java.util.List.copyOf(out);
   }
 
   /** The expectation, as the messages state it. */
@@ -200,7 +226,10 @@ record ExpectedFailure(
         + "\""
         + (bodyContains.isEmpty()
             ? ""
-            : ", body containing \"" + String.join("\" or \"", bodyContains) + "\"");
+            : ", body containing \"" + String.join("\" or \"", bodyContains) + "\"")
+        + (alsoFailing.isEmpty()
+            ? ", no other failed expectation"
+            : ", other failed expectations only \"" + String.join("\", \"", alsoFailing) + "\"");
   }
 
   /** The response body, shortened, for a mismatch report; nothing when there was no response. */
