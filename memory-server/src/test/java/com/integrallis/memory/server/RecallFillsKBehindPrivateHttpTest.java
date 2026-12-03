@@ -72,6 +72,9 @@ class RecallFillsKBehindPrivateHttpTest {
 
   abstract static class Fixture {
 
+    /** The index /api/v1/config must report, so a setting that silently did nothing fails. */
+    abstract String expectedIndex();
+
     @Autowired MockMvc mvc;
     final ObjectMapper json = new ObjectMapper();
 
@@ -124,6 +127,16 @@ class RecallFillsKBehindPrivateHttpTest {
 
     @Test
     void aSearchAtLimitTwoReturnsTwoOfTheCallersOwnRecords() throws Exception {
+      var config =
+          json.readTree(
+              mvc.perform(
+                      org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                          "/api/v1/config"))
+                  .andExpect(status().isOk())
+                  .andReturn()
+                  .getResponse()
+                  .getContentAsString());
+      assertThat(config.path("data").path("index").asString()).isEqualTo(expectedIndex());
       for (var i = 0; i < 100; i++) {
         write("planner", "Planner deploy key vault deploy key vault note " + i);
       }
@@ -142,7 +155,12 @@ class RecallFillsKBehindPrivateHttpTest {
   @AutoConfigureMockMvc
   @ActiveProfiles("test")
   @Import(Toys.class)
-  class OnTheVectorsIndex extends Fixture {}
+  class OnTheVectorsIndex extends Fixture {
+    @Override
+    String expectedIndex() {
+      return "VectorCollectionIndex";
+    }
+  }
 
   @Nested
   @SpringBootTest(
@@ -150,5 +168,10 @@ class RecallFillsKBehindPrivateHttpTest {
   @AutoConfigureMockMvc
   @ActiveProfiles("test")
   @Import(Toys.class)
-  class OnTheExactScan extends Fixture {}
+  class OnTheExactScan extends Fixture {
+    @Override
+    String expectedIndex() {
+      return "BruteForceVectorIndex";
+    }
+  }
 }

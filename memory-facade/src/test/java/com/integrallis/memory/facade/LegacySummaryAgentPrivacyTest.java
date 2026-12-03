@@ -169,4 +169,46 @@ class LegacySummaryAgentPrivacyTest {
             .orElseThrow();
     assertThat(memory.get(ALPHA, TEAM, unowned.id())).isPresent();
   }
+
+  private MemoryRecord citing(String id, String source, boolean agentAuthored) {
+    return MemoryRecord.create(
+        id,
+        TEAM,
+        "semantic",
+        "A note citing " + source + ".",
+        Map.of(
+            WriteAuthority.KEY,
+            (agentAuthored ? WriteAuthority.AGENT : WriteAuthority.HUMAN).name(),
+            com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY,
+            source),
+        LATER);
+  }
+
+  /**
+   * Review of #487: derivedFrom is caller-settable, so walking it let beta test which ids exist and
+   * belong to another agent: a note citing alpha's private id vanished for beta, one citing a
+   * missing id stayed. Only the engine's own derivations (CONSOLIDATION authority) are walked.
+   */
+  @Test
+  void aCallerStatedDerivedFromIsNotAnExistenceOracle() {
+    consolidateWithPrivacyOff();
+    memory.secured().isolation(new IsolationPolicy(false, false, true, List.of()));
+
+    memory.remember(BETA, citing("probe-real", "a1", true));
+    memory.remember(BETA, citing("probe-missing", "no-such-id", true));
+
+    assertThat(memory.get(BETA, TEAM, "probe-real")).isPresent();
+    assertThat(memory.get(BETA, TEAM, "probe-missing")).isPresent();
+  }
+
+  /** Review of #487: a user's own note citing an agent's record is not hidden from other agents. */
+  @Test
+  void aUserNoteCitingAnAgentsRecordStaysReadable() {
+    consolidateWithPrivacyOff();
+    memory.secured().isolation(new IsolationPolicy(false, false, true, List.of()));
+
+    memory.remember(USER, citing("user-note", "a1", false));
+
+    assertThat(memory.get(BETA, TEAM, "user-note")).isPresent();
+  }
 }
