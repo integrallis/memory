@@ -4369,8 +4369,14 @@ public final class MemoryStore implements AutoCloseable {
    * the survivor under {@link #SUPERSEDED_BY_KEY}, as a superseded memory names its replacement;
    * the journal gets the same RETIRED line {@link #supersede} writes.
    *
+   * <p>Under compaction's rule (#268's class, #489 review): a pinned memory, or one whose trust is
+   * above the survivor's, is kept, with a REFUSED journal line naming the survivor. A merge is a
+   * machine's judgment that two memories say the same thing, and it does not outrank a pin or a
+   * higher-trust record any more than a compaction pass does.
+   *
    * @return {@code false}, writing nothing, when the memory is absent or no longer open and
-   *     current, or the survivor is absent or no longer open and current
+   *     current, or the survivor is absent or no longer open and current; {@code false} with only a
+   *     REFUSED line when the pin or the trust gate keeps it ({@link #compactionKeeps})
    */
   public boolean retireInFavourOf(
       MemoryScope scope, String id, String survivorId, InvalidationClaim claim) {
@@ -4386,6 +4392,24 @@ public final class MemoryStore implements AutoCloseable {
           || !record.validity().isCurrentRecord()
           || !survivor.validity().isOpenValidity()
           || !survivor.validity().isCurrentRecord()) {
+        return false;
+      }
+      var survivorTrust = com.integrallis.memory.api.provenance.Trust.of(survivor.metadata());
+      var kept = compactionKeeps(record, survivorTrust);
+      if (kept != null) {
+        journalConsolidation(
+            record,
+            AdmissionJournal.Outcome.REFUSED,
+            survivorId,
+            "merge kept this memory: "
+                + (kept == CompactionRetirement.KEPT_PINNED
+                    ? "pinned"
+                    : "its trust "
+                        + com.integrallis.memory.api.provenance.Trust.of(record.metadata())
+                        + " is above the survivor's "
+                        + survivorTrust),
+            com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+            claim.recordedAt());
         return false;
       }
       var closed =

@@ -125,6 +125,27 @@ public final class Attachments {
     return lines.isEmpty() ? "none" : String.join("; ", lines.values());
   }
 
+  /**
+   * The attachments that concern {@code caller}, in the form {@link #describe} uses: those of the
+   * caller, and those onto the caller's own segment (who may read it, and how). Nothing about
+   * another principal's attachment to another segment, in this tenant or another.
+   */
+  public String describeFor(Principal caller) {
+    var self = keyOf(caller);
+    var lines = new TreeMap<String, String>();
+    byPrincipal.forEach(
+        (who, attached) ->
+            attached.forEach(
+                (segment, mode) -> {
+                  if (who.equals(self) || segment.equals(self)) {
+                    lines.put(
+                        readable(who) + " -> " + readable(segment),
+                        readable(who) + " -> " + readable(segment) + ": " + mode);
+                  }
+                }));
+    return lines.isEmpty() ? "none" : String.join("; ", lines.values());
+  }
+
   private static String keyOf(Principal principal) {
     return principal.tenantId() + (char) 0x1F + principal.id();
   }

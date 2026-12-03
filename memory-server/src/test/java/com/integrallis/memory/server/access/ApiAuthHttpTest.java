@@ -97,7 +97,13 @@ class ApiAuthHttpTest {
     return Stream.of(
         new Call("ConfigController", "GET", "/api/v1/config", null, Map.of(), 200),
         new Call("MemoryApiController", "GET", "/api/v1/memories/types", null, Map.of(), 200),
-        new Call("AttachmentController", "GET", "/api/v1/attachments", null, Map.of(), 200),
+        new Call(
+            "AttachmentController",
+            "GET",
+            "/api/v1/attachments?userId=auth-u",
+            null,
+            Map.of(),
+            200),
         new Call(
             "AuditController",
             "GET",

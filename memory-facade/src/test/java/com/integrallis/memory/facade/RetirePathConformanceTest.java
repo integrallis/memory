@@ -134,6 +134,27 @@ class RetirePathConformanceTest {
             + " against the write policy, unlike the edit beside it; ProjectionWriteBack has no"
             + " surface yet (reachability allowlist, #448), and the gap is reported as its own"
             + " issue rather than fixed here");
+    paths.put(
+        "SecuredMemoryStore#retireInFavourOf -> MemoryStore#retireInFavourOf",
+        "caller and compaction's rule: an accepted dreamed merge, principal-checked here, and"
+            + " retireInFavourOf keeps a pinned target or one above the survivor's trust"
+            + " (compactionKeeps; DreamMergeKeepsTest, #489 review)");
+    paths.put(
+        "OkfImport#importOne -> MemoryStore#supersedeReading",
+        "caller: an OKF import as IMPORT, through supersedeReading's trust gate and then the write"
+            + " policy (OkfImportPropertyTest#importSequencesKeepTheInvariants asserts both refusals,"
+            + " OkfImportTest#aWritePolicyThatRefusesImportsStoresNothing the policy)");
+    paths.put(
+        "OkfImport#supersedeAll -> MemoryStore#supersedeReading",
+        "caller: as importOne, the same gated supersedeReading for every prior reading");
+    paths.put(
+        "OkfImport#importOne -> MemoryStore#settleSupersession",
+        "retires nothing: removes the supersession-pending mark once the gated supersession is"
+            + " settled, whatever its outcome");
+    paths.put(
+        "OkfImport#completePending -> MemoryStore#settleSupersession",
+        "retires nothing: as importOne, after completing a pending supersession through the gated"
+            + " supersedeReading");
     return paths;
   }
 

@@ -98,7 +98,7 @@ class AttachmentRestartHttpTest {
     }
 
     try (var app = boot(data)) {
-      assertThat(send(app, "GET", "/api/v1/attachments", null).body())
+      assertThat(send(app, "GET", "/api/v1/attachments?userId=att-reader", null).body())
           .contains("default/att-reader -> default/att-reader: READ_ONLY");
       assertThat(send(app, "POST", "/api/v1/memories", note("After.")).statusCode())
           .as("a write by the read-only principal after the restart")

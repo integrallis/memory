@@ -67,7 +67,7 @@ steps:
     expect:
       fields:
         data.metadata.supersededBy: "${dentist2}"
-  - request: {method: GET, path: /api/v1/attachments}
+  - request: {method: GET, path: "/api/v1/attachments?userId=att-reader"}
     expect:
       status: 200
       contains: ["default/att-reader -> default/att-reader: READ_ONLY"]

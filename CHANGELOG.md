@@ -19,6 +19,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
     caller's principal (an unchecked twin of a checked method, a raw store call, an operator route
     acting as the data subject). `RetirePathConformanceTest` enumerates every call outside
     `MemoryStore` to a retiring method and requires each to state its gate.
+  - `POST /api/v1/audit/verify` records the request's principal as the verifier (stamped in
+    `SecuredMemoryStore.verify`, so every path does); the body's `by` is optional and ignored, and
+    a read-only attachment refuses the verification. Fact extraction on `POST /memories` is offered
+    only the predicates of claims the caller may read (`Memory.knownPredicates`), so another
+    agent's private relations never reach it. `GET /api/v1/attachments` takes `userId` (required)
+    and `namespace` and, like the answer to `POST`, lists only the caller's attachments and those
+    onto its segment (`Memory.attachments`); before, both listed every tenant's.
+  - An accepted dreamed merge (`MemoryStore.retireInFavourOf`) keeps a pinned target and one above
+    the survivor's trust, as compaction does, with a `REFUSED` journal line.
+  - Without `X-Erasure-Credential` (CLI: `MEMORY_ERASURE_CREDENTIAL`) an erasure or its status is
+    refused before the authority is asked (`ErasureAuthority.decide`): holding the credential is the
+    erasure capability until S1 (#458).
   - Working-memory tests #157 asked for: read-only, cross-user, cross-tenant and stray-agent
     appends and clears refused (`WorkingMemoryPrincipalTest`), the MCP server's read-only and
     other-user tests extended to `working_memory_add` and `working_memory_clear`, and e2e scenarios

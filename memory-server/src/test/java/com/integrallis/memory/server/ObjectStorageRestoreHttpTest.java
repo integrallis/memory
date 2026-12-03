@@ -205,7 +205,7 @@ class ObjectStorageRestoreHttpTest {
 
       assertThat(search(app, "floor-user", "bees on the roof"))
           .contains("Jordan keeps bees on the roof in Lisbon.");
-      assertThat(send(app, "GET", "/api/v1/attachments", null).body())
+      assertThat(send(app, "GET", "/api/v1/attachments?userId=floor-user", null).body())
           .contains("default/floor-user -> default/floor-user: READ_ONLY");
     }
   }
