@@ -5,6 +5,11 @@ story: >-
   answering in #atlas-eng, can find it, as anyone reading the channel can.
 # Synthetic functional fixture, not a benchmark. A version string and a host address are
 # operational facts, not personal data.
+expectedToFail:
+  issue: "#462"
+  step: 4
+  failure: "'is live on host' is not in the top 1"
+  reason: "the PII phone and IP patterns mark the release fact CONFIDENTIAL, which agent principals cannot read"
 server:
   config:
     embedder: gemma
@@ -16,6 +21,7 @@ steps:
     recall: {userId: ch-atlas-eng, namespace: acme, query: "Which Atlas release is live?", limit: 5}
     expect:
       top: {k: 1, text: "is live on host"}
+      fields: {data.0.metadata.pii: "IP_ADDRESS,PHONE"}
   - note: "read by the channel bot, it must be found too"
     recall: {userId: ch-atlas-eng, namespace: acme, agentId: atlas-assistant, query: "Which Atlas release is live?", limit: 5}
     expect:

@@ -5,6 +5,11 @@ story: >-
   it wherever the workspace holds it, not only in the channel the hook happened to name.
 # Synthetic functional fixture, not a benchmark. Whether a tenant-wide event should exist is an
 # owner decision as well as a gap: it is also a blast-radius question.
+expectedToFail:
+  issue: "#461"
+  step: 5
+  failure: "body contains 'release-seven'"
+  reason: "an invalidation event closes claims in the one segment it names"
 server:
   env:
     MEMORY_EVENTS_ENABLED: "true"

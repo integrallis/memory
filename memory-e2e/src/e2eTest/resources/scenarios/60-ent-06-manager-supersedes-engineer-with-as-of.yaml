@@ -1,5 +1,5 @@
 name: ent-06-manager-supersedes-engineer-with-as-of
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-06; trust by source then write policy (MemoryStore.java:5243-5251); validAt/knownAt #193"
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-06; trust by source then write policy (MemoryStore.java:5309-5317); validAt/knownAt #193"
 story: >-
   On Monday Raj says Atlas will use Postgres fifteen; on Wednesday Priya, the decision owner,
   decides Postgres sixteen. Now the answer is sixteen, and "what did we believe on Monday?" is

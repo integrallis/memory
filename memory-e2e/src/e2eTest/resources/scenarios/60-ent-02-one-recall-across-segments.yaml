@@ -1,5 +1,5 @@
 name: ent-02-one-recall-across-segments
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-02; team recall #388 (MemoryStore.java:4838) has no caller in Memory or SecuredMemoryStore"
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-02; team recall #388 (MemoryStore.java:4904) has no caller in Memory or SecuredMemoryStore"
 story: >-
   In #atlas the assistant answers "what did engineering decide about the ledger cutover?" from a
   decision posted in #atlas-eng, in one recall over the project's channels that never brings in
@@ -7,6 +7,11 @@ story: >-
 # Synthetic functional fixture, not a benchmark. The request names the project's segments in one
 # search as `scopes`; no such field exists today (SearchRequest.java:51-84 has one userId), so the
 # exact shape is a placeholder the fix may change, and this scenario changes with it.
+expectedToFail:
+  issue: "#388"
+  step: 4
+  failure: "'ledger cutover happens on a weekend' is not in the top 2"
+  reason: "no REST route reads more than one segment; team recall (MemoryStore.recall over a list of scopes) is unreachable"
 server:
   config:
     embedder: gemma
