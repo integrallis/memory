@@ -61,6 +61,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
       and logged.
     - CI's build job restores the model-weights cache, so `ConcurrentEmbeddingTest` runs its
       EmbeddingGemma cases there; scenario 38 checks the stored vectors semantically.
+  - Re-review of #477:
+    - Per-agent consolidation tiers number summaries in their own namespace (`sum-<agent>-s1`), and
+      every summary id, the global's included, is checked against the whole segment under the
+      system view (`Consolidation.Backend.idTaken`), never as a principal that can be refused.
+      Before, only the first tier in a segment consolidated and `POST /consolidate` could answer
+      403. A summary takes the highest sensitivity of its sources.
+    - The withheld-by-clearance journal line (`recall withheld-by-clearance caller=... count=...
+      level=... clearance=...`) is shown by `Memory.journal`, `journalHistory` and the projection
+      log only to a reader cleared for its level; operators read it in the journal file.
+    - A model failure is an `InferenceFailedException` (memory-api), raised by `ModelJarsEmbedder`
+      and `LocalReranker`, and the server answers it with 503 instead of 400. An input longer than
+      the model's context is still the caller's 400.
   - `POST /api/v1/memories/consolidate` acts as the caller (part of #473): it takes an optional
     `agentId` and is refused, as `/maintenance` is, to an agent while agent memories are private and
     through a read-only attachment (`Memory.requireMayConsolidate`).
