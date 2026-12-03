@@ -5370,20 +5370,11 @@ public final class MemoryStore implements AutoCloseable {
     var knownAt = filter.knownAt();
 
     var ranked = new ArrayList<Ranked>(hits.size());
-    // #226: normalize retrieval scores to [0, 1] before blending so recency and importance
-    // weights mean the same thing on every route (cosine, RRF, BM25).
-    double maxScore = 0.0;
-    for (var hit : hits) {
-      var maybe =
-          get(scope, hit.id())
-              .filter(memory -> memory.validity().isValidAt(believedAt))
-              .filter(memory -> knownAt.map(memory.validity()::wasKnownAt).orElse(true))
-              .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)));
-      if (maybe.isPresent()) {
-        maxScore = Math.max(maxScore, hit.score());
-      }
-    }
-    var maxScoreFinal = maxScore;
+    // #226: put retrieval scores on [0, 1] before blending so recency and importance weights mean
+    // the same thing on every route (cosine, RRF, BM25). How is a setting, measured in
+    // benchmark-results/2026-12-03-226-blend-normalisation; MAX (#377) is the default.
+    var eligible = new ArrayList<MemoryRecord>(hits.size());
+    var scores = new ArrayList<Double>(hits.size());
     for (var hit : hits) {
       get(scope, hit.id())
           .filter(memory -> memory.validity().isValidAt(believedAt))
@@ -5391,10 +5382,14 @@ public final class MemoryStore implements AutoCloseable {
           .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)))
           .ifPresent(
               memory -> {
-                var raw = hit.score();
-                var normalized = maxScoreFinal > 0.0 ? raw / maxScoreFinal : raw;
-                ranked.add(new Ranked(memory, scoreOf(normalized, memory, now)));
+                eligible.add(memory);
+                scores.add((double) hit.score());
               });
+    }
+    var normalized = normalizeRelevance(scores.stream().mapToDouble(Double::doubleValue).toArray());
+    for (var i = 0; i < eligible.size(); i++) {
+      var memory = eligible.get(i);
+      ranked.add(new Ranked(memory, scoreOf(normalized[i], memory, now)));
     }
     ranked.sort(
         Comparator.comparingDouble(Ranked::score).reversed().thenComparing(r -> r.memory().id()));
@@ -5991,6 +5986,42 @@ public final class MemoryStore implements AutoCloseable {
    */
   public PredicateResolver predicateSchema() {
     return predicates;
+  }
+
+  /**
+   * The relevance each candidate carries into the blends, under {@link
+   * RetrievalSettings#blendNormalisation()} (#226): unchanged ({@code RAW}), divided by the highest
+   * score when that is positive ({@code MAX}), or its position in descending score order mapped
+   * onto {@code [0, 1]} with equal scores sharing the better position ({@code RANK}).
+   */
+  double[] normalizeRelevance(double[] scores) {
+    var out = scores.clone();
+    switch (settings.blendNormalisation()) {
+      case RAW -> {}
+      case MAX -> {
+        var max = 0.0;
+        for (var score : scores) {
+          max = Math.max(max, score);
+        }
+        if (max > 0.0) {
+          for (var i = 0; i < out.length; i++) {
+            out[i] = scores[i] / max;
+          }
+        }
+      }
+      case RANK -> {
+        for (var i = 0; i < out.length; i++) {
+          var better = 0;
+          for (var other : scores) {
+            if (other > scores[i]) {
+              better++;
+            }
+          }
+          out[i] = out.length == 1 ? 1.0 : 1.0 - (double) better / (out.length - 1);
+        }
+      }
+    }
+    return out;
   }
 
   /**

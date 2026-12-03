@@ -41,6 +41,8 @@ package com.integrallis.memory.api.query;
  * @param diversityEnabled whether results are re-ordered to reduce near-duplicates
  * @param diversityLambda relevance against variety, in {@code [0, 1]}; 1 is pure relevance
  * @param fusionType which fusion algorithm to use: RRF (default) or additive normalised
+ * @param blendNormalisation how relevance is scaled before the recency and importance blends
+ *     (#226); {@link BlendNormalisation#MAX} is the default
  */
 public record RetrievalSettings(
     boolean semanticEnabled,
@@ -60,7 +62,50 @@ public record RetrievalSettings(
     FusionType fusionType,
     int profileCapTokens,
     int profileCadence,
-    boolean sourceChannel) {
+    boolean sourceChannel,
+    BlendNormalisation blendNormalisation) {
+
+  /** The eighteen-component form, for callers written before the blend normalisation (#226). */
+  public RetrievalSettings(
+      boolean semanticEnabled,
+      boolean lexicalEnabled,
+      float similarityFloor,
+      int overFetch,
+      int fusionSmoothing,
+      boolean recencyEnabled,
+      double semanticWeight,
+      boolean diversityEnabled,
+      double diversityLambda,
+      double importanceWeight,
+      int graphHops,
+      boolean narrateExpansion,
+      float difficultyGateThreshold,
+      double trustQuota,
+      FusionType fusionType,
+      int profileCapTokens,
+      int profileCadence,
+      boolean sourceChannel) {
+    this(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType,
+        profileCapTokens,
+        profileCadence,
+        sourceChannel,
+        BlendNormalisation.MAX);
+  }
 
   /** The seventeen-component form, for callers written before the source channel (#266). */
   public RetrievalSettings(
@@ -99,7 +144,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        false);
+        false,
+        BlendNormalisation.MAX);
   }
 
   public RetrievalSettings {
@@ -132,6 +178,9 @@ public record RetrievalSettings(
     }
     if (fusionType == null) {
       throw new IllegalArgumentException("fusionType must not be null");
+    }
+    if (blendNormalisation == null) {
+      throw new IllegalArgumentException("blendNormalisation must not be null");
     }
     if (profileCapTokens < 0) {
       throw new IllegalArgumentException(
@@ -211,7 +260,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /**
@@ -246,7 +296,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /**
@@ -276,7 +327,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -308,7 +360,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -340,7 +393,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /** The same settings with a different similarity floor. */
@@ -363,7 +417,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
@@ -386,7 +441,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /** The same settings with a different over-fetch multiplier. */
@@ -409,7 +465,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /**
@@ -438,7 +495,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /**
@@ -467,7 +525,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /**
@@ -494,7 +553,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /**
@@ -521,7 +581,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   public RetrievalSettings withProfileCapTokens(int tokens) {
@@ -543,7 +604,8 @@ public record RetrievalSettings(
         fusionType,
         tokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   public RetrievalSettings withProfileCadence(int admissions) {
@@ -565,7 +627,8 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         admissions,
-        sourceChannel);
+        sourceChannel,
+        blendNormalisation);
   }
 
   /**
@@ -592,7 +655,36 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        enabled);
+        enabled,
+        blendNormalisation);
+  }
+
+  /**
+   * How relevance is put on {@code [0, 1]} before the recency and importance blends (#226). The
+   * default, {@link BlendNormalisation#MAX}, is the behaviour since #377; the others exist so the
+   * choice can be measured (benchmark-results 2026-12-03-226-blend-normalisation).
+   */
+  public RetrievalSettings withBlendNormalisation(BlendNormalisation normalisation) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType,
+        profileCapTokens,
+        profileCadence,
+        sourceChannel,
+        normalisation);
   }
 
   /**
@@ -633,7 +725,11 @@ public record RetrievalSettings(
         + quota
         + fusion
         + profile
-        + (sourceChannel ? " source" : "");
+        + (sourceChannel ? " source" : "")
+        // Printed only off the default, so a default configuration renders as it always has.
+        + (blendNormalisation != BlendNormalisation.MAX
+            ? " blend=" + blendNormalisation.name().toLowerCase(java.util.Locale.ROOT)
+            : "");
   }
 
   private static void requireUnitInterval(double value, String name) {

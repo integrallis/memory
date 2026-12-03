@@ -18,6 +18,7 @@ package com.integrallis.memory.bench;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.query.BlendNormalisation;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.bench.dataset.DatasetSource;
@@ -60,6 +61,9 @@ import java.util.Map;
  *       document prefixes the embedder is given; {@code none}, the default, embeds the raw text
  *   <li>{@code -Dmemory.bench.perQuery=out.tsv} — also write every query's outcome per
  *       configuration, so shards merge exactly rather than from rounded means
+ *   <li>{@code -Dmemory.bench.blendNormalisation=raw|max|rank} — how every configuration scales
+ *       relevance before the recency and importance blends (#226); unset, the settings' default
+ *       ({@code max}). A value off the default appears as {@code blend=} in each settings line
  *   <li>{@code -Dmemory.bench.semanticScores=scores.tsv} — also write each query's two highest raw
  *       cosine similarities over its own documents, from the same exact index the sweep uses and
  *       before any floor, recency or fusion, for first-stage uncertainty signals (#289)
@@ -164,7 +168,9 @@ public final class DatasetSweep {
     Map<String, List<Ablations.Case>> groups;
     EvalSet evalSet;
     try {
-      groups = Ablations.select(args);
+      groups =
+          withBlendNormalisation(
+              Ablations.select(args), System.getProperty("memory.bench.blendNormalisation"));
       evalSet = load(datasetKey, DatasetSource.named(datasetKey).resolve(), limit);
     } catch (IllegalArgumentException | IllegalStateException e) {
       System.out.println(e.getMessage());
@@ -308,6 +314,40 @@ public final class DatasetSweep {
         writePerQuery(perQuery);
       }
     }
+  }
+
+  /**
+   * Every case with its relevance scaled the way {@code memory.bench.blendNormalisation} names
+   * (#226), or the cases unchanged when it is unset. An unknown value fails, so a typo cannot run
+   * the default under another arm's name.
+   */
+  static Map<String, List<Ablations.Case>> withBlendNormalisation(
+      Map<String, List<Ablations.Case>> groups, String configured) {
+    if (configured == null || configured.isBlank()) {
+      return groups;
+    }
+    BlendNormalisation normalisation;
+    try {
+      normalisation =
+          BlendNormalisation.valueOf(configured.strip().toUpperCase(java.util.Locale.ROOT));
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException(
+          "unknown memory.bench.blendNormalisation '"
+              + configured
+              + "'; expected raw, max or rank");
+    }
+    var out = new java.util.LinkedHashMap<String, List<Ablations.Case>>();
+    groups.forEach(
+        (name, cases) ->
+            out.put(
+                name,
+                cases.stream()
+                    .map(
+                        c ->
+                            new Ablations.Case(
+                                c.name(), c.settings().withBlendNormalisation(normalisation)))
+                    .toList()));
+    return java.util.Collections.unmodifiableMap(out);
   }
 
   private static final String PER_QUERY_HEADER =

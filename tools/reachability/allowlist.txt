@@ -14,6 +14,14 @@ com.integrallis.memory.api.query.RetrievalSettings#withTrustQuota  debt-2026-12-
 com.integrallis.memory.api.query.RetrievalSettings#withoutDiversity  debt-2026-12-02 #448
 com.integrallis.memory.core.retrieval.ReciprocalRankFusion#<init>  debt-2026-12-02 #448
 
+# #226 blend normalisation: a measurement arm, not yet a product setting. memory-bench selects it
+# (-Dmemory.bench.blendNormalisation) for benchmark-results/2026-12-03-226-blend-normalisation; the
+# server keeps the default (max). Whichever arm the record's frozen rule picks becomes the default,
+# and the losers are deleted with these entries, so no server property is added for an arm that may
+# not survive.
+com.integrallis.memory.api.query.RetrievalSettings#withBlendNormalisation  library-only: #226 measurement arm selected by memory-bench; the server serves the default until the 2026-12-03 record decides it
+com.integrallis.memory.api.query.RetrievalSettings#<init>  library-only: source-compatible eighteen-component constructor of a published value type, for callers written before #226
+
 # WP3 dreaming stages (in progress)
 com.integrallis.memory.core.dreaming.Dream#noop  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.DreamTriggers#anyActive  debt-2026-12-02 #448

@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- #226 blend normalisation as a measurement arm: `RetrievalSettings.blendNormalisation`
+  (`BlendNormalisation` `RAW`, `MAX`, `RANK`) chooses how relevance is scaled before the recency
+  and importance blends; `MAX`, the behaviour since #377, stays the default, so no ranking changes.
+  `memory-bench` selects it with `-Dmemory.bench.blendNormalisation`; the server does not expose it
+  until `benchmark-results/2026-12-03-226-blend-normalisation` decides the default.
+
 - CI hygiene and tests that could not tell on from off:
   - The e2e job runs on pushes to main as well as on pull requests; before, a merge never ran it.
   - New nightly workflow `e2e-slow.yml` (also `workflow_dispatch`, and any PR that edits it) runs
