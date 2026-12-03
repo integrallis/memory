@@ -292,15 +292,17 @@ class MemoryTest {
         MemoryRecord.create(
             "m1", JORDAN, "semantic", "Jordan prefers email.", Map.of("authority", "AGENT"), T0));
 
+    // A memory the caller may not read answers as a missing one (#469 review): nothing retired.
     var stranger = Principal.user("mallory", "acme");
-    assertThatExceptionOfType(SecuredMemoryStore.AccessDeniedException.class)
-        .isThrownBy(
-            () ->
-                memory.invalidate(
-                    stranger,
-                    JORDAN,
-                    "m1",
-                    com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED));
+    assertThat(
+            memory.invalidate(
+                stranger,
+                JORDAN,
+                "m1",
+                com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED))
+        .isFalse();
+    assertThat(memory.engine().get(JORDAN, "m1").orElseThrow().validity().isOpenValidity())
+        .isTrue();
 
     assertThat(
             memory.invalidate(

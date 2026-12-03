@@ -259,9 +259,8 @@ class CandidateAccessTest {
               "flagDerived", "the derived-source cascade after the writer's own retirement"),
           java.util.Map.entry(
               "requireDerivationWithinSegment",
-              "within the segment every outcome is the same whatever a source's visibility (it"
-                  + " goes on), so it reveals nothing there; it refuses only a source in another"
-                  + " segment, which no access view governs"));
+              "returns at once for a caller's view, so a cited id answers the same wherever it"
+                  + " is; under a system view it refuses a source in another segment"));
 
   /** The MemoryStore methods reachable from {@code entries} by name, not entering exemptions. */
   static java.util.Set<String> reachableFrom(String source, List<String> entries) {

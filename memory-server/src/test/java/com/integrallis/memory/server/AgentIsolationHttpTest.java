@@ -178,8 +178,9 @@ class AgentIsolationHttpTest {
         .andExpect(status().isOk());
     mvc.perform(get(path).param("userId", "iso-dana").param("agentId", "coder"))
         .andExpect(status().isOk());
+    // #469 review (superseding #83's 403): a memory the agent may not read answers as a missing id.
     mvc.perform(get(path).param("userId", "iso-dana").param("agentId", "reviewer"))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isNotFound());
     // #175: the same agent acting for another user, or for no user, never reaches this segment.
     mvc.perform(get(path).param("userId", "iso-jordan").param("agentId", "planner"))
         .andExpect(status().isNotFound());
@@ -220,7 +221,7 @@ class AgentIsolationHttpTest {
             .getResponse()
             .getContentAsString();
     assertThat(json.readTree(tool).path("data").asString())
-        .startsWith("Not permitted")
+        .isEqualTo("No such memory.")
         .doesNotContain("rollback");
 
     mvc.perform(delete(path).param("userId", "iso-dana").param("agentId", "planner"))

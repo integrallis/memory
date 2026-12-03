@@ -152,15 +152,16 @@ class AgentIsolationToolConformanceTest {
         f -> {
           assertThat(f.call("memory_get", as("planner", "memoryId", f.plannerMemoryId)))
               .contains(SECRET);
+          // #469 review (superseding #83's refusal): answered as an id that was never stored.
           assertThat(f.call("memory_get", as("coder", "memoryId", f.plannerMemoryId)))
-              .startsWith("Not permitted")
+              .isEqualTo(f.call("memory_get", as("coder", "memoryId", "never-stored")))
               .doesNotContain(SECRET);
         });
     cells.put(
         "memory_delete",
         f -> {
           assertThat(f.call("memory_delete", as("coder", "memoryId", f.plannerMemoryId)))
-              .startsWith("Not permitted");
+              .isEqualTo(f.call("memory_delete", as("coder", "memoryId", "never-stored")));
           assertThat(f.call("memory_delete", as("planner", "memoryId", f.plannerMemoryId)))
               .startsWith("Retired memory");
         });

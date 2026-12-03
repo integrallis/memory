@@ -140,6 +140,52 @@ class AgentPrivateAdmissionTest {
         .isNotEqualTo("admitted");
   }
 
+  /**
+   * Review of #469: a caller's derived write citing an id that exists in another segment is treated
+   * exactly as one citing an id that exists nowhere, so the answer does not reveal that another
+   * tenant or user holds the id.
+   */
+  @Test
+  void aDerivedWriteCitingAnotherSegmentsIdIsTreatedAsCitingAMissingOne() {
+    // Each citation is written into its own store holding the same records, so the second write
+    // is not answered as a duplicate of the first.
+    java.util.function.Function<String, String> outcome =
+        source -> {
+          try (var fresh =
+              Memory.builder().embedder(EMBEDDER).clock(Clock.fixed(T0, ZoneOffset.UTC)).build()) {
+            fresh.remember(
+                Principal.user("riley", "acme"),
+                MemoryRecord.create(
+                    "theirs",
+                    MemoryScope.of("acme", "riley"),
+                    "semantic",
+                    "Riley's private note.",
+                    Map.of("authority", "HUMAN"),
+                    T0));
+            return fresh
+                .remember(
+                    Principal.user("jordan", "acme"),
+                    MemoryRecord.create(
+                        "summary",
+                        JORDAN,
+                        "semantic",
+                        "A summary.",
+                        Map.of(
+                            "authority",
+                            "HUMAN",
+                            com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY,
+                            source),
+                        T0))
+                .getClass()
+                .getSimpleName();
+          } catch (IllegalArgumentException refused) {
+            return "refused: " + refused.getMessage().replace(source, "SOURCE");
+          }
+        };
+
+    assertThat(outcome.apply("theirs")).isEqualTo(outcome.apply("nowhere-at-all"));
+  }
+
   @Test
   void withIsolationOffAClaimStillSupersedesAcrossAgentsAsBefore() {
     memory.remember(PLANNER, claim("p1", "planner", "Release is Friday."));

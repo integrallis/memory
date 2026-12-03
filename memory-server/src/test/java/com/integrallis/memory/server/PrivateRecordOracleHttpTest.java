@@ -163,6 +163,58 @@ class PrivateRecordOracleHttpTest {
     }
   }
 
+  /**
+   * Owner decision on the #469 review, superseding #83's 403: a GET of a memory the caller may not
+   * read answers exactly as for an id that does not exist.
+   */
+  @Test
+  void aGetOfAnotherAgentsPrivateIdAnswersAsAMissingId() throws Exception {
+    var planners = store("oracle-c", "planner", "Planner: the launch code is zqxv.");
+    var toPrivate =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/memories/semantic/" + planners)
+                    .param("userId", "oracle-c")
+                    .param("agentId", "coder"))
+            .andReturn()
+            .getResponse();
+    var toMissing =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/memories/semantic/mem-no-such-id")
+                    .param("userId", "oracle-c")
+                    .param("agentId", "coder"))
+            .andReturn()
+            .getResponse();
+    assertThat(toPrivate.getStatus()).isEqualTo(404).isEqualTo(toMissing.getStatus());
+    assertThat(shape(toPrivate.getContentAsString().replace(planners, "ID")))
+        .isEqualTo(shape(toMissing.getContentAsString().replace("mem-no-such-id", "ID")));
+    assertThat(toPrivate.getContentAsString()).doesNotContain("zqxv");
+  }
+
+  /** No refusal line the refused agent can read names another agent's memory. */
+  @Test
+  void theRefusedAgentsJournalNamesNoneOfAnotherAgentsMemories() throws Exception {
+    var planners = store("oracle-d", "planner", "Planner: the safe is behind the painting.");
+    putAs("oracle-d", "coder", planners, null);
+    mvc.perform(
+        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                "/api/v1/memories/semantic/" + planners)
+            .param("userId", "oracle-d")
+            .param("agentId", "coder"));
+
+    var coderLog =
+        mvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/api/v1/journal")
+                    .param("userId", "oracle-d")
+                    .param("agentId", "coder"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(coderLog).doesNotContain(planners).doesNotContain("ACCESS_DENIED");
+  }
+
   @Test
   void aPutOrDeleteOfAnotherAgentsPrivateIdAnswersAsAMissingId() throws Exception {
     var planners = store("oracle-b", "planner", "Planner: the budget is 40k.");

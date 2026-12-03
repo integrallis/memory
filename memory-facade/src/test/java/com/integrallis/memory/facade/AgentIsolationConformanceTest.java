@@ -186,6 +186,26 @@ class AgentIsolationConformanceTest {
     boolean reaches(Fixture f, Principal who);
   }
 
+  /**
+   * Whether a write naming a record took effect: false when refused, or answered as for a missing
+   * id (#469 review: a record the caller may not read is answered as one that does not exist, so a
+   * write to it returns false or empty rather than throwing).
+   */
+  static boolean wrote(java.util.function.Supplier<?> body) {
+    try {
+      return switch (body.get()) {
+        case Boolean b -> b;
+        case java.util.Optional<?> o -> o.isPresent();
+        case null -> false;
+        default -> true;
+      };
+    } catch (SecuredMemoryStore.AccessDeniedException denied) {
+      return false;
+    } catch (java.util.NoSuchElementException notFound) {
+      return false;
+    }
+  }
+
   /** True unless the body is refused with an access denial. */
   static boolean unlessDenied(Runnable body) {
     try {
@@ -288,7 +308,7 @@ class AgentIsolationConformanceTest {
         cell(
             "Memory.verify(Principal,MemoryScope,String,Verification)",
             (x, who) ->
-                unlessDenied(
+                wrote(
                     () ->
                         x.memory.verify(
                             who,
@@ -299,13 +319,12 @@ class AgentIsolationConformanceTest {
         cell(
             "Memory.invalidate(Principal,MemoryScope,String,InvalidationReason)",
             (x, who) ->
-                unlessDenied(
-                    () -> x.memory.invalidate(who, JORDAN, "p1", InvalidationReason.RETRACTED))));
+                wrote(() -> x.memory.invalidate(who, JORDAN, "p1", InvalidationReason.RETRACTED))));
     f.add(
         cell(
             "Memory.invalidate(Principal,MemoryScope,String,InvalidationReason,String)",
             (x, who) ->
-                unlessDenied(
+                wrote(
                     () ->
                         x.memory.invalidate(
                             who, JORDAN, "p1", InvalidationReason.RETRACTED, "ticket-1"))));
@@ -313,7 +332,7 @@ class AgentIsolationConformanceTest {
         cell(
             "Memory.invalidate(Principal,MemoryScope,String,InvalidationReason,String,String)",
             (x, who) ->
-                unlessDenied(
+                wrote(
                     () ->
                         x.memory.invalidate(
                             who,
@@ -337,27 +356,39 @@ class AgentIsolationConformanceTest {
     f.add(
         cell(
             "Memory.consolidation(Principal,MemoryScope,Summarizer,int,int)",
-            (x, who) ->
-                unlessDenied(
-                    () -> {
-                      var tier =
-                          x.memory.consolidation(who, JORDAN, (texts, instruction) -> "sum", 2, 2);
-                      tier.onSourceStored("p1", later());
-                      tier.onSourceStored("p2", later());
-                      // The tier is built over a store that already holds p1 and p2, so they are
-                      // pending before they are offered and the offers derive nothing; the flush
-                      // is what makes this agent read and write through the tier.
-                      tier.flush(later());
-                    })));
+            // Reaching the planner's memories means deriving a summary from them; the tier reads
+            // a memory the caller may not read as a missing one (#469 review), so derives nothing.
+            (x, who) -> {
+              var before = x.memory.engine().since(JORDAN, Instant.MIN).size();
+              return unlessDenied(
+                      () -> {
+                        var tier =
+                            x.memory.consolidation(
+                                who, JORDAN, (texts, instruction) -> "sum", 2, 2);
+                        tier.onSourceStored("p1", later());
+                        tier.onSourceStored("p2", later());
+                        // The tier is built over a store that already holds p1 and p2, so they
+                        // are pending before they are offered and the offers derive nothing; the
+                        // flush is what makes this agent read and write through the tier.
+                        tier.flush(later());
+                      })
+                  && x.memory.engine().since(JORDAN, Instant.MIN).size() > before;
+            }));
     // ---------------------------------------------------------------- Memory: long-term reads
     f.add(
         cell(
             "Memory.get(Principal,MemoryScope,String)",
-            (x, who) -> unlessDenied(() -> x.memory.get(who, JORDAN, "p1"))));
+            (x, who) -> x.memory.get(who, JORDAN, "p1").isPresent()));
     f.add(
         cell(
             "Memory.verifications(Principal,MemoryScope,String)",
-            (x, who) -> unlessDenied(() -> x.memory.verifications(who, JORDAN, "p1"))));
+            // #469 review: a record the caller may not read answers as a missing one, so reaching
+            // it means reading the verification the planner left on it.
+            (x, who) -> {
+              x.memory.verify(
+                  PLANNER, JORDAN, "p1", Verification.by("planner", later(), Trust.CORROBORATED));
+              return !x.memory.verifications(who, JORDAN, "p1").isEmpty();
+            }));
     f.add(
         cell(
             "Memory.recall(Principal,MemoryScope,String,int)",
@@ -376,7 +407,7 @@ class AgentIsolationConformanceTest {
     f.add(
         cell(
             "Memory.versions(Principal,MemoryScope,String)",
-            (x, who) -> unlessDenied(() -> x.memory.versions(who, JORDAN, "p1"))));
+            (x, who) -> !x.memory.versions(who, JORDAN, "p1").isEmpty()));
     f.add(
         cell(
             "Memory.journal(Principal,MemoryScope)",
@@ -404,7 +435,16 @@ class AgentIsolationConformanceTest {
     f.add(
         cell(
             "Memory.journalHistory(Principal,MemoryScope,String)",
-            (x, who) -> unlessDenied(() -> x.memory.journalHistory(who, JORDAN, "p1"))));
+            // The fixture clears the journal; the planner's verification puts a line about p1 in
+            // it.
+            (x, who) -> {
+              x.memory.verify(
+                  PLANNER, JORDAN, "p1", Verification.by("planner", later(), Trust.CORROBORATED));
+              return x.memory
+                  .journalHistory(who, JORDAN, "p1")
+                  .map(h -> !h.isEmpty())
+                  .orElse(false);
+            }));
     // ---------------------------------------------------------------- Memory: working memory
     f.add(
         cell(
@@ -604,7 +644,7 @@ class AgentIsolationConformanceTest {
     f.add(
         cell(
             "SecuredMemoryStore.get(Principal,MemoryScope,String)",
-            (x, who) -> unlessDenied(() -> x.memory.secured().get(who, JORDAN, "p1"))));
+            (x, who) -> x.memory.secured().get(who, JORDAN, "p1").isPresent()));
     f.add(
         cell(
             "SecuredMemoryStore.recall(Principal,MemoryScope,float[],int,MemoryFilter,Instant)",
@@ -664,7 +704,7 @@ class AgentIsolationConformanceTest {
         cell(
             "SecuredMemoryStore.verify(Principal,MemoryScope,String,Verification)",
             (x, who) ->
-                unlessDenied(
+                wrote(
                     () ->
                         x.memory
                             .secured()
@@ -758,7 +798,7 @@ class AgentIsolationConformanceTest {
         cell(
             "SecuredMemoryStore.invalidate(Principal,MemoryScope,String,InvalidationClaim)",
             (x, who) ->
-                unlessDenied(
+                wrote(
                     () ->
                         x.memory
                             .secured()
@@ -773,7 +813,7 @@ class AgentIsolationConformanceTest {
             "SecuredMemoryStore.retireInFavourOf(Principal,MemoryScope,String,String,"
                 + "InvalidationClaim)",
             (x, who) ->
-                unlessDenied(
+                wrote(
                     () ->
                         x.memory
                             .secured()
@@ -789,7 +829,7 @@ class AgentIsolationConformanceTest {
             "SecuredMemoryStore.invalidate(Principal,MemoryScope,String,String,"
                 + "InvalidationReason,Instant)",
             (x, who) ->
-                unlessDenied(
+                wrote(
                     () ->
                         x.memory
                             .secured()

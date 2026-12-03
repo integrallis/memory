@@ -25,9 +25,9 @@ steps:
   - note: the grant coder>planner lets coder read
     get: {id: "${id}", userId: dana, agentId: coder}
     expect: {status: 200}
-  - note: no grant for reviewer
+  - note: no grant for reviewer, and the memory answers as one that does not exist (owner decision, #469 review; supersedes #83's 403)
     get: {id: "${id}", userId: dana, agentId: reviewer}
-    expect: {status: 403, excludes: ["rollback"]}
+    expect: {status: 404, excludes: ["rollback"]}
   - recall: {userId: dana, agentId: reviewer, query: "Where is the rollback plan?", limit: 10}
     expect:
       excludes: ["rollback plan is in the runbook"]
