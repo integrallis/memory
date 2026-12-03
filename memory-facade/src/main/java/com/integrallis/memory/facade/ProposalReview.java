@@ -333,7 +333,7 @@ public final class ProposalReview {
                         "no proposal " + id + " for " + segment.segmentKey()));
     // The typed decision gate, a model call, is asked about each record the proposal adds before
     // the write lock is taken (#456, #475 review); every admission under it uses that answer.
-    var adding = records.stream().flatMap(Optional::stream).toList();
+    var adding = gateCandidates(who, proposal, records);
     return engine.atomicallyGated(
         adding,
         settings,
@@ -352,6 +352,40 @@ public final class ProposalReview {
                   }
                   return commit(who, segment, proposal, records, lookup, closing);
                 }));
+  }
+
+  /**
+   * What the proposal will admit, as admission will store it (#475 review F1, F2): each record put
+   * through the secured store's own preparation ({@code admissible}: its checks and the PII
+   * policy's rewrite), and a SUPERSEDE naming the version it closes. A record the preparation
+   * refuses is left out; its change is refused again under the lock, as before.
+   */
+  private List<MemoryStore.GateCandidate> gateCandidates(
+      Principal who, ProposedGeneration proposal, List<Optional<MemoryRecord>> records) {
+    var out = new ArrayList<MemoryStore.GateCandidate>();
+    for (var i = 0; i < proposal.changes().size(); i++) {
+      var change = proposal.changes().get(i);
+      var record = records.get(i);
+      if (record.isEmpty()) {
+        continue;
+      }
+      MemoryRecord prepared;
+      try {
+        prepared = secured.admissible(who, record.get());
+      } catch (RuntimeException refused) {
+        continue;
+      }
+      switch (change.operation()) {
+        case ADD -> out.add(MemoryStore.GateCandidate.of(prepared));
+        case SUPERSEDE ->
+            change
+                .target()
+                .ifPresent(
+                    target -> out.add(MemoryStore.GateCandidate.replacing(prepared, target)));
+        default -> {}
+      }
+    }
+    return out;
   }
 
   /**

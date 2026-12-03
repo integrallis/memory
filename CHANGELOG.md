@@ -34,7 +34,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
     view (all records for now), which also keys prepared answers. Prepared answers are keyed on the
     segment, claim key, text and view rather than the record id, so an OKF re-import whose carried
     verifications change still uses the answer asked for it. A dreaming proposal's acceptance
-    prepares its answers before taking the lock, too.
+    prepares its answers before taking the lock, too, on each record as admission will store it
+    (the secured store's `admissible`, PII rewrite included) and, for a SUPERSEDE, with the version
+    it closes (`MemoryStore.GateCandidate`). Answers are kept by position, so two records sharing a
+    claim key no longer misalign.
+  - Every read admission makes goes through the candidate lookup and its view: the update path's
+    exact-duplicate check, the reasserted-reading lookup, the known predicates used for widening,
+    the gate's incumbent, and the near-duplicate neighbours. The neighbours are over-fetched until
+    enough visible ones are found, so hidden neighbours cannot push a visible near duplicate out.
+    A view's id names one rule for the life of the process.
   - `/config` adds `decisionGateDiscarded` (stale or late answers), `decisionGateModelCalls`,
     `decisionGateStaleFallbacks` and `decisionGateUnderLockFallbacks`; `decisionGateCalls` counts
     answers applied. A timed-out classification is not interrupted; its late answer is discarded.

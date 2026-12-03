@@ -268,7 +268,7 @@ public final class OkfImport {
         // typed decision gate, a model call, is asked about the reading before that lock (#456).
         var imported =
             store.atomicallyGated(
-                List.of(draft.record()),
+                List.of(MemoryStore.GateCandidate.of(draft.record())),
                 settings,
                 () -> {
                   store.requireEpoch(scope, readEpoch);
