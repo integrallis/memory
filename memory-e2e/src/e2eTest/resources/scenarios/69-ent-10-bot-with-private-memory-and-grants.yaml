@@ -2,8 +2,9 @@ name: ent-10-bot-with-private-memory-and-grants
 source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-10; agent isolation and capped grants #83 (SecuredMemoryStore.java:242-299, IsolationPolicy.java)"
 story: >-
   dana-copilot keeps private working notes for Dana. atlas-assistant may read at most one of them
-  per recall through its grant; triage-bot reads none; neither can change them; Dana herself reads
-  everything.
+  per recall through its grant; triage-bot reads none, and a note it asks for by id answers as one
+  that does not exist (owner decision on the #469 review, superseding #83's 403); neither can change
+  them; Dana herself reads everything.
 # Synthetic functional fixture, not a benchmark.
 server:
   env:
@@ -33,8 +34,12 @@ steps:
     expect:
       contains: ["offsite venue"]
       excludes: ["Copilot note"]
-  - get: {id: "${note1}", userId: u-dana, namespace: acme, agentId: triage-bot}
-    expect: {status: 403, excludes: ["risk register"]}
+  - note: "triage-bot asking for a note by id gets the answer a missing id gets (owner decision, #469 review; supersedes #83's 403)"
+    get: {id: "${note1}", userId: u-dana, namespace: acme, agentId: triage-bot}
+    expect: {status: 404, excludes: ["risk register"]}
+  - note: "the same answer as for an id that was never stored"
+    get: {id: "mem-00000000-0000-0000-0000-000000000000", userId: u-dana, namespace: acme, agentId: triage-bot}
+    expect: {status: 404}
   - note: "a read grant is not a write grant"
     update: {id: "${note1}", userId: u-dana, namespace: acme, agentId: atlas-assistant, authority: AGENT, text: "Copilot note: the risk register is cancelled."}
     expect: {status: 403}

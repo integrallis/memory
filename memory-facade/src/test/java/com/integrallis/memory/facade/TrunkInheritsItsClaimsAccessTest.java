@@ -16,7 +16,6 @@
 package com.integrallis.memory.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryRecord;
@@ -91,9 +90,9 @@ class TrunkInheritsItsClaimsAccessTest {
       for (var trunk : trunks) {
         assertThat(trunk.access().sensitivity()).isEqualTo(Sensitivity.CONFIDENTIAL);
         assertThat(trunk.access().visibility()).isEqualTo(Visibility.SEGMENT);
-        assertThatThrownBy(() -> memory.get(AGENT, JORDAN, trunk.id()))
-            .isInstanceOf(
-                com.integrallis.memory.security.SecuredMemoryStore.AccessDeniedException.class);
+        // Unreadable reads as absent (owner decision on the #469 review, superseding #83's
+        // refusal).
+        assertThat(memory.get(AGENT, JORDAN, trunk.id())).isEmpty();
         assertThat(memory.get(USER, JORDAN, trunk.id())).isPresent();
       }
     }

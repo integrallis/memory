@@ -393,6 +393,8 @@ class AdmissionIsolationConformanceTest {
           "SecuredMemoryStore.invalidate(Principal,MemoryScope,String,InvalidationClaim)",
           "SecuredMemoryStore.invalidate(Principal,MemoryScope,String,String,InvalidationReason,Instant)",
           "SecuredMemoryStore.journalWithheld(Principal,MemoryScope,String,int)",
+          // A predicate (#451): whether the principal may read a record; writes nothing.
+          "SecuredMemoryStore.mayRead(Principal,MemoryRecord)",
           "SecuredMemoryStore.mayTouch(Principal,MemoryRecord)",
           "SecuredMemoryStore.ownsOrShared(Principal,MemoryScope)",
           "SecuredMemoryStore.permits(Principal,MemoryRecord,Permission)",
