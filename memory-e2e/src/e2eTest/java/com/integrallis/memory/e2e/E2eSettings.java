@@ -50,6 +50,18 @@ final class E2eSettings {
     return launcher;
   }
 
+  /**
+   * The {@code memory-mcp-server} launcher {@code :memory-mcp-server:installDist} installs, which
+   * the {@code mcp} step runs ({@link McpStep}).
+   */
+  static Path mcpLauncher() {
+    var launcher = Path.of(require("memory.e2e.mcp"));
+    if (!Files.isExecutable(launcher)) {
+      throw new IllegalStateException("memory.e2e.mcp is not an executable: " + launcher);
+    }
+    return launcher;
+  }
+
   /** The toolchain's java executable (JDK 25), the one the build compiles with. */
   static Path java() {
     return Path.of(require("memory.e2e.java"));
@@ -95,6 +107,22 @@ final class E2eSettings {
   /** Optional: run only scenarios whose file name contains one of these, comma-separated. */
   static Optional<String> scenarioFilter() {
     return Optional.ofNullable(System.getProperty("memory.e2e.scenario")).filter(s -> !s.isBlank());
+  }
+
+  /**
+   * The chat replay fixtures on the e2eTest classpath ({@code src/e2eTest/resources/chat-replay}),
+   * as a directory a server started with {@code MEMORY_TESTING_CHAT_REPLAY=replay} reads.
+   */
+  static String chatReplayFixtures() {
+    var url = E2eSettings.class.getResource("/chat-replay");
+    if (url == null) {
+      return "";
+    }
+    try {
+      return Path.of(url.toURI()).toString();
+    } catch (java.net.URISyntaxException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   private static String require(String key) {

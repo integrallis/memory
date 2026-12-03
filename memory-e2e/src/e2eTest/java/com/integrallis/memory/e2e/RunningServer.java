@@ -97,7 +97,8 @@ final class RunningServer implements AutoCloseable {
    * @param name a label for the log directory, usually the scenario's name
    * @param env environment for the server on top of this JVM's; {@code MEMORY_DATA_DIR} is set to a
    *     fresh directory unless {@code env} names it, and an empty value unsets it; {@code
-   *     ${dataDir}} in a value is that directory
+   *     ${dataDir}} in a value is that directory, and {@code ${chatReplayFixtures}} the recorded
+   *     model answers under {@code src/e2eTest/resources/chat-replay} (test-only chat replay)
    */
   static RunningServer start(String name, Map<String, String> env) {
     var work = E2eSettings.workDir().resolve(name);
@@ -191,7 +192,11 @@ final class RunningServer implements AutoCloseable {
           if (value == null || value.isEmpty()) {
             environment.remove(key);
           } else {
-            environment.put(key, value.replace("${dataDir}", dataDir.toString()));
+            environment.put(
+                key,
+                value
+                    .replace("${dataDir}", dataDir.toString())
+                    .replace("${chatReplayFixtures}", E2eSettings.chatReplayFixtures()));
           }
         });
     builder.redirectOutput(stdout().toFile());
