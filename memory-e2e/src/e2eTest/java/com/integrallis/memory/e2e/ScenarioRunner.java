@@ -49,8 +49,10 @@ import java.util.regex.Pattern;
  * (substrings of the raw body); {@code count} (path to an array's size); {@code atMost} (path to an
  * array's largest allowed size); {@code top} ({@code text} found in the {@code text} or {@code
  * content} of one of the first {@code k} elements of {@code data}); {@code notTop} (the converse);
- * {@code headers} (name to {@code <present>} or a value). Paths are dot-separated, with numbers for
- * array indexes: {@code data.0.id}.
+ * {@code headers} (name to {@code <present>} or a value). A {@code request} step may send extra
+ * request headers ({@code headers: {name: value}}), and a {@code save} entry may name a response
+ * header as {@code header:<Name>}. Paths are dot-separated, with numbers for array indexes: {@code
+ * data.0.id}.
  *
  * <p>The {@code cli} step runs the {@code memory} command line as its own process in remote mode
  * against the server ({@link CliStep}): {@code cli: {args: [...], user: U, tenant: T, env: {...}}}.
@@ -268,7 +270,8 @@ final class ScenarioRunner {
             args.path("method").asText("GET"),
             args.path("path").asText(),
             body == null || body.isNull() ? null : body,
-            authorization(args.path("auth").asText("token"), http));
+            authorization(args.path("auth").asText("token"), http),
+            headersOf(args.path("headers")));
       }
       // Whether anything accepts a connection on the server's port at a local address that is not
       // loopback (#187). Every such address is tried; with none, the scenario is skipped and says
@@ -305,6 +308,28 @@ final class ScenarioRunner {
       }
       default -> throw new IllegalArgumentException("unknown step kind '" + kind + "'");
     };
+  }
+
+  /**
+   * The value a {@code save} entry names: {@code header:<Name>} is that response header, anything
+   * else a path into the body.
+   */
+  static JsonNode saved(String spec, ServerClient.Response response) {
+    if (spec.startsWith("header:")) {
+      return response
+          .headers()
+          .firstValue(spec.substring("header:".length()))
+          .<JsonNode>map(TextNode::valueOf)
+          .orElse(com.fasterxml.jackson.databind.node.MissingNode.getInstance());
+    }
+    return at(response.body(), spec);
+  }
+
+  /** A {@code request} step's extra request headers ({@code headers: {name: value}}). */
+  static Map<String, String> headersOf(JsonNode headers) {
+    var out = new java.util.LinkedHashMap<String, String>();
+    headers.properties().forEach(e -> out.put(e.getKey(), e.getValue().asText()));
+    return out;
   }
 
   private static java.util.Optional<String> authorization(String auth, ServerClient http) {
@@ -485,7 +510,7 @@ final class ScenarioRunner {
     save.properties()
         .forEach(
             e -> {
-              var value = at(response.body(), e.getValue().asText());
+              var value = saved(e.getValue().asText(), response);
               if (value.isMissingNode() || value.isNull()) {
                 throw new AssertionError(
                     "cannot save "

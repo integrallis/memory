@@ -70,8 +70,19 @@ final class ServerClient {
    * what an unauthenticated or mistaken client would (#187).
    */
   Response send(String method, String path, Object body, Optional<String> authorization) {
+    return send(method, path, body, authorization, java.util.Map.of());
+  }
+
+  /** As {@link #send(String, String, Object, Optional)}, with extra request headers. */
+  Response send(
+      String method,
+      String path,
+      Object body,
+      Optional<String> authorization,
+      java.util.Map<String, String> headers) {
     var builder = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofMinutes(30));
     authorization.ifPresent(value -> builder.header("Authorization", value));
+    headers.forEach(builder::header);
     if (body == null) {
       builder.method(method, HttpRequest.BodyPublishers.noBody());
     } else {

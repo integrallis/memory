@@ -262,4 +262,38 @@ class MemoryToolsTest {
     var sources = call("memory_source_search", Map.of("query", "window seats", "userId", "jordan"));
     assertThat(sources).contains("src-1").contains("I always book window seats");
   }
+
+  // ------------------------------------------------------------------ #340, a client derivation
+
+  @Test
+  void aStoreHandingBackTheEpochItReadUnderIsRefusedOnceTheSegmentWasErased() {
+    var scope = com.integrallis.memory.api.model.MemoryScope.of("acme", "jordan");
+    call("memory_store", Map.of("userId", "jordan", "text", "Jordan holds the vault key."));
+    var epoch = memory.engine().erasureEpoch(scope);
+    assertThat(
+            call(
+                "memory_store",
+                Map.of(
+                    "userId",
+                    "jordan",
+                    "text",
+                    "Decided: Jordan opens the vault.",
+                    "readEpoch",
+                    String.valueOf(epoch))))
+        .startsWith("Stored memory");
+    memory.erase(
+        com.integrallis.memory.api.security.Principal.user("jordan", "acme"), scope, "DSAR-340");
+    var refused =
+        call(
+            "memory_store",
+            Map.of(
+                "userId",
+                "jordan",
+                "text",
+                "Decided, because Jordan holds the vault key.",
+                "readEpoch",
+                String.valueOf(epoch)));
+    assertThat(refused).containsIgnoringCase("erased");
+    assertThat(memory.engine().records(scope)).isEmpty();
+  }
 }
