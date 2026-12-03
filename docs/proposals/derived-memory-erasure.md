@@ -73,7 +73,7 @@ remembering:
 | source resolves… | verdict | why |
 |---|---|---|
 | in this segment | allowed | the normal case |
-| **in another segment** | **refused** | the leak: erasing there leaves this restating it |
+| **in another segment** | **refused** for the system's own writes; for a caller's write, answered as "nowhere at all" (#469 review) | the leak: erasing there leaves this restating it. A caller cannot read another segment, so it cannot restate one, and refusing its write would tell it that someone else holds the id |
 | nowhere at all | allowed | legitimately forgotten or erased; refusing would break compaction over retired memories |
 
 The middle question is answered by `VectorIndex.contains`, which is keyed by id globally, so the

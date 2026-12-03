@@ -295,7 +295,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
   id nor its hash; an update or retraction (REST PUT, DELETE, `SecuredMemoryStore.supersede`) of a
   memory the caller may not read answers as for a missing id (404), the refusal journalled without
   the id; a decision log's sources count only if the writer may see them. A GET by id of another
-  agent's private memory still answers 403, as #83 decided.
+  agent's private memory answers 404 too, the same answer as a missing id: an owner decision that
+  **supersedes #83's 403** (and `SecuredMemoryStore.get`, `Memory.get`, `verifications` and
+  `journalHistory` answer such a memory as absent instead of throwing; `SecuredMemoryStore.verify`,
+  both `invalidate`s and `retireInFavourOf` return empty or `false` for it, so the MCP
+  `memory_get` and `memory_delete` tools and the CLI answer it as a missing id). A consolidation
+  tier now rebuilds its pending sources from what the principal may read, not the whole segment. The refusal is still an
+  `ACCESS_DENIED` journal line for operators, but **no agent reads `ACCESS_DENIED` lines** any more,
+  its own included, since a refusal names what was refused. **A caller's derived write** citing an id
+  that exists in another segment is now answered exactly as one citing an id that exists nowhere
+  (allowed, unless it is a decision whose every source is absent); the cross-segment refusal stays
+  for the system's own writes (`CandidateAccess.system`), whose derivations read only their segment.
+  The #467 engine paths `SecuredMemoryStore.admitDerived` and `supersedeDerived` admit under the
+  principal's view; `admissibleDerived` compares with nothing.
 
 - Dreaming stages, review of #452. Each problem was reproduced by a failing test first.
   - A pattern note no longer closes its source. It used to copy the source's metadata, including

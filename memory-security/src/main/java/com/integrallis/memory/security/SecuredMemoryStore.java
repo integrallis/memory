@@ -567,17 +567,20 @@ public final class SecuredMemoryStore {
     }
   }
 
+  /**
+   * The memory, if the principal may read it. A memory it may not read is answered exactly as one
+   * that does not exist (owner decision on the #469 review, superseding #83's refusal): a refusal
+   * for it and "not found" for a missing id told the caller which ids exist. The refusal is still
+   * journalled for operators; agents never read refusal lines (Memory's journal views).
+   */
   public Optional<MemoryRecord> get(Principal principal, MemoryScope scope, String id) {
     requireTenant(principal, scope);
     var record = store.get(scope, id);
-    if (record.isPresent() && !evaluator.permits(principal, record.get(), Permission.READ)) {
-      throw new AccessDeniedException(principal, "read memory " + id);
-    }
-    // Agent isolation (#83) on the direct read too, or an id would be the way around it.
+    // Agent isolation (#83) on the direct read too, or an id would be the way around it. Answered
+    // as a missing id (#469 review); the journal line names no id, since an agent reads its own.
     if (record.isPresent()
-        && isolate(principal, scope, List.of(record.get()), java.time.Instant.now()).isEmpty()) {
-      throw new AccessDeniedException(
-          principal, "read another agent's memory " + id + " without a grant");
+        && hiddenFrom(principal, scope, record.get(), "read a memory outside its reach")) {
+      return Optional.empty();
     }
     return record;
   }
@@ -634,6 +637,37 @@ public final class SecuredMemoryStore {
    */
   public long recallWithheldByClearance() {
     return withheldByClearance.get();
+  }
+
+  /**
+   * Whether {@code record} is outside what {@code principal} may read, by the evaluator or by agent
+   * isolation. A write naming such a record answers as for a missing id (#469 review), so a refusal
+   * cannot tell the caller which ids exist; the refusal is journalled here, for operators.
+   */
+  private boolean hiddenFrom(
+      Principal principal, MemoryScope scope, MemoryRecord record, String what) {
+    if (evaluator.permits(principal, record, Permission.READ)
+        && !isolate(principal, scope, List.of(record), Instant.now()).isEmpty()) {
+      return false;
+    }
+    journalRefusedRead(principal, scope, what);
+    return true;
+  }
+
+  /** Journals a read answered as "not found" because it was refused, for operators. */
+  private void journalRefusedRead(Principal principal, MemoryScope scope, String what) {
+    store.journalRead(
+        scope,
+        com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED,
+        principal.type().name().toLowerCase(java.util.Locale.ROOT)
+            + " "
+            + principal.id()
+            + " refused: "
+            + what,
+        principal.type() == com.integrallis.memory.api.security.PrincipalType.AGENT
+            ? com.integrallis.memory.api.provenance.WriteAuthority.AGENT
+            : com.integrallis.memory.api.provenance.WriteAuthority.HUMAN,
+        Instant.now());
   }
 
   /** Semantic recall, filtered to what the principal may read. */
@@ -803,7 +837,8 @@ public final class SecuredMemoryStore {
       Principal principal, MemoryScope scope, String id, Verification verification) {
     requireTenant(principal, scope);
     var existing = store.get(scope, id);
-    if (existing.isEmpty()) {
+    if (existing.isEmpty()
+        || hiddenFrom(principal, scope, existing.get(), "verify a memory outside its reach")) {
       return Optional.empty();
     }
     if (!evaluator.permits(principal, existing.get(), Permission.WRITE)) {
@@ -992,7 +1027,8 @@ public final class SecuredMemoryStore {
     requireTenant(principal, scope);
     requireWritable(principal, scope);
     var record = store.get(scope, id);
-    if (record.isEmpty()) {
+    if (record.isEmpty()
+        || hiddenFrom(principal, scope, record.get(), "invalidate a memory outside its reach")) {
       return false;
     }
     if (!evaluator.permits(principal, record.get(), Permission.WRITE)) {
@@ -1123,14 +1159,7 @@ public final class SecuredMemoryStore {
     // A memory the caller may not read is answered as one that does not exist (#469 review): a
     // refusal for it and "not found" for a missing id would tell the caller which ids exist. The
     // refusal is still journalled, without the id, as an agent's refusals are (#83).
-    if (!evaluator.permits(principal, existing, Permission.READ)
-        || isolate(principal, scope, List.of(existing), now).isEmpty()) {
-      store.journalRead(
-          scope,
-          com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED,
-          "agent " + principal.id() + " refused: replace a memory outside its reach",
-          com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
-          Instant.now());
+    if (hiddenFrom(principal, scope, existing, "replace a memory outside its reach")) {
       throw new java.util.NoSuchElementException("no memory " + id);
     }
     if (!evaluator.permits(principal, existing, Permission.WRITE)) {
@@ -1193,14 +1222,15 @@ public final class SecuredMemoryStore {
     requireWritable(principal, scope);
     var record = store.get(scope, id);
     var survivor = store.get(scope, survivorId);
-    if (record.isEmpty() || survivor.isEmpty()) {
+    if (record.isEmpty()
+        || survivor.isEmpty()
+        || hiddenFrom(principal, scope, record.get(), "retire a memory outside its reach")
+        || hiddenFrom(
+            principal, scope, survivor.get(), "retire in favour of a memory outside its reach")) {
       return false;
     }
     if (!evaluator.permits(principal, record.get(), Permission.WRITE)) {
       throw new AccessDeniedException(principal, "invalidate memory " + id);
-    }
-    if (!evaluator.permits(principal, survivor.get(), Permission.READ)) {
-      throw new AccessDeniedException(principal, "read memory " + survivorId);
     }
     requireOwnsOrShared(principal, record.get().scope(), "invalidate memory " + id);
     requireOwnsOrShared(principal, survivor.get().scope(), "read memory " + survivorId);
@@ -1222,7 +1252,8 @@ public final class SecuredMemoryStore {
     requireTenant(principal, scope);
     requireWritable(principal, scope);
     var record = store.get(scope, id);
-    if (record.isEmpty()) {
+    if (record.isEmpty()
+        || hiddenFrom(principal, scope, record.get(), "invalidate a memory outside its reach")) {
       return false;
     }
     if (!evaluator.permits(principal, record.get(), Permission.WRITE)) {
