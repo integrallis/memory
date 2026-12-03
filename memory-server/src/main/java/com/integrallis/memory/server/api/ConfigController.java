@@ -410,6 +410,10 @@ public class ConfigController {
             consolidation,
             models.summarizer(),
             consolidating == null ? null : consolidating.summarizer()));
+    // Consolidation steps that failed after an admitted write; the write still answered 201.
+    config.put(
+        "consolidationFailures",
+        String.valueOf(consolidating == null ? 0 : consolidating.failures()));
     // The dreaming job contract this build implements (#27), read off the core type, not a
     // property: a proposal written under another version is refused by this build.
     config.put(

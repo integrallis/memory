@@ -24,6 +24,7 @@ import com.integrallis.memory.facade.Memory;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,6 +49,8 @@ public class ConsolidationService {
   private final ObjectProvider<Memory> memory;
   private final Summarizer summarizer;
   private final Map<String, Consolidation> tiers = new ConcurrentHashMap<>();
+  private final java.util.concurrent.atomic.AtomicLong failures =
+      new java.util.concurrent.atomic.AtomicLong();
 
   public ConsolidationService(
       ObjectProvider<Memory> memory,
@@ -107,7 +110,31 @@ public class ConsolidationService {
     if (!enabled || !consolidates(decision.candidate().typeId())) {
       return;
     }
-    tier(scope).onAdmission(decision, now);
+    contained(() -> tier(scope).onAdmission(decision, now), scope);
+  }
+
+  /**
+   * Runs a step consolidation takes after a write was admitted. A failure there never becomes the
+   * write's answer: the record is stored, so a client told otherwise would retry and duplicate it.
+   * It is counted ({@link #failures()}, {@code consolidationFailures} on {@code /config}) and
+   * logged instead.
+   */
+  private void contained(Runnable step, MemoryScope scope) {
+    try {
+      step.run();
+    } catch (RuntimeException failed) {
+      failures.incrementAndGet();
+      System.err.println(
+          "[memory-server] consolidation failed for "
+              + scope.segmentKey()
+              + " after an admitted write; the write stands: "
+              + failed);
+    }
+  }
+
+  /** Consolidation steps that failed after the write they followed was admitted. */
+  public long failures() {
+    return failures.get();
   }
 
   /**
@@ -118,7 +145,7 @@ public class ConsolidationService {
     if (!enabled || !consolidates(typeId)) {
       return;
     }
-    tier(scope).onSourcesRetired(List.of(memoryId), now);
+    contained(() -> tier(scope).onSourcesRetired(List.of(memoryId), now), scope);
   }
 
   private static boolean consolidates(String typeId) {
@@ -142,17 +169,33 @@ public class ConsolidationService {
     return tier(scope).flush(now);
   }
 
+  /**
+   * The tier a write in {@code scope} feeds. One per segment, built over the whole segment, so the
+   * first caller's narrowed scope no longer decides what every later write is consolidated under.
+   * Under agent privacy, one per writing agent instead: that tier reads as the agent and writes its
+   * summaries into the agent's scope, so a summary is exactly as private as its sources, and the
+   * {@code consolidation} principal is never refused a record another agent owns. A write naming no
+   * agent feeds the segment's tier, which then reads only records no agent owns.
+   */
   private Consolidation tier(MemoryScope scope) {
+    var engine = memory.getObject();
+    var segment = scope.segment();
+    var agent =
+        engine.secured().isolation().agentPrivate() ? scope.agentId() : Optional.<String>empty();
+    var key = segment.segmentKey() + agent.map(id -> "#agent:" + id).orElse("");
     return tiers.computeIfAbsent(
-        scope.segmentKey(),
-        key ->
-            memory
-                .getObject()
-                .consolidation(
-                    Principal.agent("consolidation", scope.tenantId(), scope.scopeId()),
-                    scope,
-                    summarizer,
-                    sectionSize,
-                    arcSize));
+        key,
+        unused ->
+            engine.consolidation(
+                agent
+                    .map(id -> Principal.agent(id, segment.tenantId(), segment.scopeId()))
+                    .orElseGet(
+                        () ->
+                            Principal.agent(
+                                "consolidation", segment.tenantId(), segment.scopeId())),
+                agent.map(segment::withAgent).orElse(segment),
+                summarizer,
+                sectionSize,
+                arcSize));
   }
 }

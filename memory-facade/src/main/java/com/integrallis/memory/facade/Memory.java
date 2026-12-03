@@ -2017,7 +2017,18 @@ public final class Memory implements AutoCloseable {
             // ConsolidationService skips them), so they are never pending sources either.
             return engine.records(scope).stream()
                 .filter(record -> !record.typeId().startsWith("forge."))
+                .filter(record -> withinTier(record))
                 .toList();
+          }
+
+          /**
+           * Under agent privacy a tier holds one owner's records only: its agent's, or, for a tier
+           * naming no agent, those no agent owns. A summary must not restate a record its readers
+           * could not read.
+           */
+          private boolean withinTier(MemoryRecord record) {
+            return !secured.isolation().agentPrivate()
+                || record.scope().agentId().equals(scope.agentId());
           }
         };
     var tier =

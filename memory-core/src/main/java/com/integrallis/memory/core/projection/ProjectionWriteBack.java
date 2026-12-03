@@ -115,6 +115,17 @@ public final class ProjectionWriteBack {
   private static final Set<String> EDITABLE = Set.of("description", "memory.metadata");
 
   /**
+   * The PII notes the secured admission path writes ({@code SecuredMemoryStore.PII_METADATA_KEY},
+   * {@code PII_SENSITIVITY_METADATA_KEY}; memory-security, which core does not depend on). They
+   * describe the text the edit replaced, so a new reading never inherits them (#462). This path
+   * runs on the unsecured engine, where no PII protector runs, so it cannot recompute them; it
+   * keeps the old reading's access policy instead, so an edit never lowers a record's sensitivity.
+   */
+  private static final String PII_KEY = "pii";
+
+  private static final String PII_SENSITIVITY_KEY = "piiSensitivity";
+
+  /**
    * Metadata a new reading does not inherit: links the store maintains, and trust conferred by
    * verifying the old reading's content, which the edit replaced.
    */
@@ -123,7 +134,9 @@ public final class ProjectionWriteBack {
           MemoryStore.SUPERSEDED_BY_KEY,
           MemoryStore.SUPERSEDES_KEY,
           Trust.TRUST_KEY,
-          WriteAuthority.KEY);
+          WriteAuthority.KEY,
+          PII_KEY,
+          PII_SENSITIVITY_KEY);
 
   private static final Pattern LINK_LINE =
       Pattern.compile("^(?:Supersedes|Superseded by) \\[[^\\]]+\\]\\([^)\\s]+\\.md\\)$");
@@ -499,7 +512,8 @@ public final class ProjectionWriteBack {
             record.typeId(),
             content,
             metadata,
-            now);
+            now)
+        .withAccess(record.access());
     var unchanged =
         new LinkedHashMap<>(
             com.integrallis.memory.api.provenance.EngineProvenance.withoutReserved(

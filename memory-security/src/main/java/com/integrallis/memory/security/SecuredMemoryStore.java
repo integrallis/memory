@@ -1083,7 +1083,11 @@ public final class SecuredMemoryStore {
     return store.erase(scope, requestId, at, principal.id(), complete);
   }
 
-  private MemoryRecord applyPiiPolicy(Principal principal, MemoryRecord candidate) {
+  private MemoryRecord applyPiiPolicy(Principal principal, MemoryRecord raw) {
+    // Recomputed on every write, never copied forward (#462): an update starts from the old
+    // version's metadata, and a note about text the update removed would be false.
+    var candidate =
+        raw.withoutMetadata(PII_METADATA_KEY).withoutMetadata(PII_SENSITIVITY_METADATA_KEY);
     var findings = pii.inspect(candidate.content());
     if (findings.isEmpty()) {
       return candidate;
