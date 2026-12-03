@@ -62,11 +62,17 @@ public interface AdmissionJournal {
     ADMITTED,
     /** Rejected: byte-identical content already present. */
     EXACT_DUPLICATE,
-    /** Rejected: semantically close to an existing record. */
+    /**
+     * Stored under its own id, and semantically close to an existing record of the same type, which
+     * {@code otherId} names (#64). Both records stay stored; consolidation decides later.
+     */
     NEAR_DUPLICATE,
     /** Stored, and an earlier claim about the same subject and relation was bounded. */
     SUPERSEDED,
-    /** Stored, but the incumbent was left standing because the candidate was less trusted. */
+    /**
+     * Stored, but the incumbent ({@code otherId}) was left standing: the candidate was less
+     * trusted, or its authority may not supersede in this scope.
+     */
     SUPERSESSION_REFUSED,
     /**
      * Stored as a possible update: same entity and similar enough, but no explicit update signal so
