@@ -41,6 +41,30 @@ import java.util.Set;
  * record reuses an id the generation already holds or another change already proposed, since that
  * would be an overwrite dressed as an addition. A stage that breaks a rule fails the job with
  * {@link IllegalStateException} naming the stage; a partial proposal is never returned.
+ *
+ * <p><b>Composition.</b> Stages that each make sense alone can together propose what acceptance
+ * must refuse whole: one record closed twice, or a record kept as a survivor that another change
+ * closes. The job resolves that before it returns, so every proposal it makes is one acceptance can
+ * take, by this precedence:
+ *
+ * <ol>
+ *   <li>An INVALIDATE wins on its target: the record is no longer true, which settles every other
+ *       question about it. Of several on one target the first is kept (stage order, then the
+ *       stage's own order).
+ *   <li>A SUPERSEDE is dropped when its target or its survivor is closed by an INVALIDATE or by an
+ *       earlier SUPERSEDE, or when its target is an earlier SUPERSEDE's survivor.
+ *   <li>A VERIFY of a record another stage's change closes is dropped: the closing stage has said
+ *       the record no longer holds.
+ *   <li>An ADD citing a record that another stage's change closes is dropped: a note about a
+ *       retracted or merged-away memory restates what the same proposal retires.
+ * </ol>
+ *
+ * A stage's own changes about one record are its own judgment and are kept together: a
+ * consolidation that adds a summary citing the records it closes, or a stage that verifies the
+ * record it supersedes, is proposed as the stage made it.
+ *
+ * <p>Dropped changes are checked like any other first, so a stage breaking a rule still fails the
+ * job.
  */
 final class StagedDream implements Dream {
 
@@ -107,7 +131,76 @@ final class StagedDream implements Dream {
         inputs.stream().map(Transcript::ref).toList(),
         proposedAt,
         ran,
-        changes);
+        coherent(changes));
+  }
+
+  /** The changes acceptance can take whole, by the precedence in the class comment. */
+  static List<Change> coherent(List<Change> changes) {
+    var invalidated = new HashSet<String>();
+    for (var change : changes) {
+      if (change.operation() == Change.Operation.INVALIDATE) {
+        invalidated.add(change.target().orElseThrow());
+      }
+    }
+    // Who closes what: an INVALIDATE's target, then each SUPERSEDE kept, in order.
+    var closedBy = new HashMap<String, String>();
+    var survivors = new HashSet<String>();
+    var kept = new ArrayList<Change>();
+    for (var change : changes) {
+      var stage = change.deliberation().stage();
+      switch (change.operation()) {
+        case INVALIDATE -> {
+          var target = change.target().orElseThrow();
+          if (!closedBy.containsKey(target)) {
+            closedBy.put(target, stage);
+            kept.add(change);
+          }
+        }
+        case SUPERSEDE -> {
+          var target = change.target().orElseThrow();
+          var survivor = change.survivor();
+          var keeps =
+              !invalidated.contains(target)
+                  && !closedBy.containsKey(target)
+                  && !survivors.contains(target)
+                  && survivor
+                      .map(id -> !invalidated.contains(id) && !closedBy.containsKey(id))
+                      .orElse(true);
+          if (keeps) {
+            closedBy.put(target, stage);
+            survivor.ifPresent(survivors::add);
+            kept.add(change);
+          }
+        }
+        default -> kept.add(change);
+      }
+    }
+    var out = new ArrayList<Change>(kept.size());
+    for (var change : kept) {
+      switch (change.operation()) {
+        case VERIFY -> {
+          var closer = closedBy.get(change.target().orElseThrow());
+          if (closer == null || closer.equals(change.deliberation().stage())) {
+            out.add(change);
+          }
+        }
+        case ADD -> {
+          var stage = change.deliberation().stage();
+          var citesRetired =
+              change.deliberation().inputs().stream()
+                  .anyMatch(
+                      input ->
+                          input instanceof Citation.RecordInput cited
+                              && closedBy.containsKey(cited.recordId())
+                              && !closedBy.get(cited.recordId()).equals(stage));
+          if (!citesRetired) {
+            out.add(change);
+          }
+        }
+        default -> out.add(change);
+      }
+    }
+    return List.copyOf(out);
   }
 
   private static void check(

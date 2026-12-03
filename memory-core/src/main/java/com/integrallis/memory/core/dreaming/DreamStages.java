@@ -102,6 +102,10 @@ public final class DreamStages {
    * records of the same type are compared, and each later restatement is closed in favour of the
    * survivor ({@link Change#supersedeBy}) rather than replaced by a new copy of it, so after
    * acceptance exactly one current record holds the text and the next run finds nothing to merge.
+   *
+   * <p>Only records with the same scope (tenant, user, agent and session) and the same {@link
+   * com.integrallis.memory.api.security.AccessPolicy} are compared, so no record is ever closed in
+   * favour of one its owner may not read: one agent's memory is never merged into another's.
    */
   public DreamStage duplicateMerge() {
     return new DuplicateMergeStage();
@@ -120,10 +124,12 @@ public final class DreamStages {
               .filter(DreamStages::open)
               .sorted(Comparator.comparing((MemoryRecord r) -> r.validity().recordedAt()))
               .toList();
-      var groups = new java.util.LinkedHashMap<List<String>, List<MemoryRecord>>();
+      var groups = new java.util.LinkedHashMap<List<Object>, List<MemoryRecord>>();
       for (var record : valid) {
         groups
-            .computeIfAbsent(List.of(record.typeId(), record.content()), k -> new ArrayList<>())
+            .computeIfAbsent(
+                List.of(record.typeId(), record.content(), record.scope(), record.access()),
+                k -> new ArrayList<>())
             .add(record);
       }
       var changes = new ArrayList<Change>();
@@ -160,7 +166,9 @@ public final class DreamStages {
    * <p>Stale markers are: "no", "not", "wrong", "incorrect", "correction" — case-insensitive. The
    * marker must be followed by a colon, comma, or space, and then the exact memory text. A memory
    * whose validity is already closed is skipped: there is nothing left to invalidate, and
-   * acceptance would refuse the whole proposal for closing it twice.
+   * acceptance would refuse the whole proposal for closing it twice. A turn retracts only what was
+   * recorded before it ({@code recordedAt} strictly before the turn's {@code createdAt}): a fact
+   * the user states again after retracting it is a new statement the old turn does not speak of.
    */
   public DreamStage staleInvalidation() {
     return new StaleInvalidationStage();
@@ -183,8 +191,9 @@ public final class DreamStages {
         var messages = transcript.messages();
         for (int i = 0; i < messages.size(); i++) {
           var content = messages.get(i).content();
+          var said = messages.get(i).createdAt();
           for (var record : records) {
-            if (!open(record)) {
+            if (!open(record) || !record.validity().recordedAt().isBefore(said)) {
               continue;
             }
             var text = record.content();
@@ -313,6 +322,13 @@ public final class DreamStages {
    * is determined by the source and the sessions, and a note whose id the generation already holds
    * is not proposed again; a record that is itself a pattern note ({@link #PATTERN_OF_KEY}) is
    * never noted, and neither is one whose validity is closed.
+   *
+   * <p>The id is a SHA-256 over the source's id and the sorted session ids. A source has at most
+   * one open note: when the sessions it recurs in grow past the note's, the stage proposes
+   * superseding that note with one naming them all; when they do not (the same sessions, or some
+   * ended), the note stands. The note carries only {@code derivedFrom} and {@link #PATTERN_OF_KEY},
+   * never the source's claim keys, so admitting it cannot close its source, and it takes the
+   * source's access policy.
    */
   public DreamStage patternNotes() {
     return new PatternNoteStage();
@@ -329,6 +345,12 @@ public final class DreamStages {
       var changes = new ArrayList<Change>();
       var held = new java.util.HashSet<String>();
       generation.records().forEach(r -> held.add(r.id()));
+      // The open note on each source, by the source's id.
+      var notes = new java.util.HashMap<String, MemoryRecord>();
+      generation.records().stream()
+          .filter(DreamStages::open)
+          .filter(r -> r.metadata().containsKey(PATTERN_OF_KEY))
+          .forEach(r -> notes.putIfAbsent(r.metadata().get(PATTERN_OF_KEY), r));
       var valid =
           generation.records().stream()
               .filter(DreamStages::open)
@@ -336,47 +358,105 @@ public final class DreamStages {
               .toList();
       for (var record : valid) {
         var text = record.content();
-        var sessionIds = new ArrayList<String>();
-        var citations = new ArrayList<Citation>();
+        var sessions = new java.util.TreeMap<String, Citation>();
         for (var transcript : transcripts) {
-          var found = transcript.messages().stream().anyMatch(m -> m.content().contains(text));
-          if (found) {
-            sessionIds.add(transcript.sessionId());
+          if (transcript.messages().stream().anyMatch(m -> m.content().contains(text))) {
             // cite the whole transcript as a coarse span
-            citations.add(
+            sessions.put(
+                transcript.sessionId(),
                 new Citation.TranscriptSpan(
                     transcript.sessionId(), 0, transcript.messages().size()));
           }
         }
-        var noteId = "pattern-" + record.id() + "-" + sessionIds.hashCode();
-        if (sessionIds.size() >= 2 && !held.contains(noteId)) {
-          var derivedFrom = String.join(",", sessionIds);
-          var meta = new java.util.HashMap<>(record.metadata());
-          meta.put(Derivation.DERIVED_FROM_KEY, derivedFrom);
-          meta.put(PATTERN_OF_KEY, record.id());
-          // The source's verifications are its own; the note has not been verified.
-          meta.remove(com.integrallis.memory.api.provenance.Verification.VERIFIED_KEY);
-          List<Citation> inputs = new ArrayList<Citation>(citations);
-          inputs.add(new Citation.RecordInput(record.id(), record.contentHash()));
-          var now = clock.instant();
-          var note =
-              MemoryRecord.create(
-                  noteId,
-                  record.scope(),
-                  MemoryType.SEMANTIC,
-                  "Recurs across " + sessionIds.size() + " sessions (" + derivedFrom + "): " + text,
-                  meta,
-                  now);
+        if (sessions.size() < 2) {
+          continue;
+        }
+        var sessionIds = List.copyOf(sessions.keySet());
+        var noteId = noteId(record.id(), sessionIds);
+        if (held.contains(noteId)) {
+          continue;
+        }
+        var previous = notes.get(record.id());
+        if (previous != null && !strictlyWider(sessionIds, previous)) {
+          // Already noted over these sessions, or over sessions this run does not all see: the
+          // note stands, and a session ending does not churn it.
+          continue;
+        }
+        var derivedFrom = String.join(",", sessionIds);
+        // Only what the note is: derived from the sessions, noting this source. Nothing of the
+        // source's claim (subject, predicate, object), trust, pins or verifications, so admission
+        // never reads the note as a competing claim about the source's subject.
+        var meta = new java.util.HashMap<String, String>();
+        meta.put(Derivation.DERIVED_FROM_KEY, derivedFrom);
+        meta.put(PATTERN_OF_KEY, record.id());
+        List<Citation> inputs = new ArrayList<Citation>(sessions.values());
+        inputs.add(new Citation.RecordInput(record.id(), record.contentHash()));
+        var note =
+            MemoryRecord.create(
+                    noteId,
+                    record.scope(),
+                    MemoryType.SEMANTIC,
+                    "Recurs across "
+                        + sessionIds.size()
+                        + " sessions ("
+                        + derivedFrom
+                        + "): "
+                        + text,
+                    meta,
+                    clock.instant())
+                // Whoever may not read the source may not read what it says, restated.
+                .withAccess(record.access());
+        var why =
+            Deliberation.of(
+                name(),
+                List.copyOf(inputs),
+                "occurs in " + sessionIds.size() + " sessions: " + derivedFrom);
+        if (previous == null) {
+          changes.add(Change.add(note, why));
+        } else {
+          var cited = new ArrayList<Citation>(inputs);
+          cited.add(new Citation.RecordInput(previous.id(), previous.contentHash()));
           changes.add(
-              Change.add(
+              Change.supersede(
+                  previous.id(),
                   note,
                   Deliberation.of(
                       name(),
-                      List.copyOf(inputs),
-                      "occurs in " + sessionIds.size() + " sessions: " + derivedFrom)));
+                      List.copyOf(cited),
+                      "occurs in "
+                          + sessionIds.size()
+                          + " sessions: "
+                          + derivedFrom
+                          + ", more than the note it replaces")));
         }
       }
       return List.copyOf(changes);
+    }
+
+    /** Whether {@code sessionIds} holds every session {@code note} was derived from, and more. */
+    private static boolean strictlyWider(List<String> sessionIds, MemoryRecord note) {
+      var before =
+          java.util.Arrays.asList(
+              note.metadata().getOrDefault(Derivation.DERIVED_FROM_KEY, "").split(","));
+      return sessionIds.size() > before.size() && sessionIds.containsAll(before);
+    }
+  }
+
+  /**
+   * A pattern note's id: SHA-256 over the source's id and the sorted session ids, so the same
+   * source over the same sessions always names the same note and different inputs do not collide.
+   */
+  static String noteId(String sourceId, List<String> sortedSessionIds) {
+    try {
+      var digest = java.security.MessageDigest.getInstance("SHA-256");
+      digest.update(sourceId.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      for (var session : sortedSessionIds) {
+        digest.update((byte) 0x1F);
+        digest.update(session.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      }
+      return "pattern-" + java.util.HexFormat.of().formatHex(digest.digest()).substring(0, 32);
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 unavailable", e);
     }
   }
 

@@ -322,11 +322,20 @@ class DreamStageAblationTest {
 
   @Test
   void aStagedDreamComposesTheFourStagesInOrder() {
-    var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
-    var r2 = MemoryRecord.create("b", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T1);
-    var generation = new Generation(SCOPE, List.of(r1, r2), java.util.Optional.empty());
-    var t1 = new Transcript("s1", List.of(MemoryMessage.user("no, berlin", TURN)));
-    var t2 = new Transcript("s2", List.of(MemoryMessage.user("yes, berlin", T0)));
+    // One record pair per stage, so no stage's change touches another's (where they do, the job's
+    // precedence applies: aJobComposesItsStagesSoNoRecordIsClosedTwiceAndNoSurvivorIsClosed).
+    var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "paris", Map.of(), T0);
+    var r2 = MemoryRecord.create("b", SCOPE, MemoryType.EPISODIC, "paris", Map.of(), T1);
+    var r3 = MemoryRecord.create("c", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
+    var r4 = MemoryRecord.create("d", SCOPE, MemoryType.EPISODIC, "rome", Map.of(), T0);
+    var r5 = MemoryRecord.create("e", SCOPE, MemoryType.EPISODIC, "oslo", Map.of(), T0);
+    var generation = new Generation(SCOPE, List.of(r1, r2, r3, r4, r5), java.util.Optional.empty());
+    var t1 =
+        new Transcript(
+            "s1",
+            List.of(MemoryMessage.user("no, berlin", TURN), MemoryMessage.user("yes, rome", TURN)));
+    var t2 = new Transcript("s2", List.of(MemoryMessage.user("visited oslo", TURN)));
+    var t3 = new Transcript("s3", List.of(MemoryMessage.user("back in oslo", TURN)));
 
     var dream =
         Dream.staged(
@@ -336,11 +345,10 @@ class DreamStageAblationTest {
                 DreamStages.of(CLOCK).staleInvalidation(),
                 DreamStages.of(CLOCK).verificationBackfill(),
                 DreamStages.of(CLOCK).patternNotes()));
-    var proposal = dream.propose(SCOPE, generation, List.of(t1, t2));
+    var proposal = dream.propose(SCOPE, generation, List.of(t1, t2, t3));
 
-    // Each stage found changes on this fixture; the total is more than the stage count because
-    // some stages match both records.
-    assertThat(proposal.changes()).isNotEmpty();
+    // Each stage found exactly its own change, in stage order.
+    assertThat(proposal.changes()).hasSize(4);
     assertThat(proposal.changes().stream().map(c -> c.deliberation().stage()).distinct().toList())
         .containsExactlyInAnyOrder(
             "duplicate-merge", "stale-invalidation", "verification-backfill", "pattern-notes");
