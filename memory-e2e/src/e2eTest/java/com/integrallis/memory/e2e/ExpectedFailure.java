@@ -45,7 +45,9 @@ import java.util.regex.Pattern;
  * expectedToFail:
  *   issue: "#470"                                   # required, the issue describing the gap
  *   step: 3                                         # required, the step that must fail
- *   status: 400                                     # required, the status the failing request answered
+ *   status: 400                                     # required, the status the failing request answered;
+ *                                                   # a list accepts any of them (a race that shows
+ *                                                   # several symptoms)
  *   failure: "status 400, expected 200"             # required, text of the failed expectation
  *   bodyContains: "does not take [author]"          # optional, text the response body must carry;
  *                                                   # a list accepts any one of its texts, for one
@@ -57,7 +59,7 @@ import java.util.regex.Pattern;
  *
  * @param issue the issue, {@code #<number>}
  * @param step the step that must fail, 1-based
- * @param status the HTTP status (or CLI exit code) the failing request answered
+ * @param statuses the HTTP statuses (or CLI exit codes) the failing request may have answered
  * @param failure text a failed expectation's statement must contain
  * @param bodyContains texts of which the failing response's body must contain at least one; empty
  *     when not given
@@ -68,7 +70,7 @@ import java.util.regex.Pattern;
 record ExpectedFailure(
     String issue,
     int step,
-    int status,
+    java.util.List<Integer> statuses,
     String failure,
     java.util.List<String> bodyContains,
     java.util.List<String> alsoFailing,
@@ -94,9 +96,16 @@ record ExpectedFailure(
       throw new IllegalArgumentException(
           file + ": expectedToFail must name the step that fails, 1 or more");
     }
-    if (!node.path("status").canConvertToInt()) {
+    var statuses = new ArrayList<Integer>();
+    var given = node.path("status");
+    if (given.isArray()) {
+      given.forEach(each -> statuses.add(each.canConvertToInt() ? each.asInt() : -1));
+    } else if (given.canConvertToInt()) {
+      statuses.add(given.asInt());
+    }
+    if (statuses.isEmpty() || statuses.contains(-1)) {
       throw new IllegalArgumentException(
-          file + ": expectedToFail must name the status the failing request answers");
+          file + ": expectedToFail must name the status (or statuses) the failing request answers");
     }
     var failure = node.path("failure").asText("").strip();
     if (failure.isEmpty()) {
@@ -112,7 +121,7 @@ record ExpectedFailure(
         new ExpectedFailure(
             issue,
             step,
-            node.path("status").asInt(),
+            java.util.List.copyOf(statuses),
             failure,
             bodyContains,
             texts(node.path("alsoFailing"), "alsoFailing", file),
@@ -191,7 +200,7 @@ record ExpectedFailure(
                     !a.kind().equals("error")
                         && (a.statement().contains(failure)
                             || alsoFailing.stream().anyMatch(a.statement()::contains)));
-    return outcome.status() == status
+    return statuses.contains(outcome.status())
         && (bodyContains.isEmpty() || bodyContains.stream().anyMatch(outcome.body()::contains))
         && named
         && onlyAllowed;
@@ -220,7 +229,9 @@ record ExpectedFailure(
   /** The expectation, as the messages state it. */
   String expectation() {
     return "status "
-        + status
+        + statuses.stream()
+            .map(String::valueOf)
+            .collect(java.util.stream.Collectors.joining(" or "))
         + ", failure \""
         + failure
         + "\""

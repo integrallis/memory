@@ -91,7 +91,7 @@ class ExpectedFailureTest {
 
     assertThat(expected.issue()).isEqualTo("#470");
     assertThat(expected.step()).isEqualTo(3);
-    assertThat(expected.status()).isEqualTo(400);
+    assertThat(expected.statuses()).containsExactly(400);
     assertThat(expected.failure()).isEqualTo("status 400, expected 200");
     assertThat(expected.bodyContains()).containsExactly("does not take [author]");
     assertThat(expected.reason()).isEqualTo("the forget preview has no author field");

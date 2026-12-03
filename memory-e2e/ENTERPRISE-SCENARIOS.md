@@ -43,6 +43,7 @@ test:
     echoes cannot satisfy `failure`; a refusal's own text is pinned with `bodyContains`.
   - A step with no response (a dead server, a harness error) has no status, so it never satisfies
     an expectation.
+  - `status` may be a list, for a race whose symptoms answer more than one status (ent-21).
   - Every other expectation the request failed must be one the marker lists in `alsoFailing`
     (statement texts). Otherwise the run is a broken scenario, so a gap cannot hide a second,
     unexpected failure. ent-03 lists the leaked text it also finds; ent-15 lists the record it
@@ -616,9 +617,14 @@ Existing scenarios this builds on: 03 (review), 04 (events), 07 (user and tenant
   `ModelJarsEmbedder` (`MemoryServerConfig.java:93-96`), whose javadoc calls the handle thread-safe
   (`ModelJarsEmbedder.java:34`). The model's `RotaryTable` keeps per-call state (models
   `RotaryTable.java:340-367`), so concurrent calls race. At fifty writes, 41 of 50 failed locally and
-  17 of 50 on CI, every one `batchIndex out of range`. At a hundred, ten local runs each failed 83
-  to 100 of the writes, many with a second symptom of the same corrupted state, `softmax input
-  contains NaN`. The expectation accepts either text and requires one of them on every failed write.
+  17 of 50 on CI, every one `batchIndex out of range`. At a hundred, eighteen local runs each failed 82
+  to 100 of the writes, with other symptoms of the same corrupted state. Some were 400s from the
+  model's softmax guard reporting NaN or positive infinity in its input. In one run they were 500s,
+  whose cause in the server log is an `ArrayIndexOutOfBoundsException` in the model's
+  `EncoderForwardPass.embedTokens`. The marker accepts status 400 or 500 (`status` may be a list),
+  and every failed write must carry `batchIndex out of range`, `softmax input contains` or the
+  generic `Internal Server Error` body. The generic body is the one weak point: a 500 from another
+  defect would also be accepted.
   #466. A fix is in progress in a separate PR; when it lands, the marker comes off.
 
 ## 3. Predicted and measured
@@ -651,7 +657,7 @@ reports as a pass.
 | ent-18 | tenant-boundary-between-two-companies | PASS | passed | | |
 | ent-19 | restart-keeps-the-workspace | PASS | passed | | |
 | ent-20 | two-channels-writing-at-once | PASS (moderate) | passed with a pool of two; failed on CI under auto sizing (pool of one) | | see ent-21 |
-| ent-21 | concurrent-writes-on-a-single-embedder | not predicted (found by ent-20 on CI) | fails as expected (status 400) | #466 (bug) | step 1: every failed write 400 with `batchIndex out of range` or `softmax input contains NaN`; 100 writes, 10 of 10 local runs failed, 83 to 100 of the writes in each |
+| ent-21 | concurrent-writes-on-a-single-embedder | not predicted (found by ent-20 on CI) | fails as expected (status 400 or 500) | #466 (bug) | step 1: every failed write 400 with `batchIndex out of range` or `softmax input contains` (NaN or positive infinity), or 500 (an `ArrayIndexOutOfBoundsException` in the model's encoder, behind the generic error body); 100 writes, 18 of 18 local runs failed, 82 to 100 of the writes in each |
 
 Nineteen of the twenty catalogued scenarios ran, and on the local machine every one came out as
 predicted: twelve pass and seven fail on a named gap. Phase 1 also predicted ent-09 to fail on the
