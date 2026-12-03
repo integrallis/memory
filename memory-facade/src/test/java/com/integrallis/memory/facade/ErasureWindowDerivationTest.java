@@ -41,8 +41,6 @@ import com.integrallis.memory.core.dreaming.DreamStage;
 import com.integrallis.memory.core.dreaming.Generation;
 import com.integrallis.memory.core.dreaming.Transcript;
 import com.integrallis.memory.core.graph.TrunkStrategy;
-import com.integrallis.memory.core.types.AgentTypes;
-import com.integrallis.memory.core.types.DecisionLog;
 import com.integrallis.memory.store.embedded.FileDocumentStore;
 import com.integrallis.memory.store.embedded.FileErasureLedger;
 import java.nio.file.Path;
@@ -286,39 +284,6 @@ class ErasureWindowDerivationTest {
                 Map.of(
                     "subject", "bengaluru", "predicate", "location", WriteAuthority.KEY, "HUMAN"),
                 f.clock.instant()));
-      }
-    },
-    /** A client's derivation, held to the same rule through the read-epoch overload. */
-    DECISION {
-      @Override
-      boolean lookups() {
-        return true;
-      }
-
-      @Override
-      void run(Fixture f) {
-        var readEpoch = f.memory.engine().erasureEpoch(JORDAN);
-        var read = f.memory.engine().get(JORDAN, "ep-1").orElseThrow();
-        f.memory.remember(
-            WHO,
-            MemoryRecord.create(
-                "decision-1",
-                JORDAN,
-                AgentTypes.DECISION,
-                "Decided, because " + read.content(),
-                Map.of(
-                    DecisionLog.RATIONALE_KEY,
-                    "the holder is known",
-                    Derivation.DERIVED_FROM_KEY,
-                    "ep-1,c-asia",
-                    "subject",
-                    "vault",
-                    "predicate",
-                    "decision",
-                    WriteAuthority.KEY,
-                    "HUMAN"),
-                f.clock.instant()),
-            readEpoch);
       }
     },
     INFERRED {

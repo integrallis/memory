@@ -580,24 +580,6 @@ public final class SecuredMemoryStore {
   }
 
   /**
-   * As {@link #admit(Principal, MemoryRecord, java.util.function.Function, AdmissionSettings,
-   * MemoryGovernor, Instant)}, for a record this system derived (#317, #340): refused with {@code
-   * MemoryStore.StaleErasureEpochException} if the segment's erasure epoch is no longer {@code
-   * readEpoch}, the epoch the derivation captured before it read its sources.
-   */
-  public AdmissionDecision admit(
-      Principal principal,
-      MemoryRecord candidate,
-      java.util.function.Function<String, float[]> embed,
-      AdmissionSettings settings,
-      MemoryGovernor governor,
-      Instant now,
-      long readEpoch) {
-    return admit(
-        principal, candidate, embed, settings, governor, now, Long.valueOf(readEpoch), false);
-  }
-
-  /**
    * Admission of a record the engine itself wrote (dreaming acceptance, consolidation's summaries):
    * checked for the principal it is written for exactly as {@link #admit} is, except that it may
    * carry the provenance only the engine stamps (a system authority, reserved keys). No user-facing

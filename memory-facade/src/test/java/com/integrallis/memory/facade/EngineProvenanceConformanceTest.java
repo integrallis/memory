@@ -79,9 +79,6 @@ class EngineProvenanceConformanceTest {
     return List.of(
         new Path("Memory.remember(Principal,MemoryRecord)", (m, r) -> m.remember(SELF, r)),
         new Path(
-            "Memory.remember(Principal,MemoryRecord,long)",
-            (m, r) -> m.remember(SELF, r, m.engine().erasureEpoch(JORDAN))),
-        new Path(
             "Memory.remember(Principal,MemoryRecord,AdmissionSettings)",
             (m, r) ->
                 m.remember(

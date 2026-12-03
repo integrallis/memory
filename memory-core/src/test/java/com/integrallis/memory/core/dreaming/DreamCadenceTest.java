@@ -83,7 +83,10 @@ class DreamCadenceTest {
         triggers,
         DreamCadence.defaultDream(clock),
         store,
-        segment -> List.of(new Transcript("s1", List.of(MemoryMessage.user("hello", T0)))),
+        segment ->
+            List.of(
+                new Transcript(
+                    "s1", java.util.Optional.empty(), List.of(MemoryMessage.user("hello", T0)))),
         clock,
         ticker);
   }
@@ -266,7 +269,11 @@ class DreamCadenceTest {
               // What a run reads: the ending session must still be there to be read.
               var seen =
                   live.get()
-                      ? List.of(new Transcript("s1", List.of(MemoryMessage.user("bye", T0))))
+                      ? List.of(
+                          new Transcript(
+                              "s1",
+                              java.util.Optional.empty(),
+                              List.of(MemoryMessage.user("bye", T0))))
                       : List.<Transcript>of();
               transcriptsSeen.add(seen);
               return seen;

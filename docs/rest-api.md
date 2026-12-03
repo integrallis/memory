@@ -251,11 +251,11 @@ is attached, so it never keeps an erased segment's lines.
 `/config` reports `erasure.followOnDerivationsDropped` and `erasure.tierDerivationsDropped`, and
 the maintenance response's consolidation block reports `droppedByErasure`.
 
-**Known limit: client derivations.** The read-epoch check (`Memory.remember(principal, record,
-readEpoch)`) is a Java API. REST, MCP and CLI clients have no read-epoch opt-in, and no client
-surface sets `derivedFrom` or `rekeyedFrom` today. A Java caller that reads a record, waits out an
-erasure of its segment, and then writes a record derived from it through plain `remember` has that
-record kept: the store cannot see the caller's read. The erasure itself never reads
+**Known limit: client derivations.** The read-epoch check applies to the system's own derivations
+only. The Java overload `Memory.remember(principal, record, readEpoch)` was removed (review of #467):
+no surface reached it. No client surface sets `derivedFrom` or `rekeyedFrom` today. A caller that
+reads a record, waits out an erasure of its segment, and then writes a record derived from it
+through `remember` has that record kept: the store cannot see the caller's read. The erasure itself never reads
 or scans the journal however large it is; the purge pass removes the lines and counts them on the
 certificate. A roll-forward runs per segment,
 under that segment's exclusion and in the background, so erasures of other segments never wait for

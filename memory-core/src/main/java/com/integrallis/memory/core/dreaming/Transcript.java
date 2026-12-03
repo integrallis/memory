@@ -44,11 +44,6 @@ public record Transcript(
     messages = List.copyOf(messages);
   }
 
-  /** A transcript of the user's own session: no agent owns it. */
-  public Transcript(String sessionId, List<MemoryMessage> messages) {
-    this(sessionId, java.util.Optional.empty(), messages);
-  }
-
   /**
    * A SHA-256 over what was said: each message's role, time and text, in order.
    *
