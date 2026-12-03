@@ -19,8 +19,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.security.Principal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -39,21 +45,53 @@ class OneProcessPerDataDirTest {
         }
       };
 
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
+  private static final Principal JORDAN = Principal.user("jordan", "acme");
+
   private Memory open(Path path) {
     return Memory.builder().embedder(EMBEDDER).persistentIn(path).build();
+  }
+
+  private static void write(Memory memory, String id) {
+    memory.remember(
+        JORDAN,
+        MemoryRecord.create(
+            id,
+            SCOPE,
+            MemoryType.SEMANTIC,
+            "Note " + id + ".",
+            Map.of("authority", "HUMAN"),
+            Instant.now()));
+    assertThat(memory.get(JORDAN, SCOPE, id)).as("%s readable after its write", id).isPresent();
+  }
+
+  /**
+   * What a reopen must give back, beyond not throwing: the same store (what earlier owners wrote is
+   * there), writable, and held, so another open of {@code lockedPath} is refused while it is open.
+   * A reopen that silently opened a fresh store, or one that opened without taking the lock, passed
+   * the {@code sessions() != null} check this replaces.
+   */
+  private void assertOwnsTheStore(Memory reopened, Path lockedPath, String... earlier) {
+    for (var id : earlier) {
+      assertThat(reopened.get(JORDAN, SCOPE, id)).as("%s survives the reopen", id).isPresent();
+    }
+    write(reopened, "after-reopen");
+    assertThatThrownBy(() -> open(lockedPath))
+        .as("the reopened owner holds the lock")
+        .isInstanceOf(IllegalStateException.class);
   }
 
   @Test
   void aSecondOpenOfTheSameDataDirectoryIsRefused() {
     try (var first = open(directory)) {
-      assertThat(first.sessions()).isNotNull();
+      write(first, "first");
       assertThatThrownBy(() -> open(directory))
           .isInstanceOf(IllegalStateException.class)
           .hasMessageContaining("writer.lock")
           .hasMessageContaining("another memory process");
     }
     try (var reopened = open(directory)) {
-      assertThat(reopened.sessions()).isNotNull();
+      assertOwnsTheStore(reopened, directory, "first");
     }
   }
 
@@ -72,12 +110,12 @@ class OneProcessPerDataDirTest {
     var actual = Files.createDirectory(directory.resolve("actual"));
     var alias = Files.createSymbolicLink(directory.resolve("alias"), actual);
     try (var first = open(actual)) {
-      assertThat(first.sessions()).isNotNull();
+      write(first, "first");
       assertThatThrownBy(() -> open(alias)).isInstanceOf(IllegalStateException.class);
       assertThatThrownBy(() -> open(actual)).isInstanceOf(IllegalStateException.class);
     }
     try (var reopened = open(alias)) {
-      assertThat(reopened.sessions()).isNotNull();
+      assertOwnsTheStore(reopened, actual, "first");
     }
   }
 
@@ -87,18 +125,18 @@ class OneProcessPerDataDirTest {
     assertThatThrownBy(() -> open(directory)).isInstanceOf(java.io.UncheckedIOException.class);
     Files.delete(directory.resolve("sessions.log"));
     try (var reopened = open(directory)) {
-      assertThat(reopened.sessions()).isNotNull();
+      assertOwnsTheStore(reopened, directory);
     }
   }
 
   @Test
   void closingAnOldOwnerTwiceDoesNotReleaseTheNewOwnersLock() {
     var first = open(directory);
+    write(first, "first");
     first.close();
     try (var second = open(directory)) {
-      assertThat(second.sessions()).isNotNull();
       first.close();
-      assertThatThrownBy(() -> open(directory)).isInstanceOf(IllegalStateException.class);
+      assertOwnsTheStore(second, directory, "first");
     }
   }
 
@@ -113,10 +151,11 @@ class OneProcessPerDataDirTest {
             .persistentIn(directory)
             .attachmentStore(attachments)
             .build();
+    write(memory, "before-failed-close");
     attachments.close();
     assertThatThrownBy(memory::close).isInstanceOf(java.io.UncheckedIOException.class);
     try (var reopened = open(directory)) {
-      assertThat(reopened.sessions()).isNotNull();
+      assertOwnsTheStore(reopened, directory, "before-failed-close");
     }
   }
 }

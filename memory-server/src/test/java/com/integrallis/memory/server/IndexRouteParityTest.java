@@ -143,6 +143,15 @@ class IndexRouteParityTest {
       }
     }
     if (real == null) {
+      // CI restores the model-weights cache and may download on a miss, so there a missing model
+      // is a broken build, not a skip (as S3FloorRestoreTest treats a missing Docker).
+      if (System.getenv("CI") != null) {
+        throw new IllegalStateException(
+            "CI must run the real-embedder fixture, and "
+                + MODEL
+                + " did not load: "
+                + realUnavailable);
+      }
       abort("embedding model unavailable, skipping the real-embedder fixture: " + realUnavailable);
     }
     return real;

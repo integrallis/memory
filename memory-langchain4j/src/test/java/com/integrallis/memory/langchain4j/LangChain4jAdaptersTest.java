@@ -266,21 +266,84 @@ class LangChain4jAdaptersTest {
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
         T0);
-    var retriever =
+    engine.admit(
+        MemoryRecord.create(
+            "m2",
+            JORDAN,
+            MemoryType.SEMANTIC,
+            "Window seats were sold out on the Lisbon flight.",
+            Map.of(),
+            T0),
+        EMBEDDER.embed("Window seats were sold out on the Lisbon flight."),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0);
+    // Distractors in the same segment that share no word with the query, and a memory that does
+    // share them but belongs to someone else. With a single memory seeded, a retriever that
+    // ignored the query, the limit or the caller's segment returned the same single hit.
+    for (var distractor :
+        List.of(
+            "The office closes at six on Fridays.",
+            "Quarterly planning starts in March.",
+            "The team lunch is booked for Thursday.")) {
+      engine.admit(
+          MemoryRecord.create(
+              "d" + distractor.length(), JORDAN, MemoryType.SEMANTIC, distractor, Map.of(), T0),
+          EMBEDDER.embed(distractor),
+          AdmissionSettings.defaults(),
+          MemoryGovernor.none(),
+          T0);
+    }
+    engine.admit(
+        MemoryRecord.create(
+            "kim-seats",
+            MemoryScope.of("acme", "kim"),
+            MemoryType.SEMANTIC,
+            "Kim prefers window seats too.",
+            Map.of(),
+            T0),
+        EMBEDDER.embed("Kim prefers window seats too."),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0);
+    var relevant = List.of("m1", "m2");
+
+    // The limit holds: two memories are relevant, one is asked for.
+    var top =
         MemoryContentRetriever.builder()
             .store(secured)
             .actingAs(SELF, JORDAN)
             .embedder(EMBEDDER)
-            .build();
+            .limit(1)
+            .build()
+            .retrieve(Query.from("window seats"));
+    assertThat(top)
+        .extracting(c -> c.textSegment().metadata().getString("memoryId"))
+        .singleElement()
+        .isIn(relevant);
 
-    var contents = retriever.retrieve(Query.from("window seats"));
+    // With room for everything, exactly the relevant memories of the caller's own segment.
+    var contents =
+        MemoryContentRetriever.builder()
+            .store(secured)
+            .actingAs(SELF, JORDAN)
+            .embedder(EMBEDDER)
+            .limit(10)
+            .build()
+            .retrieve(Query.from("window seats"));
+    assertThat(contents)
+        .extracting(c -> c.textSegment().metadata().getString("memoryId"))
+        .containsExactlyInAnyOrderElementsOf(relevant);
 
-    assertThat(contents).hasSize(1);
-    var segment = contents.getFirst().textSegment();
-    assertThat(segment.text()).contains("window seats");
+    var segment =
+        contents.stream()
+            .map(c -> c.textSegment())
+            .filter(t -> "m1".equals(t.metadata().getString("memoryId")))
+            .findFirst()
+            .orElseThrow();
+    assertThat(segment.text()).isEqualTo("Jordan prefers window seats.");
     // Not an anonymous chunk: an application can say when it learned this and what kind of
     // memory it is.
-    assertThat(segment.metadata().getString("memoryId")).isEqualTo("m1");
     assertThat(segment.metadata().getString("memoryType")).isEqualTo("semantic");
     assertThat(segment.metadata().getString("recordedAt")).isEqualTo(T0.toString());
     // #59: an asserted memory says so; it carries no computation.
