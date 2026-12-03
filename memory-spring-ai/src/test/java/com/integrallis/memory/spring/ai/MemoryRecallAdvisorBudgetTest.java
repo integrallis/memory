@@ -22,7 +22,9 @@ import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.text.TokenEstimator;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.packing.GreedyContextPacker;
 import com.integrallis.memory.security.SecuredMemoryStore;
@@ -113,30 +115,66 @@ class MemoryRecallAdvisorBudgetTest {
   }
 
   @Test
-  void withBudget_packsToCeilingAndReportsUsage() {
+  void withBudget_dropsTheTailAndReportsWhatItKept() {
     buildStore();
+    // Every text costs 10 tokens, the header included, so the arithmetic is exact: a budget of 30
+    // leaves 20 for records after the header, room for two of the three recalled memories.
+    TokenEstimator tenEach = text -> 10;
     var advisor =
         MemoryRecallAdvisor.builder()
             .store(secured)
             .actingAs(P, SCOPE)
             .embedder(text -> EMBED)
             .limit(5)
-            .budgetTokens(
-                100) // enough for header (~35 tokens) plus at least one memory (~7 tokens)
+            .budgetTokens(30)
             .packer(new GreedyContextPacker())
+            .estimator(tenEach)
+            .clock(Clock.fixed(T0, java.time.ZoneOffset.UTC))
+            .build();
+    var query = "What do you know about Jordan?";
+    // The order the advisor sees: the same recall it makes, so the tail is known, not assumed.
+    var ranked =
+        secured.recall(P, SCOPE, query, EMBED, 5, MemoryFilter.any(), T0).stream()
+            .map(MemoryRecord::content)
+            .toList();
+    assertThat(ranked).as("all three memories are recalled before packing").hasSize(3);
+
+    var text =
+        advisor.before(userSays(query), null).prompt().getInstructions().getFirst().getText();
+
+    // The two best-ranked memories are packed; the tail one is dropped, and the footer says two.
+    assertThat(text).contains(ranked.get(0), ranked.get(1));
+    assertThat(text).doesNotContain(ranked.get(2));
+    assertThat(text).contains("[context: 30/30 tokens, 2 memories]");
+  }
+
+  @Test
+  void withBudget_roomForEverythingKeepsEverythingAndSaysSo() {
+    buildStore();
+    TokenEstimator tenEach = text -> 10;
+    var advisor =
+        MemoryRecallAdvisor.builder()
+            .store(secured)
+            .actingAs(P, SCOPE)
+            .embedder(text -> EMBED)
+            .limit(5)
+            .budgetTokens(100)
+            .packer(new GreedyContextPacker())
+            .estimator(tenEach)
             .clock(Clock.fixed(T0, java.time.ZoneOffset.UTC))
             .build();
 
-    var request = userSays("What do you know about Jordan?");
-    var result = advisor.before(request, null);
-    var system = result.prompt().getInstructions().getFirst();
+    var text =
+        advisor
+            .before(userSays("What do you know about Jordan?"), null)
+            .prompt()
+            .getInstructions()
+            .getFirst()
+            .getText();
 
-    // At least one memory should fit inside the budget; footer reports usage.
-    String text = system.getText();
-    assertThat(text).contains("Jordan likes jazz.");
-    assertThat(text).contains("[context:");
-    assertThat(text).contains("tokens,");
-    assertThat(text).contains("memories]");
+    // The control for the test above: the same store under a budget with room for all three.
+    assertThat(text).contains("Jordan likes jazz.", "Jordan lives in Portland.", "cat named Mochi");
+    assertThat(text).contains("[context: 40/100 tokens, 3 memories]");
   }
 
   @Test

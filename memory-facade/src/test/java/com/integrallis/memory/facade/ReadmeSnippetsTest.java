@@ -324,6 +324,17 @@ class ReadmeSnippetsTest {
       try {
         opened = embedder.getMethod("open", String.class).invoke(null, model.group(1));
       } catch (InvocationTargetException e) {
+        // CI restores the model-weights cache and may download on a miss, so there a missing
+        // model is a broken build, not a skip (as S3FloorRestoreTest treats a missing Docker).
+        if (System.getenv("CI") != null) {
+          throw new IllegalStateException(
+              "CI must run README snippet '"
+                  + snippet.name()
+                  + "', and "
+                  + model.group(1)
+                  + " did not load",
+              e.getCause());
+        }
         abort("model " + model.group(1) + " unavailable, skipping the run: " + e.getCause());
         return;
       }

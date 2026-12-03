@@ -40,7 +40,8 @@ import org.junit.jupiter.api.Test;
  * correctly but cannot show that recall is <em>semantic</em>. These tests retrieve memories that
  * share no words with the query, which only works if the vectors carry meaning.
  *
- * <p>They skip rather than fail when the model cannot be loaded, so an offline build stays green.
+ * <p>They skip rather than fail when the model cannot be loaded, so an offline build stays green;
+ * under CI (the {@code CI} environment variable set) a model that cannot load fails the build.
  */
 class RealEmbeddingRecallTest {
 
@@ -59,6 +60,11 @@ class RealEmbeddingRecallTest {
     try {
       embedder = ModelJarsEmbedder.open(MODEL);
     } catch (RuntimeException | LinkageError e) {
+      // CI restores the model-weights cache and may download on a miss, so there a missing model
+      // is a broken build, not a skip (as S3FloorRestoreTest treats a missing Docker).
+      if (System.getenv("CI") != null) {
+        throw new IllegalStateException("CI must run the real-embedder tests: " + MODEL, e);
+      }
       abort("embedding model unavailable, skipping: " + e.getMessage());
     }
     store =
