@@ -38,12 +38,9 @@ memory.server.guarded.config  debt-2026-12-02 #448
 memory.server.index  debt-2026-12-02 #448
 memory.server.isolation.require-session  debt-2026-12-02 #448
 memory.server.profile  debt-2026-12-02 #448
-memory.server.rerank.enabled  debt-2026-12-02 #448
 memory.server.rerank.model  debt-2026-12-02 #448
 memory.server.rerank.over-fetch  debt-2026-12-02 #448
-memory.server.retrieval.graph-hops  debt-2026-12-02 #448
 memory.server.retrieval.narrate-expansion  debt-2026-12-02 #448
-memory.server.retrieval.recency  debt-2026-12-02 #448
 memory.server.retrieval.source-channel  debt-2026-12-02 #448
 memory.server.sessions.auto-compact  debt-2026-12-02 #448
 memory.server.sessions.keep-recent  debt-2026-12-02 #448

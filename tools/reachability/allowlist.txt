@@ -3,11 +3,8 @@
 # it, or replace the tag with the real reason it is library-only). See #448.
 
 # WP1 retrieval knobs (in progress)
-com.integrallis.memory.api.inference.Intent#isTemporal  debt-2026-12-02 #448
-com.integrallis.memory.api.query.RetrievalSettings#withDifficultyGateThreshold  debt-2026-12-02 #448
 com.integrallis.memory.api.query.RetrievalSettings#withDiversity  debt-2026-12-02 #448
 com.integrallis.memory.api.query.RetrievalSettings#withFusionSmoothing  debt-2026-12-02 #448
-com.integrallis.memory.api.query.RetrievalSettings#withFusionType  debt-2026-12-02 #448
 com.integrallis.memory.api.query.RetrievalSettings#withImportance  debt-2026-12-02 #448
 com.integrallis.memory.api.query.RetrievalSettings#withOverFetch  debt-2026-12-02 #448
 com.integrallis.memory.api.query.RetrievalSettings#withProfileCadence  debt-2026-12-02 #448
@@ -15,8 +12,6 @@ com.integrallis.memory.api.query.RetrievalSettings#withProfileCapTokens  debt-20
 com.integrallis.memory.api.query.RetrievalSettings#withSimilarityFloor  debt-2026-12-02 #448
 com.integrallis.memory.api.query.RetrievalSettings#withTrustQuota  debt-2026-12-02 #448
 com.integrallis.memory.api.query.RetrievalSettings#withoutDiversity  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#intentClassifier  debt-2026-12-02 #448
-com.integrallis.memory.core.inference.HeuristicIntentClassifier#<init>  debt-2026-12-02 #448
 com.integrallis.memory.core.retrieval.ReciprocalRankFusion#<init>  debt-2026-12-02 #448
 
 # WP3 dreaming stages (in progress)
