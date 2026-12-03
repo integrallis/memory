@@ -20,9 +20,11 @@ import com.integrallis.memory.api.model.MemoryScope;
 /**
  * Whether a writer has exceeded their admission quota for a segment (#56).
  *
- * <p>A writer is the principal a scope names ({@link #writerOf}): an agent by its id, otherwise the
- * user the scope belongs to. Never the {@code WriteAuthority} a write claims, which the caller
- * chooses and could change to get round the bound (#456 review).
+ * <p>A writer is the principal a scope names ({@link #writerOf}): for now the user the segment
+ * belongs to, whose agents share its count. Never the {@code WriteAuthority} a write claims, which
+ * the caller chooses and could change to get round the bound (#456 review), and not yet the agent:
+ * an {@code agentId} is not authenticated, so a caller rotating it would be a fresh writer each
+ * time (#475 review). Agents get their own count once agent identity is bound to a credential.
  *
  * <p>A quota is a last-line defence against injection: even an authority that is allowed to write
  * by the {@link WritePolicy} can be bounded in how many records it may add, so an attacker that
@@ -72,11 +74,14 @@ public interface AdmissionQuota {
   void record(String writer, MemoryScope scope);
 
   /**
-   * The writer a scope names: {@code agent:<id>} when it names an agent, else {@code user:<scope
-   * id>}.
+   * The writer a scope names: {@code user:<scope id>}, the segment's owner, whichever agent the
+   * scope also names.
    */
   static String writerOf(MemoryScope scope) {
-    return scope.agentId().map(agent -> "agent:" + agent).orElse("user:" + scope.scopeId());
+    // TODO(#458 S1): key on agent:<id> once the agent identity is credential-bound. Until then an
+    // unauthenticated agentId is caller-chosen, and keying on it would let rotation reset the
+    // count.
+    return "user:" + scope.scopeId();
   }
 
   /** Every writer is unbounded; the default everywhere. */

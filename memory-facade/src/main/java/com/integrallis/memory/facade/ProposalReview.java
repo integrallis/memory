@@ -331,20 +331,27 @@ public final class ProposalReview {
                 () ->
                     new NoSuchElementException(
                         "no proposal " + id + " for " + segment.segmentKey()));
-    return engine.atomically(
-        segment,
-        snapshot -> {
-          engine.requireEpoch(segment, readEpoch);
-          var current = new Generation(segment, snapshot.records(), snapshot.journal());
-          if (!current.stateHash().equals(expected)) {
-            throw StaleProposalException.moved(proposal, current);
-          }
-          preflight(who, proposal, records, current);
-          if (cadence.discard(id).isEmpty()) {
-            throw StaleProposalException.decided(id, current);
-          }
-          return commit(who, segment, proposal, records, lookup, closing);
-        });
+    // The typed decision gate, a model call, is asked about each record the proposal adds before
+    // the write lock is taken (#456, #475 review); every admission under it uses that answer.
+    var adding = records.stream().flatMap(Optional::stream).toList();
+    return engine.atomicallyGated(
+        adding,
+        settings,
+        () ->
+            engine.atomically(
+                segment,
+                snapshot -> {
+                  engine.requireEpoch(segment, readEpoch);
+                  var current = new Generation(segment, snapshot.records(), snapshot.journal());
+                  if (!current.stateHash().equals(expected)) {
+                    throw StaleProposalException.moved(proposal, current);
+                  }
+                  preflight(who, proposal, records, current);
+                  if (cadence.discard(id).isEmpty()) {
+                    throw StaleProposalException.decided(id, current);
+                  }
+                  return commit(who, segment, proposal, records, lookup, closing);
+                }));
   }
 
   /**
