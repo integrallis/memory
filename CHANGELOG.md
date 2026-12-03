@@ -40,6 +40,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
     prefix and check digit, ISBN-10 only after an ISBN label) as phones, nor ISBNs as cards (#479).
     A phone label (tel, phone, mobile, ...) before the number wins over both, and a bare 10-digit run
     with no label stays a phone. Corpus rows for both, and every phone main flagged still flagged.
+- Admission correctness (#64, #125, #293):
+  - Every admission decision now names the record that holds the posted text, checked for each
+    decision kind on the engine (`AdmissionOutcomeConformanceTest`, which fails when a new kind is
+    added without a case) and over REST (`AdmissionResponseConformanceHttpTest`). The journal line
+    of a claim left standing because it was less trusted (`SUPERSESSION_REFUSED` from
+    `ContradictsUntrusted`) now names the incumbent as `otherId`, as the policy-denied case already
+    did; before, it named nothing, so the incumbent's journal history missed the line.
+  - New: `POST /api/v1/memories/task-revert/preview` and `/apply` (#293), on the facade as
+    `Memory.previewTaskRevert` / `applyTaskRevert`, undo one task's direct writes: a dry run bound
+    by fingerprint, then retirement of the task's records and reinstatement of the beliefs they
+    superseded as new versions, with a review item where another writer changed the belief since.
+    Replaces `MemoryStore.revertRecords`, which no surface reached. Not exposed over MCP or the CLI.
+
 - CI hygiene and tests that could not tell on from off:
   - The e2e job runs on pushes to main as well as on pull requests; before, a merge never ran it.
   - New nightly workflow `e2e-slow.yml` (also `workflow_dispatch`, and any PR that edits it) runs

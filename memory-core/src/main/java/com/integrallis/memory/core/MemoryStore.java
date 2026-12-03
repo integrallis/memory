@@ -3776,119 +3776,217 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Reverts a set of records written by one task, restoring any belief they superseded that has not
-   * since been replaced by something outside the revert set (#293).
+   * The dry run of reverting one task's direct writes (#293): what {@link #applyTaskRevert} would
+   * retire, reinstate and hold for review, read under the write lock so it describes one state.
+   * Writes nothing and journals nothing. See {@link TaskRevertPlan} for what counts as the task's.
    *
-   * <p>Under the write lock: each record in {@code ids} is retired with a {@code RETRACTED} claim,
-   * then any record whose {@code supersededBy} chain consists solely of reverted and already-closed
-   * records is written again as a new version with a fresh id, its original embedding, and open
-   * validity. Reverting the same set twice restores nothing the second time.
+   * @param writer the segment, narrowed to the task's agent (none: the user writing directly) and
+   *     optionally its session
+   * @param since the instant the task started; inclusive
    */
-  public void revertRecords(MemoryScope scope, List<String> ids, String writerId, Instant now) {
-    Objects.requireNonNull(scope, "scope");
-    Objects.requireNonNull(ids, "ids");
-    Objects.requireNonNull(writerId, "writerId");
-    Objects.requireNonNull(now, "now");
+  public TaskRevertPlan planTaskRevert(MemoryScope writer, Instant since) {
+    Objects.requireNonNull(writer, "writer");
+    Objects.requireNonNull(since, "since");
     synchronized (writeLock) {
-      var revertSet = new java.util.HashSet<>(ids);
-      var idToRecord = new java.util.HashMap<String, MemoryRecord>();
-      for (var r : segmentRecords(scope)) {
-        idToRecord.put(r.id(), r);
-      }
-
-      // Step 1: retire every record in the revert list.
-      for (String id : ids) {
-        var recordOpt = get(scope, id);
-        if (recordOpt.isPresent()) {
-          var record = recordOpt.get();
-          if (record.validity().isOpenValidity()) {
-            var claim = InvalidationClaim.of(now, InvalidationReason.RETRACTED, writerId, now);
-            writeWithExistingEmbedding(record.withValidity(record.validity().invalidate(claim)));
-          }
-        }
-      }
-
-      // Rebuild the in-memory map after invalidation so chain checks see current state.
-      idToRecord.clear();
-      for (var r : segmentRecords(scope)) {
-        idToRecord.put(r.id(), r);
-      }
-
-      // Step 2: restore predecessors whose entire successor chain is in the revert set.
-      for (var candidate : idToRecord.values()) {
-        if (revertSet.contains(candidate.id())) {
-          continue; // a reverted record stays reverted
-        }
-        if (candidate.validity().isOpenValidity()) {
-          continue; // already current; nothing to restore
-        }
-        String successorId = candidate.metadata().get(SUPERSEDED_BY_KEY);
-        if (successorId == null || !revertSet.contains(successorId)) {
-          continue;
-        }
-
-        boolean shouldRestore = true;
-        String currentId = candidate.id();
-        while (currentId != null) {
-          var current = idToRecord.get(currentId);
-          if (current == null) {
-            break;
-          }
-          if (current.validity().isOpenValidity()) {
-            // Still-open record in the chain that is NOT being reverted.
-            shouldRestore = false;
-            break;
-          }
-          String nextId = current.metadata().get(SUPERSEDED_BY_KEY);
-          if (nextId == null) {
-            break;
-          }
-          if (!revertSet.contains(nextId)) {
-            shouldRestore = false;
-            break;
-          }
-          currentId = nextId;
-        }
-
-        if (shouldRestore) {
-          var original = idToRecord.get(candidate.id());
-          if (original == null) {
-            continue;
-          }
-          var metadata = new java.util.LinkedHashMap<>(original.metadata());
-          metadata.remove(SUPERSEDED_BY_KEY);
-          var restored =
-              version(
-                  original,
-                  java.util.UUID.randomUUID().toString(),
-                  metadata,
-                  new com.integrallis.memory.api.temporal.TemporalValidity(
-                      original.validity().validFrom(), java.util.Set.of(), now, Instant.MAX),
-                  now);
-          var vector =
-              index
-                  .vectorOf(original.id())
-                  .orElseThrow(
-                      () -> new IllegalStateException("no stored embedding for " + original.id()));
-          write(restored, vector, CandidateAccess.ALL);
-          var detail = "reverted by " + writerId;
-          journalIfPresent(restored, AdmissionJournal.Outcome.ADMITTED, original.id(), detail, now);
-        }
-      }
-      commitIndexes();
+      return TaskRevertPlan.compute(segmentRecords(writer.segment()), writer, since);
     }
   }
 
-  private void journalIfPresent(
-      MemoryRecord record,
-      AdmissionJournal.Outcome outcome,
-      String relatedId,
-      String detail,
+  /**
+   * Reverts one task's direct writes (#293), in the {@link #revertPredicateConsolidation} pattern:
+   * history is written, never erased. Under the write lock the dry run is computed again and must
+   * match {@code fingerprint}; then each record the task wrote that is still current is retired by
+   * a RETRACTED claim at its own valid-from (so as known now it never held, while a query as of
+   * earlier knowledge still finds it), each earlier belief a task write superseded is written again
+   * as a new version, and each belief something other than the task changed since is written as a
+   * held version with a review item. Every record retired or written carries {@link
+   * TaskRevertPlan#TASK_REVERT_KEY}, and each gets a journal line naming the revert, so reverting
+   * twice reverts nothing the second time.
+   *
+   * @param by who asked, named on every claim
+   * @param authority the authority the revert carries; the scope's policy must let it admit (a
+   *     reinstated version is a write) and supersede (a retirement closes a record)
+   * @throws TaskRevertPlan.StaleException if the segment moved since the dry run (journalled
+   *     CONFLICT); nothing is reverted
+   * @throws TaskRevertPlan.RefusedException if the policy refuses the authority (journalled
+   *     REFUSED); nothing is reverted
+   */
+  public TaskRevertPlan.Outcome applyTaskRevert(
+      MemoryScope writer,
+      Instant since,
+      String fingerprint,
+      String by,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
       Instant now) {
-    var current = journal;
-    if (current != null) {
-      current.record(entryFor(record, outcome, relatedId, detail, now));
+    Objects.requireNonNull(writer, "writer");
+    Objects.requireNonNull(since, "since");
+    Objects.requireNonNull(fingerprint, "fingerprint");
+    Objects.requireNonNull(by, "by");
+    Objects.requireNonNull(now, "now");
+    var segment = writer.segment();
+    synchronized (writeLock) {
+      var plan = TaskRevertPlan.compute(segmentRecords(segment), writer, since);
+      var revertId = plan.revertId();
+      if (!plan.fingerprint().equals(fingerprint)) {
+        journalConsolidation(
+            segment,
+            "(task-revert)",
+            null,
+            null,
+            AdmissionJournal.Outcome.CONFLICT,
+            null,
+            "task revert by " + by + " refused: the segment moved since the dry run",
+            authority,
+            now);
+        throw new TaskRevertPlan.StaleException(fingerprint, plan.fingerprint());
+      }
+      if (plan.isEmpty()) {
+        return new TaskRevertPlan.Outcome(revertId, List.of(), List.of(), List.of());
+      }
+      var policy = writePolicies.forScope(segment);
+      var refusal =
+          retirementRefusal(java.util.Optional.ofNullable(authority), policy, "revert a task");
+      if (refusal == null && authority != null && !policy.mayAdmit(authority)) {
+        refusal =
+            "authority " + authority + " may not admit in this scope (" + policy.describe() + ")";
+      }
+      if (refusal != null) {
+        journalConsolidation(
+            segment,
+            "(task-revert)",
+            null,
+            null,
+            AdmissionJournal.Outcome.REFUSED,
+            null,
+            "task revert by " + by + " refused: " + refusal,
+            authority,
+            now);
+        throw new TaskRevertPlan.RefusedException(refusal);
+      }
+      var cause = "task revert " + revertId + " by " + by;
+      var taskContent = new java.util.HashSet<String>();
+      var retired = new ArrayList<String>();
+      for (var id : plan.retire()) {
+        var record = get(segment, id).orElseThrow();
+        taskContent.add(record.contentHash());
+        var claim =
+            InvalidationClaim.of(
+                record.validity().validFrom(), InvalidationReason.RETRACTED, by, now);
+        writeWithExistingEmbedding(
+            record
+                .withValidity(record.validity().invalidate(claim))
+                .withMetadata(TaskRevertPlan.TASK_REVERT_KEY, revertId));
+        retired.add(id);
+        journalConsolidation(
+            record,
+            AdmissionJournal.Outcome.RETIRED,
+            null,
+            cause + ": written by the task since " + since,
+            authority,
+            now);
+      }
+      var restored = new ArrayList<TaskRevertPlan.Restored>();
+      for (var reinstatement : plan.reinstate()) {
+        var taskWrite = get(segment, reinstatement.supersededBy()).orElseThrow();
+        taskContent.add(taskWrite.contentHash());
+        var version =
+            reinstatedVersion(segment, reinstatement.incumbentId(), revertId, taskContent, now);
+        writeReinstated(version, reinstatement.incumbentId());
+        restored.add(new TaskRevertPlan.Restored(reinstatement.incumbentId(), version.id()));
+        journalConsolidation(
+            version,
+            AdmissionJournal.Outcome.ADMITTED,
+            taskWrite.id(),
+            cause + ": reinstated " + reinstatement.incumbentId() + ", superseded by the task",
+            authority,
+            now);
+      }
+      var items = new ArrayList<String>();
+      for (var held : plan.review()) {
+        get(segment, held.taskWriteId()).ifPresent(t -> taskContent.add(t.contentHash()));
+        var version =
+            reinstatedVersion(segment, held.incumbentId(), revertId, taskContent, now)
+                .withMetadata(REVIEW_KEY, "pending");
+        writeReinstated(version, held.incumbentId());
+        var item =
+            new com.integrallis.memory.api.review.ReviewItem(
+                "review-" + java.util.UUID.randomUUID(),
+                segment,
+                held.currentId().isPresent()
+                    ? com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT
+                    : com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED,
+                version.id(),
+                held.currentId(),
+                held.currentId().isPresent() ? List.of() : List.of(held.incumbentId()),
+                cause + ": " + held.reason(),
+                com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+                now,
+                java.util.Optional.empty());
+        putReview(reviewKeyOf(segment, item.id()), ReviewItemCodec.encode(item));
+        items.add(item.id());
+        journalConsolidation(
+            version,
+            AdmissionJournal.Outcome.ADMITTED,
+            held.incumbentId(),
+            cause
+                + ": held "
+                + held.incumbentId()
+                + " for review "
+                + item.id()
+                + ", "
+                + held.reason(),
+            authority,
+            now);
+      }
+      commitIndexes();
+      cascadeRetiredSources();
+      return new TaskRevertPlan.Outcome(revertId, retired, restored, items);
     }
+  }
+
+  /**
+   * A new version of {@code incumbentId} for a task revert: its content and metadata without the
+   * supersession pointer, its own valid-from, and only the claims the task's writes did not cause,
+   * recorded at {@code now} under {@code <id>~<revertId>}.
+   */
+  private MemoryRecord reinstatedVersion(
+      MemoryScope segment,
+      String incumbentId,
+      String revertId,
+      java.util.Set<String> taskContent,
+      Instant now) {
+    var original = get(segment, incumbentId).orElseThrow();
+    var metadata = new java.util.LinkedHashMap<>(original.metadata());
+    metadata.remove(SUPERSEDED_BY_KEY);
+    metadata.remove(REVIEW_KEY);
+    metadata.put(TaskRevertPlan.TASK_REVERT_KEY, revertId);
+    metadata.put(TaskRevertPlan.REINSTATES_KEY, incumbentId);
+    var kept = new java.util.LinkedHashSet<InvalidationClaim>();
+    for (var claim : original.validity().invalidations()) {
+      if (claim.causeContentHash().map(taskContent::contains).orElse(false)) {
+        continue;
+      }
+      kept.add(claim);
+    }
+    return version(
+        original,
+        incumbentId + "~" + revertId,
+        metadata,
+        new com.integrallis.memory.api.temporal.TemporalValidity(
+            original.validity().validFrom(), kept, now, Instant.MAX),
+        now);
+  }
+
+  /** Writes a reinstated version with the original's stored embedding. */
+  private void writeReinstated(MemoryRecord version, String incumbentId) {
+    var vector =
+        index
+            .vectorOf(incumbentId)
+            .orElseThrow(
+                () ->
+                    new IllegalStateException(
+                        "no stored embedding to carry over for " + incumbentId));
+    write(version, vector, CandidateAccess.ALL);
   }
 
   /**
