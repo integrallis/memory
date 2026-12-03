@@ -91,7 +91,11 @@ class NoRegressionAgainstMainPhonesTest {
             "Egypt mobile 1012345678",
             "phone_at: 4155550192",
             "created_at 2125550192 is the desk",
-            "His number 0-306-40615-2")
+            "His number 0-306-40615-2",
+            // Review of #487 at 23c76e4a: area codes 201-209 after a timestamp label.
+            "created_at 2025550192 is the DC desk",
+            "updated 2015550123 for the Newark office",
+            "time: 2065550100 is the Seattle line")
             .stream());
   }
 
