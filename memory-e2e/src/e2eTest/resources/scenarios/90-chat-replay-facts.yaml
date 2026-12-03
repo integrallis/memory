@@ -1,0 +1,78 @@
+name: chat-replay-facts
+source: >-
+  Test infrastructure, recorded-model replay (ChatReplay, memory-inference; ChatReplayWiring,
+  memory-server). Fixture chat-replay/org.modeljars.huggingface_unsloth.qwen3.5-4b-gguf.q4_k_m_3.5.0-q4_k_m.2.json
+  was recorded 2026-12-03 by this bootJar in record mode from the real Qwen3.5 4B Q4_K_M (artifact
+  sha256 00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4, rust-ffm,
+  chatml-no-think) storing the first sentence below, as scenario 13 does with the live model.
+story: >-
+  With the test-only chat replay switched on, the server turns my sentence into the same claim the
+  real local model produced when it was recorded, without loading the model's weights; a sentence
+  nobody recorded is a loud failure rather than a silent whole-text store; and with replay
+  switched off the server reports it off.
+server:
+  env:
+    MEMORY_EMBEDDER: minilm
+    MEMORY_FACTS: "true"
+    # memory.facts.fail-on-error: a failed extraction (here, a replay miss) refuses the write.
+    MEMORY_FACTS_FAIL_ON_ERROR: "true"
+    MEMORY_TESTING_ENABLED: "true"
+    MEMORY_TESTING_CHAT_REPLAY: replay
+    MEMORY_TESTING_CHAT_REPLAY_DIR: "${chatReplayFixtures}"
+  config:
+    testing: "true"
+    hostedClientsConstructed: "0"
+steps:
+  - config: {}
+    expect:
+      fields:
+        data.chatReplay: replay
+        data.chatReplayServed: "0"
+        data.factsModel: "modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2"
+        data.factsRoute: "replay modeljars/rust-ffm template=chatml-no-think fixture=org.modeljars.huggingface_unsloth.qwen3.5-4b-gguf.q4_k_m_3.5.0-q4_k_m.2.json"
+  - remember: {userId: erin, authority: HUMAN, text: "Maria Okafor works at Initech as a data engineer."}
+    expect:
+      status: 201
+      fields:
+        data.metadata.subject: maria-okafor
+        data.metadata.predicate: employer
+        data.metadata.object: Initech
+  - config: {}
+    expect:
+      fields:
+        data.chatReplayServed: "1"
+        data.chatReplayFixtures: org.modeljars.huggingface_unsloth.qwen3.5-4b-gguf.q4_k_m_3.5.0-q4_k_m.2.json
+        data.chatReplayMisses: "0"
+        data.factsCalls: "1"
+        data.factsCallFailures: "0"
+  - recall: {userId: erin, query: "Where does Maria Okafor work?", limit: 3}
+    expect:
+      top: {k: 3, text: "Initech"}
+  - note: a sentence the fixture does not hold is a replay miss, and fail-on-error refuses the write
+    remember: {userId: erin, authority: HUMAN, text: "Grace Hopper works at Univac."}
+    expect: {status: 500}
+  - config: {}
+    expect:
+      fields:
+        data.chatReplayMisses: "1"
+        data.factsCallFailures: "1"
+  - recall: {userId: erin, query: "Where does Grace Hopper work?", limit: 3}
+    expect:
+      excludes: ["Univac"]
+  - note: replay off (and extraction off, so no 2.7 GB model is opened) over the same data
+    restart:
+      env:
+        MEMORY_TESTING_CHAT_REPLAY: "off"
+        MEMORY_TESTING_CHAT_REPLAY_DIR: ""
+        MEMORY_FACTS: "false"
+  - config: {}
+    expect:
+      fields:
+        data.chatReplay: "off"
+        data.chatReplayDir: ""
+        data.factsRoute: "modeljars (off)"
+  - remember: {userId: erin, authority: HUMAN, text: "Grace Hopper works at Univac."}
+    expect:
+      status: 201
+      fields:
+        data.metadata.subject: <absent>

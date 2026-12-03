@@ -1,0 +1,40 @@
+name: corpus-hotpotqa-sample
+source: >-
+  HotpotQA distractor dev (Yang et al., EMNLP 2018, CC BY-SA 4.0) as distributed in HippoRAG's
+  reproduce/dataset/hotpotqa.json (OSU-NLP-Group/HippoRAG, MIT) at commit
+  d5c8329422e0a0b834a15874545cb6a74b4f9b26, sha256
+  3ad9c0bcbf93f41d7004ca6007049c904d2605046b314a2f7ecfb379c64cba6d (the pin in memory-bench
+  DatasetSource.java "hotpotqa"). The corpus step (CorpusStep).
+story: >-
+  Given a multi-hop question and its ten candidate paragraphs, it brings back the paragraphs that
+  answer it within the first five results. Retrieval only and deterministic on the default
+  embedder; each question's found/evidence count is pinned from a run of this build, so a change
+  in retrieval fails the suite in either direction.
+# The sample: the first five questions in file order. One memory per context paragraph
+# ("<title>: <sentences>"), a fresh user per question; the evidence is every paragraph a
+# supporting fact names (two per question here). Functional pins from one build, not a quality
+# claim: quality numbers belong to memory-bench with replicates. Pinned from the 2026-12-03 run
+# of this branch (test/usage-foundations) on embeddinggemma: three questions find one of their
+# two supporting paragraphs in the top 5 and two find both.
+server:
+  env: {}
+  config:
+    embedder: gemma
+    facts: "false"
+    rerank: "false"
+steps:
+  - corpus:
+      dataset:
+        name: hotpotqa
+        url: https://raw.githubusercontent.com/OSU-NLP-Group/HippoRAG/d5c8329422e0a0b834a15874545cb6a74b4f9b26/reproduce/dataset/hotpotqa.json
+        sha256: 3ad9c0bcbf93f41d7004ca6007049c904d2605046b314a2f7ecfb379c64cba6d
+        license: "HotpotQA CC BY-SA 4.0 (Yang et al. 2018); HippoRAG repository MIT"
+      format: hotpotqa
+      namespace: corpus-hotpotqa
+      k: 5
+      items:
+        - {id: "5abe953b5542993f32c2a170", expect: "1/2"}
+        - {id: "5ab69f9a554299710c8d1ef8", expect: "2/2"}
+        - {id: "5abc030e554299642a094bdc", expect: "2/2"}
+        - {id: "5ae6c2285542995703ce8b9a", expect: "1/2"}
+        - {id: "5ab57fc4554299488d4d99c0", expect: "1/2"}
