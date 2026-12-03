@@ -5,7 +5,8 @@ name: CI
 # self-checks. Until 2026-11-02 the only verification was a local ./gradlew build recorded in each
 # PR; this is that command, run by a machine the author does not control. No key is needed. The
 # build job restores the e2e job's model-weights cache so the embedder concurrency test (#466) runs
-# on real weights; the probe test is gated off by design.
+# on real weights, and the real-embedder tests fail under CI rather than skip when a model cannot
+# load; the probe test is gated off by design.
 
 on:
   push:
@@ -193,7 +194,6 @@ jobs:
     # memory-server/build.gradle.kts, so a marker bump downloads afresh. The LongMemEval-S file (MIT)
     # is cached by its pinned SHA-256; it never enters the repository. A cold run downloads both.
     name: End-to-end scenarios against the running server
-    if: github.event_name == 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 60

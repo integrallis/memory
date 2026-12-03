@@ -83,7 +83,8 @@ val e2eTestTask =
         }
         // Scenarios marked `slow:` (real generation-model weights, minutes of inference) are
         // reported as skipped unless -Pe2e.slow=true. CI's default run leaves them out, so a cold
-        // model cache does not turn the job into a multi-gigabyte download.
+        // model cache does not turn the job into a multi-gigabyte download; -Pe2e.slow=only runs
+        // them alone, as the nightly e2e-slow workflow does.
         systemProperty("memory.e2e.slow", providers.gradleProperty("e2e.slow").getOrElse("false"))
         // The server's port, its data directory and its models are external state: never cached.
         outputs.upToDateWhen { false }

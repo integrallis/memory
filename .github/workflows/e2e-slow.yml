@@ -1,0 +1,122 @@
+name: E2E slow scenarios
+
+# The memory-e2e scenarios marked `slow:` (real local generation models, minutes of CPU inference
+# each) are left out of the PR and main e2e job so a cold cache does not turn it into a
+# multi-gigabyte download. This workflow runs them, and only them (-Pe2e.slow=only), every night
+# and on demand, against the bootJar of the commit it checks out. It also runs on a pull request
+# that changes this file, so an edit to it is exercised before it merges.
+#
+# The weights live in one cache entry, keyed by the marker coordinates memory-server declares, as
+# the e2e job's own entry is: a marker bump downloads afresh. That entry holds what the slow run
+# downloads, the embedder and Qwen3.5 4B Q4_K_M (2,740,937,888 bytes, read from the marker's
+# model.json), about 3 GB of the repository's 10 GB cache allowance. It is restored and saved
+# explicitly, and saved even when the run fails, so a failing night does not cost the next one the
+# download.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/e2e-slow.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-slow-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  slow:
+    name: Slow end-to-end scenarios (local generation models)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Model cache key from the marker coordinates
+        id: markers
+        run: |
+          grep -o '"org\.modeljars\.huggingface:[^"]*"' memory-server/build.gradle.kts | sort | tee markers.txt
+          echo "key=modeljars-slow-$(sha256sum markers.txt | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Restore model weights
+        id: weights
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.modeljars/cache
+          key: ${{ steps.markers.outputs.key }}
+      - name: Run the slow scenarios
+        run: >
+          ./gradlew :memory-e2e:e2eTest -PreleasedArtifactsOnly=true -Pe2e.slow=only
+          --max-workers=2 --no-daemon --console=plain
+      - name: Save model weights
+        if: always() && steps.weights.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.modeljars/cache
+          key: ${{ steps.markers.outputs.key }}
+      - name: Report which scenarios ran; fail on any skip or any slow scenario missing
+        if: always()
+        run: |
+          du -sh ~/.modeljars/cache || true
+          python3 - <<'PY'
+          import glob, os, re, sys
+          import xml.etree.ElementTree as ET
+
+          # Every scenario file marked slow, by the name its testcase is reported under.
+          expected = {}
+          for path in sorted(glob.glob("memory-e2e/src/e2eTest/resources/scenarios/*.yaml")):
+              text = open(path, encoding="utf-8").read()
+              if re.search(r"^slow:", text, re.M):
+                  expected[re.search(r"^name:\s*(\S+)", text, re.M)[1]] = os.path.basename(path)
+
+          rows, failed = [], False
+          results = "memory-e2e/build/test-results/e2eTest/TEST-com.integrallis.memory.e2e.ScenarioTest.xml"
+          seen = {}
+          if os.path.exists(results):
+              for case in ET.parse(results).getroot().iter("testcase"):
+                  name = case.get("name")
+                  if case.find("skipped") is not None:
+                      status = "SKIPPED"
+                  elif case.find("failure") is not None or case.find("error") is not None:
+                      status = "FAILED"
+                  else:
+                      status = "passed"
+                  seen[name] = status
+                  rows.append((name, status, case.get("time")))
+          else:
+              print(f"no results at {results}: the suite did not run")
+              failed = True
+
+          lines = ["| scenario | file | result | seconds |", "|---|---|---|---|"]
+          for name, status, secs in rows:
+              lines.append(f"| {name} | {expected.get(name, '(not marked slow)')} | {status} | {secs} |")
+              if status != "passed" or name not in expected:
+                  failed = True
+          for name, file in expected.items():
+              if name not in seen:
+                  lines.append(f"| {name} | {file} | NOT RUN | |")
+                  failed = True
+          report = "\n".join(lines)
+          print(report)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("## Slow e2e scenarios\n\n" + report + "\n")
+          print(f"{len(expected)} marked slow, {sum(s == 'passed' for s in seen.values())} passed")
+          sys.exit(1 if failed or not expected else 0)
+          PY
+      - name: Retain server logs and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-slow-results
+          path: |
+            memory-e2e/build/e2e/**/*.log
+            memory-e2e/build/test-results/e2eTest/
+            memory-e2e/build/reports/tests/e2eTest/
+          retention-days: 30

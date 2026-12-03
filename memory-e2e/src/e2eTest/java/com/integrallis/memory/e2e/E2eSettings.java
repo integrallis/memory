@@ -84,11 +84,12 @@ final class E2eSettings {
   }
 
   /**
-   * Whether scenarios marked {@code slow} run ({@code -Pe2e.slow=true}). Off by default, so a run
-   * on a cold model cache does not spend its time downloading and running generation models.
+   * Whether scenarios marked {@code slow} run: {@code -Pe2e.slow=true} with the rest, {@code only}
+   * alone. Off by default, so a run on a cold model cache does not spend its time downloading and
+   * running generation models.
    */
-  static boolean slowEnabled() {
-    return Boolean.parseBoolean(System.getProperty("memory.e2e.slow", "false"));
+  static SlowMode slowMode() {
+    return SlowMode.parse(System.getProperty("memory.e2e.slow", "false"));
   }
 
   /** Optional: run only scenarios whose file name contains one of these, comma-separated. */
