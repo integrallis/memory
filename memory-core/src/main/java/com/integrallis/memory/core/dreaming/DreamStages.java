@@ -174,9 +174,31 @@ public final class DreamStages {
     return new StaleInvalidationStage();
   }
 
+  /** The markers by which a turn retracts the text right after them. */
+  private static final Set<String> STALE_MARKERS =
+      Set.of("no", "not", "wrong", "incorrect", "correction");
+
+  /**
+   * Whether {@code turn} retracts {@code text}: it contains the text right after a stale marker
+   * ({@code no}, {@code not}, {@code wrong}, {@code incorrect}, {@code correction},
+   * case-insensitive, optionally followed by a colon or comma). Stale invalidation acts on it;
+   * pattern notes do not count it as a recurrence.
+   */
+  static boolean retracts(String turn, String text) {
+    var at = turn.indexOf(text);
+    if (at < 0) {
+      return false;
+    }
+    var lower = turn.substring(0, at).trim().toLowerCase();
+    for (var marker : STALE_MARKERS) {
+      if (lower.endsWith(marker) || lower.endsWith(marker + ":") || lower.endsWith(marker + ",")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private final class StaleInvalidationStage implements DreamStage {
-    private static final Set<String> MARKERS =
-        Set.of("no", "not", "wrong", "incorrect", "correction");
 
     @Override
     public String name() {
@@ -198,8 +220,7 @@ public final class DreamStages {
             }
             var text = record.content();
             if (content.contains(text)) {
-              var before = content.substring(0, content.indexOf(text)).trim();
-              if (isStaleMarker(before)) {
+              if (retracts(content, text)) {
                 var span = new Citation.TranscriptSpan(transcript.sessionId(), i, i + 1);
                 var recordInput = new Citation.RecordInput(record.id(), record.contentHash());
                 changes.add(
@@ -215,18 +236,6 @@ public final class DreamStages {
         }
       }
       return List.copyOf(changes);
-    }
-
-    private static boolean isStaleMarker(String before) {
-      var lower = before.toLowerCase();
-      for (var marker : MARKERS) {
-        if (lower.endsWith(marker)
-            || lower.endsWith(marker + ":")
-            || lower.endsWith(marker + ",")) {
-          return true;
-        }
-      }
-      return false;
     }
   }
 
@@ -321,7 +330,8 @@ public final class DreamStages {
    * so it never restates its source verbatim (a verbatim note would be a duplicate of it). Its id
    * is determined by the source and the sessions, and a note whose id the generation already holds
    * is not proposed again; a record that is itself a pattern note ({@link #PATTERN_OF_KEY}) is
-   * never noted, and neither is one whose validity is closed.
+   * never noted, and neither is one whose validity is closed. A turn that retracts the text (as
+   * stale invalidation reads it) does not count as a recurrence.
    *
    * <p>The id is a SHA-256 over the source's id and the sorted session ids. A source has at most
    * one open note: when the sessions it recurs in grow past the note's, the stage proposes
@@ -360,7 +370,9 @@ public final class DreamStages {
         var text = record.content();
         var sessions = new java.util.TreeMap<String, Citation>();
         for (var transcript : transcripts) {
-          if (transcript.messages().stream().anyMatch(m -> m.content().contains(text))) {
+          // A turn retracting the text speaks against it, not of it again.
+          if (transcript.messages().stream()
+              .anyMatch(m -> m.content().contains(text) && !retracts(m.content(), text))) {
             // cite the whole transcript as a coarse span
             sessions.put(
                 transcript.sessionId(),
