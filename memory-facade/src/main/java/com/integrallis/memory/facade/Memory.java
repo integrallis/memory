@@ -1821,9 +1821,14 @@ public final class Memory implements AutoCloseable {
     if (engine.get(scope, id).isPresent() && secured.get(who, scope, id).isEmpty()) {
       return engine.journalHistory(scope, id).map(entries -> List.of());
     }
+    // The history follows supersession forward and includes lines naming the record as otherId, so
+    // it reaches other records' lines: each is filtered as the journal itself is (#307), or a
+    // private superseding record's line would come back (#293 re-review).
+    var readable = new java.util.HashSet<String>();
+    secured.since(who, scope, Instant.MIN).forEach(record -> readable.add(record.id()));
     return engine
         .journalHistory(scope, id)
-        .map(lines -> lines.stream().filter(entry -> clearedFor(who, entry)).toList());
+        .map(entries -> visibleLines(who, scope, entries, readable));
   }
 
   /**

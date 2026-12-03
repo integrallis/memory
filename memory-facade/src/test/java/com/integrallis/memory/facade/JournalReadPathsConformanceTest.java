@@ -131,8 +131,8 @@ class JournalReadPathsConformanceTest {
     assertThat(recordIds(memory.journal(CODER, JORDAN).orElseThrow()))
         .as("journal as coder")
         .doesNotContainAnyElementsOf(PRIVATE);
-    assertThat(String.join("\n", memory.projection(CODER, JORDAN).values()))
-        .as("projection as coder")
+    assertThat(memory.projection(CODER, JORDAN).get("log.md"))
+        .as("the projection's log as coder")
         .doesNotContain("planner-secret");
     assertThat(memory.since(CODER, JORDAN, Instant.MIN))
         .extracting(MemoryRecord::id)

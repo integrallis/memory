@@ -45,7 +45,8 @@ import java.util.Set;
  * @param ownerAgents if non-empty, the agent components a memory may have, with {@code ""} for a
  *     memory no agent owns (#478): how a secured recall keeps another agent's private memories out
  *     of an index's hit budget
- * @param validAt if present, the memory must have been true in the world at this instant
+ * @param validAt if present, the memory must have been true in the world at this instant; with
+ *     {@code knownAt}, as the system knew it then (claims recorded later do not count)
  * @param knownAt if present, the memory must have been the system's current record at this instant
  * @param minImportance the inclusive lower bound on importance, in {@code [0, 1]}
  * @param metadataEquals metadata pairs that must all be present with these exact values
@@ -265,7 +266,12 @@ public record MemoryFilter(
     if (excludedTypeIds.contains(record.typeId())) {
       return false;
     }
-    if (validAt.isPresent() && !record.validity().isValidAt(validAt.get())) {
+    // With both axes, validity is read as known at knownAt: a claim recorded after it (a
+    // retraction learned later) does not close the window for that reading.
+    if (validAt.isPresent()
+        && !(knownAt.isPresent()
+            ? record.validity().isValidAt(validAt.get(), knownAt.get())
+            : record.validity().isValidAt(validAt.get()))) {
       return false;
     }
     if (knownAt.isPresent() && !record.validity().wasKnownAt(knownAt.get())) {
