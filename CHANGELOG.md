@@ -123,8 +123,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
       and its source (new `Memory.remember(principal, record, settings, readEpoch)`), and MCP
       `memory_store`. An erasure that races the write is caught.
     - e2e scenario numbers are unique: the loader refuses two files sharing a numeric prefix.
-      `12-token-required` and `13-loopback-only` become `47-token-required` and
-      `48-loopback-only`.
+      `12-token-required` and `13-loopback-only` become `54-token-required` and
+      `55-loopback-only`.
 - Admission switches the server could not reach are properties now (#448 WP2), every one off or
   at the library default, reported on `/api/v1/config`, and documented in `application.yml`:
   - The typed decision gate (#69): `memory.server.admission.decision-gate.enabled` (off) asks, for
