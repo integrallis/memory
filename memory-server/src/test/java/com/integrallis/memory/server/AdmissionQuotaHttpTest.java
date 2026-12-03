@@ -120,8 +120,9 @@ class AdmissionQuotaHttpTest {
 
     // Per writer, not per role: the same caller naming another authority is still that writer.
     store(user, "HUMAN", "Jordan works at Acme.", status().isTooManyRequests());
-    // Another writer in the same segment (an agent) has its own count.
-    storeAs(user, "planner", "AGENT", "Jordan works at Acme.", status().isCreated());
+    // An agent in the same segment shares its user's count until agent identity is
+    // credential-bound (#458 S1): rotating agentId gains nothing.
+    storeAs(user, "planner", "AGENT", "Jordan works at Acme.", status().isTooManyRequests());
 
     var refusals =
         Files.readAllLines(Path.of(JOURNAL)).stream()
@@ -129,7 +130,7 @@ class AdmissionQuotaHttpTest {
             .map(AdmissionJournal.Entry::parse)
             .filter(entry -> entry.outcome() == AdmissionJournal.Outcome.REFUSED)
             .toList();
-    assertThat(refusals).hasSize(2);
+    assertThat(refusals).hasSize(3);
     assertThat(refusals.getFirst().detail()).startsWith("quota exceeded");
   }
 
@@ -156,6 +157,26 @@ class AdmissionQuotaHttpTest {
         .andExpect(jsonPath("$.data.text").value("Jordan's desk is on floor three."))
         .andExpect(jsonPath("$.data.metadata.supersededBy").doesNotExist())
         .andExpect(jsonPath("$.data.validTo").doesNotExist());
+  }
+
+  @Test
+  void aNoOpUpdatePastTheQuotaIsNotRefused() throws Exception {
+    var user = "quota-" + UUID.randomUUID();
+    var first = store(user, "AGENT", "Jordan's desk is on floor three.", status().isCreated());
+    store(user, "AGENT", "Jordan prefers tea.", status().isCreated());
+
+    // The same text: nothing changes, so nothing is refused (#475 review R3).
+    mvc.perform(
+            put("/api/v1/memories/semantic/" + first)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "userId", user,
+                            "memoryType", "semantic",
+                            "text", "Jordan's desk is on floor three.",
+                            "authority", "AGENT"))))
+        .andExpect(status().isOk());
   }
 
   @Test

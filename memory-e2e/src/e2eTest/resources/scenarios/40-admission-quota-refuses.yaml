@@ -3,8 +3,9 @@ source: "#56 per-writer admission quota; #448 WP2 (memory.server.admission.quota
 story: >-
   With an admission quota of two per writer, my third memory in my segment is refused with 429
   and nothing is stored, the refusal is in the decision journal, naming another authority does not
-  get round it while another agent writing into my segment has its own count, an update past the
-  quota is refused and leaves the memory it would have replaced current, and a session promotion
+  get round it, an update past the
+  quota is refused and leaves the memory it would have replaced current while one that changes
+  nothing is not refused, agents writing into my segment share my count, and a session promotion
   past the quota keeps what it could not admit staged and says so.
 # The contrast is 41-admission-quota-off.yaml: the same writes, no quota, all stored.
 server:
@@ -43,9 +44,12 @@ steps:
       fields:
         data.text: "Quinn's flight to Oslo leaves at 07:40."
         data.metadata.supersededBy: <absent>
-  - note: another agent writing into the same segment has its own count
+  - note: an update that changes nothing is not refused, whatever the quota
+    update: {id: "${flight}", userId: quinn, authority: AGENT, text: "Quinn's flight to Oslo leaves at 07:40."}
+    expect: {status: 200}
+  - note: an agent in the segment shares its user's count until agent identity is credential-bound (#458 S1)
     remember: {userId: quinn, agentId: planner, authority: AGENT, text: "Quinn's return flight is on Sunday."}
-    expect: {status: 201}
+    expect: {status: 429}
   - note: a session promotion past the quota keeps what it could not admit staged
     request:
       method: POST

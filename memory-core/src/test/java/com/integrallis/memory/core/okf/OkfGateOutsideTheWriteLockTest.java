@@ -100,5 +100,8 @@ class OkfGateOutsideTheWriteLockTest {
     release.countDown();
     assertThat(pending.get(5, TimeUnit.SECONDS).items()).hasSize(1);
     assertThat(OkfReimportTest.onlyCurrent(store).content()).isEqualTo("Ana works in Porto.");
+    // The answer asked before the lock is the one the admission used (#475 review R1).
+    assertThat(store.gateAnswersUsed()).isEqualTo(1);
+    assertThat(store.gateFallbacks()).isZero();
   }
 }
