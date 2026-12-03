@@ -6,17 +6,21 @@ story: >-
 # Synthetic functional fixture, not a benchmark. The same concurrent writes as ent-20, doubled to a
 # hundred so the race shows on every run, with the embedder pinned at one instance: what auto sizing
 # gives on any host with fewer than six cores, GitHub's runners included. Every failed write must be
-# the race's own 400, so a dead server or another error cannot stand in for it. The race shows two
-# symptoms of the same shared model state: "batchIndex out of range" from RotaryTable and, at a
-# hundred writes, often "softmax input contains NaN" (measured: 10 local runs on an i7-9750H, 83 to
-# 100 of the 100 writes failed in each, every failure one of the two texts; all 10 failed).
+# the race's own 400, so a dead server or another error cannot stand in for it. The race corrupts
+# shared model state and shows more than one symptom: "batchIndex out of range" from RotaryTable,
+# the model's softmax guard reporting NaN or positive infinity in its input ("softmax input
+# contains ..."), all 400; and a 500 behind Spring's generic "Internal Server Error" body, whose
+# cause in the server log is an ArrayIndexOutOfBoundsException in the model's
+# EncoderForwardPass.embedTokens (models EncoderForwardPass.java:330). A 500 from another defect
+# would also be accepted here: the generic body cannot tell them apart. Measured on an i7-9750H with
+# 100 writes: 18 local runs, all failed, 82 to 100 writes in each.
 expectedToFail:
   issue: "#466"
   step: 1
-  status: 400
-  failure: "status 400, expected 201"
-  bodyContains: ["batchIndex out of range", "softmax input contains NaN"]
-  reason: "a pool of one is a bare ModelJarsEmbedder with no serialisation, and concurrent calls race in the model's RotaryTable"
+  status: [400, 500]
+  failure: ", expected 201"
+  bodyContains: ["batchIndex out of range", "softmax input contains", "Internal Server Error"]
+  reason: "a pool of one is a bare ModelJarsEmbedder with no serialisation, and concurrent calls race on the model's shared state (RotaryTable, encoder buffers)"
 server:
   env:
     MEMORY_EMBEDDER_WORKERS: "1"
