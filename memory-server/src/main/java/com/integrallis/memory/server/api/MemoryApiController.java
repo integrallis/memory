@@ -629,7 +629,10 @@ public class MemoryApiController {
           .body(ApiResponse.error("Not updated: a source record is immutable; store a new text"));
     }
 
-    var metadata = new HashMap<>(old.metadata());
+    // The engine's own provenance (version links, dreaming's stamps) is not the caller's to carry
+    // into a new version; the engine stamps it again.
+    var metadata =
+        com.integrallis.memory.api.provenance.EngineProvenance.withoutReserved(old.metadata());
     // An update is a new write by whoever made it: the requester's authority replaces the old one.
     metadata.put(WriteAuthority.KEY, authorityOf(request).name());
     putCsv(metadata, "topics", request.topics());

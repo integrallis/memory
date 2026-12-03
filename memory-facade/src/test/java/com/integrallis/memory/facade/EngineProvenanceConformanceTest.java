@@ -82,6 +82,11 @@ class EngineProvenanceConformanceTest {
             "Memory.remember(Principal,MemoryRecord,long)",
             (m, r) -> m.remember(SELF, r, m.engine().erasureEpoch(JORDAN))),
         new Path(
+            "Memory.remember(Principal,MemoryRecord,AdmissionSettings)",
+            (m, r) ->
+                m.remember(
+                    SELF, r, com.integrallis.memory.api.admission.AdmissionSettings.defaults())),
+        new Path(
             "Memory.supersede(Principal,MemoryScope,String,String,MemoryRecord)",
             (m, r) -> m.supersede(SELF, JORDAN, "existing", null, r)),
         new Path(

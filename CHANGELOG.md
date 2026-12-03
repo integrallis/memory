@@ -95,6 +95,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - Acceptance preflight checks write permission on every record a proposal writes or closes
     (`SecuredMemoryStore.permits`), so a note the reviewer may not write refuses the proposal before
     anything is written.
+- Engine provenance can no longer be stated by a caller (review of #467, third pass). This is a
+  breaking change for callers that stated CONSOLIDATION themselves.
+  - `EngineProvenance` (memory-api) names the system authority, CONSOLIDATION, and the keys only
+    the engine writes: `supersededBy`, `supersedes`, `proposal`, `wm.sourceTurns` and `dreaming.*`.
+    PIPELINE and IMPORT stay caller authorities. `derivedFrom` stays a caller's key, because a
+    decision cites its evidence with it.
+  - `SecuredMemoryStore`'s caller paths refuse both with `IllegalArgumentException`; over REST that
+    is a 400. Those paths are `admit`, `admissible` and `supersede`, which `Memory.remember`,
+    `Memory.supersede` and every surface use.
+  - The engine's own writes move to new `admitDerived` and `supersedeDerived`: dreaming
+    acceptance, consolidation's summaries and derived trunks.
+  - REST and CLI updates, and projection write-back, no longer carry reserved keys from the old
+    version into the new one.
+  - Promotion stamps `wm.sourceTurns` (the session's turn ids). Dreaming dates an extracted fact
+    only by it, never by `derivedFrom`.
+  - A pattern note is recognised by `dreaming.patternOf`, the `proposal` stamp
+    (`ProposedGeneration.PROPOSAL_KEY`) and CONSOLIDATION.
 - Admission switches the server could not reach are properties now (#448 WP2), every one off or
   at the library default, reported on `/api/v1/config`, and documented in `application.yml`:
   - The typed decision gate (#69): `memory.server.admission.decision-gate.enabled` (off) asks, for

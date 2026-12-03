@@ -563,8 +563,10 @@ public final class Memory implements AutoCloseable {
           ids,
           now,
           MemoryStore.DERIVATION_WRITER,
+          // A trunk is the engine's derivation (CONSOLIDATION, derivedFrom its claims): admitted on
+          // the engine's path, for the caller.
           trunk ->
-              secured.admit(
+              secured.admitDerived(
                   who, trunk, embedder::embed, DERIVED_RECORDS, governor, now, readEpoch));
     } catch (MemoryStore.StaleErasureEpochException erased) {
       // A follow-on derivation of the caller's removal, which already succeeded (#317): the
@@ -702,7 +704,7 @@ public final class Memory implements AutoCloseable {
             engine, scope, strategy, maxHops, maxClaims, now, shared.and(ClaimTrunk::notRemoved))) {
       var record = ClaimTrunk.toRecord(trunk, scope, "trunk-" + java.util.UUID.randomUUID(), now);
       var decision =
-          secured.admit(
+          secured.admitDerived(
               who, record, embedder::embed, DERIVED_RECORDS, governor, clock.instant(), readEpoch);
       written.add(
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
@@ -1891,7 +1893,7 @@ public final class Memory implements AutoCloseable {
           public String admit(MemoryRecord record, long readEpoch) {
             // Summaries are this system's derivation (#22): consolidation's authority, always.
             var decision =
-                secured.admit(
+                secured.admitDerived(
                     who,
                     record.withMetadata(
                         com.integrallis.memory.api.provenance.WriteAuthority.KEY,

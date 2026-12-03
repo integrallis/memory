@@ -826,6 +826,13 @@ public final class WorkingMemorySessions {
   public static final String EXTRACTED_FROM = "wm.extractedFrom";
 
   /**
+   * Metadata a promoted memory carries naming the session turns it was extracted from, by the ids
+   * the session gave them. Only the engine stamps it ({@code EngineProvenance}); dreaming dates a
+   * fact at these turns.
+   */
+  public static final String SOURCE_TURNS = "wm.sourceTurns";
+
+  /**
    * Marks a user turn whose model call failed (#296), under the session's lock. The turn stays in
    * the transcript, marked {@link MemoryMessage#isFailed()}, and from then on is left out of
    * extraction, compaction's summary, dreaming and every surface that hands earlier turns to a
@@ -2078,9 +2085,13 @@ public final class WorkingMemorySessions {
     for (var staged : memory.staged()) {
       var from = extractedFrom(staged);
       var sourceIds = new ArrayList<String>();
+      var sourceTurns = new ArrayList<String>();
       for (var message : memory.messages()) {
         if (names(from, message)) {
           sourceIds.add(message.turnId());
+          if (message.id() != null) {
+            sourceTurns.add(message.id());
+          }
         }
       }
       var promoted = categorize(staged.withoutMetadata(EXTRACTED_FROM));
@@ -2089,6 +2100,11 @@ public final class WorkingMemorySessions {
             promoted.withMetadata(
                 com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY,
                 String.join(",", sourceIds));
+      }
+      if (!sourceTurns.isEmpty()) {
+        // Engine provenance (EngineProvenance): the session's own ids for the turns this memory
+        // came from, which a caller's write may not state, unlike derivedFrom.
+        promoted = promoted.withMetadata(SOURCE_TURNS, String.join(",", sourceTurns));
       }
       if (promoted.metadata().get(com.integrallis.memory.api.provenance.WriteAuthority.KEY)
           == null) {

@@ -17,7 +17,6 @@ package com.integrallis.memory.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.erasure.ForgetSelector;
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.Derivation;
@@ -32,12 +31,10 @@ import com.integrallis.memory.core.graph.TrunkStrategy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -110,24 +107,13 @@ class TrunkForgetSafetyTest {
     claim("birth", "igor-of-kiev", "birth-place", "Novgorod", 3);
   }
 
-  /** Compacts and stores the segment's trunks as {@code POST /trunks} does. */
+  /**
+   * Stores the segment's trunks through {@code POST /trunks}'s own path, {@link
+   * Memory#rebuildTrunks}. (It wrote them with a caller's remember stating CONSOLIDATION until the
+   * review of #467: only the engine may state that authority now.)
+   */
   private List<String> storeTrunks() {
-    var written = new ArrayList<String>();
-    for (var trunk :
-        ClaimTrunk.compact(memory.engine(), JORDAN, TrunkStrategy.fixed(3), 3, 40, LATER)) {
-      var metadata = new LinkedHashMap<String, String>();
-      metadata.put(Derivation.DERIVED_FROM_KEY, String.join(",", trunk.sourceIds()));
-      metadata.put(ClaimTrunk.ANCHOR_KEY, trunk.anchor());
-      metadata.put(WriteAuthority.KEY, WriteAuthority.CONSOLIDATION.name());
-      var id = "trunk-" + UUID.randomUUID();
-      memory.remember(
-          SELF,
-          MemoryRecord.create(
-              id, JORDAN, ClaimTrunk.TRUNK_TYPE, trunk.narrative(), metadata, LATER),
-          AdmissionSettings.defaults().withoutSemanticDedup());
-      written.add(id);
-    }
-    return written;
+    return memory.rebuildTrunks(SELF, JORDAN, TrunkStrategy.fixed(3), 3, 40, LATER);
   }
 
   private List<MemoryRecord> currentTrunks() {

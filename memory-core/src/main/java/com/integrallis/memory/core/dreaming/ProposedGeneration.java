@@ -67,6 +67,12 @@ public record ProposedGeneration(
    */
   public static final int FORMAT_VERSION = 1;
 
+  /**
+   * The metadata key acceptance stamps on every record a proposal writes, with the proposal's id:
+   * engine provenance a caller's write may not state, by which dreaming recognises its own records.
+   */
+  public static final String PROPOSAL_KEY = "proposal";
+
   public ProposedGeneration {
     scope = Objects.requireNonNull(scope, "scope").segment();
     Objects.requireNonNull(basis, "basis");
