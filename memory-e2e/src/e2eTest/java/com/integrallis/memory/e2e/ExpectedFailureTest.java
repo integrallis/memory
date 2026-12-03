@@ -22,16 +22,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * {@code expectedToFail:} on a scenario: the scenario still runs, it must fail at the step and with
- * the failure the field names, and a scenario that passes fails the build with an instruction to
- * remove the field, so a known gap stays an executable test and cannot go stale. Checked here
- * without a server, from the field as YAML and from step failures built the way {@link
- * ScenarioRunner} builds them.
+ * {@code expectedToFail:} on a scenario: the scenario still runs, it must fail at the named step
+ * for the named cause (the status the request answered, the failed expectation's statement, and the
+ * body text when given), and a scenario that passes fails the build with an instruction to remove
+ * the field, so a known gap stays an executable test and cannot go stale. Checked here without a
+ * server, from the field as YAML and from step failures built as {@link ScenarioRunner} builds
+ * them.
  */
 class ExpectedFailureTest {
 
@@ -49,17 +51,50 @@ class ExpectedFailureTest {
       "expectedToFail:\n"
           + "  issue: \"#470\"\n"
           + "  step: 3\n"
-          + "  failure: \"body contains 'sk-live'\"\n"
-          + "  reason: secrets are stored and served verbatim\n";
+          + "  status: 400\n"
+          + "  failure: \"status 400, expected 200\"\n"
+          + "  bodyContains: \"does not take [author]\"\n"
+          + "  reason: the forget preview has no author field\n";
+
+  private ExpectedFailure expected() throws IOException {
+    return scenario(FIELD).expectedToFail().orElseThrow();
+  }
+
+  private static ScenarioRunner.Outcome outcome(int status, String body, String... statements) {
+    return new ScenarioRunner.Outcome(
+        status,
+        body,
+        java.util.Arrays.stream(statements)
+            .map(s -> new ScenarioRunner.Assertion("status", s, ""))
+            .toList());
+  }
+
+  private static ScenarioRunner.StepFailure failureAt(
+      int step, ScenarioRunner.Outcome... outcomes) {
+    var cause =
+        outcomes.length == 1
+            ? new ScenarioRunner.CheckFailed(outcomes[0], outcomes[0].describe())
+            : new ParallelStep.Failed(
+                "parallel",
+                java.util.Arrays.stream(outcomes)
+                    .<Throwable>map(o -> new ScenarioRunner.CheckFailed(o, o.describe()))
+                    .toList());
+    return new ScenarioRunner.StepFailure(step, "request", "ent-xx step " + step, cause);
+  }
+
+  private static final String REFUSAL =
+      "{\"error\":\"forget preview does not take [author]; it takes [from, type]\"}";
 
   @Test
-  void theFieldIsReadWithItsIssueStepFailureAndReason() throws IOException {
-    var expected = scenario(FIELD).expectedToFail().orElseThrow();
+  void theFieldIsReadWithItsIssueStepStatusFailureBodyAndReason() throws IOException {
+    var expected = expected();
 
     assertThat(expected.issue()).isEqualTo("#470");
     assertThat(expected.step()).isEqualTo(3);
-    assertThat(expected.failure()).contains("body contains 'sk-live'");
-    assertThat(expected.reason()).isEqualTo("secrets are stored and served verbatim");
+    assertThat(expected.status()).isEqualTo(400);
+    assertThat(expected.failure()).isEqualTo("status 400, expected 200");
+    assertThat(expected.bodyContains()).containsExactly("does not take [author]");
+    assertThat(expected.reason()).isEqualTo("the forget preview has no author field");
   }
 
   @Test
@@ -68,73 +103,169 @@ class ExpectedFailureTest {
   }
 
   @Test
-  void theFieldMustNameAnIssueAStepAndAReason() {
-    assertThatThrownBy(() -> scenario("expectedToFail:\n  step: 2\n  reason: r\n"))
+  void theFieldMustNameAnIssueAStepAStatusAFailureAndAReason() {
+    var full = "  issue: \"#470\"\n  step: 2\n  status: 200\n  failure: f\n  reason: r\n";
+    assertThatCode(() -> scenario("expectedToFail:\n" + full)).doesNotThrowAnyException();
+    assertThatThrownBy(
+            () -> scenario("expectedToFail:\n" + full.replace("  issue: \"#470\"\n", "")))
         .hasMessageContaining("issue");
-    assertThatThrownBy(
-            () -> scenario("expectedToFail:\n  issue: \"470\"\n  step: 2\n  reason: r\n"))
+    assertThatThrownBy(() -> scenario("expectedToFail:\n" + full.replace("\"#470\"", "\"470\"")))
         .hasMessageContaining("#<number>");
-    assertThatThrownBy(() -> scenario("expectedToFail:\n  issue: \"#470\"\n  reason: r\n"))
+    assertThatThrownBy(() -> scenario("expectedToFail:\n" + full.replace("  step: 2\n", "")))
         .hasMessageContaining("step");
-    assertThatThrownBy(
-            () -> scenario("expectedToFail:\n  issue: \"#470\"\n  step: 0\n  reason: r\n"))
+    assertThatThrownBy(() -> scenario("expectedToFail:\n" + full.replace("step: 2", "step: 0")))
         .hasMessageContaining("step");
-    assertThatThrownBy(() -> scenario("expectedToFail:\n  issue: \"#470\"\n  step: 2\n"))
+    assertThatThrownBy(() -> scenario("expectedToFail:\n" + full.replace("  status: 200\n", "")))
+        .hasMessageContaining("status");
+    assertThatThrownBy(() -> scenario("expectedToFail:\n" + full.replace("  failure: f\n", "")))
+        .hasMessageContaining("failure");
+    assertThatThrownBy(() -> scenario("expectedToFail:\n" + full.replace("  reason: r\n", "")))
         .hasMessageContaining("reason");
   }
 
   @Test
   void aScenarioThatPassesFailsTheBuildAndSaysTheIssueIsFixed() throws IOException {
-    var expected = scenario(FIELD).expectedToFail().orElseThrow();
-
-    assertThatThrownBy(() -> expected.judge("ent-xx", Optional.empty()))
+    assertThatThrownBy(() -> expected().judge("ent-xx", Optional.empty()))
         .isInstanceOf(AssertionError.class)
         .hasMessageContaining("remove expectedToFail, #470 is fixed");
   }
 
   @Test
-  void failingAtTheNamedStepWithTheNamedFailureIsTheExpectedOutcome() throws IOException {
-    var expected = scenario(FIELD).expectedToFail().orElseThrow();
-    var failure =
-        new ScenarioRunner.StepFailure(
-            3, "recall", "ent-xx step 3 (recall): body contains 'sk-live'");
+  void failingAtTheNamedStepForTheNamedCauseIsTheExpectedOutcome() throws IOException {
+    var failure = failureAt(3, outcome(400, REFUSAL, "status 400, expected 200"));
 
-    assertThatCode(() -> expected.judge("ent-xx", Optional.of(failure))).doesNotThrowAnyException();
+    assertThatCode(() -> expected().judge("ent-xx", Optional.of(failure)))
+        .doesNotThrowAnyException();
   }
 
   @Test
   void failingAtAnotherStepIsABrokenScenarioNotTheKnownGap() throws IOException {
-    var expected = scenario(FIELD).expectedToFail().orElseThrow();
-    var failure =
-        new ScenarioRunner.StepFailure(1, "remember", "ent-xx step 1 (remember): status 500");
+    var failure = failureAt(1, outcome(500, "{}", "status 500, expected 201"));
 
-    assertThatThrownBy(() -> expected.judge("ent-xx", Optional.of(failure)))
+    assertThatThrownBy(() -> expected().judge("ent-xx", Optional.of(failure)))
         .isInstanceOf(AssertionError.class)
         .hasMessageContaining("expected to fail at step 3 (#470)")
         .hasMessageContaining("failed at step 1")
-        .hasMessageContaining("status 500")
         .hasCause(failure);
   }
 
   @Test
-  void failingAtTheNamedStepForAnotherReasonIsABrokenScenario() throws IOException {
-    var expected = scenario(FIELD).expectedToFail().orElseThrow();
-    var failure = new ScenarioRunner.StepFailure(3, "recall", "ent-xx step 3 (recall): status 404");
+  void theSameStatusForAnotherRefusalIsABrokenScenario() throws IOException {
+    var failure =
+        failureAt(
+            3, outcome(400, "{\"error\":\"userId is required\"}", "status 400, expected 200"));
 
-    assertThatThrownBy(() -> expected.judge("ent-xx", Optional.of(failure)))
+    assertThatThrownBy(() -> expected().judge("ent-xx", Optional.of(failure)))
         .isInstanceOf(AssertionError.class)
-        .hasMessageContaining("not with \"body contains 'sk-live'\"")
-        .hasMessageContaining("status 404");
+        .hasMessageContaining("not as #470 expects")
+        .hasMessageContaining("body containing \"does not take [author]\"");
   }
 
   @Test
-  void withoutAFailureTextAnyFailureAtTheNamedStepIsExpected() throws IOException {
+  void anotherStatusIsABrokenScenarioEvenWhenTheBodyMatches() throws IOException {
+    var failure = failureAt(3, outcome(500, REFUSAL, "status 500, expected 200"));
+
+    assertThatThrownBy(() -> expected().judge("ent-xx", Optional.of(failure)))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("not as #470 expects")
+        .hasMessageContaining("status 500");
+  }
+
+  @Test
+  void theFailureTextMustBeAFailedExpectationNotTheEchoedBody() throws IOException {
     var expected =
-        scenario("expectedToFail:\n  issue: \"#471\"\n  step: 2\n  reason: r\n")
+        scenario(
+                "expectedToFail:\n  issue: \"#471\"\n  step: 2\n  status: 200\n"
+                    + "  failure: \"body contains 'sk-live'\"\n  reason: r\n")
             .expectedToFail()
             .orElseThrow();
-    var failure = new ScenarioRunner.StepFailure(2, "get", "ent-xx step 2 (get): status 200");
+    var echoed =
+        failureAt(2, outcome(200, "{\"note\":\"body contains 'sk-live'\"}", "data has 0 elements"));
+    var real = failureAt(2, outcome(200, "{}", "body contains 'sk-live'"));
 
-    assertThatCode(() -> expected.judge("ent-xx", Optional.of(failure))).doesNotThrowAnyException();
+    assertThatThrownBy(() -> expected.judge("ent-xx", Optional.of(echoed)))
+        .isInstanceOf(AssertionError.class);
+    assertThatCode(() -> expected.judge("ent-xx", Optional.of(real))).doesNotThrowAnyException();
+  }
+
+  @Test
+  void aStepWithNoResponseNeverSatisfiesTheExpectation() throws IOException {
+    var failure =
+        new ScenarioRunner.StepFailure(
+            3, "request", "ent-xx step 3: POST failed: java.net.ConnectException");
+
+    assertThatThrownBy(() -> expected().judge("ent-xx", Optional.of(failure)))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("no response");
+  }
+
+  @Test
+  void everyFailedSubStepOfAParallelStepMustFailForTheNamedCause() throws IOException {
+    var expected =
+        scenario(
+                "expectedToFail:\n  issue: \"#466\"\n  step: 3\n  status: 400\n"
+                    + "  failure: \"status 400, expected 201\"\n"
+                    + "  bodyContains: [\"batchIndex out of range\", \"softmax input contains NaN\"]\n"
+                    + "  reason: r\n")
+            .expectedToFail()
+            .orElseThrow();
+    var race =
+        outcome(400, "{\"error\":\"batchIndex out of range: 14\"}", "status 400, expected 201");
+    var nan =
+        outcome(
+            400,
+            "{\"error\":\"softmax input contains NaN at index 1\"}",
+            "status 400, expected 201");
+    var other = outcome(400, "{\"error\":\"userId is required\"}", "status 400, expected 201");
+    var crash = outcome(500, "{\"error\":\"boom\"}", "status 500, expected 201");
+
+    assertThatCode(() -> expected.judge("ent-xx", Optional.of(failureAt(3, race, nan))))
+        .doesNotThrowAnyException();
+    assertThatThrownBy(() -> expected.judge("ent-xx", Optional.of(failureAt(3, race, other))))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("userId is required");
+    assertThatThrownBy(() -> expected.judge("ent-xx", Optional.of(failureAt(3, race, crash))))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("status 500");
+  }
+
+  @Test
+  void anExpectedToFailScenarioWhoseStepAbortsFailsTheBuildInsteadOfSkipping() throws IOException {
+    var scenario = scenario(FIELD);
+
+    assertThatThrownBy(
+            () ->
+                ScenarioTest.runExpectingFailure(
+                    scenario,
+                    scenario.expectedToFail().orElseThrow(),
+                    () -> {
+                      throw new org.opentest4j.TestAbortedException("no off-loopback address");
+                    }))
+        .isInstanceOf(AssertionError.class)
+        .isNotInstanceOf(org.opentest4j.TestAbortedException.class)
+        .hasMessageContaining("a step aborted")
+        .hasMessageContaining("no off-loopback address");
+  }
+
+  @Test
+  void theExpectedPathRunsThroughJudge() throws IOException {
+    var scenario = scenario(FIELD);
+    var failure = failureAt(3, outcome(400, REFUSAL, "status 400, expected 200"));
+
+    assertThatCode(
+            () ->
+                ScenarioTest.runExpectingFailure(
+                    scenario,
+                    scenario.expectedToFail().orElseThrow(),
+                    () -> {
+                      throw failure;
+                    }))
+        .doesNotThrowAnyException();
+    assertThatThrownBy(
+            () ->
+                ScenarioTest.runExpectingFailure(
+                    scenario, scenario.expectedToFail().orElseThrow(), () -> {}))
+        .hasMessageContaining("remove expectedToFail, #470 is fixed");
+    assertThat(List.of(failure.outcomes().getFirst().status())).containsExactly(400);
   }
 }

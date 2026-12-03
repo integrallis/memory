@@ -29,14 +29,28 @@ test:
 
 - **`parallel`** (ent-20): `parallel: {repeat: N, steps: [...]}` runs ordinary sub-steps at the
   same time against the same server, each with its own `expect` and `save`, `${i}` replaced by 1..N,
-  and fails listing every sub-step that failed (`ParallelStep`, `ParallelStepTest`). No second
-  harness and nothing that bypasses HTTP.
-- **`expectedToFail:`** on a scenario: `{issue: "#N", step: K, failure: "<text>", reason: "..."}`.
-  The scenario runs on every build. It must fail at step K, with the failure text when given;
-  failing anywhere else, or at K for another reason, is a broken scenario; passing fails the build
-  with "remove expectedToFail, #N is fixed" (`ExpectedFailure`, `ExpectedFailureTest`). This keeps
-  CI green while every gap stays a live, executable test, where `blocked:` would skip it and stop
-  being evidence.
+  and fails listing every sub-step that failed (`ParallelStep`, `ParallelStepTest`). Any throwable
+  from a sub-step is a failure, never a pass. A repeated sub-step that saves must put `${i}` in each
+  saved name, so repeats never race for one variable. No second harness and nothing that bypasses
+  HTTP.
+- **`expectedToFail:`** on a scenario: `{issue: "#N", step: K, status: S, failure: "<text>",
+  bodyContains: "<text>" (optional), reason: "..."}`. The scenario runs on every build. It must fail
+  at step K, and every request that failed there must meet three conditions: it answered status S;
+  it carried `bodyContains` in its body, when that is given; and it failed an expectation whose
+  statement contains `failure`. For a `parallel` step this applies to each failing sub-step.
+  - A failed expectation is structured (`ScenarioRunner.Assertion`: kind, statement, and what was
+    found). Its statement never quotes the response body or the step's note, so text the server
+    echoes cannot satisfy `failure`; a refusal's own text is pinned with `bodyContains`.
+  - A step with no response (a dead server, a harness error) has no status, so it never satisfies
+    an expectation.
+  - Failing anywhere else, or at K for another cause, is a broken scenario.
+  - A step that aborts is a harness error, not a skip.
+  - Passing fails the build with "remove expectedToFail, #N is fixed".
+  - The actual failure is printed on every expected-failure run, so each gap's cause is in the CI
+    log.
+  (`ExpectedFailure`, `ExpectedFailureTest`, `ExpectedFailureLoopholeTest`.) This keeps CI green
+  while every gap stays a live, executable test, where `blocked:` would skip it and stop being
+  evidence.
 
 So no Java scenario family is needed: the multi-actor flows fit the YAML step language, because
 the actor is a field of each request.
@@ -83,7 +97,7 @@ Read before mapping anything, because it decides the whole picture:
   `AccessPolicy.defaults()`, which is `SEGMENT` (`AccessPolicy.java:41-42`;
   `MemoryRecord.java:142`); the only main-code callers of `withVisibility` are the demos
   (`demos/workbench/.../MemoryRig.java:240`, `demos/.../WorkbenchScenarios.java:253`), and
-  `tools/reachability/allowlist.txt:272` lists `AccessPolicy#withVisibility` as unreachable debt.
+  `tools/reachability/allowlist.txt:238` lists `AccessPolicy#withVisibility` as unreachable debt.
 - **Multi-scope "team" recall exists only in memory-core.** `MemoryStore.recall(List<MemoryScope>,
   ...)` (`MemoryStore.java:4894-4941`, #388) has no caller in memory-security, memory-facade or
   memory-server: `SecuredMemoryStore` has three single-scope `recall`s (`:412`, `:432`, `:448`) and
@@ -96,14 +110,14 @@ Read before mapping anything, because it decides the whole picture:
   segment's subject is exempt from clearance (`PolicyAccessEvaluator.java:53-56`).
 - **Trust is keyed on the request's `source`**, defaulting to `userId` when absent
   (`MemoryApiController.java:180-186`), mapped by `memory.server.trust.authoritative|corroborated|
-  untrusted` (`application.yml:199-208`) with keys `tenant/source` or bare `source`
+  untrusted` (`application.yml:235-244`) with keys `tenant/source` or bare `source`
   (`TrustPolicy.java:94-122`); unnamed sources are `REPORTED`. A candidate retires an incumbent
   only if its trust is at least the incumbent's (`MemoryStore.java:2189-2193`, applied at
   `:5309-5313`), then only if the write policy lets its authority supersede (`:5315-5317`).
 - **Supersession needs a claim key.** Contradiction detection works on `(subject, predicate)`,
   which a write states (`subject`, `predicate`, `object` on `POST /api/v1/memories`, #193) or fact
-  extraction produces. Extraction is off by default (`application.yml:157`, `MEMORY_FACTS:false`)
-  and, when on, runs a local Qwen3.5 4B (`application.yml:180`).
+  extraction produces. Extraction is off by default (`application.yml:188`, `MEMORY_FACTS:false`)
+  and, when on, runs a local Qwen3.5 4B (`application.yml:211`).
 
 ### The invented company
 
@@ -160,7 +174,7 @@ to agents (ent-11), and every unrelated scenario would inherit that.
 | Company-wide announcement | `Visibility.TENANT` | not expressible; a `ch-general` segment instead | **Gap.** `TENANT` visibility exists and is enforced, but no REST field sets it. |
 | Person / stakeholder | person segment `(acme, u-dana)`; `Principal.user("u-dana")` when Dana herself asks | `userId: u-dana` | **Fits** for a person's own preferences, notes and assistant sessions. |
 | Speaker of a message in a shared channel | none | `entities: [dana]`, `source`, or a text prefix | **Gap.** A record carries the segment and an optional agent; there is no author field. `entities` filtering is a post-retrieval trim (`MemoryApiController.java:766-777`, marked KNOWN LIMITATION there). |
-| Role (manager vs engineer) | none | `authority` per write (all people are `HUMAN`); trust per `source`; per-segment write policy (`memory.server.admission.policy.scopes`, `WritePolicies.java:55-80`) | **Only by repurposing.** Role precedence is expressible only by giving each speaker their own `source` (e.g. `slack:priya` authoritative), which the trust docs define as the ingestion path, not the writer (`application.yml:200-205`). See ent-06 and ent-08. |
+| Role (manager vs engineer) | none | `authority` per write (all people are `HUMAN`); trust per `source`; per-segment write policy (`memory.server.admission.policy.scopes`, `WritePolicies.java:55-80`) | **Only by repurposing.** Role precedence is expressible only by giving each speaker their own `source` (e.g. `slack:priya` authoritative), which the trust docs define as the ingestion path, not the writer (`application.yml:236-241`). See ent-06 and ent-08. |
 | Bot / agent | `Principal.agent(agentId, tenant, segment)` | `agentId` beside `userId` | **Fits within a segment.** `agent-private` and grants `reader>owner:cap` (`IsolationPolicy.java:34-81`, `AgentGrant.java:26`) isolate agents from each other; enforced in `SecuredMemoryStore.isolate` (`:242-299`). |
 | External guest | none | an `agentId` acting for the shared channel, plus an `untrusted` source; a read-only attachment to stop writes | **Partly.** Writes can be refused (attachment keys on `tenant + id`, type-agnostic, `Attachments.java:128-130`) or demoted (untrusted source). Reads cannot be limited: the guest's agent can act for any segment the request names. |
 | A second company | second tenant `globex` | `namespace: globex` | **Partition yes, credential no.** Data never crosses, but the same token reaches both tenants. |
@@ -241,7 +255,8 @@ Existing scenarios this builds on: 03 (review), 04 (events), 07 (user and tenant
   and one naming Dana's person segment plus her channels.
 - **Expected.** One request returns the #atlas-eng decision and excludes the Beacon one; the second
   returns the #atlas-partners commitment.
-- **Exercises.** Team recall over several scopes (#388).
+- **Exercises.** Recall over several scopes in one REST request: #476, the REST slice of team
+  memory (#388).
 - **Prediction: FAIL.** No REST route takes more than one segment (`SearchRequest.java:51-84` has a
   single `userId`); the multi-scope `MemoryStore.recall` (`MemoryStore.java:4904`) has no caller in
   `SecuredMemoryStore` or `Memory`, and so carries no access check either. The failure will show as
@@ -362,7 +377,7 @@ Existing scenarios this builds on: 03 (review), 04 (events), 07 (user and tenant
 - **Prediction: FAIL.** Both writes are `REPORTED` from the same source and `HUMAN`, so Raj's later
   claim retires Priya's (`MemoryStore.java:5294-5317`: later valid time, equal trust, HUMAN may
   supersede). The only levers are per-source trust (ent-06, which needs a source per speaker
-  contrary to `application.yml:200-205`) and per-segment write policies (`WritePolicies.java:55-80`),
+  contrary to `application.yml:236-241`) and per-segment write policies (`WritePolicies.java:55-80`),
   which distinguish authorities, not people.
 - **Gap, and a design question for the owner.** There is no notion of a stakeholder role or
   decision ownership. Either per-speaker sources become the documented way to express it, or the
@@ -408,13 +423,17 @@ Existing scenarios this builds on: 03 (review), 04 (events), 07 (user and tenant
 
 ### ent-11 agent-reads-operational-facts
 
-- **Story.** Sam posts in #atlas-eng "Atlas release 2026.11.3 is live on host 10.0.4.12".
-  atlas-assistant, answering in #atlas-eng, can find it.
+- **Story.** Sam posts in #atlas-eng "Atlas release 2026.11.3 is live". atlas-assistant, answering
+  in #atlas-eng, can find it. (The catalogue first had a host address in the same message; the
+  scenario now carries the version only, so it pins the version-string false positive. Whether a host
+  address counts as personal data is a decision recorded in #462.)
 - **Actors.** Connector; atlas-assistant.
 - **Setup.** Defaults.
 - **Steps.** Write as `ch-atlas-eng`. Recall "Which Atlas release is live?" as `ch-atlas-eng` (no
   agent) and as `ch-atlas-eng, agentId: atlas-assistant`.
-- **Expected.** Both return it (top 1 contains "is live").
+- **Expected.** Both return it (top 1 contains "is live"). No step asserts the defect itself (the
+  `pii` annotation): any fix that lets the bot read the release surfaces as "remove expectedToFail",
+  never as a different step failing.
 - **Exercises.** PII handling on write; clearance on read.
 - **Prediction: FAIL on the agent read; the plain read passes.** `RegexPiiProtector`'s phone pattern
   `\+?[0-9][0-9 ().-]{7,}[0-9]` (`RegexPiiProtector.java:48`) matches "2026.11.3" (no ISO date
@@ -585,13 +604,18 @@ Existing scenarios this builds on: 03 (review), 04 (events), 07 (user and tenant
 - **Story.** On a small machine, where the embedder pool resolves to one instance, concurrent
   ingestion into two channels still stores every message.
 - **Setup.** `MEMORY_EMBEDDER_WORKERS=1`, config `embedderWorkers: 1`.
-- **Steps.** ent-20's fifty concurrent writes, then `records` per channel.
-- **Expected.** Every write 201; twenty-five records per channel.
+- **Steps.** A hundred concurrent writes (ent-20's, doubled so the race shows on every run), then
+  `records` per channel.
+- **Expected.** Every write 201; fifty records per channel.
 - **Exercises.** The embedder under concurrent requests.
 - **Found, not predicted.** With a pool size of one, `MemoryServerConfig.embedder` returns a bare
   `ModelJarsEmbedder` (`MemoryServerConfig.java:93-96`), whose javadoc calls the handle thread-safe
   (`ModelJarsEmbedder.java:34`). The model's `RotaryTable` keeps per-call state (models
-  `RotaryTable.java:340-367`), so concurrent calls race. Locally, 41 of 50 writes failed. #466.
+  `RotaryTable.java:340-367`), so concurrent calls race. At fifty writes, 41 of 50 failed locally and
+  17 of 50 on CI, every one `batchIndex out of range`. At a hundred, ten local runs each failed 83
+  to 100 of the writes, many with a second symptom of the same corrupted state, `softmax input
+  contains NaN`. The expectation accepts either text and requires one of them on every failed write.
+  #466. A fix is in progress in a separate PR; when it lands, the marker comes off.
 
 ## 3. Predicted and measured
 
@@ -604,26 +628,26 @@ reports as a pass.
 | # | Scenario | Predicted | Measured | Issue | Failure at the named step |
 |---|---|---|---|---|---|
 | ent-01 | channel-scoped-recall | PASS | passed | | |
-| ent-02 | one-recall-across-segments | FAIL | fails as expected | #388 | step 4: `'ledger cutover happens on a weekend' is not in the top 2` |
-| ent-03 | server-enforces-who-may-read-a-segment | FAIL | fails as expected | #459 (and #458) | step 4: `status 200, expected 403; body contains 'hiring freeze'` |
+| ent-02 | one-recall-across-segments | FAIL | fails as expected (status 200) | #476 (REST slice of #388) | step 4: `'ledger cutover happens on a weekend' is not in the top 2` |
+| ent-03 | server-enforces-who-may-read-a-segment | FAIL | fails as expected (status 200) | #459 (and #458) | step 4: `status 200, expected 403; body contains 'hiring freeze'` |
 | ent-04 | person-continuity-across-sessions | PASS | passed | | |
 | ent-05 | preferences-vs-project-facts | PASS | passed | | |
 | ent-06 | manager-supersedes-engineer-with-as-of | PASS | passed | | |
 | ent-07 | untrusted-contradiction-waits-for-review | PASS | passed | | |
-| ent-08 | role-precedence-under-a-plain-connector | FAIL | fails as expected | #464 (owner decision) | step 2: `data.metadata.supersedes = '<id>', expected '<absent>'` |
+| ent-08 | role-precedence-under-a-plain-connector | FAIL | fails as expected (status 201) | #464 (owner decision) | step 2: `data.metadata.supersedes = '<id>', expected '<absent>'` |
 | ent-09 | decision-changed-later-in-plain-text | unknown | skipped (`slow:`), not run here | | needs the local Qwen3.5 4B extractor; `-Pe2e.slow=true` |
 | ent-10 | bot-with-private-memory-and-grants | PASS | passed | | |
-| ent-11 | agent-reads-operational-facts | FAIL | fails as expected | #462 | step 4: `'is live on host' is not in the top 1`; step 3 shows `metadata.pii = IP_ADDRESS,PHONE` |
+| ent-11 | agent-reads-operational-facts | FAIL | fails as expected (status 200) | #462 | step 4: `'is live' is not in the top 1` (fixture now carries the version string only) |
 | ent-12 | guest-message-cannot-retire-a-fact | PASS | passed | | |
-| ent-13 | secrets-in-a-channel-are-not-served | FAIL | fails as expected | #463 | step 2: `body contains 'sk-live-4f9c2b7e1a0d'` |
+| ent-13 | secrets-in-a-channel-are-not-served | FAIL | fails as expected (status 200) | #463 | step 2: `body contains 'sk-live-4f9c2b7e1a0d'` |
 | ent-14 | offboarding-erases-the-person-keeps-the-decisions | PASS | passed | | |
-| ent-15 | offboarding-reaches-what-the-person-said-in-channels | FAIL | fails as expected | #460 | step 3: `status 400, expected 200` ("forget preview does not take [author]") |
+| ent-15 | offboarding-reaches-what-the-person-said-in-channels | FAIL | fails as expected (status 400) | #460 | step 3: `status 400, expected 200`, body `forget preview does not take [author]` |
 | ent-16 | deploy-event-closes-a-stale-claim | PASS | passed | | |
-| ent-17 | one-deploy-event-reaches-every-segment | FAIL | fails as expected | #461 (owner decision on blast radius) | step 5: `body contains 'release-seven'` |
+| ent-17 | one-deploy-event-reaches-every-segment | FAIL | fails as expected (status 200) | #461 (owner decision on blast radius) | step 5: `body contains 'release-seven'` |
 | ent-18 | tenant-boundary-between-two-companies | PASS | passed | | |
 | ent-19 | restart-keeps-the-workspace | PASS | passed | | |
 | ent-20 | two-channels-writing-at-once | PASS (moderate) | passed with a pool of two; failed on CI under auto sizing (pool of one) | | see ent-21 |
-| ent-21 | concurrent-writes-on-a-single-embedder | not predicted (found by ent-20 on CI) | fails as expected | #466 (bug) | step 1: `41 of 50 parallel sub-steps failed`, 400 `batchIndex out of range` |
+| ent-21 | concurrent-writes-on-a-single-embedder | not predicted (found by ent-20 on CI) | fails as expected (status 400) | #466 (bug) | step 1: every failed write 400 with `batchIndex out of range` or `softmax input contains NaN`; 100 writes, 10 of 10 local runs failed, 83 to 100 of the writes in each |
 
 Nineteen of the twenty catalogued scenarios ran, and on the local machine every one came out as
 predicted: twelve pass and seven fail on a named gap. Phase 1 also predicted ent-09 to fail on the
@@ -634,7 +658,7 @@ ent-20 failed under auto sizing, where the embedder pool is one instance. That d
 run skips it.
 
 The mapping gap itself, the API conflating the person with the partition, is #457. It underlies
-#458, #459, #460 and #388.
+#458, #459, #460 and #476 (the REST slice of #388).
 
 One incidental observation from ent-02: the search route accepted the unknown `scopes` field without
 an error and answered from `userId` alone. A misspelt or unsupported field on search is ignored

@@ -8,10 +8,11 @@ story: >-
 # search as `scopes`; no such field exists today (SearchRequest.java:51-84 has one userId), so the
 # exact shape is a placeholder the fix may change, and this scenario changes with it.
 expectedToFail:
-  issue: "#388"
+  issue: "#476"
   step: 4
+  status: 200
   failure: "'ledger cutover happens on a weekend' is not in the top 2"
-  reason: "no REST route reads more than one segment; team recall (MemoryStore.recall over a list of scopes) is unreachable"
+  reason: "no REST route reads more than one segment (#476, the REST slice of #388); the search route ignores the scopes field and answers from userId alone"
 server:
   config:
     embedder: gemma

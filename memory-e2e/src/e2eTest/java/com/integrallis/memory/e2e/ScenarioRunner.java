@@ -146,8 +146,61 @@ final class ScenarioRunner {
   }
 
   /**
-   * A step that failed: which one (1-based, as the scenario lists them) and why. What {@code
-   * expectedToFail} is judged against ({@link ExpectedFailure#judge}).
+   * One expectation that did not hold: its kind ({@code status}, {@code fields}, {@code top}, ...,
+   * or {@code error} when the step could not be checked at all), its statement, which never quotes
+   * the response body, and what was found instead when that is response data (a ranking's texts).
+   * {@code expectedToFail.failure} is matched against the statement only.
+   */
+  record Assertion(String kind, String statement, String actual) {
+
+    String describe() {
+      return actual.isEmpty() ? statement : statement + ": " + actual;
+    }
+  }
+
+  /**
+   * What one request answered and which of its expectations failed. {@code status} is -1 when there
+   * was no answer to check (the request failed, or the step broke before or after it).
+   */
+  record Outcome(int status, String body, List<Assertion> failed) {
+
+    Outcome {
+      failed = List.copyOf(failed);
+    }
+
+    /** A step that could not be checked: a harness or transport error, no response. */
+    static Outcome error(String message) {
+      return new Outcome(-1, "", List.of(new Assertion("error", String.valueOf(message), "")));
+    }
+
+    String describe() {
+      var parts = new ArrayList<String>();
+      failed.forEach(a -> parts.add(a.describe()));
+      return (status < 0 ? "no response" : "status " + status) + ": " + String.join("; ", parts);
+    }
+  }
+
+  /** A checked request whose expectations did not hold, carrying the structured outcome. */
+  static final class CheckFailed extends AssertionError {
+
+    private static final long serialVersionUID = 1L;
+
+    private final transient Outcome outcome;
+
+    CheckFailed(Outcome outcome, String message) {
+      super(message);
+      this.outcome = outcome;
+    }
+
+    Outcome outcome() {
+      return outcome;
+    }
+  }
+
+  /**
+   * A step that failed: which one (1-based, as the scenario lists them), and the outcome of each
+   * request that failed in it (one, or one per failing sub-step of a {@code parallel} step). What
+   * {@code expectedToFail} is judged against ({@link ExpectedFailure#judge}).
    */
   static final class StepFailure extends AssertionError {
 
@@ -155,17 +208,32 @@ final class ScenarioRunner {
 
     private final int step;
     private final String kind;
+    private final transient List<Outcome> outcomes;
 
+    /** A failure with no checked response: its outcome is an {@code error}. */
     StepFailure(int step, String kind, String message) {
       super(message);
       this.step = step;
       this.kind = kind;
+      this.outcomes = List.of(Outcome.error(message));
     }
 
+    /** A failure whose outcomes are read from its cause. */
     StepFailure(int step, String kind, String message, Throwable cause) {
       super(message, cause);
       this.step = step;
       this.kind = kind;
+      this.outcomes = outcomesOf(cause);
+    }
+
+    private static List<Outcome> outcomesOf(Throwable cause) {
+      if (cause instanceof CheckFailed checked) {
+        return List.of(checked.outcome());
+      }
+      if (cause instanceof ParallelStep.Failed parallel) {
+        return parallel.failures().stream().flatMap(t -> outcomesOf(t).stream()).toList();
+      }
+      return List.of(Outcome.error(String.valueOf(cause)));
     }
 
     int step() {
@@ -174,6 +242,10 @@ final class ScenarioRunner {
 
     String kind() {
       return kind;
+    }
+
+    List<Outcome> outcomes() {
+      return outcomes;
     }
   }
 
@@ -452,11 +524,12 @@ final class ScenarioRunner {
   }
 
   private void check(String kind, JsonNode expect, ServerClient.Response response) {
-    var failures = new ArrayList<String>();
+    var failures = new ArrayList<Assertion>();
     var status =
         expect.path("status").asInt(kind.equals("remember") ? 201 : kind.equals("cli") ? 0 : 200);
     if (response.status() != status) {
-      failures.add("status " + response.status() + ", expected " + status);
+      failures.add(
+          new Assertion("status", "status " + response.status() + ", expected " + status, ""));
     }
     expect
         .path("fields")
@@ -470,7 +543,10 @@ final class ScenarioRunner {
                   ? shown.equals(ABSENT) || shown.isBlank()
                   : !shown.equals(wanted)) {
                 failures.add(
-                    e.getKey() + " = '" + shown + "', expected '" + e.getValue().asText() + "'");
+                    new Assertion(
+                        "fields",
+                        e.getKey() + " = '" + shown + "', expected '" + e.getValue().asText() + "'",
+                        ""));
               }
             });
     expect
@@ -478,7 +554,8 @@ final class ScenarioRunner {
         .forEach(
             text -> {
               if (!response.raw().contains(text.asText())) {
-                failures.add("body does not contain '" + text.asText() + "'");
+                failures.add(
+                    new Assertion("contains", "body does not contain '" + text.asText() + "'", ""));
               }
             });
     expect
@@ -486,7 +563,8 @@ final class ScenarioRunner {
         .forEach(
             text -> {
               if (response.raw().contains(text.asText())) {
-                failures.add("body contains '" + text.asText() + "'");
+                failures.add(
+                    new Assertion("excludes", "body contains '" + text.asText() + "'", ""));
               }
             });
     expect
@@ -496,7 +574,11 @@ final class ScenarioRunner {
             e -> {
               var size = at(response.body(), e.getKey()).size();
               if (size != e.getValue().asInt()) {
-                failures.add(e.getKey() + " has " + size + " elements, expected " + e.getValue());
+                failures.add(
+                    new Assertion(
+                        "count",
+                        e.getKey() + " has " + size + " elements, expected " + e.getValue(),
+                        ""));
               }
             });
     expect
@@ -507,7 +589,10 @@ final class ScenarioRunner {
               var size = at(response.body(), e.getKey()).size();
               if (size > e.getValue().asInt()) {
                 failures.add(
-                    e.getKey() + " has " + size + " elements, expected at most " + e.getValue());
+                    new Assertion(
+                        "atMost",
+                        e.getKey() + " has " + size + " elements, expected at most " + e.getValue(),
+                        ""));
               }
             });
     checkTop(expect.path("top"), response, true, failures);
@@ -523,17 +608,23 @@ final class ScenarioRunner {
                   ? actual.isEmpty()
                   : !actual.orElse(ABSENT).equals(wanted)) {
                 failures.add(
-                    "header "
-                        + e.getKey()
-                        + " = "
-                        + actual.orElse(ABSENT)
-                        + ", expected "
-                        + wanted);
+                    new Assertion(
+                        "headers",
+                        "header "
+                            + e.getKey()
+                            + " = "
+                            + actual.orElse(ABSENT)
+                            + ", expected "
+                            + wanted,
+                        ""));
               }
             });
     if (!failures.isEmpty()) {
-      throw new AssertionError(
-          String.join("; ", failures)
+      var described = new ArrayList<String>();
+      failures.forEach(a -> described.add(a.describe()));
+      throw new CheckFailed(
+          new Outcome(response.status(), response.raw(), failures),
+          String.join("; ", described)
               + "\n  response "
               + response.status()
               + ": "
@@ -543,7 +634,7 @@ final class ScenarioRunner {
 
   /** {@code text} is (or is not) in the text of one of the first {@code k} results. */
   private static void checkTop(
-      JsonNode spec, ServerClient.Response response, boolean wanted, List<String> failures) {
+      JsonNode spec, ServerClient.Response response, boolean wanted, List<Assertion> failures) {
     if (spec.isMissingNode()) {
       return;
     }
@@ -560,9 +651,14 @@ final class ScenarioRunner {
       }
     }
     if (wanted && rank < 0) {
-      failures.add("'" + text + "' is not in the top " + k + ": " + texts(results));
+      failures.add(
+          new Assertion("top", "'" + text + "' is not in the top " + k, texts(results).toString()));
     } else if (!wanted && rank > 0) {
-      failures.add("'" + text + "' is at rank " + rank + ", expected outside the top " + k);
+      failures.add(
+          new Assertion(
+              "notTop",
+              "'" + text + "' is at rank " + rank + ", expected outside the top " + k,
+              ""));
     }
   }
 
@@ -578,13 +674,14 @@ final class ScenarioRunner {
             e -> {
               var value = saved(e.getValue().asText(), response);
               if (value.isMissingNode() || value.isNull()) {
-                throw new AssertionError(
-                    "cannot save "
-                        + e.getKey()
-                        + ": "
-                        + e.getValue().asText()
-                        + " is absent in "
-                        + abbreviate(response.raw()));
+                var statement =
+                    "cannot save " + e.getKey() + ": " + e.getValue().asText() + " is absent";
+                throw new CheckFailed(
+                    new Outcome(
+                        response.status(),
+                        response.raw(),
+                        List.of(new Assertion("save", statement, ""))),
+                    statement + " in " + abbreviate(response.raw()));
               }
               variables.put(e.getKey(), value.asText());
             });

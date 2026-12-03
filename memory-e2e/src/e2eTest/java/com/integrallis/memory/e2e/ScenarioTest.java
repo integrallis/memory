@@ -88,7 +88,8 @@ class ScenarioTest {
       try {
         var expected = scenario.expectedToFail();
         if (expected.isPresent()) {
-          runExpectingFailure(scenario, server, expected.get());
+          runExpectingFailure(
+              scenario, expected.get(), () -> new ScenarioRunner(scenario, server).run());
         } else {
           new ScenarioRunner(scenario, server).run();
         }
@@ -111,21 +112,34 @@ class ScenarioTest {
   }
 
   /**
-   * Runs a scenario that names a known gap ({@link ExpectedFailure}): it must fail at the step its
-   * issue names, and passing fails the build so the field is removed once the gap is fixed.
+   * Runs a scenario that names a known gap ({@link ExpectedFailure}): it must fail at the step and
+   * for the cause its issue names, and passing fails the build so the field is removed once the gap
+   * is fixed. A step that aborts (a skip) is a harness error here, never a skip: a gap that is not
+   * exercised is not evidence. The actual failure is printed, so each gap's cause is in the log.
    */
-  private static void runExpectingFailure(
-      Scenario scenario, RunningServer server, ExpectedFailure expected) {
+  static void runExpectingFailure(Scenario scenario, ExpectedFailure expected, Runnable run) {
     Optional<ScenarioRunner.StepFailure> failed;
     try {
-      new ScenarioRunner(scenario, server).run();
+      run.run();
       failed = Optional.empty();
     } catch (ScenarioRunner.StepFailure failure) {
       failed = Optional.of(failure);
+    } catch (org.opentest4j.TestAbortedException aborted) {
+      throw new AssertionError(
+          scenario.name()
+              + " is expectedToFail ("
+              + expected.issue()
+              + ") but a step aborted instead of running to the failure: "
+              + aborted.getMessage(),
+          aborted);
     }
     expected.judge(scenario.name(), failed);
     System.out.printf(
-        "[e2e] %s failed at step %d as expected (%s: %s)%n",
-        scenario.name(), expected.step(), expected.issue(), expected.reason());
+        "[e2e] %s failed at step %d as expected (%s: %s)%n[e2e]   actual failure: %s%n",
+        scenario.name(),
+        expected.step(),
+        expected.issue(),
+        expected.reason(),
+        failed.orElseThrow().getMessage());
   }
 }

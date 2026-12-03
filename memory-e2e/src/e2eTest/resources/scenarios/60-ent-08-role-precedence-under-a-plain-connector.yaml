@@ -10,6 +10,7 @@ story: >-
 expectedToFail:
   issue: "#464"
   step: 2
+  status: 201
   failure: "data.metadata.supersedes ="
   reason: "no stakeholder role or decision owner; equal trust and HUMAN authority let a later message retire the decision (needs an owner decision)"
 server:

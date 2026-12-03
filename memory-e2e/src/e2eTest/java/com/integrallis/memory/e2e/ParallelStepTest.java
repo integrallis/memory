@@ -104,6 +104,6 @@ class ParallelStepTest {
         .isInstanceOf(AssertionError.class)
         .hasMessageContaining("2 of 3 parallel sub-steps failed")
         .hasMessageContaining("sub-step 2: status 500, expected 201")
-        .hasMessageContaining("sub-step 3: cannot save id");
+        .hasMessageContaining("sub-step 3: java.lang.IllegalStateException: cannot save id");
   }
 }
