@@ -637,4 +637,40 @@ class TaskWriteRevertTest {
             org.assertj.core.groups.Tuple.tuple(
                 "u1", AdmissionJournal.Outcome.SUPERSESSION_REFUSED));
   }
+
+  /**
+   * #293 re-review: recall reads validity as known at {@code knownAt}, so after a revert a
+   * time-travel recall as of earlier knowledge still finds the original, and as known now finds its
+   * reinstated version.
+   */
+  @Test
+  void recallAsOfEarlierKnowledgeFindsTheOriginalAfterARevert() {
+    admit(command(USER, "A", "./gradlew build", T0), new float[] {1, 0, 0, 0}, T0);
+    admit(command(CODER, "B", "make all", T1), new float[] {0, 1, 0, 0}, T1);
+    var outcome = revert(CODER, T1, T2);
+    var restored = outcome.reinstated().getFirst().restoredId();
+    var mid = Instant.parse("2026-03-02T12:00:00Z");
+    var later = Instant.parse("2026-03-05T00:00:00Z");
+    java.util.function.Function<com.integrallis.memory.api.query.MemoryFilter, List<String>>
+        recall =
+            filter ->
+                store
+                    .recall(USER, "build", new float[] {1, 0, 0, 0}, 10, filter, later, false)
+                    .stream()
+                    .map(MemoryRecord::id)
+                    .toList();
+
+    assertThat(
+            recall.apply(
+                com.integrallis.memory.api.query.MemoryFilter.any().validAt(mid).knownAt(T1B)))
+        .containsExactly("A");
+    assertThat(recall.apply(com.integrallis.memory.api.query.MemoryFilter.any().asOf(mid)))
+        .containsExactly("A");
+    assertThat(
+            recall.apply(
+                com.integrallis.memory.api.query.MemoryFilter.any().validAt(T1B).knownAt(T1B)))
+        .containsExactly("B");
+    assertThat(recall.apply(com.integrallis.memory.api.query.MemoryFilter.any().validAt(mid)))
+        .containsExactly(restored);
+  }
 }
