@@ -55,6 +55,32 @@ public final class SecuredMemoryStore {
   /** Metadata key under which annotated PII findings travel with a record. */
   public static final String PII_METADATA_KEY = "pii";
 
+  /**
+   * The detail every withheld-by-clearance journal line starts with (#462): {@code recall
+   * withheld-by-clearance caller=<type>:<id> count=<n> level=<highest withheld>
+   * clearance=<caller's>}. No record id, no content. The facade shows the line only to a reader
+   * cleared for {@code level} ({@link #withheldLevel}), so it reaches operators, never the
+   * uncleared caller.
+   */
+  public static final String WITHHELD_BY_CLEARANCE = "recall withheld-by-clearance";
+
+  private static final java.util.regex.Pattern WITHHELD_LEVEL =
+      java.util.regex.Pattern.compile(" level=([A-Z]+)");
+
+  /**
+   * The highest sensitivity a withheld-by-clearance journal line counts, or empty when the line is
+   * not one: what a reader's clearance must admit to see the line.
+   */
+  public static java.util.Optional<Sensitivity> withheldLevel(
+      com.integrallis.memory.api.admission.AdmissionJournal.Entry entry) {
+    if (!entry.detail().startsWith(WITHHELD_BY_CLEARANCE)) {
+      return java.util.Optional.empty();
+    }
+    var level = WITHHELD_LEVEL.matcher(entry.detail());
+    return java.util.Optional.of(
+        level.find() ? Sensitivity.valueOf(level.group(1)) : Sensitivity.RESTRICTED);
+  }
+
   private final java.util.concurrent.atomic.AtomicLong withheldByClearance =
       new java.util.concurrent.atomic.AtomicLong();
 
@@ -518,11 +544,15 @@ public final class SecuredMemoryStore {
       Principal principal, MemoryScope scope, List<MemoryRecord> found, Instant now) {
     var kept = new java.util.ArrayList<MemoryRecord>(found.size());
     var withheld = 0;
+    var highest = principal.clearance();
     for (var record : found) {
       if (evaluator.permits(principal, record, Permission.READ)) {
         kept.add(record);
       } else if (!principal.clearance().admits(record.access().sensitivity())) {
         withheld++;
+        if (record.access().sensitivity().ordinal() > highest.ordinal()) {
+          highest = record.access().sensitivity();
+        }
       }
     }
     if (withheld > 0) {
@@ -530,12 +560,16 @@ public final class SecuredMemoryStore {
       store.journalRead(
           scope,
           com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED,
-          principal.type().name().toLowerCase(java.util.Locale.ROOT)
-              + " "
+          WITHHELD_BY_CLEARANCE
+              + " caller="
+              + principal.type().name().toLowerCase(java.util.Locale.ROOT)
+              + ":"
               + principal.id()
-              + " recall withheld "
+              + " count="
               + withheld
-              + " above its clearance "
+              + " level="
+              + highest
+              + " clearance="
               + principal.clearance(),
           principal.type() == com.integrallis.memory.api.security.PrincipalType.AGENT
               ? com.integrallis.memory.api.provenance.WriteAuthority.AGENT

@@ -17,6 +17,7 @@ package com.integrallis.memory.inference;
 
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.inference.EmbedderIdentity;
+import com.integrallis.memory.api.inference.InferenceFailedException;
 import com.integrallis.models.api.EmbeddingBackend;
 import java.util.List;
 import java.util.Objects;
@@ -98,6 +99,8 @@ public final class ModelJarsEmbedder implements Embedder, AutoCloseable {
     model.lock();
     try {
       return backend.embed(text);
+    } catch (RuntimeException failed) {
+      throw asInferenceFailure(failed);
     } finally {
       model.unlock();
     }
@@ -114,9 +117,29 @@ public final class ModelJarsEmbedder implements Embedder, AutoCloseable {
     model.lock();
     try {
       return List.copyOf(backend.embedAllAsList(texts));
+    } catch (RuntimeException failed) {
+      throw asInferenceFailure(failed);
     } finally {
       model.unlock();
     }
+  }
+
+  /**
+   * The model's failure as an {@link InferenceFailedException}, so a server answers 503 rather than
+   * 400 (review of #477). An input longer than the model's context stays an {@link
+   * IllegalArgumentException}: that is the caller's input, and consolidation compresses a summary
+   * that outgrew the window on exactly that exception.
+   */
+  private RuntimeException asInferenceFailure(RuntimeException failed) {
+    if (failed instanceof IllegalArgumentException
+        && String.valueOf(failed.getMessage()).contains("context length")) {
+      return failed;
+    }
+    if (failed instanceof InferenceFailedException) {
+      return failed;
+    }
+    return new InferenceFailedException(
+        "embedding model " + modelId + " failed: " + failed.getMessage(), failed);
   }
 
   @Override

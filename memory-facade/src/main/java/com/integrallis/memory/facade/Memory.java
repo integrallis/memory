@@ -467,7 +467,18 @@ public final class Memory implements AutoCloseable {
                 stored.contains(entry.recordId())
                     ? readable.contains(entry.recordId())
                     : !isolatedAgent || entry.agent().filter(who.id()::equals).isPresent())
+        .filter(entry -> clearedFor(who, entry))
         .toList();
+  }
+
+  /**
+   * Whether {@code who} may see a journal line by clearance: a withheld-by-clearance line (#462) is
+   * an operator's, shown only to a reader cleared for the level it counts, so the uncleared caller
+   * never learns its own count or whether CONFIDENTIAL records matched (review of #477).
+   */
+  private static boolean clearedFor(
+      Principal who, com.integrallis.memory.api.admission.AdmissionJournal.Entry entry) {
+    return SecuredMemoryStore.withheldLevel(entry).map(who.clearance()::admits).orElse(true);
   }
 
   /**
@@ -1655,7 +1666,9 @@ public final class Memory implements AutoCloseable {
     requireActsFor(who, scope, "read the journal of");
     // A record's decisions are as private as the record (#83): read it as the caller first.
     secured.get(who, scope, id);
-    return engine.journalHistory(scope, id);
+    return engine
+        .journalHistory(scope, id)
+        .map(lines -> lines.stream().filter(entry -> clearedFor(who, entry)).toList());
   }
 
   /**
@@ -1976,6 +1989,15 @@ public final class Memory implements AutoCloseable {
           @Override
           public long erasureEpoch() {
             return engine.erasureEpoch(scope);
+          }
+
+          /**
+           * Under the system's view of the whole segment (the engine, keyed by segment), never as
+           * {@code who}: another owner's summary holding an id is not a refusal (review of #477).
+           */
+          @Override
+          public boolean idTaken(String id) {
+            return engine.get(scope.segment(), id).isPresent();
           }
 
           @Override
