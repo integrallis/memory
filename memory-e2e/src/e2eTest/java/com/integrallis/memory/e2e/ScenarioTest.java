@@ -32,9 +32,10 @@ import org.junit.jupiter.params.provider.MethodSource;
  * Every scenario under {@code src/e2eTest/resources/scenarios}, each against its own freshly
  * started server. A scenario marked {@code blocked} is reported as skipped with its reason, so it
  * stays visible in the count instead of disappearing. So is one marked {@code slow}, unless the run
- * includes slow scenarios ({@code -Pe2e.slow=true}). One marked {@code expectedToFail} names a
- * known gap by its issue: it runs, must fail at the step it names, and fails the build when it
- * passes ({@link ExpectedFailure}).
+ * includes slow scenarios ({@code -Pe2e.slow=true}); {@code -Pe2e.slow=only} runs the slow ones
+ * alone ({@link SlowMode}). One marked {@code expectedToFail} names a known gap by its issue: it
+ * runs, must fail at the step it names, and fails the build when it passes ({@link
+ * ExpectedFailure}).
  */
 class ScenarioTest {
 
@@ -53,6 +54,7 @@ class ScenarioTest {
                 .filter(f -> filter.map(s -> selected(f, s)).orElse(true))
                 .sorted()
                 .map(Scenario::read)
+                .filter(E2eSettings.slowMode()::selects)
                 .toList();
         assertThat(list).as("scenarios selected").isNotEmpty();
         return list.stream();
@@ -81,7 +83,7 @@ class ScenarioTest {
         .ifPresent(reason -> Assumptions.abort("blocked on the shipped server: " + reason));
     scenario
         .slow()
-        .filter(reason -> !E2eSettings.slowEnabled())
+        .filter(reason -> !E2eSettings.slowMode().runs(scenario))
         .ifPresent(
             reason -> Assumptions.abort("slow, run with -Pe2e.slow=true to include it: " + reason));
     try (var server = RunningServer.start(scenario.name(), scenario.env())) {

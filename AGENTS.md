@@ -12,13 +12,16 @@ the code does now, not what it is expected to do later.
 ./gradlew mfcqiBadge     # MFCQI score reports (per module)
 ./gradlew :memory-e2e:e2eTest  # end-to-end scenarios against the booted server (#186); needs model weights, not part of build
 ./gradlew :memory-e2e:e2eTest -Pe2e.slow=true                 # also the scenarios tagged `slow:`
+./gradlew :memory-e2e:e2eTest -Pe2e.slow=only                 # only the scenarios tagged `slow:`
 ./gradlew :memory-e2e:e2eTest -Pe2e.bootJar=<jar> -Pe2e.scenario=<part>  # against another build, e.g. main's
 ```
 
 A scenario whose YAML carries `slow: <reason>` (real generation-model weights, minutes of CPU
 inference, e.g. `13-local-fact-extraction.yaml`) is reported as skipped with that reason unless the
 run passes `-Pe2e.slow=true`. CI's default run leaves slow scenarios out so a cold model cache does
-not turn the job into a multi-gigabyte download; run them locally, or in a job with a warm cache.
+not turn the job into a multi-gigabyte download. The nightly `e2e-slow` workflow
+(`.github/workflows/e2e-slow.yml`, also runnable by hand) runs them with `-Pe2e.slow=only` on a
+cached copy of the weights and fails if any slow scenario is skipped or missing from its results.
 
 - JDK 25 toolchain. Compilation is `-Werror -Xlint:all`; warnings fail the build.
 - `com.integrallis.memory` package root. `memory-api` and `memory-core` must not depend on Spring,
