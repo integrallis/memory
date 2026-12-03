@@ -176,4 +176,18 @@ class AdmissionQuotaTest {
           .satisfies(d -> assertThat(d.toString()).contains("quota exceeded"));
     }
   }
+
+  @Test
+  void writersAndSegmentsThatConcatenateAlikeKeepSeparateCounts() {
+    // Review of #477: the counter was keyed on writer + "|" + segmentKey, so writer "w|t1" in
+    // tenant "x" and writer "w" in tenant "t1|x" shared a count.
+    var quota = new InMemoryAdmissionQuota(5);
+    var first = com.integrallis.memory.api.model.MemoryScope.of("x", "u");
+    var second = com.integrallis.memory.api.model.MemoryScope.of("t1|x", "u");
+
+    quota.record("w|t1", first);
+
+    org.assertj.core.api.Assertions.assertThat(quota.count("w|t1", first)).isEqualTo(1);
+    org.assertj.core.api.Assertions.assertThat(quota.count("w", second)).isZero();
+  }
 }
