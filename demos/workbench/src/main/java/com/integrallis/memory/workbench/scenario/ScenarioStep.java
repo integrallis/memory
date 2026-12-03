@@ -22,8 +22,8 @@ import lombok.Value;
 /**
  * Represents a single step in a scenario execution.
  *
- * <p>Each step defines an actor performing an action (store, search, or query) with specific
- * parameters.
+ * <p>Each step defines an actor performing an action (store, search, ask, an event, or narration)
+ * with specific parameters.
  */
 @Value
 @Builder
@@ -62,9 +62,6 @@ public class ScenarioStep {
   /** Description shown in the UI for this step. */
   String description;
 
-  /** Optional expected outcome for validation. */
-  String expectedOutcome;
-
   /**
    * The claim's subject: on a STORE, what the stored memory is a claim about; on an EVENT, the
    * subject whose claims the event closes (#26).
@@ -92,10 +89,6 @@ public class ScenarioStep {
     STORE,
     /** Search for memories. */
     SEARCH,
-    /** Query specific memory by ID. */
-    QUERY,
-    /** Delete a memory. */
-    DELETE,
     /** Comment/narration step (no action). */
     NARRATE,
     /**

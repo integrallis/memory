@@ -4,6 +4,29 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- CI hygiene and tests that could not tell on from off:
+  - The e2e job runs on pushes to main as well as on pull requests; before, a merge never ran it.
+  - New nightly workflow `e2e-slow.yml` (also `workflow_dispatch`, and any PR that edits it) runs
+    the `slow:` scenarios alone (`-Pe2e.slow=only`, new) on one cached copy of the weights (about
+    3 GB, mostly Qwen3.5 4B), lists every scenario it ran in the job summary, and fails when a slow
+    scenario is skipped, fails or is missing from the results. ent-09 is one of them. `-Pe2e.slow` now refuses a value
+    other than `false`, `true` or `only` instead of reading it as `false`.
+  - The tool-loop test of the Spring AI advisors (`ToolLoopTest`) runs on every supported line, the
+    2.0 baseline build included, through the framework's advisor-level tool loop. Before, it ran
+    only in the 2.1 matrix cell because it was written against the 2.1-only `SessionAdvisors`;
+    `SessionToolLoopTest` keeps that recipe on 2.1 and reuses the same driver.
+  - `RealEmbeddingRecallTest`, `IndexRouteParityTest` and `ReadmeSnippetsTest` fail under CI (the
+    `CI` variable set) when their model cannot load, instead of skipping. They read MiniLM from the
+    model-weights cache the build job restores (#477).
+  - Stronger assertions, each shown failing against a mutation main's version passed:
+    `MemoryRecallAdvisorBudgetTest` (a budget that fits two of three memories drops the tail and
+    says so), the LangChain4j retriever test (relevant memories only, the limit, the caller's
+    segment) and `OneProcessPerDataDirTest` (a reopened store keeps what was written, accepts
+    writes and holds the lock).
+  - Removed: the unused Mockito test dependency; the workbench's QUERY and DELETE step types, which
+    no scenario used and whose handlers did nothing; the workbench's `expectedOutcome` field, which
+    nothing read (its text is kept as comments); and the `SweFailureGateSweep` stub, which had no
+    loader, runner or task (#295 stays open; the experiment README says it has not run).
 - Three retrieval switches that existed only inside the engine are reachable, all off by default
   and unmeasured: `memory.server.retrieval.fusion` = `rrf` (default) | `additive` | `adaptive`
   (#71, #12; `RetrievalSettings.withFusionType`), `memory.server.rerank.difficulty-gate` = a cosine

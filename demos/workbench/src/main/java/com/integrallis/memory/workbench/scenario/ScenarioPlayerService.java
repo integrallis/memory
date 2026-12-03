@@ -126,8 +126,6 @@ public class ScenarioPlayerService {
     return switch (step.getAction()) {
       case STORE -> executeStoreStep(step, startTime);
       case SEARCH -> executeSearchStep(step, startTime, actorIds);
-      case QUERY -> executeQueryStep(step, startTime);
-      case DELETE -> executeDeleteStep(step, startTime);
       case NARRATE -> executeNarrateStep(step, startTime);
       case ASK -> executeAskStep(step, startTime, actorIds);
       case EVENT -> executeEventStep(step, startTime);
@@ -280,33 +278,6 @@ public class ScenarioPlayerService {
                       .durationMs(System.currentTimeMillis() - startTime)
                       .build());
             });
-  }
-
-  private Mono<ScenarioExecutionResult> executeQueryStep(ScenarioStep step, long startTime) {
-    // Query step would look up a specific memory by ID
-    // For now, return a placeholder
-    return Mono.just(
-            ScenarioExecutionResult.builder()
-                .step(step)
-                .success(true)
-                .status(ScenarioExecutionResult.Status.COMPLETED)
-                .executedAt(Instant.now())
-                .durationMs(System.currentTimeMillis() - startTime)
-                .build())
-        .delayElement(java.time.Duration.ofMillis(step.getDelayMs()));
-  }
-
-  private Mono<ScenarioExecutionResult> executeDeleteStep(ScenarioStep step, long startTime) {
-    // Delete step would remove a memory
-    return Mono.just(
-            ScenarioExecutionResult.builder()
-                .step(step)
-                .success(true)
-                .status(ScenarioExecutionResult.Status.COMPLETED)
-                .executedAt(Instant.now())
-                .durationMs(System.currentTimeMillis() - startTime)
-                .build())
-        .delayElement(java.time.Duration.ofMillis(step.getDelayMs()));
   }
 
   private Mono<ScenarioExecutionResult> executeNarrateStep(ScenarioStep step, long startTime) {

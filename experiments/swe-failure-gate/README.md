@@ -1,5 +1,9 @@
 # Experiment: Failed-task memory gating on SWE-bench (#295)
 
+**Status: not run.** No data has been fetched and no harness code exists. A first harness class
+(`SweFailureGateSweep`, arms and a precision@k function with no loader, runner or Gradle task) was
+removed on 2026-12-03 as a stub that nothing could execute; the harness is written with the X1 run.
+
 ## Hypothesis
 
 Memories from failed trajectories (unresolved SWE-bench instances) mislead later
