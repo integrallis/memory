@@ -1,0 +1,43 @@
+name: client-derivation-after-erasure
+source: "#340 client derivations held to the erasure rule (Memory-Erasure-Epoch on reads, If-Erasure-Epoch on writes; MemoryApiController, ErasureConflictAdvice)"
+story: >-
+  When I read my memory and then write something I worked out from it, I hand back the erasure
+  epoch I read under. If my data was erased in between, the write is refused with 409 and nothing
+  derived from the erased data is stored after the erasure certificate.
+server:
+  env:
+    MEMORY_SERVER_ERASURE_ENABLED: "true"
+    MEMORY_SERVER_ERASURE_SHARED_SECRET: e2e-erasure-secret
+  config:
+    erasure: enabled
+steps:
+  - remember: {userId: rhea, authority: HUMAN, text: "Rhea keeps the vault key in the blue box."}
+    save: {fact: data.id}
+  - get: {userId: rhea, id: "${fact}"}
+    expect:
+      headers: {Memory-Erasure-Epoch: <present>}
+    save: {epoch: "header:Memory-Erasure-Epoch"}
+  - note: while the epoch holds, the derived write is stored
+    request:
+      method: POST
+      path: /api/v1/memories
+      headers: {If-Erasure-Epoch: "${epoch}"}
+      body: {userId: rhea, authority: HUMAN, memoryType: semantic, text: "Decided: Rhea opens the vault on Friday."}
+    expect: {status: 201}
+  - request:
+      method: POST
+      path: /api/v1/admin/erasure
+      headers: {X-Erasure-Credential: e2e-erasure-secret}
+      body: {tenantId: default, subjectId: rhea, requestId: dsar-340, issuedBy: dpo, confirmSegment: default/rhea, dryRun: false}
+  - note: a derivation computed before the erasure is refused, and nothing is stored
+    request:
+      method: POST
+      path: /api/v1/memories
+      headers: {If-Erasure-Epoch: "${epoch}"}
+      body: {userId: rhea, authority: HUMAN, memoryType: semantic, text: "Decided, because Rhea keeps the vault key in the blue box."}
+    expect:
+      status: 409
+      contains: ["erased"]
+  - records: {userId: rhea}
+    expect:
+      count: {data: 0}
