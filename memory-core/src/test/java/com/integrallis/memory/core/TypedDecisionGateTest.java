@@ -116,7 +116,9 @@ class TypedDecisionGateTest {
     assertThat(first).isInstanceOf(AdmissionDecision.Admitted.class);
 
     var second = admit("m2", "Bob owns project alpha.", T0);
-    assertThat(second).isInstanceOf(AdmissionDecision.Admitted.class);
+    // NEW means no supersession; near-duplicate handling still runs (#475 review R4), and this
+    // fixture's vectors are identical, so it is stored and reported as a near duplicate.
+    assertThat(second).isInstanceOf(AdmissionDecision.NearDuplicate.class);
 
     // Both coexist.
     var recalled =

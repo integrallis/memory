@@ -222,6 +222,94 @@ class GateAndQuotaReviewTest {
     assertThat(store.describeSupersessionPath()).contains("timeout=PT0.2S");
   }
 
+  // ---- counters: what was used, what was thrown away, and why the rule decided ----
+
+  @Test
+  void anAnswerThatArrivesAfterTheTimeoutIsCountedAsLateAndNeverUsed() throws Exception {
+    admit(claim(JORDAN, "j1", "Alice owns project alpha.", T0));
+    var release = new CountDownLatch(1);
+    var finished = new CountDownLatch(1);
+    store.typedDecisionGate(
+        (c, i) -> {
+          await(release);
+          finished.countDown();
+          return new TypedDecisionGate.Result(TypedDecisionGate.Decision.NEW, 0.99);
+        },
+        0.7,
+        0.8,
+        Duration.ofMillis(100));
+
+    assertThat(admit(claim(JORDAN, "j2", "Bob owns project alpha.", T0.plusSeconds(1))))
+        .isInstanceOf(AdmissionDecision.Contradicts.class);
+    release.countDown();
+    assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
+    // The classification finished after the admission had moved on: discarded, not used.
+    var deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+    while (store.gateAnswersDiscarded() == 0 && System.nanoTime() < deadline) {
+      Thread.onSpinWait();
+    }
+    assertThat(store.gateFailures()).isEqualTo(1);
+    assertThat(store.gateAnswersDiscarded()).isEqualTo(1);
+    assertThat(store.gateAnswersUsed()).isZero();
+  }
+
+  @Test
+  void aStaleAnswerIsDiscardedAndTheRuleAfterRepeatedStalenessIsAStaleFallback() {
+    admit(claim(JORDAN, "j1", "Alice owns project alpha.", T0));
+    var n = new java.util.concurrent.atomic.AtomicInteger();
+    store.typedDecisionGate(
+        (c, i) -> {
+          if (c.id().equals("target")) {
+            var k = n.incrementAndGet();
+            try {
+              CompletableFuture.supplyAsync(
+                      () ->
+                          admit(
+                              claim(
+                                  JORDAN,
+                                  "noise-" + k,
+                                  "Owner " + k + " owns project alpha.",
+                                  T0.plusSeconds(k))),
+                      VIRTUAL)
+                  .get(5, TimeUnit.SECONDS);
+            } catch (Exception e) {
+              throw new IllegalStateException(e);
+            }
+            return new TypedDecisionGate.Result(TypedDecisionGate.Decision.NEW, 0.99);
+          }
+          return new TypedDecisionGate.Result(TypedDecisionGate.Decision.CONTRADICTS, 0.99);
+        },
+        0.7,
+        0.8);
+
+    admit(claim(JORDAN, "target", "Dana owns project alpha.", T0.plusSeconds(100)));
+
+    assertThat(store.gateStaleFallbacks()).isEqualTo(1);
+    assertThat(store.gateUnderLockFallbacks()).isZero();
+    assertThat(store.gateAnswersDiscarded()).isEqualTo(MemoryStore.MAX_GATE_ATTEMPTS);
+    // Each noise admission used its own answer.
+    assertThat(store.gateAnswersUsed()).isEqualTo(MemoryStore.MAX_GATE_ATTEMPTS);
+  }
+
+  @Test
+  void anAdmissionUnderAHeldLockWithNoPreparedAnswerFailsLoudlyInTests() {
+    admit(claim(JORDAN, "j1", "Alice owns project alpha.", T0));
+    store.typedDecisionGate(
+        (c, i) -> new TypedDecisionGate.Result(TypedDecisionGate.Decision.NEW, 0.99), 0.7, 0.8);
+
+    // A route that holds the write lock and admits a claim with an incumbent, having prepared no
+    // gate answer, is a wiring defect: in tests (assertions on) it fails, never silently falls
+    // back.
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                store.atomically(
+                    JORDAN,
+                    snapshot ->
+                        admit(claim(JORDAN, "j2", "Bob owns project alpha.", T0.plusSeconds(1)))))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("no prepared gate answer");
+  }
+
   // ---- property: a perfect oracle gate decides as the (subject, predicate) rule does ----
 
   @Test
@@ -296,7 +384,9 @@ class GateAndQuotaReviewTest {
   }
 
   @Test
-  void anotherAgentInTheSameSegmentHasItsOwnQuota() {
+  void agentsShareTheirUsersCountUntilAgentIdentityIsCredentialBound() {
+    // #475 review R2: an agentId is not authenticated yet (#458 S1), so a writer that rotated it
+    // would be a fresh writer each time. Until then every agent in a segment counts as its user.
     store.admissionQuota(new InMemoryAdmissionQuota(1));
     var coder = MemoryScope.of("acme", "jordan").withAgent("coder");
     var planner = MemoryScope.of("acme", "jordan").withAgent("planner");
@@ -304,9 +394,9 @@ class GateAndQuotaReviewTest {
 
     assertThat(
             admit(claim(planner, "p1", "Planner note.", T0, Map.of(WriteAuthority.KEY, "AGENT"))))
-        .isNotInstanceOf(AdmissionDecision.Refused.class);
-    assertThat(admit(claim(coder, "c2", "Coder again.", T0, Map.of(WriteAuthority.KEY, "AGENT"))))
         .isInstanceOf(AdmissionDecision.Refused.class);
+    assertThat(com.integrallis.memory.api.admission.AdmissionQuota.writerOf(planner))
+        .isEqualTo("user:jordan");
   }
 
   @Test
