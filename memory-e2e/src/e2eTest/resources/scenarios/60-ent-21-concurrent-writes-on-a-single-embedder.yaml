@@ -1,0 +1,34 @@
+name: ent-21-concurrent-writes-on-a-single-embedder
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-21, found by ent-20 on CI; MemoryServerConfig.embedder returns a bare ModelJarsEmbedder when the pool size is one (auto = cores/3, MemoryServerConfig.java:74-76, :93-96)"
+story: >-
+  On a small machine, where the embedder pool resolves to one instance, the connector's workers
+  still ingest #atlas and #beacon at the same time and every message is stored.
+# Synthetic functional fixture, not a benchmark. The same concurrent writes as ent-20, with the
+# embedder pinned at one instance: what auto sizing gives on any host with fewer than six cores,
+# GitHub's runners included.
+expectedToFail:
+  issue: "#466"
+  step: 1
+  failure: "parallel sub-steps failed"
+  reason: "a pool of one is a bare ModelJarsEmbedder with no serialisation, and concurrent calls race in the model (400 batchIndex out of range)"
+server:
+  env:
+    MEMORY_EMBEDDER_WORKERS: "1"
+  config:
+    embedder: gemma
+    facts: "false"
+    embedderWorkers: "1"
+steps:
+  - parallel:
+      repeat: 25
+      steps:
+        - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Atlas worker message ${i}: ledger item ${i} reconciled."}
+        - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon worker message ${i}: map tile batch ${i} uploaded."}
+  - records: {userId: ch-atlas, namespace: acme}
+    expect:
+      count: {data: 25}
+      excludes: ["Beacon worker"]
+  - records: {userId: ch-beacon, namespace: acme}
+    expect:
+      count: {data: 25}
+      excludes: ["Atlas worker"]
