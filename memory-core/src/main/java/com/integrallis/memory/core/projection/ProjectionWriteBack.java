@@ -507,13 +507,13 @@ public final class ProjectionWriteBack {
     }
     var candidate =
         MemoryRecord.create(
-            readingId(record.id(), content, metadata),
-            record.scope(),
-            record.typeId(),
-            content,
-            metadata,
-            now)
-        .withAccess(record.access());
+                readingId(record.id(), content, metadata),
+                record.scope(),
+                record.typeId(),
+                content,
+                metadata,
+                now)
+            .withAccess(record.access());
     var unchanged =
         new LinkedHashMap<>(
             com.integrallis.memory.api.provenance.EngineProvenance.withoutReserved(
