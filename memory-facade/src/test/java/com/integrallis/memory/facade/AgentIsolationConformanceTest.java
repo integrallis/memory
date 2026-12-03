@@ -692,15 +692,6 @@ class AgentIsolationConformanceTest {
             }));
     f.add(
         cell(
-            "SecuredMemoryStore.admissibleDerived(Principal,MemoryRecord)",
-            (x, who) ->
-                unlessDenied(
-                    () ->
-                        x.memory
-                            .secured()
-                            .admissibleDerived(who, ownedBy("planner", "w6d", "x6d")))));
-    f.add(
-        cell(
             "SecuredMemoryStore.admissible(Principal,MemoryRecord)",
             (x, who) ->
                 unlessDenied(
@@ -721,25 +712,6 @@ class AgentIsolationConformanceTest {
                                 AdmissionSettings.defaults(),
                                 MemoryGovernor.none(),
                                 later()))));
-    // The engine's path (review of #467): the same caller checks, engine provenance allowed.
-    f.add(
-        cell(
-            "SecuredMemoryStore.admitDerived(Principal,MemoryRecord,Function,AdmissionSettings,"
-                + "MemoryGovernor,Instant,Long)",
-            (x, who) ->
-                unlessDenied(
-                    () ->
-                        x.memory
-                            .secured()
-                            .admitDerived(
-                                who,
-                                ownedBy("planner", "w7", "x7"),
-                                EMBEDDER::embed,
-                                AdmissionSettings.defaults(),
-                                MemoryGovernor.none(),
-                                later(),
-                                null))));
-    // #317, #340: the derived-write form, with the read epoch; the same checks apply.
     f.add(
         cell(
             "SecuredMemoryStore.admit(Principal,MemoryRecord,Function,AdmissionSettings,"
@@ -844,25 +816,6 @@ class AgentIsolationConformanceTest {
                                 x.memory.engine().erasureEpoch(JORDAN)))));
     f.add(
         cell(
-            "SecuredMemoryStore.supersedeDerived(Principal,MemoryScope,String,String,MemoryRecord,"
-                + "Function,AdmissionSettings,MemoryGovernor,Instant)",
-            (x, who) ->
-                unlessDenied(
-                    () ->
-                        x.memory
-                            .secured()
-                            .supersedeDerived(
-                                who,
-                                JORDAN,
-                                "p1",
-                                null,
-                                ownedBy(who.id(), "w8", "Ship Wednesday."),
-                                EMBEDDER::embed,
-                                AdmissionSettings.defaults(),
-                                MemoryGovernor.none(),
-                                later()))));
-    f.add(
-        cell(
             "SecuredMemoryStore.applyEvent(Principal,MemoryScope,InvalidationEvent)",
             (x, who) -> unlessDenied(() -> x.memory.secured().applyEvent(who, JORDAN, event()))));
     f.add(
@@ -895,6 +848,14 @@ class AgentIsolationConformanceTest {
           "Memory.attach(Principal,MemoryScope,AccessMode)",
           "SecuredMemoryStore.attach(Principal,MemoryScope,AccessMode)",
           "SecuredMemoryStore.ownsOrShared(Principal,MemoryScope)",
+          // Engine paths (review of #467): callable only with the facade's engine token, which no
+          // caller can obtain (EngineTokenTest). They run the caller checks for the principal they
+          // write for; acceptProposal's cell reaches them as an application does.
+          "SecuredMemoryStore.admitDerived(EngineToken,Principal,MemoryRecord,Function,"
+              + "AdmissionSettings,MemoryGovernor,Instant,Long)",
+          "SecuredMemoryStore.admissibleDerived(EngineToken,Principal,MemoryRecord)",
+          "SecuredMemoryStore.supersedeDerived(EngineToken,Principal,MemoryScope,String,String,"
+              + "MemoryRecord,Function,AdmissionSettings,MemoryGovernor,Instant)",
           "SecuredMemoryStore.permits(Principal,MemoryRecord,Permission)",
           "SecuredMemoryStore.requireOwnsOrShared(Principal,MemoryScope,String)",
           "SecuredMemoryStore.requireNotIsolatedAgent(Principal,MemoryScope,String)",

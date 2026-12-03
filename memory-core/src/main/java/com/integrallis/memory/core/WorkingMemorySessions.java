@@ -1339,14 +1339,40 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * What engine provenance {@code record} states ({@code EngineProvenance}), if any: a system
+   * authority, or a key only the engine writes.
+   */
+  private static java.util.Optional<String> engineProvenanceIn(MemoryRecord record) {
+    var authority =
+        com.integrallis.memory.api.provenance.WriteAuthority.of(record.metadata())
+            .filter(com.integrallis.memory.api.provenance.EngineProvenance::isSystemAuthority);
+    if (authority.isPresent()) {
+      return java.util.Optional.of("states authority " + authority.get());
+    }
+    return com.integrallis.memory.api.provenance.EngineProvenance.reservedKeyIn(record.metadata())
+        .map(key -> "sets " + key);
+  }
+
+  /**
    * Adds one candidate to a live session's staging area (#292), the way extraction stages what it
    * finds: nothing reaches long-term memory until a promotion admits it.
    *
+   * <p>A staged record is the caller's, promoted later on the caller's behalf, so it may not state
+   * provenance only the engine stamps ({@code EngineProvenance}: a system authority, a reserved
+   * key): promotion would otherwise carry it into the store past the secured store's checks.
+   *
    * @return the session as stored afterwards
    * @throws IllegalStateException when no live session is stored at {@code session}
+   * @throws IllegalArgumentException when the record states engine provenance
    */
   public WorkingMemory stage(MemoryScope session, MemoryRecord record, Instant now) {
     Objects.requireNonNull(record, "record");
+    engineProvenanceIn(record)
+        .ifPresent(
+            what -> {
+              throw new IllegalArgumentException(
+                  "memory " + record.id() + " " + what + ", which only the engine stamps");
+            });
     return serialized(
         session,
         () -> {
@@ -2083,6 +2109,12 @@ public final class WorkingMemorySessions {
     var keptStaged = new ArrayList<String>();
 
     for (var staged : memory.staged()) {
+      // Staged by a caller, promoted on its behalf: engine provenance on it (a session saved
+      // directly, past stage()) is refused, never carried into the store.
+      if (engineProvenanceIn(staged).isPresent()) {
+        refused++;
+        continue;
+      }
       var from = extractedFrom(staged);
       var sourceIds = new ArrayList<String>();
       var sourceTurns = new ArrayList<String>();

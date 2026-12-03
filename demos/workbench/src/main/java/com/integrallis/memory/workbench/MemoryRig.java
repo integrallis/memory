@@ -127,6 +127,8 @@ public class MemoryRig implements AutoCloseable {
           new com.integrallis.memory.facade.ProposalReview(
               engine,
               memories,
+              // This rig built the secured store, so it holds the store's engine token.
+              memories.claimEngineToken(),
               dreaming,
               this::embed,
               AdmissionSettings.defaults(),

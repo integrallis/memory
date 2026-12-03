@@ -57,6 +57,46 @@ public final class SecuredMemoryStore {
 
   private final MemoryStore store;
   private final MemoryAccessEvaluator evaluator;
+
+  /**
+   * The capability the engine paths ({@link #admitDerived}, {@link #supersedeDerived}, {@link
+   * #admissibleDerived}) require: handed out once ({@link #claimEngineToken}), to the facade that
+   * builds this store, before anyone else can reach the store.
+   */
+  private final java.util.concurrent.atomic.AtomicReference<EngineToken> engineToken =
+      new java.util.concurrent.atomic.AtomicReference<>();
+
+  /**
+   * Proof of being the engine that owns this store (review of #467): the only way to write engine
+   * provenance through it. Obtainable once per store, from {@link #claimEngineToken}; no public
+   * constructor, and a token from another store is refused.
+   */
+  public static final class EngineToken {
+    private EngineToken() {}
+  }
+
+  /**
+   * Hands out this store's engine token, once. The facade claims it when it builds the store, so a
+   * library embedder holding the store afterwards ({@code Memory.secured()}) cannot claim it.
+   *
+   * @throws IllegalStateException when the token was already claimed
+   */
+  public EngineToken claimEngineToken() {
+    var token = new EngineToken();
+    if (!engineToken.compareAndSet(null, token)) {
+      throw new IllegalStateException("this store's engine token was already claimed");
+    }
+    return token;
+  }
+
+  private void requireEngine(EngineToken token) {
+    var owner = engineToken.get();
+    if (token == null || owner == null || token != owner) {
+      throw new SecurityException(
+          "an engine path of this store was called without the engine's token");
+    }
+  }
+
   private final PiiProtector pii;
   private final PiiHandling piiHandling;
 
@@ -606,6 +646,7 @@ public final class SecuredMemoryStore {
    * @param readEpoch the erasure epoch the derivation captured, or null when it read nothing
    */
   public AdmissionDecision admitDerived(
+      EngineToken token,
       Principal principal,
       MemoryRecord candidate,
       java.util.function.Function<String, float[]> embed,
@@ -613,6 +654,7 @@ public final class SecuredMemoryStore {
       MemoryGovernor governor,
       Instant now,
       Long readEpoch) {
+    requireEngine(token);
     return admit(principal, candidate, embed, settings, governor, now, readEpoch, true);
   }
 
@@ -655,7 +697,9 @@ public final class SecuredMemoryStore {
    * only the engine stamps. What {@link #admitDerived} will store, so acceptance prepares the typed
    * gate's answers (#475) from the records it will actually write. No user-facing surface calls it.
    */
-  public MemoryRecord admissibleDerived(Principal principal, MemoryRecord candidate) {
+  public MemoryRecord admissibleDerived(
+      EngineToken token, Principal principal, MemoryRecord candidate) {
+    requireEngine(token);
     return admissible(principal, candidate, true);
   }
 
@@ -774,6 +818,7 @@ public final class SecuredMemoryStore {
    * carry the provenance only the engine stamps. No user-facing surface calls it.
    */
   public com.integrallis.memory.api.admission.AdmissionDecision supersedeDerived(
+      EngineToken token,
       Principal principal,
       MemoryScope scope,
       String id,
@@ -783,6 +828,7 @@ public final class SecuredMemoryStore {
       AdmissionSettings settings,
       MemoryGovernor governor,
       Instant now) {
+    requireEngine(token);
     return supersede(
         principal,
         scope,

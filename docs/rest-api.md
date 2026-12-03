@@ -266,7 +266,13 @@ something it worked out from what it read names the read:
 - The check is made again under the store's lock when each record is written, so an erasure that
   lands while the request runs is caught: on a single-record POST, a PUT, every fact of a POST that
   extraction splits (and its kept source), and `memory_store`.
-- A write without the header is a plain write: the store cannot know it was derived.
+- The protection is cooperative. It holds honest clients that opt in to the rule; it cannot catch a
+  client that omits the header. A write without `If-Erasure-Epoch` is a plain write and is not
+  checked: the store cannot know it was derived.
+- It is conservative. An erasure advances the segment's epoch even when there was nothing to erase,
+  so a write handing back an epoch read before an empty erasure is still refused. The store keeps no
+  record of what an epoch covered, so it cannot tell a harmless erasure from one that removed what
+  the client read (`ClientDerivationEpochHttpTest.anErasureOfAnEmptySegmentStillRefusesAWriteFromBeforeIt`).
 
 The erasure itself never reads
 or scans the journal however large it is; the purge pass removes the lines and counts them on the
