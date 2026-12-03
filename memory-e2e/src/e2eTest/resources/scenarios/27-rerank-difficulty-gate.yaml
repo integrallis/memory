@@ -1,0 +1,34 @@
+name: rerank-difficulty-gate
+source: "#289; memory.server.rerank.difficulty-gate (MemoryServerConfig.difficultyGate), MemoryStore recall's precision stage; the off arm is 29-rerank-without-gates"
+story: >-
+  With the reranker on and a difficulty gate set, a question whose best match is already certain
+  skips the reranker, an uncertain one is still reranked, and /config counts both.
+# The confident query is a stored text verbatim (gemma cosine ~1.0, above 0.95); the uncertain one
+# shares meaning with several memories and matches none of them exactly. Uses the local MS MARCO
+# MiniLM-L6 cross-encoder (a server marker, ~20 MB), no generation model.
+server:
+  env:
+    MEMORY_RERANK: "true"
+    MEMORY_RERANK_DIFFICULTY_GATE: "0.95"
+  config:
+    embedder: gemma
+    rerank: "true"
+    rerankDifficultyGate: "0.95"
+    intentGate: "off"
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "Dana adopted a ginger cat called Marmalade in March."}
+  - remember: {userId: dana, authority: HUMAN, text: "Riley feeds the cat when Dana travels for work."}
+  - remember: {userId: dana, authority: HUMAN, text: "The cat sleeps on the windowsill above the radiator."}
+  - remember: {userId: dana, authority: HUMAN, text: "The night train to Glasgow leaves at eleven."}
+  - note: confident, so the gate skips the reranker
+    recall: {userId: dana, query: "Riley feeds the cat when Dana travels for work.", limit: 2}
+    expect:
+      top: {k: 1, text: "Riley feeds the cat when Dana travels for work."}
+  - config: {}
+    expect:
+      fields: {data.rerankRuns: "0", data.rerankSkippedByGate: "1", data.rerankSkippedByIntent: "0"}
+  - note: uncertain, so the reranker runs
+    recall: {userId: dana, query: "Who looks after the pet?", limit: 2}
+  - config: {}
+    expect:
+      fields: {data.rerankRuns: "1", data.rerankSkippedByGate: "1", data.rerankSkippedByIntent: "0"}

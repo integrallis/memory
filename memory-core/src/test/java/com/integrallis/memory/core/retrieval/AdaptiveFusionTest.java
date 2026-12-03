@@ -70,9 +70,11 @@ class AdaptiveFusionTest {
 
     var fused = fusion.fuse(List.of(flat, discriminating), 4);
 
-    // flat channel has weight 0 (all scores equal), so x and y accrue no score.
-    // Only a and b from the discriminating channel appear.
-    assertThat(fused).extracting(ScoredId::id).containsExactly("a", "b");
+    // flat channel has weight 0 (all scores equal), so x and y accrue no score: the
+    // discriminating channel's winner leads. They are still candidates (PR #451 review: a zero
+    // weight ranks a channel last, it never removes what it found), tied at 0 with b, the
+    // discriminating channel's minimum, and ordered by id.
+    assertThat(fused).extracting(ScoredId::id).containsExactly("a", "b", "x", "y");
   }
 
   @Test

@@ -37,9 +37,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * #391: Intent-routed recall. TEMPORAL and CONTRADICTION intents skip the reranker; ENTITY intent
- * boosts graph expansion. The test observes whether the reranker ran and how many results are
- * returned with graph expansion enabled.
+ * #391: Intent-routed recall. TEMPORAL and CONTRADICTION intents skip the reranker. The test
+ * observes whether the reranker ran. (The gate never changes expansion depth; that is pinned
+ * through the server in RetrievalKnobsHttpTest.)
  */
 class IntentRoutedRecallTest {
 

@@ -862,6 +862,7 @@ class AgentIsolationConformanceTest {
           "SecuredMemoryStore.supersedeDerived(EngineToken,Principal,MemoryScope,String,String,"
               + "MemoryRecord,Function,AdmissionSettings,MemoryGovernor,Instant)",
           "SecuredMemoryStore.permits(Principal,MemoryRecord,Permission)",
+          "SecuredMemoryStore.mayRead(Principal,MemoryRecord)",
           "SecuredMemoryStore.requireOwnsOrShared(Principal,MemoryScope,String)",
           "SecuredMemoryStore.requireNotIsolatedAgent(Principal,MemoryScope,String)",
           "SecuredMemoryStore.journalWithheld(Principal,MemoryScope,String,int)");

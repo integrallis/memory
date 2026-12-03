@@ -121,7 +121,7 @@ class ScaleTest {
   @Timeout(value = 120, unit = TimeUnit.SECONDS)
   void walkingAHubHeavySegmentTerminates() {
     fillSegment();
-    var graph = ClaimGraph.assemble(store, SCOPE, T0.plus(Duration.ofDays(1)));
+    var graph = ClaimGraph.assemble(store, SCOPE, T0.plus(Duration.ofDays(1)), record -> true);
     var t0 = System.nanoTime();
     var paths = graph.walk("entity-0", 3);
     System.out.printf("  walk: %d paths in %.1fs%n", paths.size(), (System.nanoTime() - t0) / 1e9);
@@ -132,7 +132,7 @@ class ScaleTest {
   @Timeout(value = 120, unit = TimeUnit.SECONDS)
   void rankingAHubHeavyNeighbourhoodTerminates() {
     fillSegment();
-    var graph = ClaimGraph.assemble(store, SCOPE, T0.plus(Duration.ofDays(1)));
+    var graph = ClaimGraph.assemble(store, SCOPE, T0.plus(Duration.ofDays(1)), record -> true);
     var t0 = System.nanoTime();
     var ranked = graph.rankedFrom(java.util.Set.of("entity-0"), 3);
     System.out.printf(
