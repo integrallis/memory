@@ -47,7 +47,7 @@ class ExpectedFailureLoopholeTest {
 
   @Test
   void aServerThatIsNotRunningDoesNotSatisfyTheEmbedderRace() throws Exception {
-    var expected = expectationOf("60-ent-21-concurrent-writes-on-a-single-embedder.yaml");
+    var expected = expectationOf("80-ent-21-concurrent-writes-on-a-single-embedder.yaml");
     var http = new ServerClient("http://127.0.0.1:" + closedPort(), Optional.empty());
     var tasks = new ArrayList<Runnable>();
     for (var i = 0; i < 4; i++) {
@@ -65,7 +65,7 @@ class ExpectedFailureLoopholeTest {
   @Test
   void aBadRequestForAnUnrelatedReasonDoesNotSatisfyTheAuthorGap() throws Exception {
     var expected =
-        expectationOf("60-ent-15-offboarding-reaches-what-the-person-said-in-channels.yaml");
+        expectationOf("74-ent-15-offboarding-reaches-what-the-person-said-in-channels.yaml");
     var failure =
         new ScenarioRunner.StepFailure(
             3,
@@ -79,7 +79,7 @@ class ExpectedFailureLoopholeTest {
 
   @Test
   void theFailureTextIsNotMatchedInsideTheEchoedResponseBody() throws Exception {
-    var expected = expectationOf("60-ent-13-secrets-in-a-channel-are-not-served.yaml");
+    var expected = expectationOf("72-ent-13-secrets-in-a-channel-are-not-served.yaml");
     var failure =
         new ScenarioRunner.StepFailure(
             2,
@@ -93,7 +93,7 @@ class ExpectedFailureLoopholeTest {
 
   @Test
   void aServerErrorDoesNotSatisfyANotInTheTopGap() throws Exception {
-    var expected = expectationOf("60-ent-02-one-recall-across-segments.yaml");
+    var expected = expectationOf("61-ent-02-one-recall-across-segments.yaml");
     var failure =
         new ScenarioRunner.StepFailure(
             4,
@@ -170,7 +170,7 @@ class ExpectedFailureLoopholeTest {
 
   @Test
   void anotherFailedAssertionBesideTheNamedOneIsNotIgnored() throws Exception {
-    var expected = expectationOf("60-ent-02-one-recall-across-segments.yaml");
+    var expected = expectationOf("61-ent-02-one-recall-across-segments.yaml");
     var cause =
         new ScenarioRunner.CheckFailed(
             new ScenarioRunner.Outcome(

@@ -13,8 +13,8 @@ nothing about retrieval quality, and no number from this suite may be quoted as 
 ## How the suite runs
 
 Each scenario is a YAML file under `memory-e2e/src/e2eTest/resources/scenarios/`, named
-`60-ent-NN-<name>.yaml` (after the numbered scenarios), so `-Pe2e.scenario=60-ent-` selects the
-suite. Like the existing scenarios, each
+`<number>-ent-NN-<name>.yaml`, numbered 60 to 80 (one number each, as main's scenario-number
+guard requires), so `-Pe2e.scenario=-ent-` selects the suite. Like the existing scenarios, each
 one boots the real `memory-server` bootJar as its own process (`RunningServer`), sets its switches
 through the server environment, asserts `/api/v1/config`, and drives the server over HTTP
 (`ServerClient`) the way a Slack ingestion connector and the agents reading memory would.
@@ -216,7 +216,7 @@ because it is the only one the API allows today, and the gap is filed as an issu
 
 ## 2. The catalogue
 
-Notation: `ent-NN` is the file `60-ent-NN-<name>.yaml`. "Setup" is the server environment. Steps are
+Notation: `ent-NN` is the file `<59+NN>-ent-NN-<name>.yaml`. "Setup" is the server environment. Steps are
 abbreviated; the YAML will carry each actor's fields in full. "Exercises" names the product
 capability. Assertions use the existing expectation kinds (`top`, `notTop`, `excludes`, `count`,
 `fields`, `status`); a ranking assertion (`top`) is used only where one clearly relevant record
@@ -631,7 +631,7 @@ Existing scenarios this builds on: 03 (review), 04 (events), 07 (user and tenant
 
 Measured here: each scenario run against the bootJar built from this branch on `65139a03` (no
 product code changed), on the local i7-9750H laptop, `./gradlew :memory-e2e:e2eTest
--Pe2e.scenario=60-ent-`. "Fails as expected" means the scenario carries `expectedToFail` with the
+-Pe2e.scenario=-ent-`. "Fails as expected" means the scenario carries `expectedToFail` with the
 issue and fails at exactly the step and with the failure text that field names, which the harness
 reports as a pass.
 
