@@ -217,6 +217,8 @@ memory:
       # Where it is on, 3 is the measured setting: answers sit within 2 hops for about half of
       # multi-hop questions and within 3 for about 70%, and personalised PageRank keeps the larger
       # neighbourhood rankable where a global score would not.
+      # It is the maximum depth: the question picks a depth of at least 2 (relations named, plus
+      # one) within it, and 1 walks exactly one hop.
       graph-hops: ${MEMORY_GRAPH_HOPS:0}
       # Render walked evidence as one narration rather than a list of records. Measured
       # 2026-09-06: identical claims either way -- at equal depth a walk and a trunk retrieve the
@@ -227,6 +229,19 @@ memory:
       # because E62 needs it ablatable: the harness derives occurredAt from chunk position, so on a
       # self-correcting corpus this stage already favours later statements.
       recency: ${MEMORY_RECENCY:0.80}
+      # How the channels' rankings are combined (#71, #12): rrf (reciprocal rank, k=1, the measured
+      # default), additive (each channel's scores min-max normalised and summed) or adaptive
+      # (additive, each channel weighted by how far its top hit stands clear). additive and adaptive
+      # are unmeasured here; /api/v1/config reports the choice as fusion. Fusion needs two rankings:
+      # a non-default value with mode semantic or lexical (and no source channel) stops the server.
+      fusion: ${MEMORY_RETRIEVAL_FUSION:rrf}
+      # The intent gate (#391): off, or heuristic (keyword rules, no model). A temporal or
+      # contradiction query skips the reranker; nothing else changes, and graph-hops means the same
+      # with the gate on (an entity query is not walked deeper). Needs rerank.enabled=true, or the
+      # server stops: with no reranker the gate would do nothing. Off by default: routing is
+      # unmeasured. `model` is refused, since no model-backed classifier exists yet. /api/v1/config
+      # reports it as intentGate.
+      intent-gate: ${MEMORY_RETRIEVAL_INTENT_GATE:off}
     facts:
       # Store extracted facts instead of whole chunks: gives contradiction detection the
       # (subject, predicate) keys it needs. Costs a model call per document.
@@ -319,6 +334,12 @@ memory:
       # selects the hosted listwise reranker instead. Prefix rule as facts.model.
       model: ${MEMORY_RERANK_MODEL:modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2}
       over-fetch: ${MEMORY_RERANK_OVERFETCH:3}
+      # Difficulty-gated rerank (#289): skip the reranker when the best semantic score among the
+      # memories the caller is served (not raw index hits) is at or above this cosine, in [0, 1];
+      # 0 is off. Needs enabled=true and a semantic channel, or the
+      # server stops. Off by default: the #289 gate arms have not run. /api/v1/config reports it as
+      # rerankDifficultyGate.
+      difficulty-gate: ${MEMORY_RERANK_DIFFICULTY_GATE:0}
 
 spring:
   application:

@@ -40,16 +40,6 @@ public enum Intent {
   /** Everything else — no special routing. */
   GENERAL;
 
-  /** Whether this intent benefits from bi-temporal channel weighting. */
-  public boolean isTemporal() {
-    return this == TEMPORAL;
-  }
-
-  /** Whether this intent benefits from claim-graph boost. */
-  public boolean isEntity() {
-    return this == ENTITY;
-  }
-
   /** Whether this intent is confident enough to skip reranking. */
   public boolean skipsRerank() {
     return this == TEMPORAL || this == CONTRADICTION;

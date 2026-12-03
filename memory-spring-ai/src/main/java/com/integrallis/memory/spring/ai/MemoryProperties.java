@@ -44,6 +44,10 @@ public class MemoryProperties {
 
   private final Recall recall = new Recall();
 
+  private final Retrieval retrieval = new Retrieval();
+
+  private final Rerank rerank = new Rerank();
+
   public boolean isEnabled() {
     return enabled;
   }
@@ -78,6 +82,90 @@ public class MemoryProperties {
 
   public Recall getRecall() {
     return recall;
+  }
+
+  public Retrieval getRetrieval() {
+    return retrieval;
+  }
+
+  public Rerank getRerank() {
+    return rerank;
+  }
+
+  /**
+   * Retrieval switches (#71, #289, #391), each off by default and unmeasured: the same switches
+   * memory-server exposes as {@code memory.server.retrieval.fusion}, {@code
+   * memory.server.rerank.difficulty-gate} and {@code memory.server.retrieval.intent-gate}.
+   */
+  public static class Retrieval {
+
+    /** How the semantic and keyword rankings are combined: rrf, additive or adaptive. */
+    private String fusion = "rrf";
+
+    /**
+     * Skip the reranker when the best served semantic score is at or above this cosine, in [0, 1];
+     * 0 is off. Needs {@code integrallis.memory.rerank.enabled=true}.
+     */
+    private float difficultyGate = 0.0f;
+
+    /**
+     * The intent gate: off, or heuristic (temporal and contradiction questions skip the reranker).
+     * Needs {@code integrallis.memory.rerank.enabled=true}.
+     */
+    private String intentGate = "off";
+
+    public String getFusion() {
+      return fusion;
+    }
+
+    public void setFusion(String fusion) {
+      this.fusion = fusion;
+    }
+
+    public float getDifficultyGate() {
+      return difficultyGate;
+    }
+
+    public void setDifficultyGate(float difficultyGate) {
+      this.difficultyGate = difficultyGate;
+    }
+
+    public String getIntentGate() {
+      return intentGate;
+    }
+
+    public void setIntentGate(String intentGate) {
+      this.intentGate = intentGate;
+    }
+  }
+
+  /** The rerank stage: the application's own {@code Reranker} bean, used only when enabled. */
+  public static class Rerank {
+
+    /**
+     * Whether recall reranks with the application's {@code Reranker} bean. Off by default, so a
+     * Reranker an application defines for its own use is never picked up silently.
+     */
+    private boolean enabled = false;
+
+    /** Candidates fetched per requested result when reranking. */
+    private int overFetch = 3;
+
+    public boolean isEnabled() {
+      return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+      this.enabled = enabled;
+    }
+
+    public int getOverFetch() {
+      return overFetch;
+    }
+
+    public void setOverFetch(int overFetch) {
+      this.overFetch = overFetch;
+    }
   }
 
   /** The memory-recall advisor's settings. */

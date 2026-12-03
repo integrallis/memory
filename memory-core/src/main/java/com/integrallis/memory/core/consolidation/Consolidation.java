@@ -782,76 +782,6 @@ public final class Consolidation {
   }
 
   /**
-   * The access policy of a summary of records with these policies (review of #477): a summary
-   * restates its sources, so it is readable only by those who could read every one of them.
-   *
-   * <ul>
-   *   <li>Sensitivity: the highest among the sources.
-   *   <li>Visibility: the narrowest. TENANT only when every source is; SEGMENT when no source is
-   *       narrower; PRIVATE to the one owner when every narrower source is that owner's PRIVATE
-   *       record; otherwise SHARED, readable only through a grant.
-   *   <li>Grants: only those every narrower source carries, and only for PRIVATE or SHARED (a wider
-   *       visibility needs none).
-   * </ul>
-   *
-   * With no sources it is the default policy.
-   */
-  static com.integrallis.memory.api.security.AccessPolicy narrowest(
-      List<com.integrallis.memory.api.security.AccessPolicy> policies) {
-    var defaults = com.integrallis.memory.api.security.AccessPolicy.defaults();
-    if (policies.isEmpty()) {
-      return defaults;
-    }
-    var sensitivity = defaults.sensitivity();
-    for (var policy : policies) {
-      if (policy.sensitivity().ordinal() > sensitivity.ordinal()) {
-        sensitivity = policy.sensitivity();
-      }
-    }
-    var narrow =
-        policies.stream()
-            .filter(
-                p ->
-                    p.visibility() == com.integrallis.memory.api.security.Visibility.PRIVATE
-                        || p.visibility() == com.integrallis.memory.api.security.Visibility.SHARED)
-            .toList();
-    if (narrow.isEmpty()) {
-      var allTenant =
-          policies.stream()
-              .allMatch(
-                  p -> p.visibility() == com.integrallis.memory.api.security.Visibility.TENANT);
-      return defaults
-          .withVisibility(
-              allTenant
-                  ? com.integrallis.memory.api.security.Visibility.TENANT
-                  : com.integrallis.memory.api.security.Visibility.SEGMENT)
-          .withSensitivity(sensitivity);
-    }
-    var grants = new ArrayList<>(narrow.getFirst().grants());
-    for (var policy : narrow) {
-      grants.retainAll(policy.grants());
-    }
-    var owners =
-        narrow.stream()
-            .map(com.integrallis.memory.api.security.AccessPolicy::ownerId)
-            .distinct()
-            .toList();
-    var onePrivateOwner =
-        narrow.stream()
-                .allMatch(
-                    p -> p.visibility() == com.integrallis.memory.api.security.Visibility.PRIVATE)
-            && owners.size() == 1
-            && owners.getFirst().isPresent();
-    return new com.integrallis.memory.api.security.AccessPolicy(
-        onePrivateOwner
-            ? com.integrallis.memory.api.security.Visibility.PRIVATE
-            : com.integrallis.memory.api.security.Visibility.SHARED,
-        sensitivity,
-        onePrivateOwner ? owners.getFirst() : java.util.Optional.empty(),
-        grants);
-  }
-
-  /**
    * The next counter-numbered id the store does not already hold (#227). A tier is rebuilt with its
    * counters at 0 after a restart, over a store that already holds {@code sum-s1} and on; the
    * counter skips past every id that exists, so a new summary never replaces an earlier one and its
@@ -908,7 +838,7 @@ public final class Consolidation {
         policies.add(source.get().access());
       }
     }
-    var access = narrowest(policies);
+    var access = com.integrallis.memory.api.security.AccessPolicy.narrowest(policies);
     var summary = summarizer.summarize(List.copyOf(texts), instruction);
     if (summary == null || summary.isBlank()) {
       // One retry, then fail loudly: silently dropping a summary caps recall for reasons

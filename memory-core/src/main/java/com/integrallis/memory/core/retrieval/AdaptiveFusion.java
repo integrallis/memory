@@ -33,8 +33,9 @@ import java.util.Objects;
  * all scores are equal receives weight 0; a list whose first result is far ahead of every other
  * receives weight close to 1. Weights are normalised to sum to 1 before use.
  *
- * <p>A candidate omitted by a channel accrues no contribution from that channel. Ties break on
- * identifier.
+ * <p>A candidate omitted by a channel accrues no contribution from that channel. A channel weighted
+ * 0 still contributes its candidates, at score 0 from that channel, so the fused set is always the
+ * union of the inputs truncated to k. Ties break on identifier.
  */
 public final class AdaptiveFusion implements Fusion {
 
@@ -103,7 +104,10 @@ public final class AdaptiveFusion implements Fusion {
     Map<String, Double> fused = new HashMap<>();
     for (int i = 0; i < rankings.size(); i++) {
       var ranking = rankings.get(i);
-      if (ranking == null || ranking.isEmpty() || weights[i] == 0.0) {
+      // A zero weight ranks a channel's candidates last; it never removes them. Skipping the
+      // channel here once dropped every candidate only it had found, so recall returned fewer than
+      // k although k had matched (PR #451 review).
+      if (ranking == null || ranking.isEmpty()) {
         continue;
       }
       var min = ranking.stream().mapToDouble(ScoredId::score).min().orElse(0.0);

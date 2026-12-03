@@ -388,11 +388,21 @@ public final class MemoryStore implements AutoCloseable {
   public static final double DEFAULT_GATE_CONTRADICTS_AT = 0.8;
 
   /**
-   * Intent classifier (#391). When set, classifies recall queries by intent and routes them to the
-   * appropriate retrieval strategy: temporal queries skip rerank, entity queries boost graph
-   * expansion. When null (the default), every query is treated as GENERAL.
+   * Intent classifier (#391). When set, classifies recall queries by intent; temporal and
+   * contradiction queries skip rerank. It changes nothing else: expansion depth stays the
+   * configured graphHops. When null (the default), every query is treated as GENERAL.
    */
   private volatile com.integrallis.memory.api.inference.IntentClassifier intentClassifier;
+
+  // What the precision stage did since start (#289, #391): reranked, or skipped by the difficulty
+  // gate or the intent gate. Counted so a deployment reports whether a gate fired, not only that
+  // it is configured; recalls with no reranker or one candidate are counted in none of them.
+  private final java.util.concurrent.atomic.AtomicLong rerankRuns =
+      new java.util.concurrent.atomic.AtomicLong();
+  private final java.util.concurrent.atomic.AtomicLong rerankSkippedByGate =
+      new java.util.concurrent.atomic.AtomicLong();
+  private final java.util.concurrent.atomic.AtomicLong rerankSkippedByIntent =
+      new java.util.concurrent.atomic.AtomicLong();
 
   /** Composes a memory store with semantic retrieval only. */
   public MemoryStore(DocumentStore documents, VectorIndex index) {
@@ -604,6 +614,29 @@ public final class MemoryStore implements AutoCloseable {
    */
   public void intentClassifier(com.integrallis.memory.api.inference.IntentClassifier classifier) {
     this.intentClassifier = classifier;
+  }
+
+  /**
+   * The installed intent classifier (#391), so a deployment can report whether the gate is on;
+   * empty when none is installed, which is the default.
+   */
+  public Optional<com.integrallis.memory.api.inference.IntentClassifier> intentClassifier() {
+    return Optional.ofNullable(intentClassifier);
+  }
+
+  /** Recalls whose candidates the reranker ordered, since start (#289). */
+  public long rerankRuns() {
+    return rerankRuns.get();
+  }
+
+  /** Recalls whose rerank the difficulty gate skipped as already confident, since start (#289). */
+  public long rerankSkippedByGate() {
+    return rerankSkippedByGate.get();
+  }
+
+  /** Recalls whose rerank the intent gate skipped (temporal, contradiction), since start (#391). */
+  public long rerankSkippedByIntent() {
+    return rerankSkippedByIntent.get();
   }
 
   /**
@@ -5210,6 +5243,46 @@ public final class MemoryStore implements AutoCloseable {
    */
   private List<MemoryRecord> hydrateAndTouch(
       MemoryScope scope, List<ScoredId> hits, MemoryFilter filter, Instant now, boolean touch) {
+    return hydrateAndTouch(scope, hits, filter, now, touch, hits.size(), RecallAccess.ALL);
+  }
+
+  /**
+   * Hydration over the first {@code window} hits the caller is admitted to. The hits arrive already
+   * limited to what {@link RecallAccess#readable} allows; a current record that {@link
+   * RecallAccess#admit} refuses (a granted owner's record over the grant's cap) is skipped without
+   * taking a place in the window or being touched, and reported as withheld. Every other hit takes
+   * its place as before, including one the validity filters below then drop, so with {@link
+   * RecallAccess#ALL} this is exactly the first {@code window} hits.
+   */
+  private List<MemoryRecord> hydrateAndTouch(
+      MemoryScope scope,
+      List<ScoredId> allHits,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch,
+      int window,
+      RecallAccess access) {
+    var current = filter.validAt().orElse(now);
+    var known = filter.knownAt();
+    var hits = new ArrayList<ScoredId>(Math.min(window, allHits.size()));
+    for (var hit : allHits) {
+      if (hits.size() >= window) {
+        break;
+      }
+      if (access != RecallAccess.ALL) {
+        var refused =
+            get(scope, hit.id())
+                .filter(memory -> memory.validity().isValidAt(current))
+                .filter(memory -> known.map(memory.validity()::wasKnownAt).orElse(true))
+                .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)))
+                .filter(memory -> !access.admit(memory));
+        if (refused.isPresent()) {
+          access.withheld(refused.get());
+          continue;
+        }
+      }
+      hits.add(hit);
+    }
     record Ranked(MemoryRecord memory, double score) {}
 
     // Recall answers with what is currently believed: a memory retired by claim — expired,
@@ -5316,6 +5389,73 @@ public final class MemoryStore implements AutoCloseable {
       MemoryFilter filter,
       Instant now,
       boolean touch) {
+    return recall(scope, queryText, queryEmbedding, k, filter, now, touch, RecallAccess.ALL);
+  }
+
+  /**
+   * What a recall may serve its caller (PR #451 reviews), given by a secured store. A record that
+   * is not {@link #readable} takes no part in the recall at all: it is removed from each channel's
+   * ranking before fusion, so it contributes neither rank nor score; it never reaches the window,
+   * the reranker, the difficulty gate or the claim walk; and it is never touched.
+   */
+  public interface RecallAccess {
+
+    /** Every record is served: the behaviour of a recall nobody secures. */
+    RecallAccess ALL = record -> true;
+
+    /** Whether the caller may read this record at all. Must not depend on call order. */
+    boolean readable(MemoryRecord record);
+
+    /**
+     * Whether a readable, current record takes a place in the result; called once per record in
+     * served order, so it may enforce a count (a grant's cap). Refused records are reported to
+     * {@link #withheld} and neither take a place nor are touched. The claim walk asks the same
+     * question, after the served records, for each claim a chain would narrate, so served and
+     * narrated records share one count.
+     */
+    default boolean admit(MemoryRecord record) {
+      return true;
+    }
+
+    /**
+     * A record withheld from the caller's result: an unreadable one that held one of the first
+     * {@code k} positions of the fused order before unreadable records were removed (so it would
+     * have been served had the caller been allowed to read it), or one {@link #admit} refused.
+     * Unreadable records ranked below those positions are not reported: they were never going to be
+     * in the result.
+     */
+    default void withheld(MemoryRecord record) {}
+
+    /**
+     * A record a claim walk admitted and will serve, as itself or inside a narration (PR #451 final
+     * check), so a secured caller can journal a grant spent by the walk whichever way the expansion
+     * is rendered.
+     */
+    default void walked(MemoryRecord record) {}
+  }
+
+  /**
+   * Hybrid recall as {@link #recall(MemoryScope, String, float[], int, MemoryFilter, Instant,
+   * boolean)}, told which records the caller will actually be served. The difficulty gate (#289)
+   * decides only from those: a record the caller cannot read (another agent's private memory, one
+   * the evaluator denies) must not decide whether the caller's recall is reranked, or whether the
+   * reranker ran would reveal that such a record exists. Unserved records are also skipped before
+   * the result is cut to size and before the reranker sees it, so the caller gets up to {@code k}
+   * records it may read even when unreadable ones rank above them; the caller still applies its own
+   * read filter afterwards.
+   *
+   * @param access what the caller may be served; see {@link RecallAccess}
+   */
+  public List<MemoryRecord> recall(
+      MemoryScope scope,
+      String queryText,
+      float[] queryEmbedding,
+      int k,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch,
+      RecallAccess access) {
+    Objects.requireNonNull(access, "access");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(queryText, "queryText");
     Objects.requireNonNull(queryEmbedding, "queryEmbedding");
@@ -5372,23 +5512,42 @@ public final class MemoryStore implements AutoCloseable {
       }
     }
     // One retriever needs no fusion, and fusing a single ranking would only add a rounding step.
+    // The whole fused order is kept, and the cut to `wanted` happens at hydration after records the
+    // caller will not be served are skipped (PR #451 review): cutting first let another agent's
+    // private memories fill the window, so the reranker saw them and security then left the caller
+    // with fewer than k although k readable memories matched. Fusion sorts before it truncates, so
+    // the first `wanted` of the full order are the ones a cut to `wanted` returned.
     var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
-    var fused =
-        rankings.size() == 1 ? capped(rankings.getFirst(), wanted) : fusion.fuse(rankings, wanted);
-    var recalled = hydrateAndTouch(scope, fused, filter, now, touch);
-
-    // #391: Intent gate. Classify the query and determine routing before the precision stage.
-    var effectiveGraphHops = settings.graphHops();
-    var skipRerankByIntent = false;
-    if (intentClassifier != null) {
-      var intent = intentClassifier.classify(queryText);
-      if (intent.isEntity()) {
-        effectiveGraphHops = Math.max(effectiveGraphHops, 2);
+    if (access != RecallAccess.ALL && !rankings.isEmpty()) {
+      // Unreadable records leave every channel before fusion (PR #451 re-review), so they shape
+      // neither rank nor score of what the caller is served. First, the ones that would have held
+      // one of the k result positions are reported as withheld, which is what the access-denied
+      // journal line means.
+      var readable = new java.util.HashMap<String, Boolean>();
+      java.util.function.Predicate<String> mayRead =
+          id ->
+              readable.computeIfAbsent(
+                  id, key -> get(scope, key).map(access::readable).orElse(true));
+      var unfiltered =
+          rankings.size() == 1 ? rankings.getFirst() : fusion.fuse(List.copyOf(rankings), k);
+      for (var i = 0; i < Math.min(k, unfiltered.size()); i++) {
+        var id = unfiltered.get(i).id();
+        if (!mayRead.test(id)) {
+          get(scope, id).ifPresent(access::withheld);
+        }
       }
-      if (intent.skipsRerank()) {
-        skipRerankByIntent = true;
-      }
+      rankings.replaceAll(
+          ranking -> ranking.stream().filter(hit -> mayRead.test(hit.id())).toList());
     }
+    var pool = Math.max(1, rankings.stream().mapToInt(List::size).sum());
+    var fused = rankings.size() == 1 ? rankings.getFirst() : fusion.fuse(rankings, pool);
+    var recalled = hydrateAndTouch(scope, fused, filter, now, touch, wanted, access);
+
+    // #391: Intent gate. Classify the query before the precision stage; the only routing it does
+    // is skipping rerank. It never changes expansion depth: graphHops means the same thing with
+    // the gate on or off, so an operator's 0 stays 0 for an entity query too.
+    var skipRerankByIntent =
+        intentClassifier != null && intentClassifier.classify(queryText).skipsRerank();
 
     List<MemoryRecord> ranked;
     if (reranker.isEmpty() || recalled.size() <= 1) {
@@ -5400,19 +5559,31 @@ public final class MemoryStore implements AutoCloseable {
       // cannot improve on certainty. A threshold of 0 or below disables the gate.
       var threshold = settings.difficultyGateThreshold();
       if (threshold > 0.0f && settings.semanticEnabled() && !rankings.isEmpty()) {
-        float maxSemantic = 0.0f;
+        // The best semantic score among the records this recall serves: hydration has already
+        // dropped what recall never returns (held for review, expired, filtered) and what the
+        // caller may not read (`served`). Raw index hits are not evidence of confidence in a
+        // result list that does not contain them (PR #451 review).
+        var semanticScores = new java.util.HashMap<String, Float>();
         for (var hit : rankings.getFirst()) {
-          if (hit.score() > maxSemantic) {
-            maxSemantic = hit.score();
+          semanticScores.merge(hit.id(), hit.score(), Math::max);
+        }
+        float maxSemantic = 0.0f;
+        for (var memory : recalled) {
+          var score = semanticScores.get(memory.id());
+          if (score != null && score > maxSemantic) {
+            maxSemantic = score;
           }
         }
         if (maxSemantic >= threshold) {
+          rerankSkippedByGate.incrementAndGet();
           ranked = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
         } else if (skipRerankByIntent) {
           // #391: Intent gate override — temporal and contradiction queries skip rerank.
+          rerankSkippedByIntent.incrementAndGet();
           ranked = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
         } else {
           // The precision stage: the reranker orders the survivors, and only its top k return.
+          rerankRuns.incrementAndGet();
           var order =
               reranker
                   .get()
@@ -5443,9 +5614,11 @@ public final class MemoryStore implements AutoCloseable {
           ranked = List.copyOf(reranked);
         }
       } else if (skipRerankByIntent) {
+        rerankSkippedByIntent.incrementAndGet();
         ranked = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
       } else {
         // The precision stage: the reranker orders the survivors, and only its top k return.
+        rerankRuns.incrementAndGet();
         var order =
             reranker.get().rerank(queryText, recalled.stream().map(MemoryRecord::content).toList());
         var reranked = new ArrayList<MemoryRecord>(Math.min(k, order.size()));
@@ -5481,7 +5654,7 @@ public final class MemoryStore implements AutoCloseable {
       ranked = com.integrallis.memory.core.retrieval.TrustQuota.apply(ranked, k, trustQuota);
     }
 
-    return expandAlongClaims(scope, queryText, ranked, k, now, effectiveGraphHops);
+    return expandAlongClaims(scope, queryText, ranked, k, now, settings.graphHops(), access);
   }
 
   /**
@@ -5534,8 +5707,7 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Adds the memories a claim walk crosses, with an explicit graph-hop limit that may differ from
-   * the configured default (e.g. boosted by an intent gate for entity queries, #391).
+   * Adds the memories a claim walk crosses, walking no deeper than {@code effectiveGraphHops}.
    *
    * <p>Seeds come from two places, and both matter. The query names entities the graph holds claims
    * about, and the results just retrieved name more — a walk anchored only to the question misses
@@ -5558,14 +5730,18 @@ public final class MemoryStore implements AutoCloseable {
       List<MemoryRecord> recalled,
       int k,
       Instant now,
-      int effectiveGraphHops) {
+      int effectiveGraphHops,
+      RecallAccess access) {
     if (effectiveGraphHops < 1) {
       return recalled;
     }
     // Deliberately not short-circuiting on empty results. Seeding reads the question, not the
     // results, so a walk can answer where retrieval returned nothing — which is exactly what
     // happens when the only similar claim has since been superseded.
-    var graph = com.integrallis.memory.core.graph.ClaimGraph.assemble(this, scope, now);
+    // Only claims the caller may read enter the graph (PR #451 re-review): the walk's narration is
+    // a synthetic record in the caller's scope, so a claim it crossed is a claim it serves.
+    var graph =
+        com.integrallis.memory.core.graph.ClaimGraph.assemble(this, scope, now, access::readable);
     if (graph.size() == 0) {
       return recalled; // nothing carries claim shape: expansion is a no-op, not an error
     }
@@ -5604,6 +5780,15 @@ public final class MemoryStore implements AutoCloseable {
       if (fresh.isEmpty() || added + fresh.size() > budget) {
         continue; // a chain that does not fit is skipped whole, never truncated
       }
+      // A walked claim is served as surely as a retrieved one, so a claim read through a grant
+      // counts against the grant's cap together with the records already served, and a chain that
+      // needs a claim over the cap is skipped whole (PR #451 review). Admission is checked claim
+      // by claim; a chain refused part-way keeps the cap it already spent, which can only narrate
+      // less, never more, than the cap allows.
+      if (!fresh.stream().allMatch(access::admit)) {
+        continue;
+      }
+      fresh.forEach(access::walked);
       fresh.forEach(memory -> have.add(memory.id()));
       expanded.addAll(fresh);
       added += fresh.size();
@@ -6646,10 +6831,6 @@ public final class MemoryStore implements AutoCloseable {
     var byId = new java.util.HashMap<String, MemoryRecord>(recalled.size());
     recalled.forEach(memory -> byId.put(memory.id(), memory));
     return order.stream().map(hit -> byId.get(hit.id())).filter(Objects::nonNull).toList();
-  }
-
-  private static List<ScoredId> capped(List<ScoredId> hits, int k) {
-    return hits.size() <= k ? hits : List.copyOf(hits.subList(0, k));
   }
 
   /**

@@ -77,4 +77,59 @@ public record AccessPolicy(
     return grants.stream()
         .anyMatch(grant -> grant.granteeId().equals(granteeId) && grant.allows(permission));
   }
+
+  /**
+   * The access policy of a record that restates records with these policies: a summary (review of
+   * #477) or a claim trunk (#451). It is readable only by those who could read every one of them;
+   * the one rule for every derived record that carries its sources' text.
+   *
+   * <ul>
+   *   <li>Sensitivity: the highest among the sources.
+   *   <li>Visibility: the narrowest. TENANT only when every source is; SEGMENT when no source is
+   *       narrower; PRIVATE to the one owner when every narrower source is that owner's PRIVATE
+   *       record; otherwise SHARED, readable only through a grant.
+   *   <li>Grants: only those every narrower source carries, and only for PRIVATE or SHARED (a wider
+   *       visibility needs none).
+   * </ul>
+   *
+   * With no sources it is the default policy.
+   */
+  public static AccessPolicy narrowest(List<AccessPolicy> policies) {
+    Objects.requireNonNull(policies, "policies");
+    var defaults = AccessPolicy.defaults();
+    if (policies.isEmpty()) {
+      return defaults;
+    }
+    var sensitivity = defaults.sensitivity();
+    for (var policy : policies) {
+      if (policy.sensitivity().ordinal() > sensitivity.ordinal()) {
+        sensitivity = policy.sensitivity();
+      }
+    }
+    var narrow =
+        policies.stream()
+            .filter(
+                p -> p.visibility() == Visibility.PRIVATE || p.visibility() == Visibility.SHARED)
+            .toList();
+    if (narrow.isEmpty()) {
+      var allTenant = policies.stream().allMatch(p -> p.visibility() == Visibility.TENANT);
+      return defaults
+          .withVisibility(allTenant ? Visibility.TENANT : Visibility.SEGMENT)
+          .withSensitivity(sensitivity);
+    }
+    var grants = new java.util.ArrayList<>(narrow.getFirst().grants());
+    for (var policy : narrow) {
+      grants.retainAll(policy.grants());
+    }
+    var owners = narrow.stream().map(AccessPolicy::ownerId).distinct().toList();
+    var onePrivateOwner =
+        narrow.stream().allMatch(p -> p.visibility() == Visibility.PRIVATE)
+            && owners.size() == 1
+            && owners.getFirst().isPresent();
+    return new AccessPolicy(
+        onePrivateOwner ? Visibility.PRIVATE : Visibility.SHARED,
+        sensitivity,
+        onePrivateOwner ? owners.getFirst() : java.util.Optional.empty(),
+        grants);
+  }
 }

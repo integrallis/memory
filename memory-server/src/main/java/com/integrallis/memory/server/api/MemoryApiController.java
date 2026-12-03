@@ -1014,15 +1014,13 @@ public class MemoryApiController {
     var maxSeeds = Integer.parseInt(String.valueOf(request.getOrDefault("maxSeeds", "4")));
     var maxPaths = Integer.parseInt(String.valueOf(request.getOrDefault("maxPaths", "40")));
 
-    // As the caller the body names (#233): an agent's walk follows only claims it may read, so
-    // another agent's private claim is never an edge in it.
+    // As the caller the body names (#233): the walk follows only claims the caller may read, by
+    // the same predicate recall uses (PR #451 final check), so neither another agent's private
+    // claim nor one above the caller's clearance is an edge in it.
     var who = principalFor(userId, tenant, (String) request.get("agentId"));
     var graph =
         com.integrallis.memory.core.graph.ClaimGraph.assemble(
-            memory.engine(),
-            scope,
-            Instant.now(),
-            record -> memory.secured().ownsOrShared(who, record.scope()));
+            memory.engine(), scope, Instant.now(), record -> memory.secured().mayRead(who, record));
     var seeds = graph.seedsIn(query, maxSeeds);
     var paths = new ArrayList<Map<String, Object>>();
     for (var seed : seeds) {

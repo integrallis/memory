@@ -63,8 +63,14 @@ public class MemoryAutoConfiguration {
   @Bean(destroyMethod = "close")
   @ConditionalOnBean(Embedder.class)
   @ConditionalOnMissingBean
-  public Memory memory(Embedder embedder, MemoryProperties properties) {
+  public Memory memory(
+      Embedder embedder,
+      MemoryProperties properties,
+      org.springframework.beans.factory.ObjectProvider<
+              com.integrallis.memory.api.inference.Reranker>
+          rerankers) {
     var builder = Memory.builder().embedder(embedder);
+    retrieval(builder, properties, rerankers);
     if (!properties.getDataDir().isBlank()) {
       builder.persistentIn(java.nio.file.Path.of(properties.getDataDir()));
       // No admission journal in this starter, declared (#317): a persistent memory's purge
@@ -76,6 +82,79 @@ public class MemoryAutoConfiguration {
       memory.reindexAll();
     }
     return memory;
+  }
+
+  /**
+   * The retrieval switches and the rerank stage, from {@code integrallis.memory.retrieval.*} and
+   * {@code integrallis.memory.rerank.*}. A switch with nothing to act on stops the context rather
+   * than being accepted and doing nothing: a gate without the reranker, the intent gate's {@code
+   * model} value (no model-backed classifier exists), an unknown value.
+   */
+  static void retrieval(
+      Memory.Builder builder,
+      MemoryProperties properties,
+      org.springframework.beans.factory.ObjectProvider<
+              com.integrallis.memory.api.inference.Reranker>
+          rerankers) {
+    var retrieval = properties.getRetrieval();
+    var rerank = properties.getRerank().isEnabled();
+    var fusion =
+        switch (retrieval.getFusion().strip().toLowerCase(java.util.Locale.ROOT)) {
+          case "rrf" -> com.integrallis.memory.api.query.FusionType.RRF;
+          case "additive" -> com.integrallis.memory.api.query.FusionType.ADDITIVE;
+          case "adaptive" -> com.integrallis.memory.api.query.FusionType.ADAPTIVE;
+          default ->
+              throw new IllegalArgumentException(
+                  "unknown integrallis.memory.retrieval.fusion '"
+                      + retrieval.getFusion()
+                      + "' — expected rrf, additive or adaptive");
+        };
+    var gate = retrieval.getDifficultyGate();
+    if (!(gate >= 0.0f && gate <= 1.0f)) {
+      throw new IllegalArgumentException(
+          "integrallis.memory.retrieval.difficulty-gate must be in [0, 1] (0 is off): " + gate);
+    }
+    if (gate > 0.0f && !rerank) {
+      throw new IllegalArgumentException(
+          "integrallis.memory.retrieval.difficulty-gate needs integrallis.memory.rerank.enabled=true:"
+              + " the gate only decides when to skip the reranker");
+    }
+    com.integrallis.memory.api.inference.IntentClassifier intent =
+        switch (retrieval.getIntentGate().strip().toLowerCase(java.util.Locale.ROOT)) {
+          case "off" -> null;
+          case "heuristic" -> {
+            if (!rerank) {
+              throw new IllegalArgumentException(
+                  "integrallis.memory.retrieval.intent-gate=heuristic needs"
+                      + " integrallis.memory.rerank.enabled=true: the gate only decides when to"
+                      + " skip the reranker");
+            }
+            yield new com.integrallis.memory.core.inference.HeuristicIntentClassifier();
+          }
+          case "model" ->
+              throw new IllegalArgumentException(
+                  "integrallis.memory.retrieval.intent-gate=model: no model-backed intent"
+                      + " classifier exists yet (#391); use heuristic or off");
+          default ->
+              throw new IllegalArgumentException(
+                  "unknown integrallis.memory.retrieval.intent-gate '"
+                      + retrieval.getIntentGate()
+                      + "' — expected off or heuristic");
+        };
+    builder.retrieval(
+        com.integrallis.memory.api.query.RetrievalSettings.defaults()
+            .withFusionType(fusion)
+            .withDifficultyGateThreshold(gate));
+    builder.intentClassifier(intent);
+    if (rerank) {
+      var reranker = rerankers.getIfAvailable();
+      if (reranker == null) {
+        throw new IllegalArgumentException(
+            "integrallis.memory.rerank.enabled=true needs a"
+                + " com.integrallis.memory.api.inference.Reranker bean");
+      }
+      builder.reranker(reranker, properties.getRerank().getOverFetch());
+    }
   }
 
   /**

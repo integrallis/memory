@@ -271,6 +271,19 @@ public class ConfigController {
     config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));
     config.put("profileCapTokens", String.valueOf(retrieval.profileCapTokens()));
     config.put("profileCadence", String.valueOf(retrieval.profileCadence()));
+    // #71/#12: the fusion algorithm; #391: the intent gate the store actually has installed.
+    config.put("fusion", retrieval.fusionType().name().toLowerCase(java.util.Locale.ROOT));
+    config.put(
+        "intentGate",
+        memory
+            .engine()
+            .intentClassifier()
+            .map(
+                c ->
+                    c instanceof com.integrallis.memory.core.inference.HeuristicIntentClassifier
+                        ? "heuristic"
+                        : c.getClass().getName())
+            .orElse("off"));
     config.put("embedder", embedder);
     // The pool size the setting resolves to, not the setting: 0 means auto (#240).
     config.put(
@@ -318,6 +331,14 @@ public class ConfigController {
     config.put("rerank", String.valueOf(rerank));
     config.put("rerankModel", pinned(models.rerank()));
     config.put("rerankOverFetch", rerank ? String.valueOf(rerankOverFetch) : "");
+    // #289: the difficulty gate acts only with the reranker on, so it is blank when rerank is off
+    // (the server refuses a gate without one); 0.0 is the gate off.
+    config.put(
+        "rerankDifficultyGate", rerank ? String.valueOf(retrieval.difficultyGateThreshold()) : "");
+    // What the precision stage did since start: reranked, or skipped by either gate (#289, #391).
+    config.put("rerankRuns", String.valueOf(memory.engine().rerankRuns()));
+    config.put("rerankSkippedByGate", String.valueOf(memory.engine().rerankSkippedByGate()));
+    config.put("rerankSkippedByIntent", String.valueOf(memory.engine().rerankSkippedByIntent()));
     config.put("facts", String.valueOf(facts));
     config.put("factsModel", pinned(models.facts()));
     // Every hosted model id above is a dated snapshot, because the stages refuse to construct on an
