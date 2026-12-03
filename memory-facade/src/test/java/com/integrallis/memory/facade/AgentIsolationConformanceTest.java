@@ -467,6 +467,11 @@ class AgentIsolationConformanceTest {
         userCell(
             "Memory.maintain(Principal,MemoryScope)",
             (x, who) -> unlessDenied(() -> x.memory.maintain(who, JORDAN))));
+    // Part of #473: the consolidate route's check, refused as maintenance is.
+    f.add(
+        userCell(
+            "Memory.requireMayConsolidate(Principal,MemoryScope)",
+            (x, who) -> unlessDenied(() -> x.memory.requireMayConsolidate(who, JORDAN))));
     // #54: the predicate consolidation dry run reads claims across every agent's records.
     f.add(
         userCell(
