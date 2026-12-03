@@ -88,8 +88,75 @@ public final class DreamStages {
     return Dream.staged(clock, NAMES.stream().filter(wanted::contains).map(this::stage).toList());
   }
 
+  /**
+   * The namespace of metadata keys dreaming writes. A write that is not dreaming's (authority other
+   * than CONSOLIDATION) may not set a key in it: {@code SecuredMemoryStore} refuses it.
+   */
+  public static final String RESERVED_PREFIX = "dreaming.";
+
   /** Metadata key on a pattern note naming the memory it notes as recurring. */
-  public static final String PATTERN_OF_KEY = "patternOf";
+  public static final String PATTERN_OF_KEY = RESERVED_PREFIX + "patternOf";
+
+  /**
+   * Whether {@code record} is a pattern note dreaming wrote: it carries {@link #PATTERN_OF_KEY} and
+   * was written under CONSOLIDATION authority, which only dreaming's acceptance stamps on a record
+   * carrying a reserved key. User metadata spelled the same way is not enough.
+   */
+  static boolean isNote(MemoryRecord record) {
+    return record.metadata().containsKey(PATTERN_OF_KEY)
+        && com.integrallis.memory.api.provenance.WriteAuthority.of(record.metadata())
+            .filter(a -> a == com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION)
+            .isPresent();
+  }
+
+  /**
+   * Whether a transcript's turns may act on {@code record}: the session's owner owns the record.
+   * The owner is the session's agent, or the user for a session no agent owns; the record must be
+   * that agent's (or, for the user, no agent's), and a record private to a named owner must name
+   * this one. No stage acts on a record from a session whose owner could not read or write it.
+   */
+  static boolean owns(Transcript transcript, MemoryRecord record) {
+    if (!transcript.agentId().equals(record.scope().agentId())) {
+      return false;
+    }
+    var principal = transcript.agentId().orElse(record.scope().scopeId());
+    var access = record.access();
+    return switch (access.visibility()) {
+      case PRIVATE -> access.ownerId().filter(principal::equals).isPresent();
+      case SHARED -> false;
+      case SEGMENT, TENANT -> true;
+    };
+  }
+
+  /**
+   * When {@code record} was stated: the earliest of the turns it was promoted from, when it was
+   * extracted from a session ({@code derivedFrom} names those turns by id, and they are still in
+   * that session's transcript), otherwise when it was recorded. An extracted fact is recorded when
+   * extraction runs, which can be after the user took it back in the same session; dated at its
+   * source turn, the retraction still reaches it.
+   */
+  static java.time.Instant statedAt(MemoryRecord record, List<Transcript> transcripts) {
+    var recorded = record.validity().recordedAt();
+    var from = record.metadata().get(Derivation.DERIVED_FROM_KEY);
+    var session = record.scope().sessionId();
+    if (from == null || from.isBlank() || session.isEmpty()) {
+      return recorded;
+    }
+    var turns = Set.of(from.split(","));
+    java.time.Instant earliest = null;
+    for (var transcript : transcripts) {
+      if (!transcript.sessionId().equals(session.get())) {
+        continue;
+      }
+      for (var message : transcript.messages()) {
+        if (turns.contains(message.turnId())
+            && (earliest == null || message.createdAt().isBefore(earliest))) {
+          earliest = message.createdAt();
+        }
+      }
+    }
+    return earliest != null && earliest.isBefore(recorded) ? earliest : recorded;
+  }
 
   // ------------------------------------------------------------------ 1. duplicate merge
 
@@ -168,30 +235,59 @@ public final class DreamStages {
    * whose validity is already closed is skipped: there is nothing left to invalidate, and
    * acceptance would refuse the whole proposal for closing it twice. A turn retracts only what was
    * recorded before it ({@code recordedAt} strictly before the turn's {@code createdAt}): a fact
-   * the user states again after retracting it is a new statement the old turn does not speak of.
+   * the user states again after retracting it is a new statement the old turn does not speak of. A
+   * fact extracted from a turn is dated at that turn ({@link #statedAt}). Only records the
+   * session's owner owns are reached ({@link #owns}).
    */
   public DreamStage staleInvalidation() {
     return new StaleInvalidationStage();
   }
 
   /** The markers by which a turn retracts the text right after them. */
-  private static final Set<String> STALE_MARKERS =
-      Set.of("no", "not", "wrong", "incorrect", "correction");
+  private static final List<String> STALE_MARKERS =
+      List.of("no", "not", "wrong", "incorrect", "correction");
+
+  /** The markers by which a turn confirms the text right after them. */
+  private static final List<String> CONFIRMATION_MARKERS =
+      List.of("yes", "correct", "that's right", "true");
 
   /**
    * Whether {@code turn} retracts {@code text}: it contains the text right after a stale marker
-   * ({@code no}, {@code not}, {@code wrong}, {@code incorrect}, {@code correction},
-   * case-insensitive, optionally followed by a colon or comma). Stale invalidation acts on it;
-   * pattern notes do not count it as a recurrence.
+   * ({@code no}, {@code not}, {@code wrong}, {@code incorrect}, {@code correction}) as whole words,
+   * case-insensitive, optionally followed by a colon or comma. "In Reno, X" does not retract X.
+   * Stale invalidation acts on it; pattern notes do not count it as a recurrence.
    */
   static boolean retracts(String turn, String text) {
+    return markedBy(turn, text, STALE_MARKERS);
+  }
+
+  /**
+   * Whether {@code turn} confirms {@code text}: as {@link #retracts}, with the confirmation markers
+   * ({@code yes}, {@code correct}, {@code that's right}, {@code true}); "Incorrect, X" does not
+   * confirm X.
+   */
+  static boolean confirms(String turn, String text) {
+    return markedBy(turn, text, CONFIRMATION_MARKERS);
+  }
+
+  /** Whether the words right before {@code text}'s first occurrence are one of {@code markers}. */
+  private static boolean markedBy(String turn, String text, List<String> markers) {
     var at = turn.indexOf(text);
     if (at < 0) {
       return false;
     }
-    var lower = turn.substring(0, at).trim().toLowerCase();
-    for (var marker : STALE_MARKERS) {
-      if (lower.endsWith(marker) || lower.endsWith(marker + ":") || lower.endsWith(marker + ",")) {
+    var words =
+        java.util.Arrays.stream(turn.substring(0, at).toLowerCase().split("[^a-z']+"))
+            .filter(w -> !w.isEmpty())
+            .toList();
+    var prefix = turn.substring(0, at).trim();
+    if (!prefix.isEmpty() && !prefix.matches(".*[a-zA-Z'][:,]?$")) {
+      return false; // the text follows something other than a word and an optional : or ,
+    }
+    for (var marker : markers) {
+      var wanted = List.of(marker.split(" "));
+      if (words.size() >= wanted.size()
+          && words.subList(words.size() - wanted.size(), words.size()).equals(wanted)) {
         return true;
       }
     }
@@ -215,7 +311,9 @@ public final class DreamStages {
           var content = messages.get(i).content();
           var said = messages.get(i).createdAt();
           for (var record : records) {
-            if (!open(record) || !record.validity().recordedAt().isBefore(said)) {
+            if (!open(record)
+                || !owns(transcript, record)
+                || !statedAt(record, transcripts).isBefore(said)) {
               continue;
             }
             var text = record.content();
@@ -249,15 +347,14 @@ public final class DreamStages {
    * memory whose validity is closed is skipped, and so is one that already carries a verification
    * from the same turn: the rationale names the session and turn, and acceptance records it in the
    * verification's note ({@code "proposal <id> (verification-backfill): <rationale>"}), so a turn
-   * confirms a memory once however often the job runs over it.
+   * confirms a memory once however often the job runs over it. As with stale invalidation, a turn
+   * reaches only records stated before it and owned by the session's owner.
    */
   public DreamStage verificationBackfill() {
     return new VerificationBackfillStage();
   }
 
   private final class VerificationBackfillStage implements DreamStage {
-    private static final Set<String> MARKERS = Set.of("yes", "correct", "that's right", "true");
-
     @Override
     public String name() {
       return "verification-backfill";
@@ -271,20 +368,22 @@ public final class DreamStages {
         var messages = transcript.messages();
         for (int i = 0; i < messages.size(); i++) {
           var content = messages.get(i).content();
+          var said = messages.get(i).createdAt();
           for (var record : records) {
-            if (!open(record)) {
+            if (!open(record)
+                || !owns(transcript, record)
+                || !statedAt(record, transcripts).isBefore(said)) {
               continue;
             }
             var text = record.content();
             if (content.contains(text)) {
-              var before = content.substring(0, content.indexOf(text)).trim();
               var rationale =
                   "turn "
                       + i
                       + " of session "
                       + transcript.sessionId()
                       + " confirms the exact text";
-              if (isConfirmationMarker(before) && !alreadyVerified(record, rationale)) {
+              if (confirms(content, text) && !alreadyVerified(record, rationale)) {
                 var span = new Citation.TranscriptSpan(transcript.sessionId(), i, i + 1);
                 var recordInput = new Citation.RecordInput(record.id(), record.contentHash());
                 changes.add(
@@ -304,19 +403,6 @@ public final class DreamStages {
       return com.integrallis.memory.api.provenance.Verification.allOf(record.metadata()).stream()
           .anyMatch(v -> v.note().filter(note -> note.endsWith(cause)).isPresent());
     }
-
-    private static boolean isConfirmationMarker(String before) {
-      var lower = before.toLowerCase();
-      for (var marker : MARKERS) {
-        if (lower.endsWith(marker)
-            || lower.endsWith(marker + ":")
-            || lower.endsWith(marker + ",")) {
-          return true;
-        }
-      }
-      // "that's right" is a multi-word marker
-      return lower.endsWith("that's right") || lower.endsWith("that's right,");
-    }
   }
 
   // ------------------------------------------------------------------ 4. cross-session pattern
@@ -326,12 +412,13 @@ public final class DreamStages {
    * Finds memories whose exact text appears in transcripts from two or more sessions, and proposes
    * adding a pattern note with {@code derivedFrom} to every source.
    *
-   * <p>The note says that the memory recurs ({@code "Recurs across 2 sessions (s1,s2): <text>"}),
-   * so it never restates its source verbatim (a verbatim note would be a duplicate of it). Its id
-   * is determined by the source and the sessions, and a note whose id the generation already holds
-   * is not proposed again; a record that is itself a pattern note ({@link #PATTERN_OF_KEY}) is
-   * never noted, and neither is one whose validity is closed. A turn that retracts the text (as
-   * stale invalidation reads it) does not count as a recurrence.
+   * <p>The note says that the memory recurs and names it ({@code "Recurs across 2 sessions (s1,s2)
+   * from <id>: <text>"}): it never restates its source verbatim, and two notes about different
+   * records are never duplicates of each other. Only sessions the record's owner owns count ({@link
+   * #owns}). A note whose id the generation already holds is not proposed again; a pattern note
+   * (recognised by provenance, {@link #isNote}, not by user metadata) is never noted, and neither
+   * is a record whose validity is closed. A turn that retracts the text (as stale invalidation
+   * reads it) does not count as a recurrence.
    *
    * <p>The id is a SHA-256 over the source's id and the sorted session ids. A source has at most
    * one open note: when the sessions it recurs in grow past the note's, the stage proposes
@@ -359,20 +446,19 @@ public final class DreamStages {
       var notes = new java.util.HashMap<String, MemoryRecord>();
       generation.records().stream()
           .filter(DreamStages::open)
-          .filter(r -> r.metadata().containsKey(PATTERN_OF_KEY))
+          .filter(DreamStages::isNote)
           .forEach(r -> notes.putIfAbsent(r.metadata().get(PATTERN_OF_KEY), r));
       var valid =
-          generation.records().stream()
-              .filter(DreamStages::open)
-              .filter(r -> !r.metadata().containsKey(PATTERN_OF_KEY))
-              .toList();
+          generation.records().stream().filter(DreamStages::open).filter(r -> !isNote(r)).toList();
       for (var record : valid) {
         var text = record.content();
         var sessions = new java.util.TreeMap<String, Citation>();
         for (var transcript : transcripts) {
           // A turn retracting the text speaks against it, not of it again.
-          if (transcript.messages().stream()
-              .anyMatch(m -> m.content().contains(text) && !retracts(m.content(), text))) {
+          // Only the record owner's sessions count: another owner's turns never act on it.
+          if (owns(transcript, record)
+              && transcript.messages().stream()
+                  .anyMatch(m -> m.content().contains(text) && !retracts(m.content(), text))) {
             // cite the whole transcript as a coarse span
             sessions.put(
                 transcript.sessionId(),
@@ -412,7 +498,9 @@ public final class DreamStages {
                         + sessionIds.size()
                         + " sessions ("
                         + derivedFrom
-                        + "): "
+                        + ") from "
+                        + record.id()
+                        + ": "
                         + text,
                     meta,
                     clock.instant())

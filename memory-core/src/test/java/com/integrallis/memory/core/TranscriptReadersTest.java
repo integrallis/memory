@@ -106,9 +106,9 @@ class TranscriptReadersTest {
               "transcript.messages()"),
           "memory-core/src/main/java/com/integrallis/memory/core/dreaming/DreamStages.java",
           new Reviewed(
-              4,
+              5,
               Kind.DREAMING_TRANSCRIPT,
-              "each stage reads transcript messages to match text against records; not a working-memory transcript",
+              "each stage reads transcript messages to match text against records, and statedAt dates an extracted fact at its source turn; not a working-memory transcript",
               "transcript.messages()"),
           "memory-core/src/main/java/com/integrallis/memory/core/dreaming/ProposalJson.java",
           new Reviewed(

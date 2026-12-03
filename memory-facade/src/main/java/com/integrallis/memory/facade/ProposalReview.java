@@ -675,9 +675,11 @@ public final class ProposalReview {
                     () ->
                         new ProposalRefusedException(
                             where + " targets " + targetId + ", which the segment does not hold"));
-        if (!secured.ownsOrShared(who, target.scope())) {
+        if (!secured.ownsOrShared(who, target.scope())
+            || !secured.permits(
+                who, target, com.integrallis.memory.api.security.Permission.WRITE)) {
           throw new ProposalRefusedException(
-              where + " targets " + targetId + ", which " + who.id() + " may not reach");
+              where + " targets " + targetId + ", which " + who.id() + " may not write");
         }
         var closing = change.operation() != Change.Operation.VERIFY;
         if (closing && !target.validity().isOpenValidity()) {
@@ -703,7 +705,9 @@ public final class ProposalReview {
           throw new ProposalRefusedException(
               where + " keeps " + survivorId + ", which the proposal also closes");
         }
-        if (!secured.ownsOrShared(who, survivor.scope())) {
+        if (!secured.ownsOrShared(who, survivor.scope())
+            || !secured.permits(
+                who, survivor, com.integrallis.memory.api.security.Permission.READ)) {
           throw new ProposalRefusedException(
               where + " keeps " + survivorId + ", which " + who.id() + " may not reach");
         }
@@ -721,6 +725,10 @@ public final class ProposalReview {
         if (!secured.ownsOrShared(who, record.scope())) {
           throw new ProposalRefusedException(
               where + " writes into " + record.scope().segmentKey() + " for another agent");
+        }
+        if (!secured.permits(who, record, com.integrallis.memory.api.security.Permission.WRITE)) {
+          throw new ProposalRefusedException(
+              where + " writes " + record.id() + ", which " + who.id() + " may not write");
         }
         secured.requireComponents(record.scope(), record.id());
       }

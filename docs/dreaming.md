@@ -125,9 +125,9 @@ makes names that stage in its deliberation, under authority `CONSOLIDATION`.
 | stage | change | when |
 |---|---|---|
 | `duplicate-merge` | SUPERSEDE naming a survivor | two current, open records of one type, in one scope (tenant, user, agent, session) and under one access policy, have identical content; the later one is closed in favour of the earlier, and nothing new is written |
-| `stale-invalidation` | INVALIDATE | a transcript turn contains the exact text of an open record recorded before the turn, right after `no`, `not`, `wrong`, `incorrect` or `correction` |
-| `verification-backfill` | VERIFY | a transcript turn contains an open record's exact text right after `yes`, `correct`, `that's right` or `true`, and the record carries no verification from that turn (the rationale names the session and turn, and acceptance records it in the verification's note) |
-| `pattern-notes` | ADD, or SUPERSEDE of the record's previous note | an open record's exact text appears in transcripts of two or more sessions (a turn retracting it, as stale-invalidation reads one, does not count), and the record has no note yet, or its note names fewer of those sessions. The note reads `Recurs across N sessions (s1,s2): <text>`; its id is a SHA-256 of the record id and the sorted session ids; it carries only `derivedFrom` and `patternOf` (never the record's claim keys), takes the record's access policy, and is never itself noted |
+| `stale-invalidation` | INVALIDATE | a turn contains the exact text of an open record stated before the turn (recorded before it, or for a fact extracted from a session, said in a source turn before it), right after the whole word `no`, `not`, `wrong`, `incorrect` or `correction` |
+| `verification-backfill` | VERIFY | a turn contains the exact text of an open record stated before it, right after the whole words `yes`, `correct`, `that's right` or `true`, and the record carries no verification from that turn (the rationale names the session and turn, and acceptance records it in the verification's note) |
+| `pattern-notes` | ADD, or SUPERSEDE of the record's previous note | an open record's exact text appears in two or more of its owner's sessions (a turn retracting it does not count), and the record has no note yet, or its note names fewer of those sessions. The note reads `Recurs across N sessions (s1,s2) from <record id>: <text>`; its id is a SHA-256 of the record id and the sorted session ids; it carries only `derivedFrom` and `dreaming.patternOf` (never the record's claim keys), takes the record's access policy, and is never itself noted |
 
 Each stage is a switch, off by default because no stage has been measured here (#31):
 
@@ -138,18 +138,33 @@ Each stage is a switch, off by default because no stage has been measured here (
 | verification backfill | `memory.server.dreaming.stages.verification-backfill` | as above |
 | pattern notes | `memory.server.dreaming.stages.pattern-notes` | as above |
 
+**Ownership.** A stage acts on a record from a session's turns only when the session's owner owns
+the record: the session's agent is the record's agent (or neither has one), and a record private to
+a named owner names that one. One agent's conversation never retracts, confirms or notes another
+agent's memory. Duplicate merge compares records only within one scope and access policy.
+
+**Provenance.** A pattern note is recognised by what dreaming stamps: `dreaming.patternOf` on a
+record written under authority CONSOLIDATION. A write under any other authority that sets a
+`dreaming.` key is refused (`SecuredMemoryStore`), so user metadata cannot pass for a note.
+
 **Composition.** Stages that make sense alone can together propose what acceptance would refuse
 whole. A job of stages resolves that before it returns:
 
 1. An INVALIDATE wins on its target. Of several on one record, the first is kept, by stage order
    and then the stage's own order.
-2. A SUPERSEDE is dropped when its target or its survivor is closed by an INVALIDATE or an earlier
-   SUPERSEDE, or when its target is an earlier SUPERSEDE's survivor.
-3. A VERIFY or ADD that concerns a record another stage's change closes is dropped.
+2. A merge whose survivor an INVALIDATE closes does not drop its group: the members still open are
+   merged into the earliest of them in the same proposal. Otherwise a SUPERSEDE is dropped when its
+   target or survivor is closed by an INVALIDATE or an earlier SUPERSEDE, or when its target is an
+   earlier SUPERSEDE's survivor.
+3. A SUPERSEDE writing a replacement, a VERIFY or an ADD that concerns a record another stage's
+   change closes is dropped.
 
-A retracted duplicate pair is therefore retracted twice, not merged. `DreamCompositionTest` checks
-every combination of stages over randomized fixtures: each proposal is accepted whole and then
-settles.
+A retracted duplicate pair is therefore retracted twice, not merged. `DreamInvariantTest` is the
+acceptance test. It runs several rounds that interleave writes and turns, with three owners (agent
+memories private) and all 15 combinations of stages, over fixed seeds. Every round's proposal must
+be accepted whole, a re-run must be idle, no change may act outside its session's owner, and no kept
+change may cite a record another closes. `DreamCompositionTest` adds randomized single-round
+fixtures.
 
 Every stage settles: accepting a proposal and running again over the same inputs proposes no
 changes and the run succeeds, for each stage alone and for all four together (`DreamIdempotenceTest`,

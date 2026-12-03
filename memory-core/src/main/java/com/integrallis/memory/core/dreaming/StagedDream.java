@@ -51,8 +51,13 @@ import java.util.Set;
  *   <li>An INVALIDATE wins on its target: the record is no longer true, which settles every other
  *       question about it. Of several on one target the first is kept (stage order, then the
  *       stage's own order).
- *   <li>A SUPERSEDE is dropped when its target or its survivor is closed by an INVALIDATE or by an
- *       earlier SUPERSEDE, or when its target is an earlier SUPERSEDE's survivor.
+ *   <li>A merge (a SUPERSEDE naming a survivor) whose survivor an INVALIDATE closes is not dropped
+ *       with its group: the group's members still open are merged into the earliest of them (by
+ *       {@code recordedAt}, then id) in the same proposal. Otherwise a SUPERSEDE is dropped when
+ *       its target or survivor is closed by an INVALIDATE or an earlier SUPERSEDE, or when its
+ *       target is an earlier SUPERSEDE's survivor. A SUPERSEDE writing a replacement is considered
+ *       after every merge, and is also dropped when it cites (other than its target) a record
+ *       another stage's change closes.
  *   <li>A VERIFY of a record another stage's change closes is dropped: the closing stage has said
  *       the record no longer holds.
  *   <li>An ADD citing a record that another stage's change closes is dropped: a note about a
@@ -131,76 +136,166 @@ final class StagedDream implements Dream {
         inputs.stream().map(Transcript::ref).toList(),
         proposedAt,
         ran,
-        coherent(changes));
+        coherent(changes, generation));
   }
 
   /** The changes acceptance can take whole, by the precedence in the class comment. */
-  static List<Change> coherent(List<Change> changes) {
+  static List<Change> coherent(List<Change> changes, Generation generation) {
     var invalidated = new HashSet<String>();
     for (var change : changes) {
       if (change.operation() == Change.Operation.INVALIDATE) {
         invalidated.add(change.target().orElseThrow());
       }
     }
-    // Who closes what: an INVALIDATE's target, then each SUPERSEDE kept, in order.
-    var closedBy = new HashMap<String, String>();
-    var survivors = new HashSet<String>();
-    var kept = new ArrayList<Change>();
-    for (var change : changes) {
-      var stage = change.deliberation().stage();
-      switch (change.operation()) {
-        case INVALIDATE -> {
-          var target = change.target().orElseThrow();
-          if (!closedBy.containsKey(target)) {
-            closedBy.put(target, stage);
-            kept.add(change);
-          }
+    var reelected = reelect(changes, invalidated, generation);
+    // Who closes what, in precedence order: INVALIDATEs, then merges, then replacing SUPERSEDEs.
+    var closedBy = new HashMap<String, Change>();
+    var kept = new java.util.IdentityHashMap<Change, Boolean>();
+    for (var change : reelected) {
+      if (change.operation() == Change.Operation.INVALIDATE) {
+        if (closedBy.putIfAbsent(change.target().orElseThrow(), change) == null) {
+          kept.put(change, true);
         }
-        case SUPERSEDE -> {
-          var target = change.target().orElseThrow();
-          var survivor = change.survivor();
-          var keeps =
-              !invalidated.contains(target)
-                  && !closedBy.containsKey(target)
-                  && !survivors.contains(target)
-                  && survivor
-                      .map(id -> !invalidated.contains(id) && !closedBy.containsKey(id))
-                      .orElse(true);
-          if (keeps) {
-            closedBy.put(target, stage);
-            survivor.ifPresent(survivors::add);
-            kept.add(change);
-          }
-        }
-        default -> kept.add(change);
       }
     }
-    var out = new ArrayList<Change>(kept.size());
-    for (var change : kept) {
+    var survivors = new HashSet<String>();
+    for (var change : reelected) {
+      if (change.operation() != Change.Operation.SUPERSEDE || change.survivor().isEmpty()) {
+        continue;
+      }
+      var target = change.target().orElseThrow();
+      var survivor = change.survivor().get();
+      if (!closedBy.containsKey(target)
+          && !survivors.contains(target)
+          && !closedBy.containsKey(survivor)) {
+        closedBy.put(target, change);
+        survivors.add(survivor);
+        kept.put(change, true);
+      }
+    }
+    for (var change : reelected) {
+      if (change.operation() != Change.Operation.SUPERSEDE || change.survivor().isPresent()) {
+        continue;
+      }
+      var target = change.target().orElseThrow();
+      if (!closedBy.containsKey(target)
+          && !survivors.contains(target)
+          && !citesRetired(change, closedBy)) {
+        closedBy.put(target, change);
+        kept.put(change, true);
+      }
+    }
+    var out = new ArrayList<Change>(reelected.size());
+    for (var change : reelected) {
       switch (change.operation()) {
+        case INVALIDATE, SUPERSEDE -> {
+          if (kept.containsKey(change)) {
+            out.add(change);
+          }
+        }
         case VERIFY -> {
           var closer = closedBy.get(change.target().orElseThrow());
-          if (closer == null || closer.equals(change.deliberation().stage())) {
+          if (closer == null || sameStage(closer, change)) {
             out.add(change);
           }
         }
         case ADD -> {
-          var stage = change.deliberation().stage();
-          var citesRetired =
-              change.deliberation().inputs().stream()
-                  .anyMatch(
-                      input ->
-                          input instanceof Citation.RecordInput cited
-                              && closedBy.containsKey(cited.recordId())
-                              && !closedBy.get(cited.recordId()).equals(stage));
-          if (!citesRetired) {
+          if (!citesRetired(change, closedBy)) {
             out.add(change);
           }
         }
-        default -> out.add(change);
       }
     }
     return List.copyOf(out);
+  }
+
+  /**
+   * Whether {@code change} cites a record that a change of another stage closes; its own target
+   * does not count.
+   */
+  private static boolean citesRetired(Change change, Map<String, Change> closedBy) {
+    for (var input : change.deliberation().inputs()) {
+      if (input instanceof Citation.RecordInput cited
+          && !change.target().map(cited.recordId()::equals).orElse(false)) {
+        var closer = closedBy.get(cited.recordId());
+        if (closer != null && !sameStage(closer, change)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private static boolean sameStage(Change a, Change b) {
+    return a.deliberation().stage().equals(b.deliberation().stage());
+  }
+
+  /**
+   * Merges whose survivor an INVALIDATE closes, regrouped around the next-earliest member still
+   * open: the group's other members are closed in its favour, in this proposal, rather than left
+   * for a later run. Each regrouped change stands where the group's first stood.
+   */
+  private static List<Change> reelect(
+      List<Change> changes, Set<String> invalidated, Generation generation) {
+    var groups = new java.util.LinkedHashMap<String, List<Change>>();
+    for (var change : changes) {
+      if (change.operation() == Change.Operation.SUPERSEDE
+          && change.survivor().filter(invalidated::contains).isPresent()) {
+        groups.computeIfAbsent(change.survivor().get(), k -> new ArrayList<>()).add(change);
+      }
+    }
+    if (groups.isEmpty()) {
+      return changes;
+    }
+    var out = new ArrayList<Change>(changes.size());
+    for (var change : changes) {
+      var group =
+          change.operation() == Change.Operation.SUPERSEDE
+              ? change.survivor().map(groups::get).orElse(null)
+              : null;
+      if (group == null) {
+        out.add(change);
+      } else if (group.getFirst() == change) {
+        out.addAll(regroup(change.survivor().get(), group, invalidated, generation));
+      }
+    }
+    return out;
+  }
+
+  private static List<Change> regroup(
+      String retired, List<Change> group, Set<String> invalidated, Generation generation) {
+    var members =
+        group.stream()
+            .map(c -> c.target().orElseThrow())
+            .filter(id -> !invalidated.contains(id))
+            .map(id -> generation.record(id).orElseThrow())
+            .sorted(
+                java.util.Comparator.comparing((MemoryRecord r) -> r.validity().recordedAt())
+                    .thenComparing(MemoryRecord::id))
+            .toList();
+    if (members.size() < 2) {
+      return List.of();
+    }
+    var stage = group.getFirst().deliberation().stage();
+    var survivor = members.getFirst();
+    var out = new ArrayList<Change>(members.size() - 1);
+    for (var duplicate : members.subList(1, members.size())) {
+      out.add(
+          Change.supersedeBy(
+              duplicate.id(),
+              survivor.id(),
+              Deliberation.of(
+                  stage,
+                  List.of(
+                      new Citation.RecordInput(survivor.id(), survivor.contentHash()),
+                      new Citation.RecordInput(duplicate.id(), duplicate.contentHash())),
+                  "duplicate of "
+                      + survivor.id()
+                      + ", content matches, survivor earliest still open ("
+                      + retired
+                      + " is invalidated in this proposal)")));
+    }
+    return out;
   }
 
   private static void check(

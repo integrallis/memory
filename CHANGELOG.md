@@ -75,6 +75,26 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - pattern-notes no longer counts a turn that retracts the text (`No, X`, read by the same parser
     stale-invalidation uses) as a recurrence, so a fact retracted in two sessions is not noted as
     recurring.
+- Dreaming stages, review of #467. Each item was reproduced by a failing test first, and
+  `DreamInvariantTest` is the acceptance test: multi-round, multi-owner, all 15 stage combinations,
+  fixed seeds.
+  - A session's turns act only on records its owner owns. The owner is the session's agent, or the
+    user, and the owner must match any private owner (`Transcript` now carries the session's agent).
+    One agent's turn never retracts, confirms or notes another agent's memory.
+  - A pattern note is recognised only by provenance: `dreaming.patternOf` under authority
+    CONSOLIDATION. The key moves from `patternOf` into the reserved `dreaming.` namespace, and
+    `SecuredMemoryStore` refuses any other write that sets a key there.
+  - When a merge's survivor is retracted, the group is merged into the next-earliest open member
+    in the same proposal. A note's text names its source, so two notes are never duplicates.
+  - A SUPERSEDE writing a replacement is dropped when it cites a record another stage closes.
+  - Markers match whole words: "In Reno, X" does not retract X, and "Incorrect, X" does not confirm
+    it.
+  - verification-backfill reaches only records stated before the turn. A fact extracted from a
+    session is dated at its source turn (`derivedFrom` turn ids), so a retraction later in that
+    session reaches it.
+  - Acceptance preflight checks write permission on every record a proposal writes or closes
+    (`SecuredMemoryStore.permits`), so a note the reviewer may not write refuses the proposal before
+    anything is written.
 - Admission switches the server could not reach are properties now (#448 WP2), every one off or
   at the library default, reported on `/api/v1/config`, and documented in `application.yml`:
   - The typed decision gate (#69): `memory.server.admission.decision-gate.enabled` (off) asks, for

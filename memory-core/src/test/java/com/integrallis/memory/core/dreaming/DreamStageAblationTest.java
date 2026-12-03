@@ -185,7 +185,7 @@ class DreamStageAblationTest {
   void verificationBackfillAloneProducesAVerifyWhenATranscriptConfirmsARecord() {
     var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
     var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
-    var transcript = new Transcript("s1", List.of(MemoryMessage.user("yes, berlin", T0)));
+    var transcript = new Transcript("s1", List.of(MemoryMessage.user("yes, berlin", TURN)));
 
     var stage = DreamStages.of(CLOCK).verificationBackfill();
     var changes = stage.propose(generation, List.of(transcript));
@@ -251,7 +251,7 @@ class DreamStageAblationTest {
   @Test
   void verificationBackfillSkipsAClosedRecordAndOneItAlreadyVerifiedFromTheSameTurn() {
     var stage = DreamStages.of(CLOCK).verificationBackfill();
-    var t1 = new Transcript("s1", List.of(MemoryMessage.user("yes, berlin", T0)));
+    var t1 = new Transcript("s1", List.of(MemoryMessage.user("yes, berlin", TURN)));
     var open = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
     var proposed =
         stage.propose(
@@ -276,7 +276,7 @@ class DreamStageAblationTest {
                 new Generation(SCOPE, List.of(verified), java.util.Optional.empty()), List.of(t1)))
         .as("already verified from this turn")
         .isEmpty();
-    var t2 = new Transcript("s2", List.of(MemoryMessage.user("yes, berlin", T0)));
+    var t2 = new Transcript("s2", List.of(MemoryMessage.user("yes, berlin", TURN)));
     assertThat(
             stage.propose(
                 new Generation(SCOPE, List.of(verified), java.util.Optional.empty()),
