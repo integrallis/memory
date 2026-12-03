@@ -75,7 +75,9 @@ class MemoryDreamStagesTest {
             "Jordan lives in Berlin.",
             Map.of("authority", "AGENT"),
             T0));
-    memory.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan lives in Berlin.", T0));
+    memory.append(
+        JORDAN.withSession("s1"),
+        MemoryMessage.user("No, Jordan lives in Berlin.", T0.plusSeconds(60)));
   }
 
   @Test

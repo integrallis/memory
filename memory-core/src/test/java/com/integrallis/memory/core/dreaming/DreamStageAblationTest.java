@@ -40,6 +40,13 @@ class DreamStageAblationTest {
   private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
   private static final Instant T1 = Instant.parse("2026-03-02T00:00:00Z");
+
+  /**
+   * When the transcripts' turns were said: after every fixture record (stale-invalidation acts only
+   * on what was recorded before the turn that retracts it).
+   */
+  private static final Instant TURN = Instant.parse("2026-03-03T00:00:00Z");
+
   private static final Clock CLOCK =
       Clock.fixed(Instant.parse("2026-04-01T00:00:00Z"), java.time.ZoneOffset.UTC);
 
@@ -152,7 +159,7 @@ class DreamStageAblationTest {
     var transcript =
         new Transcript(
             "s1",
-            List.of(MemoryMessage.user("no, berlin", T0), MemoryMessage.assistant("ack", T0)));
+            List.of(MemoryMessage.user("no, berlin", TURN), MemoryMessage.assistant("ack", T0)));
 
     var stage = DreamStages.of(CLOCK).staleInvalidation();
     var changes = stage.propose(generation, List.of(transcript));
@@ -235,7 +242,7 @@ class DreamStageAblationTest {
   void staleInvalidationSkipsARecordAlreadyClosed() {
     var r1 = closed(MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0));
     var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
-    var t1 = new Transcript("s1", List.of(MemoryMessage.user("no, berlin", T0)));
+    var t1 = new Transcript("s1", List.of(MemoryMessage.user("no, berlin", TURN)));
 
     assertThat(DreamStages.of(CLOCK).staleInvalidation().propose(generation, List.of(t1)))
         .isEmpty();
@@ -318,7 +325,7 @@ class DreamStageAblationTest {
     var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
     var r2 = MemoryRecord.create("b", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T1);
     var generation = new Generation(SCOPE, List.of(r1, r2), java.util.Optional.empty());
-    var t1 = new Transcript("s1", List.of(MemoryMessage.user("no, berlin", T0)));
+    var t1 = new Transcript("s1", List.of(MemoryMessage.user("no, berlin", TURN)));
     var t2 = new Transcript("s2", List.of(MemoryMessage.user("yes, berlin", T0)));
 
     var dream =
@@ -374,5 +381,116 @@ class DreamStageAblationTest {
             Dream.noop(CLOCK).propose(scope, generation, transcripts);
     assertThat(lambda.stageNames()).isEmpty();
     assertThat(Dream.noop(CLOCK).stageNames()).hasValue(List.of());
+  }
+
+  // ------------------------------------------------------------------ review of #452
+
+  @Test
+  void duplicateMergeNeverMergesAcrossAgentsOrAccessPolicies() {
+    var a =
+        MemoryRecord.create(
+            "a", SCOPE.withAgent("planner"), MemoryType.EPISODIC, "x", Map.of(), T0);
+    var b =
+        MemoryRecord.create("b", SCOPE.withAgent("coder"), MemoryType.EPISODIC, "x", Map.of(), T1);
+    var c =
+        MemoryRecord.create("c", SCOPE, MemoryType.EPISODIC, "x", Map.of(), T0)
+            .withAccess(com.integrallis.memory.api.security.AccessPolicy.ownedBy("jordan"));
+    var d = MemoryRecord.create("d", SCOPE, MemoryType.EPISODIC, "x", Map.of(), T1);
+    var generation = new Generation(SCOPE, List.of(a, b, c, d), java.util.Optional.empty());
+
+    assertThat(DreamStages.of(CLOCK).duplicateMerge().propose(generation, List.of()))
+        .as("no record is closed in favour of one its owner may not read")
+        .isEmpty();
+  }
+
+  @Test
+  void staleInvalidationReachesOnlyWhatWasRecordedBeforeTheRetractingTurn() {
+    var before = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
+    var after =
+        MemoryRecord.create(
+            "b",
+            SCOPE,
+            MemoryType.EPISODIC,
+            "berlin",
+            Map.of("topics", "again"),
+            TURN.plusSeconds(1));
+    var generation = new Generation(SCOPE, List.of(before, after), java.util.Optional.empty());
+    var t1 = new Transcript("s1", List.of(MemoryMessage.user("no, berlin", TURN)));
+
+    assertThat(DreamStages.of(CLOCK).staleInvalidation().propose(generation, List.of(t1)))
+        .extracting(c -> c.target().orElseThrow())
+        .containsExactly("a");
+  }
+
+  @Test
+  void patternNoteIdsDoNotCollideWhereListHashCodesDo() {
+    // "Aa" and "BB" share String.hashCode, so List.of("Aa", "s9") and List.of("BB", "s9") share
+    // List.hashCode: the old id scheme gave both session sets one note id.
+    assertThat(List.of("Aa", "s9").hashCode()).isEqualTo(List.of("BB", "s9").hashCode());
+    var r1 = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "berlin", Map.of(), T0);
+    var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
+    var stage = DreamStages.of(CLOCK).patternNotes();
+    var one =
+        stage.propose(
+            generation,
+            List.of(
+                new Transcript("Aa", List.of(MemoryMessage.user("berlin", TURN))),
+                new Transcript("s9", List.of(MemoryMessage.user("berlin", TURN)))));
+    var two =
+        stage.propose(
+            generation,
+            List.of(
+                new Transcript("BB", List.of(MemoryMessage.user("berlin", TURN))),
+                new Transcript("s9", List.of(MemoryMessage.user("berlin", TURN)))));
+    assertThat(one.getFirst().record().orElseThrow().id())
+        .isNotEqualTo(two.getFirst().record().orElseThrow().id());
+  }
+
+  @Test
+  void aJobComposesItsStagesSoNoRecordIsClosedTwiceAndNoSurvivorIsClosed() {
+    var a = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "x", Map.of(), T0);
+    var b = MemoryRecord.create("b", SCOPE, MemoryType.EPISODIC, "y", Map.of(), T0);
+    var generation = new Generation(SCOPE, List.of(a, b), java.util.Optional.empty());
+    var aIn = new Citation.RecordInput("a", a.contentHash());
+    var bIn = new Citation.RecordInput("b", b.contentHash());
+    DreamStage merge = fixed("merge", why -> List.of(Change.supersedeBy("b", "a", why.apply(aIn))));
+    DreamStage retract =
+        fixed(
+            "retract",
+            why ->
+                List.of(
+                    Change.invalidate("a", why.apply(aIn)),
+                    Change.invalidate("a", why.apply(aIn)),
+                    Change.invalidate("b", why.apply(bIn))));
+    DreamStage confirm = fixed("confirm", why -> List.of(Change.verify("a", why.apply(aIn))));
+
+    var proposal =
+        Dream.staged(CLOCK, List.of(merge, retract, confirm)).propose(SCOPE, generation, List.of());
+
+    // INVALIDATE takes precedence: the merge keeps a survivor the retraction closes, so it goes;
+    // each target is closed once; a verification of a closed record goes.
+    assertThat(proposal.changes())
+        .extracting(Change::operation, c -> c.target().orElseThrow())
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple(Change.Operation.INVALIDATE, "a"),
+            org.assertj.core.groups.Tuple.tuple(Change.Operation.INVALIDATE, "b"));
+    assertThat(proposal.stages()).containsExactly("merge", "retract", "confirm");
+  }
+
+  private static DreamStage fixed(
+      String name,
+      java.util.function.Function<java.util.function.Function<Citation, Deliberation>, List<Change>>
+          changes) {
+    return new DreamStage() {
+      @Override
+      public String name() {
+        return name;
+      }
+
+      @Override
+      public List<Change> propose(Generation g, List<Transcript> t) {
+        return changes.apply(input -> Deliberation.of(name, List.of(input), name));
+      }
+    };
   }
 }
