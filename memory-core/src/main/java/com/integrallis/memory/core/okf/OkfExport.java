@@ -117,6 +117,7 @@ public final class OkfExport {
     for (var file : tree.keySet()) {
       requireBundlePath(root, file);
     }
+    requireNoCollisions(tree.keySet());
     for (var file : tree.entrySet()) {
       var target = root.resolve(file.getKey()).normalize();
       var parent = target.getParent();
@@ -146,6 +147,45 @@ public final class OkfExport {
     if (!root.resolve(file).normalize().startsWith(root)) {
       throw new IllegalArgumentException("a bundle path stays inside the bundle: " + file);
     }
+  }
+
+  /**
+   * Refuses paths that cannot all be written (#454 review): a file that is also a directory of
+   * another ({@code a.md} and {@code a.md/b.md}), and names that differ only in case, which a
+   * case-insensitive file system would write over one another.
+   */
+  static void requireNoCollisions(java.util.Set<String> files) {
+    var folded = new java.util.HashMap<String, String>();
+    for (var file : files) {
+      var key = fold(file);
+      var other = folded.putIfAbsent(key, file);
+      if (other != null) {
+        throw new IllegalArgumentException(
+            "bundle paths differ only in case: " + other + " and " + file);
+      }
+    }
+    for (var file : files) {
+      var cut = file.indexOf('/');
+      while (cut > 0) {
+        var ancestor = fold(file.substring(0, cut));
+        if (folded.containsKey(ancestor)) {
+          throw new IllegalArgumentException(
+              "bundle path " + folded.get(ancestor) + " is a file and a directory of " + file);
+        }
+        cut = file.indexOf('/', cut + 1);
+      }
+    }
+  }
+
+  /**
+   * A path as a file system that ignores case and Unicode normalisation sees it (#469 review): NFC,
+   * then case-folded. APFS and NTFS treat "café" in NFC and in NFD as one name, and both ignore
+   * case by default.
+   */
+  private static String fold(String path) {
+    return java.text.Normalizer.normalize(path, java.text.Normalizer.Form.NFC)
+        .toUpperCase(java.util.Locale.ROOT)
+        .toLowerCase(java.util.Locale.ROOT);
   }
 
   private static void requireEmpty(Path dir) throws IOException {

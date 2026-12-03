@@ -163,9 +163,10 @@ public final class ProjectionWriteBack {
       Path dir,
       Embedder embedder,
       AdmissionSettings settings,
-      Instant now)
+      Instant now,
+      com.integrallis.memory.core.MemoryStore.CandidateAccess view)
       throws IOException {
-    return apply(store, scope, dir, embedder, settings, now, WriteAuthority.FILE_EDIT);
+    return apply(store, scope, dir, embedder, settings, now, WriteAuthority.FILE_EDIT, view);
   }
 
   /**
@@ -179,8 +180,10 @@ public final class ProjectionWriteBack {
       Embedder embedder,
       AdmissionSettings settings,
       Instant now,
-      WriteAuthority authority)
+      WriteAuthority authority,
+      com.integrallis.memory.core.MemoryStore.CandidateAccess view)
       throws IOException {
+    Objects.requireNonNull(view, "view");
     Objects.requireNonNull(authority, "authority");
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
@@ -234,7 +237,8 @@ public final class ProjectionWriteBack {
       var source = moved.getOrDefault(path, path);
       var present = onDisk.contains(source);
       if (record == null) {
-        var change = unknown(store, scope, dir, path, records, embedder, settings, now, authority);
+        var change =
+            unknown(view, store, scope, dir, path, records, embedder, settings, now, authority);
         changes.add(change);
         if (change.kind() != Kind.CREATED && change.kind() != Kind.UNCHANGED) {
           keep.add(path);
@@ -242,7 +246,7 @@ public final class ProjectionWriteBack {
         continue;
       }
       if (!present) {
-        changes.add(retract(store, scope, record, path, now, authority));
+        changes.add(retract(view, store, scope, record, path, now, authority));
         continue;
       }
       var text = Files.readString(dir.resolve(source), StandardCharsets.UTF_8);
@@ -267,6 +271,7 @@ public final class ProjectionWriteBack {
       }
       var change =
           edit(
+              view,
               store,
               scope,
               record,
@@ -291,6 +296,7 @@ public final class ProjectionWriteBack {
    * or a file the store never wrote (refused; creating memories from files is #16's).
    */
   private static Change unknown(
+      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
       MemoryStore store,
       MemoryScope scope,
       Path dir,
@@ -321,7 +327,7 @@ public final class ProjectionWriteBack {
     } catch (FrontMatter.Malformed ignored) {
       // Not a file the renderer wrote, so not a record's stale copy either.
     }
-    return create(store, scope, dir, path, records, embedder, settings, now, authority);
+    return create(view, store, scope, dir, path, records, embedder, settings, now, authority);
   }
 
   /**
@@ -330,6 +336,7 @@ public final class ProjectionWriteBack {
    * the id, its {@code type} the type id ({@code semantic} when absent), its body the content.
    */
   private static Change create(
+      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
       MemoryStore store,
       MemoryScope scope,
       Path dir,
@@ -376,7 +383,8 @@ public final class ProjectionWriteBack {
             header.content(),
             Map.of(WriteAuthority.KEY, authority.name()),
             now);
-    var decision = store.admit(record, embedder.embed(record.content()), settings, d -> {}, now);
+    var decision =
+        store.admit(record, embedder.embed(record.content()), settings, d -> {}, now, view);
     return switch (decision) {
       case AdmissionDecision.Refused refused ->
           new Change(path, id, Kind.REFUSED, refused.reason());
@@ -401,6 +409,7 @@ public final class ProjectionWriteBack {
   }
 
   private static Change retract(
+      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
       MemoryStore store,
       MemoryScope scope,
       MemoryRecord record,
@@ -418,7 +427,8 @@ public final class ProjectionWriteBack {
           record.contentHash(),
           InvalidationReason.RETRACTED,
           writerOf(authority, path),
-          now);
+          now,
+          view);
       return new Change(path, record.id(), Kind.RETRACTED, "retired as RETRACTED");
     } catch (StaleWriteException e) {
       return new Change(path, record.id(), Kind.CONFLICT, e.getMessage());
@@ -426,6 +436,7 @@ public final class ProjectionWriteBack {
   }
 
   private static Change edit(
+      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
       MemoryStore store,
       MemoryScope scope,
       MemoryRecord record,
@@ -537,7 +548,8 @@ public final class ProjectionWriteBack {
               settings,
               d -> {},
               now,
-              writerOf(authority, path));
+              writerOf(authority, path),
+              view);
       return switch (decision) {
         case AdmissionDecision.Refused refused ->
             new Change(path, record.id(), Kind.REFUSED, refused.reason());

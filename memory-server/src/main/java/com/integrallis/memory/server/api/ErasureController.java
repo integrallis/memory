@@ -30,7 +30,6 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -59,8 +58,9 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <ol>
  *   <li><b>Disabled by default</b> ({@code memory.server.erasure.enabled}). A route that destroys
- *       tenant data should not exist on a server nobody configured for it. When off it 404s rather
- *       than 403s, so a scan cannot tell the feature apart from a build that lacks it.
+ *       tenant data should not exist on a server nobody configured for it, and off it does not: the
+ *       controller is not registered, so a scan cannot tell the feature apart from a build that
+ *       lacks it, whatever method, path variant or body it sends.
  *   <li><b>Authorised by an {@link ErasureAuthority}, which denies by default.</b> Enabling the
  *       route grants nothing. The classic destructive-endpoint failure is a flag flipped to expose
  *       a route with authorisation assumed to live somewhere else; here, exposing it and stopping
@@ -87,6 +87,12 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/admin/erasure")
+// Absent unless enabled (#454 review): a disabled server has no such route, so every method and
+// path variant answers exactly as any path this build lacks. A 404 from inside the handler came
+// only after binding and validation, and an interceptor in front of it still left 405s and Allow.
+// Parsed once, strictly, by ErasureSwitch (#469 review), as /api/v1/config and the startup line
+// read it.
+@org.springframework.context.annotation.Conditional(ErasureSwitch.Enabled.class)
 public class ErasureController {
 
   /**
@@ -114,27 +120,16 @@ public class ErasureController {
   public ErasureController(
       Memory memory,
       ErasureAuthority authority,
-      @Value("${memory.server.erasure.enabled:false}") boolean enabled,
+      ErasureSwitch erasureSwitch,
       ObjectProvider<GuardedSessions> guarded,
       ObjectProvider<StructuredSessions> structured,
       ObjectProvider<CantorModel> cantor) {
     this.memory = memory;
     this.authority = authority;
-    this.enabled = enabled;
+    this.enabled = erasureSwitch.enabled();
     this.guarded = guarded;
     this.structured = structured;
     this.cantor = cantor;
-    // The receipts' half of the restore guard (#317), registered before the erasures resume on
-    // start (MemoryServerConfig.erasureResume runs once every singleton exists).
-    memory
-        .erasurePurge()
-        .addRestoreGuard(
-            erasure -> {
-              var model = cantor.getIfAvailable();
-              return model == null
-                  ? 0
-                  : model.eraseRestored(erasure.segment(), erasure.segmentEpoch());
-            });
   }
 
   /**

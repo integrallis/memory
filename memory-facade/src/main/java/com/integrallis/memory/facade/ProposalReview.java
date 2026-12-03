@@ -345,9 +345,12 @@ public final class ProposalReview {
     // The typed decision gate, a model call, is asked about each record the proposal adds before
     // the write lock is taken (#456, #475 review); every admission under it uses that answer.
     var adding = gateCandidates(who, proposal, records);
+    // Asked and applied under the accepting principal's reach (#469 review), as each admission and
+    // supersession inside goes through the secured store under it.
     return engine.atomicallyGated(
         adding,
         settings,
+        secured.viewOf(who),
         () ->
             engine.atomically(
                 segment,

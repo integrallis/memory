@@ -885,7 +885,9 @@ public final class DerivedLeakSweep {
               HASHING.embed(text),
               AdmissionSettings.defaults(),
               MemoryGovernor.none(),
-              at);
+              at,
+              com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                  "benchmark: writes the engine directly"));
       var holder =
           switch (decision) {
             case AdmissionDecision.Admitted _ -> id;

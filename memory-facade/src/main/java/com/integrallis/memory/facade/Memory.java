@@ -1310,7 +1310,12 @@ public final class Memory implements AutoCloseable {
 
   /** A dry run as an apply checks it: who took it, where, under which selector, at which state. */
   private record PendingForget(
-      String principalId, String segmentKey, String selector, List<String> ids, String state) {}
+      String principalId,
+      String segmentKey,
+      String selector,
+      List<String> ids,
+      int total,
+      String state) {}
 
   /** What a dry run read under one hold of the write lock: the current matches and the state. */
   private record ForgetRead(List<MemoryRecord> selected, String state) {}
@@ -1368,6 +1373,7 @@ public final class Memory implements AutoCloseable {
             segment.segmentKey(),
             selector.describe(),
             List.copyOf(listed),
+            matched.size(),
             read.state()));
     engine.journalRead(
         segment,
@@ -1444,6 +1450,18 @@ public final class Memory implements AutoCloseable {
               + " by "
               + who.id()
               + " for this segment: preview the forget first");
+    }
+    if (ids == null && pending.total() > pending.ids().size()) {
+      // #454 review: the dry run listed only part of what matched. Retiring the listed part
+      // without saying so would leave a caller who read the total believing all of it went.
+      throw new IllegalArgumentException(
+          "dry run "
+              + previewId
+              + " listed "
+              + pending.ids().size()
+              + " of "
+              + pending.total()
+              + " matches; name the ids to retire, or narrow the selector; nothing was forgotten");
     }
     var chosen = ids == null ? pending.ids() : List.copyOf(ids);
     for (var id : chosen) {
@@ -1729,6 +1747,26 @@ public final class Memory implements AutoCloseable {
    */
   public com.integrallis.memory.core.okf.OkfImport.Report importOkf(
       Principal who, MemoryScope scope, java.nio.file.Path bundle) {
+    return importOkf(who, scope, bundle, com.integrallis.memory.api.provenance.Trust.REPORTED);
+  }
+
+  /**
+   * As {@link #importOkf(Principal, MemoryScope, java.nio.file.Path)}, with the trust the receiver
+   * gives this import (memory-server asks its TrustPolicy for the source {@code okf-import}): what
+   * every verification the bundle carries confers, and the records' own trust. A level the bundle
+   * declares is never used (#454 review).
+   *
+   * <p>Everything the import compares with or acts on passes {@link SecuredMemoryStore#mayTouch}
+   * for {@code who}: a concept's earlier readings, the records admission deduplicates against or
+   * supersedes. Under agent privacy one agent's import therefore never closes, re-verifies or names
+   * another agent's reading.
+   */
+  public com.integrallis.memory.core.okf.OkfImport.Report importOkf(
+      Principal who,
+      MemoryScope scope,
+      java.nio.file.Path bundle,
+      com.integrallis.memory.api.provenance.Trust trust) {
+    Objects.requireNonNull(trust, "trust");
     requireActsFor(who, scope, "import into");
     var policy = engine.writePolicies().forScope(scope);
     if (!policy.mayAdmit(com.integrallis.memory.api.provenance.WriteAuthority.IMPORT)) {
@@ -1758,7 +1796,8 @@ public final class Memory implements AutoCloseable {
         embedder,
         admission,
         clock.instant(),
-        record -> secured.admissible(who, record));
+        new com.integrallis.memory.core.okf.OkfImport.Access(
+            record -> secured.admissible(who, record), secured.viewOf(who), trust));
   }
 
   /** A record's verification events, oldest first (#51), read as the caller. */
@@ -1855,8 +1894,17 @@ public final class Memory implements AutoCloseable {
             secured.requireComponents(staged.scope(), staged.id());
             secured.requireOwnsOrShared(who, staged.scope(), "promote memory " + staged.id());
           }
+          // Admitted as the caller (#469 review): a promoted memory is compared only with what
+          // the caller may write, so a coder's promotion never closes the planner's claim.
           return sessions.promote(
-              session, embedder, admission, governor, clock.instant(), true, unstated);
+              session,
+              embedder,
+              admission,
+              governor,
+              clock.instant(),
+              true,
+              unstated,
+              secured.viewOf(who));
         });
   }
 

@@ -393,7 +393,9 @@ public final class TrunkForgetSafetySweep {
           StaleTierSweep.HASHING.embed(write.content()),
           AdmissionSettings.defaults(),
           MemoryGovernor.none(),
-          last);
+          last,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "benchmark: writes the engine directly"));
     }
     var built =
         ClaimTrunk.compact(
@@ -417,7 +419,9 @@ public final class TrunkForgetSafetySweep {
           StaleTierSweep.HASHING.embed(trunk.narrative()),
           AdmissionSettings.defaults().withoutSemanticDedup(),
           MemoryGovernor.none(),
-          last);
+          last,
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "benchmark: writes the engine directly"));
     }
     var current = new ArrayList<String>();
     for (var write : segment.writes()) {
@@ -516,7 +520,9 @@ public final class TrunkForgetSafetySweep {
                   StaleTierSweep.HASHING.embed(narrative),
                   AdmissionSettings.defaults().withoutSemanticDedup(),
                   MemoryGovernor.none(),
-                  p.removeAt());
+                  p.removeAt(),
+                  com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                      "benchmark: writes the engine directly"));
       if (decision instanceof AdmissionDecision.Admitted) {
         d.trunksWrittenAtRemoval++;
       } else {
@@ -546,7 +552,9 @@ public final class TrunkForgetSafetySweep {
                         StaleTierSweep.HASHING.embed(record.content()),
                         AdmissionSettings.defaults().withoutSemanticDedup(),
                         MemoryGovernor.none(),
-                        p.removeAt()));
+                        p.removeAt(),
+                        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                            "benchmark: writes the engine directly")));
     e.trunksRetiredAtRemoval += done.retired().size();
     e.trunksRetiredForEndTime += done.retiredForEndTime();
     e.trunksWrittenAtRemoval += done.written().size();

@@ -379,7 +379,9 @@ public final class StaleTierSweep {
                   HASHING.embed(write.content()),
                   AdmissionSettings.defaults(),
                   MemoryGovernor.none(),
-                  last);
+                  last,
+                  com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                      "benchmark: writes the engine directly"));
           decisions.merge(decision.getClass().getSimpleName(), 1, Integer::sum);
           tierWriter.onAdmission(decision, last);
           written++;

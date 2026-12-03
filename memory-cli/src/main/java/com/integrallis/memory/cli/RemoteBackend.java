@@ -376,9 +376,14 @@ final class RemoteBackend implements Backend {
     return fields(answer(erasureRoute(response, "no status to read")).data());
   }
 
-  /** A disabled erasure route answers 404 with no body: reported as not found, saying why. */
+  /**
+   * A disabled erasure route does not exist on the server, so it answers 404 as any unknown path
+   * does: with no memory-server envelope (the servlet container's error body, or none). That is
+   * reported as not found, saying why. The enabled route's own 404s (an unknown request id) carry
+   * the envelope and are reported as the server wrote them.
+   */
   private HttpResponse<String> erasureRoute(HttpResponse<String> response, String consequence) {
-    if (response.statusCode() == 404 && response.body().isBlank()) {
+    if (response.statusCode() == 404 && !isEnvelope(response.body())) {
       throw CliException.notFound(
           "memory-server at "
               + server
@@ -386,6 +391,16 @@ final class RemoteBackend implements Backend {
               + consequence);
     }
     return response;
+  }
+
+  /** Whether a body is memory-server's {@code {success, data, error}} envelope. */
+  private static boolean isEnvelope(String body) {
+    try {
+      var tree = JSON.readTree(body);
+      return tree != null && tree.isObject() && tree.has("success");
+    } catch (JacksonException notJson) {
+      return false;
+    }
   }
 
   /** The erasure credential as X-Erasure-Credential, under the API token's transport rule. */
