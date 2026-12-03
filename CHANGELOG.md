@@ -49,11 +49,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
     did; before, it named nothing, so the incumbent's journal history missed the line.
   - New: `POST /api/v1/memories/task-revert/preview` and `/apply` (#293), on the facade as
     `Memory.previewTaskRevert` / `applyTaskRevert`, undo one task's direct writes: a dry run bound
-    by fingerprint, then retirement of the task's records and reinstatement of the beliefs they
-    superseded as new versions, with a review item where another writer changed the belief since.
-    Replaces `MemoryStore.revertRecords`, which no surface reached. Not exposed over MCP or the CLI.
-    A retired task write that was held for review has its review item withdrawn (resolved DISMISS,
-    reason naming the revert); settling a resolved item is refused with how it was resolved.
+    by fingerprint, then retirement of the task's records and reinstatement of the beliefs only
+    the task superseded as new versions (the original closed at its own valid-from), with a review
+    item where another writer changed the belief since or a task write is pinned. Held to
+    `invalidate`'s per-record checks; an agent reverts only its own writes and the user names an
+    agent's task with `writerAgentId`; a non-HUMAN authority may not retire a HUMAN-authored
+    record. Replaces `MemoryStore.revertRecords`, which no surface reached. Not exposed over MCP or
+    the CLI. A retired task write that was held for review has its review item withdrawn (resolved
+    DISMISS, reason naming the revert); settling a resolved item is refused with how it was
+    resolved.
+  - A record's journal history (`AdmissionJournal.history`, `GET /api/v1/audit/journal`) now also
+    includes lines about other records that name it as `otherId` (a claim that superseded it, one
+    it left standing, a duplicate of it), following a supersession forward.
 
 - CI hygiene and tests that could not tell on from off:
   - The e2e job runs on pushes to main as well as on pull requests; before, a merge never ran it.

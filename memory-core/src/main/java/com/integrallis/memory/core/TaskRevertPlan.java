@@ -17,6 +17,8 @@ package com.integrallis.memory.core;
 
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.temporal.InvalidationClaim;
+import com.integrallis.memory.api.temporal.InvalidationReason;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -30,45 +32,56 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * What reverting one task's direct writes would do (#293), computed without writing anything: the
  * dry run that {@link MemoryStore#applyTaskRevert} is bound to by its {@link #fingerprint()}.
  *
- * <p>A task is named by its <b>writer</b> and the instant it started. The writer is a scope's agent
- * (no agent: the user writing directly) and, when the scope names one, its session; a record is the
- * task's when its own scope has that agent (and session) and it was recorded at or after {@code
- * since}. Records a revert wrote or retired carry {@link #TASK_REVERT_KEY} and are never the
- * task's, which is what makes a second revert a no-op.
+ * <p>A task is named by its <b>writer</b> and its window. The writer is a scope's agent (no agent:
+ * the user writing directly) and, when the scope names one, its session; a record is the task's
+ * when its own scope has that agent (and session) and it was recorded at or after {@code since}
+ * and, when {@code until} is given, before it. Never the task's: a record a revert wrote or retired
+ * (it carries {@link #TASK_REVERT_KEY}, which makes a second revert a no-op), and a version the
+ * engine authored (the system write authority, a dreamed proposal's write, a predicate re-key).
+ * Records the caller may not read and write are not seen at all: they are neither listed nor
+ * touched.
  *
  * <ul>
- *   <li>{@link #retire()}: the task's records still current, oldest first. Applying retires each by
- *       a RETRACTED claim at its own valid-from, recorded at the revert: as known now it never
- *       held, while a query as of earlier knowledge still finds it, which is what was believed
- *       then.
+ *   <li>{@link #retire()}: the task's records still current and not pinned, oldest first.
  *   <li>{@link #reinstate()}: each earlier belief a task write superseded, when every record that
- *       has superseded it since is the task's. Applying writes it again as a new version (its own
- *       content, metadata and valid-from, without the task's claims), never reopening the original.
- *   <li>{@link #review()}: each earlier belief a task write superseded where something other than
- *       the task has changed it since (another writer superseded the task's write, or it was closed
- *       without a successor). Reinstating it would overrule that change, so it is not a silent
- *       choice: applying writes the earlier belief as a held version, not recalled, and queues a
- *       review item (CONFLICT against the current belief, or INFERRED when nothing is current).
+ *       superseded it since is the task's (or the task deleted its own write), and nothing else
+ *       closed it since. Written again as a new version; the original is closed at its own
+ *       valid-from, so as known now exactly one of the two holds, and as known before the revert
+ *       nothing changed.
+ *   <li>{@link #review()}: what the revert does not decide alone, each with a review item: an
+ *       earlier belief something other than the task superseded or closed since ({@link
+ *       Held.Kind#SUPERSEDED_SINCE}, {@link Held.Kind#CLOSED_SINCE}), and a task write that is
+ *       pinned ({@link Held.Kind#PINNED}: a pin holds, as for compaction, #268).
+ *   <li>{@link #left()}: earlier beliefs the revert leaves as they are, reported only: one
+ *       retracted or expired since by something other than the task ({@link
+ *       Held.Kind#RETRACTED_SINCE}), or one whose replacing task write is pinned.
  * </ul>
  *
  * @param writer the task's writer: segment, agent, and optionally session
  * @param since inclusive lower bound on the task's records' recordedAt
+ * @param until exclusive upper bound, when given
  * @param retire the ids to retire
  * @param reinstate the beliefs to restore
- * @param review the beliefs to hold for review
+ * @param review what goes to review
+ * @param left what is reported and left alone
  * @param fingerprint what the plan read: an apply against a segment that has moved is refused
  */
 public record TaskRevertPlan(
     MemoryScope writer,
     Instant since,
+    Optional<Instant> until,
     List<String> retire,
     List<Reinstatement> reinstate,
     List<Held> review,
+    List<Held> left,
     String fingerprint) {
 
   /**
@@ -89,16 +102,30 @@ public record TaskRevertPlan(
   public record Reinstatement(String incumbentId, String supersededBy) {}
 
   /**
-   * An earlier belief held for review rather than restored.
+   * A record the revert does not settle by itself.
    *
-   * @param incumbentId the record a task write superseded
-   * @param taskWriteId that task write
+   * @param kind why
+   * @param recordId the earlier belief, or for {@link Kind#PINNED} the pinned task write
+   * @param taskWriteId the task write involved
    * @param currentId what is current in its place now, written by someone other than the task;
    *     empty when nothing is
-   * @param reason why it is not restored silently
+   * @param reason the same, for a person
    */
   public record Held(
-      String incumbentId, String taskWriteId, Optional<String> currentId, String reason) {}
+      Kind kind, String recordId, String taskWriteId, Optional<String> currentId, String reason) {
+
+    /** Why a record is held or left. */
+    public enum Kind {
+      /** Something other than the task superseded the task's write since; a CONFLICT item. */
+      SUPERSEDED_SINCE,
+      /** The task's write was closed since by something other than the task; an INFERRED item. */
+      CLOSED_SINCE,
+      /** A task write that is pinned: not retired, an INFERRED item on it. */
+      PINNED,
+      /** The earlier belief itself was retracted or expired since: left alone. */
+      RETRACTED_SINCE
+    }
+  }
 
   /**
    * What an apply did.
@@ -106,7 +133,7 @@ public record TaskRevertPlan(
    * @param revertId the id every journal line and marker of this revert carries
    * @param retired the task's records retired
    * @param reinstated each restored belief: the original's id and its new version's
-   * @param reviewItems the review items queued for held beliefs
+   * @param reviewItems the review items queued
    */
   public record Outcome(
       String revertId, List<String> retired, List<Restored> reinstated, List<String> reviewItems) {
@@ -135,7 +162,7 @@ public record TaskRevertPlan(
     }
   }
 
-  /** The scope's write policy does not let this authority revert a task; nothing was reverted. */
+  /** The policy or the authority gate refuses this revert; nothing was reverted. */
   public static final class RefusedException extends IllegalStateException {
     private static final long serialVersionUID = 1L;
 
@@ -147,9 +174,11 @@ public record TaskRevertPlan(
   public TaskRevertPlan {
     Objects.requireNonNull(writer, "writer");
     Objects.requireNonNull(since, "since");
+    Objects.requireNonNull(until, "until");
     retire = List.copyOf(retire);
     reinstate = List.copyOf(reinstate);
     review = List.copyOf(review);
+    left = List.copyOf(left);
     Objects.requireNonNull(fingerprint, "fingerprint");
   }
 
@@ -160,18 +189,26 @@ public record TaskRevertPlan(
 
   /** The id an apply of this plan journals and stamps. */
   String revertId() {
-    return "task-revert-" + fingerprint.substring(0, 16);
+    return revertIdOf(fingerprint);
   }
 
-  /** The plan for a person: what would be retired, restored and held, and that nothing changed. */
+  static String revertIdOf(String fingerprint) {
+    return "task-revert-" + fingerprint.substring(0, Math.min(16, fingerprint.length()));
+  }
+
+  /**
+   * The plan for a person: what would be retired, restored, held and left, and that nothing
+   * changed.
+   */
   public String render() {
     var out = new StringBuilder();
     out.append("Task revert (dry run) of writer ")
         .append(describe(writer))
         .append(" since ")
         .append(since)
+        .append(until.map(u -> " until " + u).orElse(""))
         .append(": ");
-    if (isEmpty()) {
+    if (isEmpty() && left.isEmpty()) {
       return out.append("nothing to revert.").toString();
     }
     out.append(retire.size())
@@ -179,7 +216,9 @@ public record TaskRevertPlan(
         .append(reinstate.size())
         .append(" to reinstate, ")
         .append(review.size())
-        .append(" for review.");
+        .append(" for review, ")
+        .append(left.size())
+        .append(" left as they are.");
     for (var id : retire) {
       out.append("\n  retire ").append(id);
     }
@@ -191,7 +230,10 @@ public record TaskRevertPlan(
           .append(')');
     }
     for (var h : review) {
-      out.append("\n  review ").append(h.incumbentId()).append(": ").append(h.reason());
+      out.append("\n  review ").append(h.recordId()).append(": ").append(h.reason());
+    }
+    for (var h : left) {
+      out.append("\n  leave ").append(h.recordId()).append(": ").append(h.reason());
     }
     return out.toString();
   }
@@ -203,18 +245,94 @@ public record TaskRevertPlan(
         + writer.sessionId().map(s -> "/" + s).orElse("");
   }
 
+  /** The name a writer's own claims carry: its agent, else the user. */
+  static String writerName(MemoryScope writer) {
+    return writer.agentId().orElse(writer.scopeId());
+  }
+
   /** Whether {@code record} was written by {@code writer}: same agent, and session when named. */
   static boolean writtenBy(MemoryRecord record, MemoryScope writer) {
     return record.scope().agentId().equals(writer.agentId())
         && (writer.sessionId().isEmpty() || record.scope().sessionId().equals(writer.sessionId()));
   }
 
-  private static boolean isCurrent(MemoryRecord record) {
+  /**
+   * Whether the engine authored this version: the system write authority, a dreamed proposal's
+   * write, or a predicate consolidation's re-key. Such a version is never a task write.
+   */
+  static boolean engineAuthored(MemoryRecord record) {
+    var metadata = record.metadata();
+    try {
+      if (com.integrallis.memory.api.provenance.WriteAuthority.of(metadata)
+          .map(com.integrallis.memory.api.provenance.EngineProvenance::isSystemAuthority)
+          .orElse(false)) {
+        return true;
+      }
+    } catch (IllegalArgumentException malformed) {
+      return false;
+    }
+    return metadata.containsKey(
+            com.integrallis.memory.core.dreaming.ProposedGeneration.PROPOSAL_KEY)
+        || metadata.keySet().stream().anyMatch(k -> k.startsWith("dreaming."))
+        || metadata.containsKey(
+            com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_FROM_KEY)
+        || metadata.containsKey(
+            com.integrallis.memory.core.consolidation.PredicateConsolidation.CONSOLIDATION_KEY);
+  }
+
+  static boolean isCurrent(MemoryRecord record) {
     return record.validity().isOpenValidity() && record.validity().isCurrentRecord();
   }
 
-  /** The plan over one segment's records; reads only. */
-  static TaskRevertPlan compute(List<MemoryRecord> records, MemoryScope writer, Instant since) {
+  /**
+   * Whether a claim on an earlier belief was caused by a task write: a supersession or
+   * contradiction, citing a cause, at the valid-from of one of the task's writes. Matched on the
+   * claim's instant and reason rather than the cause's content hash, which covers metadata and so
+   * moves when the task write is itself superseded (review B1).
+   */
+  static boolean causedByTask(InvalidationClaim claim, Set<Instant> taskValidFroms) {
+    return claim.causeContentHash().isPresent()
+        && (claim.reason() == InvalidationReason.CONTRADICTED
+            || claim.reason() == InvalidationReason.SUPERSEDED)
+        && taskValidFroms.contains(claim.at());
+  }
+
+  /** The claims on {@code record} the task's writes did not cause. */
+  static List<InvalidationClaim> claimsNotCausedByTask(
+      MemoryRecord record, Set<Instant> taskValidFroms) {
+    return record.validity().invalidations().stream()
+        .filter(claim -> !causedByTask(claim, taskValidFroms))
+        .toList();
+  }
+
+  /** The task's records among {@code records}. */
+  static List<MemoryRecord> taskWrites(
+      List<MemoryRecord> records, MemoryScope writer, Instant since, Instant until) {
+    return records.stream()
+        .filter(record -> writtenBy(record, writer))
+        .filter(record -> !record.validity().recordedAt().isBefore(since))
+        .filter(record -> until == null || record.validity().recordedAt().isBefore(until))
+        .filter(record -> !record.metadata().containsKey(TASK_REVERT_KEY))
+        .filter(record -> !engineAuthored(record))
+        .toList();
+  }
+
+  /** The valid-from instants of the task's records: what a claim the task caused is at. */
+  static Set<Instant> taskValidFroms(
+      List<MemoryRecord> records, MemoryScope writer, Instant since, Instant until) {
+    var out = new HashSet<Instant>();
+    taskWrites(records, writer, since, until).forEach(t -> out.add(t.validity().validFrom()));
+    return out;
+  }
+
+  /** The plan over one segment's records, seeing only those {@code visible} admits; reads only. */
+  static TaskRevertPlan compute(
+      List<MemoryRecord> all,
+      MemoryScope writer,
+      Instant since,
+      Instant until,
+      Predicate<MemoryRecord> visible) {
+    var records = all.stream().filter(visible).toList();
     var byId = new HashMap<String, MemoryRecord>();
     var reinstated = new HashSet<String>();
     for (var record : records) {
@@ -225,21 +343,36 @@ public record TaskRevertPlan(
       }
     }
     var taskWrites = new HashMap<String, MemoryRecord>();
-    for (var record : records) {
-      if (writtenBy(record, writer)
-          && !record.validity().recordedAt().isBefore(since)
-          && !record.metadata().containsKey(TASK_REVERT_KEY)) {
-        taskWrites.put(record.id(), record);
-      }
+    for (var record : taskWrites(records, writer, since, until)) {
+      taskWrites.put(record.id(), record);
     }
+    var taskValidFroms = taskValidFroms(records, writer, since, until);
     var order =
         Comparator.comparing((MemoryRecord r) -> r.validity().recordedAt())
             .thenComparing(MemoryRecord::id);
-    var retire =
-        taskWrites.values().stream().filter(TaskRevertPlan::isCurrent).sorted(order).toList();
+    var name = writerName(writer);
+
+    var retire = new ArrayList<MemoryRecord>();
+    var review = new ArrayList<Held>();
+    var left = new ArrayList<Held>();
+    for (var write :
+        taskWrites.values().stream().filter(TaskRevertPlan::isCurrent).sorted(order).toList()) {
+      if (LifecycleMaintenance.isPinned(write)) {
+        review.add(
+            new Held(
+                Held.Kind.PINNED,
+                write.id(),
+                write.id(),
+                Optional.empty(),
+                "task write " + write.id() + " is pinned; a pin holds, so a person decides"));
+      } else {
+        retire.add(write);
+      }
+    }
+    var retiring = new HashSet<String>();
+    retire.forEach(r -> retiring.add(r.id()));
 
     var reinstate = new ArrayList<Reinstatement>();
-    var review = new ArrayList<Held>();
     var incumbents =
         records.stream()
             .filter(r -> !taskWrites.containsKey(r.id()))
@@ -250,40 +383,88 @@ public record TaskRevertPlan(
             .toList();
     for (var incumbent : incumbents) {
       var taskWrite = taskWrites.get(incumbent.metadata().get(MemoryStore.SUPERSEDED_BY_KEY));
-      // Follow the supersession chain from the task's write while it stays the task's: a current
-      // task write at its end is retired by this revert, so the belief comes back.
+      var closedOtherwise = claimsNotCausedByTask(incumbent, taskValidFroms);
+      if (!closedOtherwise.isEmpty()) {
+        var claim = closedOtherwise.getFirst();
+        left.add(
+            new Held(
+                Held.Kind.RETRACTED_SINCE,
+                incumbent.id(),
+                taskWrite.id(),
+                Optional.empty(),
+                "closed since by a "
+                    + claim.reason()
+                    + " claim of "
+                    + claim.writerId()
+                    + ", not by the task"));
+        continue;
+      }
       var cursor = taskWrite;
       var seen = new HashSet<String>();
       while (seen.add(cursor.id())) {
+        if (!taskWrites.containsKey(cursor.id())) {
+          var foreign = cursor;
+          // A record the task did not write replaced the task's: it is not the task's to undo.
+          // What stands in its place after the revert: the head of the chain, unless that is a
+          // task write being retired, in which case the foreign record comes back (reinstated).
+          var head = currentHead(foreign, byId).map(h -> retiring.contains(h.id()) ? foreign : h);
+          review.add(
+              head.map(
+                      current ->
+                          new Held(
+                              Held.Kind.SUPERSEDED_SINCE,
+                              incumbent.id(),
+                              taskWrite.id(),
+                              Optional.of(current.id()),
+                              "task write "
+                                  + taskWrite.id()
+                                  + " was superseded since by "
+                                  + foreign.id()
+                                  + ", which the task did not write"))
+                  .orElseGet(
+                      () ->
+                          new Held(
+                              Held.Kind.CLOSED_SINCE,
+                              incumbent.id(),
+                              taskWrite.id(),
+                              Optional.empty(),
+                              "task write "
+                                  + taskWrite.id()
+                                  + " was superseded since by "
+                                  + foreign.id()
+                                  + ", which the task did not write, and nothing is current")));
+          break;
+        }
         if (isCurrent(cursor)) {
-          if (taskWrites.containsKey(cursor.id())) {
+          if (retiring.contains(cursor.id())) {
             reinstate.add(new Reinstatement(incumbent.id(), taskWrite.id()));
           } else {
-            review.add(
+            left.add(
                 new Held(
+                    Held.Kind.PINNED,
                     incumbent.id(),
-                    taskWrite.id(),
+                    cursor.id(),
                     Optional.of(cursor.id()),
-                    "task write "
-                        + taskWrite.id()
-                        + " was superseded since by "
-                        + cursor.id()
-                        + ", which the task did not write"));
+                    "the task write that replaced it, " + cursor.id() + ", is pinned"));
           }
           break;
         }
         var next = byId.get(cursor.metadata().get(MemoryStore.SUPERSEDED_BY_KEY));
         if (next == null) {
-          review.add(
-              new Held(
-                  incumbent.id(),
-                  taskWrite.id(),
-                  Optional.empty(),
-                  "task write "
-                      + taskWrite.id()
-                      + " was closed since"
-                      + (cursor == taskWrite ? "" : " (last by " + cursor.id() + ")")
-                      + " and nothing replaces it"));
+          if (closedByWriter(cursor, name, since)) {
+            reinstate.add(new Reinstatement(incumbent.id(), taskWrite.id()));
+          } else {
+            review.add(
+                new Held(
+                    Held.Kind.CLOSED_SINCE,
+                    incumbent.id(),
+                    taskWrite.id(),
+                    Optional.empty(),
+                    "task write "
+                        + cursor.id()
+                        + " was closed since by something other than the task,"
+                        + " and nothing replaces it"));
+          }
           break;
         }
         cursor = next;
@@ -294,42 +475,72 @@ public record TaskRevertPlan(
     return new TaskRevertPlan(
         writer,
         since,
+        Optional.ofNullable(until),
         retireIds,
         reinstate,
         review,
-        fingerprintOf(writer, since, retire, reinstate, review, byId));
+        left,
+        fingerprintOf(writer, since, until, retireIds, reinstate, review, left, byId));
+  }
+
+  /** Whether every claim that closed {@code record} is its writer's own, made in the window. */
+  private static boolean closedByWriter(MemoryRecord record, String name, Instant since) {
+    var claims = record.validity().invalidations();
+    return !claims.isEmpty()
+        && claims.stream()
+            .allMatch(c -> c.writerId().equals(name) && !c.recordedAt().isBefore(since));
+  }
+
+  /** The current record at the end of {@code from}'s supersession chain, if any. */
+  private static Optional<MemoryRecord> currentHead(
+      MemoryRecord from, Map<String, MemoryRecord> byId) {
+    var cursor = from;
+    var seen = new HashSet<String>();
+    while (cursor != null && seen.add(cursor.id())) {
+      if (isCurrent(cursor)) {
+        return Optional.of(cursor);
+      }
+      cursor = byId.get(cursor.metadata().get(MemoryStore.SUPERSEDED_BY_KEY));
+    }
+    return Optional.empty();
   }
 
   /** Every record the plan names, at the state it was read in. */
   private static String fingerprintOf(
       MemoryScope writer,
       Instant since,
-      List<MemoryRecord> retire,
+      Instant until,
+      List<String> retire,
       List<Reinstatement> reinstate,
       List<Held> review,
+      List<Held> left,
       Map<String, MemoryRecord> byId) {
-    var text = new StringBuilder(describe(writer)).append('|').append(since);
-    var named = new ArrayList<String>();
-    retire.forEach(r -> named.add("R" + r.id()));
-    reinstate.forEach(r -> named.add("I" + r.incumbentId() + ">" + r.supersededBy()));
-    review.forEach(
-        h -> named.add("H" + h.incumbentId() + ">" + h.taskWriteId() + ">" + h.currentId()));
-    for (var entry : named) {
-      text.append('|').append(entry);
+    var text =
+        new StringBuilder(describe(writer)).append('|').append(since).append('|').append(until);
+    var ids = new TreeSet<String>();
+    for (var id : retire) {
+      text.append("|R").append(id);
+      ids.add(id);
     }
-    var ids = new java.util.TreeSet<String>();
-    retire.forEach(r -> ids.add(r.id()));
-    reinstate.forEach(
-        r -> {
-          ids.add(r.incumbentId());
-          ids.add(r.supersededBy());
-        });
-    review.forEach(
-        h -> {
-          ids.add(h.incumbentId());
-          ids.add(h.taskWriteId());
-          h.currentId().ifPresent(ids::add);
-        });
+    for (var r : reinstate) {
+      text.append("|I").append(r.incumbentId()).append('>').append(r.supersededBy());
+      ids.add(r.incumbentId());
+      ids.add(r.supersededBy());
+    }
+    for (var list : List.of(review, left)) {
+      for (var h : list) {
+        text.append("|H")
+            .append(h.kind())
+            .append(h.recordId())
+            .append('>')
+            .append(h.taskWriteId())
+            .append('>')
+            .append(h.currentId().orElse(""));
+        ids.add(h.recordId());
+        ids.add(h.taskWriteId());
+        h.currentId().ifPresent(ids::add);
+      }
+    }
     for (var id : ids) {
       var record = byId.get(id);
       text.append('|')

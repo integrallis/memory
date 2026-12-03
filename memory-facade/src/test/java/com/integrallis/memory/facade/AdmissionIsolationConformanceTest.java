@@ -339,7 +339,7 @@ class AdmissionIsolationConformanceTest {
           "Memory.applyEvent(Principal,MemoryScope,InvalidationEvent)",
           // #293: retires and reinstates records the named writer's task touched, by id; refused
           // for another agent's task by a direct cell in AgentIsolationConformanceTest.
-          "Memory.applyTaskRevert(Principal,MemoryScope,Instant,String,WriteAuthority)",
+          "Memory.applyTaskRevert(Principal,MemoryScope,Instant,Instant,String,WriteAuthority)",
           "Memory.attach(Principal,MemoryScope,AccessMode)",
           "Memory.clearSession(Principal,MemoryScope)",
           "Memory.compactSession(Principal,MemoryScope,Summarizer,int)",
@@ -363,7 +363,7 @@ class AdmissionIsolationConformanceTest {
           "Memory.journalHistory(Principal,MemoryScope,String)",
           "Memory.maintain(Principal,MemoryScope)",
           "Memory.previewPredicateConsolidation(Principal,MemoryScope)",
-          "Memory.previewTaskRevert(Principal,MemoryScope,Instant)",
+          "Memory.previewTaskRevert(Principal,MemoryScope,Instant,Instant)",
           "Memory.projection(Principal,MemoryScope)",
           "Memory.proposal(Principal,MemoryScope,String)",
           "Memory.proposalDiff(Principal,MemoryScope,String)",

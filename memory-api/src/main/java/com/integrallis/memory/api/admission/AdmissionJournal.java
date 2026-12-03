@@ -482,9 +482,11 @@ public interface AdmissionJournal {
   }
 
   /**
-   * A record's decision history from journal entries alone (#50): every entry naming it, and,
-   * following each supersession forward, every entry naming what replaced it — the record's
-   * validity timeline without consulting the store. Ordered by sequence.
+   * A record's decision history from journal entries alone (#50): every entry naming it, as its
+   * record or as the {@code otherId} of a line about another record (a claim that superseded it,
+   * one it left standing, a duplicate of it), and, following each supersession forward, every entry
+   * naming what replaced it — the record's validity timeline without consulting the store. Ordered
+   * by sequence.
    */
   static List<Entry> history(List<Entry> entries, String scope, String recordId) {
     var sorted = new ArrayList<>(entries.stream().filter(e -> e.scope().equals(scope)).toList());
@@ -492,13 +494,20 @@ public interface AdmissionJournal {
     var ids = new java.util.HashSet<String>(List.of(recordId));
     var out = new ArrayList<Entry>();
     for (var entry : sorted) {
-      if (!ids.contains(entry.recordId())) {
-        continue;
-      }
-      out.add(entry);
-      if ((entry.outcome() == Outcome.RETIRED || entry.outcome() == Outcome.SUPERSEDED)
-          && entry.otherId().isPresent()) {
-        ids.add(entry.otherId().get());
+      var other = entry.otherId();
+      if (ids.contains(entry.recordId())) {
+        out.add(entry);
+        if ((entry.outcome() == Outcome.RETIRED || entry.outcome() == Outcome.SUPERSEDED)
+            && other.isPresent()) {
+          ids.add(other.get());
+        }
+      } else if (other.isPresent() && ids.contains(other.get())) {
+        // A line about another record that names this one (#64): a claim that superseded it, one
+        // it left standing, a duplicate of it. A supersession is followed forward.
+        out.add(entry);
+        if (entry.outcome() == Outcome.SUPERSEDED) {
+          ids.add(entry.recordId());
+        }
       }
     }
     return out;
