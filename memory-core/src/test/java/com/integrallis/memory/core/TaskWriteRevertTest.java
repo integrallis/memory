@@ -105,6 +105,41 @@ class TaskWriteRevertTest {
         MemoryStore.CandidateAccess.system("test: writes the engine directly"));
   }
 
+  private TaskRevertPlan plan(MemoryScope writer, Instant since) {
+    return store.planTaskRevert(writer, since, null, MemoryStore.CandidateAccess.system("test"));
+  }
+
+  private TaskRevertPlan.Outcome apply(
+      MemoryScope writer,
+      Instant since,
+      String fingerprint,
+      String by,
+      WriteAuthority authority,
+      Instant now) {
+    return store.applyTaskRevert(
+        writer,
+        since,
+        null,
+        fingerprint,
+        by,
+        authority,
+        now,
+        MemoryStore.CandidateAccess.system("test"));
+  }
+
+  private TaskRevertPlan.Outcome revert(MemoryScope writer, Instant since, Instant now) {
+    return apply(
+        writer, since, plan(writer, since).fingerprint(), "jordan", WriteAuthority.HUMAN, now);
+  }
+
+  private List<String> validAt(Instant eventTime, Instant knownAt) {
+    return store.history(USER, "build", "command").stream()
+        .filter(r -> r.validity().wasKnownAt(knownAt))
+        .filter(r -> r.validity().isValidAt(eventTime, knownAt))
+        .map(MemoryRecord::content)
+        .toList();
+  }
+
   private List<MemoryRecord> currentCommands() {
     return store.history(USER, "build", "command").stream()
         .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
@@ -133,7 +168,7 @@ class TaskWriteRevertTest {
     var size = store.size();
     var journalled = lines.size();
 
-    var plan = store.planTaskRevert(CODER, T1);
+    var plan = plan(CODER, T1);
 
     assertThat(plan.retire()).containsExactly("B", "C");
     assertThat(plan.reinstate()).containsExactly(new TaskRevertPlan.Reinstatement("A", "B"));
@@ -148,10 +183,9 @@ class TaskWriteRevertTest {
   @Test
   void applyingRetiresTheTasksWritesAndReinstatesTheBeliefItSupersededAsANewVersion() {
     scriptedTask();
-    var plan = store.planTaskRevert(CODER, T1);
+    var plan = plan(CODER, T1);
 
-    var outcome =
-        store.applyTaskRevert(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
+    var outcome = apply(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
 
     assertThat(outcome.retired()).containsExactly("B", "C");
     assertThat(outcome.reinstated())
@@ -201,14 +235,13 @@ class TaskWriteRevertTest {
   @Test
   void revertingTwiceRevertsNothingTheSecondTime() {
     scriptedTask();
-    var plan = store.planTaskRevert(CODER, T1);
-    store.applyTaskRevert(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
+    var plan = plan(CODER, T1);
+    apply(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
     var size = store.size();
 
-    var again = store.planTaskRevert(CODER, T1);
+    var again = plan(CODER, T1);
     assertThat(again.isEmpty()).isTrue();
-    var outcome =
-        store.applyTaskRevert(CODER, T1, again.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
+    var outcome = apply(CODER, T1, again.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
     assertThat(outcome.retired()).isEmpty();
     assertThat(outcome.reinstated()).isEmpty();
     assertThat(outcome.reviewItems()).isEmpty();
@@ -225,7 +258,7 @@ class TaskWriteRevertTest {
     // the user, not the task, replaced the task's answer afterwards
     admit(command(USER, "D", "bazel build //...", T1B), new float[] {0, 0, 0, 1}, T1B);
 
-    var plan = store.planTaskRevert(CODER, T1);
+    var plan = plan(CODER, T1);
     assertThat(plan.retire()).as("B is no longer current: nothing to retire").isEmpty();
     assertThat(plan.reinstate()).isEmpty();
     assertThat(plan.review())
@@ -237,8 +270,7 @@ class TaskWriteRevertTest {
               assertThat(held.currentId()).contains("D");
             });
 
-    var outcome =
-        store.applyTaskRevert(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
+    var outcome = apply(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
 
     assertThat(outcome.reviewItems()).hasSize(1);
     var item = store.reviewItems(USER, ReviewItem.Status.OPEN).getFirst();
@@ -266,8 +298,8 @@ class TaskWriteRevertTest {
             T1B),
         new float[] {0, 0, 0, 1},
         T1B);
-    assertThat(store.planTaskRevert(CODER, T1).retire()).containsExactly("B", "C");
-    assertThat(store.planTaskRevert(USER, T1).retire())
+    assertThat(plan(CODER, T1).retire()).containsExactly("B", "C");
+    assertThat(plan(USER, T1).retire())
         .as("the user's own writes, with no agent, are a different writer")
         .containsExactly("E");
   }
@@ -275,7 +307,7 @@ class TaskWriteRevertTest {
   @Test
   void anApplyWhoseSegmentMovedSinceTheDryRunIsRefusedAndRetiresNothing() {
     scriptedTask();
-    var plan = store.planTaskRevert(CODER, T1);
+    var plan = plan(CODER, T1);
     admit(
         MemoryRecord.create(
             "F",
@@ -288,9 +320,7 @@ class TaskWriteRevertTest {
         T1B);
 
     assertThatThrownBy(
-            () ->
-                store.applyTaskRevert(
-                    CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2))
+            () -> apply(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2))
         .isInstanceOf(TaskRevertPlan.StaleException.class);
     assertThat(store.get(USER, "B").orElseThrow().validity().isOpenValidity()).isTrue();
   }
@@ -299,12 +329,10 @@ class TaskWriteRevertTest {
   void anAuthorityThePolicyDoesNotLetSupersedeIsRefusedAndRetiresNothing() {
     scriptedTask();
     store.writePolicies(WritePolicies.of(WritePolicy.of("ALL", "HUMAN"), Map.of()));
-    var plan = store.planTaskRevert(CODER, T1);
+    var plan = plan(CODER, T1);
 
     assertThatThrownBy(
-            () ->
-                store.applyTaskRevert(
-                    CODER, T1, plan.fingerprint(), "coder", WriteAuthority.AGENT, T2))
+            () -> apply(CODER, T1, plan.fingerprint(), "coder", WriteAuthority.AGENT, T2))
         .isInstanceOf(TaskRevertPlan.RefusedException.class);
     assertThat(store.get(USER, "B").orElseThrow().validity().isOpenValidity()).isTrue();
     assertThat(lines.getLast().outcome()).isEqualTo(AdmissionJournal.Outcome.REFUSED);
@@ -331,10 +359,9 @@ class TaskWriteRevertTest {
     var item = store.reviewItems(USER, ReviewItem.Status.OPEN).getFirst();
     assertThat(item.candidateId()).isEqualTo("P");
 
-    var plan = store.planTaskRevert(CODER, T1);
+    var plan = plan(CODER, T1);
     assertThat(plan.retire()).containsExactly("P");
-    var outcome =
-        store.applyTaskRevert(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
+    var outcome = apply(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
 
     assertThat(store.reviewItems(USER, ReviewItem.Status.OPEN))
         .as("the held write's review item is withdrawn with it")
@@ -368,5 +395,244 @@ class TaskWriteRevertTest {
         .extracting(MemoryRecord::id)
         .as("the incumbent the held write never replaced stays the belief")
         .containsExactly("A");
+  }
+
+  /** Review B1: a chain the task wrote twice (A, then B, then C) still ends with A current. */
+  @Test
+  void aTwoStepTaskChainEndsWithTheEarlierBeliefCurrent() {
+    admit(command(USER, "A", "./gradlew build", T0), new float[] {1, 0, 0, 0}, T0);
+    admit(command(CODER, "B", "make all", T1), new float[] {0, 1, 0, 0}, T1);
+    admit(command(CODER, "C", "ninja", T1B), new float[] {0, 0, 1, 0}, T1B);
+
+    var outcome = revert(CODER, T1, T2);
+
+    assertThat(outcome.reinstated())
+        .extracting(TaskRevertPlan.Restored::incumbentId)
+        .containsExactly("A");
+    assertThat(currentCommands())
+        .singleElement()
+        .satisfies(r -> assertThat(r.id()).isEqualTo(outcome.reinstated().getFirst().restoredId()));
+  }
+
+  /**
+   * Review S2: a record another writer put in the middle of the chain (A user, B task, D user, E
+   * task) means A is not the task's to restore: D comes back, A goes to review.
+   */
+  @Test
+  void aForeignRecordInTheChainSendsTheEarlierBeliefToReview() {
+    admit(command(USER, "A", "./gradlew build", T0), new float[] {1, 0, 0, 0}, T0);
+    admit(command(CODER, "B", "make all", T1), new float[] {0, 1, 0, 0}, T1);
+    admit(
+        command(USER, "D", "bazel build", Instant.parse("2026-03-03T06:00:00Z")),
+        new float[] {0, 0, 1, 0},
+        Instant.parse("2026-03-03T06:00:00Z"));
+    admit(command(CODER, "E", "ninja", T1B), new float[] {0, 0, 0, 1}, T1B);
+
+    var plan = plan(CODER, T1);
+    assertThat(plan.reinstate()).containsExactly(new TaskRevertPlan.Reinstatement("D", "E"));
+    assertThat(plan.review()).extracting(TaskRevertPlan.Held::recordId).containsExactly("A");
+
+    revert(CODER, T1, T2);
+    assertThat(currentCommands()).extracting(MemoryRecord::content).containsExactly("bazel build");
+  }
+
+  /**
+   * Review S3: the reinstated version does not stand beside its original in time travel. Read as
+   * known now, only the new version holds before the task; read as known before the revert, nothing
+   * changed.
+   */
+  @Test
+  void timeTravelSeesOneBeliefAsKnownNowAndTheOldAnswersAsKnownBefore() {
+    scriptedTask();
+    var beforeTask = Instant.parse("2026-03-02T12:00:00Z");
+    revert(CODER, T1, T2);
+
+    assertThat(validAt(beforeTask, T2.plusSeconds(1))).containsExactly("./gradlew build");
+    assertThat(validAt(T1B, T2.plusSeconds(1))).containsExactly("./gradlew build");
+    assertThat(validAt(beforeTask, T1B)).containsExactly("./gradlew build");
+    assertThat(validAt(T1B, T1B)).containsExactly("make all");
+    var original = store.get(USER, "A").orElseThrow();
+    assertThat(original.validity().isValidAt(beforeTask, T2.plusSeconds(1)))
+        .as("the original no longer holds as known now: its version does")
+        .isFalse();
+  }
+
+  /** Review S4: a belief retracted after the task superseded it is not reported as reinstated. */
+  @Test
+  void aBeliefRetractedSinceIsLeftAloneAndNeverReportedReinstated() {
+    admit(command(USER, "A", "./gradlew build", T0), new float[] {1, 0, 0, 0}, T0);
+    admit(command(CODER, "B", "make all", T1), new float[] {0, 1, 0, 0}, T1);
+    store.invalidate(
+        USER,
+        "A",
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+            T1B, com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED, "jordan", T1B));
+
+    var plan = plan(CODER, T1);
+    assertThat(plan.reinstate()).isEmpty();
+    assertThat(plan.left()).extracting(TaskRevertPlan.Held::recordId).containsExactly("A");
+    var outcome = revert(CODER, T1, T2);
+    assertThat(outcome.reinstated()).isEmpty();
+    assertThat(currentCommands()).isEmpty();
+  }
+
+  /** Review N1: applying the same dry run again is a no-op, not a conflict. */
+  @Test
+  void applyingTheSameDryRunTwiceIsANoOp() {
+    scriptedTask();
+    var plan = plan(CODER, T1);
+    var first = apply(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
+    var size = store.size();
+    var second = apply(CODER, T1, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2);
+    assertThat(second.revertId()).isEqualTo(first.revertId());
+    assertThat(second.retired()).isEmpty();
+    assertThat(second.reinstated()).isEmpty();
+    assertThat(store.size()).isEqualTo(size);
+  }
+
+  /** Review N4: the task deleting its own write is the task's doing; the belief comes back. */
+  @Test
+  void aWriteTheTaskDeletedItselfStillReinstatesWhatItSuperseded() {
+    admit(command(USER, "A", "./gradlew build", T0), new float[] {1, 0, 0, 0}, T0);
+    admit(command(CODER, "B", "make all", T1), new float[] {0, 1, 0, 0}, T1);
+    store.invalidate(
+        USER,
+        "B",
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+            T1B, com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED, "coder", T1B));
+
+    var plan = plan(CODER, T1);
+    assertThat(plan.reinstate()).containsExactly(new TaskRevertPlan.Reinstatement("A", "B"));
+    revert(CODER, T1, T2);
+    assertThat(currentCommands())
+        .extracting(MemoryRecord::content)
+        .containsExactly("./gradlew build");
+  }
+
+  /** Review N5 (decision): a pin holds; a pinned task write goes to review instead of retiring. */
+  @Test
+  void aPinnedTaskWriteIsNotRetiredButGoesToReview() {
+    admit(command(USER, "A", "./gradlew build", T0), new float[] {1, 0, 0, 0}, T0);
+    var pinned = new java.util.HashMap<>(command(CODER, "B", "make all", T1).metadata());
+    pinned.put(LifecycleMaintenance.PINNED_KEY, "true");
+    admit(
+        MemoryRecord.create("B", CODER, MemoryType.SEMANTIC, "make all", pinned, T1),
+        new float[] {0, 1, 0, 0},
+        T1);
+
+    var plan = plan(CODER, T1);
+    assertThat(plan.retire()).isEmpty();
+    assertThat(plan.review())
+        .singleElement()
+        .satisfies(
+            held -> {
+              assertThat(held.recordId()).isEqualTo("B");
+              assertThat(held.kind()).isEqualTo(TaskRevertPlan.Held.Kind.PINNED);
+            });
+    var outcome = revert(CODER, T1, T2);
+    assertThat(outcome.reviewItems()).hasSize(1);
+    assertThat(store.reviewItems(USER, ReviewItem.Status.OPEN).getFirst().candidateId())
+        .isEqualTo("B");
+    assertThat(currentCommands()).extracting(MemoryRecord::id).containsExactly("B");
+  }
+
+  /** Review S5: an upper bound on the window, and engine-authored versions are never the task's. */
+  @Test
+  void theWindowHasAnUpperBoundAndEngineVersionsAreNotTaskWrites() {
+    scriptedTask();
+    admit(
+        MemoryRecord.create(
+            "L",
+            CODER,
+            MemoryType.SEMANTIC,
+            "A later task's note.",
+            Map.of(WriteAuthority.KEY, "HUMAN"),
+            T2),
+        new float[] {0, 0, 0, 1},
+        T2);
+    admit(
+        MemoryRecord.create(
+            "S",
+            CODER,
+            MemoryType.SEMANTIC,
+            "A summary the engine wrote.",
+            Map.of(WriteAuthority.KEY, "CONSOLIDATION"),
+            T1B),
+        new float[] {1, 1, 0, 0},
+        T1B);
+    var bounded = store.planTaskRevert(CODER, T1, T2, MemoryStore.CandidateAccess.system("test"));
+    assertThat(bounded.retire()).containsExactly("B", "C");
+    assertThat(plan(CODER, T1).retire()).containsExactly("B", "C", "L");
+  }
+
+  /**
+   * Review B2 at the engine: a record outside the caller's access is neither listed nor retired.
+   */
+  @Test
+  void aRecordOutsideTheCallersAccessIsNeitherListedNorRetired() {
+    scriptedTask();
+    var view = MemoryStore.CandidateAccess.of("test: not C", r -> !r.id().equals("C"));
+    var plan = store.planTaskRevert(CODER, T1, null, view);
+    assertThat(plan.retire()).containsExactly("B");
+    store.applyTaskRevert(
+        CODER, T1, null, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2, view);
+    assertThat(store.get(USER, "C").orElseThrow().validity().isOpenValidity()).isTrue();
+  }
+
+  /** Review S1: an AGENT-authority revert may not retire a HUMAN-authored record. */
+  @Test
+  void anAgentAuthorityMayNotRetireAHumanAuthoredRecord() {
+    scriptedTask();
+    var plan = plan(CODER, T1);
+    assertThatThrownBy(
+            () -> apply(CODER, T1, plan.fingerprint(), "coder", WriteAuthority.AGENT, T2))
+        .isInstanceOf(TaskRevertPlan.RefusedException.class)
+        .hasMessageContaining("HUMAN");
+    assertThat(store.get(USER, "B").orElseThrow().validity().isOpenValidity()).isTrue();
+  }
+
+  /**
+   * Review N2, N3, S6: the journal follows the original to its reinstated version, a revert line
+   * names the agent whose record it is, and a claim left standing appears in its incumbent's
+   * history.
+   */
+  @Test
+  void theJournalFollowsTheRevertAndAnUnseatedClaimReachesItsIncumbentsHistory() {
+    scriptedTask();
+    var outcome = revert(CODER, T1, T2);
+    var restored = outcome.reinstated().getFirst().restoredId();
+    assertThat(store.journalHistory(USER, "A").orElseThrow())
+        .extracting(AdmissionJournal.Entry::recordId)
+        .contains(restored);
+    assertThat(lines)
+        .filteredOn(l -> l.detail().contains(outcome.revertId()) && l.recordId().equals("B"))
+        .allSatisfy(l -> assertThat(l.agent()).contains("coder"));
+
+    var trusted =
+        new java.util.HashMap<String, String>(
+            Map.of(
+                "subject",
+                "riley",
+                "predicate",
+                "prefers",
+                "trust",
+                "AUTHORITATIVE",
+                WriteAuthority.KEY,
+                "HUMAN"));
+    admit(
+        MemoryRecord.create("u0", USER, MemoryType.SEMANTIC, "Riley prefers tea.", trusted, T0),
+        new float[] {1, 0, 0, 1},
+        T0);
+    var reported = new java.util.HashMap<String, String>(trusted);
+    reported.put("trust", "REPORTED");
+    admit(
+        MemoryRecord.create("u1", USER, MemoryType.SEMANTIC, "Riley prefers coffee.", reported, T1),
+        new float[] {0, 1, 1, 0},
+        T1);
+    assertThat(store.journalHistory(USER, "u0").orElseThrow())
+        .extracting(AdmissionJournal.Entry::recordId, AdmissionJournal.Entry::outcome)
+        .contains(
+            org.assertj.core.groups.Tuple.tuple(
+                "u1", AdmissionJournal.Outcome.SUPERSESSION_REFUSED));
   }
 }
