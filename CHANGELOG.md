@@ -4,6 +4,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Recall and PII fixes (#478, #480, #479):
+  - Recall fills k behind unreadable records (#478). When records the caller may not read
+    (another agent's private ones, ones held for clearance) filled a retriever's `k × overFetch`
+    window, secured recall returned fewer than k, or none. Recall now fetches again at twice the
+    depth while a retriever came back full and fewer servable records than wanted remain; when
+    every hit is servable nothing is refetched, so an unnarrowed recall ranks as before
+    (`RecallFillsKBehindUnreadableTest` on the exact scan and the vectors index, semantic and
+    hybrid; `RecallFillsKBehindPrivateHttpTest`; e2e scenarios 94 and 95, which also cover
+    `memory.server.index`).
+  - Under agent privacy, a stored summary, arc, global or trunk that names no agent but whose
+    derivation trail reaches another agent's record is read as that agent's (#480): written while
+    agent privacy was off, it restated several agents' records and every agent read it once privacy
+    was switched on. It is hidden from that agent's recall, get, since and history and journalled;
+    the user still reads it, and nothing is retired or re-derived (`LegacySummaryAgentPrivacyTest`).
+  - `RegexPiiProtector` no longer flags Unix timestamps (bare 10- or 13-digit runs starting with 1,
+    or any bare 10-13 digit run after a `ts=`/`epoch`/`_at` label) or ISBNs (ISBN-13 by prefix and
+    check digit; ISBN-10 after a label or in its four-group shape) as phones, nor ISBNs as cards
+    (#479). Corpus rows for both, and near-miss phones that must stay flagged.
 - CI hygiene and tests that could not tell on from off:
   - The e2e job runs on pushes to main as well as on pull requests; before, a merge never ran it.
   - New nightly workflow `e2e-slow.yml` (also `workflow_dispatch`, and any PR that edits it) runs
