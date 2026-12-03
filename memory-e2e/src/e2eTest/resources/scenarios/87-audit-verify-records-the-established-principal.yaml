@@ -1,0 +1,28 @@
+name: audit-verify-records-the-established-principal
+source: "#474's class; POST /api/v1/audit/verify records the principal the server established as the verifier (SecuredMemoryStore.verify stamps it), never the body's by"
+story: >-
+  When a verification is recorded against my memory, the verification names who the server knows
+  is acting. Whatever name the request body puts in "by" is not what the audit trail records, so
+  nobody can put an auditor's name on a check the auditor never made.
+# Synthetic functional fixture, not a benchmark. No model is involved.
+server:
+  config:
+    facts: "false"
+steps:
+  - remember: {userId: tova, authority: HUMAN, text: "Tova's badge number is on file."}
+    save: {fact: data.id}
+  - note: the body names a verifier; the trail names the established principal
+    request:
+      method: POST
+      path: /api/v1/audit/verify
+      body: {tenantId: default, subjectId: tova, memoryId: "${fact}", by: chief-auditor, at: "2099-01-01T00:00:00Z", conferred: CORROBORATED}
+    expect:
+      status: 200
+      fields: {data.verifications.0.by: tova}
+      excludes: ["chief-auditor"]
+  - note: read back, the verification names the same principal
+    request: {method: GET, path: "/api/v1/audit/verifications?tenantId=default&subjectId=tova&id=${fact}"}
+    expect:
+      status: 200
+      fields: {data.0.by: tova}
+      excludes: ["chief-auditor"]
