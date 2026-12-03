@@ -367,6 +367,96 @@ class ObjectStoreFloorFaultsTest {
     }
   }
 
+  @Test
+  @DisplayName("an own attempt landing late after a compaction resyncs and ships the log whole")
+  void resyncAfterACompactionShipsTheLogWhole() throws Exception {
+    var heap = new HeapStorageBackend();
+    var faults = new Faults(heap);
+    try (var a = floor(faults, dir.resolve("a")).open()) {
+      a.documentStore().put("k1", "one");
+      a.commit();
+      a.documentStore().put("k2", "two");
+      faults.applyNextManifestPutLate = true;
+      assertThatThrownBy(a::commit).hasMessageContaining("did not land");
+      a.documentStore().put("gone", "deleted before the compaction");
+      a.documentStore().delete("gone");
+      a.documentStore().compact(); // the local log is a new incarnation now
+      a.documentStore().put("k3", "three");
+      a.commit(); // the late put lands first: resync onto it, then ship the compacted log whole
+      assertThat(a.describe()).containsEntry("commitFailures", "0");
+      closeStores(a);
+    }
+    try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
+      assertThat(fresh.documentStore().get("k1")).contains("one");
+      assertThat(fresh.documentStore().get("k2")).contains("two");
+      assertThat(fresh.documentStore().get("k3")).contains("three");
+      assertThat(fresh.documentStore().get("gone")).isEmpty();
+      closeStores(fresh);
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "repeated failed retries stop at close, which returns, and a reopen ships the writes")
+  void retriesUnderRepeatedFailureStopAtClose() throws Exception {
+    var heap = new HeapStorageBackend();
+    var faults = new Faults(heap);
+    var local = dir.resolve("a");
+    var a = floor(faults, local).open();
+    a.documentStore().put("k1", "one");
+    a.commit();
+    a.documentStore().put("k2", "two");
+    faults.down = true;
+    assertThatThrownBy(a::commit).isInstanceOf(RuntimeException.class);
+    Thread.sleep(3_500); // the backoff retries (1 s, then 2 s) fail too
+    assertThat(Long.parseLong(a.describe().get("commitFailures"))).isGreaterThanOrEqualTo(1);
+    closeStores(a);
+    var started = System.nanoTime();
+    try {
+      a.close(); // the final commit fails; close still returns and releases everything
+    } catch (RuntimeException expected) {
+      // the bucket is down
+    }
+    assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(10));
+    faults.down = false;
+    try (var reopened = floor(faults, local).open()) {
+      reopened.commit();
+      closeStores(reopened);
+    }
+    try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
+      assertThat(fresh.documentStore().get("k2")).contains("two");
+      closeStores(fresh);
+    }
+  }
+
+  @Test
+  @DisplayName("a directory holding only a restored copy of the writer's marker is fenced")
+  void aRestoredMarkerIsFenced() throws Exception {
+    var heap = new HeapStorageBackend();
+    var writerDir = dir.resolve("writer");
+    try (var writer = floor(heap, writerDir).open()) {
+      writer.documentStore().put("k0", "base");
+      writer.commit();
+      var twinDir = dir.resolve("twin");
+      Files.createDirectories(twinDir);
+      Files.copy(
+          writerDir.resolve(ObjectStoreFloor.MARKER), twinDir.resolve(ObjectStoreFloor.MARKER));
+      try (var twin = floor(heap, twinDir).open()) {
+        writer.documentStore().put("k1", "committed by the writer");
+        writer.commit();
+        twin.documentStore().put("k2", "from the restored marker");
+        assertThatThrownBy(twin::commit).hasMessageContaining("another writer");
+        closeStores(twin);
+      }
+      closeStores(writer);
+    }
+    try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
+      assertThat(fresh.documentStore().get("k1")).contains("committed by the writer");
+      assertThat(fresh.documentStore().get("k2")).isEmpty();
+      closeStores(fresh);
+    }
+  }
+
   private static long vectorsCurrent(StorageBackend backend) throws IOException {
     var bytes = backend.get("scopes/acme-jordan/vectors/CURRENT");
     return bytes == null ? -1 : ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getLong();
@@ -398,6 +488,10 @@ class ObjectStoreFloorFaultsTest {
     volatile boolean throwAfterNextManifestPut;
     volatile boolean failNextManifestPutBeforeApplying;
     volatile int failManifestReads;
+    volatile boolean applyNextManifestPutLate;
+    private String lateKey;
+    private byte[] lateValue;
+    private String lateEtag;
     volatile long segmentPutDelayMillis;
     final List<String> overwrites = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final java.util.Set<String> written =
@@ -482,6 +576,17 @@ class ObjectStoreFloorFaultsTest {
     public ConditionalPutResult conditionalPut(String key, byte[] value, String expectedEtag)
         throws IOException {
       up();
+      if (key.endsWith("MANIFEST") && lateKey != null) {
+        delegate.conditionalPut(lateKey, lateValue, lateEtag); // the delayed request lands
+        lateKey = null;
+      }
+      if (key.endsWith("MANIFEST") && applyNextManifestPutLate) {
+        applyNextManifestPutLate = false;
+        lateKey = key;
+        lateValue = value;
+        lateEtag = expectedEtag;
+        throw new IOException("read timed out (the request is still in flight)");
+      }
       if (key.endsWith("MANIFEST") && failNextManifestPutBeforeApplying) {
         failNextManifestPutBeforeApplying = false;
         throw new IOException("connection reset before the put was sent");
