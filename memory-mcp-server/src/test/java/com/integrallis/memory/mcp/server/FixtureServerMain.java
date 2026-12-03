@@ -44,6 +44,9 @@ public final class FixtureServerMain {
 
   static final String MALLORY_SECRET = "Mallory's locker code is 4417.";
 
+  static final String SESSION = "trip-planning";
+  static final String SESSION_TURN = "Jordan is planning the Lisbon trip.";
+
   static final Embedder EMBEDDER =
       new Embedder() {
         @Override
@@ -78,6 +81,16 @@ public final class FixtureServerMain {
       if (answer.startsWith("Not permitted") || answer.startsWith("Cannot")) {
         throw new IllegalStateException(answer);
       }
+    }
+    // A working-memory session of jordan's, which a read-only server must neither extend nor clear
+    // (#157).
+    var turn =
+        tools
+            .tool("working_memory_add")
+            .orElseThrow()
+            .call(Map.of("sessionId", SESSION, "userId", "jordan", "content", SESSION_TURN));
+    if (turn.startsWith("Not permitted") || turn.startsWith("Cannot")) {
+      throw new IllegalStateException(turn);
     }
     // Another user's memory in the same store, which a server acting for jordan must never serve.
     var answer =

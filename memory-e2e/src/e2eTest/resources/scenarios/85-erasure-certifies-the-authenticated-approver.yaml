@@ -1,0 +1,34 @@
+name: erasure-certifies-the-authenticated-approver
+source: "#474; ErasureController runs the erasure as the principal the ErasureAuthority approved (ErasureAuthority.Decision.Allowed#principalFor), never as the data subject or a name from the body"
+story: >-
+  When the privacy operator erases a person's memories, the erasure certificate says who the
+  erasure authority let do it. Whatever name the request body types into issuedBy is not what the
+  certificate records, and the person whose data went is never recorded as having erased it.
+# Synthetic functional fixture, not a benchmark. The shared secret proves possession of a secret
+# and nothing else, so it certifies the secret's holder, not any name.
+server:
+  env:
+    MEMORY_SERVER_ERASURE_ENABLED: "true"
+    MEMORY_SERVER_ERASURE_SHARED_SECRET: e2e-erasure-secret
+  config:
+    erasure: enabled
+steps:
+  - remember: {userId: kade, authority: HUMAN, text: "Kade's locker code is 5521."}
+  - note: the body names an issuer; the certificate names who the authority authenticated
+    request:
+      method: POST
+      path: /api/v1/admin/erasure
+      headers: {X-Erasure-Credential: e2e-erasure-secret}
+      body: {tenantId: default, subjectId: kade, requestId: dsar-474, issuedBy: the-ceo-says-so, confirmSegment: default/kade, dryRun: false}
+    expect:
+      status: 200
+      fields: {data.issuedBy: shared-secret-holder, data.approvedBy: shared-secret-holder}
+      excludes: ["the-ceo-says-so"]
+  - note: the record of the erasure, read back, says the same
+    request:
+      method: GET
+      path: /api/v1/admin/erasure/dsar-474?tenantId=default&subjectId=kade
+      headers: {X-Erasure-Credential: e2e-erasure-secret}
+    expect:
+      status: 200
+      fields: {data.issuedBy: shared-secret-holder}

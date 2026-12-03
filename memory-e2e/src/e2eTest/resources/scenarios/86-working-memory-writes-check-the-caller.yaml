@@ -1,0 +1,57 @@
+name: working-memory-writes-check-the-caller
+source: "#157; working-memory appends and clears go through the caller's principal (Memory.append(Principal, ...), Memory.clearSession(Principal, ...)) on the sessions routes and on the tool route alike"
+story: >-
+  Once I am attached read-only to my memory, nothing I send can add a turn to my working memory or
+  throw a session away, whether I use the sessions API or the memory tools, and the session reads
+  back exactly as it was.
+# Synthetic functional fixture, not a benchmark. No model is involved.
+server:
+  config:
+    facts: "false"
+steps:
+  - note: before the attachment, the user's own turn is added
+    request:
+      method: POST
+      path: /api/v1/sessions/plan-1/messages
+      body: {userId: noor, role: user, content: "Noor is drafting the Q3 plan."}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/attachments, body: {userId: noor, scope: noor, mode: READ_ONLY}}
+    expect: {status: 200}
+  - note: the tool route refuses an append
+    request:
+      method: POST
+      path: /api/v1/memories/tools/working_memory_add
+      body: {sessionId: plan-1, userId: noor, content: "Noor abandoned the Q3 plan."}
+    expect:
+      status: 200
+      contains: ["Not permitted"]
+  - note: and a clear
+    request:
+      method: POST
+      path: /api/v1/memories/tools/working_memory_clear
+      body: {sessionId: plan-1, userId: noor}
+    expect:
+      status: 200
+      contains: ["Not permitted"]
+  - note: the sessions routes refuse both too
+    request:
+      method: POST
+      path: /api/v1/sessions/plan-1/messages
+      body: {userId: noor, role: user, content: "Noor abandoned the Q3 plan."}
+    expect: {status: 403}
+  - request: {method: DELETE, path: "/api/v1/sessions/plan-1?userId=noor"}
+    expect: {status: 403}
+  - note: the session reads back as it was, through both
+    request: {method: GET, path: "/api/v1/sessions/plan-1?userId=noor"}
+    expect:
+      status: 200
+      contains: ["drafting the Q3 plan"]
+      excludes: ["abandoned"]
+  - request:
+      method: POST
+      path: /api/v1/memories/tools/working_memory_get
+      body: {sessionId: plan-1, userId: noor}
+    expect:
+      status: 200
+      contains: ["drafting the Q3 plan"]
+      excludes: ["abandoned"]
