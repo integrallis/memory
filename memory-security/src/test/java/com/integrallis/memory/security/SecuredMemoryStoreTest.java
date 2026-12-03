@@ -230,6 +230,39 @@ class SecuredMemoryStoreTest {
   }
 
   @Test
+  void aSensitivityRaiseByPiiIsRecordedOnTheRecord() {
+    // #462: the raise is what hides a record from agents, so it is never silent.
+    admitAs(JORDAN_SELF, "Reach me at jordan@example.com after five.");
+
+    assertThat(engine.get(JORDAN, "p1").orElseThrow().metadata())
+        .containsEntry("piiSensitivity", "INTERNAL->CONFIDENTIAL (EMAIL)");
+  }
+
+  @Test
+  void aFindingNeverLowersARecordAlreadyAboveConfidential() {
+    store.admit(
+        JORDAN_SELF,
+        MemoryRecord.create(
+                "p1",
+                JORDAN,
+                MemoryType.SEMANTIC,
+                "Reach me at jordan@example.com after five.",
+                Map.of("authority", "HUMAN"),
+                T0)
+            .withAccess(
+                com.integrallis.memory.api.security.AccessPolicy.defaults()
+                    .withSensitivity(Sensitivity.RESTRICTED)),
+        text -> new float[] {0, 1, 0},
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T1);
+
+    var stored = engine.get(JORDAN, "p1").orElseThrow();
+    assertThat(stored.access().sensitivity()).isEqualTo(Sensitivity.RESTRICTED);
+    assertThat(stored.metadata()).doesNotContainKey("piiSensitivity");
+  }
+
+  @Test
   void piiAnnotatedMemoryRemainsReadableByItsSubject() {
     // The end-to-end regression for the live lockout: annotate raises sensitivity, and the
     // subject who stored the memory must still be able to read it back.

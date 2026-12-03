@@ -27,10 +27,15 @@ final class Authored {
 
   private Authored() {}
 
-  /** The body unchanged unless it is a memory body without an authority; then AGENT is added. */
+  /**
+   * The body unchanged unless it is a memory body (text and memoryType) without an authority; then
+   * AGENT is added. A search body naming a memoryType is left alone: search takes no authority and
+   * refuses a field it does not take (#471).
+   */
   static Object body(Object body) {
     if (body instanceof Map<?, ?> map
         && map.containsKey("memoryType")
+        && map.containsKey("text")
         && !map.containsKey("authority")) {
       var copy = new LinkedHashMap<Object, Object>(map);
       copy.put("authority", "AGENT");

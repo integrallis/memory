@@ -1,0 +1,36 @@
+name: unknown-request-fields-refused
+source: "#471, found by the enterprise suite (#465, ent-02); BodyFieldsAdvice refuses a field a record body has no component for, and RequestKeys lists a map body's keys"
+story: >-
+  A client that misspells or invents a request field is told so, by name, instead of getting a
+  confident answer to a question it did not ask.
+# Synthetic functional fixture, not a benchmark. Before #471 the search answered from userId alone
+# with "scopes" dropped, and the store answered 201 with "tags" dropped.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+steps:
+  - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, text: "The Atlas launch moved to Thursday."}
+  - note: ent-02's request, with a field search does not take
+    request: {method: POST, path: /api/v1/memories/search, body: {userId: ch-atlas, namespace: acme, query: "When is the Atlas launch?", scopes: [ch-atlas, ch-beacon]}}
+    expect:
+      status: 400
+      contains: ["scopes"]
+  - note: a store with an unknown field is refused, and nothing is stored
+    request: {method: POST, path: /api/v1/memories, body: {userId: ch-atlas, namespace: acme, memoryType: semantic, authority: HUMAN, text: "The Atlas budget is frozen.", tags: [budget]}}
+    expect:
+      status: 400
+      contains: ["tags"]
+  - note: a map-bound route names its unknown key too
+    request: {method: POST, path: /api/v1/memories/trunks, body: {userId: ch-atlas, namespce: acme}}
+    expect:
+      status: 400
+      contains: ["namespce"]
+  - records: {userId: ch-atlas, namespace: acme}
+    expect:
+      count: {data: 1}
+      excludes: ["budget is frozen"]
+  - note: the same search with only the fields it takes is answered
+    recall: {userId: ch-atlas, namespace: acme, query: "When is the Atlas launch?", limit: 3}
+    expect:
+      top: {k: 1, text: "Thursday"}

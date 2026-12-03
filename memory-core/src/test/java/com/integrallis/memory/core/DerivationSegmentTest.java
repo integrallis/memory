@@ -125,7 +125,7 @@ class DerivationSegmentTest {
   void allAbsentSourcesAreRefused() {
     try (var store = store()) {
       store.remember(plain("gone", ACME, "something later forgotten"), new float[] {1, 0, 0});
-      store.forget(ACME, "gone");
+      store.erase(ACME, "req-gone", T0, "dpo", true);
 
       // #340: a derivation whose every source is absent was likely computed before an erasure
       // removed them, or before a forget that cascades. Only decision-log records are refused;

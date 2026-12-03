@@ -92,10 +92,26 @@ class JournalCompletenessTest {
   }
 
   @Test
-  void anOutrightForgetIsJournalled() {
-    store.remember(record("f", "To be forgotten."), new float[] {1, 0, 0});
-    store.forget(SCOPE, "f");
-    assertThat(outcomesFor("f")).containsExactly(Outcome.ADMITTED, Outcome.EXCISED);
+  void aRetractionIsJournalled() {
+    // The single-record hard delete is gone (#470); a record is removed from use by a journalled
+    // retraction, and its bytes only by segment erasure.
+    store.remember(record("f", "To be retracted."), new float[] {1, 0, 0});
+    store.invalidate(
+        SCOPE,
+        "f",
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+            T1, InvalidationReason.RETRACTED, "riley", T1));
+    assertThat(outcomesFor("f")).containsExactly(Outcome.ADMITTED, Outcome.RETIRED);
+  }
+
+  @Test
+  void aSegmentErasureIsJournalled() {
+    store.remember(record("e", "To be erased."), new float[] {1, 0, 0});
+    store.erase(SCOPE, "req-1", T1, "dpo", true);
+    assertThat(lines)
+        .filteredOn(line -> line.outcome() == Outcome.EXCISED)
+        .extracting(AdmissionJournal.Entry::recordId)
+        .contains("req-1");
   }
 
   @Test

@@ -162,10 +162,11 @@ class HybridRecallTest {
   }
 
   @Test
-  void forgottenMemoriesLeaveBothIndexes() {
+  void erasedMemoriesLeaveBothIndexes() {
     remember("m1", "refund SKU-99042", 1, 0, 0);
 
-    store.forget(SCOPE, "m1");
+    // Removal is segment erasure (#470): there is no single-record hard delete.
+    store.erase(SCOPE, "req-1", T1, "dpo", true);
 
     assertThat(recall("SKU-99042", new float[] {1, 0, 0}, 10)).isEmpty();
   }

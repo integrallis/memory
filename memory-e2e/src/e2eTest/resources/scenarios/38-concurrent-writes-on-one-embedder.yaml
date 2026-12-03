@@ -1,0 +1,38 @@
+name: concurrent-writes-on-one-embedder
+source: "#466; MemoryServerConfig.embedder returns a single ModelJarsEmbedder when the pool size is one (auto = cores/3), and that instance must serialise its own calls into the model (ModelJarsEmbedder)"
+story: >-
+  On a small machine, where the embedder pool resolves to one instance, two connectors write to
+  #atlas and #beacon at the same time and every message is stored, under its own channel, and found
+  again by meaning.
+# Synthetic functional fixture, not a benchmark. Fifty concurrent writes with the embedder pinned at
+# one instance: what auto sizing gives on any host with fewer than six cores, GitHub's runners
+# included. Before the fix, 17 of 50 failed on CI and 41 of 50 on a laptop with 400 "batchIndex out
+# of range" (PR #465, ent-21). The recall steps check the stored vectors, not only the status codes:
+# a race that did not throw would have stored a wrong vector silently.
+server:
+  env:
+    MEMORY_EMBEDDER_WORKERS: "1"
+  config:
+    embedder: gemma
+    facts: "false"
+    embedderWorkers: "1"
+steps:
+  - parallel:
+      repeat: 25
+      steps:
+        - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Atlas worker message ${i}: ledger item ${i} reconciled."}
+          expect: {status: 201}
+        - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon worker message ${i}: map tile batch ${i} uploaded."}
+          expect: {status: 201}
+  - records: {userId: ch-atlas, namespace: acme}
+    expect:
+      count: {data: 25}
+      excludes: ["Beacon worker"]
+  - records: {userId: ch-beacon, namespace: acme}
+    expect:
+      count: {data: 25}
+      excludes: ["Atlas worker"]
+  - note: the vectors stored concurrently answer by meaning, as sequentially stored ones do
+    recall: {userId: ch-beacon, namespace: acme, query: "Which map tiles were uploaded?", limit: 3}
+    expect:
+      top: {k: 1, text: "map tile batch"}

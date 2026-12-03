@@ -92,19 +92,17 @@ class MemoryStoreTest {
   }
 
   @Test
-  void forget_removesFromBothTheRecordStoreAndTheIndex() {
-    store.remember(record("m1", "content"), new float[] {1, 0, 0});
-
-    assertThat(store.forget(SCOPE, "m1")).isTrue();
-
-    assertThat(store.get(SCOPE, "m1")).isEmpty();
-    assertThat(store.recall(SCOPE, new float[] {1, 0, 0}, 10, MemoryFilter.any(), T1)).isEmpty();
-    assertThat(store.size()).isZero();
-  }
-
-  @Test
-  void forget_reportsFalseForAnUnknownId() {
-    assertThat(store.forget(SCOPE, "missing")).isFalse();
+  void thereIsNoSingleRecordHardDelete() {
+    // #470 (owner decision 2026-12-02): MemoryStore#forget deleted one record outright, outside
+    // the never-hard-delete rule. Removal from use is a journalled retraction or scoped forget;
+    // removal of bytes is segment erasure. Nothing public takes a scope and an id and deletes.
+    assertThat(java.util.Arrays.stream(MemoryStore.class.getMethods()))
+        .noneMatch(
+            method ->
+                (method.getName().equals("forget") || method.getName().equals("delete"))
+                    && java.util.Arrays.equals(
+                        method.getParameterTypes(),
+                        new Class<?>[] {MemoryScope.class, String.class}));
   }
 
   // --- recall ---------------------------------------------------------------
@@ -417,7 +415,6 @@ class MemoryStoreTest {
     assertThatNullPointerException().isThrownBy(() -> store.remember(null, new float[] {1, 0, 0}));
     assertThatNullPointerException().isThrownBy(() -> store.remember(record("m1", "c"), null));
     assertThatNullPointerException().isThrownBy(() -> store.get(SCOPE, null));
-    assertThatNullPointerException().isThrownBy(() -> store.forget(SCOPE, null));
     assertThatNullPointerException()
         .isThrownBy(() -> store.recall(SCOPE, new float[] {1, 0, 0}, 1, null, T1));
     assertThatNullPointerException()

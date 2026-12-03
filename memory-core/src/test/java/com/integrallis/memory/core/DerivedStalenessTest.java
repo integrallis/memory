@@ -449,29 +449,6 @@ class DerivedStalenessTest {
   // --- erasure ----------------------------------------------------------------
 
   @Test
-  void deletingASourceOutrightDeletesEverySummaryThatRestatesItWhateverThePolicy() {
-    store.derivedSourcePolicy(DerivedSourcePolicy.OFF);
-    remember("arc", "Arc over s: locker code 4471.", derivedFrom("s"));
-
-    assertThat(store.forget(SCOPE, "a")).isTrue();
-
-    assertThat(store.get(SCOPE, "a")).isEmpty();
-    assertThat(store.get(SCOPE, "s")).as("shared, but it restates a").isEmpty();
-    assertThat(store.get(SCOPE, "t")).isEmpty();
-    assertThat(store.get(SCOPE, "arc")).isEmpty();
-    assertThat(store.get(SCOPE, "b")).as("a source is not derived from its sibling").isPresent();
-    assertThat(store.records(SCOPE)).noneMatch(r -> r.content().contains("4471"));
-    assertThat(lines)
-        .filteredOn(line -> line.outcome() == AdmissionJournal.Outcome.EXCISED)
-        .extracting(AdmissionJournal.Entry::recordId)
-        .containsExactlyInAnyOrder("a", "s", "t", "arc");
-    assertThat(lines)
-        .filteredOn(line -> line.recordId().equals("s"))
-        .singleElement()
-        .satisfies(line -> assertThat(line.detail()).contains("derived from").contains("a"));
-  }
-
-  @Test
   void segmentErasureTakesTheDerivedRecordsAndCountsThem() {
     var certificate = store.erase(SCOPE, "req-1", T1, "dpo", true);
 

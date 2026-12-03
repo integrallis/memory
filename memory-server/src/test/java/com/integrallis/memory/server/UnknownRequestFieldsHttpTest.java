@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.server;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -37,15 +38,18 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * #244, option C (owner decision 2026-11-04). A request field the server does not apply is refused
- * or named, never dropped.
+ * A request field the server does not take is refused with a 400 naming it, never dropped: #244 for
+ * the destructive and admin routes, extended to every route that binds a JSON body by #471, after a
+ * search naming {@code scopes} was answered from {@code userId} alone.
  *
  * <ul>
- *   <li>The destructive and admin routes (erasure, verify, forget, events) refuse an unknown field
- *       with a 400 naming it.
- *   <li>Search and store, which the reference harnesses call with fields of their own, keep
- *       accepting them, and name every unknown field and every bound-but-ignored one in a {@code
- *       Memory-Ignored-Fields} header and in the message.
+ *   <li>Every record body (store, search, update, sessions, tasks, erasure, verify, import) refuses
+ *       a field it has no component for, nested records included.
+ *   <li>Every map body declares its keys ({@code RequestKeys}) or names the handler check that
+ *       refuses unknown keys; {@link #everyRouteThatBindsABodyChecksItsFields} fails on a new route
+ *       that does neither.
+ *   <li>Search fields that are bound for the reference harnesses but not applied are still accepted
+ *       and named in a {@code Memory-Ignored-Fields} header and in the message.
  * </ul>
  */
 @SpringBootTest(
@@ -135,7 +139,7 @@ class UnknownRequestFieldsHttpTest {
   }
 
   @Test
-  void aSearchNamesTheFieldsItIgnores() throws Exception {
+  void aSearchNamesTheBoundFieldsItDoesNotApply() throws Exception {
     send(
             "/api/v1/memories/search",
             Map.of(
@@ -148,30 +152,126 @@ class UnknownRequestFieldsHttpTest {
                 "textWeight",
                 0.3,
                 "enableReranking",
-                true,
-                "limitt",
-                3))
+                true))
         .andExpect(status().isOk())
         .andExpect(header().string("Memory-Ignored-Fields", containsString("mode")))
         .andExpect(header().string("Memory-Ignored-Fields", containsString("textWeight")))
         .andExpect(header().string("Memory-Ignored-Fields", containsString("enableReranking")))
-        .andExpect(header().string("Memory-Ignored-Fields", containsString("limitt")))
         .andExpect(jsonPath("$.message", containsString("mode")));
   }
 
   @Test
-  void aStoreNamesTheFieldsItIgnoresAndStillStores() throws Exception {
+  void aSearchWithAFieldItDoesNotKnowIsRefused() throws Exception {
+    // ent-02's request (#471): "scopes" was dropped and the answer came from userId alone.
+    send(
+            "/api/v1/memories/search",
+            Map.of("userId", "uf-s", "query", "tea", "scopes", List.of("a")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", containsString("scopes")));
+    send("/api/v1/memories/search", Map.of("userId", "uf-s", "query", "tea", "limitt", 3))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", containsString("limitt")));
+  }
+
+  @Test
+  void aStoreWithAFieldItDoesNotKnowIsRefusedAndStoresNothing() throws Exception {
     send(
             "/api/v1/memories",
             Map.of(
                 "userId", "uf-t",
                 "memoryType", "semantic",
-                "text", "Uf likes tea.",
+                "text", "Uf likes oolong.",
                 "authority", "HUMAN",
                 "tags", List.of("drinks")))
-        .andExpect(status().isCreated())
-        .andExpect(header().string("Memory-Ignored-Fields", containsString("tags")))
-        .andExpect(jsonPath("$.message", containsString("tags")));
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", containsString("tags")));
+    send("/api/v1/memories/search", Map.of("userId", "uf-t", "query", "oolong"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+  }
+
+  @Test
+  void aNestedRecordWithAFieldItDoesNotKnowIsRefused() throws Exception {
+    send(
+            "/api/v1/memories",
+            Map.of(
+                "userId", "uf-n",
+                "memoryType", "semantic",
+                "text", "The total is 42.",
+                "authority", "HUMAN",
+                "attestation", Map.of("computation", "sum", "runtim", "python")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", containsString("attestation.runtim")));
+  }
+
+  @Test
+  void everyMapRouteRefusesAKeyItDoesNotTake() throws Exception {
+    var routes =
+        Map.of(
+            "/api/v1/memories/consolidate", Map.of("userId", "uf-m", "namespce", "x"),
+            "/api/v1/memories/trunks", Map.of("userId", "uf-m", "namespce", "x"),
+            "/api/v1/memories/maintenance", Map.of("userId", "uf-m", "dedupe", true),
+            "/api/v1/memories/walk", Map.of("userId", "uf-m", "query", "q", "hops", 2),
+            "/api/v1/attachments",
+                Map.of("userId", "uf-m", "scope", "uf-m", "mode", "READ_ONLY", "readOnly", true),
+            "/api/v1/review/r1/resolve",
+                Map.of("userId", "uf-m", "action", "ACCEPT", "authority", "HUMAN", "why", "x"));
+    for (var route : routes.entrySet()) {
+      var unknown =
+          route.getValue().keySet().stream()
+              .filter(k -> List.of("namespce", "dedupe", "hops", "readOnly", "why").contains(k))
+              .findFirst()
+              .orElseThrow();
+      send(route.getKey(), route.getValue())
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.error", containsString(unknown)));
+    }
+  }
+
+  @Test
+  void aToolCallWithAnArgumentTheToolDoesNotDeclareIsRefused() throws Exception {
+    send(
+            "/api/v1/memories/tools/memory_search",
+            Map.of("userId", "uf-tool", "query", "tea", "limit", 3, "scopes", "all"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", containsString("scopes")));
+  }
+
+  @Autowired
+  @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+  private org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
+      handlers;
+
+  @Test
+  void everyRouteThatBindsABodyChecksItsFields() {
+    var unchecked = new java.util.ArrayList<String>();
+    handlers
+        .getHandlerMethods()
+        .forEach(
+            (mapping, method) -> {
+              for (var parameter : method.getMethodParameters()) {
+                if (!parameter.hasParameterAnnotation(
+                    org.springframework.web.bind.annotation.RequestBody.class)) {
+                  continue;
+                }
+                var type = parameter.getParameterType();
+                // By name, so this test also runs (and fails) against a build without the type.
+                var declaresKeys =
+                    java.util.Arrays.stream(parameter.getParameterAnnotations())
+                        .anyMatch(
+                            a ->
+                                a.annotationType()
+                                    .getName()
+                                    .equals("com.integrallis.memory.server.api.RequestKeys"));
+                if (type.isRecord() || declaresKeys) {
+                  continue;
+                }
+                unchecked.add(mapping + " -> " + method + " binds " + type.getSimpleName());
+              }
+            });
+    assertThat(unchecked)
+        .as("a body that is neither a record nor a map declaring its keys accepts anything")
+        .isEmpty();
   }
 
   @Test
