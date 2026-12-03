@@ -3872,16 +3872,25 @@ public final class MemoryStore implements AutoCloseable {
         var claim =
             InvalidationClaim.of(
                 record.validity().validFrom(), InvalidationReason.RETRACTED, by, now);
+        // A held write's review item goes with it: left open, accepting it would make a retired
+        // record the belief.
+        var withdrawn = withdrawReviewsOf(segment, record, cause, by, authority, now);
         writeWithExistingEmbedding(
             record
                 .withValidity(record.validity().invalidate(claim))
+                .withoutMetadata(REVIEW_KEY)
                 .withMetadata(TaskRevertPlan.TASK_REVERT_KEY, revertId));
         retired.add(id);
         journalConsolidation(
             record,
             AdmissionJournal.Outcome.RETIRED,
             null,
-            cause + ": written by the task since " + since,
+            cause
+                + ": written by the task since "
+                + since
+                + (withdrawn.isEmpty()
+                    ? ""
+                    : "; review " + String.join(", ", withdrawn) + " withdrawn"),
             authority,
             now);
       }
@@ -3942,6 +3951,49 @@ public final class MemoryStore implements AutoCloseable {
       cascadeRetiredSources();
       return new TaskRevertPlan.Outcome(revertId, retired, restored, items);
     }
+  }
+
+  /**
+   * Resolves, as DISMISS, every open review item whose candidate is {@code record}, for a task
+   * revert retiring it; the resolution's reason names the revert, so a later attempt to settle the
+   * item is refused with it. The resolution carries the revert's authority, or the record's own
+   * when the revert has none (a permissive scope). Called under the write lock.
+   *
+   * @return the ids of the items withdrawn
+   */
+  private List<String> withdrawReviewsOf(
+      MemoryScope segment,
+      MemoryRecord record,
+      String cause,
+      String by,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      Instant now) {
+    if (!record.metadata().containsKey(REVIEW_KEY)) {
+      return List.of();
+    }
+    var resolver =
+        authority != null
+            ? authority
+            : com.integrallis.memory.api.provenance.WriteAuthority.of(record.metadata())
+                .orElse(com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION);
+    var withdrawn = new ArrayList<String>();
+    for (var item :
+        reviewItems(segment, com.integrallis.memory.api.review.ReviewItem.Status.OPEN)) {
+      if (!item.candidateId().equals(record.id())) {
+        continue;
+      }
+      var resolved =
+          item.resolvedBy(
+              new com.integrallis.memory.api.review.ReviewResolution(
+                  com.integrallis.memory.api.review.ReviewResolution.Action.DISMISS,
+                  by,
+                  resolver,
+                  now,
+                  "withdrawn: " + cause + " retired its candidate " + record.id()));
+      putReview(reviewKeyOf(segment, item.id()), ReviewItemCodec.encode(resolved));
+      withdrawn.add(item.id());
+    }
+    return withdrawn;
   }
 
   /**
@@ -5210,9 +5262,23 @@ public final class MemoryStore implements AutoCloseable {
               .get(key)
               .map(MemoryStore::unstamped)
               .map(ReviewItemCodec::decode)
-              .filter(i -> i.status() == com.integrallis.memory.api.review.ReviewItem.Status.OPEN)
               .orElseThrow(
                   () -> new java.util.NoSuchElementException("no open review item " + itemId));
+      if (item.status() != com.integrallis.memory.api.review.ReviewItem.Status.OPEN) {
+        // Settled already, by a person or withdrawn by a task revert (#293): say which, so a
+        // caller trying to accept a withdrawn candidate learns why it cannot.
+        var settled = item.resolution().orElse(null);
+        throw new java.util.NoSuchElementException(
+            "no open review item "
+                + itemId
+                + (settled == null
+                    ? ""
+                    : ": already resolved "
+                        + settled.action()
+                        + " by "
+                        + settled.by()
+                        + (settled.reason().isBlank() ? "" : " (" + settled.reason() + ")")));
+      }
       if (item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL) {
         // A proposal is accepted as a compare-and-set over its basis, or rejected, by
         // ProposalReview; settling the item here would close it without doing either.

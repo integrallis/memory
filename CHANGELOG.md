@@ -52,6 +52,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
     by fingerprint, then retirement of the task's records and reinstatement of the beliefs they
     superseded as new versions, with a review item where another writer changed the belief since.
     Replaces `MemoryStore.revertRecords`, which no surface reached. Not exposed over MCP or the CLI.
+    A retired task write that was held for review has its review item withdrawn (resolved DISMISS,
+    reason naming the revert); settling a resolved item is refused with how it was resolved.
 
 - CI hygiene and tests that could not tell on from off:
   - The e2e job runs on pushes to main as well as on pull requests; before, a merge never ran it.
