@@ -3,8 +3,9 @@ source: "review of #452 (D4-D6); DreamStages, StagedDream composition, ProposalR
 story: >-
   With every dreaming stage on, what one run proposes is accepted whole and settles: two turns
   retracting one fact close it once, a retracted duplicate pair is retracted rather than merged, a
-  pattern note about a claim leaves the claim open, and a fact I re-assert after a retraction is
-  not retracted again by the old turn.
+  pattern note about a claim leaves the claim open, a fact I re-assert after a retraction is not
+  retracted again by the old turn, and with agent memories private one agent's turn never
+  retracts another agent's memory.
 # The off arm is scenario 20 (every switch at its default, nothing proposed). Each story has its
 # own user, so the stages meet only the overlaps the story builds.
 server:
@@ -13,6 +14,7 @@ server:
     MEMORY_DREAM_STAGE_STALE_INVALIDATION: "true"
     MEMORY_DREAM_STAGE_VERIFICATION_BACKFILL: "true"
     MEMORY_DREAM_STAGE_PATTERN_NOTES: "true"
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
   config:
     dreaming.dream: configured
     dreaming.stages: "duplicate-merge,stale-invalidation,verification-backfill,pattern-notes"
@@ -90,3 +92,23 @@ steps:
   - get: {userId: pia, id: "${again}"}
     expect:
       fields: {data.invalidations.0: <absent>}
+
+  - note: with agent memories private, the coder's turn does not retract the planner's memory
+    remember: {userId: quinn, agentId: planner, authority: AGENT, text: "The API freezes Thursday."}
+    save: {plannerMemory: data.id}
+  - request: {method: POST, path: /api/v1/sessions/c1/messages, body: {userId: quinn, agentId: coder, role: user, content: "No, The API freezes Thursday."}}
+    expect: {status: 201}
+  - dream: {userId: quinn}
+    expect:
+      fields: {data.changes: "0"}
+  - note: the planner's own turn does
+    request: {method: POST, path: /api/v1/sessions/p1/messages, body: {userId: quinn, agentId: planner, role: user, content: "No, The API freezes Thursday."}}
+    expect: {status: 201}
+  - dream: {userId: quinn}
+    expect:
+      fields: {data.changes: "1"}
+    save: {plannerRetraction: data.id}
+  - proposal.diff: {id: "${plannerRetraction}", userId: quinn}
+    expect:
+      fields: {data.entries.0.op: INVALIDATE, data.entries.0.target: "${plannerMemory}"}
+      contains: ["session p1"]

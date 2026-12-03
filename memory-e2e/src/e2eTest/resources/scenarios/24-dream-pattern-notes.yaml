@@ -32,7 +32,7 @@ steps:
       fields:
         data.entries.0.op: ADD
         data.entries.0.stage: pattern-notes
-        data.entries.0.after.content: "Recurs across 2 sessions (s1,s2): Lena runs on Sundays."
+        data.entries.0.after.content: "Recurs across 2 sessions (s1,s2) from ${source}: Lena runs on Sundays."
       contains: ["occurs in 2 sessions: s1,s2"]
     save: {note: data.entries.0.after.id}
   - proposal.accept: {id: "${proposal}", userId: lena}

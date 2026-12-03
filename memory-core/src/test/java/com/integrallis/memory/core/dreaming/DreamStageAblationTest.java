@@ -221,7 +221,7 @@ class DreamStageAblationTest {
     assertThat(changes.getFirst().operation()).isEqualTo(Change.Operation.ADD);
     assertThat(changes.getFirst().record()).isPresent();
     assertThat(changes.getFirst().record().get().content())
-        .isEqualTo("Recurs across 2 sessions (s1,s2): berlin");
+        .isEqualTo("Recurs across 2 sessions (s1,s2) from a: berlin");
   }
 
   // ------------------------------------------------------------------ what acceptance left behind
@@ -517,5 +517,101 @@ class DreamStageAblationTest {
             new Transcript("s1", List.of(MemoryMessage.user("visited berlin", TURN))),
             new Transcript("s2", List.of(MemoryMessage.user("correction: berlin", TURN))));
     assertThat(stage.propose(generation, once)).as("one recurrence and one retraction").isEmpty();
+  }
+
+  // ------------------------------------------------------------------ review of #467
+
+  @Test
+  void markersAreWholeWords() {
+    assertThat(DreamStages.retracts("No, berlin", "berlin")).isTrue();
+    assertThat(DreamStages.retracts("wrong: berlin", "berlin")).isTrue();
+    assertThat(DreamStages.retracts("In Reno, berlin", "berlin")).as("reno").isFalse();
+    assertThat(DreamStages.retracts("Casino berlin", "berlin")).as("casino").isFalse();
+    assertThat(DreamStages.confirms("Yes, berlin", "berlin")).isTrue();
+    assertThat(DreamStages.confirms("That's right, berlin", "berlin")).isTrue();
+    assertThat(DreamStages.confirms("Incorrect, berlin", "berlin")).as("incorrect").isFalse();
+    assertThat(DreamStages.confirms("Untrue: berlin", "berlin")).as("untrue").isFalse();
+    assertThat(DreamStages.retracts("Incorrect, berlin", "berlin")).isTrue();
+  }
+
+  @Test
+  void aSessionsTurnsActOnlyOnItsOwnersRecords() {
+    var planners =
+        MemoryRecord.create(
+            "p", SCOPE.withAgent("planner"), MemoryType.EPISODIC, "berlin", Map.of(), T0);
+    var generation = new Generation(SCOPE, List.of(planners), java.util.Optional.empty());
+    var coder = java.util.Optional.of("coder");
+    var retract = new Transcript("c1", coder, List.of(MemoryMessage.user("no, berlin", TURN)));
+    var confirm = new Transcript("c2", coder, List.of(MemoryMessage.user("yes, berlin", TURN)));
+    var mention = new Transcript("c3", coder, List.of(MemoryMessage.user("berlin", TURN)));
+    var stages = DreamStages.of(CLOCK);
+    assertThat(stages.staleInvalidation().propose(generation, List.of(retract))).isEmpty();
+    assertThat(stages.verificationBackfill().propose(generation, List.of(confirm))).isEmpty();
+    assertThat(stages.patternNotes().propose(generation, List.of(confirm, mention))).isEmpty();
+    var planner = java.util.Optional.of("planner");
+    assertThat(
+            stages
+                .staleInvalidation()
+                .propose(
+                    generation,
+                    List.of(
+                        new Transcript(
+                            "p1", planner, List.of(MemoryMessage.user("no, berlin", TURN))))))
+        .hasSize(1);
+  }
+
+  @Test
+  void aRetractedSurvivorHandsItsGroupToTheNextEarliestMember() {
+    var d1 = MemoryRecord.create("d1", SCOPE, MemoryType.EPISODIC, "x", Map.of(), T0);
+    var d2 =
+        MemoryRecord.create(
+            "d2", SCOPE, MemoryType.EPISODIC, "x", Map.of("k", "2"), TURN.plusSeconds(1));
+    var d3 =
+        MemoryRecord.create(
+            "d3", SCOPE, MemoryType.EPISODIC, "x", Map.of("k", "3"), TURN.plusSeconds(2));
+    var generation = new Generation(SCOPE, List.of(d1, d2, d3), java.util.Optional.empty());
+    var t1 = new Transcript("s1", List.of(MemoryMessage.user("no, x", TURN)));
+    var proposal =
+        Dream.staged(
+                CLOCK,
+                List.of(
+                    DreamStages.of(CLOCK).duplicateMerge(),
+                    DreamStages.of(CLOCK).staleInvalidation()))
+            .propose(SCOPE, generation, List.of(t1));
+    assertThat(proposal.changes())
+        .extracting(Change::operation, c -> c.target().orElseThrow(), c -> c.survivor().orElse(""))
+        .containsExactlyInAnyOrder(
+            org.assertj.core.groups.Tuple.tuple(Change.Operation.INVALIDATE, "d1", ""),
+            org.assertj.core.groups.Tuple.tuple(Change.Operation.SUPERSEDE, "d3", "d2"));
+  }
+
+  @Test
+  void aReplacingSupersedeCitingARecordAnotherStageClosesIsDropped() {
+    var a = MemoryRecord.create("a", SCOPE, MemoryType.EPISODIC, "x", Map.of(), T0);
+    var n = MemoryRecord.create("n", SCOPE, MemoryType.EPISODIC, "note", Map.of(), T0);
+    var generation = new Generation(SCOPE, List.of(a, n), java.util.Optional.empty());
+    var aIn = new Citation.RecordInput("a", a.contentHash());
+    var nIn = new Citation.RecordInput("n", n.contentHash());
+    var replacement = MemoryRecord.create("n2", SCOPE, MemoryType.EPISODIC, "note 2", Map.of(), T1);
+    DreamStage retract = fixed("retract", why -> List.of(Change.invalidate("a", why.apply(aIn))));
+    DreamStage renote =
+        new DreamStage() {
+          @Override
+          public String name() {
+            return "renote";
+          }
+
+          @Override
+          public List<Change> propose(Generation g, List<Transcript> t) {
+            return List.of(
+                Change.supersede(
+                    "n", replacement, Deliberation.of("renote", List.of(aIn, nIn), "grown")));
+          }
+        };
+    var proposal =
+        Dream.staged(CLOCK, List.of(retract, renote)).propose(SCOPE, generation, List.of());
+    assertThat(proposal.changes())
+        .extracting(Change::operation)
+        .containsExactly(Change.Operation.INVALIDATE);
   }
 }

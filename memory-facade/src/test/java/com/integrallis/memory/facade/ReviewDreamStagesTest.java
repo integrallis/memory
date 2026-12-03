@@ -38,6 +38,17 @@ class ReviewDreamStagesTest {
   private static final MemoryScope JORDAN = MemoryScope.of("acme", "jordan");
   private static final Principal SELF = Principal.user("jordan", "acme");
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+
+  /**
+   * When the turns are said: after the records they speak of. Re-timed after the review of #467:
+   * stale-invalidation reaches only what was recorded before a turn, so turns at T0 made the
+   * retraction tests pass without the stage firing.
+   */
+  private static final Instant TURN = T0.plusSeconds(60);
+
+  /** A user write after the turns. */
+  private static final Instant LATER = T0.plusSeconds(120);
+
   private static final Clock CLOCK = Clock.fixed(T0, ZoneOffset.UTC);
 
   private static final Embedder EMBEDDER =
@@ -71,9 +82,11 @@ class ReviewDreamStagesTest {
   void staleInvalidationAloneProducesAnAcceptableProposalWhenTwoTurnsRetractOneFact() {
     try (var m = memory(List.of("stale-invalidation"))) {
       remember(m, "stale", "Jordan works at Initech.", "work");
-      m.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", T0));
-      m.append(JORDAN.withSession("s2"), MemoryMessage.user("Wrong: Jordan works at Initech.", T0));
+      m.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", TURN));
+      m.append(
+          JORDAN.withSession("s2"), MemoryMessage.user("Wrong: Jordan works at Initech.", TURN));
       var p = m.dream(SELF, JORDAN);
+      assertThat(p.changes()).as("the stage fires").isNotEmpty();
       assertThatCode(() -> m.acceptProposal(SELF, JORDAN, p.id())).doesNotThrowAnyException();
     }
   }
@@ -84,7 +97,7 @@ class ReviewDreamStagesTest {
     try (var m = memory(DreamStages.NAMES)) {
       remember(m, "dup-1", "Jordan works at Initech.", "work");
       remember(m, "dup-2", "Jordan works at Initech.", "jobs");
-      m.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", T0));
+      m.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", TURN));
       var p = m.dream(SELF, JORDAN);
       assertThat(p.changes()).isNotEmpty();
       assertThatCode(() -> m.acceptProposal(SELF, JORDAN, p.id())).doesNotThrowAnyException();
@@ -99,10 +112,19 @@ class ReviewDreamStagesTest {
   void aReassertedFactIsNotInvalidatedAgainByTheOldRetraction() {
     try (var m = memory(List.of("stale-invalidation"))) {
       remember(m, "stale", "Jordan works at Initech.", "work");
-      m.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", T0));
+      m.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", TURN));
       var first = m.dream(SELF, JORDAN);
+      assertThat(first.changes()).as("the retraction fires").isNotEmpty();
       m.acceptProposal(SELF, JORDAN, first.id());
-      remember(m, "again", "Jordan works at Initech.", "work-2026");
+      m.remember(
+          SELF,
+          MemoryRecord.create(
+              "again",
+              JORDAN,
+              "semantic",
+              "Jordan works at Initech.",
+              Map.of("authority", "AGENT", "topics", "work-2026"),
+              LATER));
       var second = m.dream(SELF, JORDAN);
       assertThat(second.changes())
           .as("changes after the user re-asserted the fact")
