@@ -224,7 +224,6 @@ com.integrallis.memory.api.model.WorkingMemory#withMessagesPersisted  debt-2026-
 com.integrallis.memory.api.model.WorkingMemory#withSummary  debt-2026-12-02 #448
 com.integrallis.memory.api.query.MemoryFilter#<init>  debt-2026-12-02 #448
 com.integrallis.memory.api.query.MemoryFilter#asOf  debt-2026-12-02 #448
-com.integrallis.memory.api.query.MemoryFilter#isUnconstrained  debt-2026-12-02 #448
 com.integrallis.memory.api.query.MemoryFilter#minImportance  debt-2026-12-02 #448
 com.integrallis.memory.api.query.MemoryFilter#withMetadata  debt-2026-12-02 #448
 com.integrallis.memory.api.security.AccessPolicy#ownedBy  debt-2026-12-02 #448
