@@ -268,4 +268,28 @@ class ExpectedFailureTest {
         .hasMessageContaining("remove expectedToFail, #470 is fixed");
     assertThat(List.of(failure.outcomes().getFirst().status())).containsExactly(400);
   }
+
+  @Test
+  void otherFailedAssertionsAreAllowedOnlyWhenTheMarkerListsThem() throws IOException {
+    var field =
+        "expectedToFail:\n  issue: \"#459\"\n  step: 4\n  status: 200\n"
+            + "  failure: \"status 200, expected 403\"\n";
+    var strict = scenario(field + "  reason: r\n").expectedToFail().orElseThrow();
+    var allowing =
+        scenario(field + "  alsoFailing: [\"body contains 'hiring freeze'\"]\n  reason: r\n")
+            .expectedToFail()
+            .orElseThrow();
+    var leak =
+        failureAt(
+            4, outcome(200, "{}", "status 200, expected 403", "body contains 'hiring freeze'"));
+    var other = failureAt(4, outcome(200, "{}", "status 200, expected 403", "data has 9 elements"));
+
+    assertThatThrownBy(() -> strict.judge("ent-xx", Optional.of(leak)))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("body contains 'hiring freeze'");
+    assertThatCode(() -> allowing.judge("ent-xx", Optional.of(leak))).doesNotThrowAnyException();
+    assertThatThrownBy(() -> allowing.judge("ent-xx", Optional.of(other)))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("data has 9 elements");
+  }
 }
