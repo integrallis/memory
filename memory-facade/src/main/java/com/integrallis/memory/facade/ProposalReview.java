@@ -356,9 +356,11 @@ public final class ProposalReview {
 
   /**
    * What the proposal will admit, as admission will store it (#475 review F1, F2): each record put
-   * through the secured store's own preparation ({@code admissible}: its checks and the PII
-   * policy's rewrite), and a SUPERSEDE naming the version it closes. A record the preparation
-   * refuses is left out; its change is refused again under the lock, as before.
+   * through the secured store's own preparation for engine writes ({@code admissibleDerived}: its
+   * checks and the PII policy's rewrite, the engine's provenance allowed, exactly as {@code
+   * admitDerived} and {@code supersedeDerived} will prepare it), and a SUPERSEDE naming the version
+   * it closes. A record the preparation refuses is left out; its change is refused again under the
+   * lock, as before.
    */
   private List<MemoryStore.GateCandidate> gateCandidates(
       Principal who, ProposedGeneration proposal, List<Optional<MemoryRecord>> records) {
@@ -371,7 +373,7 @@ public final class ProposalReview {
       }
       MemoryRecord prepared;
       try {
-        prepared = secured.admissible(who, record.get());
+        prepared = secured.admissibleDerived(who, record.get());
       } catch (RuntimeException refused) {
         continue;
       }
