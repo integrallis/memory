@@ -80,3 +80,12 @@ A compaction pass (#268) acts under `CONSOLIDATION`. If the write policy refuses
 `REFUSED` line (`recordId` `(compaction)`) naming the operation, and retires nothing. A record the
 pass would have retired but kept, because it is pinned or its trust is above the survivor's or the
 summary's, writes a `REFUSED` line with its own id. The `otherId` is the survivor or summary.
+
+## Task reverts
+
+A task revert (#293, `POST /api/v1/memories/task-revert/apply`) writes one `RETIRED` line per record
+of the task it retires and one `ADMITTED` line per version it writes, each with the detail `task
+revert <revertId> by <caller>: ...`. A reinstated version's `otherId` is the task write that had
+superseded the belief; a version held for review names the earlier belief as `otherId` and the
+review item in the detail. A revert refused by the scope's policy writes a `REFUSED` line, and one
+whose segment moved since its dry run a `CONFLICT` line, both with `recordId` `(task-revert)`.

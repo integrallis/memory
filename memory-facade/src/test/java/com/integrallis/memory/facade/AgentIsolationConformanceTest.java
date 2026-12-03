@@ -588,6 +588,21 @@ class AgentIsolationConformanceTest {
                           WriteAuthority.HUMAN,
                           null);
                     })));
+    // #293: a task revert names its writer; the planner's task is the planner's to revert.
+    f.add(
+        cell(
+            "Memory.previewTaskRevert(Principal,MemoryScope,Instant)",
+            (x, who) -> unlessDenied(() -> x.memory.previewTaskRevert(who, PLANNER_SCOPE, T0))));
+    f.add(
+        cell(
+            "Memory.applyTaskRevert(Principal,MemoryScope,Instant,String,WriteAuthority)",
+            (x, who) ->
+                unlessDenied(
+                    () -> {
+                      var plan = x.memory.previewTaskRevert(who, PLANNER_SCOPE, later());
+                      x.memory.applyTaskRevert(
+                          who, PLANNER_SCOPE, later(), plan.fingerprint(), WriteAuthority.HUMAN);
+                    })));
     f.add(
         cell(
             "Memory.reviewItems(Principal,MemoryScope,Status)",
