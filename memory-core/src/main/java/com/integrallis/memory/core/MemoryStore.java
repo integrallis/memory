@@ -5461,6 +5461,54 @@ public final class MemoryStore implements AutoCloseable {
     return recall(scope, queryText, queryEmbedding, k, filter, now, touch, RecallAccess.ALL);
   }
 
+  /** Every retriever's ranking for one recall, and whether any came back with all it was asked. */
+  private record Retrieved(List<List<ScoredId>> rankings, boolean saturated) {}
+
+  /**
+   * Runs each enabled retriever at depth {@code candidates}: the semantic and lexical channels,
+   * then, when on, the source layer's (#266). Empty lexical rankings are left out, as fusing them
+   * would only change the score scale. {@code saturated} is whether any retriever returned exactly
+   * {@code candidates} hits, so a deeper fetch could find more (#478).
+   */
+  private Retrieved retrieve(
+      String queryText,
+      float[] queryEmbedding,
+      MemoryFilter filter,
+      MemoryFilter scoped,
+      int candidates) {
+    var rankings = new ArrayList<List<ScoredId>>(2);
+    var saturated = new boolean[1];
+    java.util.function.Consumer<List<ScoredId>> add =
+        hits -> {
+          saturated[0] |= hits.size() >= candidates;
+          if (!hits.isEmpty()) {
+            rankings.add(hits);
+          }
+        };
+    if (settings.semanticEnabled()) {
+      var hits = semanticCandidates(queryEmbedding, candidates, scoped);
+      saturated[0] |= hits.size() >= candidates;
+      rankings.add(hits);
+    }
+    if (settings.lexicalEnabled()) {
+      textIndex.ifPresent(text -> add.accept(text.search(queryText, candidates, scoped)));
+    }
+    // #266: the source layer as its own retriever, fused like the others and appended after them
+    // so the first ranking stays the semantic channel the difficulty gate reads. Naming the type
+    // lifts the default exclusion. Only when the caller named no types: a caller who asked for
+    // particular types gets those and nothing else.
+    if (settings.sourceChannel() && filter.typeIds().isEmpty()) {
+      var sources = scoped.withTypeIds(com.integrallis.memory.api.model.SourceLayer.TYPE_ID);
+      if (settings.semanticEnabled()) {
+        add.accept(semanticCandidates(queryEmbedding, candidates, sources));
+      }
+      if (settings.lexicalEnabled()) {
+        textIndex.ifPresent(text -> add.accept(text.search(queryText, candidates, sources)));
+      }
+    }
+    return new Retrieved(List.copyOf(rankings), saturated[0]);
+  }
+
   /**
    * What a recall may serve its caller (PR #451 reviews), given by a secured store. A record that
    * is not {@link #readable} takes no part in the recall at all: it is removed from each channel's
@@ -5545,58 +5593,56 @@ public final class MemoryStore implements AutoCloseable {
             ? Math.max(settings.overFetch(), rerankOverFetch)
             : settings.overFetch();
     var candidates = (int) Math.min((long) k * perResult, Integer.MAX_VALUE);
-    var rankings = new ArrayList<List<ScoredId>>(2);
-    if (settings.semanticEnabled()) {
-      rankings.add(semanticCandidates(queryEmbedding, candidates, scoped));
-    }
-    if (settings.lexicalEnabled()) {
-      textIndex.ifPresent(
-          text -> {
-            var textHits = text.search(queryText, candidates, scoped);
-            if (!textHits.isEmpty()) {
-              rankings.add(textHits);
-            }
-          });
-    }
-    // #266: the source layer as its own retriever, fused like the others and appended after them
-    // so the first ranking stays the semantic channel the difficulty gate reads. Naming the type
-    // lifts the default exclusion. Only when the caller named no types: a caller who asked for
-    // particular types gets those and nothing else.
-    if (settings.sourceChannel() && filter.typeIds().isEmpty()) {
-      var sources = scoped.withTypeIds(com.integrallis.memory.api.model.SourceLayer.TYPE_ID);
-      if (settings.semanticEnabled()) {
-        var sourceHits = semanticCandidates(queryEmbedding, candidates, sources);
-        if (!sourceHits.isEmpty()) {
-          rankings.add(sourceHits);
-        }
+    var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
+    var readable = new java.util.HashMap<String, Boolean>();
+    java.util.function.Predicate<String> mayRead =
+        id ->
+            readable.computeIfAbsent(id, key -> get(scope, key).map(access::readable).orElse(true));
+    var retrieved = retrieve(queryText, queryEmbedding, filter, scoped, candidates);
+    // #478: each retriever fetches `candidates` hits, and the ones the caller may not read are
+    // removed below. When they fill a retriever's whole window (another agent's private records,
+    // records held for clearance), fewer than `wanted` servable records remain although more
+    // exist further down. Fetch again at twice the depth while a retriever came back full and the
+    // servable records still fall short; a retriever that returned less than it was asked for has
+    // nothing further to give. When every hit is servable nothing is fetched again, so a recall
+    // nobody's access narrows ranks exactly as before.
+    if (access != RecallAccess.ALL) {
+      var current = filter.validAt().orElse(now);
+      var known = filter.knownAt();
+      java.util.function.Predicate<String> servable =
+          id ->
+              mayRead.test(id)
+                  && get(scope, id)
+                      .filter(memory -> memory.validity().isValidAt(current))
+                      .filter(memory -> known.map(memory.validity()::wasKnownAt).orElse(true))
+                      .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)))
+                      .isPresent();
+      while (retrieved.saturated()
+          && candidates < Integer.MAX_VALUE
+          && retrieved.rankings().stream()
+                  .flatMap(List::stream)
+                  .map(ScoredId::id)
+                  .distinct()
+                  .filter(servable)
+                  .limit(wanted)
+                  .count()
+              < wanted) {
+        candidates = (int) Math.min(2L * candidates, Integer.MAX_VALUE);
+        retrieved = retrieve(queryText, queryEmbedding, filter, scoped, candidates);
       }
-      if (settings.lexicalEnabled()) {
-        textIndex.ifPresent(
-            text -> {
-              var sourceHits = text.search(queryText, candidates, sources);
-              if (!sourceHits.isEmpty()) {
-                rankings.add(sourceHits);
-              }
-            });
-      }
     }
+    var rankings = new ArrayList<List<ScoredId>>(retrieved.rankings());
     // One retriever needs no fusion, and fusing a single ranking would only add a rounding step.
     // The whole fused order is kept, and the cut to `wanted` happens at hydration after records the
     // caller will not be served are skipped (PR #451 review): cutting first let another agent's
     // private memories fill the window, so the reranker saw them and security then left the caller
     // with fewer than k although k readable memories matched. Fusion sorts before it truncates, so
     // the first `wanted` of the full order are the ones a cut to `wanted` returned.
-    var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
     if (access != RecallAccess.ALL && !rankings.isEmpty()) {
       // Unreadable records leave every channel before fusion (PR #451 re-review), so they shape
       // neither rank nor score of what the caller is served. First, the ones that would have held
       // one of the k result positions are reported as withheld, which is what the access-denied
       // journal line means.
-      var readable = new java.util.HashMap<String, Boolean>();
-      java.util.function.Predicate<String> mayRead =
-          id ->
-              readable.computeIfAbsent(
-                  id, key -> get(scope, key).map(access::readable).orElse(true));
       var unfiltered =
           rankings.size() == 1 ? rankings.getFirst() : fusion.fuse(List.copyOf(rankings), k);
       for (var i = 0; i < Math.min(k, unfiltered.size()); i++) {
