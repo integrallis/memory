@@ -127,11 +127,17 @@ class FloorFaultSimulationTest {
     var report = new StringBuilder("[FloorFaultSimulationTest] faults fired:");
     FIRED.forEach((fault, count) -> report.append(' ').append(fault).append('=').append(count));
     System.out.println(report);
-    if (System.getProperty("floor.sim.seeds") != null) {
-      return; // a chosen subset of seeds need not exercise every fault
-    }
+    var chosen = System.getProperty("floor.sim.seeds") != null;
     for (var entry : FIRED.entrySet()) {
-      if (entry.getKey() != Faulty.Fault.NONE) {
+      if (entry.getKey() == Faulty.Fault.NONE) {
+        continue;
+      }
+      if (chosen) {
+        if (entry.getValue().get() == 0) {
+          System.out.println(
+              "[FloorFaultSimulationTest] WARNING: " + entry.getKey() + " never fired in this run");
+        }
+      } else {
         assertThat(entry.getValue().get()).as("times " + entry.getKey() + " fired").isPositive();
       }
     }
@@ -341,9 +347,28 @@ class FloorFaultSimulationTest {
       } catch (RuntimeException expected) {
         log.add("  in-flight commit threw: " + expected.getMessage());
       }
+      // G1: more attempts before the crash, refused before sending or left in flight too; any
+      // one of the requests still in flight may be the one that lands later.
+      for (var extra = random.nextInt(3); extra > 0; extra--) {
+        floor.documentStore().put("live:" + (++sequence), "another attempt before the crash");
+        if (random.nextBoolean()) {
+          faulty.armRefused();
+        } else {
+          faulty.armLate();
+        }
+        try {
+          floor.commit();
+        } catch (RuntimeException expected) {
+          log.add("  extra attempt threw: " + expected.getMessage());
+        }
+      }
       faulty.disarm();
       log.add("crash with a commit in flight");
       floor.abandon();
+      if (random.nextBoolean()) {
+        faulty.landLateNow(); // a request in flight lands while the process is down
+        log.add("  a request in flight landed while the process was down");
+      }
       openWriter();
       reconcile();
       floor.documentStore().put("live:" + (++sequence), "after the restart");
@@ -776,6 +801,10 @@ class FloorFaultSimulationTest {
       }
       var twin = builder(faulty, copy).open();
       log.add((markerOnly ? "restored marker in " : "copied directory to ") + copy.getFileName());
+      if (random.nextBoolean()) {
+        twinCommitsFirst(twin, copy);
+        return;
+      }
       try {
         advance();
         twin.documentStore().put("twin:x", "from the process sharing the writer id");
@@ -789,6 +818,31 @@ class FloorFaultSimulationTest {
       } finally {
         twin.abandon();
       }
+    }
+
+    /**
+     * The twin commits first: first to commit wins. The writer is then fenced at its next commit
+     * and the twin carries on as the writer; every write committed before is in the twin's state.
+     */
+    void twinCommitsFirst(ObjectStoreFloor twin, Path copy) throws IOException {
+      twin.documentStore().put("twin:" + (++sequence), "the twin commits first");
+      twin.commit(); // the twin opened on the current head: it wins
+      log.add("  twin committed first");
+      floor.documentStore().put("live:" + (++sequence), "the writer, too late");
+      try {
+        floor.commit();
+        throw new AssertionError("the writer committed after a twin with its id had committed");
+      } catch (IllegalStateException fenced) {
+        assertThat(fenced.getMessage()).contains("another writer");
+      }
+      log.add("  writer fenced; the twin carries on as the writer");
+      floor.abandon();
+      twin.abandon();
+      writerDir = copy;
+      openWriter();
+      checkWriter("the twin carries on");
+      reconcile();
+      restoreCheck("after the twin won");
     }
 
     void zombie() {
@@ -888,9 +942,10 @@ class FloorFaultSimulationTest {
     private final StorageBackend delegate;
     private final Random random;
     private volatile Fault armed = Fault.NONE;
-    private String lateKey;
-    private byte[] lateValue;
-    private String lateEtag;
+
+    /** Requests still in flight (a client gave up on them); any one of them may land later. */
+    private final List<Object[]> inFlight = new ArrayList<>();
+
     private boolean lateBeforeReadBack;
 
     Faulty(StorageBackend delegate, Random random) {
@@ -900,12 +955,22 @@ class FloorFaultSimulationTest {
 
     synchronized String arm() {
       var faults = Fault.values();
-      armed = random.nextInt(4) == 0 ? Fault.NONE : faults[random.nextInt(faults.length)];
+      var roll = random.nextInt(8);
+      // A 412 after an applied put is weighted up: it must fire in every CI run, whatever the order
+      // of steps around it.
+      armed =
+          roll == 0
+              ? Fault.NONE
+              : roll == 1 ? Fault.CAS_APPLIES_THEN_412 : faults[random.nextInt(faults.length)];
       return armed.name();
     }
 
     synchronized void landLateNow() throws IOException {
       landLate();
+    }
+
+    synchronized void armRefused() {
+      armed = Fault.CAS_FAILS_BEFORE;
     }
 
     synchronized void armLate() {
@@ -920,10 +985,16 @@ class FloorFaultSimulationTest {
       FIRED.get(fault).incrementAndGet();
     }
 
+    /**
+     * One request still in flight, chosen at random among them, lands (it may fail: etag moved).
+     */
     private synchronized void landLate() throws IOException {
-      if (lateKey != null) {
-        delegate.conditionalPut(lateKey, lateValue, lateEtag); // may fail: the etag moved on
-        lateKey = null;
+      if (!inFlight.isEmpty()) {
+        var request = inFlight.remove(random.nextInt(inFlight.size()));
+        delegate.conditionalPut((String) request[0], (byte[]) request[1], (String) request[2]);
+        if (random.nextInt(3) == 0) {
+          inFlight.clear(); // the rest are dropped by the network
+        }
       }
     }
 
@@ -944,7 +1015,7 @@ class FloorFaultSimulationTest {
 
     @Override
     public synchronized StoredValue getWithEtag(String key) throws IOException {
-      if (lateKey != null && lateBeforeReadBack && key.equals(lateKey)) {
+      if (!inFlight.isEmpty() && lateBeforeReadBack && key.endsWith("MANIFEST")) {
         landLate();
       }
       return delegate.getWithEtag(key);
@@ -977,7 +1048,9 @@ class FloorFaultSimulationTest {
       if (!key.endsWith("MANIFEST")) {
         return delegate.conditionalPut(key, value, expectedEtag);
       }
-      landLate();
+      if (random.nextBoolean()) {
+        landLate(); // a request still in flight may land just before this one, or later still
+      }
       var fault = armed;
       switch (fault) {
         case CAS_FAILS_BEFORE -> {
@@ -1000,9 +1073,7 @@ class FloorFaultSimulationTest {
         case CAS_APPLIES_LATE_BEFORE_READ_BACK, CAS_APPLIES_LATE_BEFORE_NEXT_CAS -> {
           armed = Fault.NONE;
           fired(fault);
-          lateKey = key;
-          lateValue = value;
-          lateEtag = expectedEtag;
+          inFlight.add(new Object[] {key, value, expectedEtag});
           lateBeforeReadBack = fault == Fault.CAS_APPLIES_LATE_BEFORE_READ_BACK;
           throw new IOException("read timed out (the request is still in flight)");
         }
