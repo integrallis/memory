@@ -120,10 +120,12 @@ class SupersessionGateHttpTest {
     memory.remember(who, claim("v1", "jordan lives in berlin", MON));
 
     // The (subject, predicate) rule would retire berlin here; the gate says this one is new, so it
-    // is stored beside berlin (NEW keeps near-duplicate handling, and this toy embedder can put
-    // the two on one axis, so it may be reported as a near duplicate).
+    // is stored beside berlin. NEW keeps near-duplicate handling, and this deterministic toy
+    // embedder puts the two texts on one axis, so it is reported as a near duplicate of berlin.
     assertThat(memory.remember(who, claim("v2", "jordan also lives in lisbon", TUE)))
-        .isInstanceOfAny(AdmissionDecision.Admitted.class, AdmissionDecision.NearDuplicate.class);
+        .isInstanceOfSatisfying(
+            AdmissionDecision.NearDuplicate.class,
+            near -> assertThat(near.existingId()).isEqualTo("v1"));
     // A confident contradiction still supersedes, through the same trust and valid-time rules.
     assertThat(memory.remember(who, claim("v3", "jordan lives in porto", WED)))
         .isInstanceOf(AdmissionDecision.Contradicts.class);
