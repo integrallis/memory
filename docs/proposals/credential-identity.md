@@ -267,7 +267,7 @@ Every write stamps `writer` (the connector's id) and `author` (the acted-for use
 ### 3.4 The bootstrap token (today's mode)
 
 `memory.server.auth=token` keeps working and is still the default for a fresh install
-(section 10.5). Under this design its one token resolves to a binding with tenants `*`, `actsFor *`,
+(§10.5). Under this design its one token resolves to a binding with tenants `*`, `actsFor *`,
 partitions `*`, every capability, and **asserted identity**: the request's `userId`, `agentId` and
 `namespace` name the principal, as today. This is today's behaviour expressed as a binding, so there
 is one resolution pipeline and the legacy mode is a configuration of it, not a second code path.
@@ -554,14 +554,14 @@ unknown ones.
 
 ## 10. Compatibility
 
-### 10.1 Embedded and library use
+### §10.1 Embedded and library use
 
 No server, no credential. The host application is the trust boundary, and it already passes a
 `Principal` and a `MemoryScope` separately on every call. Nothing changes except that `Principal`
 gains optional components with defaults. Membership and role precedence are off unless the
 application installs an ACL store or a ladder.
 
-### 10.2 MCP stdio
+### §10.2 MCP stdio
 
 Identity source: the process. One server acts for one principal, `Principal.user(user, tenant)`
 from `--tenant` and `--user`, and a call naming another `userId` is refused
@@ -571,7 +571,7 @@ the agent identity, after which a call naming another `agentId` is refused; toda
 A stdio server is the user's own process over their own data, so it does not consult partition
 ACLs unless one is configured on its store.
 
-### 10.3 CLI
+### §10.3 CLI
 
 - Embedded backend: identity source is the profile and flags (`Settings.java:115-119`), unchanged.
 - Remote backend: identity source is the token it sends (`ServerToken.java:30-52`). In
@@ -580,7 +580,7 @@ ACLs unless one is configured on its store.
   prints `/api/v1/whoami`. The rule that no token goes over plain `http://` to a non-loopback host
   (`ServerToken.java:47-52`) applies to JWTs too.
 
-### 10.4 Spring AI and LangChain4j
+### §10.4 Spring AI and LangChain4j
 
 Identity source: the host application's principal mapping, which both adapters already require or
 default (`MemoryRecallAdvisor.java:279-293`; `MemoryContentRetriever.java:146-159`). The
@@ -591,7 +591,7 @@ them exactly as the server does. `MemoryChatMemoryStore` resolves a scope from `
 principal (`MemoryChatMemoryStore.java:110-121`); that path is recorded here and not changed by this
 proposal.
 
-### 10.5 A fresh install stays secure by default
+### §10.5 A fresh install stays secure by default
 
 The default stays what #187 and #251 made it: bind `127.0.0.1`, `auth=token`, a generated `0600`
 token (`ApiAccessConfiguration.java:57-70`, `:98-122`; `ApiTokens.java:32-41`). On loopback a single
@@ -636,7 +636,7 @@ They are decisions now, and the sections above are written to them.
 1. **D1. Non-loopback with the bootstrap token.** From S1 the server warns at every start when the
    bind address is not loopback and the mode is `token`. A later release refuses to start in that
    configuration unless `memory.server.identity=asserted` is set explicitly, so running a shared
-   server with asserted identity is a recorded decision rather than a default (section 10.5).
+   server with asserted identity is a recorded decision rather than a default (§10.5).
 2. **D2. A partition with no ACL in credential modes** is reachable only by its implicit owner and
    by services whose binding allowlists it (section 6.3). A connector that fails to sync a channel's
    membership fails loudly instead of exposing a private channel.
