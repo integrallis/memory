@@ -76,6 +76,14 @@ public final class FileErasureLedger implements ErasureLedger {
     return store.readCommitted(from, compactionsSeen, maxBytes);
   }
 
+  /**
+   * Runs {@code listener} after every entry this ledger appends; see {@link
+   * FileDocumentStore#onAppend}.
+   */
+  public void onAppend(Runnable listener) {
+    store.onAppend(listener);
+  }
+
   @Override
   public void close() {
     store.close();

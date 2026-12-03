@@ -61,6 +61,9 @@ public final class FileDocumentStore implements DocumentStore {
   private static final String PUT = "P";
   private static final String DELETE = "D";
 
+  /** The first record of a compacted log: its incarnation and a random id (#61). */
+  private static final String INCARNATION = "H";
+
   private final ConcurrentSkipListMap<String, Entry> entries = new ConcurrentSkipListMap<>();
   private final Supplier<Instant> clock;
   private final Path log;
@@ -70,6 +73,7 @@ public final class FileDocumentStore implements DocumentStore {
   private final boolean strictReplay;
   private long tornBytesDropped;
   private long compactions;
+  private volatile long incarnation;
   private boolean closed;
 
   private record Entry(String value, Instant expiresAt) {
@@ -292,6 +296,7 @@ public final class FileDocumentStore implements DocumentStore {
         asOf = now();
       }
       afterSnapshot.run();
+      var nextIncarnation = incarnation + 1;
       try (var channel =
               java.nio.channels.FileChannel.open(
                   temp,
@@ -301,6 +306,8 @@ public final class FileDocumentStore implements DocumentStore {
           var out =
               new BufferedWriter(
                   java.nio.channels.Channels.newWriter(channel, StandardCharsets.UTF_8))) {
+        out.write(
+            record(INCARNATION, "", nextIncarnation + " " + java.util.UUID.randomUUID(), null));
         for (var entry : snapshot) {
           if (!entry.getValue().isExpiredAt(asOf)) {
             out.write(
@@ -343,7 +350,7 @@ public final class FileDocumentStore implements DocumentStore {
           }
           forceDirectory(log);
           compactions++;
-          onCompacted.run();
+          incarnation = nextIncarnation;
         } catch (IOException e) {
           deleteQuietly(temp);
           throw new UncheckedIOException("cannot compact document log at " + log, e);
@@ -371,16 +378,63 @@ public final class FileDocumentStore implements DocumentStore {
     }
   }
 
-  private volatile Runnable onCompacted = () -> {};
+  private volatile Runnable appended = () -> {};
 
   /**
-   * Runs {@code listener} after every successful compaction, once the rewritten log is in place and
-   * before any write can follow it (the write lock is held), so the listener sees exactly the
-   * rewritten log (#61: the object-store floor records it as a compaction it may ship, telling a
-   * real compaction from a log that lost its tail). It must not call back into this store's writes.
+   * Runs {@code listener} after every record this store appends, holding its write lock (#61: the
+   * object-store floor measures how long the bucket has been behind from the oldest write it has
+   * not shipped). It must be cheap and must not call back into this store.
    */
-  public void onCompacted(Runnable listener) {
-    this.onCompacted = Objects.requireNonNull(listener, "listener");
+  public void onAppend(Runnable listener) {
+    this.appended = Objects.requireNonNull(listener, "listener");
+  }
+
+  /**
+   * Which rewrite of the log this is: 0 for a log never compacted, then one more for each {@link
+   * #compact()}, which writes it, with a random id, as the rewritten log's first record (#61). Two
+   * logs whose first bytes agree are therefore the same incarnation, and within one incarnation a
+   * log only grows: a shorter copy of it has lost a tail, never been compacted.
+   */
+  public long incarnation() {
+    return incarnation;
+  }
+
+  /**
+   * The incarnation of the log at {@code log} read from its first record, without opening it: 0
+   * when the file is missing, empty, or was never compacted.
+   *
+   * @throws UncheckedIOException if the file cannot be read
+   */
+  public static long incarnationOf(Path log) {
+    try {
+      if (!Files.isRegularFile(log) || Files.size(log) == 0) {
+        return 0;
+      }
+      try (var in = Files.newInputStream(log)) {
+        var head = in.readNBytes(4096);
+        var newline = indexOf(head, (byte) '\n', 0);
+        if (newline < 0) {
+          return 0;
+        }
+        var line = new String(head, 0, newline, StandardCharsets.UTF_8);
+        var cursor = new Cursor(line);
+        if (!INCARNATION.equals(cursor.next())) {
+          return 0;
+        }
+        cursor.next();
+        cursor.next();
+        return parseIncarnation(cursor.next());
+      }
+    } catch (IllegalArgumentException malformed) {
+      return 0;
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot read the first record of " + log, e);
+    }
+  }
+
+  private static long parseIncarnation(String value) {
+    var space = value.indexOf(' ');
+    return Long.parseLong(space < 0 ? value : value.substring(0, space));
   }
 
   /** Serialises compactions of this store; never held with {@link #writeLock} first. */
@@ -451,8 +505,9 @@ public final class FileDocumentStore implements DocumentStore {
    *     since (a compaction) and must be read again from its start
    * @param end the end of the log's last complete record when this was read
    * @param bytes the log's bytes from {@code offset}, ending at a record boundary
+   * @param incarnation the log's {@link #incarnation()} when this was read
    */
-  public record LogRead(long compactions, long offset, long end, byte[] bytes) {
+  public record LogRead(long compactions, long incarnation, long offset, long end, byte[] bytes) {
     public LogRead {
       bytes = bytes.clone();
     }
@@ -513,7 +568,7 @@ public final class FileDocumentStore implements DocumentStore {
             }
           }
         }
-        return new LogRead(compactions, start, end, bytes);
+        return new LogRead(compactions, incarnation, start, end, bytes);
       } catch (IOException e) {
         throw new UncheckedIOException("cannot read document log at " + log, e);
       }
@@ -561,6 +616,7 @@ public final class FileDocumentStore implements DocumentStore {
         writer.write(line);
       }
       flush();
+      appended.run();
     } catch (IOException e) {
       throw new UncheckedIOException("cannot append to document log at " + log, e);
     }
@@ -736,8 +792,13 @@ public final class FileDocumentStore implements DocumentStore {
     var expiry = cursor.next();
     var value = cursor.next();
     if (strictReplay
-        && (!(PUT.equals(kind) || DELETE.equals(kind)) || cursor.at != line.length())) {
+        && (!(PUT.equals(kind) || DELETE.equals(kind) || INCARNATION.equals(kind))
+            || cursor.at != line.length())) {
       throw new IllegalArgumentException("Unknown operation or trailing record data");
+    }
+    if (INCARNATION.equals(kind)) {
+      incarnation = parseIncarnation(value);
+      return;
     }
     if (DELETE.equals(kind)) {
       entries.remove(key);
