@@ -256,6 +256,7 @@ class RemoteBackendTest {
   private static final String DEFAULT_POLICIES =
       "{\"success\":true,\"data\":{\"build\":\"0.0.1\",\"persistence\":\"off\","
           + "\"admissionPolicy\":\"default: admit=ALL supersede=ALL\","
+          + "\"admissionPolicyOverrides\":\"0\","
           + "\"isolationPolicy\":\"requireAgent=false requireSession=false agentPrivate=false"
           + " grants=none\","
           + "\"taskOutcomeGate\":\"false\",\"erasure\":\"disabled\","
@@ -431,5 +432,31 @@ class RemoteBackendTest {
     body = isolationReport("none");
     var run = config("MEMORY_ISOLATION_AGENT_PRIVATE", "false");
     assertThat(run.err()).contains("env -u MEMORY_ISOLATION_AGENT_PRIVATE");
+  }
+
+  /**
+   * #507 review B3, owner decision: since #504 the server reports the default write policy and how
+   * many segments override it ({@code admissionPolicyOverrides}), never which. The scope policies'
+   * count is compared exactly; when it matches, a one-line notice says the per-scope contents
+   * cannot be verified remotely, so the variable never passes silently.
+   */
+  @Test
+  void scopePoliciesAreComparedByCountWithANoticeThatTheirContentsAreNotVerified() {
+    body =
+        "{\"success\":true,\"data\":{\"build\":\"0.0.1\",\"persistence\":\"off\","
+            + "\"admissionPolicy\":\"default: admit=ALL supersede=ALL\","
+            + "\"admissionPolicyOverrides\":\"1\"}}";
+    var matching = config("MEMORY_ADMISSION_SCOPE_POLICIES", "acme/jordan=HUMAN/HUMAN");
+    assertThat(matching.exit()).isEqualTo(ExitCode.OK.code());
+    assertThat(matching.err())
+        .contains("MEMORY_ADMISSION_SCOPE_POLICIES")
+        .contains("cannot be verified remotely");
+    assertThat(matching.err().lines().filter(l -> l.contains("cannot be verified")).count())
+        .isEqualTo(1);
+
+    var miscounted =
+        config("MEMORY_ADMISSION_SCOPE_POLICIES", "acme/jordan=HUMAN/HUMAN;acme/sam=HUMAN/HUMAN");
+    assertThat(miscounted.exit()).isEqualTo(ExitCode.USAGE.code());
+    assertThat(miscounted.err()).contains("MEMORY_ADMISSION_SCOPE_POLICIES").contains("1");
   }
 }

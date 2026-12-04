@@ -9,11 +9,13 @@ server:
   env:
     MEMORY_ISOLATION_AGENT_PRIVATE: "true"
     MEMORY_ADMISSION_MAY_ADMIT: "HUMAN,AGENT"
+    MEMORY_ADMISSION_SCOPE_POLICIES: "acme/quill=HUMAN/HUMAN"
   config:
     embedder: gemma
     facts: "false"
     isolationPolicy: "requireAgent=false requireSession=false agentPrivate=true grants=none"
     admissionPolicy: "default: admit=HUMAN,AGENT supersede=ALL"
+    admissionPolicyOverrides: "1"
     taskOutcomeGate: "false"
 steps:
   - note: the shared shell, every variable matching the server, passes silently
@@ -21,6 +23,16 @@ steps:
     expect:
       status: 0
       excludes: ["MEMORY_ISOLATION_AGENT_PRIVATE", "MEMORY_ADMISSION_MAY_ADMIT", "ignoring"]
+  - note: "#507 review B3 (owner decision): /config reports the scope policies as a count since #504; a matching count passes with a one-line notice that their contents cannot be verified remotely"
+    cli: {user: quinn, env: {MEMORY_ADMISSION_SCOPE_POLICIES: "acme/quill=HUMAN/HUMAN"}, args: [config, -o, json]}
+    expect:
+      status: 0
+      contains: ["MEMORY_ADMISSION_SCOPE_POLICIES", "cannot be verified remotely"]
+  - note: a different number of scope policies is refused
+    cli: {user: quinn, env: {MEMORY_ADMISSION_SCOPE_POLICIES: ""}, args: [config, -o, json]}
+    expect:
+      status: 2
+      contains: ["MEMORY_ADMISSION_SCOPE_POLICIES", "admissionPolicyOverrides"]
   - note: the same authorities in another order and case are the same policy
     cli: {user: quinn, env: {MEMORY_ADMISSION_MAY_ADMIT: "agent, human"}, args: [remember, "Quinn keeps the release checklist in the wiki.", -o, json]}
     expect:
