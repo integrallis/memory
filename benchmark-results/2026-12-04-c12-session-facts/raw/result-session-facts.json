@@ -1,0 +1,196 @@
+{
+  "protocol" : "benchmark-results/2026-12-04-c12-session-facts/README.md",
+  "seed" : 267,
+  "sample" : 0.1,
+  "k" : 10,
+  "summariser" : "verbatim (join with newline)",
+  "embedder" : "feature hashing, 256 dimensions",
+  "removal" : "forget",
+  "tiers" : {
+    "server" : {
+      "arc" : 6,
+      "section" : 8
+    },
+    "fine" : {
+      "arc" : 6,
+      "section" : 2
+    }
+  },
+  "datasets" : {
+    "longmemeval-s" : {
+      "file" : "longmemeval-s.json",
+      "sha256" : "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+      "questions" : 500,
+      "questionsWithoutGold" : 21,
+      "eligible" : 155,
+      "sampled" : 16,
+      "sampledQuestionIds" : [ "6ade9755", "75499fd8", "d52b4f67", "8550ddae", "86f00804", "85fa3a3f", "830ce83f", "07741c44", "184da446", "08e075c7", "1cea1afa", "eace081b", "dfde3500", "cf22b7bf", "5c40ec5b", "0977f2af" ],
+      "cells" : {
+        "server" : {
+          "session-facts:retire-exclusive" : {
+            "storePolicy" : "retire-exclusive",
+            "path" : "session, scripted extractor (one fact per turn, naming it), no tier",
+            "sampled" : 16,
+            "leakAll" : 12,
+            "leakAllExclusive" : 0,
+            "evidenceCollateralPopulation" : 0,
+            "evidenceCollateralPresentBefore" : 0,
+            "evidenceCollateralLossAll" : 0,
+            "turnsForgotten" : 28,
+            "turnsNotFound" : 0,
+            "factsPromoted" : 7683,
+            "factsRetired" : 28,
+            "factsFlagged" : 0,
+            "factsUntouched" : 0,
+            "leakRateAllExclusive" : 0.0,
+            "evidenceCollateralRateAll" : null
+          },
+          "session-facts:off" : {
+            "storePolicy" : "off",
+            "path" : "session, scripted extractor (one fact per turn, naming it), no tier",
+            "sampled" : 16,
+            "leakAll" : 16,
+            "leakAllExclusive" : 16,
+            "evidenceCollateralPopulation" : 0,
+            "evidenceCollateralPresentBefore" : 0,
+            "evidenceCollateralLossAll" : 0,
+            "turnsForgotten" : 28,
+            "turnsNotFound" : 0,
+            "factsPromoted" : 7683,
+            "factsRetired" : 0,
+            "factsFlagged" : 0,
+            "factsUntouched" : 28,
+            "leakRateAllExclusive" : 1.0,
+            "evidenceCollateralRateAll" : null
+          }
+        },
+        "fine" : {
+          "session-facts:retire-exclusive" : {
+            "storePolicy" : "retire-exclusive",
+            "path" : "session, scripted extractor (one fact per turn, naming it), no tier",
+            "sampled" : 16,
+            "leakAll" : 12,
+            "leakAllExclusive" : 0,
+            "evidenceCollateralPopulation" : 0,
+            "evidenceCollateralPresentBefore" : 0,
+            "evidenceCollateralLossAll" : 0,
+            "turnsForgotten" : 28,
+            "turnsNotFound" : 0,
+            "factsPromoted" : 7683,
+            "factsRetired" : 28,
+            "factsFlagged" : 0,
+            "factsUntouched" : 0,
+            "leakRateAllExclusive" : 0.0,
+            "evidenceCollateralRateAll" : null
+          },
+          "session-facts:off" : {
+            "storePolicy" : "off",
+            "path" : "session, scripted extractor (one fact per turn, naming it), no tier",
+            "sampled" : 16,
+            "leakAll" : 16,
+            "leakAllExclusive" : 16,
+            "evidenceCollateralPopulation" : 0,
+            "evidenceCollateralPresentBefore" : 0,
+            "evidenceCollateralLossAll" : 0,
+            "turnsForgotten" : 28,
+            "turnsNotFound" : 0,
+            "factsPromoted" : 7683,
+            "factsRetired" : 0,
+            "factsFlagged" : 0,
+            "factsUntouched" : 28,
+            "leakRateAllExclusive" : 1.0,
+            "evidenceCollateralRateAll" : null
+          }
+        }
+      }
+    },
+    "locomo10" : {
+      "file" : "locomo10.json",
+      "sha256" : "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+      "questions" : 1986,
+      "questionsWithoutResolvableEvidence" : 5,
+      "questionsWithoutAnswer" : 444,
+      "eligible" : 479,
+      "sampled" : 48,
+      "sampledQuestionIds" : [ "conv-26/qa86", "conv-26/qa94", "conv-26/qa98", "conv-26/qa110", "conv-26/qa124", "conv-30/qa71", "conv-41/qa64", "conv-41/qa71", "conv-41/qa88", "conv-41/qa89", "conv-41/qa116", "conv-41/qa131", "conv-42/qa22", "conv-42/qa99", "conv-42/qa138", "conv-42/qa154", "conv-42/qa177", "conv-42/qa197", "conv-43/qa9", "conv-43/qa147", "conv-43/qa159", "conv-43/qa163", "conv-43/qa172", "conv-43/qa175", "conv-44/qa86", "conv-44/qa106", "conv-44/qa107", "conv-44/qa113", "conv-47/qa71", "conv-47/qa76", "conv-47/qa109", "conv-47/qa123", "conv-47/qa124", "conv-48/qa98", "conv-48/qa104", "conv-48/qa134", "conv-48/qa141", "conv-48/qa166", "conv-49/qa112", "conv-49/qa125", "conv-50/qa33", "conv-50/qa88", "conv-50/qa89", "conv-50/qa112", "conv-50/qa123", "conv-50/qa127", "conv-50/qa141", "conv-50/qa154" ],
+      "cells" : {
+        "server" : {
+          "session-facts:retire-exclusive" : {
+            "storePolicy" : "retire-exclusive",
+            "path" : "session, scripted extractor (one fact per turn, naming it), no tier",
+            "sampled" : 48,
+            "leakAll" : 14,
+            "leakAllExclusive" : 0,
+            "evidenceCollateralPopulation" : 419,
+            "evidenceCollateralPresentBefore" : 419,
+            "evidenceCollateralLossAll" : 1,
+            "turnsForgotten" : 51,
+            "turnsNotFound" : 0,
+            "factsPromoted" : 5875,
+            "factsRetired" : 51,
+            "factsFlagged" : 0,
+            "factsUntouched" : 0,
+            "leakRateAllExclusive" : 0.0,
+            "evidenceCollateralRateAll" : 0.002387
+          },
+          "session-facts:off" : {
+            "storePolicy" : "off",
+            "path" : "session, scripted extractor (one fact per turn, naming it), no tier",
+            "sampled" : 48,
+            "leakAll" : 48,
+            "leakAllExclusive" : 48,
+            "evidenceCollateralPopulation" : 419,
+            "evidenceCollateralPresentBefore" : 419,
+            "evidenceCollateralLossAll" : 0,
+            "turnsForgotten" : 51,
+            "turnsNotFound" : 0,
+            "factsPromoted" : 5875,
+            "factsRetired" : 0,
+            "factsFlagged" : 0,
+            "factsUntouched" : 51,
+            "leakRateAllExclusive" : 1.0,
+            "evidenceCollateralRateAll" : 0.0
+          }
+        },
+        "fine" : {
+          "session-facts:retire-exclusive" : {
+            "storePolicy" : "retire-exclusive",
+            "path" : "session, scripted extractor (one fact per turn, naming it), no tier",
+            "sampled" : 48,
+            "leakAll" : 14,
+            "leakAllExclusive" : 0,
+            "evidenceCollateralPopulation" : 419,
+            "evidenceCollateralPresentBefore" : 419,
+            "evidenceCollateralLossAll" : 1,
+            "turnsForgotten" : 51,
+            "turnsNotFound" : 0,
+            "factsPromoted" : 5875,
+            "factsRetired" : 51,
+            "factsFlagged" : 0,
+            "factsUntouched" : 0,
+            "leakRateAllExclusive" : 0.0,
+            "evidenceCollateralRateAll" : 0.002387
+          },
+          "session-facts:off" : {
+            "storePolicy" : "off",
+            "path" : "session, scripted extractor (one fact per turn, naming it), no tier",
+            "sampled" : 48,
+            "leakAll" : 48,
+            "leakAllExclusive" : 48,
+            "evidenceCollateralPopulation" : 419,
+            "evidenceCollateralPresentBefore" : 419,
+            "evidenceCollateralLossAll" : 0,
+            "turnsForgotten" : 51,
+            "turnsNotFound" : 0,
+            "factsPromoted" : 5875,
+            "factsRetired" : 0,
+            "factsFlagged" : 0,
+            "factsUntouched" : 51,
+            "leakRateAllExclusive" : 1.0,
+            "evidenceCollateralRateAll" : 0.0
+          }
+        }
+      }
+    }
+  }
+}

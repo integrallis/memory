@@ -1,0 +1,61 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/Users/briansam-bodden/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:generateBuildInfo
+> Task :memory-server:processResources
+> Task :memory-server:classes
+> Task :memory-server:jar
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources UP-TO-DATE
+> Task :memory-bench:classes UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:derivedLeakSweep
+WARNING: Using incubator modules: jdk.incubator.vector
+longmemeval-s  server  session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=16, leakAll=12, leakAllExclusive=0, evidenceCollateralPopulation=0, evidenceCollateralPresentBefore=0, evidenceCollateralLossAll=0, turnsForgotten=28, turnsNotFound=0, factsPromoted=7683, factsRetired=28, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=null}
+longmemeval-s  server  session-facts:off {storePolicy=off, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=16, leakAll=16, leakAllExclusive=16, evidenceCollateralPopulation=0, evidenceCollateralPresentBefore=0, evidenceCollateralLossAll=0, turnsForgotten=28, turnsNotFound=0, factsPromoted=7683, factsRetired=0, factsFlagged=0, factsUntouched=28, leakRateAllExclusive=1.0, evidenceCollateralRateAll=null}
+longmemeval-s  fine    session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=16, leakAll=12, leakAllExclusive=0, evidenceCollateralPopulation=0, evidenceCollateralPresentBefore=0, evidenceCollateralLossAll=0, turnsForgotten=28, turnsNotFound=0, factsPromoted=7683, factsRetired=28, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=null}
+longmemeval-s  fine    session-facts:off {storePolicy=off, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=16, leakAll=16, leakAllExclusive=16, evidenceCollateralPopulation=0, evidenceCollateralPresentBefore=0, evidenceCollateralLossAll=0, turnsForgotten=28, turnsNotFound=0, factsPromoted=7683, factsRetired=0, factsFlagged=0, factsUntouched=28, leakRateAllExclusive=1.0, evidenceCollateralRateAll=null}
+locomo10       server  session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=48, leakAll=14, leakAllExclusive=0, evidenceCollateralPopulation=419, evidenceCollateralPresentBefore=419, evidenceCollateralLossAll=1, turnsForgotten=51, turnsNotFound=0, factsPromoted=5875, factsRetired=51, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=0.002387}
+locomo10       server  session-facts:off {storePolicy=off, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=48, leakAll=48, leakAllExclusive=48, evidenceCollateralPopulation=419, evidenceCollateralPresentBefore=419, evidenceCollateralLossAll=0, turnsForgotten=51, turnsNotFound=0, factsPromoted=5875, factsRetired=0, factsFlagged=0, factsUntouched=51, leakRateAllExclusive=1.0, evidenceCollateralRateAll=0.0}
+locomo10       fine    session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=48, leakAll=14, leakAllExclusive=0, evidenceCollateralPopulation=419, evidenceCollateralPresentBefore=419, evidenceCollateralLossAll=1, turnsForgotten=51, turnsNotFound=0, factsPromoted=5875, factsRetired=51, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=0.002387}
+locomo10       fine    session-facts:off {storePolicy=off, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=48, leakAll=48, leakAllExclusive=48, evidenceCollateralPopulation=419, evidenceCollateralPresentBefore=419, evidenceCollateralLossAll=0, turnsForgotten=51, turnsNotFound=0, factsPromoted=5875, factsRetired=0, factsFlagged=0, factsUntouched=51, leakRateAllExclusive=1.0, evidenceCollateralRateAll=0.0}
+
+BUILD SUCCESSFUL in 8m 9s
+24 actionable tasks: 4 executed, 20 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
+exit 0

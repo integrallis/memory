@@ -53,3 +53,28 @@ Reported beside them, not part of the rule:
 ```
 MEMORY_DATASETS=<dir holding cache/> benchmark-results/2026-12-04-c12-session-facts/run.sh
 ```
+
+## Result (added after the run; nothing above changed)
+
+Run at commit `088bce47` (`raw/session-facts.commit`); raw output `raw/result-session-facts.json`, log `raw/session-facts.log`. Table from `summarize.py`:
+
+| dataset | tier | arm | sampled | leakAllExclusive | leakAll | evidenceCollateralPopulation | evidenceCollateralPresentBefore | evidenceCollateralLossAll | turnsForgotten | factsPromoted | factsRetired | factsUntouched |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| longmemeval-s | server | session-facts:retire-exclusive | 16 | 0 | 12 | 0 | 0 | 0 | 28 | 7683 | 28 | 0 |
+| longmemeval-s | server | session-facts:off | 16 | 16 | 16 | 0 | 0 | 0 | 28 | 7683 | 0 | 28 |
+| longmemeval-s | fine | session-facts:retire-exclusive | 16 | 0 | 12 | 0 | 0 | 0 | 28 | 7683 | 28 | 0 |
+| longmemeval-s | fine | session-facts:off | 16 | 16 | 16 | 0 | 0 | 0 | 28 | 7683 | 0 | 28 |
+| locomo10 | server | session-facts:retire-exclusive | 48 | 0 | 14 | 419 | 419 | 1 | 51 | 5875 | 51 | 0 |
+| locomo10 | server | session-facts:off | 48 | 48 | 48 | 419 | 419 | 0 | 51 | 5875 | 0 | 51 |
+| locomo10 | fine | session-facts:retire-exclusive | 48 | 0 | 14 | 419 | 419 | 1 | 51 | 5875 | 51 | 0 |
+| locomo10 | fine | session-facts:off | 48 | 48 | 48 | 419 | 419 | 0 | 51 | 5875 | 0 | 51 |
+
+decision rule: FAIL
+
+**Verdict: FAIL**, on one LoCoMo-10 question.
+
+- **Exclusive leak: 0** on both datasets, under both tiers. The control (`off`) leaks every sampled question (16/16 and 48/48), so the measurement can see a leak.
+- **Collateral loss on LoCoMo-10: 1 of 419**, against a required 0.
+- **Collateral on LongMemEval-S: no data.** It has one question per segment, so the collateral population is 0 of 0. That is "no data", not zero, as in stage 0b.
+- **Cause of the LoCoMo-10 loss: not established.** This run does not split losses by where the answer lives. One candidate is the case stage 0b names: a live gold turn supports the answer without stating it, and the answer's only carrier was a forgotten turn. Another is the duplicate case the protocol lists. Either needs a per-question breakdown, which this harness does not record yet.
+- **`leakAll`** (the answer in any current fact, live turns included) is 12/16 and 14/48. Those answers are stated by turns that were not forgotten. It is not part of the rule.

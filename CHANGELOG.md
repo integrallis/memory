@@ -4,6 +4,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Session turns (#278, owner decision "full"):
+  - `ExtractedMemory` gains `sourceTurnIds`: the turns a memory came from. The five-argument
+    constructor keeps its meaning (no sources named), and `withSourceTurnIds` names them.
+    **Source-incompatible for record deconstruction patterns** over `ExtractedMemory`, which now
+    has six components.
+  - `TurnExtractor` (the session path's extractor) names each memory's own turn, so a promoted
+    session-path fact's `derivedFrom` and `wm.sourceTurns` name one turn rather than every turn of
+    the extraction pass. An extractor that names none keeps the old behaviour (every offered turn).
+  - `WorkingMemorySessions.forgetTurn`, `Memory.forgetTurn` and
+    `DELETE /api/v1/sessions/{id}/messages/{turnId}` forget one turn and cascade to what was
+    promoted from it through `wm.sourceTurns`, under the derived-source policy. Session responses
+    carry each turn's `id`.
+  - New: `WorkingMemoryListener.Discard.FORGOTTEN_TURN`, `Discards.stagedForgottenTurn`, and the
+    `/api/v1/config` counters `sessionTurnsForgotten` and `sessionStagedForgottenTurn`.
+  - `DerivedLeakSweep` gains the `session-facts:<policy>` arms (C12,
+    `benchmark-results/2026-12-04-c12-session-facts/`).
 - Trust follow-ups from the #515 re-review (#529):
   - `PUT /api/v1/memories/{type}/{id}` no longer releases a record held below REPORTED: new text
     over an UNTRUSTED record keeps the lower of its trust and what the request's credential earns
