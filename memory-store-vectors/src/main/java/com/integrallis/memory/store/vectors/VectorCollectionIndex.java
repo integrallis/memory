@@ -1357,7 +1357,6 @@ public final class VectorCollectionIndex implements VectorIndex {
     if (candidates != null) {
       return exactScan(unitQuery, k, filter, candidates);
     }
-    engineSearches.incrementAndGet();
     var pushedDown = MemoryFilters.toFilter(filter);
     // Widen until the k-th score is strictly above the last one fetched, or everything that could
     // match was fetched. Otherwise a run of tied scores straddling k is cut wherever the engine's
@@ -1367,22 +1366,15 @@ public final class VectorCollectionIndex implements VectorIndex {
     // One beyond k (saturating, since callers pass huge k to mean "everything"), so a tie at the
     // k-th score is visible at all.
     var fetch = (int) Math.min((long) k + tombstones + 1, Integer.MAX_VALUE);
-    // A selective filter (an agent owner, #478) can match fewer of the engine's post-filter
-    // candidates than were asked for, while more matches exist beyond them: measured in the review
-    // of #487, a filter matching 1 record of 102 returned nothing at k=8 and that record at k=200.
-    // So with a filter, a short answer counts as exhausted only once the candidate pool covered the
-    // whole collection; until then the pool widens fourfold.
-    var filtered = !filter.isUnconstrained();
-    var expansion = 4.0f;
     // With a known-time the pushdown cannot bound validTo (the column counts claims recorded
     // later), so the engine's candidates are a superset: each is checked exactly here, before the
     // cut to k, or closed records would take the slots of ones that held (#293 re-review).
     var exactAfter = filter.validAt().isPresent() && filter.knownAt().isPresent();
     while (true) {
+      engineSearches.incrementAndGet();
       var request =
           SearchRequest.builder(unitQuery, fetch)
               .filter(pushedDown)
-              .filterExpansion(expansion)
               .includeVector(true)
               .includeText(false)
               .includeMetadata(exactAfter)
@@ -1403,23 +1395,29 @@ public final class VectorCollectionIndex implements VectorIndex {
       scored.sort(
           Comparator.comparingDouble(ScoredId::score).reversed().thenComparing(ScoredId::id));
       var physical = Math.max(1, collection.physicalSize());
-      var poolCoveredAll = !filtered || (double) fetch * expansion >= physical;
-      if (!poolCoveredAll && hits.size() < Math.min(fetch, physical)) {
-        expansion *= 4;
-        continue;
-      }
-      var exhausted = hits.size() + tombstones < fetch || fetch >= physical;
-      if (exactAfter && scored.size() < k && !exhausted) {
-        // The exact check left fewer than k: fetch deeper until k hold or nothing is left.
-        fetch = (int) Math.min((long) fetch * 2, collection.physicalSize());
+      if (scored.size() < k && scored.size() < size()) {
+        // Short of k: the one rule for every filter path (#494). A short answer is never read as
+        // "nothing more matches". The engine's filtered traversal skips non-matching and deleted
+        // documents, and when those crowd the query it can come back with few matches or none
+        // while more exist further out: measured in #494 on 20,000 records, 90% closed and nearest
+        // the query, a search for 18,011 returned 0 of the 2,000 that held. Nor do tombstones or
+        // the exact check's drops say anything about what lies beyond the fetch. So the fetch
+        // doubles, and once the next pass would read half the collection or more, the records
+        // the filter can match are scanned exactly instead, which is cheaper than such a pass and
+        // is the only answer that proves nothing was missed.
+        var next = (long) fetch * 2;
+        if (next * 2 >= physical) {
+          return exactScan(unitQuery, k, filter, filterCandidates(filter));
+        }
+        fetch = (int) next;
         continue;
       }
       var tieStraddlesK =
           scored.size() > k && scored.get(k - 1).score() == scored.getLast().score();
-      if (exhausted || !tieStraddlesK) {
+      if (!tieStraddlesK || fetch >= physical) {
         return List.copyOf(scored.subList(0, Math.min(k, scored.size())));
       }
-      fetch = (int) Math.min((long) fetch * 2, collection.physicalSize());
+      fetch = (int) Math.min((long) fetch * 2, physical);
     }
   }
 
@@ -1483,7 +1481,20 @@ public final class VectorCollectionIndex implements VectorIndex {
     if (filter.scope().isEmpty()) {
       return null;
     }
+    var out = filterCandidates(filter);
+    var physical = Math.max(1, collection.physicalSize());
+    return (long) out.size() * 8 <= physical || out.size() <= 4L * k ? out : null;
+  }
+
+  /**
+   * Every id {@code filter} can match by its scope: the segment's ids, narrowed to the agents it
+   * allows, or every id when it names no scope. A superset; {@link #exactScan} applies the filter.
+   */
+  private java.util.Collection<String> filterCandidates(MemoryFilter filter) {
     loadMembers();
+    if (filter.scope().isEmpty()) {
+      return List.copyOf(memberOf.keySet());
+    }
     var scope = filter.scope().get();
     var bySegment = members.getOrDefault(scope.segmentKey(), new ConcurrentHashMap<>());
     var out = new ArrayList<String>();
@@ -1497,8 +1508,7 @@ public final class VectorCollectionIndex implements VectorIndex {
       }
       out.addAll(entry.getValue());
     }
-    var physical = Math.max(1, collection.physicalSize());
-    return (long) out.size() * 8 <= physical || out.size() <= 4L * k ? out : null;
+    return out;
   }
 
   /** The exact answer over {@code candidates}: the filter, cosine, and the exact scan's order. */
@@ -1527,7 +1537,10 @@ public final class VectorCollectionIndex implements VectorIndex {
     return List.copyOf(scored.subList(0, Math.min(k, scored.size())));
   }
 
-  /** Engine searches since {@link #resetSearchWork}; for tests that bound a search's work. */
+  /**
+   * Engine passes since {@link #resetSearchWork}, each widening counted (#494); for tests that
+   * bound a search's work.
+   */
   long engineSearches() {
     return engineSearches.get();
   }

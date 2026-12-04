@@ -51,6 +51,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   the maximum, #377) beyond two questions' worth, so it stays the only behaviour and the
   alternatives are not shipped. Record:
   [`benchmark-results/2026-12-03-226-blend-normalisation`](benchmark-results/2026-12-03-226-blend-normalisation/README.md).
+- Vectors index: default recall no longer comes back empty when closed records crowd the query
+  (#494). A short answer from the engine's filtered search, plus the tombstones, was read as "no
+  more results", so with 90% of 20,000 records closed and nearest the query, `MemoryFilter.any()`
+  and valid-time recall returned 0 where the exact scan returned k (the engine's traversal returned
+  0 of the 2,000 matches at a fetch of 18,011). Now one rule serves every filter path: a short
+  answer is final only when it holds every live record; otherwise the fetch doubles, and once the
+  next pass would read half the collection the filter's candidates are scanned exactly. The
+  `_claims` column rounds a claim's recordedAt up, so a claim recorded later in the known-time's
+  millisecond no longer closes a window `MemoryFilter.matches` leaves open, and keeps only claims
+  that change some known-time's answer, at most 16, the most recently recorded
+  (`CrowdedClosedRecordsTest`, `ClaimsEncodingTest`, `RecallBehindClosedRecordsHttpTest`).
 - Recall and PII fixes (#478, #480, #479):
   - Recall fills k behind unreadable records (#478). When records the caller may not read
     (another agent's private ones, ones held for clearance, pending ones, a granted owner's beyond

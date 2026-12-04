@@ -46,7 +46,6 @@ com.integrallis.memory.store.vectors.VectorCollectionIndex#compactionHooks  debt
 com.integrallis.memory.store.vectors.VectorCollectionIndex#dimension  debt-2026-12-02 #448
 com.integrallis.memory.store.vectors.VectorCollectionIndex#over  debt-2026-12-02 #448
 com.integrallis.memory.store.vectors.VectorCollectionIndex#pruneWait  debt-2026-12-02 #448
-com.integrallis.memory.store.vectors.VectorCollectionIndex#size  debt-2026-12-02 #448
 
 # WP7 crypto-shredding
 com.integrallis.memory.api.store.SegmentKeyStore#decrypt  debt-2026-12-02 #448
@@ -79,7 +78,6 @@ com.integrallis.memory.api.store.TextIndex#size  debt-2026-12-02 #448
 com.integrallis.memory.api.store.VectorIndex#clear  debt-2026-12-02 #448
 com.integrallis.memory.api.store.VectorIndex#dimension  debt-2026-12-02 #448
 com.integrallis.memory.api.store.VectorIndex#search  debt-2026-12-02 #448
-com.integrallis.memory.api.store.VectorIndex#size  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#size  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.Bm25TextIndex#clear  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.Bm25TextIndex#size  debt-2026-12-02 #448
@@ -270,3 +268,4 @@ com.integrallis.memory.inference.ModelRef#hosted  debt-2026-12-02 #448
 com.integrallis.memory.security.SecuredMemoryStore#<init>  debt-2026-12-02 #448
 com.integrallis.memory.security.SecuredMemoryStore#recall  debt-2026-12-02 #448
 com.integrallis.memory.security.SecuredMemoryStore#withDefaults  debt-2026-12-02 #448
+com.integrallis.memory.api.query.MemoryFilter#isUnconstrained  library-only: MemoryFilter value-type query; the vectors index stopped using it when one widening rule replaced the unfiltered fast path (#494)
