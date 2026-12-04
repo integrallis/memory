@@ -146,10 +146,15 @@ nothing is isolated. `config` reports the effective `writePolicy` and `isolation
 
 An invalid value is a usage error (exit 2).
 
-These variables govern only a store this process opens. With `--server` they configure nothing,
-since the server applies its own policy; when any is set, the CLI names it on stderr and carries
-on (memory-server reads the same names, so a shell that runs both is normal). Read the server's
-policy with `memory --server … config`.
+These variables govern only a store this process opens. With `--server` the server applies its
+own policy, and memory-server reads the same names, so a shell that runs both is normal. A variable
+set in that mode is therefore checked, not applied: the CLI computes the policy it describes and
+compares it with the server's `/api/v1/config` (`admissionPolicy`, `isolationPolicy`,
+`taskOutcomeGate`, `erasure`, and for `MEMORY_ERASURE_SHARED_SECRET` only whether an
+`erasureAuthority` is installed, never the secret). A variable that matches passes silently; one
+that does not, or whose policy the server does not report, is a usage error (exit 2) naming it and
+what the server reports, before the command runs. Read the server's policy with
+`memory --server … config`.
 
 ### Remote mode
 

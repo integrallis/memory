@@ -173,7 +173,7 @@ final class EmbeddedBackend implements Backend {
     }
   }
 
-  private static boolean flag(Map<String, String> variables, String name) {
+  static boolean flag(Map<String, String> variables, String name) {
     var value = variables.getOrDefault(name, "false").strip().toLowerCase(Locale.ROOT);
     return switch (value) {
       case "true" -> true;
