@@ -26,12 +26,10 @@ dependencies {
     )
     implementation("info.picocli:picocli:4.7.7")
     // JLine 3: interactive shell (#402). We use only the terminal + reader modules, not the fat
-    // jar that bundles JNI/JNA/Jansi/FFM providers. Native-image includes every provider it finds
-    // via ServiceLoader; the JNI providers register callbacks that force shared-library mode,
-    // producing .dylib on macOS and a .so on Linux instead of an executable (#409). The exec
-    // (dumb) provider is pure Java and sufficient for the CLI shell.
-    // jline-native (JNI stubs) is EXPLICITLY EXCLUDED: native-image registers its types for JNI
-    // access (72 types, 52 methods), which triggers shared-library mode.
+    // jar that bundles JNI/JNA/Jansi/FFM providers, and jline-native (JNI stubs) is excluded: the
+    // exec (dumb) provider is pure Java and sufficient for the CLI shell, and native-image would
+    // otherwise register the JNI providers' types. (These were tried against #409's shared-library
+    // output, which they did not cause: see sharedLibrary in graalvmNative below.)
     implementation("org.jline:jline-terminal:3.29.0") {
       exclude(group = "org.jline", module = "jline-native")
     }
@@ -47,12 +45,15 @@ graalvmNative {
         named("main") {
             imageName.set("memory")
             mainClass.set("com.integrallis.memory.cli.MemoryCliMain")
+            // An executable, stated (#409). The native build tools plugin (0.10.6) sets the main
+            // binary's sharedLibrary convention to true whenever `java-library` is applied, and the
+            // root build applies it to every module, so the plugin passed `--shared` and native-image
+            // wrote memory.dylib / memory.so instead of a command.
+            sharedLibrary.set(false)
             buildArgs.add("--add-modules=jdk.incubator.vector")
             buildArgs.add("--enable-native-access=ALL-UNNAMED")
             // The embedder loads a native library through JNI; GraalVM needs to see those classes.
             buildArgs.add("-H:+ReportExceptionStackTraces")
-            // Diagnostic: build report for #409 investigation (requires local GraalVM to parse).
-            buildArgs.add("-H:+BuildReport")
             // JLine terminal + reader modules are pure Java; the fat jar's bundled JNI/JNA/FFM
             // providers are excluded. If JLine's auto-discovery still fires, force dumb.
             buildArgs.add("-Djline.terminal.type=dumb")
