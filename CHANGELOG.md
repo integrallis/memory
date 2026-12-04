@@ -4,6 +4,47 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- **Breaking:** `GET /api/v1/attachments` requires `userId` (and takes `namespace`); without it
+  the answer is 400. It lists only the caller's attachments and those onto its segment. A client
+  that listed every attachment must now ask per user. `/api/v1/config` reports `attachments` as a
+  count (`0` with none), never the list. Both are owner decisions on the #489 review.
+- Principal bypasses (#474, #157, #473, #268):
+  - Erasure runs as the approver the `ErasureAuthority` established, a service principal acting
+    for the subject (`ErasureAuthority.Decision.Allowed#principalFor`), on the REST route and the
+    embedded CLI alike. Before, it ran as `Principal.user(subjectId)`, so the certificate's
+    `issuedBy` was the subject whose data went. The certificate and the response now name the
+    approver; the body's `issuedBy` (CLI `--issued-by`) is an unauthenticated claim the authority
+    receives and is never certified. `ErasureAuthority.sharedSecret` approves as
+    `shared-secret-holder` instead of echoing the request's `issuedBy`, and an `Allowed` naming
+    nobody is refused. The capability check before the authority is asked needs credential
+    identity (S1, #458).
+  - `RoutePrincipalConformanceTest` reads the bytecode of every server route, and of the memory-mcp
+    catalog behind `/memories/tools/{name}`, and fails when one reaches the memory without the
+    caller's principal (an unchecked twin of a checked method, a raw store call, an operator route
+    acting as the data subject). `RetirePathConformanceTest` enumerates every call outside
+    `MemoryStore` to a retiring method and requires each to state its gate.
+  - `POST /api/v1/audit/verify` records the request's principal as the verifier (stamped in
+    `SecuredMemoryStore.verify`, so every path does); the body's `by` is optional and ignored, and
+    a read-only attachment refuses the verification. Fact extraction on `POST /memories` is offered
+    only the predicates of claims the caller may read (`Memory.knownPredicates`), so another
+    agent's private relations never reach it. `GET /api/v1/attachments` takes `userId` (required)
+    and `namespace` and, like the answer to `POST`, lists only the caller's attachments and those
+    onto its segment (`Memory.attachments`); before, both listed every tenant's.
+  - An accepted dreamed merge (`MemoryStore.retireInFavourOf`) keeps a pinned target and one above
+    the survivor's trust, as compaction does, with a `REFUSED` journal line, and the outcome says
+    `not applied`. The duplicate-merge stage no longer proposes such a target, so it is not proposed
+    and refused on every run.
+  - The vocabulary offered to an agent's fact extraction leaves other agents' claims out through an
+    owner index, without reading them; a call reads about one record per relation offered.
+  - `Attachments.describe()` (every tenant's attachments) is removed; `describeFor(principal)` and
+    `count()` replace it.
+  - Without `X-Erasure-Credential` (CLI: `MEMORY_ERASURE_CREDENTIAL`) an erasure or its status is
+    refused before the authority is asked (`ErasureAuthority.decide`): holding the credential is the
+    erasure capability until S1 (#458).
+  - Working-memory tests #157 asked for: read-only, cross-user, cross-tenant and stray-agent
+    appends and clears refused (`WorkingMemoryPrincipalTest`), the MCP server's read-only and
+    other-user tests extended to `working_memory_add` and `working_memory_clear`, and e2e scenarios
+    85 (erasure issuer) and 86 (working-memory writes under a read-only attachment).
 - #226 blend normalisation measured: three scales for the relevance fed to the recency and
   importance blends (raw, divided by the candidate maximum, rank mapped to [0, 1]) on
   LongMemEval-S, HotpotQA and 2WikiMultihopQA. No arm differed from the shipped one (divide by

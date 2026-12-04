@@ -584,12 +584,32 @@ public final class ProposalReview {
           var closed =
               secured.retireInFavourOf(
                   who, segment, change.target().orElseThrow(), survivorId, claim);
+          // Kept under compaction's rule (a pin, or trust above the survivor's) says why.
+          var kept =
+              closed
+                  ? null
+                  : engine
+                      .get(segment, change.target().orElseThrow())
+                      .filter(target -> target.validity().isOpenValidity())
+                      .map(
+                          target ->
+                              com.integrallis.memory.core.MemoryStore.compactionKeeps(
+                                  target,
+                                  com.integrallis.memory.api.provenance.Trust.of(
+                                      survivor.metadata())))
+                      .orElse(null);
           yield new Applied(
               index,
               change.operation(),
               change.target(),
               Optional.empty(),
-              closed ? "superseded by " + survivorId : "not found");
+              closed
+                  ? "superseded by " + survivorId
+                  : kept == com.integrallis.memory.core.MemoryStore.CompactionRetirement.KEPT_PINNED
+                      ? "not applied: kept, pinned"
+                      : kept != null
+                          ? "not applied: kept, its trust is above the survivor's"
+                          : "not found");
         }
         var decision =
             secured.supersedeDerived(

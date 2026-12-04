@@ -112,16 +112,30 @@ public final class Attachments {
         : Optional.ofNullable(attached.get(scope.segmentKey()));
   }
 
-  /** {@code acme/ops-agent -> acme/runbook: READ_ONLY; ...}, sorted; {@code none} when empty. */
-  public String describe() {
+  /** How many attachments are held, across every principal: a count, naming nobody. */
+  public int count() {
+    return byPrincipal.values().stream().mapToInt(Map::size).sum();
+  }
+
+  /**
+   * The attachments that concern {@code caller}, as {@code acme/ops-agent -> acme/runbook:
+   * READ_ONLY; ...}, sorted, {@code none} when there are none: those of the caller, and those onto
+   * the caller's own segment (who may read it, and how). Nothing about another principal's
+   * attachment to another segment, in this tenant or another.
+   */
+  public String describeFor(Principal caller) {
+    var self = keyOf(caller);
     var lines = new TreeMap<String, String>();
     byPrincipal.forEach(
         (who, attached) ->
             attached.forEach(
-                (segment, mode) ->
+                (segment, mode) -> {
+                  if (who.equals(self) || segment.equals(self)) {
                     lines.put(
                         readable(who) + " -> " + readable(segment),
-                        readable(who) + " -> " + readable(segment) + ": " + mode)));
+                        readable(who) + " -> " + readable(segment) + ": " + mode);
+                  }
+                }));
     return lines.isEmpty() ? "none" : String.join("; ", lines.values());
   }
 

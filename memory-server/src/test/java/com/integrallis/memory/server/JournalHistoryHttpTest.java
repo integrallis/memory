@@ -182,7 +182,8 @@ class JournalHistoryHttpTest {
                 .param("subjectId", "jh-kim")
                 .param("id", id))
         .andExpect(jsonPath("$.data", hasSize(1)))
-        .andExpect(jsonPath("$.data[0].by", is("hr-directory")))
+        // The established principal, never the body's "by" (#489).
+        .andExpect(jsonPath("$.data[0].by", is("jh-kim")))
         .andExpect(jsonPath("$.data[0].conferred", is("AUTHORITATIVE")));
   }
 }

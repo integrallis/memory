@@ -175,7 +175,10 @@ class ErasureEndpointTest {
         .andExpect(jsonPath("$.data.segment", is(seg)))
         .andExpect(jsonPath("$.data.requestId", is("DSAR-9-erasable")))
         .andExpect(jsonPath("$.data.method", is("PHYSICAL_DELETE")))
-        .andExpect(jsonPath("$.data.approvedBy", is("dpo@acme")))
+        // #474: the shared secret proves possession of a secret, so it certifies the secret's
+        // holder, never the issuedBy the body typed ("dpo@acme" here) nor the subject.
+        .andExpect(jsonPath("$.data.approvedBy", is("shared-secret-holder")))
+        .andExpect(jsonPath("$.data.issuedBy", is("shared-secret-holder")))
         .andExpect(jsonPath("$.data.complete").exists())
         .andExpect(jsonPath("$.data.erasedAt").exists());
   }

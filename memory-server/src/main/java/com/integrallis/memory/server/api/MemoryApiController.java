@@ -214,7 +214,12 @@ public class MemoryApiController {
     // renaming the same relation on every document. See FactExtractor.extract(String, List): a
     // correction pair that extracts as `location` once and `located-in` the next time produces two
     // claim keys, and the later claim then cannot supersede the earlier one.
-    var known = memory.engine().knownPredicates(scope, KNOWN_PREDICATE_LIMIT);
+    // Only relations of claims the caller may read: another agent's private claims offer none.
+    var known =
+        memory.knownPredicates(
+            principalFor(request.userId(), tenant, request.agentId()),
+            scope,
+            KNOWN_PREDICATE_LIMIT);
     // A type may decline atomisation. The support-ticket case: a ticket body is not a set of
     // claims and supersession over it would be wrong, so "do not extract" has to be expressible.
     // Unset inherits the server's setting, which is what every built-in does and what every

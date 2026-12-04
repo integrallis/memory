@@ -151,7 +151,9 @@ class AuditEndpointTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.trust", is("AUTHORITATIVE")))
         .andExpect(jsonPath("$.data.verifications", hasSize(1)))
-        .andExpect(jsonPath("$.data.verifications[0].by", is("payroll")));
+        // The verifier is the principal the server established, never the body's "by" (#474's
+        // class): "payroll" in the body is ignored.
+        .andExpect(jsonPath("$.data.verifications[0].by", is("jordan")));
   }
 
   @Test

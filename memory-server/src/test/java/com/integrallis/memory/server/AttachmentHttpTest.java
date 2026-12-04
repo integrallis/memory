@@ -99,9 +99,8 @@ class AttachmentHttpTest {
 
     mvc.perform(get("/api/v1/config"))
         .andExpect(
-            jsonPath(
-                "$.data.attachments",
-                containsString("default/att-reader -> default/att-reader: READ_ONLY")));
+            // A count since the #489 review, never the list.
+            jsonPath("$.data.attachments", org.hamcrest.Matchers.matchesPattern("[1-9][0-9]*")));
   }
 
   @Test

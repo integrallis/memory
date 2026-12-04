@@ -183,6 +183,10 @@ public final class DreamStages {
    * survivor ({@link Change#supersedeBy}) rather than replaced by a new copy of it, so after
    * acceptance exactly one current record holds the text and the next run finds nothing to merge.
    *
+   * <p>A restatement compaction would keep ({@link
+   * com.integrallis.memory.core.MemoryStore#compactionKeeps}: pinned, or above the survivor's
+   * trust) is not proposed.
+   *
    * <p>Only records with the same scope (tenant, user, agent and session) and the same {@link
    * com.integrallis.memory.api.security.AccessPolicy} are compared, so no record is ever closed in
    * favour of one its owner may not read: one agent's memory is never merged into another's.
@@ -218,8 +222,15 @@ public final class DreamStages {
           continue;
         }
         var survivor = group.getFirst();
+        var survivorTrust = com.integrallis.memory.api.provenance.Trust.of(survivor.metadata());
         for (int i = 1; i < group.size(); i++) {
           var duplicate = group.get(i);
+          // Compaction's rule (#268, #489 re-review): a pinned restatement, or one above the
+          // survivor's trust, is not merged, so it is not proposed run after run and refused.
+          if (com.integrallis.memory.core.MemoryStore.compactionKeeps(duplicate, survivorTrust)
+              != null) {
+            continue;
+          }
           List<Citation> inputs =
               List.of(
                   new Citation.RecordInput(survivor.id(), survivor.contentHash()),

@@ -531,6 +531,23 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * The attachments that concern the caller (#489 review): its own, and those onto its own segment;
+   * never another principal's attachment to another segment.
+   */
+  public String attachments(Principal who) {
+    return secured.attachments().describeFor(who);
+  }
+
+  /**
+   * The relations of the claims in {@code scope} the caller may read, most frequent first: the
+   * vocabulary fact extraction is offered on the caller's behalf. Another agent's private claims
+   * contribute no relation.
+   */
+  public List<String> knownPredicates(Principal who, MemoryScope scope, int limit) {
+    return secured.knownPredicates(who, scope, limit);
+  }
+
+  /**
    * Retires a memory as the caller: its real-world validity closes now, under a claim naming the
    * reason and the caller as writer. The record and its history remain — retirement is a relevance
    * operation, not a deletion; only {@link #erase} removes bytes.

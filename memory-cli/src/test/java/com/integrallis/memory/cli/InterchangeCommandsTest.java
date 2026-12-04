@@ -391,7 +391,11 @@ class InterchangeCommandsTest {
     assertThat(json.get("kind").asString()).isEqualTo("erased");
     assertThat(json.get("segment").asString()).isEqualTo("default/jordan");
     assertThat(json.get("recordsErased").asInt()).isEqualTo(1);
-    assertThat(json.get("approvedBy").isNull()).isFalse();
+    // #474: the certificate names the approver the authority established (the shared secret's
+    // holder), never the segment's user (the subject) and never the --issued-by value.
+    assertThat(json.get("issuedBy").asString()).isEqualTo("shared-secret-holder");
+    assertThat(json.get("approvedBy").asString()).isEqualTo("shared-secret-holder");
+    assertThat(run.out()).doesNotContain("\"jordan\"").doesNotContain("\"dpo\"");
     assertThat(json.get("purgeStatus").asString()).isEqualTo("PURGED");
     assertThat(said(store)).isEmpty();
     // Where it stands: purged before the command returned, and the store's config says so.

@@ -62,14 +62,26 @@ public class AttachmentController {
     if (tenant == null || tenant.isBlank()) {
       tenant = DEFAULT_NAMESPACE;
     }
-    memory.attach(Principal.user(userId, tenant), MemoryScope.of(tenant, scopeOwner), mode);
-    return ResponseEntity.ok(
-        ApiResponse.success(memory.secured().attachments().describe(), "attached " + mode));
+    var who = Principal.user(userId, tenant);
+    memory.attach(who, MemoryScope.of(tenant, scopeOwner), mode);
+    // The caller's attachments only (#489 review): never every tenant's.
+    return ResponseEntity.ok(ApiResponse.success(memory.attachments(who), "attached " + mode));
   }
 
+  /**
+   * The attachments that concern the caller: its own, and those onto its segment. Before the #489
+   * review this listed every tenant's attachments to any caller.
+   */
   @GetMapping
-  public ResponseEntity<ApiResponse<String>> list() {
-    return ResponseEntity.ok(ApiResponse.success(memory.secured().attachments().describe()));
+  public ResponseEntity<ApiResponse<String>> list(
+      @org.springframework.web.bind.annotation.RequestParam(required = false) String userId,
+      @org.springframework.web.bind.annotation.RequestParam(required = false) String namespace) {
+    if (userId == null || userId.isBlank()) {
+      throw new IllegalArgumentException("userId is required");
+    }
+    var tenant = namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
+    return ResponseEntity.ok(
+        ApiResponse.success(memory.attachments(Principal.user(userId, tenant))));
   }
 
   private static String require(Map<String, String> request, String key) {

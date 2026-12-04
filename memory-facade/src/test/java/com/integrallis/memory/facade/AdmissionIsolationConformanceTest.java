@@ -341,6 +341,9 @@ class AdmissionIsolationConformanceTest {
           // for another agent's task by a direct cell in AgentIsolationConformanceTest.
           "Memory.applyTaskRevert(Principal,MemoryScope,Instant,Instant,String,WriteAuthority)",
           "Memory.attach(Principal,MemoryScope,AccessMode)",
+          "Memory.attachments(Principal)",
+          "Memory.knownPredicates(Principal,MemoryScope,int)",
+          "SecuredMemoryStore.knownPredicates(Principal,MemoryScope,int)",
           "Memory.clearSession(Principal,MemoryScope)",
           "Memory.compactSession(Principal,MemoryScope,Summarizer,int)",
           "Memory.consolidate(Principal,MemoryScope,String,Duration,int,Summarizer)",

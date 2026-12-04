@@ -111,6 +111,11 @@ class DefaultConfigUnchangedTest {
     actual.remove("embedderWorkers");
     assertThat(now)
         .containsEntry("embedderWorkers", String.valueOf(MemoryServerConfig.embedderPoolSize(0)));
+    // Changed deliberately by the #489 review (owner decision): a count, never the list of who is
+    // attached to what across every tenant.
+    expected.remove("attachments");
+    actual.remove("attachments");
+    assertThat(now).containsEntry("attachments", "0");
     // Changed deliberately by #367: stale_after is read as the OKF v0.2 text's datetime as well as
     // the older date, so the policy names an instant rather than only the start of a date.
     expected.remove("authoredLifecycle");

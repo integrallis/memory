@@ -15,6 +15,10 @@
  */
 package com.integrallis.memory.api.erasure;
 
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.security.PrincipalType;
+import com.integrallis.memory.api.security.Sensitivity;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
@@ -34,6 +38,13 @@ import java.util.ServiceLoader;
  * one for destructive endpoints: a flag flipped to expose the route, and authorisation assumed to
  * have been configured somewhere else. Here, exposing the route grants nothing.
  *
+ * <p><b>The credential is the capability, until credential identity.</b> In token mode (one server
+ * token, no per-caller identity) holding {@code X-Erasure-Credential} is what makes a caller an
+ * erasure operator (owner decision on #474): a request without one is refused by {@link #decide}
+ * before any authority is asked, so an authority is never consulted about a caller who presented
+ * nothing. Credential identity (S1, #458) replaces this with a per-caller {@code erasure}
+ * capability.
+ *
  * <p>This interface deliberately says nothing about <em>how</em> a caller proves who they are.
  * {@link Request#credential()} is opaque — a bearer token, a signed approval, a ticket id — because
  * the engine has no business parsing it and no business logging it.
@@ -50,7 +61,9 @@ public interface ErasureAuthority {
    *
    * @param segmentKey the segment proposed for erasure
    * @param requestId the erasure request being fulfilled — a DSAR ticket, not a generated id
-   * @param issuedBy who is asking, as they identified themselves
+   * @param issuedBy who is asking, as they identified themselves: unauthenticated, a claim for the
+   *     authority to weigh against the credential, and never what the certificate records (#474);
+   *     the certificate's issuer is {@link Decision.Allowed#approvedBy()}
    * @param credential opaque proof, for the authority to interpret; never parsed or logged here
    */
   record Request(
@@ -81,11 +94,33 @@ public interface ErasureAuthority {
   sealed interface Decision {
 
     /**
-     * @param approvedBy who authorised it — recorded on the certificate, so it must be real
+     * @param approvedBy who authorised it, as the authority established it from the credential —
+     *     recorded on the certificate as its issuer (#474), so it must be real and never copied
+     *     from {@link Request#issuedBy()} unless the credential proves that name
      */
     record Allowed(String approvedBy) implements Decision {
       public Allowed {
         Objects.requireNonNull(approvedBy, "approvedBy");
+        if (approvedBy.isBlank()) {
+          throw new IllegalArgumentException("approvedBy must name who authorised the erasure");
+        }
+      }
+
+      /**
+       * The principal the erasure runs as (#474): the approver, a service acting for the segment's
+       * subject. Never the subject itself, which would satisfy the principal-level check on erasure
+       * by construction and certify the person whose data went as the one who erased it.
+       *
+       * @param scope the segment being erased
+       */
+      public Principal principalFor(MemoryScope scope) {
+        Objects.requireNonNull(scope, "scope");
+        return new Principal(
+            approvedBy,
+            PrincipalType.SERVICE,
+            scope.tenantId(),
+            java.util.Set.of(scope.scopeId()),
+            Sensitivity.INTERNAL);
       }
     }
 
@@ -102,6 +137,55 @@ public interface ErasureAuthority {
 
   /** Decides. Must not throw; a throwing authority is treated as a denial by the caller. */
   Decision authorize(Request request);
+
+  /**
+   * Who {@link #sharedSecret} certifies an erasure as (#474): the holder of the secret, since that
+   * is all the secret proves. Not the request's {@code issuedBy}, which anyone holding the secret
+   * could set to any name.
+   */
+  String SHARED_SECRET_HOLDER = "shared-secret-holder";
+
+  /**
+   * The refusal for a request that carries no credential (#474, owner decision B): until credential
+   * identity brings per-caller capabilities (S1, #458), holding the erasure credential is the
+   * erasure capability, so a caller without one is refused before any authority is asked.
+   */
+  String CREDENTIAL_REQUIRED = "an erasure credential is required";
+
+  /**
+   * Asks {@code authority} about {@code request} the way every erasure path must: refused with
+   * {@link #CREDENTIAL_REQUIRED}, without asking, when the request carries no credential (holding
+   * one is the erasure capability until S1, #458); and an authority that throws is a denial, never
+   * an allowance. The server's erasure routes and the embedded CLI decide through this one method,
+   * so the rule cannot differ between them.
+   */
+  static Decision decide(ErasureAuthority authority, Request request) {
+    Objects.requireNonNull(authority, "authority");
+    Objects.requireNonNull(request, "request");
+    if (authority == DENY_ALL) {
+      // Nothing installed: say so, whatever the request carries. Nothing is asked either way.
+      return DENY_ALL.authorize(request);
+    }
+    if (request.credential().filter(value -> !value.isBlank()).isEmpty()) {
+      return new Decision.Denied(CREDENTIAL_REQUIRED);
+    }
+    try {
+      var decision = authority.authorize(request);
+      return decision == null ? new Decision.Denied(FAILED) : decision;
+    } catch (RuntimeException e) {
+      // Logged with the stack trace, without the request: its toString withholds the credential
+      // anyway, but the authority's own message may carry detail an operator needs.
+      System.getLogger(ErasureAuthority.class.getName())
+          .log(
+              System.Logger.Level.WARNING,
+              "erasure authority threw; refusing request " + request.requestId(),
+              e);
+      return new Decision.Denied(FAILED);
+    }
+  }
+
+  /** The refusal when the authority threw or answered nothing. */
+  String FAILED = "erasure authorisation failed";
 
   /** The refusal returned when nothing has been configured to allow anything. */
   String UNCONFIGURED = "no erasure authority is configured";
@@ -126,9 +210,10 @@ public interface ErasureAuthority {
    *
    * <p>Honestly labelled: this is the weakest authority that is still worth shipping. It proves
    * possession of a secret and nothing else — not who the operator is, not that anyone approved,
-   * not that a request was ever filed. A deployment with a real privacy process should implement
-   * {@link ErasureAuthority} against it rather than use this. It exists so that "erasure is
-   * available" does not depend on writing Java first.
+   * not that a request was ever filed. So it approves as {@link #SHARED_SECRET_HOLDER}, never as
+   * the name the request typed. A deployment with a real privacy process should implement {@link
+   * ErasureAuthority} against it rather than use this. It exists so that "erasure is available"
+   * does not depend on writing Java first.
    *
    * <p>Comparison is constant-time, so a wrong secret cannot be recovered by timing the refusals.
    *
@@ -147,7 +232,7 @@ public interface ErasureAuthority {
       if (!constantTimeEquals(expected, offered)) {
         return new Decision.Denied("erasure credential rejected");
       }
-      return new Decision.Allowed(request.issuedBy());
+      return new Decision.Allowed(SHARED_SECRET_HOLDER);
     };
   }
 

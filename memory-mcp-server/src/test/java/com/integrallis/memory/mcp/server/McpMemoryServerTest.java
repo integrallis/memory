@@ -105,6 +105,31 @@ class McpMemoryServerTest {
       assertThat(otherUser.isError()).isTrue();
       assertThat(text(otherUser)).startsWith("Not permitted").contains("jordan");
 
+      // Working memory included (#157): another user's session can be neither extended nor
+      // cleared through a server acting for jordan.
+      var otherSession =
+          call(
+              client,
+              "working_memory_add",
+              Map.<String, Object>of(
+                  "sessionId", "s-m", "userId", "mallory", "content", "injected"));
+      assertThat(otherSession.isError()).isTrue();
+      assertThat(text(otherSession)).startsWith("Not permitted");
+      var otherClear =
+          call(
+              client,
+              "working_memory_clear",
+              Map.<String, Object>of("sessionId", "s-m", "userId", "mallory"));
+      assertThat(otherClear.isError()).isTrue();
+      assertThat(text(otherClear)).startsWith("Not permitted");
+      // And mallory's session (seeded as s-m) is not jordan's s-m: naming its id as jordan reads
+      // and clears jordan's own, which is empty, and never shows or removes mallory's turn.
+      var sameId = Map.<String, Object>of("sessionId", "s-m", "userId", "jordan");
+      assertThat(text(call(client, "working_memory_get", sameId)))
+          .doesNotContain(FixtureServerMain.MALLORY_SESSION_TURN);
+      assertThat(text(call(client, "working_memory_clear", sameId)))
+          .isEqualTo("Working memory was already empty.");
+
       var missing = call(client, "memory_store", "userId", "jordan");
       assertThat(missing.isError()).isTrue();
 
@@ -159,6 +184,22 @@ class McpMemoryServerTest {
               "jordan");
       assertThat(refused.isError()).isTrue();
       assertThat(text(refused)).startsWith("Not permitted");
+
+      // Working memory too (#157): neither an appended turn nor a clear gets past the attachment,
+      // and the session still reads back as it was.
+      var session =
+          Map.<String, Object>of("sessionId", FixtureServerMain.SESSION, "userId", "jordan");
+      var appended = new LinkedHashMap<String, Object>(session);
+      appended.put("content", "Jordan cancelled the Lisbon trip.");
+      var add = call(client, "working_memory_add", appended);
+      assertThat(add.isError()).isTrue();
+      assertThat(text(add)).startsWith("Not permitted");
+      var clear = call(client, "working_memory_clear", session);
+      assertThat(clear.isError()).isTrue();
+      assertThat(text(clear)).startsWith("Not permitted");
+      var read = call(client, "working_memory_get", session);
+      assertThat(read.isError()).isFalse();
+      assertThat(text(read)).contains(FixtureServerMain.SESSION_TURN).doesNotContain("cancelled");
 
       var index =
           client.readResource(

@@ -46,7 +46,8 @@ class AttachmentsPersistenceTest {
     assertThat(reopened.modeFor(READER, RUNBOOK)).contains(AccessMode.READ_ONLY);
     assertThat(reopened.modeFor(READER, MemoryScope.of("acme", "wiki")))
         .contains(AccessMode.READ_WRITE);
-    assertThat(reopened.describe()).isEqualTo(first.describe());
+    assertThat(reopened.describeFor(READER)).isEqualTo(first.describeFor(READER));
+    assertThat(reopened.count()).isEqualTo(first.count()).isEqualTo(2);
     assertThatExceptionOfType(SecuredMemoryStore.AttachmentWideningException.class)
         .isThrownBy(() -> reopened.attach(READER, RUNBOOK, AccessMode.READ_WRITE));
     assertThat(new Attachments(store).modeFor(READER, RUNBOOK)).contains(AccessMode.READ_ONLY);

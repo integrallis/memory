@@ -140,6 +140,14 @@ public final class MemoryStore implements AutoCloseable {
       new java.util.concurrent.ConcurrentHashMap<>();
 
   /**
+   * Segment-qualified record id to the agent that owns it ({@code ""} for none), filled beside the
+   * lookups: a record's scope never changes across its versions. Lets {@link #knownPredicates}
+   * leave another agent's claims out without reading them (#489 re-review).
+   */
+  private final java.util.Map<String, String> ownerById =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
    * Source id to the ids of the records whose {@code derivedFrom} names it (#267), keyed by segment
    * like the lookups above, so a retirement finds what was derived from it without a scan. Additive
    * like them: a stale entry is checked against the decoded record.
@@ -1572,6 +1580,7 @@ public final class MemoryStore implements AutoCloseable {
           lookup.values().forEach(ids -> ids.removeAll(removed));
           lookup.values().removeIf(java.util.Set::isEmpty);
         }
+        removed.forEach(id -> ownerById.remove(segmentKey + KEY_SEPARATOR + id));
         commitIndexes();
       }
     }
@@ -4369,8 +4378,14 @@ public final class MemoryStore implements AutoCloseable {
    * the survivor under {@link #SUPERSEDED_BY_KEY}, as a superseded memory names its replacement;
    * the journal gets the same RETIRED line {@link #supersede} writes.
    *
+   * <p>Under compaction's rule (#268's class, #489 review): a pinned memory, or one whose trust is
+   * above the survivor's, is kept, with a REFUSED journal line naming the survivor. A merge is a
+   * machine's judgment that two memories say the same thing, and it does not outrank a pin or a
+   * higher-trust record any more than a compaction pass does.
+   *
    * @return {@code false}, writing nothing, when the memory is absent or no longer open and
-   *     current, or the survivor is absent or no longer open and current
+   *     current, or the survivor is absent or no longer open and current; {@code false} with only a
+   *     REFUSED line when the pin or the trust gate keeps it ({@link #compactionKeeps})
    */
   public boolean retireInFavourOf(
       MemoryScope scope, String id, String survivorId, InvalidationClaim claim) {
@@ -4386,6 +4401,24 @@ public final class MemoryStore implements AutoCloseable {
           || !record.validity().isCurrentRecord()
           || !survivor.validity().isOpenValidity()
           || !survivor.validity().isCurrentRecord()) {
+        return false;
+      }
+      var survivorTrust = com.integrallis.memory.api.provenance.Trust.of(survivor.metadata());
+      var kept = compactionKeeps(record, survivorTrust);
+      if (kept != null) {
+        journalConsolidation(
+            record,
+            AdmissionJournal.Outcome.REFUSED,
+            survivorId,
+            "merge kept this memory: "
+                + (kept == CompactionRetirement.KEPT_PINNED
+                    ? "pinned"
+                    : "its trust "
+                        + com.integrallis.memory.api.provenance.Trust.of(record.metadata())
+                        + " is above the survivor's "
+                        + survivorTrust),
+            com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+            claim.recordedAt());
         return false;
       }
       var closed =
@@ -7408,6 +7441,7 @@ public final class MemoryStore implements AutoCloseable {
       idsByClaimKey
           .computeIfAbsent(segment + KEY_SEPARATOR + claimKey, k -> newIdSet())
           .add(record.id());
+      ownerById.put(segment + KEY_SEPARATOR + record.id(), record.scope().agentId().orElse(""));
     }
     for (var sourceId : com.integrallis.memory.api.model.Derivation.sourceIdsOf(record)) {
       idsByDerivedSource
@@ -7421,17 +7455,45 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * The relations this scope already holds, most frequent first.
+   * The relations of the claims in a scope a caller may read, and how many claims were withheld.
    *
-   * <p>Exists so extraction can converge on a vocabulary instead of re-inventing one per document.
-   * Read off the claim-key index, so it costs a walk of keys rather than a decode of records.
+   * @param predicates the relations, most frequent first among the claims {@code ownerVisible}
+   *     admits, each with at least one claim {@code readable} admits
+   * @param withheld the claims left out: those {@code ownerVisible} refused, plus those read and
+   *     refused by {@code readable}
+   */
+  public record Vocabulary(List<String> predicates, int withheld) {
+    public Vocabulary {
+      predicates = List.copyOf(predicates);
+    }
+  }
+
+  /**
+   * The relations this scope already holds among the claims a caller may read, most frequent first:
+   * the vocabulary a caller's fact extraction is offered (#489).
+   *
+   * <p>Cost, which is on every fact-extracting write: the claim-key index is walked in memory, and
+   * claims are filtered by their owning agent through an index ({@code ownerVisible}) without being
+   * read. Records are read only to confirm a relation: for each relation in order, its claims are
+   * read until one {@code readable} admits, so a call reads about one record per relation offered
+   * plus those {@code readable} refuses, never the segment.
    *
    * @param scope the scope to read
-   * @param limit at most this many, most frequent first
+   * @param limit at most this many relations
+   * @param ownerVisible whether a claim owned by this agent ({@code ""} for none) may count
+   * @param readable whether a read claim may count (clearance, visibility, the owner again)
    */
-  public List<String> knownPredicates(MemoryScope scope, int limit) {
-    var prefix = scope.segmentKey() + KEY_SEPARATOR;
-    var counts = new java.util.HashMap<String, Integer>();
+  public Vocabulary knownPredicates(
+      MemoryScope scope,
+      int limit,
+      java.util.function.Predicate<String> ownerVisible,
+      java.util.function.Predicate<MemoryRecord> readable) {
+    Objects.requireNonNull(ownerVisible, "ownerVisible");
+    Objects.requireNonNull(readable, "readable");
+    var segment = scope.segmentKey();
+    var prefix = segment + KEY_SEPARATOR;
+    var idsByPredicate = new java.util.HashMap<String, List<String>>();
+    var withheld = 0;
     for (var entry : idsByClaimKey.entrySet()) {
       var key = entry.getKey();
       if (!key.startsWith(prefix)) {
@@ -7443,15 +7505,43 @@ public final class MemoryStore implements AutoCloseable {
         continue;
       }
       var predicate = claim.substring(split + 1);
-      if (!predicate.isBlank()) {
-        counts.merge(predicate, entry.getValue().size(), Integer::sum);
+      if (predicate.isBlank()) {
+        continue;
+      }
+      for (var id : entry.getValue()) {
+        if (ownerVisible.test(ownerById.getOrDefault(prefix + id, ""))) {
+          idsByPredicate.computeIfAbsent(predicate, k -> new ArrayList<>()).add(id);
+        } else {
+          withheld++;
+        }
       }
     }
-    return counts.entrySet().stream()
-        .sorted(java.util.Map.Entry.<String, Integer>comparingByValue().reversed())
-        .limit(Math.max(0, limit))
-        .map(java.util.Map.Entry::getKey)
-        .toList();
+    var ordered =
+        idsByPredicate.entrySet().stream()
+            .sorted(
+                java.util.Map.Entry.<String, List<String>>comparingByValue(
+                        java.util.Comparator.comparingInt(List::size))
+                    .reversed()
+                    .thenComparing(java.util.Map.Entry::getKey))
+            .toList();
+    var out = new ArrayList<String>();
+    for (var entry : ordered) {
+      if (out.size() >= Math.max(0, limit)) {
+        break;
+      }
+      for (var id : entry.getValue()) {
+        var record = get(scope, id).orElse(null);
+        if (record == null) {
+          continue;
+        }
+        if (readable.test(record)) {
+          out.add(entry.getKey());
+          break;
+        }
+        withheld++;
+      }
+    }
+    return new Vocabulary(out, withheld);
   }
 
   /**

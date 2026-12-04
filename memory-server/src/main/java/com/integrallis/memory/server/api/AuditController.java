@@ -154,7 +154,10 @@ public class AuditController {
   }
 
   /**
-   * @param by who checked it — recorded on the memory, so it has to be a real identity
+   * @param by optional and ignored: the verification is recorded as the principal the server
+   *     established for the request, never a name the body supplies (#474's class). Accepted so
+   *     existing clients keep working; until credential identity (S1, #458) that principal is the
+   *     segment's user
    * @param at when the check happened; may be earlier than now, never earlier than the memory
    * @param conferred the trust level the check earns, if higher than the memory already holds
    * @param note optional free text
@@ -163,7 +166,7 @@ public class AuditController {
       @NotBlank String tenantId,
       @NotBlank String subjectId,
       @NotBlank String memoryId,
-      @NotBlank String by,
+      String by,
       @NotBlank String at,
       @NotBlank String conferred,
       String note) {}
@@ -189,10 +192,8 @@ public class AuditController {
     var who = Principal.user(command.subjectId(), command.tenantId());
     var verification =
         new Verification(
-            command.by(),
-            at,
-            conferred,
-            Optional.ofNullable(command.note()).filter(n -> !n.isBlank()));
+            // Replaced by the principal's id in SecuredMemoryStore.verify; never the body's "by".
+            who.id(), at, conferred, Optional.ofNullable(command.note()).filter(n -> !n.isBlank()));
 
     Optional<MemoryRecord> updated;
     try {
@@ -254,5 +255,14 @@ public class AuditController {
                         "conferred", v.conferred().declared()))
             .toList());
     return out;
+  }
+
+  /** A refused caller (a read-only attachment, a record outside its reach) is a 403. */
+  @org.springframework.web.bind.annotation.ExceptionHandler({
+    com.integrallis.memory.security.SecuredMemoryStore.AccessDeniedException.class,
+    com.integrallis.memory.security.SecuredMemoryStore.ReadOnlyAttachmentException.class
+  })
+  public ResponseEntity<ApiResponse<Void>> denied(RuntimeException e) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
   }
 }

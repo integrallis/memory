@@ -138,7 +138,9 @@ public class ErasureController {
    * @param tenantId the tenant owning the segment
    * @param subjectId the subject whose memories go
    * @param requestId the erasure request being fulfilled, from the privacy process
-   * @param issuedBy who is performing it, for the certificate and the trail
+   * @param issuedBy who the caller says is performing it: handed to the {@link ErasureAuthority} as
+   *     an unauthenticated claim, never certified (#474). The certificate's issuer is the approver
+   *     the authority established from the credential.
    * @param confirmSegment must equal {@code tenantId/subjectId}, restated by hand
    * @param dryRun report the scope without erasing
    */
@@ -185,15 +187,8 @@ public class ErasureController {
             command.issuedBy(),
             Optional.ofNullable(credential).filter(value -> !value.isBlank()));
 
-    ErasureAuthority.Decision decision;
-    try {
-      decision = authority.authorize(request);
-    } catch (RuntimeException e) {
-      // An authority that fails is a denial, never an allowance. Logged without the request, whose
-      // toString withholds the credential anyway, because the message may carry its own detail.
-      log.warn("erasure authority threw; refusing request {}", command.requestId(), e);
-      decision = new ErasureAuthority.Decision.Denied("erasure authorisation failed");
-    }
+    // No credential, no authority asked (owner decision B on #474); a throwing authority denies.
+    var decision = ErasureAuthority.decide(authority, request);
 
     if (decision instanceof ErasureAuthority.Decision.Denied denied) {
       // Logged at warn: refused erasures are exactly as interesting to an auditor as granted ones,
@@ -201,7 +196,8 @@ public class ErasureController {
       log.warn("erasure refused for request {}: {}", command.requestId(), denied.reason());
       return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(denied.reason()));
     }
-    var approvedBy = ((ErasureAuthority.Decision.Allowed) decision).approvedBy();
+    var allowed = (ErasureAuthority.Decision.Allowed) decision;
+    var approvedBy = allowed.approvedBy();
 
     if (command.dryRun()) {
       var body = new LinkedHashMap<String, Object>();
@@ -227,8 +223,9 @@ public class ErasureController {
     try {
       certificate =
           memory.erase(
-              com.integrallis.memory.api.security.Principal.user(
-                  command.subjectId(), command.tenantId()),
+              // As the approver the authority established, acting for the subject (#474): never
+              // the subject itself, and never the body's issuedBy.
+              allowed.principalFor(scope),
               scope,
               command.requestId(),
               begun -> {
@@ -326,19 +323,14 @@ public class ErasureController {
     }
     var scope = MemoryScope.of(tenantId, subjectId);
     var label = tenantId + "/" + subjectId;
-    ErasureAuthority.Decision decision;
-    try {
-      decision =
-          authority.authorize(
-              new ErasureAuthority.Request(
-                  label,
-                  requestId,
-                  "erasure status",
-                  Optional.ofNullable(credential).filter(value -> !value.isBlank())));
-    } catch (RuntimeException e) {
-      log.warn("erasure authority threw; refusing status of request {}", requestId, e);
-      decision = new ErasureAuthority.Decision.Denied("erasure authorisation failed");
-    }
+    var decision =
+        ErasureAuthority.decide(
+            authority,
+            new ErasureAuthority.Request(
+                label,
+                requestId,
+                "erasure status",
+                Optional.ofNullable(credential).filter(value -> !value.isBlank())));
     var found =
         decision instanceof ErasureAuthority.Decision.Allowed
             ? memory

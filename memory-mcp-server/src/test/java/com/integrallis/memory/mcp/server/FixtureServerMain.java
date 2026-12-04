@@ -44,6 +44,10 @@ public final class FixtureServerMain {
 
   static final String MALLORY_SECRET = "Mallory's locker code is 4417.";
 
+  static final String SESSION = "trip-planning";
+  static final String SESSION_TURN = "Jordan is planning the Lisbon trip.";
+  static final String MALLORY_SESSION_TURN = "Mallory is booking the Oslo flight.";
+
   static final Embedder EMBEDDER =
       new Embedder() {
         @Override
@@ -78,6 +82,26 @@ public final class FixtureServerMain {
       if (answer.startsWith("Not permitted") || answer.startsWith("Cannot")) {
         throw new IllegalStateException(answer);
       }
+    }
+    // A working-memory session of jordan's, which a read-only server must neither extend nor clear
+    // (#157).
+    var turn =
+        tools
+            .tool("working_memory_add")
+            .orElseThrow()
+            .call(Map.of("sessionId", SESSION, "userId", "jordan", "content", SESSION_TURN));
+    if (turn.startsWith("Not permitted") || turn.startsWith("Cannot")) {
+      throw new IllegalStateException(turn);
+    }
+    // Mallory's own session, which no call through a server acting for jordan can reach: the
+    // binding refuses a call naming mallory, and a call naming jordan addresses jordan's sessions.
+    var malloryTurn =
+        tools
+            .tool("working_memory_add")
+            .orElseThrow()
+            .call(Map.of("sessionId", "s-m", "userId", "mallory", "content", MALLORY_SESSION_TURN));
+    if (malloryTurn.startsWith("Not permitted") || malloryTurn.startsWith("Cannot")) {
+      throw new IllegalStateException(malloryTurn);
     }
     // Another user's memory in the same store, which a server acting for jordan must never serve.
     var answer =
