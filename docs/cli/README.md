@@ -153,8 +153,14 @@ compares it with the server's `/api/v1/config` (`admissionPolicy`, `isolationPol
 `taskOutcomeGate`, `erasure`, and for `MEMORY_ERASURE_SHARED_SECRET` only whether an
 `erasureAuthority` is installed, never the secret). A variable that matches passes silently; one
 that does not, or whose policy the server does not report, is a usage error (exit 2) naming it and
-what the server reports, before the command runs. Read the server's policy with
-`memory --server … config`.
+what the server reports, before the command runs; every command is refused while a variable
+differs, so unset it, or run one command without it (`env -u NAME memory --server … config`) to
+read the server's policy. Booleans take the spellings the server's configuration accepts: `true`/`false`,
+`on`/`off`, `yes`/`no`, `1`/`0`. memory-server does not read `MEMORY_ERASURE_ENABLED` or
+`MEMORY_ERASURE_SHARED_SECRET`: its erasure is `memory.server.erasure.enabled` and
+`memory.server.erasure.shared-secret` (environment `MEMORY_SERVER_ERASURE_ENABLED`,
+`MEMORY_SERVER_ERASURE_SHARED_SECRET`). The two `MEMORY_ERASURE_*` variables configure the
+embedded store only, and with `--server` they are checked against what the server reports.
 
 ### Remote mode
 

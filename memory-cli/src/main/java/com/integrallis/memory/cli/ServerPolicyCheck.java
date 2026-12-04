@@ -81,6 +81,7 @@ final class ServerPolicyCheck {
     }
     var config = reported.get();
     var mismatches = new ArrayList<String>();
+    var refused = new ArrayList<String>();
     for (var name : set) {
       var rule = RULES.get(name);
       if (rule == null) {
@@ -108,12 +109,24 @@ final class ServerPolicyCheck {
       }
     }
     if (!mismatches.isEmpty()) {
+      for (var name : set) {
+        if (mismatches.stream().anyMatch(line -> line.startsWith(name + " "))) {
+          refused.add(name);
+        }
+      }
+      var unset = new StringBuilder("env");
+      refused.forEach(name -> unset.append(" -u ").append(name));
       throw CliException.usage(
           String.join("; ", mismatches)
               + ". With --server these variables are checked against "
               + server
-              + " (the embedded store's policy is the server's to apply): unset them, or set"
-              + " them to what the server applies (see `memory config`).");
+              + " (the embedded store's policy is the server's to apply), and every command is"
+              + " refused while one differs. Unset it (`unset NAME` in this shell), or run one"
+              + " command without it, for example `"
+              + unset
+              + " memory --server "
+              + server
+              + " config` to read the policy the server applies.");
     }
   }
 
@@ -248,15 +261,19 @@ final class ServerPolicyCheck {
     return end < 0 ? "" : described.substring(end + 1).strip();
   }
 
-  /** The grants of an {@link IsolationPolicy#describe()}, in a canonical (sorted) order. */
+  /** The grants of an {@link IsolationPolicy#describe()}, as a canonical (sorted) set. */
   private static String grants(String described) {
-    var listed = token(described, "grants=").substring("grants=".length());
+    // The rest of the report after "grants=": an agent id may hold a space (#507 review).
+    var at = described.indexOf("grants=");
+    var listed = at < 0 ? "(not reported)" : described.substring(at + "grants=".length()).strip();
     if (listed.equals("none") || listed.isBlank()) {
       return "grants=none";
     }
+    // A set: the same grant named twice is one grant.
     return "grants="
         + Arrays.stream(listed.split(","))
             .map(String::strip)
+            .distinct()
             .sorted()
             .collect(Collectors.joining(","));
   }
