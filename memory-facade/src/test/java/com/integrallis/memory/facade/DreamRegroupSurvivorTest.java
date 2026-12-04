@@ -35,10 +35,13 @@ import org.junit.jupiter.api.Test;
 
 /**
  * When one proposal invalidates a duplicate group's survivor, the group is regrouped around a new
- * survivor elected by the rule the duplicate-merge stage and compaction use: highest trust, a
- * pinned copy before an unpinned one, then the earliest (#499 review, F2). Regrouping around the
- * earliest still-open copy proposed a merge the acceptance was bound to refuse (a CORROBORATED copy
- * closed in favour of a REPORTED one) and left the real merge for the next run.
+ * survivor elected by the rule the duplicate-merge stage uses ({@code
+ * MemoryStore.duplicateSurvivor}: highest trust, a pinned copy before an unpinned one, then the
+ * earliest), over every open copy of the group, not only the copies the stage proposed (#499 review
+ * F2, #504 review F-a). Regrouping around the earliest still-open copy proposed a merge the
+ * acceptance was bound to refuse (a CORROBORATED copy closed in favour of a REPORTED one) and left
+ * the real merge for the next run; electing over the proposed copies only missed a pinned copy,
+ * which the stage never proposes.
  */
 class DreamRegroupSurvivorTest {
 
@@ -64,9 +67,16 @@ class DreamRegroupSurvivorTest {
       };
 
   private static void remember(Memory memory, String id, String trust, Instant at) {
+    remember(memory, id, trust, false, at);
+  }
+
+  private static void remember(Memory memory, String id, String trust, boolean pinned, Instant at) {
     var metadata =
         new HashMap<String, String>(
             Map.of("authority", "AGENT", "topics", id, Trust.TRUST_KEY, trust));
+    if (pinned) {
+      metadata.put(com.integrallis.memory.core.LifecycleMaintenance.PINNED_KEY, "true");
+    }
     memory.remember(SELF, MemoryRecord.create(id, JORDAN, "semantic", TEXT, metadata, at));
   }
 
@@ -102,6 +112,33 @@ class DreamRegroupSurvivorTest {
                   id -> memory.engine().get(JORDAN, id).orElseThrow().validity().isOpenValidity())
               .toList();
       assertThat(open).containsExactly("c3");
+      assertThat(memory.dream(SELF, JORDAN).changes()).as("re-dreaming proposes nothing").isEmpty();
+    }
+  }
+
+  /**
+   * The reviewer's probe (#504 review F-a): a pinned CORROBORATED copy outranks the REPORTED ones
+   * once the AUTHORITATIVE survivor is retracted. The stage never proposes the pinned copy, so a
+   * regrouping that elected only among proposed copies chose r2, and p3 took a second run.
+   */
+  @Test
+  void aRegroupElectsOverEveryOpenCopyIncludingAPinnedOne() {
+    try (var memory =
+        Memory.builder().embedder(EMBEDDER).clock(CLOCK).dreamStages(DreamStages.NAMES).build()) {
+      remember(memory, "a1", "AUTHORITATIVE", T0);
+      memory.append(
+          JORDAN.withSession("s1"), MemoryMessage.user("No, " + TEXT, T0.plusSeconds(3600)));
+      remember(memory, "r2", "REPORTED", T0.plusSeconds(7200));
+      remember(memory, "p3", "CORROBORATED", true, T0.plusSeconds(7201));
+      remember(memory, "r4", "REPORTED", T0.plusSeconds(7202));
+
+      var proposal = memory.dream(SELF, JORDAN);
+      assertThat(proposal.changes().stream().map(DreamRegroupSurvivorTest::describe))
+          .as("the first run converges on the pinned CORROBORATED copy")
+          .containsExactlyInAnyOrder("INVALIDATE a1", "SUPERSEDE r2->p3", "SUPERSEDE r4->p3");
+      var accepted = memory.acceptProposal(SELF, JORDAN, proposal.id());
+      assertThat(accepted.applied())
+          .allSatisfy(applied -> assertThat(applied.outcome()).doesNotStartWith("not applied"));
       assertThat(memory.dream(SELF, JORDAN).changes()).as("re-dreaming proposes nothing").isEmpty();
     }
   }
