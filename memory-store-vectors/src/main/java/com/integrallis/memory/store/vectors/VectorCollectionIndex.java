@@ -1370,6 +1370,8 @@ public final class VectorCollectionIndex implements VectorIndex {
     // later), so the engine's candidates are a superset: each is checked exactly here, before the
     // cut to k, or closed records would take the slots of ones that held (#293 re-review).
     var exactAfter = filter.validAt().isPresent() && filter.knownAt().isPresent();
+    java.util.Collection<String> pool = null;
+    var widened = false;
     while (true) {
       engineSearches.incrementAndGet();
       var request =
@@ -1401,14 +1403,21 @@ public final class VectorCollectionIndex implements VectorIndex {
         // documents, and when those crowd the query it can come back with few matches or none
         // while more exist further out: measured in #494 on 20,000 records, 90% closed and nearest
         // the query, a search for 18,011 returned 0 of the 2,000 that held. Nor do tombstones or
-        // the exact check's drops say anything about what lies beyond the fetch. So the fetch
-        // doubles, and once the next pass would read half the collection or more, the records
-        // the filter can match are scanned exactly instead, which is cheaper than such a pass and
-        // is the only answer that proves nothing was missed.
-        var next = (long) fetch * 2;
-        if (next * 2 >= physical) {
-          return exactScan(unitQuery, k, filter, filterCandidates(filter));
+        // the exact check's drops say anything about what lies beyond the fetch. So the engine is
+        // given one widening, to twice the fetch, and after that, or at once when the widened
+        // fetch would reach the filter's candidates or half the collection, the candidates are
+        // scanned exactly. The scan reads every candidate, so it costs in proportion to the
+        // segment, not to k; it is bounded and it is the only answer that proves nothing was
+        // missed. Doubling until a pass read half the collection instead took about
+        // log2(physical / k) passes for a filter matching none (11 in the review of #495).
+        if (pool == null) {
+          pool = filterCandidates(filter);
         }
+        var next = (long) fetch * 2;
+        if (widened || next >= pool.size() || next * 2 >= physical) {
+          return exactScan(unitQuery, k, filter, pool);
+        }
+        widened = true;
         fetch = (int) next;
         continue;
       }

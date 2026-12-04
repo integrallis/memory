@@ -66,10 +66,10 @@ final class MemoryFilters {
   static final String EXPIRED_AT = "_expiredAt";
 
   /**
-   * The record's invalidation claims, each {@code <at>@<recordedAt>} in epoch millis, joined by
-   * {@code ;}: what reading validity as known at an instant needs (#293 re-review), since {@link
-   * #VALID_TO} counts every claim, including ones recorded later. Empty for an open record; absent
-   * on a document written before it existed.
+   * The record's invalidation claims, {@link #CLAIMS_VERSION} then each {@code <at>@<recordedAt>}
+   * in epoch millis, joined by {@code ;}: what reading validity as known at an instant needs (#293
+   * re-review), since {@link #VALID_TO} counts every claim, including ones recorded later. Empty
+   * for an open record; absent on a document written before it existed.
    *
    * <p>Both instants are rounded <em>up</em> (#494). {@code at} for the reason {@link #VALID_TO}
    * is. {@code recordedAt} because a claim counts as known when it was recorded no later than the
@@ -78,16 +78,18 @@ final class MemoryFilters {
    * the index dropped a record it keeps. Rounded up, the index can only miss a claim recorded
    * earlier in that millisecond, keeping a record hydration's exact re-check then removes.
    *
-   * <p>Only claims that change some known-time's answer are stored, at most {@link #MAX_CLAIMS} of
-   * them; see {@link #claims}.
+   * <p>Only claims that change some known-time's answer are stored; see {@link #claims}.
    */
   static final String CLAIMS = "_claims";
 
   /**
-   * The most claims {@link #CLAIMS} holds (#494). Reached only when each of 17 or more claims was
-   * recorded after, and closes before, every one stored so far; see {@link #claims}.
+   * Leads every non-empty {@link #CLAIMS} value written with recordedAt rounded up (#494). A value
+   * without it was written by d18fb7b2, which floored recordedAt; nothing rewrites those documents
+   * when a collection is reopened, so {@link #validToKnownAt} reads such a recordedAt as one
+   * millisecond later, which is never earlier than its ceiling: the old encoding then errs the same
+   * safe way the new one does (review of #495).
    */
-  static final int MAX_CLAIMS = 16;
+  static final String CLAIMS_VERSION = "2:";
 
   /**
    * Prefix for the record's own metadata.
@@ -166,7 +168,7 @@ final class MemoryFilters {
   }
 
   /**
-   * The {@link #CLAIMS} encoding of {@code invalidations}, bounded (#494).
+   * The {@link #CLAIMS} encoding of {@code invalidations} (#494).
    *
    * <p>The column answers one question: as known at {@code K}, the earliest {@code at} among claims
    * recorded by {@code K}. A claim recorded no earlier and closing no earlier than another never
@@ -174,11 +176,11 @@ final class MemoryFilters {
    * them are kept: in recording order, each strictly lowers the end. That is lossless, and a record
    * whose claims arrive in time order, the usual case, keeps one.
    *
-   * <p>Beyond that the column keeps the {@link #MAX_CLAIMS} most recently recorded. Dropping a
-   * claim can only raise the end the index computes for some known-time, so the index keeps a
-   * record {@link MemoryFilter#matches} may drop, never the reverse, and hydration's exact re-check
-   * removes it; the claims kept are the ones a recent known-time reads, so "as known now" stays
-   * exact.
+   * <p>Nothing beyond that is dropped, so the column is unbounded only for a record whose every
+   * claim was recorded after, and closes before, all the claims recorded earlier: each such claim
+   * changes the answer for some known-time. A cap was tried and removed (review of #495): a dropped
+   * claim made the index keep a record that did not hold, which took a slot before the cut to k,
+   * and hydration then left the recall short.
    */
   static String claims(java.util.Collection<InvalidationClaim> invalidations) {
     var rounded = new ArrayList<long[]>(invalidations.size());
@@ -198,13 +200,15 @@ final class MemoryFilters {
         end = claim[1];
       }
     }
-    var kept = frontier.subList(Math.max(0, frontier.size() - MAX_CLAIMS), frontier.size());
-    var out = new StringBuilder();
-    for (var claim : kept) {
-      if (!out.isEmpty()) {
+    if (frontier.isEmpty()) {
+      return "";
+    }
+    var out = new StringBuilder(CLAIMS_VERSION);
+    for (var i = 0; i < frontier.size(); i++) {
+      if (i > 0) {
         out.append(';');
       }
-      out.append(claim[1]).append('@').append(claim[0]);
+      out.append(frontier.get(i)[1]).append('@').append(frontier.get(i)[0]);
     }
     return out.toString();
   }
@@ -346,7 +350,8 @@ final class MemoryFilters {
   /**
    * The end of the valid window as known at {@code knownAt}: the earliest claim recorded by then
    * ({@link MemoryFilter#matches}'s reading). A document without {@link #CLAIMS}, written before it
-   * existed, answers open, so it is kept and the caller's exact check on the record decides.
+   * existed, answers open, so it is kept and the caller's exact check on the record decides. A
+   * value without {@link #CLAIMS_VERSION} is the old encoding, read as that field describes.
    */
   static double validToKnownAt(Map<String, MetadataValue> metadata, double knownAt) {
     var encoded = text(metadata, CLAIMS);
@@ -357,9 +362,16 @@ final class MemoryFilters {
     if (encoded.isEmpty()) {
       return end;
     }
+    // d18fb7b2 floored recordedAt; a millisecond later is never before the instant it floored.
+    var legacyLag = 0.0;
+    if (encoded.startsWith(CLAIMS_VERSION)) {
+      encoded = encoded.substring(CLAIMS_VERSION.length());
+    } else {
+      legacyLag = 1.0;
+    }
     for (var claim : encoded.split(";")) {
       var at = claim.indexOf('@');
-      if (Double.parseDouble(claim.substring(at + 1)) <= knownAt) {
+      if (Double.parseDouble(claim.substring(at + 1)) + legacyLag <= knownAt) {
         end = Math.min(end, Double.parseDouble(claim.substring(0, at)));
       }
     }
