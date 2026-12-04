@@ -5736,7 +5736,15 @@ public final class MemoryStore implements AutoCloseable {
       var limit =
           (int) Math.min((long) candidates * Math.max(1, recallDeepening), Integer.MAX_VALUE);
       var depth = candidates;
-      if (!narrowed.equals(scoped)) {
+      // Searched again at the same depth only when the narrowing excludes a hit the first window
+      // held; otherwise it would return the same hits (re-review of #487).
+      var first = retrieved;
+      if (!narrowed.equals(scoped)
+          && first.rankings().stream()
+              .flatMap(List::stream)
+              .map(hit -> load.apply(hit.id()))
+              .flatMap(Optional::stream)
+              .anyMatch(memory -> !narrowed.matches(memory))) {
         retrieved = retrieve(queryText, queryEmbedding, filter, narrowed, depth);
       }
       while (retrieved.saturated()

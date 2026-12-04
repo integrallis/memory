@@ -208,4 +208,64 @@ final class MemoryFilters {
     }
     return clauses.size() == 1 ? clauses.getFirst() : new Filter.And(List.copyOf(clauses));
   }
+
+  /**
+   * {@link #toFilter} evaluated in Java against one document's metadata, clause for clause: what
+   * the binding's exact scan of a selective filter's candidates uses (re-review of #487), so it
+   * answers exactly as the pushed-down filter, and so as {@link MemoryFilter#matches}.
+   */
+  static boolean matches(MemoryFilter filter, Map<String, MetadataValue> metadata) {
+    if (filter.scope().isPresent()) {
+      var required = filter.scope().get();
+      if (!required.segmentKey().equals(text(metadata, SEGMENT))) {
+        return false;
+      }
+      if (required.agentId().isPresent()
+          && !required.agentId().get().equals(text(metadata, AGENT))) {
+        return false;
+      }
+      if (required.sessionId().isPresent()
+          && !required.sessionId().get().equals(text(metadata, SESSION))) {
+        return false;
+      }
+    }
+    if (!filter.ownerAgents().isEmpty() && !filter.ownerAgents().contains(text(metadata, AGENT))) {
+      return false;
+    }
+    if (!filter.typeIds().isEmpty() && !filter.typeIds().contains(text(metadata, TYPE_ID))) {
+      return false;
+    }
+    if (filter.excludedTypeIds().contains(text(metadata, TYPE_ID))) {
+      return false;
+    }
+    if (filter.validAt().isPresent()) {
+      var t = epochMillis(filter.validAt().get());
+      if (!(number(metadata, VALID_FROM) <= t && number(metadata, VALID_TO) > t)) {
+        return false;
+      }
+    }
+    if (filter.knownAt().isPresent()) {
+      var t = epochMillis(filter.knownAt().get());
+      if (!(number(metadata, RECORDED_AT) <= t && number(metadata, EXPIRED_AT) > t)) {
+        return false;
+      }
+    }
+    if (filter.minImportance() > 0.0 && !(number(metadata, IMPORTANCE) >= filter.minImportance())) {
+      return false;
+    }
+    for (var required : filter.metadataEquals().entrySet()) {
+      if (!required.getValue().equals(text(metadata, METADATA_PREFIX + required.getKey()))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static String text(Map<String, MetadataValue> metadata, String key) {
+    return metadata.get(key) instanceof MetadataValue.Str str ? str.value() : null;
+  }
+
+  private static double number(Map<String, MetadataValue> metadata, String key) {
+    return metadata.get(key) instanceof MetadataValue.Num num ? num.value() : Double.NaN;
+  }
 }
