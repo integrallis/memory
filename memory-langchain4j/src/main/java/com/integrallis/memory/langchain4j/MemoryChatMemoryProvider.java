@@ -426,24 +426,26 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
    * thread's next save of that conversation; at most {@value #STORE_READS_PER_THREAD} conversations
    * per thread, least recently read dropped.
    */
-  private final ThreadLocal<
-          java.util.LinkedHashMap<
-              MemoryScope, java.util.Map<dev.langchain4j.data.message.ChatMessage, String>>>
-      storeReads =
-          ThreadLocal.withInitial(
-              () ->
-                  new java.util.LinkedHashMap<>(16, 0.75f, true) {
-                    @java.io.Serial private static final long serialVersionUID = 1L;
+  private final ThreadLocal<StoreReads> storeReads = ThreadLocal.withInitial(StoreReads::new);
 
-                    @Override
-                    protected boolean removeEldestEntry(
-                        java.util.Map.Entry<
-                                MemoryScope,
-                                java.util.Map<dev.langchain4j.data.message.ChatMessage, String>>
-                            eldest) {
-                      return size() > STORE_READS_PER_THREAD;
-                    }
-                  });
+  /** One thread's last store reads, least recently read dropped past the bound. */
+  private static final class StoreReads
+      extends java.util.LinkedHashMap<
+          MemoryScope, java.util.Map<dev.langchain4j.data.message.ChatMessage, String>> {
+    @java.io.Serial private static final long serialVersionUID = 1L;
+
+    StoreReads() {
+      super(16, 0.75f, true);
+    }
+
+    @Override
+    protected boolean removeEldestEntry(
+        java.util.Map.Entry<
+                MemoryScope, java.util.Map<dev.langchain4j.data.message.ChatMessage, String>>
+            eldest) {
+      return size() > STORE_READS_PER_THREAD;
+    }
+  }
 
   /** This thread read {@code handed} of {@code scope} through a store. */
   void storeRead(
