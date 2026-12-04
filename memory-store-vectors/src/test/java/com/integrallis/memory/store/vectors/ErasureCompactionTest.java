@@ -97,7 +97,7 @@ class ErasureCompactionTest {
       index.commit();
       index.upsert(record("other", "Copperfield55"), new float[] {0, 0, 1});
       index.commit();
-      index.delete("erased");
+      index.delete(SCOPE, "erased");
       index.commit();
       assertThat(generationsHolding(root, "erased")).isNotEmpty();
 
@@ -167,14 +167,14 @@ class ErasureCompactionTest {
       index.commit();
       index.compactionHooks(
           () -> {
-            index.delete("erased-mid-pass");
+            index.delete(SCOPE, "erased-mid-pass");
             index.upsertRecord(forgotten.invalidate(T0.plusSeconds(10)));
             index.commit();
           });
 
       index.compact();
 
-      assertThat(index.contains("erased-mid-pass")).as("resurrected").isFalse();
+      assertThat(index.contains(SCOPE, "erased-mid-pass")).as("resurrected").isFalse();
       var validNow =
           index.search(new float[] {1, 0, 0}, 5, MemoryFilter.any().validAt(T0.plusSeconds(20)));
       assertThat(validNow.stream().map(ScoredId::id)).doesNotContain("forgotten-mid-pass");
@@ -183,7 +183,7 @@ class ErasureCompactionTest {
       assertThat(generationsHolding(root, "erased-mid-pass")).isEmpty();
     }
     try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
-      assertThat(reopened.contains("erased-mid-pass")).isFalse();
+      assertThat(reopened.contains(SCOPE, "erased-mid-pass")).isFalse();
       assertThat(
               reopened
                   .search(new float[] {1, 0, 0}, 5, MemoryFilter.any().validAt(T0.plusSeconds(20)))
@@ -216,7 +216,7 @@ class ErasureCompactionTest {
     }
     try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
       assertThat(reopened.size()).isEqualTo(1);
-      assertThat(reopened.contains(PLACEHOLDER)).as("deleted on open").isFalse();
+      assertThat(reopened.holdsDocument(PLACEHOLDER)).as("deleted on open").isFalse();
       assertThatThrownBy(
               () -> reopened.upsert(record(PLACEHOLDER, "a memory"), new float[] {1, 0, 0}))
           .isInstanceOf(IllegalArgumentException.class)
@@ -233,7 +233,7 @@ class ErasureCompactionTest {
     try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
       index.upsert(record("erased", "Quillfeather7Z9"), new float[] {1, 0, 0});
       index.commit();
-      index.delete("erased");
+      index.delete(SCOPE, "erased");
       index.commit();
 
       index.compact();
@@ -258,7 +258,7 @@ class ErasureCompactionTest {
       index.upsert(record("erased", "Quillfeather7Z9"), new float[] {1, 0, 0});
       index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
       index.commit();
-      index.delete("erased");
+      index.delete(SCOPE, "erased");
       index.commit();
 
       assertThatThrownBy(index::compact).hasMessageContaining("pruner did not delete");

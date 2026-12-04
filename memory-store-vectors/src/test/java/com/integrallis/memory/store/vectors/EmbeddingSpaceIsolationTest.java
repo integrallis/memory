@@ -208,7 +208,7 @@ class EmbeddingSpaceIsolationTest {
     try (var rebuilt = VectorCollectionIndex.rebuildIn(root, B)) {
       // Never partial: not one of A's vectors survives into B's space.
       assertThat(rebuilt.size()).isZero();
-      assertThat(rebuilt.contains("a")).isFalse();
+      assertThat(rebuilt.contains(SCOPE, "a")).isFalse();
       assertThat(rebuilt.recipe()).contains(B);
       fill(rebuilt);
     }

@@ -196,7 +196,7 @@ public final class Compaction {
       if (retired.contains(original.id())) {
         continue;
       }
-      var vector = store.vectorOf(original.id());
+      var vector = store.vectorOf(original.scope(), original.id());
       if (vector.isEmpty()) {
         continue;
       }

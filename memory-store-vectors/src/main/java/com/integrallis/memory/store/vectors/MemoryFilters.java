@@ -297,6 +297,15 @@ final class MemoryFilters {
    * answers exactly as the pushed-down filter, and so as {@link MemoryFilter#matches}.
    */
   static boolean matches(MemoryFilter filter, Map<String, MetadataValue> metadata) {
+    return matches(filter, metadata, () -> {});
+  }
+
+  /**
+   * {@link #matches(MemoryFilter, Map)}, calling {@code malformed} when the document's {@link
+   * #CLAIMS} value cannot be read in full (#502), so the index can count the corruption.
+   */
+  static boolean matches(
+      MemoryFilter filter, Map<String, MetadataValue> metadata, Runnable malformed) {
     if (filter.scope().isPresent()) {
       var required = filter.scope().get();
       if (!required.segmentKey().equals(text(metadata, SEGMENT))) {
@@ -324,7 +333,7 @@ final class MemoryFilters {
       var t = epochMillis(filter.validAt().get());
       var validTo =
           filter.knownAt().isPresent()
-              ? validToKnownAt(metadata, epochMillis(filter.knownAt().get()))
+              ? validToKnownAt(metadata, epochMillis(filter.knownAt().get()), malformed)
               : number(metadata, VALID_TO);
       if (!(number(metadata, VALID_FROM) <= t && validTo > t)) {
         return false;
@@ -354,13 +363,22 @@ final class MemoryFilters {
    * value without {@link #CLAIMS_VERSION} is the old encoding, read as that field describes.
    */
   static double validToKnownAt(Map<String, MetadataValue> metadata, double knownAt) {
+    return validToKnownAt(metadata, knownAt, () -> {});
+  }
+
+  /**
+   * {@link #validToKnownAt(Map, double)}, reading a value it cannot parse as holding fewer claims
+   * (#502): the bare {@link #CLAIMS_VERSION}, or a segment that is not {@code <at>@<recordedAt>} in
+   * numbers. No writer produces one, but one such value used to throw on every known-time search
+   * over its document. Fewer claims means a later end, so the document is over-included, the
+   * direction hydration's exact check on the record corrects; {@code malformed} is called once for
+   * the value so the corruption is counted rather than silent.
+   */
+  static double validToKnownAt(
+      Map<String, MetadataValue> metadata, double knownAt, Runnable malformed) {
     var encoded = text(metadata, CLAIMS);
-    if (encoded == null) {
+    if (encoded == null || encoded.isEmpty()) {
       return OPEN;
-    }
-    var end = OPEN;
-    if (encoded.isEmpty()) {
-      return end;
     }
     // d18fb7b2 floored recordedAt; a millisecond later is never before the instant it floored.
     var legacyLag = 0.0;
@@ -369,13 +387,63 @@ final class MemoryFilters {
     } else {
       legacyLag = 1.0;
     }
-    for (var claim : encoded.split(";")) {
-      var at = claim.indexOf('@');
-      if (Double.parseDouble(claim.substring(at + 1)) + legacyLag <= knownAt) {
-        end = Math.min(end, Double.parseDouble(claim.substring(0, at)));
+    var end = OPEN;
+    var unreadable = encoded.isEmpty();
+    for (var claim : encoded.split(";", -1)) {
+      var parsed = parseClaim(claim);
+      if (parsed == null) {
+        unreadable = true;
+        continue;
+      }
+      if (parsed[1] + legacyLag <= knownAt) {
+        end = Math.min(end, parsed[0]);
       }
     }
+    if (unreadable) {
+      malformed.run();
+    }
     return end;
+  }
+
+  /**
+   * Whether a stored {@link #CLAIMS} value is in the current encoding and reads in full: present,
+   * and either empty or {@link #CLAIMS_VERSION} followed by parseable claims. What the store's
+   * reindex rewrites otherwise (#501, #502).
+   */
+  static boolean claimsCurrent(Map<String, MetadataValue> metadata) {
+    var encoded = text(metadata, CLAIMS);
+    if (encoded == null) {
+      return false;
+    }
+    if (encoded.isEmpty()) {
+      return true;
+    }
+    if (!encoded.startsWith(CLAIMS_VERSION) || encoded.length() == CLAIMS_VERSION.length()) {
+      return false;
+    }
+    for (var claim : encoded.substring(CLAIMS_VERSION.length()).split(";", -1)) {
+      if (parseClaim(claim) == null) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** {@code <at>@<recordedAt>} as two finite numbers, or null when it is not that. */
+  private static double[] parseClaim(String claim) {
+    var at = claim.indexOf('@');
+    if (at <= 0 || at == claim.length() - 1) {
+      return null;
+    }
+    try {
+      var end = Double.parseDouble(claim.substring(0, at));
+      var recorded = Double.parseDouble(claim.substring(at + 1));
+      return Double.isFinite(end) && Double.isFinite(recorded)
+          ? new double[] {end, recorded}
+          : null;
+    } catch (NumberFormatException notANumber) {
+      return null;
+    }
   }
 
   private static String text(Map<String, MetadataValue> metadata, String key) {

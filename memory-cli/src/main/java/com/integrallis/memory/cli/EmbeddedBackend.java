@@ -966,7 +966,9 @@ final class EmbeddedBackend implements Backend {
   private void indexSegment() {
     var engine = memory.engine();
     var missing =
-        engine.records(segment()).stream().filter(record -> !vectors.contains(record.id())).count();
+        engine.records(segment()).stream()
+            .filter(record -> !vectors.contains(record.scope(), record.id()))
+            .count();
     if (missing > 0 && vectors instanceof VectorCollectionIndex) {
       env.err()
           .println(

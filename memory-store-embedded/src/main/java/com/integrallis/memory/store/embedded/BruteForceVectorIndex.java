@@ -16,6 +16,7 @@
 package com.integrallis.memory.store.embedded;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.memory.api.store.CommitResult;
@@ -44,7 +45,9 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class BruteForceVectorIndex implements VectorIndex {
 
-  private final Map<String, Entry> entries = new ConcurrentHashMap<>();
+  /** By segment and id (#500): ids are unique within a segment, not across segments. */
+  private final Map<EntryKey, Entry> entries = new ConcurrentHashMap<>();
+
   private final AtomicLong generation = new AtomicLong();
   private final int dimension;
 
@@ -66,32 +69,32 @@ public final class BruteForceVectorIndex implements VectorIndex {
     Objects.requireNonNull(record, "record");
     Objects.requireNonNull(vector, "vector");
     requireDimension(vector.length, "vector");
-    entries.put(record.id(), new Entry(record, normalised(vector)));
+    entries.put(EntryKey.of(record), new Entry(record, normalised(vector)));
   }
 
   @Override
   public boolean upsertRecord(MemoryRecord record) {
     Objects.requireNonNull(record, "record");
     return entries.computeIfPresent(
-            record.id(), (id, existing) -> new Entry(record, existing.vector()))
+            EntryKey.of(record), (key, existing) -> new Entry(record, existing.vector()))
         != null;
   }
 
   @Override
-  public boolean delete(String id) {
-    return entries.remove(Objects.requireNonNull(id, "id")) != null;
+  public boolean delete(MemoryScope segment, String id) {
+    return entries.remove(EntryKey.of(segment, id)) != null;
   }
 
   @Override
-  public boolean contains(String id) {
-    return entries.containsKey(Objects.requireNonNull(id, "id"));
+  public boolean contains(MemoryScope segment, String id) {
+    return entries.containsKey(EntryKey.of(segment, id));
   }
 
   @Override
-  public Optional<float[]> vectorOf(String id) {
-    Objects.requireNonNull(id, "id");
+  public Optional<float[]> vectorOf(MemoryScope segment, String id) {
     // Copied on the way out: the stored array is the index's own state.
-    return Optional.ofNullable(entries.get(id)).map(entry -> entry.vector().clone());
+    return Optional.ofNullable(entries.get(EntryKey.of(segment, id)))
+        .map(entry -> entry.vector().clone());
   }
 
   @Override

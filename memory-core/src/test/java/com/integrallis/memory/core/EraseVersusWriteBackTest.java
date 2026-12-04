@@ -175,8 +175,8 @@ class EraseVersusWriteBackTest {
     var lexical = 0;
     for (var i = 0; i < RECORDS; i++) {
       var id = ERASED.scopeId() + "-m-" + i;
-      vectors += rig.vectors().contains(id) ? 1 : 0;
-      lexical += rig.text().contains(id) ? 1 : 0;
+      vectors += rig.vectors().contains(ERASED, id) ? 1 : 0;
+      lexical += rig.text().contains(ERASED, id) ? 1 : 0;
     }
     if (vectors > 0) {
       leftovers.add(vectors + " vectors indexed");
@@ -282,8 +282,8 @@ class EraseVersusWriteBackTest {
     for (var i = 0; i < written; i++) {
       var id = "r-" + i;
       var document = stored.contains(id);
-      var vector = rig.vectors().contains(id);
-      var lexical = rig.text().contains(id);
+      var vector = rig.vectors().contains(ERASED, id);
+      var lexical = rig.text().contains(ERASED, id);
       if (document != vector || document != lexical) {
         problems.add(id + " document=" + document + " vector=" + vector + " lexical=" + lexical);
       }

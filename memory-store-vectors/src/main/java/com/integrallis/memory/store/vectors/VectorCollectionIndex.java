@@ -16,6 +16,7 @@
 package com.integrallis.memory.store.vectors;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.memory.api.store.CommitResult;
@@ -115,6 +116,12 @@ public final class VectorCollectionIndex implements VectorIndex {
 
   /** How many times {@link #loadMembers} read the collection; once per index, at most. */
   private final AtomicLong membershipLoads = new AtomicLong();
+
+  /**
+   * The documents a read found with a {@code _claims} value it could not parse in full (#502), by
+   * document id: reported by {@link #diagnostics} so corruption is visible rather than silent.
+   */
+  private final java.util.Set<String> malformedClaims = ConcurrentHashMap.newKeySet();
 
   private final AtomicLong engineSearches = new AtomicLong();
   private final AtomicLong recordsScanned = new AtomicLong();
@@ -1226,7 +1233,15 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   @Override
   public Map<String, String> diagnostics() {
-    return opened == null ? Map.of() : opened.asMap();
+    var malformed = malformedClaims.size();
+    if (opened == null && malformed == 0) {
+      return Map.of();
+    }
+    var out = new LinkedHashMap<String, String>(opened == null ? Map.of() : opened.asMap());
+    // Documents whose _claims a known-time read could not parse, and so read as holding fewer
+    // claims (#502); the store's reindex rewrites them from their records.
+    out.put("malformedClaims", String.valueOf(malformed));
+    return Collections.unmodifiableMap(out);
   }
 
   @Override
@@ -1243,12 +1258,25 @@ public final class VectorCollectionIndex implements VectorIndex {
       throw new IllegalArgumentException(
           "vector has " + vector.length + " dimensions, index has " + dimension);
     }
-    var unit = normalised(vector);
+    write(record, normalised(vector));
+  }
+
+  /**
+   * Writes {@code record}'s document under its segment-qualified id (#500), and removes the
+   * document an older build wrote for the same segment and id under the bare id, in the same staged
+   * batch, so the two are never searchable together.
+   */
+  private void write(MemoryRecord record, float[] unit) {
+    var segmentKey = record.scope().segmentKey();
+    var documentId = documentId(segmentKey, record.id());
     collection.upsert(
         Document.withHash(
-            record.id(), unit, record.contentHash(), MemoryFilters.metadataOf(record)));
-    vectors.put(record.id(), unit);
-    addMember(record.id(), record.scope().segmentKey(), record.scope().agentId().orElse(""));
+            documentId, unit, record.contentHash(), MemoryFilters.metadataOf(record)));
+    vectors.put(documentId, unit);
+    addMember(documentId, segmentKey, record.scope().agentId().orElse(""));
+    if (holdsLegacy(segmentKey, record.id())) {
+      dropDocument(record.id());
+    }
   }
 
   /**
@@ -1258,50 +1286,135 @@ public final class VectorCollectionIndex implements VectorIndex {
    * supersession, none of which change the text and so none of which should pay for an embedding.
    * An access-time touch does not come here at all (#339): it changes nothing this collection
    * stores. Returns false when the id is unknown rather than inventing a zero vector, because a
-   * record with no embedding would be silently unreachable by search.
+   * record with no embedding would be silently unreachable by search. A document an older build
+   * wrote under the bare id is rewritten under the segment-qualified one.
    */
   @Override
   public boolean upsertRecord(MemoryRecord record) {
     Objects.requireNonNull(record, "record");
     refuseReserved(record);
-    var existing = vectorOf(record.id()).orElse(null);
+    var existing = vectorOf(record.scope(), record.id()).orElse(null);
     if (existing == null) {
       return false;
     }
-    collection.upsert(
-        Document.withHash(
-            record.id(), existing, record.contentHash(), MemoryFilters.metadataOf(record)));
+    write(record, existing);
     return true;
   }
 
+  /**
+   * True for a document an older build wrote: under the bare id (before #500), without a {@code
+   * _claims} column (before #486, #501), or with one in the floored encoding or unreadable (#494,
+   * #502). Rewriting it with {@link #upsertRecord} gives it the current id and encoding.
+   */
   @Override
-  public boolean delete(String id) {
-    Objects.requireNonNull(id, "id");
-    vectors.remove(id);
-    removeMember(id);
-    return collection.delete(id);
+  public boolean needsRefresh(MemoryRecord record) {
+    Objects.requireNonNull(record, "record");
+    var segmentKey = record.scope().segmentKey();
+    var document = collection.get(documentId(segmentKey, record.id()));
+    if (document == null) {
+      return holdsLegacy(segmentKey, record.id());
+    }
+    return !MemoryFilters.claimsCurrent(document.metadata());
   }
 
   @Override
-  public boolean contains(String id) {
+  public boolean delete(MemoryScope segment, String id) {
+    Objects.requireNonNull(segment, "segment");
     Objects.requireNonNull(id, "id");
-    return collection.contains(id);
+    var segmentKey = segment.segmentKey();
+    var legacy = holdsLegacy(segmentKey, id);
+    var removed = dropDocument(documentId(segmentKey, id));
+    if (legacy) {
+      removed |= dropDocument(id);
+    }
+    return removed;
+  }
+
+  private boolean dropDocument(String documentId) {
+    vectors.remove(documentId);
+    removeMember(documentId);
+    malformedClaims.remove(documentId);
+    return collection.delete(documentId);
   }
 
   @Override
-  public Optional<float[]> vectorOf(String id) {
-    Objects.requireNonNull(id, "id");
-    var cached = vectors.get(id);
+  public boolean contains(MemoryScope segment, String id) {
+    return resolve(segment, id) != null;
+  }
+
+  @Override
+  public Optional<float[]> vectorOf(MemoryScope segment, String id) {
+    var documentId = resolve(segment, id);
+    return documentId == null ? Optional.empty() : vectorOfDocument(documentId);
+  }
+
+  private Optional<float[]> vectorOfDocument(String documentId) {
+    var cached = vectors.get(documentId);
     if (cached != null) {
       return Optional.of(cached.clone());
     }
-    if (!collection.contains(id)) {
+    if (!collection.contains(documentId)) {
       return Optional.empty();
     }
     // Present in the collection but not cached: a reopened persistent collection, whose vectors
     // are on disk and whose cache is cold. Pay the one full scan and keep the result.
     hydrate();
-    return Optional.ofNullable(vectors.get(id)).map(float[]::clone);
+    return Optional.ofNullable(vectors.get(documentId)).map(float[]::clone);
+  }
+
+  /**
+   * The id of the document holding {@code id} in {@code segment}'s segment, or null: the
+   * segment-qualified document, or else one an older build wrote under the bare id for this
+   * segment.
+   */
+  private String resolve(MemoryScope segment, String id) {
+    Objects.requireNonNull(segment, "segment");
+    Objects.requireNonNull(id, "id");
+    var segmentKey = segment.segmentKey();
+    var qualified = documentId(segmentKey, id);
+    // The cache first: it holds a write staged since the last commit, which the collection does
+    // not report yet, so a refresh right after an upsert finds its vector.
+    if (vectors.containsKey(qualified) || collection.contains(qualified)) {
+      return qualified;
+    }
+    return holdsLegacy(segmentKey, id) ? id : null;
+  }
+
+  /**
+   * Whether the collection holds a document an older build wrote under the bare {@code id} for this
+   * segment (before #500). Read compatibly so a collection written then keeps working before the
+   * store's reindex rewrites its documents; its {@code _segment} column says whose it is, so
+   * another segment's bare document under the same id is never taken for this one's.
+   */
+  private boolean holdsLegacy(String segmentKey, String id) {
+    if (id.indexOf(SEPARATOR) >= 0 || !collection.contains(id)) {
+      return false;
+    }
+    var document = collection.get(id);
+    return document != null
+        && document.metadata().get(MemoryFilters.SEGMENT)
+            instanceof com.integrallis.vectors.core.MetadataValue.Str segment
+        && segment.value().equals(segmentKey);
+  }
+
+  /**
+   * The separator between a document id's segment key and record id: the one {@link
+   * MemoryScope#segmentKey()} already joins tenant and scope with. No part of a segment key, and no
+   * record id the index accepts, may contain it, so the record id is what follows the last one.
+   */
+  static final char SEPARATOR = '\u001F';
+
+  /** The document id of record {@code id} in the segment {@code segmentKey} (#500). */
+  static String documentId(String segmentKey, String id) {
+    return segmentKey + SEPARATOR + id;
+  }
+
+  /**
+   * The record id a document id names: what follows its last separator, or the whole id for a
+   * document an older build wrote under the bare record id.
+   */
+  static String recordIdOf(String documentId) {
+    return documentId.substring(documentId.lastIndexOf(SEPARATOR) + 1);
   }
 
   @Override
@@ -1387,10 +1500,13 @@ public final class VectorCollectionIndex implements VectorIndex {
         if (PLACEHOLDER_ID.equals(hit.id())) {
           continue; // the erasure purge's placeholder, live for an instant (#317)
         }
-        if (exactAfter && !MemoryFilters.matches(filter, hit.document().metadata())) {
+        var documentId = hit.id();
+        if (exactAfter
+            && !MemoryFilters.matches(
+                filter, hit.document().metadata(), () -> malformedClaims.add(documentId))) {
           continue;
         }
-        scored.add(new ScoredId(hit.id(), cosine(unitQuery, hit)));
+        scored.add(new ScoredId(recordIdOf(documentId), cosine(unitQuery, hit)));
       }
       // The order and tie-break of BruteForceVectorIndex, so the two answer alike wherever the
       // engine's candidates contain the exact answer.
@@ -1527,10 +1643,12 @@ public final class VectorCollectionIndex implements VectorIndex {
     for (var id : candidates) {
       recordsScanned.incrementAndGet();
       var document = collection.get(id);
-      if (document == null || !MemoryFilters.matches(filter, document.metadata())) {
+      if (document == null
+          || !MemoryFilters.matches(filter, document.metadata(), () -> malformedClaims.add(id))) {
         continue;
       }
-      var stored = document.vector() != null ? document.vector() : vectorOf(id).orElse(null);
+      var stored =
+          document.vector() != null ? document.vector() : vectorOfDocument(id).orElse(null);
       if (stored == null || stored.length != unitQuery.length) {
         continue;
       }
@@ -1540,7 +1658,7 @@ public final class VectorCollectionIndex implements VectorIndex {
       for (var i = 0; i < stored.length; i++) {
         sum += (double) unitQuery[i] * stored[i];
       }
-      scored.add(new ScoredId(id, (float) sum));
+      scored.add(new ScoredId(recordIdOf(id), (float) sum));
     }
     scored.sort(Comparator.comparingDouble(ScoredId::score).reversed().thenComparing(ScoredId::id));
     return List.copyOf(scored.subList(0, Math.min(k, scored.size())));
@@ -1557,6 +1675,11 @@ public final class VectorCollectionIndex implements VectorIndex {
   /** Records the exact scan examined since {@link #resetSearchWork}. */
   long recordsScanned() {
     return recordsScanned.get();
+  }
+
+  /** Whether the collection holds a document under exactly this document id; for tests. */
+  boolean holdsDocument(String documentId) {
+    return collection.contains(documentId);
   }
 
   /** How many times the segment membership was filled from the collection; for tests. */
@@ -1750,6 +1873,12 @@ public final class VectorCollectionIndex implements VectorIndex {
       throw new IllegalArgumentException(
           "the id " + PLACEHOLDER_ID + " is reserved by the erasure purge (#317)");
     }
+    if (record.id().indexOf(SEPARATOR) >= 0) {
+      // A document id is <segment key><separator><id>; a separator in the id would read back as a
+      // different record id (#500).
+      throw new IllegalArgumentException(
+          "a memory id may not contain U+001F, the separator of the index's document ids");
+    }
   }
 
   /** Written and deleted by the erasure purge's extra commit; never a memory, never returned. */
@@ -1794,6 +1923,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     vectors.clear();
     members.clear();
     memberOf.clear();
+    malformedClaims.clear();
     collection.commit();
   }
 

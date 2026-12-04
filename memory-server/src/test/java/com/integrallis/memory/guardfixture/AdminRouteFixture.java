@@ -89,7 +89,8 @@ public class AdminRouteFixture {
       String id,
       com.integrallis.memory.core.consolidation.PredicateConsolidationPlan plan) {
     var certificates = memory.engine().erasureLedger().entries();
-    var vector = memory.engine().vectorOf(id);
+    var vector =
+        memory.engine().vectorOf(com.integrallis.memory.api.model.MemoryScope.of("acme", id), id);
     memory
         .engine()
         .applyPredicateConsolidation(

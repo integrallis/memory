@@ -16,6 +16,7 @@
 package com.integrallis.memory.store.embedded;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.memory.api.store.CommitResult;
@@ -55,7 +56,9 @@ public final class Bm25TextIndex implements TextIndex {
   /** Length-normalisation strength, in {@code [0, 1]}. The conventional value. */
   private static final double B = 0.75;
 
-  private final Map<String, Entry> entries = new ConcurrentHashMap<>();
+  /** By segment and id (#500): ids are unique within a segment, not across segments. */
+  private final Map<EntryKey, Entry> entries = new ConcurrentHashMap<>();
+
   private final AtomicLong generation = new AtomicLong();
   private final Tokenizer tokenizer;
 
@@ -75,17 +78,17 @@ public final class Bm25TextIndex implements TextIndex {
   @Override
   public void index(MemoryRecord record) {
     Objects.requireNonNull(record, "record");
-    entries.put(record.id(), new Entry(record, termFrequencies(record.content())));
+    entries.put(EntryKey.of(record), new Entry(record, termFrequencies(record.content())));
   }
 
   @Override
-  public boolean delete(String id) {
-    return entries.remove(Objects.requireNonNull(id, "id")) != null;
+  public boolean delete(MemoryScope segment, String id) {
+    return entries.remove(EntryKey.of(segment, id)) != null;
   }
 
   @Override
-  public boolean contains(String id) {
-    return entries.containsKey(Objects.requireNonNull(id, "id"));
+  public boolean contains(MemoryScope segment, String id) {
+    return entries.containsKey(EntryKey.of(segment, id));
   }
 
   @Override

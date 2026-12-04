@@ -182,7 +182,7 @@ class UpdateGateIT {
         T0,
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
             "test: writes the engine directly"));
-    assertThat(index.delete("i6")).isTrue();
+    assertThat(index.delete(SCOPE, "i6")).isTrue();
 
     var candidate =
         MemoryRecord.create(

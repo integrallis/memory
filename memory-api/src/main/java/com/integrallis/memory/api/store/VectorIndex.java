@@ -16,6 +16,7 @@
 package com.integrallis.memory.api.store;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
 import java.util.List;
@@ -34,6 +35,14 @@ import java.util.Optional;
  *
  * <p>Writes are staged until {@link #commit()}, mirroring the generation model of the underlying
  * vector store: readers see a consistent snapshot and never a half-written batch.
+ *
+ * <p><b>An entry is named by its record's segment and id, never by the id alone (#500).</b> Record
+ * ids are unique within a segment ({@link MemoryScope#segmentKey()}) and not across segments: the
+ * summary tier numbers its summaries per segment, and a library caller chooses its own ids. So
+ * every lookup by id takes the segment too, and an upsert in one segment never replaces, and a
+ * delete never removes, another segment's entry under the same id. {@link #search} returns bare
+ * ids; a filter that names a scope returns that segment's entries only, and one that names none may
+ * return the same id once for each segment holding it.
  */
 public interface VectorIndex extends AutoCloseable {
 
@@ -41,7 +50,8 @@ public interface VectorIndex extends AutoCloseable {
   int dimension();
 
   /**
-   * Indexes {@code record} under its identifier with {@code vector}, replacing any existing entry.
+   * Indexes {@code record} under its segment and identifier with {@code vector}, replacing any
+   * existing entry for that segment and identifier and no other.
    *
    * @throws IllegalArgumentException if the vector's length is not {@link #dimension()}
    */
@@ -61,29 +71,50 @@ public interface VectorIndex extends AutoCloseable {
    * either. An implementation must not store or filter on them, or it will serve stale values.
    *
    * @return {@code true} if the memory was indexed and its attributes were refreshed; {@code false}
-   *     if no entry exists for the record's identifier, in which case nothing is stored
+   *     if no entry exists for the record's segment and identifier, in which case nothing is stored
    */
   boolean upsertRecord(MemoryRecord record);
 
   /**
-   * Removes the entry for {@code id}.
+   * Whether the entry for {@code record} was written in an encoding older than the one this index
+   * writes now, so that it cannot answer every {@link MemoryFilter} exactly until {@link
+   * #upsertRecord} rewrites it from the record (#500, #501). The index alone cannot rewrite such an
+   * entry, because the fields it lacks come from the record; the store's reindex, which holds the
+   * records, asks this of each one and rewrites those that answer true.
    *
-   * @return {@code true} if an entry was removed
+   * <p>False by default, and for an index that keeps nothing across a restart.
    */
-  boolean delete(String id);
-
-  /** Whether an entry exists for {@code id}. */
-  boolean contains(String id);
+  default boolean needsRefresh(MemoryRecord record) {
+    return false;
+  }
 
   /**
-   * The embedding indexed for {@code id}, or empty if none is.
+   * Removes the entry for {@code id} in {@code segment}'s segment; another segment's entry under
+   * the same id stays.
+   *
+   * @param segment any scope of the segment; agent and session narrowing are ignored
+   * @return {@code true} if an entry was removed
+   */
+  boolean delete(MemoryScope segment, String id);
+
+  /**
+   * Whether an entry exists for {@code id} in {@code segment}'s segment.
+   *
+   * @param segment any scope of the segment; agent and session narrowing are ignored
+   */
+  boolean contains(MemoryScope segment, String id);
+
+  /**
+   * The embedding indexed for {@code id} in {@code segment}'s segment, or empty if none is.
    *
    * <p>Returned unit-length, so a dot product between two of them is their cosine similarity. That
    * is what a diversity re-rank needs: comparing candidates to each other rather than to the query.
    * Implementations return a copy — a caller must not be able to corrupt the index by mutating what
    * it reads.
+   *
+   * @param segment any scope of the segment; agent and session narrowing are ignored
    */
-  Optional<float[]> vectorOf(String id);
+  Optional<float[]> vectorOf(MemoryScope segment, String id);
 
   /** The number of indexed memories. */
   int size();

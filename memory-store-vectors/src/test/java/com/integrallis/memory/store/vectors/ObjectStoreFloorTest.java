@@ -280,7 +280,7 @@ class ObjectStoreFloorTest {
 
       // What an erasure purge pass does: delete, compact every store, then the floor's step.
       floor.documentStore().delete("memory:acme:jordan:secret");
-      index.delete("secret");
+      index.delete(SCOPE, "secret");
       index.commit();
       floor.commit();
       assertThat(anyObjectContains(backend, secret))

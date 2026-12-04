@@ -139,4 +139,43 @@ class ReopenOriginMainCollectionTest {
           .containsExactly(GLOBEX_X);
     }
   }
+
+  /**
+   * Before any reindex, the index reads the bare-id documents for the segment their {@code
+   * _segment} column names, and never for another segment holding the same id.
+   */
+  @Test
+  void theIndexReadsBareIdDocumentsForTheirOwnSegmentOnly() {
+    try (var index =
+        VectorCollectionIndex.persistentIn(
+            dir.resolve(OriginMainCollectionFixture.VECTORS), DIMENSION)) {
+      assertThat(index.contains(ACME, "x")).as("acme's bare x").isTrue();
+      assertThat(index.contains(GLOBEX, "x")).as("globex's x, replaced on main").isFalse();
+      assertThat(index.contains(GLOBEX, "y")).isTrue();
+      assertThat(index.vectorOf(ACME, "x").orElseThrow())
+          .containsExactly(OriginMainCollectionFixture.embed(ACME_X));
+      assertThat(index.vectorOf(GLOBEX, "x")).isEmpty();
+      assertThat(
+              index.search(
+                  OriginMainCollectionFixture.embed(GLOBEX_Y),
+                  5,
+                  MemoryFilter.any().inScope(GLOBEX)))
+          .extracting(com.integrallis.memory.api.query.ScoredId::id)
+          .containsExactly("y");
+      var acmeX =
+          MemoryRecord.create(
+              "x",
+              ACME,
+              com.integrallis.memory.api.model.MemoryType.SEMANTIC,
+              ACME_X,
+              java.util.Map.of(),
+              T0);
+      assertThat(index.needsRefresh(acmeX)).as("a bare-id document needs a rewrite").isTrue();
+      assertThat(index.delete(GLOBEX, "x")).as("globex holds no x here").isFalse();
+      assertThat(index.delete(ACME, "x")).isTrue();
+      index.commit();
+      assertThat(index.contains(ACME, "x")).isFalse();
+      assertThat(index.contains(GLOBEX, "y")).isTrue();
+    }
+  }
 }
