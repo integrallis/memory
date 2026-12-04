@@ -1870,6 +1870,16 @@ public final class MemoryStore implements AutoCloseable {
     }
   }
 
+  private boolean allSourcesRetired(MemoryRecord derived) {
+    for (var sourceId : com.integrallis.memory.api.model.Derivation.sourceIdsOf(derived)) {
+      var source = get(derived.scope(), sourceId);
+      if (source.isPresent() && isCurrent(source.get())) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /**
    * What forgetting one session turn did to the long-term memories promoted from it (#278).
    *
@@ -1980,16 +1990,6 @@ public final class MemoryStore implements AutoCloseable {
         at);
     closeStaleItems(derived, "every source turn forgotten; retired by SOURCE_RETIRED", at);
     noteCascaded(derived.id());
-  }
-
-  private boolean allSourcesRetired(MemoryRecord derived) {
-    for (var sourceId : com.integrallis.memory.api.model.Derivation.sourceIdsOf(derived)) {
-      var source = get(derived.scope(), sourceId);
-      if (source.isPresent() && isCurrent(source.get())) {
-        return false;
-      }
-    }
-    return true;
   }
 
   /** Closes a derived record whose sources are all retired, journalled RETIRED naming the last. */
