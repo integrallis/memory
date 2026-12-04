@@ -4,6 +4,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The vectors index's erasure compaction returns only once the retention bound holds (#481). It
+  waited until every generation older than the compacted one was gone, so a pruner tick that fell
+  between its two extra commits let it return with the compacted generation still on disk beside
+  both successors: three generation directories where the bound is two. That is the
+  `ErasureCompactionTest` flake seen under load. No erased document was exposed (the compacted
+  generation is clean); the bound the class documents was not met. It now waits until the oldest
+  generation on disk is inside the retention window of the generation its last commit wrote.
+  `ErasureCompactionTest.theRetentionBoundHoldsWhenThePrunerTicksBetweenTheExtraCommits` puts the
+  tick there deterministically.
 - Compaction's consolidated summaries get unique ids (#508). They were named
   `consolidated-<type>-<epoch millis>`, so two segments consolidating the same type within one
   millisecond minted the same id, and one segment consolidating twice within one millisecond wrote
