@@ -25,6 +25,10 @@ dependencies {
         "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2"
     )
     implementation("info.picocli:picocli:4.7.7")
+    // picocli's annotation processor (Apache-2.0, compile time only) writes the reflection
+    // configuration native-image needs for the command classes (#409): without it the native
+    // binary starts and fails creating the version provider by reflection.
+    annotationProcessor("info.picocli:picocli-codegen:4.7.7")
     // JLine 3: interactive shell (#402). We use only the terminal + reader modules, not the fat
     // jar that bundles JNI/JNA/Jansi/FFM providers, and jline-native (JNI stubs) is excluded: the
     // exec (dumb) provider is pure Java and sufficient for the CLI shell, and native-image would
@@ -112,4 +116,9 @@ val writeCliSchema by tasks.registering(JavaExec::class) {
     environment("MEMORY_HOME", layout.buildDirectory.dir("cli-home").get().asFile.absolutePath)
     val target = cliDocs.file("schema.json").asFile
     doFirst { standardOutput = target.outputStream() }
+}
+
+// picocli-codegen names its generated native-image configuration after the project (#409).
+tasks.named<JavaCompile>("compileJava") {
+    options.compilerArgs.add("-Aproject=com.integrallis/memory-cli")
 }
