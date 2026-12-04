@@ -109,6 +109,13 @@ public final class VectorCollectionIndex implements VectorIndex {
 
   private final ConcurrentHashMap<String, String[]> memberOf = new ConcurrentHashMap<>();
   private volatile boolean membersLoaded;
+
+  /** Guards the one-time fill of {@link #members} after a reopen. */
+  private final Object membersLock = new Object();
+
+  /** How many times {@link #loadMembers} read the collection; once per index, at most. */
+  private final AtomicLong membershipLoads = new AtomicLong();
+
   private final AtomicLong engineSearches = new AtomicLong();
   private final AtomicLong recordsScanned = new AtomicLong();
 
@@ -1430,10 +1437,11 @@ public final class VectorCollectionIndex implements VectorIndex {
     if (membersLoaded) {
       return;
     }
-    synchronized (members) {
+    synchronized (membersLock) {
       if (membersLoaded) {
         return;
       }
+      membershipLoads.incrementAndGet();
       for (var document : collection.documents()) {
         if (PLACEHOLDER_ID.equals(document.id()) || memberOf.containsKey(document.id())) {
           continue;
@@ -1515,6 +1523,11 @@ public final class VectorCollectionIndex implements VectorIndex {
   /** Records the exact scan examined since {@link #resetSearchWork}. */
   long recordsScanned() {
     return recordsScanned.get();
+  }
+
+  /** How many times the segment membership was filled from the collection; for tests. */
+  long membershipLoads() {
+    return membershipLoads.get();
   }
 
   /** Zeroes {@link #engineSearches} and {@link #recordsScanned}. */
