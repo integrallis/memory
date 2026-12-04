@@ -361,18 +361,13 @@ public final class Compaction {
           DERIVED_FROM_KEY, String.join(",", chunk.stream().map(MemoryRecord::id).toList()));
       metadata.put(Trust.TRUST_KEY, replacementTrust.declared());
       metadata.put(WriteAuthority.KEY, WriteAuthority.CONSOLIDATION.name());
+      // Minted as every other write path mints an id (#508): the type and the millisecond named
+      // nothing unique, so two segments, or one segment twice, consolidating a type within one
+      // millisecond wrote the same id, and the second summary replaced the first. The type is the
+      // record's own typeId; the sources are in derivedFrom.
       var consolidated =
           MemoryRecord.create(
-              "consolidated-"
-                  + typeId
-                  + "-"
-                  + now.toEpochMilli()
-                  + (chunks.size() > 1 ? "-" + written.size() : ""),
-              scope,
-              typeId,
-              summary,
-              metadata,
-              now);
+              "mem-" + java.util.UUID.randomUUID(), scope, typeId, summary, metadata, now);
       try {
         store.remember(consolidated, embed.apply(summary), readEpoch);
       } catch (MemoryStore.StaleErasureEpochException erased) {

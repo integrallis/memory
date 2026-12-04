@@ -130,7 +130,13 @@ class CompactionFanInTest {
       assertThat(derived).containsExactlyInAnyOrder("t0,t1", "t2,t3", "t4");
       assertThat(alive.stream().map(MemoryRecord::id).distinct()).hasSize(3);
       // Every source is retired: none is current any more.
-      assertThat(alive).extracting(MemoryRecord::id).allMatch(id -> id.startsWith("consolidated-"));
+      assertThat(alive)
+          .allMatch(
+              r ->
+                  "CONSOLIDATION"
+                      .equals(
+                          r.metadata()
+                              .get(com.integrallis.memory.api.provenance.WriteAuthority.KEY)));
     }
   }
 

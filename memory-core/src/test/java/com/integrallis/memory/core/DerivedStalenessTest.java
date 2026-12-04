@@ -361,7 +361,12 @@ class DerivedStalenessTest {
     assertThat(stats.consolidated()).isEqualTo(3);
     var summary =
         store.records(old).stream()
-            .filter(r -> r.id().startsWith("consolidated-"))
+            .filter(
+                r ->
+                    "CONSOLIDATION"
+                        .equals(
+                            r.metadata()
+                                .get(com.integrallis.memory.api.provenance.WriteAuthority.KEY)))
             .findFirst()
             .orElseThrow();
     assertThat(summary.validity().isOpenValidity()).isTrue();

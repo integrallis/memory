@@ -233,7 +233,13 @@ class CompactionTrustTest {
     assertThat(stats.keptByTrust()).isEqualTo(1);
     var summary =
         store.records(SCOPE).stream()
-            .filter(record -> record.id().startsWith("consolidated-"))
+            .filter(
+                record ->
+                    "CONSOLIDATION"
+                        .equals(
+                            record
+                                .metadata()
+                                .get(com.integrallis.memory.api.provenance.WriteAuthority.KEY)))
             .findFirst()
             .orElseThrow();
     // The summary derives only from what it retires, and carries their ceiling and its authority.
