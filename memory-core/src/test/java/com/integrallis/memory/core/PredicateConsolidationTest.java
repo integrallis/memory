@@ -263,14 +263,15 @@ class PredicateConsolidationTest {
     // Five claim records and a non-empty journal: the comparison below is not over nothing.
     assertThat(before.keySet().stream().filter(k -> k.startsWith("memory:"))).hasSize(5);
     assertThat(before.get("<journal>")).isNotBlank();
-    var knownBefore = store.knownPredicates(SCOPE, 100);
+    var knownBefore = store.knownPredicates(SCOPE, 100, MemoryStore.CandidateAccess.system("test"));
 
     var first = propose();
     var second = propose();
     store.proposePredicateConsolidation(SCOPE);
 
     assertThat(snapshot()).isEqualTo(before);
-    assertThat(store.knownPredicates(SCOPE, 100)).isEqualTo(knownBefore);
+    assertThat(store.knownPredicates(SCOPE, 100, MemoryStore.CandidateAccess.system("test")))
+        .isEqualTo(knownBefore);
     assertThat(first).isEqualTo(second);
     assertThat(first.isEmpty()).isFalse();
   }

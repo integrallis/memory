@@ -84,13 +84,15 @@ class ExcisionResidueTest {
   void erasureClearsTheClaimIndex() {
     try (var store = store(AdmissionJournal.none())) {
       store.remember(claim("c1", "asthma"), new float[] {1, 0, 0});
-      assertThat(store.knownPredicates(SCOPE, 10)).containsExactly("diagnosis");
+      assertThat(store.knownPredicates(SCOPE, 10, MemoryStore.CandidateAccess.system("test")))
+          .containsExactly("diagnosis");
 
       store.erase(SCOPE, "req-1", T1, "dpo@acme", true);
 
       // Before the fix this returned ["diagnosis"], read off a key that still contained
       // "jordan-quill" -- the erased subject, resident and readable.
-      assertThat(store.knownPredicates(SCOPE, 10)).isEmpty();
+      assertThat(store.knownPredicates(SCOPE, 10, MemoryStore.CandidateAccess.system("test")))
+          .isEmpty();
     }
   }
 
@@ -112,8 +114,10 @@ class ExcisionResidueTest {
 
       store.erase(SCOPE, "req-1", T1, "dpo@acme", true);
 
-      assertThat(store.knownPredicates(SCOPE, 10)).isEmpty();
-      assertThat(store.knownPredicates(other, 10)).containsExactly("diagnosis");
+      assertThat(store.knownPredicates(SCOPE, 10, MemoryStore.CandidateAccess.system("test")))
+          .isEmpty();
+      assertThat(store.knownPredicates(other, 10, MemoryStore.CandidateAccess.system("test")))
+          .containsExactly("diagnosis");
     }
   }
 

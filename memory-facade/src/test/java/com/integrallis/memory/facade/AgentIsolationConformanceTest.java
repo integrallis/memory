@@ -389,6 +389,16 @@ class AgentIsolationConformanceTest {
                   PLANNER, JORDAN, "p1", Verification.by("planner", later(), Trust.CORROBORATED));
               return !x.memory.verifications(who, JORDAN, "p1").isEmpty();
             }));
+    // The relations fact extraction is offered (#489): the planner's private "date" claim offers
+    // its relation to the planner alone.
+    f.add(
+        cell(
+            "Memory.knownPredicates(Principal,MemoryScope,int)",
+            (x, who) -> x.memory.knownPredicates(who, JORDAN, 20).contains("date")));
+    f.add(
+        cell(
+            "SecuredMemoryStore.knownPredicates(Principal,MemoryScope,int)",
+            (x, who) -> x.memory.secured().knownPredicates(who, JORDAN, 20).contains("date")));
     f.add(
         cell(
             "Memory.recall(Principal,MemoryScope,String,int)",
@@ -932,6 +942,8 @@ class AgentIsolationConformanceTest {
   static final Set<String> NOT_PATHS =
       Set.of(
           "Memory.attach(Principal,MemoryScope,AccessMode)",
+          // The caller's own attachments (#489 review): names no segment's memories.
+          "Memory.attachments(Principal)",
           "SecuredMemoryStore.attach(Principal,MemoryScope,AccessMode)",
           "SecuredMemoryStore.ownsOrShared(Principal,MemoryScope)",
           // Engine paths (review of #467): callable only with the facade's engine token, which no

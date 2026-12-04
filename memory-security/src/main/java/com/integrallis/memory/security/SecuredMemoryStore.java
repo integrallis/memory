@@ -366,6 +366,18 @@ public final class SecuredMemoryStore {
    */
   public List<String> knownPredicates(Principal principal, MemoryScope scope, int limit) {
     requireTenant(principal, scope);
+    if (isolation.agentPrivate()
+        && principal.type() == com.integrallis.memory.api.security.PrincipalType.AGENT) {
+      // A filtering path journals what it withheld (#83), as the review queue and a forget's dry
+      // run do: the claims of other agents whose relations were not offered.
+      var withheld =
+          (int)
+              store.records(scope).stream()
+                  .filter(record -> record.metadata().get("predicate") != null)
+                  .filter(record -> !visibleUnderIsolation(principal, record))
+                  .count();
+      journalWithheld(principal, scope, "the known predicates of " + scope.segmentKey(), withheld);
+    }
     return store.knownPredicates(
         scope,
         limit,

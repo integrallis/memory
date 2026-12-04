@@ -7445,40 +7445,6 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * The relations this scope already holds, most frequent first.
-   *
-   * <p>Exists so extraction can converge on a vocabulary instead of re-inventing one per document.
-   * Read off the claim-key index, so it costs a walk of keys rather than a decode of records.
-   *
-   * @param scope the scope to read
-   * @param limit at most this many, most frequent first
-   */
-  public List<String> knownPredicates(MemoryScope scope, int limit) {
-    var prefix = scope.segmentKey() + KEY_SEPARATOR;
-    var counts = new java.util.HashMap<String, Integer>();
-    for (var entry : idsByClaimKey.entrySet()) {
-      var key = entry.getKey();
-      if (!key.startsWith(prefix)) {
-        continue;
-      }
-      var claim = key.substring(prefix.length());
-      var split = claim.lastIndexOf(KEY_SEPARATOR);
-      if (split < 0) {
-        continue;
-      }
-      var predicate = claim.substring(split + 1);
-      if (!predicate.isBlank()) {
-        counts.merge(predicate, entry.getValue().size(), Integer::sum);
-      }
-    }
-    return counts.entrySet().stream()
-        .sorted(java.util.Map.Entry.<String, Integer>comparingByValue().reversed())
-        .limit(Math.max(0, limit))
-        .map(java.util.Map.Entry::getKey)
-        .toList();
-  }
-
-  /**
    * The relations this scope already holds among the claims {@code access} admits, most frequent
    * first: what a caller's fact extraction may be offered, so a relation of a record the caller may
    * not read (another agent's private memory) is never handed to it.
