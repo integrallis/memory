@@ -96,6 +96,11 @@ class TouchCommitCadenceTest {
     }
 
     @Override
+    public boolean needsReembedding(MemoryRecord record) {
+      return delegate.needsReembedding(record);
+    }
+
+    @Override
     public int size() {
       return delegate.size();
     }

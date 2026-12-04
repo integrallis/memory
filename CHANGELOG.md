@@ -15,20 +15,29 @@ Records what has changed in the codebase. Entries are factual and added as work 
     own search could no longer find it) and erasing one user deleted the other's entries until a
     restart (#500). All three now key by segment and id; `VectorCollectionIndex` stores documents
     under `<segment key>U+001F<id>` and returns bare ids from `search`. `VectorIndex` gains
-    `needsRefresh(record)`, default false.
+    `needsRefresh(record)` and `needsReembedding(record)`, both default false.
   - A vectors collection written before this change keeps working: a document under a bare id is
     read for the segment its `_segment` column names, and `MemoryStore#reindex` (run by the server,
-    the MCP server and the CLI on open) rewrites it under the segment-qualified id without
-    re-embedding. A tenant whose entry an older build had replaced is re-embedded by the same
-    reindex.
+    the MCP server and the CLI on open) embeds that record again, once, and writes it under the
+    segment-qualified id (`VectorIndex#needsReembedding`). Its stored vector is not reused: when one
+    tenant's upsert had replaced another's entry and the first tenant's record was later refreshed
+    (an invalidation, a verification), the bare document held the first tenant's attributes over
+    the second tenant's vector. A tenant whose entry was replaced outright is embedded by the same
+    reindex. Documents already under the qualified id are never re-embedded.
+  - The vectors index no longer serves a document deleted since the last commit from its vector
+    cache, and a record rewritten under another agent of its segment is one search candidate, not
+    two.
   - The same reindex rewrites documents written before #486 without a `_claims` column, so a
     known-time recall no longer gives a closed record a slot that hydration then drops (#501).
   - A `_claims` value that is the bare `2:` marker or holds an unparseable segment no longer makes
     every known-time search over its document throw; it is read as holding fewer claims (the
     document is over-included and hydration's exact check removes it), counted in the vectors
-    index's `diagnostics()` as `malformedClaims`, and rewritten by the reindex (#502).
+    index's `diagnostics()` as `malformedClaims` until the document is rewritten, and rewritten by
+    the reindex (#502).
   - The check that refuses a system derivation citing a source in another segment reads a
-    store-level id-to-segments lookup instead of the vector index's bare-id `contains`.
+    store-level id-to-segments lookup instead of the vector index's bare-id `contains`. The lookup
+    fills itself from the document store's record keys on first use, so the check holds on a store
+    opened without a reindex and on one that reindexed only some segments, as the CLI does.
 - **Breaking (`/api/v1/config`):** `admissionPolicy` reports only the default write policy
   (`default: admit=... supersede=...`); the per-segment overrides it used to list after `; ` are
   reported as a count in the new `admissionPolicyOverrides`, and `profile.admission.scopes` reports

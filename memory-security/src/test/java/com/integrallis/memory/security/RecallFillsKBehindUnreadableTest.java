@@ -262,6 +262,11 @@ class RecallFillsKBehindUnreadableTest {
     }
 
     @Override
+    public boolean needsReembedding(MemoryRecord record) {
+      return inner.needsReembedding(record);
+    }
+
+    @Override
     public int size() {
       return inner.size();
     }

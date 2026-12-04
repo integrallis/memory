@@ -145,6 +145,11 @@ public final class IndexScaleReplay {
     }
 
     @Override
+    public boolean needsReembedding(MemoryRecord record) {
+      return delegate.needsReembedding(record);
+    }
+
+    @Override
     public int size() {
       return delegate.size();
     }

@@ -89,6 +89,20 @@ public interface VectorIndex extends AutoCloseable {
   }
 
   /**
+   * Whether the vector stored for {@code record} cannot be trusted to be the record's own, so the
+   * store's reindex must embed the record again rather than keep it (review of #505). An index that
+   * keyed entries by the bare id before #500 may hold, under a record's id, a vector another
+   * segment wrote: one segment's upsert replaced the other's entry, and a later attribute refresh
+   * by the first segment kept the second's vector under the first's attributes. Checked before
+   * {@link #needsRefresh}; a record this answers true for is upserted with a fresh embedding.
+   *
+   * <p>False by default, and for an index that keeps nothing across a restart.
+   */
+  default boolean needsReembedding(MemoryRecord record) {
+    return false;
+  }
+
+  /**
    * Removes the entry for {@code id} in {@code segment}'s segment; another segment's entry under
    * the same id stays.
    *

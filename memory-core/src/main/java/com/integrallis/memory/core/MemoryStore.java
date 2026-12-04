@@ -148,13 +148,17 @@ public final class MemoryStore implements AutoCloseable {
       new java.util.concurrent.ConcurrentHashMap<>();
 
   /**
-   * Record id to the keys of the segments holding a record under it, filled beside the lookups and
-   * emptied by erasure, the only path that deletes records. Ids are unique within a segment only
-   * (#500), so this is how {@link #requireDerivationWithinSegment} tells a source held in another
-   * segment from one held nowhere, now that the indexes key entries by segment and id.
+   * Record id to the keys of the segments holding a record under it: filled once from the document
+   * store's keys on first need, kept current beside the lookups, and emptied by erasure, the only
+   * path that deletes records. Ids are unique within a segment only (#500), so this is how {@link
+   * #requireDerivationWithinSegment} tells a source held in another segment from one held nowhere,
+   * now that the indexes key entries by segment and id.
    */
   private final java.util.Map<String, java.util.Set<String>> segmentsById =
       new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** Whether {@link #segmentsById} has been filled from the document store's keys. */
+  private boolean segmentsByIdLoaded;
 
   /**
    * Source id to the ids of the records whose {@code derivedFrom} names it (#267), keyed by segment
@@ -3200,6 +3204,11 @@ public final class MemoryStore implements AutoCloseable {
           // simply never seen those claims.
           reindexLookups(record);
           if (!index.contains(record.scope(), record.id())) {
+            index.upsert(record, embed.apply(record.content()));
+            rebuilt++;
+          } else if (index.needsReembedding(record)) {
+            // Written under the bare id by a build before #500, so its vector may be another
+            // segment's (review of #505): embedded again, once, as the record says.
             index.upsert(record, embed.apply(record.content()));
             rebuilt++;
           } else if (index.needsRefresh(record)) {
@@ -7528,8 +7537,27 @@ public final class MemoryStore implements AutoCloseable {
     }
   }
 
-  /** Whether a segment other than {@code segmentKey} holds a record {@code id}. */
+  /**
+   * Whether a segment other than {@code segmentKey} holds a record {@code id}. The first call fills
+   * {@link #segmentsById} from the document store's record keys, which name segment and id without
+   * a decode (review of #505): a store opened without a reindex, or one that reindexed only some
+   * segments as the CLI does, must refuse a cross-segment derivation as a fully reindexed one does.
+   * Called under the write lock, as erasure, the only path that deletes records, runs.
+   */
   private boolean heldInAnotherSegment(String id, String segmentKey) {
+    requireWriteLock();
+    if (!segmentsByIdLoaded) {
+      for (var key : rawDocuments.keysWithPrefix(RECORD_KEY_PREFIX)) {
+        var rest = key.substring(RECORD_KEY_PREFIX.length());
+        var holder = segmentKeyOf(rest);
+        if (holder != null) {
+          segmentsById
+              .computeIfAbsent(rest.substring(holder.length() + 1), k -> newIdSet())
+              .add(holder);
+        }
+      }
+      segmentsByIdLoaded = true;
+    }
     var holders = segmentsById.get(id);
     return holders != null && (holders.size() > 1 || !holders.contains(segmentKey));
   }
