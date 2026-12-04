@@ -155,7 +155,9 @@ public record MemoryProfile(
     out.put("profile.admission.supersede", String.valueOf(supersede));
     out.put("profile.admission.may-admit", mayAdmit);
     out.put("profile.admission.may-supersede", maySupersede);
-    out.put("profile.admission.scopes", scopes);
+    // How many segments the profile gives their own write policy, never which (#499 review): a
+    // segment's name is a tenant's user id. The YAML and profileHash still change with each entry.
+    out.put("profile.admission.scopes", String.valueOf(writePolicies().byScope().size()));
     out.put("profile.isolation.require-agent", String.valueOf(requireAgent));
     out.put("profile.isolation.require-session", String.valueOf(requireSession));
     out.put("profile.isolation.agent-private", String.valueOf(agentPrivate));
