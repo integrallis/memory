@@ -22,11 +22,17 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
+import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * A small tenant in a large shared collection (#478, review of #487). Main answered a filtered
@@ -108,6 +114,62 @@ class SmallSegmentSearchTest {
       assertThat(index.search(query, 8, filter)).isEqualTo(exact.search(query, 8, filter));
       assertThat(index.engineSearches()).isZero();
       assertThat(index.recordsScanned()).isLessThanOrEqualTo(3);
+    }
+  }
+
+  /**
+   * CI review of 748eb31b: after a reopen the segment membership is filled from the collection on
+   * the first selective search. Under concurrent searches that fill happens exactly once, and every
+   * search gets the exact answer.
+   */
+  @Test
+  void afterAReopenConcurrentSearchesFillTheMembershipOnceAndAgree(@TempDir Path root)
+      throws Exception {
+    var random = new Random(1433);
+    var big = MemoryScope.of("acme", "big");
+    var small = MemoryScope.of("acme", "small");
+    var exact = new BruteForceVectorIndex(DIMENSION);
+    try (var index = VectorCollectionIndex.persistentIn(root, DIMENSION)) {
+      for (var i = 0; i < 2_000; i++) {
+        var v = random(random);
+        index.upsert(record(big, "b" + i), v);
+        exact.upsert(record(big, "b" + i), v);
+      }
+      for (var i = 0; i < 5; i++) {
+        var v = random(random);
+        index.upsert(record(small, "s" + i), v);
+        exact.upsert(record(small, "s" + i), v);
+      }
+      index.commit();
+    }
+    var query = random(random);
+    var filter = MemoryFilter.any().inScope(small);
+    var expected = exact.search(query, 10, filter);
+    try (var reopened = VectorCollectionIndex.persistentIn(root, DIMENSION)) {
+      var threads = 16;
+      var pool = Executors.newFixedThreadPool(threads);
+      try {
+        var gate = new CountDownLatch(1);
+        var answers = new ArrayList<Future<List<com.integrallis.memory.api.query.ScoredId>>>();
+        for (var t = 0; t < threads; t++) {
+          answers.add(
+              pool.submit(
+                  () -> {
+                    gate.await();
+                    return reopened.search(query, 10, filter);
+                  }));
+        }
+        gate.countDown();
+        for (var answer : answers) {
+          assertThat(answer.get()).isEqualTo(expected);
+        }
+      } finally {
+        pool.shutdownNow();
+      }
+      assertThat(reopened.membershipLoads()).isEqualTo(1);
+      assertThat(reopened.engineSearches()).isZero();
+    } finally {
+      exact.close();
     }
   }
 }
