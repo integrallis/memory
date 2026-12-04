@@ -79,6 +79,27 @@ public class AdminRouteFixture {
     return memory.erasureStatus("acme", "R-1");
   }
 
+  /**
+   * Engine calls carrying no memory model type, which the configuration report's filter must not
+   * drop (#497): every tenant's erasure certificates, any record's embedding, and a write.
+   */
+  @PostMapping("/api/v1/things/engine-reads")
+  public String engineReads(
+      Memory memory,
+      String id,
+      com.integrallis.memory.core.consolidation.PredicateConsolidationPlan plan) {
+    var certificates = memory.engine().erasureLedger().entries();
+    var vector = memory.engine().vectorOf(id);
+    memory
+        .engine()
+        .applyPredicateConsolidation(
+            plan,
+            "writer",
+            com.integrallis.memory.api.provenance.WriteAuthority.HUMAN,
+            java.time.Instant.EPOCH);
+    return certificates.size() + " " + vector.isPresent();
+  }
+
   @PostMapping("/api/v1/admin/helped")
   public void forgedThroughAHelper(Memory memory, MemoryScope scope, String issuedBy) {
     memory.erase(
