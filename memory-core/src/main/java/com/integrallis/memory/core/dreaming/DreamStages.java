@@ -177,15 +177,16 @@ public final class DreamStages {
    * Merges content-identical co-valid memories of one type, keeping the highest-trust copy and
    * closing each other one as superseded by it.
    *
-   * <p>{@code Compaction.deduplicate}'s rule at exact text (#498): the survivor of a group is the
-   * copy of highest {@link com.integrallis.memory.api.provenance.Trust}, a pinned copy before an
-   * unpinned one of the same trust, and among equals the one with the earliest {@link
-   * com.integrallis.memory.api.temporal.TemporalValidity#recordedAt()}. Only records of the same
-   * type are compared, and each other restatement is closed in favour of the survivor ({@link
-   * Change#supersedeBy}) rather than replaced by a new copy of it, so after acceptance one current
-   * record holds the text (beside any pinned copy) and the next run finds nothing to merge. Keeping
-   * the earliest whatever its trust left a later copy of higher trust unmerged on every run, while
-   * {@code deduplicate} kept that copy and retired the other.
+   * <p>The survivor of a group is elected by {@link
+   * com.integrallis.memory.core.MemoryStore#duplicateSurvivor} (#498, #499 review): the copy of
+   * highest {@link com.integrallis.memory.api.provenance.Trust}, a pinned copy before an unpinned
+   * one of the same trust, then the earliest {@link
+   * com.integrallis.memory.api.temporal.TemporalValidity#recordedAt()}, then the smallest id. Only
+   * records of the same type are compared, and each other restatement is closed in favour of the
+   * survivor ({@link Change#supersedeBy}) rather than replaced by a new copy of it, so after
+   * acceptance one current record holds the text (beside any pinned copy) and the next run finds
+   * nothing to merge. Keeping the earliest whatever its trust left a later copy of higher trust
+   * unmerged on every run.
    *
    * <p>A restatement compaction would keep ({@link
    * com.integrallis.memory.core.MemoryStore#compactionKeeps}: pinned, or above the survivor's
@@ -225,19 +226,8 @@ public final class DreamStages {
         if (group.size() < 2) {
           continue;
         }
-        // The group is oldest first, and max keeps the first of equals: highest trust, then pinned,
-        // then earliest (#498).
-        var survivor =
-            group.stream()
-                .max(
-                    Comparator.comparing(
-                            (MemoryRecord r) ->
-                                com.integrallis.memory.api.provenance.Trust.of(r.metadata()))
-                        .thenComparing(com.integrallis.memory.core.LifecycleMaintenance::isPinned)
-                        .thenComparing(
-                            (MemoryRecord r) -> r.validity().recordedAt(),
-                            Comparator.reverseOrder()))
-                .orElseThrow();
+        // The one election rule every merging path uses (#498, #499 review).
+        var survivor = com.integrallis.memory.core.MemoryStore.duplicateSurvivor(group);
         var survivorTrust = com.integrallis.memory.api.provenance.Trust.of(survivor.metadata());
         for (var duplicate : group) {
           if (duplicate == survivor) {

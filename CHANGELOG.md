@@ -4,6 +4,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- **Breaking (`/api/v1/config`):** `admissionPolicy` reports only the default write policy
+  (`default: admit=... supersede=...`); the per-segment overrides it used to list after `; ` are
+  reported as a count in the new `admissionPolicyOverrides`, and `profile.admission.scopes` reports
+  the profile's override count (`0` with none) instead of its `tenant/scope=...` entries. Both
+  named every segment with its own policy, and a segment's name is a tenant's user id; this applies
+  the owner's count-only decision for `attachments` (#499 review). The profile's YAML and
+  `profileHash` still change with each entry.
 - Native image (#409): `:memory-cli:nativeCompile` builds the `memory` executable on Linux x86_64
   and macOS aarch64; it built `memory.so` / `memory.dylib` because the native build tools plugin
   (0.10.6) sets the main binary's `sharedLibrary` convention to true whenever `java-library` is
@@ -13,7 +20,6 @@ Records what has changed in the codebase. Entries are factual and added as work 
   provider. The `native-image` workflow's smoke test fails unless the image is an executable that
   answers `--version` and `--help`; it no longer passes on a shared library or a binary that fails
   at runtime. The `-H:+BuildReport` diagnostic is removed.
-
 - Follow-ups to the #489 review (#496, #497, #498):
   - Erasing one segment no longer drops another segment's admission lookups (#496). The erasure
     removed the erased record ids from every segment's claim-key, content-hash and derived-source
@@ -28,9 +34,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
     certificates) on a route is a finding. The report's existing reads are each allowlisted by call
     site with the reason they are safe.
   - The dreamed duplicate merge keeps the highest-trust copy, a pinned copy before an unpinned one
-    of the same trust, and the earliest among equals, as compaction does (#498). It always kept the
-    earliest, so a later copy of higher trust was never merged while `deduplicate` retired the
-    lower-trust copy.
+    of the same trust, and the earliest among equals (#498). It always kept the earliest, so a later
+    copy of higher trust was never merged. `deduplicate` agrees with it only when the copies share
+    one `recordedAt`: it never retires a copy recorded before the one it compares from, so with
+    distinct instants it keeps both.
+  - When one proposal invalidates a duplicate group's survivor, the group is regrouped around a
+    survivor elected by the same rule (`MemoryStore.duplicateSurvivor`, shared by the stage and
+    the regrouping), not around the earliest copy still open (#499 review). Before, the regrouped
+    merge could close a CORROBORATED copy in favour of a REPORTED one, which acceptance refused,
+    and the real merge waited for the next run.
 - **Breaking:** `GET /api/v1/attachments` requires `userId` (and takes `namespace`); without it
   the answer is 400. It lists only the caller's attachments and those onto its segment. A client
   that listed every attachment must now ask per user. `/api/v1/config` reports `attachments` as a

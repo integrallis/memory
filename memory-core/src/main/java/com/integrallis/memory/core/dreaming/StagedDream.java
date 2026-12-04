@@ -231,9 +231,11 @@ final class StagedDream implements Dream {
   }
 
   /**
-   * Merges whose survivor an INVALIDATE closes, regrouped around the next-earliest member still
-   * open: the group's other members are closed in its favour, in this proposal, rather than left
-   * for a later run. Each regrouped change stands where the group's first stood.
+   * Merges whose survivor an INVALIDATE closes, regrouped around a new survivor among the members
+   * still open, elected by {@link com.integrallis.memory.core.MemoryStore#duplicateSurvivor} as the
+   * stage and compaction elect (#499 review): the group's other members are closed in its favour,
+   * in this proposal, rather than left for a later run. Each regrouped change stands where the
+   * group's first stood.
    */
   private static List<Change> reelect(
       List<Change> changes, Set<String> invalidated, Generation generation) {
@@ -269,17 +271,20 @@ final class StagedDream implements Dream {
             .map(c -> c.target().orElseThrow())
             .filter(id -> !invalidated.contains(id))
             .map(id -> generation.record(id).orElseThrow())
-            .sorted(
-                java.util.Comparator.comparing((MemoryRecord r) -> r.validity().recordedAt())
-                    .thenComparing(MemoryRecord::id))
             .toList();
     if (members.size() < 2) {
       return List.of();
     }
     var stage = group.getFirst().deliberation().stage();
-    var survivor = members.getFirst();
+    var survivor = com.integrallis.memory.core.MemoryStore.duplicateSurvivor(members);
+    var survivorTrust = com.integrallis.memory.api.provenance.Trust.of(survivor.metadata());
     var out = new ArrayList<Change>(members.size() - 1);
-    for (var duplicate : members.subList(1, members.size())) {
+    for (var duplicate : members) {
+      if (duplicate == survivor
+          || com.integrallis.memory.core.MemoryStore.compactionKeeps(duplicate, survivorTrust)
+              != null) {
+        continue;
+      }
       out.add(
           Change.supersedeBy(
               duplicate.id(),
@@ -291,7 +296,7 @@ final class StagedDream implements Dream {
                       new Citation.RecordInput(duplicate.id(), duplicate.contentHash())),
                   "duplicate of "
                       + survivor.id()
-                      + ", content matches, survivor earliest still open ("
+                      + ", content matches, survivor elected among those still open ("
                       + retired
                       + " is invalidated in this proposal)")));
     }
