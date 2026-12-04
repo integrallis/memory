@@ -42,6 +42,9 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
  * Acme's {@code x} replaced Globex's document, so the collection holds Acme's {@code x} and
  * Globex's {@code y}, while the log holds all three records.
  *
+ * <p>The second fixture, {@link #REWRITTEN_RESOURCE}, is written the same way by {@link
+ * #writeRewritten}, with {@code MEMORY_WRITE_ORIGIN_MAIN_REWRITTEN_FIXTURE=<dir>}.
+ *
  * <p>Regenerate only from a checkout of 5059f3ff (a later build writes the new encoding, which is
  * not what the fixture is for): {@code MEMORY_WRITE_ORIGIN_MAIN_FIXTURE=<dir> ./gradlew
  * :memory-store-vectors:test --tests '*OriginMainCollectionFixture' --rerun}.
@@ -105,6 +108,42 @@ class OriginMainCollectionFixture {
         d -> {},
         T0,
         MemoryStore.CandidateAccess.system("fixture"));
+  }
+
+  /**
+   * The resource directory of the second fixture (review of #505): Globex writes {@code x}, Acme
+   * writes its own {@code x} (replacing Globex's document), then Globex's {@code x} is invalidated.
+   * On origin/main the invalidation went through {@code upsertRecord}, which kept the document's
+   * vector, Acme's, and wrote Globex's metadata over it: a bare document claiming Globex's record
+   * with Acme's embedding.
+   */
+  static final String REWRITTEN_RESOURCE = "origin-main-5059f3ff-rewritten";
+
+  static void writeRewritten(Path dir) {
+    try {
+      Files.createDirectories(dir);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    try (var store =
+        new MemoryStore(
+            new FileDocumentStore(dir.resolve(LOG)),
+            VectorCollectionIndex.persistentIn(dir.resolve(VECTORS), DIMENSION),
+            new Bm25TextIndex(),
+            RetrievalSettings.defaults())) {
+      var admission = AdmissionSettings.defaults().withoutSemanticDedup().withoutExactDedup();
+      admit(store, admission, "x", GLOBEX, GLOBEX_X);
+      admit(store, admission, "x", ACME, ACME_X);
+      store.invalidate(GLOBEX, "x", T0.plusSeconds(10));
+    }
+  }
+
+  @Test
+  @EnabledIfEnvironmentVariable(
+      named = "MEMORY_WRITE_ORIGIN_MAIN_REWRITTEN_FIXTURE",
+      matches = ".+")
+  void writeTheRewrittenFixture() {
+    writeRewritten(Path.of(System.getenv("MEMORY_WRITE_ORIGIN_MAIN_REWRITTEN_FIXTURE")));
   }
 
   @Test
