@@ -16,6 +16,7 @@
 package com.integrallis.memory.cli;
 
 import java.util.concurrent.Callable;
+import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Spec;
 
@@ -23,7 +24,12 @@ import picocli.CommandLine.Spec;
  * A leaf command: produces one document, which is written in the invocation's output format. A
  * failure is thrown, never printed here, so every command reports errors and exit codes the same
  * way ({@link MemoryCli}).
+ *
+ * <p>Annotated {@code @Command} with no attributes so picocli's annotation processor, which writes
+ * the native image's reflection configuration (#409), accepts the {@code @Spec} field here; a
+ * subclass's own {@code @Command} sets every attribute it uses.
  */
+@Command
 abstract class SubCommand implements Callable<Integer> {
 
   @Spec CommandSpec spec;

@@ -44,28 +44,23 @@ jobs:
 
       - name: smoke test
         run: |
-          # #409: native-image still produces .dylib/.so despite selective JLine modules.
-          # Excluding jline-native reduced JNI registrations from 72 to 58 types, but did not
-          # eliminate shared-library mode. Root cause unknown — requires local GraalVM trace.
-          EXE=$(find memory-cli/build/native/nativeCompile -maxdepth 1 -type f ! -name "*.h" ! -name "*.dylib" | head -1)
-          if [ -f "$EXE" ]; then
-            echo "Found executable: $EXE"
-            if "$EXE" --version >/dev/null 2>&1; then
-              "$EXE" --version
-              "$EXE" --help | grep -q "remember"
-              echo "Smoke test passed for ${{ matrix.label }}"
-            else
-              echo "Executable exists but failed at runtime (known issue #409)"
-              ls -la memory-cli/build/native/nativeCompile/
-            fi
-          elif [ -f "memory-cli/build/native/nativeCompile/memory.dylib" ]; then
-            echo "Found shared library (macOS known issue #409); skip smoke test"
-            ls -la memory-cli/build/native/nativeCompile/
-          else
-            echo "No native binary found"
-            ls -la memory-cli/build/native/nativeCompile/
+          # The image must be an executable that runs (#409). A shared library, a missing binary or
+          # a binary that fails to start fails the job: nothing here is tolerated as a known issue.
+          DIR=memory-cli/build/native/nativeCompile
+          ls -la "$DIR"
+          EXE="$DIR/memory"
+          if [ ! -f "$EXE" ] || [ ! -x "$EXE" ]; then
+            echo "::error::no executable at $EXE (a shared library is not the CLI)"
             exit 1
           fi
+          file "$EXE"
+          if file "$EXE" | grep -Eqi "shared (library|object)|dynamically linked shared|dylib"; then
+            echo "::error::$EXE is a shared library, not an executable"
+            exit 1
+          fi
+          "$EXE" --version
+          "$EXE" --help | grep -q "remember"
+          echo "Smoke test passed for ${{ matrix.label }}"
 
       - name: upload artifact
         uses: actions/upload-artifact@v4
