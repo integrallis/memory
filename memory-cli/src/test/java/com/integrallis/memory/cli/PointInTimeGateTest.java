@@ -134,6 +134,22 @@ class PointInTimeGateTest {
       }
     }
     assertThat(checked).isEqualTo(instants.size() * marks.size());
+
+    // Hand-built, independent of the oracle's formula (#293 re-review): after the retraction, the
+    // retracted fact still held as the store knew it before the retraction, and not as it knows
+    // it after.
+    var afterRetraction = marks.get(4);
+    var beforeRetraction = marks.get(3);
+    assertThat(
+            recalled(
+                "--as-of", afterRetraction.toString(), "--known-at", beforeRetraction.toString()))
+        .as("as known before the retraction, the fact still held")
+        .contains(retracted);
+    assertThat(
+            recalled(
+                "--as-of", afterRetraction.toString(), "--known-at", afterRetraction.toString()))
+        .as("as known after the retraction, it did not")
+        .doesNotContain(retracted);
   }
 
   private TreeSet<String> recalled(String... options) {

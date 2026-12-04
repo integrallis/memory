@@ -459,6 +459,18 @@ public final class Memory implements AutoCloseable {
       java.util.Set<String> readable) {
     var stored = new java.util.HashSet<String>();
     engine.records(scope.segment()).forEach(record -> stored.add(record.id()));
+    return visibleLines(who, entries, stored::contains, readable::contains);
+  }
+
+  /**
+   * The rule {@link #journal} documents, with stored and readable answered per record id, so a path
+   * that names few records (a record's history) need not list the segment.
+   */
+  private List<com.integrallis.memory.api.admission.AdmissionJournal.Entry> visibleLines(
+      Principal who,
+      List<com.integrallis.memory.api.admission.AdmissionJournal.Entry> entries,
+      java.util.function.Predicate<String> stored,
+      java.util.function.Predicate<String> readable) {
     var isolatedAgent =
         secured.isolation().agentPrivate()
             && who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT;
@@ -475,8 +487,8 @@ public final class Memory implements AutoCloseable {
                             .ACCESS_DENIED)
         .filter(
             entry ->
-                stored.contains(entry.recordId())
-                    ? readable.contains(entry.recordId())
+                stored.test(entry.recordId())
+                    ? readable.test(entry.recordId())
                     : !isolatedAgent || entry.agent().filter(who.id()::equals).isPresent())
         .filter(entry -> clearedFor(who, entry))
         .toList();
@@ -1824,11 +1836,27 @@ public final class Memory implements AutoCloseable {
     // The history follows supersession forward and includes lines naming the record as otherId, so
     // it reaches other records' lines: each is filtered as the journal itself is (#307), or a
     // private superseding record's line would come back (#293 re-review).
-    var readable = new java.util.HashSet<String>();
-    secured.since(who, scope, Instant.MIN).forEach(record -> readable.add(record.id()));
+    // Readability is decided per record the lines name, not by listing the segment.
     return engine
         .journalHistory(scope, id)
-        .map(entries -> visibleLines(who, scope, entries, readable));
+        .map(
+            entries -> {
+              var stored = new java.util.HashMap<String, Boolean>();
+              for (var entry : entries) {
+                stored.computeIfAbsent(
+                    entry.recordId(),
+                    lineId ->
+                        engine
+                            .get(scope.segment(), lineId)
+                            .map(r -> secured.mayRead(who, r))
+                            .orElse(null));
+              }
+              return visibleLines(
+                  who,
+                  entries,
+                  lineId -> stored.get(lineId) != null,
+                  lineId -> Boolean.TRUE.equals(stored.get(lineId)));
+            });
   }
 
   /**
