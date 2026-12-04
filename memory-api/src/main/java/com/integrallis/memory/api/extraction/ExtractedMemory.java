@@ -66,11 +66,6 @@ public record ExtractedMemory(
     this(typeId, text, topics, entities, eventDate, List.of());
   }
 
-  /** The same memory, naming the turns it came from (#278). */
-  public ExtractedMemory withSourceTurnIds(List<String> turnIds) {
-    return new ExtractedMemory(typeId, text, topics, entities, eventDate, turnIds);
-  }
-
   public static ExtractedMemory semantic(String text) {
     return new ExtractedMemory("semantic", text, List.of(), List.of(), Optional.empty());
   }

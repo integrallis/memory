@@ -6,7 +6,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 - Session turns (#278, owner decision "full"):
   - `ExtractedMemory` gains `sourceTurnIds`: the turns a memory came from. The five-argument
-    constructor keeps its meaning (no sources named), and `withSourceTurnIds` names them.
+    constructor keeps its meaning (no sources named); the canonical constructor names them.
     **Source-incompatible for record deconstruction patterns** over `ExtractedMemory`, which now
     has six components.
   - `TurnExtractor` (the session path's extractor) names each memory's own turn, so a promoted

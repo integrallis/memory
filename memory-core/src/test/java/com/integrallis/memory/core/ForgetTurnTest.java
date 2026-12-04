@@ -147,8 +147,13 @@ class ForgetTurnTest {
         SESSION,
         (messages, now) ->
             List.of(
-                ExtractedMemory.semantic("Jordan lives in Lisbon.")
-                    .withSourceTurnIds(List.of("not-a-turn-of-this-pass"))),
+                new ExtractedMemory(
+                    "semantic",
+                    "Jordan lives in Lisbon.",
+                    List.of(),
+                    List.of(),
+                    Optional.empty(),
+                    List.of("not-a-turn-of-this-pass"))),
         T1);
     promote();
 

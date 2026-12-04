@@ -514,9 +514,13 @@ public final class DerivedLeakSweep {
                   .filter(m -> !m.content().isBlank())
                   .map(
                       m ->
-                          com.integrallis.memory.api.extraction.ExtractedMemory.semantic(
-                                  m.content().strip())
-                              .withSourceTurnIds(List.of(m.turnId())))
+                          new com.integrallis.memory.api.extraction.ExtractedMemory(
+                              "semantic",
+                              m.content().strip(),
+                              List.of(),
+                              List.of(),
+                              java.util.Optional.empty(),
+                              List.of(m.turnId())))
                   .toList();
       sessions.extractAndStage(session, scripted, now);
       var promoted =
