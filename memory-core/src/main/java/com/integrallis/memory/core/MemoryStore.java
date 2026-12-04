@@ -1576,9 +1576,21 @@ public final class MemoryStore implements AutoCloseable {
         }
       }
       if (!removed.isEmpty()) {
+        // Only this segment's entries (#496): record ids are unique within a segment, not across
+        // them, so another tenant may hold the same bare id and must keep its lookups. No part of a
+        // segment key may hold the separator, so the prefix names exactly this segment.
+        var segmentPrefix = segmentKey + KEY_SEPARATOR;
         for (var lookup : List.of(idsByClaimKey, idsByContentHash, idsByDerivedSource)) {
-          lookup.values().forEach(ids -> ids.removeAll(removed));
-          lookup.values().removeIf(java.util.Set::isEmpty);
+          lookup
+              .entrySet()
+              .removeIf(
+                  entry -> {
+                    if (!entry.getKey().startsWith(segmentPrefix)) {
+                      return false;
+                    }
+                    entry.getValue().removeAll(removed);
+                    return entry.getValue().isEmpty();
+                  });
         }
         removed.forEach(id -> ownerById.remove(segmentKey + KEY_SEPARATOR + id));
         commitIndexes();
