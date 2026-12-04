@@ -31,6 +31,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -117,6 +118,137 @@ class VectorCommitCadenceTest {
 
       store.remember(record("c", "jordan has a dog"), new float[] {1, 1});
       assertThat(newestGeneration(root)).isEqualTo(afterWrites + 1);
+    }
+  }
+
+  /** Every regular file under {@code root}, by path, with its size. */
+  private static Map<Path, Long> sizes(Path root) {
+    for (var attempt = 1; ; attempt++) {
+      var out = new java.util.HashMap<Path, Long>();
+      try (var walk = Files.walk(root)) {
+        for (var file : walk.filter(Files::isRegularFile).toList()) {
+          out.put(file, Files.size(file));
+        }
+        return out;
+      } catch (IOException | UncheckedIOException vanished) {
+        if (attempt == 10) {
+          throw new IllegalStateException(vanished);
+        }
+      }
+    }
+  }
+
+  /** New files' sizes plus every file's growth: what a step wrote. */
+  private static long written(Map<Path, Long> before, Map<Path, Long> after) {
+    var bytes = 0L;
+    for (var entry : after.entrySet()) {
+      var previous = before.getOrDefault(entry.getKey(), 0L);
+      bytes += Math.max(0L, entry.getValue() - previous);
+    }
+    return bytes;
+  }
+
+  /** Thirty-two dimensions, declaring no identity, counting its calls. */
+  private static final class CountingEmbedder implements Embedder {
+    final java.util.concurrent.atomic.AtomicInteger calls =
+        new java.util.concurrent.atomic.AtomicInteger();
+
+    @Override
+    public float[] embed(String text) {
+      calls.incrementAndGet();
+      var v = new float[32];
+      var random = new java.util.Random(text.hashCode());
+      for (var i = 0; i < v.length; i++) {
+        v[i] = (float) random.nextGaussian();
+      }
+      return v;
+    }
+
+    @Override
+    public int dimension() {
+      return 32;
+    }
+  }
+
+  @Test
+  @DisplayName("#339: a remembered memory costs bytes in proportion to it, not to the store")
+  void aWriteCostsBytesInProportionToTheRecord(@TempDir Path dir) throws IOException {
+    var root = dir.resolve("vectors");
+    var embedder = new CountingEmbedder();
+    var seeded = 500;
+    try (var index = MemoryServerConfig.vectorsIndex(embedder, 32, dir.toString(), false)) {
+      for (var i = 0; i < seeded; i++) {
+        index.upsert(record("seed-" + i, "seeded memory " + i), embedder.embed("seed " + i));
+      }
+      index.commit();
+    }
+    var newest = newestGeneration(root);
+    Path generation;
+    try (var entries = Files.list(root)) {
+      generation =
+          entries
+              .filter(p -> p.getFileName().toString().startsWith("gen-"))
+              .filter(
+                  p ->
+                      Long.parseLong(p.getFileName().toString().substring("gen-".length()))
+                          == newest)
+              .findFirst()
+              .orElseThrow();
+    }
+    var recordBytes =
+        (double) sizes(generation).values().stream().mapToLong(Long::longValue).sum() / seeded;
+
+    try (var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            MemoryServerConfig.vectorsIndex(embedder, 32, dir.toString(), false),
+            new Bm25TextIndex())) {
+      var total = 0L;
+      for (var i = 0; i < 200; i++) {
+        var before = sizes(root);
+        var text = "jordan remembered thing number " + i;
+        store.remember(record("w" + i, text), embedder.embed(text));
+        total += written(before, sizes(root));
+        assertThat((double) total / (i + 1))
+            .as(
+                "mean vector-index bytes per remember after %d (one record is %.0f bytes in a"
+                    + " generation of %d)",
+                i + 1, recordBytes, seeded + i)
+            .isLessThanOrEqualTo(8 * recordBytes);
+      }
+    }
+  }
+
+  @Test
+  @DisplayName("#199: reopening after writes embeds nothing; the reindex finds every vector")
+  void reopeningAfterWritesEmbedsNothing(@TempDir Path dir) {
+    var log = dir.resolve("memories.log");
+    var embedder = new CountingEmbedder();
+    var query = embedder.embed("jordan remembered thing number 7");
+    List<MemoryRecord> before;
+    try (var store =
+        new MemoryStore(
+            new FileDocumentStore(log),
+            MemoryServerConfig.vectorsIndex(embedder, 32, dir.toString(), false),
+            new Bm25TextIndex())) {
+      for (var i = 0; i < 60; i++) {
+        var text = "jordan remembered thing number " + i;
+        store.remember(record("w" + i, text), embedder.embed(text));
+      }
+      before = store.recall(SCOPE, "thing number 7", query, 10, MemoryFilter.any(), T0, false);
+    }
+    var counting = new CountingEmbedder();
+    try (var store =
+        new MemoryStore(
+            new FileDocumentStore(log),
+            MemoryServerConfig.vectorsIndex(counting, 32, dir.toString(), false),
+            new Bm25TextIndex())) {
+      // What the server's boot does with a data directory.
+      assertThat(store.reindex(store.segments(), counting::embed)).isZero();
+      assertThat(counting.calls).hasValue(0);
+      assertThat(store.recall(SCOPE, "thing number 7", query, 10, MemoryFilter.any(), T0, false))
+          .extracting(MemoryRecord::id)
+          .isEqualTo(before.stream().map(MemoryRecord::id).toList());
     }
   }
 
