@@ -9,8 +9,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   reported as a count in the new `admissionPolicyOverrides`, and `profile.admission.scopes` reports
   the profile's override count (`0` with none) instead of its `tenant/scope=...` entries. Both
   named every segment with its own policy, and a segment's name is a tenant's user id; this applies
-  the owner's count-only decision for `attachments` (#499 review). The profile's YAML and
-  `profileHash` still change with each entry.
+  the owner's count-only decision for `attachments` (#499 review). `profileHash` hashes each
+  override's policy but not the segment it names, so it cannot confirm a guessed segment; renaming
+  an override's segment no longer changes it, and every other change still does. The boot log
+  prints the default policy and the override count instead of every override (#504 review).
 - Native image (#409): `:memory-cli:nativeCompile` builds the `memory` executable on Linux x86_64
   and macOS aarch64; it built `memory.so` / `memory.dylib` because the native build tools plugin
   (0.10.6) sets the main binary's `sharedLibrary` convention to true whenever `java-library` is
@@ -35,14 +37,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
     site with the reason they are safe.
   - The dreamed duplicate merge keeps the highest-trust copy, a pinned copy before an unpinned one
     of the same trust, and the earliest among equals (#498). It always kept the earliest, so a later
-    copy of higher trust was never merged. `deduplicate` agrees with it only when the copies share
-    one `recordedAt`: it never retires a copy recorded before the one it compares from, so with
-    distinct instants it keeps both.
+    copy of higher trust was never merged. `deduplicate` does not use this rule yet: it keeps the
+    earliest copy and never retires one recorded earlier than the copy it compares from. The two
+    disagree only when the elected survivor is not the earliest copy (a later copy of higher trust,
+    or a later pinned copy of equal trust); then `deduplicate` keeps both the earliest copy and
+    that survivor.
   - When one proposal invalidates a duplicate group's survivor, the group is regrouped around a
     survivor elected by the same rule (`MemoryStore.duplicateSurvivor`, shared by the stage and
-    the regrouping), not around the earliest copy still open (#499 review). Before, the regrouped
-    merge could close a CORROBORATED copy in favour of a REPORTED one, which acceptance refused,
-    and the real merge waited for the next run.
+    the regrouping) over every open copy of the group, a pinned one included, not around the
+    earliest proposed copy still open (#499 review, #504 review). Before, the regrouped merge
+    could close a CORROBORATED copy in favour of a REPORTED one, which acceptance refused, or miss
+    a pinned copy of higher trust, and the real merge waited for the next run.
 - **Breaking:** `GET /api/v1/attachments` requires `userId` (and takes `namespace`); without it
   the answer is 400. It lists only the caller's attachments and those onto its segment. A client
   that listed every attachment must now ask per user. `/api/v1/config` reports `attachments` as a

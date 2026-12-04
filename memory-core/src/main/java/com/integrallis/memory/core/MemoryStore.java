@@ -4761,10 +4761,16 @@ public final class MemoryStore implements AutoCloseable {
    * The survivor of a group of duplicate copies: the copy of highest {@link
    * com.integrallis.memory.api.provenance.Trust}, a pinned copy before an unpinned one of the same
    * trust, then the earliest {@code recordedAt}, then the smallest id so the choice never depends
-   * on the order the copies were listed in. The one rule every path that merges duplicates elects
-   * by (#498, #499 review): the dreamed duplicate merge, its regrouping when a proposal invalidates
-   * the survivor, and compaction. A copy {@link #compactionKeeps} would keep against the survivor
-   * is then left current, so a pinned copy is never retired.
+   * on the order the copies were listed in. The dreamed duplicate merge and its regrouping, when a
+   * proposal invalidates the survivor, both elect by it (#498, #499 review). A copy {@link
+   * #compactionKeeps} would keep against the survivor is then left current, so a pinned copy is
+   * never retired.
+   *
+   * <p>{@code Compaction.deduplicate} does not elect by this yet: it keeps the earliest copy and
+   * never retires one recorded earlier than the copy it compares from. The two agree whenever the
+   * elected survivor is the earliest copy. They disagree only when it is not (a later copy of
+   * higher trust, or a later pinned copy of equal trust): then {@code deduplicate} keeps both the
+   * earliest copy and that survivor.
    *
    * @throws java.util.NoSuchElementException if {@code copies} is empty
    */
