@@ -174,14 +174,18 @@ public final class DreamStages {
   // ------------------------------------------------------------------ 1. duplicate merge
 
   /**
-   * Merges content-identical co-valid memories of one type, keeping the earliest and closing each
-   * later one as superseded by it.
+   * Merges content-identical co-valid memories of one type, keeping the highest-trust copy and
+   * closing each other one as superseded by it.
    *
-   * <p>{@code Compaction.deduplicate}'s rule at exact text: the survivor of a group is the one with
-   * the earliest {@link com.integrallis.memory.api.temporal.TemporalValidity#recordedAt()}, only
-   * records of the same type are compared, and each later restatement is closed in favour of the
-   * survivor ({@link Change#supersedeBy}) rather than replaced by a new copy of it, so after
-   * acceptance exactly one current record holds the text and the next run finds nothing to merge.
+   * <p>{@code Compaction.deduplicate}'s rule at exact text (#498): the survivor of a group is the
+   * copy of highest {@link com.integrallis.memory.api.provenance.Trust}, a pinned copy before an
+   * unpinned one of the same trust, and among equals the one with the earliest {@link
+   * com.integrallis.memory.api.temporal.TemporalValidity#recordedAt()}. Only records of the same
+   * type are compared, and each other restatement is closed in favour of the survivor ({@link
+   * Change#supersedeBy}) rather than replaced by a new copy of it, so after acceptance one current
+   * record holds the text (beside any pinned copy) and the next run finds nothing to merge. Keeping
+   * the earliest whatever its trust left a later copy of higher trust unmerged on every run, while
+   * {@code deduplicate} kept that copy and retired the other.
    *
    * <p>A restatement compaction would keep ({@link
    * com.integrallis.memory.core.MemoryStore#compactionKeeps}: pinned, or above the survivor's
@@ -221,10 +225,24 @@ public final class DreamStages {
         if (group.size() < 2) {
           continue;
         }
-        var survivor = group.getFirst();
+        // The group is oldest first, and max keeps the first of equals: highest trust, then pinned,
+        // then earliest (#498).
+        var survivor =
+            group.stream()
+                .max(
+                    Comparator.comparing(
+                            (MemoryRecord r) ->
+                                com.integrallis.memory.api.provenance.Trust.of(r.metadata()))
+                        .thenComparing(com.integrallis.memory.core.LifecycleMaintenance::isPinned)
+                        .thenComparing(
+                            (MemoryRecord r) -> r.validity().recordedAt(),
+                            Comparator.reverseOrder()))
+                .orElseThrow();
         var survivorTrust = com.integrallis.memory.api.provenance.Trust.of(survivor.metadata());
-        for (int i = 1; i < group.size(); i++) {
-          var duplicate = group.get(i);
+        for (var duplicate : group) {
+          if (duplicate == survivor) {
+            continue;
+          }
           // Compaction's rule (#268, #489 re-review): a pinned restatement, or one above the
           // survivor's trust, is not merged, so it is not proposed run after run and refused.
           if (com.integrallis.memory.core.MemoryStore.compactionKeeps(duplicate, survivorTrust)
@@ -242,10 +260,28 @@ public final class DreamStages {
                   Deliberation.of(
                       name(),
                       inputs,
-                      "duplicate of " + survivor.id() + ", content matches, survivor earlier")));
+                      "duplicate of "
+                          + survivor.id()
+                          + ", content matches, "
+                          + survivorReason(survivor, duplicate))));
         }
       }
       return List.copyOf(changes);
+    }
+
+    /** Why {@code survivor} was kept over {@code duplicate}, for the change's rationale. */
+    private static String survivorReason(MemoryRecord survivor, MemoryRecord duplicate) {
+      var survivorTrust = com.integrallis.memory.api.provenance.Trust.of(survivor.metadata());
+      if (survivorTrust.compareTo(
+              com.integrallis.memory.api.provenance.Trust.of(duplicate.metadata()))
+          > 0) {
+        return "survivor trusted higher (" + survivorTrust.declared() + ")";
+      }
+      if (com.integrallis.memory.core.LifecycleMaintenance.isPinned(survivor)
+          && !com.integrallis.memory.core.LifecycleMaintenance.isPinned(duplicate)) {
+        return "survivor pinned";
+      }
+      return "survivor earlier";
     }
   }
 
