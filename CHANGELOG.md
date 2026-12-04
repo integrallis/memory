@@ -12,7 +12,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   a usage error (exit 2) naming the variable and what the server reports. The shared secret is
   compared by presence only and never printed. This replaces the stderr warning that named the
   variables and carried on. Every policy variable has a check, and a test enumerates them. Booleans take the spellings the
-  server accepts (`on`/`off`, `yes`/`no`, `1`/`0`), in embedded mode too; grants compare as a set.
+  server accepts (`on`/`off`, `yes`/`no`, `1`/`0`), in embedded mode too; grants compare as a set. `MEMORY_ADMISSION_SCOPE_POLICIES` compares its count with
+  `admissionPolicyOverrides` (#504), with a one-line notice that the per-scope contents cannot be
+  verified remotely.
 - LangChain4j (#349): `MemoryChatMemoryProvider.chatMemoryStore()` gives a `MemoryChatMemoryStore`
   whose saves are attributed to the provider's invocations, so with the `ConversationCaptureListener`
   built on that provider a question LangChain4j's own `MessageWindowChatMemory` saved through the

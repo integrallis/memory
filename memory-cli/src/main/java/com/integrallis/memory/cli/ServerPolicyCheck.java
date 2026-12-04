@@ -64,6 +64,8 @@ final class ServerPolicyCheck {
 
   private static final Map<String, Rule> RULES = rules();
 
+  private static final String SCOPE_POLICIES = "MEMORY_ADMISSION_SCOPE_POLICIES";
+
   private ServerPolicyCheck() {}
 
   /**
@@ -73,7 +75,10 @@ final class ServerPolicyCheck {
    * @throws CliException a usage error naming each variable the server does not confirm
    */
   static void check(
-      Map<String, String> variables, URI server, Supplier<SortedMap<String, String>> reported) {
+      Map<String, String> variables,
+      URI server,
+      Supplier<SortedMap<String, String>> reported,
+      java.io.PrintStream err) {
     var set =
         EmbeddedBackend.policyVariables().keySet().stream().filter(variables::containsKey).toList();
     if (set.isEmpty()) {
@@ -107,6 +112,17 @@ final class ServerPolicyCheck {
                 + expectation.actual().get()
                 + "'");
       }
+    }
+    if (mismatches.isEmpty()
+        && set.contains(SCOPE_POLICIES)
+        && !"0".equals(config.get("admissionPolicyOverrides"))) {
+      err.println(
+          "memory: "
+              + SCOPE_POLICIES
+              + " matches the number of scope policies "
+              + server
+              + " reports, but their per-scope contents cannot be verified remotely (the server"
+              + " reports a count, not which segments or policies).");
     }
     if (!mismatches.isEmpty()) {
       for (var name : set) {
@@ -150,12 +166,15 @@ final class ServerPolicyCheck {
                     reported -> token(defaults(reported), "supersede="))),
         Map.entry(
             "MEMORY_ADMISSION_SCOPE_POLICIES",
+            // Since #504 the server reports how many segments override the default, never which
+            // (a segment's name is a user id): the count is compared exactly, and a matching count
+            // of one or more comes with a notice that the contents were not verified (#507 B3).
             (value, config) ->
                 field(
                     config,
-                    "admissionPolicy",
-                    scopeOverrides(writePolicies(value).describe()),
-                    ServerPolicyCheck::scopeOverrides)),
+                    "admissionPolicyOverrides",
+                    String.valueOf(writePolicies(value).byScope().size()),
+                    reported -> reported)),
         Map.entry(
             "MEMORY_ISOLATION_REQUIRE_AGENT",
             (value, config) ->
@@ -253,12 +272,6 @@ final class ServerPolicyCheck {
     var end = described.indexOf(';');
     var head = end < 0 ? described : described.substring(0, end);
     return head.startsWith("default:") ? head.substring("default:".length()).strip() : head;
-  }
-
-  /** The per-scope entries of a {@link WritePolicies#describe()}, in its own (sorted) order. */
-  private static String scopeOverrides(String described) {
-    var end = described.indexOf(';');
-    return end < 0 ? "" : described.substring(end + 1).strip();
   }
 
   /** The grants of an {@link IsolationPolicy#describe()}, as a canonical (sorted) set. */

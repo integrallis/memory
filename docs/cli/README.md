@@ -149,9 +149,12 @@ An invalid value is a usage error (exit 2).
 These variables govern only a store this process opens. With `--server` the server applies its
 own policy, and memory-server reads the same names, so a shell that runs both is normal. A variable
 set in that mode is therefore checked, not applied: the CLI computes the policy it describes and
-compares it with the server's `/api/v1/config` (`admissionPolicy`, `isolationPolicy`,
+compares it with the server's `/api/v1/config` (`admissionPolicy`, `admissionPolicyOverrides`, `isolationPolicy`,
 `taskOutcomeGate`, `erasure`, and for `MEMORY_ERASURE_SHARED_SECRET` only whether an
-`erasureAuthority` is installed, never the secret). A variable that matches passes silently; one
+`erasureAuthority` is installed, never the secret). `MEMORY_ADMISSION_SCOPE_POLICIES` is compared by
+the number of scope policies: the server reports how many segments override the default, never
+which, so a matching count of one or more is accepted with a one-line notice on stderr that the
+per-scope contents cannot be verified remotely. A variable that matches passes silently; one
 that does not, or whose policy the server does not report, is a usage error (exit 2) naming it and
 what the server reports, before the command runs; every command is refused while a variable
 differs, so unset it, or run one command without it (`env -u NAME memory --server … config`) to
