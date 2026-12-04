@@ -57,6 +57,15 @@ public record Principal(
         id, PrincipalType.AGENT, tenantId, Set.of(subjectId), Sensitivity.INTERNAL);
   }
 
+  /**
+   * A service the deployment credentialed (a verifier, a connector), acting for one subject: the
+   * principal a route acts as when a credential, not the request, says who is acting.
+   */
+  public static Principal service(String id, String tenantId, String subjectId) {
+    return new Principal(
+        id, PrincipalType.SERVICE, tenantId, Set.of(subjectId), Sensitivity.INTERNAL);
+  }
+
   public Principal withClearance(Sensitivity newClearance) {
     return new Principal(id, type, tenantId, actsFor, newClearance);
   }

@@ -21,7 +21,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
   mints an id, `mem-<UUID>`; the type is the record's own type and the sources stay in
   `derivedFrom`. Anything that recognised a summary by the `consolidated-` prefix should read its
   `authority` metadata (`CONSOLIDATION`) instead.
-
+- **Breaking:** raised trust is bound to a credential, never to the request (owner decision
+  "restrict first" on the #504 review). The server token proves only API access, which every writer
+  holds, so before this any writer could raise trust:
+  - `POST /api/v1/audit/verify` requires an `X-Trust-Credential` with the `verifier` or `operator`
+    role, and `conferred` may be at most the trust `memory.server.trust.*` gives the verifier's id;
+    the verification is recorded as that verifier. Without one it is 403. **A deployment with no
+    credentials configured can no longer record verifications** over REST.
+  - A source listed in `memory.server.trust.authoritative` or `corroborated` writes only with its
+    own credential; a `POST /api/v1/memories` naming it in `source` without one is 403, nothing
+    written. When `okf-import` is listed there, `POST /api/v1/okf/import` needs its credential.
+    Sources listed as `untrusted`, and every source in a deployment that lists none (the default),
+    are unaffected.
+  - New `memory.server.trust.credentials` (`MEMORY_TRUST_CREDENTIALS`), entries
+    `sha256hex:role[|role]:tenant|*:id` with roles `source`, `verifier`, `operator`; a tenant binds
+    the credential to it (#458's tenant binding, for this credential). `/api/v1/config` reports the
+    count as `trustCredentials`. The shape is credential identity's binding (`sources`,
+    capabilities) for this one question, so S1 (#458) can absorb it.
+  - `Principal.service(id, tenant, subject)`: a credentialed service acting for one subject.
 - Index entries are keyed by segment and id (#500, #501, #502):
   - **Breaking (SPI):** `VectorIndex.delete`, `contains` and `vectorOf`, and `TextIndex.delete`
     and `contains`, take the segment (`MemoryScope`) beside the id, and `MemoryStore#vectorOf`

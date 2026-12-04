@@ -8,6 +8,7 @@ story: >-
 server:
   env:
     MEMORY_TRUST_AUTHORITATIVE: "slack:priya"
+    MEMORY_TRUST_CREDENTIALS: "a92bb1de59345c3db743a32bb4aec9a453759093824cfc077bbb9073d24df995:source:*:slack:priya"
     MEMORY_REVIEW_QUEUE: "true"
     MEMORY_EVENTS_ENABLED: "true"
     MEMORY_ISOLATION_AGENT_PRIVATE: "true"
@@ -27,7 +28,7 @@ steps:
   - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon launches at the end of March."}
   - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:raj", text: "Atlas will use Postgres fifteen.", subject: atlas, predicate: database, object: postgres fifteen, validFrom: "2026-11-02T09:00:00Z"}
     save: {raj: data.id}
-  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:priya", text: "Decision: Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z"}
+  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:priya", text: "Decision: Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z", headers: {X-Trust-Credential: e2e-priya-secret}}
     expect:
       fields: {data.metadata.supersedes: "${raj}"}
     save: {priya: data.id}

@@ -324,6 +324,15 @@ memory:
       # An OKF import (POST /api/v1/okf/import) is the source `okf-import`: name it here to set the
       # trust its records and every verification their bundle carries take; a bundle's own
       # `verified:` lines never confer more.
+      # Raised trust is bound to a credential, never to the request (#504 review, owner decision
+      # "restrict first"): a source named above at AUTHORITATIVE or CORROBORATED writes (or, for
+      # okf-import, imports) only with its own X-Trust-Credential, and a request naming it without
+      # one is refused 403; a source at UNTRUSTED may be named by anyone. POST /api/v1/audit/verify
+      # needs a credential with the verifier or operator role and confers at most the trust named
+      # above for the verifier's id. Entries, comma-separated: sha256hex-of-secret:role[|role...]:tenant:id
+      # (roles source, verifier, operator; tenant * for any; the id last, so it may hold ':'). Empty by default: nothing is written above
+      # REPORTED and no verification is recorded. /api/v1/config reports the count only.
+      credentials: ${MEMORY_TRUST_CREDENTIALS:}
     derived:
       # What a derived memory (summary, section, arc, global, trunk) does when a source it cites is
       # forgotten, retracted, superseded or contradicted (#267): off (nothing; the behaviour every

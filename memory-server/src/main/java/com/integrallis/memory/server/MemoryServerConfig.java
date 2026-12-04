@@ -311,6 +311,20 @@ public class MemoryServerConfig {
   }
 
   /**
+   * The credentials that raise trust (#504 review, owner decision "restrict first"): a trusted
+   * source's writes and a verifier's verifications need one, sent as {@code X-Trust-Credential};
+   * the server token and the request body never raise trust. Empty by default: nothing can then be
+   * written above REPORTED, and no verification can be recorded.
+   */
+  @Bean
+  public com.integrallis.memory.server.access.TrustCredentials trustCredentials(
+      @Value("${memory.server.trust.credentials:}") String credentials) {
+    var parsed = com.integrallis.memory.server.access.TrustCredentials.parse(credentials);
+    System.out.println("[memory-server] trust credentials: " + parsed.size());
+    return parsed;
+  }
+
+  /**
    * Which writers this deployment believes, from configuration the caller cannot reach.
    *
    * <p>Format: {@code memory.server.trust.authoritative=payroll,hr-system} and the same for {@code

@@ -11,6 +11,7 @@ server:
     MEMORY_REVIEW_QUEUE: "true"
     MEMORY_TRUST_AUTHORITATIVE: hr-system
     MEMORY_TRUST_UNTRUSTED: web-scrape
+    MEMORY_TRUST_CREDENTIALS: "64afa1bee444d26e4eb670da6129d9c4d927100c89352b1bd6f0d0eb0bc506e8:source:*:hr-system"
   config:
     embedder: gemma
     facts: "false"
@@ -18,7 +19,7 @@ server:
     reviewQueue: "on"
     trust: "rules[*"
 steps:
-  - remember: {userId: ivy, authority: HUMAN, source: hr-system, text: "Ivy's manager is Priya Raman.", subject: Ivy, predicate: manager, object: Priya Raman}
+  - remember: {userId: ivy, authority: HUMAN, source: hr-system, text: "Ivy's manager is Priya Raman.", subject: Ivy, predicate: manager, object: Priya Raman, headers: {X-Trust-Credential: e2e-hr-secret}}
     expect:
       fields: {data.metadata.subject: ivy, data.metadata.predicate: manager}
     save: {incumbent: data.id}
