@@ -1,0 +1,601 @@
+group	configuration	query	relevant	found	recall	reciprocalRank	rerankCalls	returned
+retrievers	semantic-only	83bf3b5a0bd911eba7f7acde48001122	2	1	0.5	1.0	0	Lothair II,Teutberga,Waldrada of Lotharingia,Bertha, daughter of Lothair II,Adolf I of Lotharingia
+retrievers	semantic-only	a80d84e7096d11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Aas Ka Panchhi,Phoolwari,Rakka (film),The Wonderful World of Captain Kuhio,Lloyd (film)
+retrievers	semantic-only	2dc690ba0bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Changed It,Astrid North,Kristian Leontiou,Nicki Minaj,Caspar Babypants
+retrievers	semantic-only	462bb642099211ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Marufabad,Nasamkhrali,Lubnowy,Jawty,Telephone numbers in Ascension Island
+retrievers	semantic-only	a1cdb240085811ebbd5bac1f6bf848b6	4	3	0.75	1.0	0	Aldri annet enn bråk,God's Gift to Women,Altid ballade,Edith Carlmar,Scotty Fox
+retrievers	semantic-only	6718770a087311ebbd66ac1f6bf848b6	4	3	0.75	1.0	0	El Tonto,The Heart of Doreon,Robert North Bradbury,Ringo-en no shōjo,Wale Adebanwi
+retrievers	semantic-only	7f7046d308f711ebbdaaac1f6bf848b6	2	2	1.0	1.0	0	Aivar Kuusmaa,Andy Summers,John Allen (Oxford University cricketer),Wesley Barresi,Greg A. Hill (artist)
+retrievers	semantic-only	9fe6a6760baf11ebab90acde48001122	2	2	1.0	1.0	0	Raghnall Mac Ruaidhrí,Ruaidhrí Mac Ruaidhrí,Abd al-Muttalib,John Westley,Lyon Cohen
+retrievers	semantic-only	551e024408a611ebbd7fac1f6bf848b6	4	3	0.75	1.0	0	Perry Bhandal,Interview with a Hitman,The Last Coupon,Luke Goss,The Merry Gentleman
+retrievers	semantic-only	33f51d7e0bde11eba7f7acde48001122	2	1	0.5	0.5	0	Peter Levin,Blood Street,Jackie Kong,Ian Barry (director),Dana Blankstein
+retrievers	semantic-only	914b452c0bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Gaby: A True Story,Luis Mandoki,Ian Barry (director),Peter Levin,Richard W. Story
+retrievers	semantic-only	d6898f78089511ebbd75ac1f6bf848b6	2	2	1.0	1.0	0	Preobrazheniya Island,Vasilyevsky Island,Wadmalaw Island,Fairbank Island (Michigan),Henry Island (Nova Scotia)
+retrievers	semantic-only	006d81bc0bde11eba7f7acde48001122	2	1	0.5	1.0	0	When the Stars Go Blue,Kristian Leontiou,Caspar Babypants,Andrea Corr,Dáithí Sproule
+retrievers	semantic-only	f5e3b9ca0bdb11eba7f7acde48001122	2	1	0.5	1.0	0	Me and Bobby McGee,Me and Bobby and Bobby's Brother,Fred Foster,Caspar Babypants,Janis Joplin
+retrievers	semantic-only	265daf200bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Maurice, Prince of Orange,Frederick Augustus, Duke of Nassau,Frederick William, Prince of Nassau-Weilburg,William the Silent,Walram II, Count of Nassau
+retrievers	semantic-only	1c0dd3b00bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Aleksander Koniecpolski (1620–1659),Aleksander Koniecpolski (1555–1609),Stanisław Koniecpolski,Michał Przysiężny,Roberto Savio
+retrievers	semantic-only	bab3b6d00bda11eba7f7acde48001122	2	2	1.0	0.5	0	Peter Levin,Madame la Presidente,Frank Lloyd,Ian Barry (director),Thomas Scott (diver)
+retrievers	semantic-only	84b691d8086a11ebbd5fac1f6bf848b6	4	3	0.75	1.0	0	Wrong Turn 5: Bloodlines,Declan O'Brien,Wrong Turn: The Foundation,Wrong Turn 4: Bloody Beginnings,Dark River (2017 film)
+retrievers	semantic-only	dcbee4b608b011ebbd85ac1f6bf848b6	4	3	0.75	1.0	0	The Goose Woman,You Can No Longer Remain Silent,The Past of Mary Holmes,The Goose Girl (1957 film),Clarence Brown
+retrievers	semantic-only	2d8f3ebe0bda11eba7f7acde48001122	2	2	1.0	1.0	0	The Private Life of Cinema,Denys Desjardins,The Private Life of a Modern Woman,The Private Life of Pyotr Vinogradov,David Bret
+retrievers	semantic-only	e6e38bc40bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Coulson Wallop,John Wallop, 2nd Earl of Portsmouth,Benny Rubinstein,John Korty,Joseph J. Sullivan (vaudeville)
+retrievers	semantic-only	0bedb7e80bdc11eba7f7acde48001122	2	2	1.0	1.0	0	John Middleton Murry,John Middleton Murry Jr.,Katherine Mansfield,John Middleton (architect),Anne Estelle Rice
+retrievers	semantic-only	86508dc60bdc11eba7f7acde48001122	2	2	1.0	0.25	0	Walter Ulfig,Luke Elliot,Lee Hall (playwright),Billy Elliot,Stephen Warbeck
+retrievers	semantic-only	e311a3ba0bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Lisbeth Palme,Sven Ulric Palme,Karin Palme,Gabriele Palme,Jon Leach
+retrievers	semantic-only	bdd526c4091811ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	3 Dots,Dots,Dying God,The Night of Nights,Life Is What You Make It (film)
+retrievers	semantic-only	435f65fa0baf11ebab90acde48001122	2	2	1.0	0.5	0	Ogawa Mataji,Sisowath Kossamak,Ludwig von Westphalen,James Armour (Master mason),Norodom Suramarit
+retrievers	semantic-only	5cc01ab60bb011ebab90acde48001122	2	1	0.5	1.0	0	Mugain,Doria Ragland,Maria Thins,Marian Shields Robinson,Eldon Howard
+retrievers	semantic-only	2084260e0bde11eba7f7acde48001122	2	2	1.0	1.0	0	Theodore Salisbury Woolsey,Theodore Salisbury Woolsey Jr.,Theodore Dwight Woolsey,Joseph J. Sullivan (vaudeville),Benny Rubinstein
+retrievers	semantic-only	7cb81afc0bd911eba7f7acde48001122	2	1	0.5	1.0	0	The Return of Swamp Thing,Dick Durock,Swamp Thing (film),Peter Levin,Ian Barry (director)
+retrievers	semantic-only	a1d9a65c0bd911eba7f7acde48001122	2	2	1.0	1.0	0	I Can't See Myself Leaving You,Leaving You,Astrid North,Aretha Franklin,O Valencia!
+retrievers	semantic-only	f34d188608cb11ebbd93ac1f6bf848b6	4	3	0.75	1.0	0	I'll Be Going Now,Playing It Wild,Rumbi Katedza,Hassan Zee,Dino Risi
+retrievers	semantic-only	3a3c2efe0bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Beatrice I, Countess of Burgundy,Otto I, Count of Burgundy,Sibylla of Burgundy, Duchess of Burgundy,Florine of Burgundy,Joan II, Countess of Burgundy
+retrievers	semantic-only	9aa8008408de11ebbd9eac1f6bf848b6	4	2	0.5	1.0	0	45 Fathers,Christ Walking on the Water,Sepideh Farsi,Claude Weisz,Fred Roy Krug
+retrievers	semantic-only	0dfe41f60bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Come Dance with Me (song),Ven a bailar conmigo,Dance with Me (Zoli Ádok song),Dance with Me (Kelly Clarkson song),The Wallflower (Dance with Me, Henry)
+retrievers	semantic-only	3ce92df80bde11eba7f7acde48001122	2	1	0.5	1.0	0	Talk About a Stranger,Peter Levin,Ian Barry (director),Dana Blankstein,Michael Govan
+retrievers	semantic-only	3e3cd62a086211ebbd5dac1f6bf848b6	2	2	1.0	1.0	0	Holm Jølsen,Gideon Johnson Pillow,Joël Henry (journalist),W. Augustus Barratt,Jacob Knaani
+retrievers	semantic-only	b672c1ee0bdd11eba7f7acde48001122	2	0	0.0	0.0	0	Thomas Morse,Walter Ulfig,DJ Vice,Abe Meyer,Henri Verdun
+retrievers	semantic-only	01309e5008bd11ebbd89ac1f6bf848b6	4	4	1.0	1.0	0	Dangerously They Live,Salad by the Roots,Robert Florey,Georges Lautner,Miloš Zličić
+retrievers	semantic-only	c5a00e860bda11eba7f7acde48001122	2	2	1.0	1.0	0	Sylvia Burka,Beaulieu-sur-Loire,Jocelyn Lovell,Where Was I,In the City of Sylvia
+retrievers	semantic-only	434dea7708d211ebbd95ac1f6bf848b6	2	2	1.0	1.0	0	Pamela Ann Rymer,Pamela A. Barker,Pam Bowers,Pamela Zoline,Ludwig Elsbett
+retrievers	semantic-only	02b62fce087211ebbd64ac1f6bf848b6	4	4	1.0	1.0	0	Phalitamsha,Gladiators Seven,Puttanna Kanagal,Ravina (actress),Alberto De Martino
+retrievers	semantic-only	b0ac0fc8087b11ebbd68ac1f6bf848b6	4	2	0.5	1.0	0	The Blue Collar Worker and the Hairdresser in a Whirl of Sex and Politics,The Hairdresser,Henry Goes Arizona,Harry & Son,Mommy Is at the Hairdresser's
+retrievers	semantic-only	c9a769c608be11ebbd8aac1f6bf848b6	2	2	1.0	1.0	0	Hywel Teifi Edwards,Felix Schuster,Félix Demaría,Wale Adebanwi,Wesley Barresi
+retrievers	semantic-only	3f04140e08c311ebbd8dac1f6bf848b6	4	3	0.75	1.0	0	Waiting for the Clouds,Tombstone Rashomon,Hassan Zee,South of the Clouds (2004 film),Yeşim Ustaoğlu
+retrievers	semantic-only	50e4a65c0bde11eba7f7acde48001122	2	2	1.0	1.0	0	B Boy (song),Meek Mill,Astrid North,Bernie Bonvoisin,Panda (Astro song)
+retrievers	semantic-only	b64f541e088d11ebbd70ac1f6bf848b6	4	3	0.75	1.0	0	Illusions (1982 film),Duet for Four,It's a Wonderful Afterlife,Gunan, King of the Barbarians,Gurinder Chadha
+retrievers	semantic-only	f998c58c091b11ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Naked Tango,Algiers (film),Date at Midnight,A Kind of America,One and Five
+retrievers	semantic-only	38da155f087511ebbd67ac1f6bf848b6	2	2	1.0	1.0	0	Sir Thomas Wheate, 1st Baronet,Albert Édouard Le Brethon de Caligny,Sir Thomas Wheate, 2nd Baronet,Sir Thomas Beaumont, 1st Baronet,Sir Thomas Southwell, 1st Baronet
+retrievers	semantic-only	49b22d0a0bde11eba7f7acde48001122	2	1	0.5	0.2	0	Bert Grund,Henri Verdun,Walter Ulfig,Abe Meyer,The Straw Hat
+retrievers	semantic-only	78b10fb00bdc11eba7f7acde48001122	2	1	0.5	1.0	0	A Nest of Noblemen,Peter Levin,Ian Barry (director),Jason Moore (director),Dana Blankstein
+retrievers	semantic-only	879d21e208fc11ebbdadac1f6bf848b6	2	2	1.0	1.0	0	Domenico Ravenna,Pietro Salini,Pierfelice Ravenna,Gino Ravenna,Pia Ravenna
+retrievers	semantic-only	62a9cd640bb011ebab90acde48001122	2	1	0.5	0.5	0	John William III, Duke of Saxe-Eisenach,John Ernest, Duke of Saxe-Eisenach,John George II, Duke of Saxe-Eisenach,Fredericka Elisabeth of Saxe-Eisenach,William Ernest, Duke of Saxe-Weimar
+retrievers	semantic-only	cda459160bda11eba7f7acde48001122	2	2	1.0	1.0	0	Palo Alto (2013 film),Paul Brooke,Lars Eliasson,Obata Toramori,Gia Coppola
+retrievers	semantic-only	1dfaa6200bdd11eba7f7acde48001122	2	1	0.5	1.0	0	Los Pagares de Mendieta,Peter Levin,Francisco Rovira Beleta,Mary Parets,Dana Blankstein
+retrievers	semantic-only	ea151f3908e011ebbda2ac1f6bf848b6	2	2	1.0	1.0	0	Hubert Mordek,Levon Ashotovich Grigorian,Leo V, King of Armenia,Lévon Sayan,Fred H. Frank
+retrievers	semantic-only	8e07f1f00bda11eba7f7acde48001122	2	1	0.5	1.0	0	My Three Merry Widows,Maria Teresa, Grand Duchess of Luxembourg,The Very Merry Widows,Sophia Magdalena of Denmark,Mehdi Abrishamchi
+retrievers	semantic-only	b7f5f7200bdd11eba7f7acde48001122	2	1	0.5	0.2	0	Walter Ulfig,Henri Verdun,Thomas Morse,Bert Grund,Thunder on the Hill
+retrievers	semantic-only	0dc9691b087911ebbd67ac1f6bf848b6	4	2	0.5	1.0	0	Arrête ton cinéma,Agni (2004 film),Fascination (2004 film),Claude Weisz,Silver Lake (film)
+retrievers	semantic-only	ec70a8a208a311ebbd7cac1f6bf848b6	2	2	1.0	1.0	0	Werner Mensching,Karel Zich,Rita Blumenberg,Karol Hochberg,Charles Buls
+retrievers	semantic-only	0083038e0bde11eba7f7acde48001122	2	2	1.0	1.0	0	Prince Ferdinand of Bavaria,Princess Pilar of Bavaria,Princess Maria Elisabeth of Bavaria,Princess Victoria of Saxe-Coburg and Gotha,Infanta María de la Paz of Spain
+retrievers	semantic-only	6b8402c40bdd11eba7f7acde48001122	2	1	0.5	1.0	0	An Event,Dana Blankstein,Peter Levin,Ian Barry (director),Laurent Le Bon
+retrievers	semantic-only	d9c894ec0bd911eba7f7acde48001122	2	1	0.5	0.5	0	Peter Levin,Good People (film),Ian Barry (director),Dana Blankstein,Stefan Walz
+retrievers	semantic-only	4d3ab509099c11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Gare de La Roche-sur-Yon,Gare de Bouaye,Gare de Challans,Gare de Namps-Quevauvillers,Gare de Machecoul
+retrievers	semantic-only	a9e322b20bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Fortunella (film),Peter Levin,Ian Barry (director),Eduardo De Filippo,Jason Moore (director)
+retrievers	semantic-only	8f783c7a0bda11eba7f7acde48001122	2	1	0.5	0.5	0	John Adolf, Duke of Holstein-Gottorp,Joanna Elisabeth of Holstein-Gottorp,Adolf, Duke of Holstein-Gottorp,Duchess Marie Elisabeth of Saxony,Augusta Marie of Holstein-Gottorp
+retrievers	semantic-only	b642318c0bdd11eba7f7acde48001122	2	1	0.5	1.0	0	Abdul-Aziz bin Muhammad,Abdul Aziz bin Musaid,Abdul Aziz Abdul Majid,Abdul Aziz bin Fahd,Abdul Aziz Baba
+retrievers	semantic-only	a52e9e1908b711ebbd88ac1f6bf848b6	4	2	0.5	1.0	0	Love, Honor and Oh-Baby!,I Cover the Underworld,Love, Honor and Behave (1920 film),Love, Honor and Obey,Love, Honor, and Oh Baby!
+retrievers	semantic-only	fcdafe320bdb11eba7f7acde48001122	2	2	1.0	1.0	0	The Circus Cyclone,Ian Barry (director),Peter Levin,The Circus Clown,Albert S. Rogell
+retrievers	semantic-only	7d87730c087211ebbd66ac1f6bf848b6	2	2	1.0	1.0	0	Final Exam (1981 film),Wizards of the Lost Kingdom,Wizards of the Lost Kingdom II,The Guns and the Fury,Take It or Leave It (1981 film)
+retrievers	semantic-only	ee5cf4a008a711ebbd7fac1f6bf848b6	2	2	1.0	1.0	0	Museum of Croatian Archaeological Monuments,Estonian Theatre and Music Museum,Geological Museum of the State Geological Institute,Danish Music Museum,Bayernhof Music Museum
+retrievers	semantic-only	037da85d08c611ebbd90ac1f6bf848b6	2	2	1.0	1.0	0	Frances M. Vega,Christopher Newton,David Newton (artist),Christopher Newton (criminal),John Bradshaw (writer)
+retrievers	semantic-only	e15d99380bdd11eba7f7acde48001122	2	2	1.0	0.5	0	Dancing in the Rain,Boštjan Hladnik,Ian Barry (director),Peter Levin,Dancing in the Rain (film)
+retrievers	semantic-only	f05423560bda11eba7f7acde48001122	2	1	0.5	0.3333333333333333	0	Beaulieu-sur-Loire,Valley of Death,Saw Thanda,Dance of Death (disambiguation),Where Was I
+retrievers	semantic-only	0ce9a92008ed11ebbda7ac1f6bf848b6	2	2	1.0	1.0	0	Inside the Room,In the Room,Crude Set Drama,The Room,The Room (film)
+retrievers	semantic-only	7d7237ac08a011ebbd78ac1f6bf848b6	4	2	0.5	1.0	0	The Marriage of Princess Demidoff,The Pocket-knife,The Marriage of Krechinsky,Hassan Zee,The Marriage of William Ashe (1916 film)
+retrievers	semantic-only	90c8793c087411ebbd67ac1f6bf848b6	4	3	0.75	1.0	0	Return to Cabin by the Lake,Airheads,Ben Palmer,Scotty Fox,Po-Chih Leong
+retrievers	semantic-only	63c16246095211ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Pirates of the Sky,A Romance of Seville,Pirates of the Coast,Her First Romance,Romance of the Redwoods
+retrievers	semantic-only	48e6d06e086f11ebbd62ac1f6bf848b6	4	2	0.5	0.3333333333333333	0	Dead Man's Eyes,William Cagney,Blind Man's Eyes,Blind Man (film),Lost in the Stratosphere
+retrievers	semantic-only	d18fc6640bda11eba7f7acde48001122	2	2	1.0	1.0	0	Am I Wrong (Étienne de Crécy song),Étienne de Crécy,Kristian Leontiou,Dáithí Sproule,Caspar Babypants
+retrievers	semantic-only	4a11106f08ea11ebbda7ac1f6bf848b6	2	2	1.0	1.0	0	Bruce Coulter,Aarno Sulkanen,Marjatta Raita,Pauline Delpech,Bruce Leung
+retrievers	semantic-only	a457e11c0bdb11eba7f7acde48001122	2	1	0.5	0.2	0	Minamoto no Chikako,Ian Barry (director),Peter Levin,Dana Blankstein,Atomised (film)
+retrievers	semantic-only	632fcc82085611ebbd59ac1f6bf848b6	2	2	1.0	1.0	0	Juan Carlos Falcón,José Luis Falcón,Ismael Falcón,Alberto Falcón,Angus Wagner
+retrievers	semantic-only	076288460bde11eba7f7acde48001122	2	2	1.0	1.0	0	Henry I of Ziębice,Nicholas the Small,Fulk FitzRoy,Henry of Langenstein,Sampson Erdeswicke
+retrievers	semantic-only	402c6e0008c611ebbd90ac1f6bf848b6	2	2	1.0	1.0	0	Renaud Garcia-Fons,Sammy Hagar,David Lauser,Reginald of Sidon,Nguyên Lê
+retrievers	semantic-only	9523a3df088911ebbd6eac1f6bf848b6	2	2	1.0	1.0	0	David Elliot (illustrator),David Elliot (footballer),David Elliot Loye,William Ferguson (pioneer),Eustace William Ferguson
+retrievers	semantic-only	5ff291a80bda11eba7f7acde48001122	2	1	0.5	1.0	0	Back in the U.S.A.,Alexandru Cristea,Alexander Courage,Tarcisio Fusco,Walter Robinson (composer)
+retrievers	semantic-only	a08aa2a9089111ebbd73ac1f6bf848b6	2	2	1.0	1.0	0	Cheryl Saban,Tifanie Christun,Dmitry Grigorieff,Dmitry of Uglich,Dmitry Donskoy
+retrievers	semantic-only	63240f22089d11ebbd78ac1f6bf848b6	4	2	0.5	1.0	0	Malabimba – The Malicious Whore,The First Day of Freedom,Rumbi Katedza,Hassan Zee,Ben Palmer
+retrievers	semantic-only	fde95590089c11ebbd78ac1f6bf848b6	2	2	1.0	1.0	0	Yuliya Baraley,Jorge Ledezma,Wesley Barresi,Yulia Yasenok,Wale Adebanwi
+retrievers	semantic-only	3bb9c0740bb011ebab90acde48001122	2	1	0.5	1.0	0	Sibyl Hathaway,Dudley Beaumont,Nick Sidi,Robert Vadra,Nancy Lancaster
+retrievers	semantic-only	dfb1d2c8085611ebbd59ac1f6bf848b6	4	3	0.75	1.0	0	Captain Apache,Claude Weisz,Alexander Singer,Sins of Madeleine,Sepideh Farsi
+retrievers	semantic-only	e7dc72940baf11ebab90acde48001122	2	0	0.0	0.0	0	Peju Ogunmola,Susan Moody,Dorothy Granger,Irene Baker,Henriette Feuerbach
+retrievers	semantic-only	764446780bde11eba7f7acde48001122	2	1	0.5	1.0	0	The Outlaw Express,Outlaw Express,Code of the Outlaw,Ian Barry (director),Peter Levin
+retrievers	semantic-only	bb97d66208ba11ebbd88ac1f6bf848b6	4	3	0.75	1.0	0	45 Calibre Echo,Bons Baisers de Hong Kong,Leroy Haynes,Yvan Chiffre,Lai Sun Cheung
+retrievers	semantic-only	f1a794f20bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Lamprocles,Rumbold of Mechelen,Khalid al-Habib,Baglan Mailybayev,Nayelly Hernández
+retrievers	semantic-only	47bb70600bde11eba7f7acde48001122	2	2	1.0	1.0	0	I Like Control,Kristian Leontiou,Dáithí Sproule,Caspar Babypants,DJ Clue
+retrievers	semantic-only	6cbb0ed6089911ebbd77ac1f6bf848b6	4	2	0.5	1.0	0	The Palace of Angels,Romance on the Run,City of Angels,Claude Weisz,Romance on the Range
+retrievers	semantic-only	594ca25608df11ebbda0ac1f6bf848b6	4	2	0.5	1.0	0	Ek Hi Bhool (1940 film),Ek Hi Bhool,Mord Em'ly,I'm Nobody's Sweetheart Now,Mouna Geethangal
+retrievers	semantic-only	a431a93808d511ebbd98ac1f6bf848b6	4	2	0.5	1.0	0	The Korean Wedding Chest,True to the Navy,The Wedding Chest,Fred Roy Krug,Claude Weisz
+retrievers	semantic-only	421d07aa0bb011ebab90acde48001122	2	2	1.0	1.0	0	Marianus V of Arborea,Marianus I of Arborea,Brancaleone Doria,Verona Barnes,Henriette Feuerbach
+retrievers	semantic-only	3f48bc400bb011ebab90acde48001122	2	1	0.5	1.0	0	Margaret of Bavaria, Marchioness of Mantua,Margaret of Bavaria, Electress Palatine,Margaret of Brieg,Albrecht, Duke of Bavaria,Princess Maria Elisabeth of Bavaria
+retrievers	semantic-only	c68eb0be08e611ebbda5ac1f6bf848b6	4	2	0.5	1.0	0	Dr. Who and the Daleks,Daleks' Invasion Earth 2150 A.D.,Felices 140,John Wilcox (cinematographer),Roberta Tovey
+retrievers	semantic-only	ab28bfb6097d11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Mama's Little Pirate,Beauties on Motor Scooters,Mama's Little Girl (disambiguation),Beauties on Bicycles,Such a Little Pirate
+retrievers	semantic-only	0f97e1f3096f11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Dinner at the Ritz,Two Brides and a Baby,Puttin' On the Ritz (film),Dinner at Eight (1989 film),Life Begins in College
+retrievers	semantic-only	3ab846860bde11eba7f7acde48001122	2	1	0.5	0.5	0	Henri Verdun,Camille (1926 feature film),Bert Grund,Abe Meyer,Amedeo Escobar
+retrievers	semantic-only	8cd3fe6c0baf11ebab90acde48001122	2	2	1.0	1.0	0	Colgú mac Faílbe Flaind,Bradley Orr,Finguine mac Cathail,Faílbe Flann mac Áedo Duib,Hysen Hoxha
+retrievers	semantic-only	0d9251260baf11ebab90acde48001122	2	1	0.5	1.0	0	Jean Tangye,Robert Vadra,James Armour (Master mason),Nick Sidi,Jean-Delphin Alard
+retrievers	semantic-only	8cdc97de0bdc11eba7f7acde48001122	2	2	1.0	0.5	0	Marco Roth,Bert Nelson (publisher),Track & Field News,Tsuruichi Hayashi,Derrick Florence
+retrievers	semantic-only	178a2b9408d611ebbd98ac1f6bf848b6	2	2	1.0	1.0	0	Domenico Distilo,Shahanuddin Choudhury,Domenico de Dominicis,Domenico Maggiotto,Henry Moore (cricketer)
+retrievers	semantic-only	d73fa07c0bdd11eba7f7acde48001122	2	2	1.0	0.3333333333333333	0	Juan Alfonso Pérez de Guzmán, 6th Duke of Medina Sidonia,Enrique Pérez de Guzmán, 4th Duke of Medina Sidonia,Alfonso Pérez de Guzmán, 5th Duke of Medina Sidonia,Juan Alfonso Pérez de Guzmán, 3rd Duke of Medina Sidonia,Gaspar Juan Pérez de Guzmán, 10th Duke of Medina Sidonia
+retrievers	semantic-only	9bc54aba0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Merry-Go-Round (Ayumi Hamasaki song),Ayumi Hamasaki,Live (The Merry-Go-Round song),Wonny Song,Ed Sayles
+retrievers	semantic-only	36b8644508af11ebbd83ac1f6bf848b6	4	2	0.5	1.0	0	The Lone Prairie,Buckaroo from Powder River,The Hawk of Powder River,Bury Me Not on the Lone Prairie (film),The Ridin' Kid from Powder River
+retrievers	semantic-only	81e0d683087c11ebbd6aac1f6bf848b6	4	2	0.5	1.0	0	Beatrice (1987 film),Attention bandits!,César and Rosalie,Iron Warrior,Jilted (film)
+retrievers	semantic-only	689d225009b411ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Wiqu (Lima),Qillqa (Melgar),Santa Rosa (mountain),Machu Kunturi,Archivo General de la Nación del Perú
+retrievers	semantic-only	5cbb015f087511ebbd67ac1f6bf848b6	4	3	0.75	1.0	0	Where Does It Hurt?,Querelle,The Glass Wall,Death of Garry Hoy,Maxwell Shane
+retrievers	semantic-only	0016373a0bda11eba7f7acde48001122	2	2	1.0	1.0	0	Hermann II, Landgrave of Hesse,William I, Elector of Hesse,Louis the Junker,Louis I, Landgrave of Hesse,Adelaide of Hesse
+retrievers	semantic-only	ccd086f80bdb11eba7f7acde48001122	2	1	0.5	0.3333333333333333	0	Do You Believe?,Do You Believe in Magic (film),Do You Believe? (film),Peter Levin,Ian Barry (director)
+retrievers	semantic-only	965e667e0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Humphrey Sturt, 2nd Baron Alington,Henry Sturt, 1st Baron Alington,Napier Sturt, 3rd Baron Alington,William Alington, 3rd Baron Alington,William Alington, 1st Baron Alington
+retrievers	semantic-only	49ccfdfa08ce11ebbd94ac1f6bf848b6	4	2	0.5	1.0	0	Amira & Sam,Fat Man and Little Boy,Ben Palmer,Elliot Silverstein,Scotty Fox
+retrievers	semantic-only	43eb7b380bde11eba7f7acde48001122	2	1	0.5	0.5	0	Peter Levin,Peter's Friends,Ian Barry (director),Brian Kennedy (gallery director),J. Michael T. Thompson
+retrievers	semantic-only	f48667b80bda11eba7f7acde48001122	2	1	0.5	1.0	0	The Miscellany News,Las Cruces Sun-News,Moskovskij Komsomolets,Manchester Mercury,Alamogordo Daily News
+retrievers	semantic-only	d6e9771908dd11ebbd9eac1f6bf848b6	4	2	0.5	1.0	0	My Wife's Best Friend,Les amies de ma femme,My Wife's Enemy,Haiducii (film),My Wife Is a Gangster
+retrievers	semantic-only	bd9609880bdb11eba7f7acde48001122	2	1	0.5	0.25	0	Obata Toramori,Yasuichi Oshima,Paul Brooke,Battle in Seattle,Lars Eliasson
+retrievers	semantic-only	748446060bdb11eba7f7acde48001122	2	1	0.5	1.0	0	Make the World Move,Alexandru Cristea,Alexander Courage,Pydimarri Venkata Subba Rao,Walter Robinson (composer)
+retrievers	semantic-only	e2de58500bd911eba7f7acde48001122	2	2	1.0	1.0	0	The Notorious Miss Lisle,James Young (director),Jesse E. Hobson,Peter Levin,The Time, the Place and the Girl (1946 film)
+retrievers	semantic-only	f04cc9b408d611ebbd99ac1f6bf848b6	4	2	0.5	0.3333333333333333	0	The Last Tango,Last Foxtrot in Burbank,Beasts of Prey,Last Tango in Paris,Ultimo tango a Zagarol
+retrievers	semantic-only	5c7842780baf11ebab90acde48001122	2	1	0.5	1.0	0	Dui Finn,Abd al-Muttalib,Lyon Cohen,Fujiwara no Nagara,Kaya Alp
+retrievers	semantic-only	0c24f02e08c711ebbd91ac1f6bf848b6	2	2	1.0	1.0	0	Range War,The Tender Years,Billy the Kid's Range War,Die zärtlichen Verwandten,Tender years doctrine
+retrievers	semantic-only	84c99c760bb011ebab90acde48001122	2	2	1.0	1.0	0	Louis, Dauphin of France (son of Louis XV),Marie Adélaïde of Savoy,Marie Émilie de Joly de Choin,Louis, Duke of Burgundy,Marie Leszczyńska
+retrievers	semantic-only	f253a3040bdd11eba7f7acde48001122	2	1	0.5	0.3333333333333333	0	Princess Maria-Olympia of Greece and Denmark,Princess Alexia of Greece and Denmark,Princess Maria of Greece and Denmark,Prince Nikolaos of Greece and Denmark,Princess Xenia Georgievna of Russia
+retrievers	semantic-only	8dcaaf24089811ebbd77ac1f6bf848b6	4	2	0.5	1.0	0	I Like Only You,Brother Rat and a Baby,Querelle,Brother Rat,Only You (2015 film)
+retrievers	semantic-only	43d8b52c0baf11ebab90acde48001122	2	1	0.5	1.0	0	Princess Mafalda of Savoy,Mafalda von Hessen,Marie Jeanne Baptiste of Savoy-Nemours,Yolande Louise of Savoy,Hannah Arnold
+retrievers	semantic-only	63ccce2308cb11ebbd92ac1f6bf848b6	2	2	1.0	1.0	0	Rona Randall,Wang Shusen,Pauline Delpech,Shannah Trailor,Zaven Paré
+retrievers	semantic-only	15d1892108ef11ebbda8ac1f6bf848b6	2	2	1.0	1.0	0	Sy Kattelson,Vincenzo Lapuma,Vincenzo Gamba,Jacob Knaani,Judah Even Shemuel
+retrievers	semantic-only	755fdd7c08a411ebbd7cac1f6bf848b6	4	4	1.0	1.0	0	Broadway or Bust,Ballad of Tara,Edward Sedgwick,Bahram Beyzai,Derek Moore-Brabazon, 2nd Baron Brabazon of Tara
+retrievers	semantic-only	94198d580bb011ebab90acde48001122	2	2	1.0	1.0	0	William II of Dampierre,William II, Count of Flanders,William II, Count of Eu,Beatrice of Brabant,Margaret I, Countess of Burgundy
+retrievers	semantic-only	0ecb27fa0bde11eba7f7acde48001122	2	2	1.0	1.0	0	Whispers (Corina song),Corina (singer),Kristian Leontiou,Astrid North,Caspar Babypants
+retrievers	semantic-only	e9e18ee608d811ebbd9cac1f6bf848b6	2	2	1.0	1.0	0	Undercover with the KKK,Kalaya Tasmai Namaha,Rakka (film),Invasion of the Neptune Men,Bommalattam (2008 film)
+retrievers	semantic-only	77ccf6e40bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Princess Rodam of Kartli,Prince Adarnase of Kartli,Thomas Scott (diver),Theodred II (Bishop of Elmham),George VII of Imereti
+retrievers	semantic-only	287c0ebf08b411ebbd87ac1f6bf848b6	2	2	1.0	0.5	0	Ranginui Walker,Nakkhatra Mangala,Isaac P. Walker,Wee Willie Walker,Busba Kitiyakara
+retrievers	semantic-only	cebd0a2a089a11ebbd77ac1f6bf848b6	4	3	0.75	1.0	0	Possession (1922 film),La Boum,Macbeth (1922 film),Louis Mercanton,La Boum 2
+retrievers	semantic-only	6b6a5a7f092e11ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	La marca de Satanás,El Festín de Satanás,The Mark of the Skunk,Proezas de Satanás na Vila de Leva e Tráz,Sofia's Last Ambulance
+retrievers	semantic-only	843ef89008fa11ebbdacac1f6bf848b6	2	2	1.0	1.0	0	Denise Kandel,Bruce Robinson,Alan Chipp,Roman Smishko,Dmitri Varfolomeyev (footballer, born 1978)
+retrievers	semantic-only	7efb04e708a011ebbd78ac1f6bf848b6	4	2	0.5	1.0	0	Halloween Kills,Goopy Bagha Phire Elo,Goopi Gawaiya Bagha Bajaiya,Tapen Chatterjee,David Gordon Green
+retrievers	semantic-only	96b7c1a60bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Sancha of Castile, Queen of Navarre,Blanche of Navarre, Countess of Champagne,Berengaria of Barcelona,Eleanor of Castile, Queen of Navarre,Sancha of León
+retrievers	semantic-only	121ddeae0bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Hypsicratea,Nayelly Hernández,Mithridates VI of Pontus,Eleni Gabre-Madhin,Roberto Savio
+retrievers	semantic-only	3ed2ba7a0bda11eba7f7acde48001122	2	1	0.5	0.25	0	Yasuichi Oshima,Paul Brooke,Lars Eliasson,Power of Women (film),Obata Toramori
+retrievers	semantic-only	77f521780bb011ebab90acde48001122	2	2	1.0	1.0	0	Margaret of Baux,Peter Burroughs,Ogawa Mataji,Peter I, Count of Saint-Pol,Ludwig von Westphalen
+retrievers	semantic-only	0868539a0bdb11eba7f7acde48001122	2	2	1.0	1.0	0	Lucius Antonius (grandson of Mark Antony),Iulla Antonia,Iullus Antonius,Lucius Antonius Albus (proconsul of Asia),Lucius Antonius Saturninus
+retrievers	semantic-only	b088d3ca08e211ebbda4ac1f6bf848b6	4	3	0.75	1.0	0	Forbidden Ground,Free Guy,Forbidden Ground (2013 film),Shawn Levy,Martin Copping
+retrievers	semantic-only	44e9813a0bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Osthryth,Sarre Anglo-Saxon cemetery,Oswiu,Emperor Daigo,Where Was I
+retrievers	semantic-only	2ccc68a108fe11ebbdadac1f6bf848b6	2	2	1.0	1.0	0	Woman's Century,Entertain Magazine,Audrey (magazine),Sky Magazine,Personal Computer World
+retrievers	semantic-only	29bf69d20bb011ebab90acde48001122	2	2	1.0	1.0	0	Sara Ali Khan,Henriette Feuerbach,Saif Ali Khan,Jane Wigham,Farrukh Fateh Ali Khan
+retrievers	semantic-only	acbf27ee089211ebbd73ac1f6bf848b6	4	4	1.0	1.0	0	Before the Bat's Flight Is Done,Agar Tum Na Hote,Péter Tímár,The Bat (1959 film),Lekh Tandon
+retrievers	semantic-only	3040e4fb085611ebbd59ac1f6bf848b6	2	2	1.0	1.0	0	Powerful: Energy for Everyone,Scaregivers,Rakka (film),A Rose for Everyone,The Wonderful World of Captain Kuhio
+retrievers	semantic-only	696ce7cd08be11ebbd8aac1f6bf848b6	2	2	1.0	0.5	0	Lara Porzak,Leslie Pietrzyk,Marianne Wiggins,Mari Mancusi,Mariloup Wolfe
+retrievers	semantic-only	c531e7560baf11ebab90acde48001122	2	1	0.5	1.0	0	Marie Zéphyrine of France,Tjuyu,Anne Denman,Gülbahar Hatun (wife of Mehmed II),Princess Marie of Hanover
+retrievers	semantic-only	0cafe4700bb011ebab90acde48001122	2	1	0.5	1.0	0	Anna Dorothea, Abbess of Quedlinburg,Anna Amalia, Abbess of Quedlinburg,Anna Sophia II, Abbess of Quedlinburg,Agnes II, Abbess of Quedlinburg,Matilda, Abbess of Quedlinburg
+retrievers	semantic-only	60402bf80bde11eba7f7acde48001122	2	2	1.0	1.0	0	Comgall mac Domangairt,Conall mac Comgaill,Conall mac Fidhghal,Duncadho mac Duib Da Tuadh,Conall Mag Eochagáin
+retrievers	semantic-only	fe2dd4b20bdb11eba7f7acde48001122	2	2	1.0	1.0	0	The Glass Boat,Heather D. Gibson,Constantin J. David,Maria Teresa, Grand Duchess of Luxembourg,Sophia Magdalena of Denmark
+retrievers	semantic-only	d5cee073085911ebbd5bac1f6bf848b6	2	2	1.0	1.0	0	Leonas Milčius,Jan Britstra,Miloš Zličić,Zoran Švonja,Anton Shunto
+retrievers	semantic-only	6ee6201a0bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Humphrey Stafford, Earl of Stafford,Thomas Stafford, 3rd Earl of Stafford,Humphrey Stafford, 1st Earl of Devon,Edmund Stafford, 5th Earl of Stafford,John Stafford, 1st Earl of Wiltshire
+retrievers	semantic-only	1b36c01f08df11ebbd9fac1f6bf848b6	2	2	1.0	0.3333333333333333	0	Walfredo de los Reyes,Sergio Reyes Jr.,Zac Dysert,Ernie Reyes Sr.,Walfredo Reyes Jr.
+retrievers	semantic-only	095c87880bdd11eba7f7acde48001122	2	1	0.5	1.0	0	Al-Mu'tasim,Al-Musta'sim (Cairo),Al-Mu'ayyad,Al-Abbas ibn al-Ma'mun,Ashinas
+retrievers	semantic-only	81c9a46c0bb011ebab90acde48001122	2	2	1.0	1.0	0	John Ramon III, Count of Cardona,Joan Ramon II, Count of Cardona,Antonio de Cardona,Empress Shōken,Agatha (wife of Samuel of Bulgaria)
+retrievers	semantic-only	1cf6b11808a111ebbd78ac1f6bf848b6	4	3	0.75	1.0	0	A Yank in the R.A.F.,The Planet of Junior Brown,Henry King (director),Escape from the Planet of the Apes,Battle for the Planet of the Apes
+retrievers	semantic-only	f20ae8a80bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Louisa Charlotte Tyndall,John Tyndall,Dave Grossman (game developer),Mary Horner Lyell,David Shute
+retrievers	semantic-only	86ea0e1e0bb011ebab90acde48001122	2	1	0.5	0.25	0	Ingerman, Count of Hesbaye,Thuringbert, Count of Hesbaye,Sigramnus, Count of Hesbaye,Ermengarde of Hesbaye,Ludwig von Westphalen
+retrievers	semantic-only	e42d315308f711ebbdaaac1f6bf848b6	2	1	0.5	0.5	0	Once More with Feeling,Dreamville Presents: Revenge,One More Time,Baby One More Time,One More Time (2015 film)
+retrievers	semantic-only	bbfe9c84087511ebbd67ac1f6bf848b6	4	3	0.75	1.0	0	Mutiny (1952 film),The Eagle's Feather,Edward Dmytryk,Claude Weisz,No Time for Flowers
+retrievers	semantic-only	1fa46e26084911ebbd55ac1f6bf848b6	4	2	0.5	1.0	0	The Umbrella Coup,The Cow and I,Gaai Aur Gori,David Feiss,Kyōen Kobanzame
+retrievers	semantic-only	4f8e349e08e111ebbda2ac1f6bf848b6	4	2	0.5	1.0	0	Hotel Paradis,Devil's Doorway,Witchboard 2: The Devil's Doorway,G. Marthandan,James Strange French
+retrievers	semantic-only	f0faeb9a0bdb11eba7f7acde48001122	2	1	0.5	0.3333333333333333	0	Yasuichi Oshima,Obata Toramori,Duniya Meri Jeb Mein,Paul Brooke,Lars Eliasson
+retrievers	semantic-only	182ecc9a0baf11ebab90acde48001122	2	1	0.5	1.0	0	Sigrid of Sweden (1566–1633),Diana Guardato,Anne Denman,Hannah Arnold,Tjuyu
+retrievers	semantic-only	bcc4e26c08c111ebbd8bac1f6bf848b6	4	4	1.0	1.0	0	Three Strangers,A Trial in Prague,Zuzana Justman,Jean Negulesco,Henry Kolowrat Jr.
+retrievers	semantic-only	31e34c220bde11eba7f7acde48001122	2	2	1.0	1.0	0	Adam Włodek,Wisława Szymborska,Waldrada of Lotharingia,Eunoë (wife of Bogudes),Agatha (wife of Samuel of Bulgaria)
+retrievers	semantic-only	38e0bdd2094e11ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	A Day at the Museum,A Day,Ryan's Daughter,One Day,H Day
+retrievers	semantic-only	37f3bd380baf11ebab90acde48001122	2	1	0.5	1.0	0	Karl von Habsburg,Francesca von Habsburg,Andrea von Habsburg,Michaela von Habsburg,Hubba bint Hulail
+retrievers	semantic-only	b8ef144a0bdd11eba7f7acde48001122	2	1	0.5	1.0	0	Thomas Lyon-Bowes, Lord Glamis,Thomas Lyon-Bowes, Master of Glamis (born 1821),Charlotte Lyon-Bowes, Lady Glamis,Thomas Lyon-Bowes, 12th Earl of Strathmore and Kinghorne,Claude Bowes-Lyon, 13th Earl of Strathmore and Kinghorne
+retrievers	semantic-only	5caef2f8096411ebbdafac1f6bf848b6	2	2	1.0	1.0	0	Die Screaming, Marianne,An Empress and the Warriors,Momotaro: Sacred Sailors,March or Die,Deathstalker and the Warriors from Hell
+retrievers	semantic-only	0856e5d4085b11ebbd5cac1f6bf848b6	4	3	0.75	1.0	0	Return of the Hero,Diary of a Maniac,Laurent Tirard,Claude Weisz,Jacques Décombe
+retrievers	semantic-only	498dc8a2089111ebbd72ac1f6bf848b6	4	3	0.75	1.0	0	The Lights of Buenos Aires,Dahleez,Adelqui Migliar,Marcelino Ugarte,Celia Tapias
+retrievers	semantic-only	5d3230dc0bde11eba7f7acde48001122	2	1	0.5	1.0	0	Ting-Xing Ye,Zhang Ye (footballer, born 1989),Zhang Ye (singer),Xia Ye,Stan Marks
+retrievers	semantic-only	350ec8b80bde11eba7f7acde48001122	2	2	1.0	1.0	0	By the Beautiful Sea (song),Harry Carroll,Alexandru Cristea,Alexander Courage,William Sea
+retrievers	semantic-only	ee212a820bdc11eba7f7acde48001122	2	1	0.5	1.0	0	The Trail of the Lonesome Pine (1923 film),The Trail of the Lonesome Pine (1916 film),The Trail of the Lonesome Pine (1936 film),The Trail of the Octopus,The Trail of the Lonesome Pine
+retrievers	semantic-only	337c710c08b511ebbd88ac1f6bf848b6	2	2	1.0	1.0	0	John Ellis Roosevelt,Thomas Valentine Cooper,Thomas Cooper (bishop),John Gilbert Cooper,T. V. Eddy
+retrievers	semantic-only	c46f575c0bd911eba7f7acde48001122	2	1	0.5	0.3333333333333333	0	Edsel Ford (poet),Edsel Ford (disambiguation),Edsel Ford,William Clay Ford Sr.,Henry Ford II
+retrievers	semantic-only	75668b40094111ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Ang Kwento Ni Mabuti,Life Is What You Make It (film),A Jester's Tale,Panday,Sidhi (film)
+retrievers	semantic-only	82de9a9f088911ebbd6eac1f6bf848b6	4	2	0.5	1.0	0	The Lawful Cheater,The Sleeping City,Hassan Zee,Ben Palmer,Rumbi Katedza
+retrievers	semantic-only	5f2bb1060bd911eba7f7acde48001122	2	2	1.0	1.0	0	La Yuma,John Farrell (businessman),Peter Levin,Ian Barry (director),Florence Jaugey
+retrievers	semantic-only	92ae94d309bb11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Allqamari,Juch'uy Llallawa,Inka P'iqi,Uchuy Milla,Ch'iyara Ch'ankha
+retrievers	semantic-only	f6582e180bae11ebab90acde48001122	2	1	0.5	1.0	0	Archduchess Maria Antonia of Austria (1899–1977),Maria Antonia of Austria,Princess Maria Antonia of Parma,Archduchess Maria Antonia of Austria (1858–1883),Princess Maria Antonia of the Two Sicilies
+retrievers	semantic-only	ea294116094111ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Love & War (BarlowGirl album),Love + War (Kwabs album),Love & War (Daniel Merriweather album),Don't Freak Me Out,The Love & War MasterPeace
+retrievers	semantic-only	c4bdfbea08c911ebbd92ac1f6bf848b6	2	1	0.5	1.0	0	Steven Perry,John D. Perry,Stephen Williams,Stephen Brown,Steve Wilson
+retrievers	semantic-only	9a7f003a0bdb11eba7f7acde48001122	2	1	0.5	0.3333333333333333	0	Yasuichi Oshima,Obata Toramori,Summer Skin (film),Lars Eliasson,Paul Brooke
+retrievers	semantic-only	6a4840d608dc11ebbd9cac1f6bf848b6	4	3	0.75	1.0	0	A Better Tomorrow III: Love & Death in Saigon,A Better Tomorrow,Har Dil Jo Pyar Karega,A Better Tomorrow II,Tsui Hark
+retrievers	semantic-only	c213141e08e411ebbda4ac1f6bf848b6	2	2	1.0	1.0	0	Siti Noerbaja,Flash Gordon Conquers the Universe,Purple Death from Outer Space,Flash Gordon's Trip to Mars,Frankenstein Conquers the World
+retrievers	semantic-only	7f95fed108f511ebbdaaac1f6bf848b6	2	2	1.0	1.0	0	C. Maurice Patterson,Maj-Briht Bergström-Walan,Steve Cooreman,Wale Adebanwi,Henry Moore (cricketer)
+retrievers	semantic-only	a488d6e2089211ebbd73ac1f6bf848b6	4	3	0.75	1.0	0	Majhli Didi,Mej Didi (1950 film),The Dream (1966 film),Dream of the Rhine,Hrishikesh Mukherjee
+retrievers	semantic-only	8540ae66088011ebbd6cac1f6bf848b6	4	2	0.5	1.0	0	Tarzan's Hidden Jungle,The Brink's Job,Gordon Scott,Hassan Zee,Rumbi Katedza
+retrievers	lexical-only	83bf3b5a0bd911eba7f7acde48001122	2	2	1.0	0.3333333333333333	0	Lambert, Margrave of Tuscany,Etan Boritzer,Lothair II,Waldrada of Lotharingia,Ermengarde of Tours
+retrievers	lexical-only	a80d84e7096d11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Aas Ka Panchhi,Empties,Phoolwari,Coney Island Baby (film),Bommalattam (2008 film)
+retrievers	lexical-only	2dc690ba0bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Changed It,O Valencia!,Panda (Astro song),Bernie Bonvoisin,Caspar Babypants
+retrievers	lexical-only	462bb642099211ebbdb0ac1f6bf848b6	2	2	1.0	0.3333333333333333	0	Tunstall, Virginia,Telephone numbers in Ascension Island,Nasamkhrali,Limestone Coast,Marufabad
+retrievers	lexical-only	a1cdb240085811ebbd5bac1f6bf848b6	4	4	1.0	1.0	0	God's Gift to Women,Aldri annet enn bråk,Altid ballade,Edith Carlmar,Michael Curtiz
+retrievers	lexical-only	6718770a087311ebbd66ac1f6bf848b6	4	4	1.0	1.0	0	The Heart of Doreon,El Tonto,The Heart of Maryland (1921 film),Robert North Bradbury,Charlie Day
+retrievers	lexical-only	7f7046d308f711ebbdaaac1f6bf848b6	2	2	1.0	1.0	0	Andy Summers,Aivar Kuusmaa,Henry Moore (cricketer),John McMahon (Surrey and Somerset cricketer),John Allen (Oxford University cricketer)
+retrievers	lexical-only	9fe6a6760baf11ebab90acde48001122	2	2	1.0	1.0	0	Ruaidhrí Mac Ruaidhrí,Raghnall Mac Ruaidhrí,Amy of Garmoran,Fred Le Deux,Kaya Alp
+retrievers	lexical-only	551e024408a611ebbd7fac1f6bf848b6	4	3	0.75	0.5	0	Kyōen Kobanzame,The Last Coupon,Perry Bhandal,Interview with a Hitman,Luke Goss
+retrievers	lexical-only	33f51d7e0bde11eba7f7acde48001122	2	1	0.5	1.0	0	Blood Street,Jackie Kong,Charles Leavitt,Dana Blankstein,Ian Barry (director)
+retrievers	lexical-only	914b452c0bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Gaby: A True Story,Luis Mandoki,Ian Barry (director),Peter Levin,Richard W. Story
+retrievers	lexical-only	d6898f78089511ebbd75ac1f6bf848b6	2	2	1.0	1.0	0	Vasilyevsky Island,Preobrazheniya Island,Henry Island (Nova Scotia),Sula Island,Ingmarsö
+retrievers	lexical-only	006d81bc0bde11eba7f7acde48001122	2	1	0.5	1.0	0	When the Stars Go Blue,Andrea Corr,Bernie Bonvoisin,Caspar Babypants,Kristian Leontiou
+retrievers	lexical-only	f5e3b9ca0bdb11eba7f7acde48001122	2	1	0.5	1.0	0	Me and Bobby McGee,Fred Foster,Me and Bobby and Bobby's Brother,Janis Joplin,O Valencia!
+retrievers	lexical-only	265daf200bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Maurice, Prince of Orange,Philip IV, Count of Nassau-Weilburg,William the Silent,Frederick William, Prince of Nassau-Weilburg,Frederick Augustus, Duke of Nassau
+retrievers	lexical-only	1c0dd3b00bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Aleksander Koniecpolski (1620–1659),Stanisław Koniecpolski,Aleksander Koniecpolski (1555–1609),Michał Przysiężny,Roberto Savio
+retrievers	lexical-only	bab3b6d00bda11eba7f7acde48001122	2	2	1.0	1.0	0	Madame la Presidente,Etan Boritzer,Frank Lloyd,Theodred II (Bishop of Elmham),Ian Barry (director)
+retrievers	lexical-only	84b691d8086a11ebbd5fac1f6bf848b6	4	3	0.75	1.0	0	Wrong Turn 5: Bloodlines,Dark River (1990 film),Dark River (2017 film),Luis Otero (actor),Declan O'Brien
+retrievers	lexical-only	dcbee4b608b011ebbd85ac1f6bf848b6	4	2	0.5	1.0	0	You Can No Longer Remain Silent,Once You're Born You Can No Longer Hide,Bill Saluga,The Goose Woman,Abhishek Saxena
+retrievers	lexical-only	2d8f3ebe0bda11eba7f7acde48001122	2	2	1.0	1.0	0	The Private Life of Cinema,Denys Desjardins,The Private Life of Louis XIV,David Bret,The Private Life of Helen of Troy
+retrievers	lexical-only	e6e38bc40bdd11eba7f7acde48001122	2	2	1.0	1.0	0	John Wallop, 2nd Earl of Portsmouth,Coulson Wallop,Robert Paul Smith,Nancy Baron,Joseph J. Sullivan (vaudeville)
+retrievers	lexical-only	0bedb7e80bdc11eba7f7acde48001122	2	0	0.0	0.0	0	Lamman Rucker,Richard T. Jones,John Middleton (architect),John Middleton Murry Jr.,John Middleton (footballer, born 1955)
+retrievers	lexical-only	86508dc60bdc11eba7f7acde48001122	2	1	0.5	0.2	0	Corey Snide,James Lomas (actor),Billy Elliot the Musical Live,Alonso Mudarra,Billy Elliot
+retrievers	lexical-only	e311a3ba0bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Lisbeth Palme,Stan Marks,Jon Leach,Andrew Upton,James Randall Marsh
+retrievers	lexical-only	bdd526c4091811ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Dying God,3 Dots,Dots,Thanatophobia (disambiguation),Life Is What You Make It (film)
+retrievers	lexical-only	435f65fa0baf11ebab90acde48001122	2	2	1.0	1.0	0	Sisowath Kossamak,Mohammad Ilyas (cricketer),James Armour (Master mason),Norodom Suramarit,Peter Burroughs
+retrievers	lexical-only	5cc01ab60bb011ebab90acde48001122	2	1	0.5	0.25	0	Doria Ragland,Baroness Gösta von dem Bussche-Haddenhausen,Vera Miletić,Conchobar mac Nessa,Donna Harun
+retrievers	lexical-only	2084260e0bde11eba7f7acde48001122	2	2	1.0	1.0	0	Theodore Salisbury Woolsey,Theodore Salisbury Woolsey Jr.,Theodore Dwight Woolsey,Robert Paul Smith,Nancy Baron
+retrievers	lexical-only	7cb81afc0bd911eba7f7acde48001122	2	1	0.5	1.0	0	The Return of Swamp Thing,Swamp Thing (film),Dick Durock,Édouard Niermans (director),The Return of Jack Slade
+retrievers	lexical-only	a1d9a65c0bd911eba7f7acde48001122	2	2	1.0	1.0	0	I Can't See Myself Leaving You,Aretha Franklin,Billy Milano,Leaving You,Panda (Astro song)
+retrievers	lexical-only	f34d188608cb11ebbd93ac1f6bf848b6	4	2	0.5	1.0	0	I'll Be Going Now,Hands Up or I'll Shoot,Playing It Wild,John Caspar Wild,W. Augustus Barratt
+retrievers	lexical-only	3a3c2efe0bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Beatrice I, Countess of Burgundy,Otto I, Count of Burgundy,Frederick V, Duke of Swabia,Isabella of Bourbon,Joan II, Countess of Burgundy
+retrievers	lexical-only	9aa8008408de11ebbd9eac1f6bf848b6	4	4	1.0	1.0	0	Christ Walking on the Water,45 Fathers,James Tinling,Georges Méliès,W. Augustus Barratt
+retrievers	lexical-only	0dfe41f60bdc11eba7f7acde48001122	2	1	0.5	0.5	0	Ven a bailar conmigo,Come Dance with Me (song),Dance with Me (Kelly Clarkson song),The Wallflower (Dance with Me, Henry),Dance with Me (Zoli Ádok song)
+retrievers	lexical-only	3ce92df80bde11eba7f7acde48001122	2	2	1.0	1.0	0	Talk About a Stranger,Talking About Jacqueline,David Bradley (director),Dana Blankstein,Olav Aaraas
+retrievers	lexical-only	3e3cd62a086211ebbd5dac1f6bf848b6	2	2	1.0	1.0	0	Gideon Johnson Pillow,Holm Jølsen,Dorothee Metlitzki,Jacob Knaani,Judah Even Shemuel
+retrievers	lexical-only	b672c1ee0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Inherent Vice (film),Jonny Greenwood,Tarcisio Fusco,Alonso Mudarra,DJ Vice
+retrievers	lexical-only	01309e5008bd11ebbd89ac1f6bf848b6	4	3	0.75	1.0	0	Dangerously They Live,Salad by the Roots,La Bestia humana,Robert Florey,Ravina (actress)
+retrievers	lexical-only	c5a00e860bda11eba7f7acde48001122	2	1	0.5	0.3333333333333333	0	In the City of Sylvia,Where Was I,Sylvia Burka,Place of origin,Place of birth
+retrievers	lexical-only	434dea7708d211ebbd95ac1f6bf848b6	2	2	1.0	1.0	0	Ludwig Elsbett,Pamela Zoline,Pamela Ann Rymer,Carol Rymer Davis,Pamela Bach
+retrievers	lexical-only	02b62fce087211ebbd64ac1f6bf848b6	4	3	0.75	1.0	0	Gladiators Seven,Phalitamsha,La Bestia humana,Alberto De Martino,Ravina (actress)
+retrievers	lexical-only	b0ac0fc8087b11ebbd68ac1f6bf848b6	4	4	1.0	1.0	0	The Blue Collar Worker and the Hairdresser in a Whirl of Sex and Politics,Henry Goes Arizona,James A. Kowalski,Lina Wertmüller,Edwin L. Marin
+retrievers	lexical-only	c9a769c608be11ebbd8aac1f6bf848b6	2	2	1.0	0.5	0	Félix Demaría,Hywel Teifi Edwards,Felix Schuster,Henry Moore (cricketer),John McMahon (Surrey and Somerset cricketer)
+retrievers	lexical-only	3f04140e08c311ebbd8dac1f6bf848b6	4	3	0.75	1.0	0	Waiting for the Clouds,Tombstone Rashomon,South of the Clouds (2004 film),Alex Cox,Hartley Lobban
+retrievers	lexical-only	50e4a65c0bde11eba7f7acde48001122	2	1	0.5	1.0	0	B Boy (song),Sundown Syndrome,Panda (Astro song),Bernie Bonvoisin,O Valencia!
+retrievers	lexical-only	b64f541e088d11ebbd70ac1f6bf848b6	4	2	0.5	0.5	0	Goldy Notay,It's a Wonderful Afterlife,Illusions (1982 film),Hassan Zee,Rumbi Katedza
+retrievers	lexical-only	f998c58c091b11ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Naked Tango,Konjiki no Gash Bell!! Movie 2: Attack of the Mecha-Vulcan,Algiers (film),One and Five,Date at Midnight
+retrievers	lexical-only	38da155f087511ebbd67ac1f6bf848b6	2	2	1.0	1.0	0	Albert Édouard Le Brethon de Caligny,Sir Thomas Wheate, 1st Baronet,Sir Thomas Wheate, 2nd Baronet,Sir Thomas Dereham, 4th Baronet,Albert-Édouard Janssen
+retrievers	lexical-only	49b22d0a0bde11eba7f7acde48001122	2	2	1.0	1.0	0	The Straw Hat,Araby Lockhart,Isaac Schwartz,Tarcisio Fusco,Alonso Mudarra
+retrievers	lexical-only	78b10fb00bdc11eba7f7acde48001122	2	2	1.0	1.0	0	A Nest of Noblemen,Dana Blankstein,Vladimir Gardin,Olav Aaraas,Brian Kennedy (gallery director)
+retrievers	lexical-only	879d21e208fc11ebbdadac1f6bf848b6	2	2	1.0	1.0	0	Pietro Salini,Benedetto Ghirlandaio,Hieronymus Payer,Alfred Oppenheim (chemist),Domenico Ravenna
+retrievers	lexical-only	62a9cd640bb011ebab90acde48001122	2	1	0.5	1.0	0	John Ernest, Duke of Saxe-Eisenach,Dorothea Maria of Saxe-Gotha-Altenburg,John William III, Duke of Saxe-Eisenach,Fredericka Elisabeth of Saxe-Eisenach,William Ernest, Duke of Saxe-Weimar
+retrievers	lexical-only	cda459160bda11eba7f7acde48001122	2	1	0.5	1.0	0	Palo Alto (2013 film),Jack Kilmer,Zoe Levin,Peter Hamel,Ian Barry (director)
+retrievers	lexical-only	1dfaa6200bdd11eba7f7acde48001122	2	1	0.5	1.0	0	Los Pagares de Mendieta,Gerónimo de Mendieta,Mary Parets,Emmanuel Amand de Mendieta,Eric Chan
+retrievers	lexical-only	ea151f3908e011ebbda2ac1f6bf848b6	2	2	1.0	1.0	0	Levon Ashotovich Grigorian,Hubert Mordek,Lévon Sayan,Maximus of Tyre,Leo V, King of Armenia
+retrievers	lexical-only	8e07f1f00bda11eba7f7acde48001122	2	2	1.0	1.0	0	My Three Merry Widows,The Very Merry Widows,My Three Angels (film),Mehdi Abrishamchi,Fernando Cortés
+retrievers	lexical-only	b7f5f7200bdd11eba7f7acde48001122	2	1	0.5	1.0	0	Thunder on the Hill,Tarcisio Fusco,Alonso Mudarra,Thomas Morse,Walter Ulfig
+retrievers	lexical-only	0dc9691b087911ebbd67ac1f6bf848b6	4	2	0.5	1.0	0	Arrête ton cinéma,Agni (2004 film),Arrête ton char... bidasse!,W. Augustus Barratt,Claude Weisz
+retrievers	lexical-only	ec70a8a208a311ebbd7cac1f6bf848b6	2	2	1.0	0.5	0	Johnny Bell (Canadian football),Werner Mensching,Karel Zich,Rita Blumenberg,Carel Beschey
+retrievers	lexical-only	0083038e0bde11eba7f7acde48001122	2	1	0.5	0.5	0	Prince Ferdinand of Hohenzollern,Prince Ferdinand of Bavaria,Prince Ferdinand, Duke of Castro,Prince Ferdinando, Duke of Genoa (1822–1855),Chantal de Chevron-Villette
+retrievers	lexical-only	6b8402c40bdd11eba7f7acde48001122	2	1	0.5	1.0	0	An Event,Eric Chan,Carl Haber,Laurent Le Bon,Dana Blankstein
+retrievers	lexical-only	d9c894ec0bd911eba7f7acde48001122	2	2	1.0	1.0	0	Good People (film),Stefan Walz,Dana Blankstein,Henrik Ruben Genz,Ian Barry (director)
+retrievers	lexical-only	4d3ab509099c11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Gare de Namps-Quevauvillers,Gare de Bouaye,Gare de Challans,Gare de La Roche-sur-Yon,Gare de Montreuil-Bellay
+retrievers	lexical-only	a9e322b20bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Fortunella (film),Dana Blankstein,Ian Barry (director),Peter Levin,Brian Kennedy (gallery director)
+retrievers	lexical-only	8f783c7a0bda11eba7f7acde48001122	2	1	0.5	1.0	0	Joanna Elisabeth of Holstein-Gottorp,Duchess Marie Elisabeth of Saxony,Christopher of Baden-Durlach,Augusta Marie of Holstein-Gottorp,Christian August of Holstein-Gottorp, Prince of Eutin
+retrievers	lexical-only	b642318c0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Abdul-Aziz bin Muhammad,Muhammad bin Saud,Irdana Khan,Saud bin Abdul-Aziz bin Muhammad bin Saud,Abdul Aziz Abdul Majid
+retrievers	lexical-only	a52e9e1908b711ebbd88ac1f6bf848b6	4	2	0.5	1.0	0	I Cover the Underworld,Love, Honor and Oh-Baby!,Love, Honor, and Oh Baby!,Love, Honor and Goodbye,Love, Honor and Obey
+retrievers	lexical-only	fcdafe320bdb11eba7f7acde48001122	2	1	0.5	1.0	0	The Circus Cyclone,The Circus Clown,Olav Aaraas,Dana Blankstein,Brian Kennedy (gallery director)
+retrievers	lexical-only	7d87730c087211ebbd66ac1f6bf848b6	2	2	1.0	0.5	0	Wizards of the Lost Kingdom II,Wizards of the Lost Kingdom,Final Exam (1981 film),The Guns and the Fury,Take It or Leave It (1981 film)
+retrievers	lexical-only	ee5cf4a008a711ebbd7fac1f6bf848b6	2	2	1.0	1.0	0	Museum of Croatian Archaeological Monuments,Estonian Theatre and Music Museum,Soldier's Monument,Bayernhof Music Museum,Museum of Modern Glass Art, Eskişehir
+retrievers	lexical-only	037da85d08c611ebbd90ac1f6bf848b6	2	2	1.0	1.0	0	Frances M. Vega,Christopher Newton,Christopher Newton (criminal),Adam Horovitz (poet),David Newton (artist)
+retrievers	lexical-only	e15d99380bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Dancing in the Rain (film),Dancing in the Rain,To the Heart,Cuckoo Moray,Boštjan Hladnik
+retrievers	lexical-only	f05423560bda11eba7f7acde48001122	2	1	0.5	1.0	0	Saw Thanda,Kerf (disambiguation),Where Was I,Place of origin,Place of birth
+retrievers	lexical-only	0ce9a92008ed11ebbda7ac1f6bf848b6	2	2	1.0	1.0	0	Crude Set Drama,Inside the Room,The Room (film),Una Noche (film),The Room
+retrievers	lexical-only	7d7237ac08a011ebbd78ac1f6bf848b6	4	2	0.5	1.0	0	The Marriage of Princess Demidoff,The Pocket-knife,Pieter van Vollenhoven,Hassan Zee,Rumbi Katedza
+retrievers	lexical-only	90c8793c087411ebbd67ac1f6bf848b6	4	2	0.5	1.0	0	Return to Cabin by the Lake,Airheads,Ben Palmer,Rufus Norris,Scotty Fox
+retrievers	lexical-only	63c16246095211ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	A Romance of Seville,Romance of Celluloid,Pirates of the Sky,Pirates of Treasure Island,Seville (disambiguation)
+retrievers	lexical-only	48e6d06e086f11ebbd62ac1f6bf848b6	4	2	0.5	1.0	0	Blind Man's Eyes,Lost in the Stratosphere,Dead Man's Eyes,William Cagney,Thulasi (1987 film)
+retrievers	lexical-only	d18fc6640bda11eba7f7acde48001122	2	2	1.0	1.0	0	Am I Wrong (Étienne de Crécy song),Étienne de Crécy,Panda (Astro song),Bernie Bonvoisin,O Valencia!
+retrievers	lexical-only	4a11106f08ea11ebbda7ac1f6bf848b6	2	2	1.0	1.0	0	Marjatta Raita,Bruce Coulter,Bruce Leung,Aarno Sulkanen,John Edward Bruce
+retrievers	lexical-only	a457e11c0bdb11eba7f7acde48001122	2	2	1.0	0.5	0	Dana Blankstein,Atomised (film),Susan B. Nelson,Ian Barry (director),Oskar Roehler
+retrievers	lexical-only	632fcc82085611ebbd59ac1f6bf848b6	2	2	1.0	1.0	0	Angus Wagner,Juan de Courten (elder),Juan Carlos Falcón,Juan Carlos I of Spain,Juan Carlos Pérez Frías
+retrievers	lexical-only	076288460bde11eba7f7acde48001122	2	1	0.5	0.25	0	Etan Boritzer,Fulk FitzRoy,Sampson Erdeswicke,Henry I of Ziębice,Brian Saunders (weightlifter)
+retrievers	lexical-only	402c6e0008c611ebbd90ac1f6bf848b6	2	2	1.0	0.5	0	David Lauser,Renaud Garcia-Fons,Reginald of Sidon,Sammy Hagar,Henry Moore (cricketer)
+retrievers	lexical-only	9523a3df088911ebbd6eac1f6bf848b6	2	2	1.0	1.0	0	David Elliot (illustrator),Eustace William Ferguson,David Elliot Johnson,David Elliot Loye,David Elliot (footballer)
+retrievers	lexical-only	5ff291a80bda11eba7f7acde48001122	2	2	1.0	1.0	0	Back in the U.S.A.,Back from the Edge (disambiguation),Chuck Berry,Michelangelo Faggioli,Petrus de Domarto
+retrievers	lexical-only	a08aa2a9089111ebbd73ac1f6bf848b6	2	2	1.0	1.0	0	Cheryl Saban,Dmitry Grigorieff,Tifanie Christun,Jovan Markovski,Dmitry of Uglich
+retrievers	lexical-only	63240f22089d11ebbd78ac1f6bf848b6	4	3	0.75	1.0	0	Malabimba – The Malicious Whore,The First Day of Freedom,Patrick Ladeen Curran,Ben Palmer,Aleksander Ford
+retrievers	lexical-only	fde95590089c11ebbd78ac1f6bf848b6	2	2	1.0	0.5	0	Yulia Yasenok,Yuliya Baraley,Jorge Ledezma,Henry Moore (cricketer),John Allen (Oxford University cricketer)
+retrievers	lexical-only	3bb9c0740bb011ebab90acde48001122	2	1	0.5	1.0	0	Sibyl Hathaway,Nancy Lancaster,Dudley Beaumont,Robert Vadra,Greg Penner
+retrievers	lexical-only	dfb1d2c8085611ebbd59ac1f6bf848b6	4	3	0.75	1.0	0	Sins of Madeleine,Alexander Singer,Captain Apache,Henry Moore (cricketer),Claude Weisz
+retrievers	lexical-only	e7dc72940baf11ebab90acde48001122	2	2	1.0	0.5	0	Peju Ogunmola,Godomar II,Verona Barnes,Susan Moody,Gundobad
+retrievers	lexical-only	764446780bde11eba7f7acde48001122	2	2	1.0	0.5	0	Outlaw Express,The Outlaw Express,Olav Aaraas,Brian Kennedy (gallery director),Leo D. Maloney
+retrievers	lexical-only	bb97d66208ba11ebbd88ac1f6bf848b6	4	2	0.5	1.0	0	45 Calibre Echo,Bons Baisers de Hong Kong,Leroy Haynes,Jeane Manson,Ben Palmer
+retrievers	lexical-only	f1a794f20bdc11eba7f7acde48001122	2	0	0.0	0.0	0	Ali Rahuma,Khalid al-Habib,Baglan Mailybayev,Rumbold of Mechelen,Nayelly Hernández
+retrievers	lexical-only	47bb70600bde11eba7f7acde48001122	2	1	0.5	1.0	0	I Like Control,Do My...,Panda (Astro song),Bernie Bonvoisin,Billy Milano
+retrievers	lexical-only	6cbb0ed6089911ebbd77ac1f6bf848b6	4	3	0.75	1.0	0	Romance on the Run,The Palace of Angels,Palace of Justice, Cluj-Napoca,Romance on the Range,Walter Hugo Khouri
+retrievers	lexical-only	594ca25608df11ebbda0ac1f6bf848b6	4	3	0.75	1.0	0	Ek Hi Bhool (1940 film),Ek Hi Bhool,Mord Em'ly,Mane Devru,George Pearson (filmmaker)
+retrievers	lexical-only	a431a93808d511ebbd98ac1f6bf848b6	4	3	0.75	1.0	0	The Korean Wedding Chest,True to the Navy,The Wedding Chest,Frank Tuttle,Claude Weisz
+retrievers	lexical-only	421d07aa0bb011ebab90acde48001122	2	2	1.0	1.0	0	Marianus V of Arborea,Marianus I of Arborea,Verona Barnes,Brancaleone Doria,Susan Moody
+retrievers	lexical-only	3f48bc400bb011ebab90acde48001122	2	1	0.5	0.5	0	Albrecht, Duke of Bavaria,Margaret of Bavaria, Marchioness of Mantua,Margaret Paleologa,Kaya Alp,Giuseppe Maria Bozzi
+retrievers	lexical-only	c68eb0be08e611ebbda5ac1f6bf848b6	4	2	0.5	0.5	0	Roberta Tovey,Felices 140,Dr Victor,Dr. Who and the Daleks,Daleks' Invasion Earth 2150 A.D.
+retrievers	lexical-only	ab28bfb6097d11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Beauties on Motor Scooters,Mama's Little Pirate,Beauties on Bicycles,Mama's Little Girl (disambiguation),Such a Little Pirate
+retrievers	lexical-only	0f97e1f3096f11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Two Brides and a Baby,Dinner at the Ritz,Stella Damasus,The Ritz Hotel, London,Puttin' On the Ritz (film)
+retrievers	lexical-only	3ab846860bde11eba7f7acde48001122	2	2	1.0	1.0	0	Camille (1926 feature film),Tarcisio Fusco,William Axt,Alonso Mudarra,Walter Ulfig
+retrievers	lexical-only	8cd3fe6c0baf11ebab90acde48001122	2	1	0.5	1.0	0	Colgú mac Faílbe Flaind,Tnúthgal mac Donngaile,Ivan Benito,Finguine mac Cathail,John Breckin
+retrievers	lexical-only	0d9251260baf11ebab90acde48001122	2	2	1.0	1.0	0	Jean Tangye,Derek Tangye,Robert Vadra,Greg Penner,Nick Sidi
+retrievers	lexical-only	8cdc97de0bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Track & Field News,Bert Nelson (publisher),Derrick Florence,Chris Commons,Michel Macquet
+retrievers	lexical-only	178a2b9408d611ebbd98ac1f6bf848b6	2	2	1.0	1.0	0	Shahanuddin Choudhury,Domenico de Dominicis,Domenico Maggiotto,Domenico Distilo,Henry Moore (cricketer)
+retrievers	lexical-only	d73fa07c0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Juan Alfonso Pérez de Guzmán, 3rd Duke of Medina Sidonia,Juan Alfonso Pérez de Guzmán, 6th Duke of Medina Sidonia,Alfonso Pérez de Guzmán, 5th Duke of Medina Sidonia,Juan Claros Pérez de Guzmán, 11th Duke of Medina Sidonia,Gaspar Alfonso Pérez de Guzmán, 9th Duke of Medina Sidonia
+retrievers	lexical-only	9bc54aba0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Merry-Go-Round (Ayumi Hamasaki song),Ayumi Hamasaki,Ed Sayles,Merry Go Round (Royce da 5'9" song),Live (The Merry-Go-Round song)
+retrievers	lexical-only	36b8644508af11ebbd83ac1f6bf848b6	4	1	0.25	1.0	0	Buckaroo from Powder River,The Ridin' Kid from Powder River,Ben Palmer,The Lone Ranger (1956 film),The Hawk of Powder River
+retrievers	lexical-only	81e0d683087c11ebbd6aac1f6bf848b6	4	3	0.75	1.0	0	César and Rosalie,Rumbi Katedza,Hassan Zee,Beatrice (1987 film),Claude Sautet
+retrievers	lexical-only	689d225009b411ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Qillqa (Melgar),Wiqu (Lima),Lima, Pepin County, Wisconsin,Machu Kunturi,Archivo General de la Nación del Perú
+retrievers	lexical-only	5cbb015f087511ebbd67ac1f6bf848b6	4	2	0.5	1.0	0	Where Does It Hurt?,The Glass Wall,Robert White Johnson,Mohsen Eslamzadeh,Death of Garry Hoy
+retrievers	lexical-only	0016373a0bda11eba7f7acde48001122	2	1	0.5	1.0	0	Hermann II, Landgrave of Hesse,William II, Landgrave of Hesse-Wanfried-Rheinfels,Charles I, Landgrave of Hesse-Philippsthal,Louis I, Landgrave of Hesse,William I, Elector of Hesse
+retrievers	lexical-only	ccd086f80bdb11eba7f7acde48001122	2	1	0.5	0.3333333333333333	0	Do You Believe in Magic (film),Do You Believe?,Do You Believe? (film),Mária Kráľovičová,Olav Aaraas
+retrievers	lexical-only	965e667e0bdd11eba7f7acde48001122	2	2	1.0	0.5	0	Etan Boritzer,Humphrey Sturt, 2nd Baron Alington,Napier Sturt, 3rd Baron Alington,Henry Sturt, 1st Baron Alington,William Alington, 3rd Baron Alington
+retrievers	lexical-only	49ccfdfa08ce11ebbd94ac1f6bf848b6	4	2	0.5	1.0	0	Fat Man and Little Boy,Amira & Sam,Gerald Hiken,Ben Palmer,Scotty Fox
+retrievers	lexical-only	43eb7b380bde11eba7f7acde48001122	2	1	0.5	1.0	0	Peter's Friends,Alphonsia Emmanuel,J. Michael T. Thompson,Brian Kennedy (gallery director),Ian Barry (director)
+retrievers	lexical-only	f48667b80bda11eba7f7acde48001122	2	1	0.5	0.5	0	GlobalPost,The Miscellany News,Chappell & Co.,Manchester Mercury,Chicago Daily Journal
+retrievers	lexical-only	d6e9771908dd11ebbd9eac1f6bf848b6	4	3	0.75	1.0	0	My Wife's Best Friend,Les amies de ma femme,Haiducii (film),My Wife Is a Gangster 3,Dinu Cocea
+retrievers	lexical-only	bd9609880bdb11eba7f7acde48001122	2	2	1.0	1.0	0	Battle in Seattle,Peter Hamel,Inoue Masaru (bureaucrat),Ian Barry (director),Stuart Townsend
+retrievers	lexical-only	748446060bdb11eba7f7acde48001122	2	1	0.5	1.0	0	Make the World Move,Walter Robinson (composer),Karl Wilhelm (conductor),Pydimarri Venkata Subba Rao,Alexander Courage
+retrievers	lexical-only	e2de58500bd911eba7f7acde48001122	2	1	0.5	1.0	0	The Notorious Miss Lisle,The Time, the Place and the Girl (1946 film),Olav Aaraas,S. N. Mathur,Jesse E. Hobson
+retrievers	lexical-only	f04cc9b408d611ebbd99ac1f6bf848b6	4	4	1.0	1.0	0	Bernardo Bertolucci,Beasts of Prey,Kim Ki-young,Last Tango in Paris,Ultimo tango a Zagarol
+retrievers	lexical-only	5c7842780baf11ebab90acde48001122	2	2	1.0	1.0	0	Dui Finn,Kaya Alp,Sétna Innarraid,Abd al-Muttalib,Prithvipati Shah
+retrievers	lexical-only	0c24f02e08c711ebbd91ac1f6bf848b6	2	2	1.0	0.5	0	Billy the Kid's Range War,Range War,Empties,Coney Island Baby (film),The Tender Years
+retrievers	lexical-only	84c99c760bb011ebab90acde48001122	2	2	1.0	1.0	0	Louis, Dauphin of France (son of Louis XV),Louis, Duke of Burgundy,Maria Teresa Rafaela of Spain,Tjuyu,Marie Leszczyńska
+retrievers	lexical-only	f253a3040bdd11eba7f7acde48001122	2	1	0.5	0.5	0	Princess Xenia Georgievna of Russia,Princess Maria of Greece and Denmark,Princess Maria-Olympia of Greece and Denmark,Princess Irene of Greece and Denmark,Princess Alexia of Greece and Denmark
+retrievers	lexical-only	8dcaaf24089811ebbd77ac1f6bf848b6	4	2	0.5	1.0	0	I Like Only You,Brother Rat,Brother Rat and a Baby,Dominique You,Only You (2015 film)
+retrievers	lexical-only	43d8b52c0baf11ebab90acde48001122	2	1	0.5	0.5	0	Mafalda von Hessen,Princess Mafalda of Savoy,Marie Jeanne Baptiste of Savoy-Nemours,Tjuyu,Hubba bint Hulail
+retrievers	lexical-only	63ccce2308cb11ebbd92ac1f6bf848b6	2	2	1.0	1.0	0	Wang Shusen,Rona Randall,Jeff Barlow,Huc-Mazelet Luquiens,Joël Henry (journalist)
+retrievers	lexical-only	15d1892108ef11ebbda8ac1f6bf848b6	2	2	1.0	1.0	0	Sy Kattelson,Vincenzo Lapuma,Vincenzo Gamba,Dorothee Metlitzki,Jacob Knaani
+retrievers	lexical-only	755fdd7c08a411ebbd7cac1f6bf848b6	4	4	1.0	1.0	0	Broadway or Bust,Ballad of Tara,Dáire Drechlethan,Bahram Beyzai,Edward Sedgwick
+retrievers	lexical-only	94198d580bb011ebab90acde48001122	2	2	1.0	0.25	0	Hubba bint Hulail,Baldwin V, Count of Flanders,William II, Count of Eu,William II, Count of Flanders,William II of Dampierre
+retrievers	lexical-only	0ecb27fa0bde11eba7f7acde48001122	2	2	1.0	1.0	0	Whispers (Corina song),Panda (Astro song),Bernie Bonvoisin,Corina (singer),O Valencia!
+retrievers	lexical-only	e9e18ee608d811ebbd9cac1f6bf848b6	2	2	1.0	1.0	0	Undercover with the KKK,Kalaya Tasmai Namaha,She's on Duty,Empties,Coney Island Baby (film)
+retrievers	lexical-only	77ccf6e40bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Princess Rodam of Kartli,Etan Boritzer,Prince Adarnase of Kartli,Theodred II (Bishop of Elmham),George VII of Imereti
+retrievers	lexical-only	287c0ebf08b411ebbd87ac1f6bf848b6	2	2	1.0	1.0	0	Isaac P. Walker,Wee Willie Walker,Busba Kitiyakara,Nakkhatra Mangala,Ranginui Walker
+retrievers	lexical-only	cebd0a2a089a11ebbd77ac1f6bf848b6	4	1	0.25	0.5	0	Mark Lewis (filmmaker),Possession (1922 film),Sophie Marceau,Jack Shea (director),La Boum 2
+retrievers	lexical-only	6b6a5a7f092e11ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Sofia's Last Ambulance,La marca de Satanás,El Festín de Satanás,Creature of the Walking Dead,Proezas de Satanás na Vila de Leva e Tráz
+retrievers	lexical-only	843ef89008fa11ebbdacac1f6bf848b6	2	2	1.0	1.0	0	Denise Kandel,Bruce Robinson,Roman Smishko,Zoran Švonja,Markus Weissenberger
+retrievers	lexical-only	7efb04e708a011ebbd78ac1f6bf848b6	4	3	0.75	0.5	0	Tinnu Anand,Halloween Kills,Goopy Gyne Bagha Byne,David Gordon Green,Hirak Rajar Deshe
+retrievers	lexical-only	96b7c1a60bdd11eba7f7acde48001122	2	1	0.5	1.0	0	Sancha of Castile, Queen of Navarre,Sancha of León,Eleanor of Castile, Queen of Navarre,Eleanor of Aragon, Countess of Toulouse,Blanche of Navarre, Countess of Champagne
+retrievers	lexical-only	121ddeae0bdc11eba7f7acde48001122	2	0	0.0	0.0	0	Nayelly Hernández,Ali Rahuma,Khalid al-Habib,Baglan Mailybayev,Rumbold of Mechelen
+retrievers	lexical-only	3ed2ba7a0bda11eba7f7acde48001122	2	1	0.5	1.0	0	Power of Women (film),Ian Barry (director),Peter Hamel,Paul Brooke,Inoue Masaru (bureaucrat)
+retrievers	lexical-only	77f521780bb011ebab90acde48001122	2	2	1.0	0.5	0	Peter Burroughs,Margaret of Baux,Benedetto del Balzo,Catherine of Taranto, Countess of Copertino,Peter I, Count of Saint-Pol
+retrievers	lexical-only	0868539a0bdb11eba7f7acde48001122	2	2	1.0	1.0	0	Lucius Antonius (grandson of Mark Antony),Iulla Antonia,Quintus Salvidienus Rufus,Lucius Cossonius Gallus,Iullus Antonius
+retrievers	lexical-only	b088d3ca08e211ebbda4ac1f6bf848b6	4	3	0.75	1.0	0	Free Guy,Forbidden Ground,Forbidden Ground (2013 film),Shawn Levy,La Bestia humana
+retrievers	lexical-only	44e9813a0bdc11eba7f7acde48001122	2	1	0.5	0.2	0	Sarre Anglo-Saxon cemetery,William Rockhill Nelson,Emperor Daigo,Place of birth,Osthryth
+retrievers	lexical-only	2ccc68a108fe11ebbdadac1f6bf848b6	2	2	1.0	1.0	0	Woman's Century,Entertain Magazine,Personal Computer World,Word Up! (magazine),Estonian Literary Magazine
+retrievers	lexical-only	29bf69d20bb011ebab90acde48001122	2	2	1.0	1.0	0	Sara Ali Khan,Ali Baksh Jarnail,Jawaad Ali Khan,Saif Ali Khan,Farrukh Fateh Ali Khan
+retrievers	lexical-only	acbf27ee089211ebbd73ac1f6bf848b6	4	4	1.0	1.0	0	Before the Bat's Flight Is Done,Agar Tum Na Hote,Péter Tímár,Lekh Tandon,La Bestia humana
+retrievers	lexical-only	3040e4fb085611ebbd59ac1f6bf848b6	2	2	1.0	1.0	0	Powerful: Energy for Everyone,A Rose for Everyone,Royal Tramp II,Scaregivers,Coney Island Baby (film)
+retrievers	lexical-only	696ce7cd08be11ebbd8aac1f6bf848b6	2	2	1.0	1.0	0	Marianne Wiggins,Leslie Pietrzyk,Lara Porzak,Mary Proctor,Alexandros Margaritis
+retrievers	lexical-only	c531e7560baf11ebab90acde48001122	2	2	1.0	1.0	0	Marie Zéphyrine of France,Tjuyu,Louis, Dauphin of France (son of Louis XV),Princess Marie of Hanover,Hubba bint Hulail
+retrievers	lexical-only	0cafe4700bb011ebab90acde48001122	2	1	0.5	1.0	0	Anna Dorothea, Abbess of Quedlinburg,Anna Sophia II, Abbess of Quedlinburg,Anna Dorothea Therbusch,Anna Amalia, Abbess of Quedlinburg,Agnes II, Abbess of Quedlinburg
+retrievers	lexical-only	60402bf80bde11eba7f7acde48001122	2	0	0.0	0.0	0	Conall mac Áedáin,Connad Cerr,Domnall mac Caustantín,Conall mac Fidhghal,Conall Mag Eochagáin
+retrievers	lexical-only	fe2dd4b20bdb11eba7f7acde48001122	2	2	1.0	1.0	0	The Glass Boat,Constantin J. David,Mehdi Abrishamchi,Heather D. Gibson,Adib Kheir
+retrievers	lexical-only	d5cee073085911ebbd5bac1f6bf848b6	2	2	1.0	1.0	0	Leonas Milčius,Jan Britstra,Roman Smishko,Zoran Švonja,Markus Weissenberger
+retrievers	lexical-only	6ee6201a0bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Humphrey Stafford, 1st Duke of Buckingham,Humphrey de Bohun, 7th Earl of Hereford,Thomas Stafford, 3rd Earl of Stafford,Humphrey Stafford, Earl of Stafford,Susanna Leveson-Gower, Marchioness of Stafford
+retrievers	lexical-only	1b36c01f08df11ebbd9fac1f6bf848b6	2	2	1.0	1.0	0	Zac Dysert,Walfredo Reyes Jr.,Walfredo de los Reyes,Elan Atias,Ernie Reyes Sr.
+retrievers	lexical-only	095c87880bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Al-Mu'tasim,Al-Mu'ayyad,Harun al-Rashid,Ashinas,Itakh
+retrievers	lexical-only	81c9a46c0bb011ebab90acde48001122	2	2	1.0	1.0	0	Joan Ramon II, Count of Cardona,John Ramon III, Count of Cardona,William II de Haya,Maria de Cardona,Antonio de Cardona
+retrievers	lexical-only	1cf6b11808a111ebbd78ac1f6bf848b6	4	3	0.75	1.0	0	The Planet of Junior Brown,A Yank in the R.A.F.,Clement Virgo,Conquest of the Planet of the Apes,Rise of the Planet of the Apes
+retrievers	lexical-only	f20ae8a80bdd11eba7f7acde48001122	2	1	0.5	1.0	0	Louisa Charlotte Tyndall,Sir William Geary, 3rd Baronet,J. A. Lawrence,Christopher Shinn,Dave Grossman (game developer)
+retrievers	lexical-only	86ea0e1e0bb011ebab90acde48001122	2	1	0.5	1.0	0	Ermengarde of Hesbaye,Sigramnus, Count of Hesbaye,Peter Burroughs,Thuringbert, Count of Hesbaye,Ingerman, Count of Hesbaye
+retrievers	lexical-only	e42d315308f711ebbdaaac1f6bf848b6	2	2	1.0	1.0	0	Dreamville Presents: Revenge,One More Time with Feeling,One More Time (2015 film),...Baby One More Time (album),Once More with Feeling
+retrievers	lexical-only	bbfe9c84087511ebbd67ac1f6bf848b6	4	3	0.75	1.0	0	The Eagle's Feather,Mutiny (1952 film),Edward Dmytryk,Eagle Feather,Lost in Alaska
+retrievers	lexical-only	1fa46e26084911ebbd55ac1f6bf848b6	4	2	0.5	0.5	0	Kyōen Kobanzame,The Umbrella Coup,The Cow and I,Yojimbo,David Feiss
+retrievers	lexical-only	4f8e349e08e111ebbda2ac1f6bf848b6	4	2	0.5	1.0	0	Devil's Doorway,Hotel Paradis,Abhishek Saxena,James Strange French,Witchboard 2: The Devil's Doorway
+retrievers	lexical-only	f0faeb9a0bdb11eba7f7acde48001122	2	2	1.0	1.0	0	Duniya Meri Jeb Mein,Peter Hamel,Ian Barry (director),Tinnu Anand,Inoue Masaru (bureaucrat)
+retrievers	lexical-only	182ecc9a0baf11ebab90acde48001122	2	2	1.0	1.0	0	Sigrid of Sweden (1566–1633),Åke Henriksson Tott,Tjuyu,Diana Guardato,Eric XIV of Sweden
+retrievers	lexical-only	bcc4e26c08c111ebbd8bac1f6bf848b6	4	3	0.75	1.0	0	Three Strangers,A Trial in Prague,Zuzana Justman,Petr Hájek,Tomáš Hudeček
+retrievers	lexical-only	31e34c220bde11eba7f7acde48001122	2	2	1.0	1.0	0	Adam Włodek,Wisława Szymborska,Eunoë (wife of Bogudes),Agatha (wife of Samuel of Bulgaria),Papianilla (wife of Tonantius Ferreolus)
+retrievers	lexical-only	38e0bdd2094e11ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	A Day at the Museum,Coney Island Baby (film),The Poacher's Foster Daughter or Noble Millionaire,Ryan's Daughter,The Wonderful World of Captain Kuhio
+retrievers	lexical-only	37f3bd380baf11ebab90acde48001122	2	1	0.5	0.5	0	Francesca von Habsburg,Karl von Habsburg,Tjuyu,Konstantin von Kügelgen,Ferdinand Zvonimir von Habsburg
+retrievers	lexical-only	b8ef144a0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Thomas Lyon-Bowes, 11th Earl of Strathmore and Kinghorne,Claude Bowes-Lyon, 13th Earl of Strathmore and Kinghorne,Thomas Lyon-Bowes, Lord Glamis,Thomas Lyon-Bowes, Master of Glamis (born 1821),Thomas Lyon-Bowes, 12th Earl of Strathmore and Kinghorne
+retrievers	lexical-only	5caef2f8096411ebbdafac1f6bf848b6	2	2	1.0	1.0	0	An Empress and the Warriors,Die Screaming, Marianne,Deathstalker and the Warriors from Hell,Momotaro: Sacred Sailors,The Warriors
+retrievers	lexical-only	0856e5d4085b11ebbd5cac1f6bf848b6	4	3	0.75	1.0	0	Diary of a Maniac,Return of the Hero,W. Augustus Barratt,Marco Ferreri,Claude Weisz
+retrievers	lexical-only	498dc8a2089111ebbd72ac1f6bf848b6	4	4	1.0	1.0	0	The Lights of Buenos Aires,Dahleez,Adelqui Migliar,Ravi Chopra,Celia Tapias
+retrievers	lexical-only	5d3230dc0bde11eba7f7acde48001122	2	2	1.0	1.0	0	Ting-Xing Ye,Stan Rice,Jon Leach,Stan Marks,William Bell (author)
+retrievers	lexical-only	350ec8b80bde11eba7f7acde48001122	2	1	0.5	1.0	0	By the Beautiful Sea (song),Walter Robinson (composer),William Sea,Daniela Sea,Alonso Mudarra
+retrievers	lexical-only	ee212a820bdc11eba7f7acde48001122	2	2	1.0	1.0	0	The Trail of the Lonesome Pine (1923 film),The Trail of the Lonesome Pine (1936 film),The Trail of the Lonesome Pine (1916 film),Charles Maigne,The Trail of the Octopus
+retrievers	lexical-only	337c710c08b511ebbd88ac1f6bf848b6	2	2	1.0	1.0	0	John Ellis Roosevelt,Thomas Cooper (bishop),Thomas Valentine Cooper,John Gilbert Cooper,T. V. Eddy
+retrievers	lexical-only	c46f575c0bd911eba7f7acde48001122	2	1	0.5	1.0	0	Edsel Ford,Motherland (disambiguation),Melyssa Ford,Where Was I,Edsel Ford (poet)
+retrievers	lexical-only	75668b40094111ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Ang Kwento Ni Mabuti,A Jester's Tale,Sidhi (film),Panday,Life Is What You Make It (film)
+retrievers	lexical-only	82de9a9f088911ebbd6eac1f6bf848b6	4	3	0.75	1.0	0	The Sleeping City,The Lawful Cheater,Catherine I of Russia,Frank O'Connor (actor),Ben Palmer
+retrievers	lexical-only	5f2bb1060bd911eba7f7acde48001122	2	1	0.5	1.0	0	La Yuma,Olav Aaraas,Brian Kennedy (gallery director),Dana Blankstein,Ian Barry (director)
+retrievers	lexical-only	92ae94d309bb11ebbdb0ac1f6bf848b6	2	2	1.0	0.5	0	Mount Hardisty,Juch'uy Llallawa,Allqamari,Inka P'iqi,Kimsa Kunturiri
+retrievers	lexical-only	f6582e180bae11ebab90acde48001122	2	1	0.5	1.0	0	Archduchess Maria Antonia of Austria (1899–1977),Princess Maria Antonia of Parma,Archduchess Maria Antonia of Austria (1858–1883),Maria Antonia of Austria,Joseph Ferdinand of Bavaria
+retrievers	lexical-only	ea294116094111ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Don't Freak Me Out,Love & War (BarlowGirl album),Love & War (Daniel Merriweather album),The Love & War MasterPeace,Love + War (Kwabs album)
+retrievers	lexical-only	c4bdfbea08c911ebbd92ac1f6bf848b6	2	2	1.0	1.0	0	Steven Perry,Ausaf Ali,John D. Perry,Cheshmeh Ali,Deh-e Ali
+retrievers	lexical-only	9a7f003a0bdb11eba7f7acde48001122	2	2	1.0	1.0	0	Summer Skin (film),Peter Hamel,Ian Barry (director),Leopoldo Torre Nilsson,Paul Brooke
+retrievers	lexical-only	6a4840d608dc11ebbd9cac1f6bf848b6	4	2	0.5	1.0	0	A Better Tomorrow III: Love & Death in Saigon,Sana Saeed,Har Dil Jo Pyar Karega,A Better Tomorrow,Chaowa Pawa (2009 film)
+retrievers	lexical-only	c213141e08e411ebbda4ac1f6bf848b6	2	2	1.0	1.0	0	Siti Noerbaja,Frankenstein Conquers the World,Purple Death from Outer Space,Flash Gordon Conquers the Universe,Flesh Gordon
+retrievers	lexical-only	7f95fed108f511ebbdaaac1f6bf848b6	2	2	1.0	1.0	0	C. Maurice Patterson,Maj-Briht Bergström-Walan,Henry Moore (cricketer),Steve Cooreman,John McMahon (Surrey and Somerset cricketer)
+retrievers	lexical-only	a488d6e2089211ebbd73ac1f6bf848b6	4	2	0.5	1.0	0	Dream of the Rhine,Abhishek Saxena,Herbert Selpin,Didi (footballer, born 1985),The Dream (1966 film)
+retrievers	lexical-only	8540ae66088011ebbd6cac1f6bf848b6	4	3	0.75	1.0	0	The Brink's Job,Vera Miles,Tarzan's Hidden Jungle,W. Augustus Barratt,William Friedkin
+retrievers	hybrid	83bf3b5a0bd911eba7f7acde48001122	2	1	0.5	1.0	0	Lothair II,Lambert, Margrave of Tuscany,Teutberga,Waldrada of Lotharingia,Etan Boritzer
+retrievers	hybrid	a80d84e7096d11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Aas Ka Panchhi,Phoolwari,Empties,Rakka (film),Bommalattam (2008 film)
+retrievers	hybrid	2dc690ba0bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Changed It,Astrid North,O Valencia!,Kristian Leontiou,Panda (Astro song)
+retrievers	hybrid	462bb642099211ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Marufabad,Tunstall, Virginia,Nasamkhrali,Telephone numbers in Ascension Island,Lubnowy
+retrievers	hybrid	a1cdb240085811ebbd5bac1f6bf848b6	4	3	0.75	1.0	0	Aldri annet enn bråk,God's Gift to Women,Altid ballade,Edith Carlmar,Scotty Fox
+retrievers	hybrid	6718770a087311ebbd66ac1f6bf848b6	4	3	0.75	1.0	0	El Tonto,The Heart of Doreon,Robert North Bradbury,The Heart of Maryland (1921 film),Ringo-en no shōjo
+retrievers	hybrid	7f7046d308f711ebbdaaac1f6bf848b6	2	2	1.0	1.0	0	Aivar Kuusmaa,Andy Summers,John Allen (Oxford University cricketer),Henry Moore (cricketer),John McMahon (Surrey and Somerset cricketer)
+retrievers	hybrid	9fe6a6760baf11ebab90acde48001122	2	2	1.0	1.0	0	Raghnall Mac Ruaidhrí,Ruaidhrí Mac Ruaidhrí,Amy of Garmoran,Abd al-Muttalib,Fred Le Deux
+retrievers	hybrid	551e024408a611ebbd7fac1f6bf848b6	4	3	0.75	1.0	0	Perry Bhandal,Kyōen Kobanzame,The Last Coupon,Interview with a Hitman,Luke Goss
+retrievers	hybrid	33f51d7e0bde11eba7f7acde48001122	2	1	0.5	1.0	0	Blood Street,Peter Levin,Jackie Kong,Charles Leavitt,Dana Blankstein
+retrievers	hybrid	914b452c0bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Gaby: A True Story,Luis Mandoki,Ian Barry (director),Peter Levin,Richard W. Story
+retrievers	hybrid	d6898f78089511ebbd75ac1f6bf848b6	2	2	1.0	1.0	0	Preobrazheniya Island,Vasilyevsky Island,Henry Island (Nova Scotia),Wadmalaw Island,Fairbank Island (Michigan)
+retrievers	hybrid	006d81bc0bde11eba7f7acde48001122	2	1	0.5	1.0	0	When the Stars Go Blue,Andrea Corr,Kristian Leontiou,Caspar Babypants,Bernie Bonvoisin
+retrievers	hybrid	f5e3b9ca0bdb11eba7f7acde48001122	2	1	0.5	1.0	0	Me and Bobby McGee,Fred Foster,Me and Bobby and Bobby's Brother,Janis Joplin,Caspar Babypants
+retrievers	hybrid	265daf200bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Maurice, Prince of Orange,Frederick Augustus, Duke of Nassau,Frederick William, Prince of Nassau-Weilburg,William the Silent,Philip IV, Count of Nassau-Weilburg
+retrievers	hybrid	1c0dd3b00bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Aleksander Koniecpolski (1620–1659),Aleksander Koniecpolski (1555–1609),Stanisław Koniecpolski,Michał Przysiężny,Roberto Savio
+retrievers	hybrid	bab3b6d00bda11eba7f7acde48001122	2	2	1.0	1.0	0	Madame la Presidente,Peter Levin,Frank Lloyd,Etan Boritzer,Ian Barry (director)
+retrievers	hybrid	84b691d8086a11ebbd5fac1f6bf848b6	4	3	0.75	1.0	0	Wrong Turn 5: Bloodlines,Declan O'Brien,Dark River (1990 film),Dark River (2017 film),Wrong Turn: The Foundation
+retrievers	hybrid	dcbee4b608b011ebbd85ac1f6bf848b6	4	2	0.5	1.0	0	You Can No Longer Remain Silent,The Goose Woman,Once You're Born You Can No Longer Hide,The Past of Mary Holmes,Bill Saluga
+retrievers	hybrid	2d8f3ebe0bda11eba7f7acde48001122	2	2	1.0	1.0	0	The Private Life of Cinema,Denys Desjardins,The Private Life of a Modern Woman,David Bret,The Private Life of Louis XIV
+retrievers	hybrid	e6e38bc40bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Coulson Wallop,John Wallop, 2nd Earl of Portsmouth,Robert Paul Smith,Joseph J. Sullivan (vaudeville),Nancy Baron
+retrievers	hybrid	0bedb7e80bdc11eba7f7acde48001122	2	1	0.5	1.0	0	John Middleton Murry,Lamman Rucker,John Middleton Murry Jr.,John Middleton (architect),Richard T. Jones
+retrievers	hybrid	86508dc60bdc11eba7f7acde48001122	2	0	0.0	0.0	0	Walter Ulfig,Corey Snide,James Lomas (actor),Luke Elliot,Billy Elliot the Musical Live
+retrievers	hybrid	e311a3ba0bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Lisbeth Palme,Stan Marks,Sven Ulric Palme,Jon Leach,Karin Palme
+retrievers	hybrid	bdd526c4091811ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	3 Dots,Dying God,Dots,The Night of Nights,Life Is What You Make It (film)
+retrievers	hybrid	435f65fa0baf11ebab90acde48001122	2	2	1.0	1.0	0	Sisowath Kossamak,Ogawa Mataji,James Armour (Master mason),Mohammad Ilyas (cricketer),Norodom Suramarit
+retrievers	hybrid	5cc01ab60bb011ebab90acde48001122	2	1	0.5	0.5	0	Doria Ragland,Mugain,Baroness Gösta von dem Bussche-Haddenhausen,Vera Miletić,Marian Shields Robinson
+retrievers	hybrid	2084260e0bde11eba7f7acde48001122	2	2	1.0	1.0	0	Theodore Salisbury Woolsey,Theodore Salisbury Woolsey Jr.,Theodore Dwight Woolsey,Joseph J. Sullivan (vaudeville),Robert Paul Smith
+retrievers	hybrid	7cb81afc0bd911eba7f7acde48001122	2	1	0.5	1.0	0	The Return of Swamp Thing,Dick Durock,Swamp Thing (film),Édouard Niermans (director),The Return of Jack Slade
+retrievers	hybrid	a1d9a65c0bd911eba7f7acde48001122	2	2	1.0	1.0	0	I Can't See Myself Leaving You,Aretha Franklin,Leaving You,Billy Milano,Astrid North
+retrievers	hybrid	f34d188608cb11ebbd93ac1f6bf848b6	4	2	0.5	1.0	0	I'll Be Going Now,Playing It Wild,Hands Up or I'll Shoot,Rumbi Katedza,Hassan Zee
+retrievers	hybrid	3a3c2efe0bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Beatrice I, Countess of Burgundy,Otto I, Count of Burgundy,Sibylla of Burgundy, Duchess of Burgundy,Frederick V, Duke of Swabia,Isabella of Bourbon
+retrievers	hybrid	9aa8008408de11ebbd9eac1f6bf848b6	4	3	0.75	1.0	0	45 Fathers,Christ Walking on the Water,Sepideh Farsi,James Tinling,Claude Weisz
+retrievers	hybrid	0dfe41f60bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Come Dance with Me (song),Ven a bailar conmigo,Dance with Me (Kelly Clarkson song),Dance with Me (Zoli Ádok song),The Wallflower (Dance with Me, Henry)
+retrievers	hybrid	3ce92df80bde11eba7f7acde48001122	2	1	0.5	1.0	0	Talk About a Stranger,Talking About Jacqueline,Peter Levin,Dana Blankstein,Ian Barry (director)
+retrievers	hybrid	3e3cd62a086211ebbd5dac1f6bf848b6	2	2	1.0	1.0	0	Gideon Johnson Pillow,Holm Jølsen,Joël Henry (journalist),Dorothee Metlitzki,Jacob Knaani
+retrievers	hybrid	b672c1ee0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Inherent Vice (film),Thomas Morse,Walter Ulfig,Jonny Greenwood,DJ Vice
+retrievers	hybrid	01309e5008bd11ebbd89ac1f6bf848b6	4	4	1.0	1.0	0	Dangerously They Live,Salad by the Roots,Robert Florey,La Bestia humana,Georges Lautner
+retrievers	hybrid	c5a00e860bda11eba7f7acde48001122	2	1	0.5	1.0	0	Sylvia Burka,In the City of Sylvia,Where Was I,Beaulieu-sur-Loire,Place of origin
+retrievers	hybrid	434dea7708d211ebbd95ac1f6bf848b6	2	2	1.0	1.0	0	Pamela Ann Rymer,Ludwig Elsbett,Pamela Zoline,Pamela A. Barker,Pam Bowers
+retrievers	hybrid	02b62fce087211ebbd64ac1f6bf848b6	4	3	0.75	1.0	0	Gladiators Seven,Phalitamsha,Alberto De Martino,Ravina (actress),La Bestia humana
+retrievers	hybrid	b0ac0fc8087b11ebbd68ac1f6bf848b6	4	3	0.75	1.0	0	The Blue Collar Worker and the Hairdresser in a Whirl of Sex and Politics,Henry Goes Arizona,The Hairdresser,Harry & Son,Lina Wertmüller
+retrievers	hybrid	c9a769c608be11ebbd8aac1f6bf848b6	2	2	1.0	1.0	0	Hywel Teifi Edwards,Félix Demaría,Felix Schuster,Henry Moore (cricketer),Wale Adebanwi
+retrievers	hybrid	3f04140e08c311ebbd8dac1f6bf848b6	4	3	0.75	1.0	0	Waiting for the Clouds,Tombstone Rashomon,South of the Clouds (2004 film),Hassan Zee,Alex Cox
+retrievers	hybrid	50e4a65c0bde11eba7f7acde48001122	2	2	1.0	1.0	0	B Boy (song),Sundown Syndrome,Meek Mill,Panda (Astro song),Bernie Bonvoisin
+retrievers	hybrid	b64f541e088d11ebbd70ac1f6bf848b6	4	2	0.5	1.0	0	Illusions (1982 film),Goldy Notay,It's a Wonderful Afterlife,Duet for Four,Hassan Zee
+retrievers	hybrid	f998c58c091b11ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Naked Tango,Algiers (film),Konjiki no Gash Bell!! Movie 2: Attack of the Mecha-Vulcan,Date at Midnight,One and Five
+retrievers	hybrid	38da155f087511ebbd67ac1f6bf848b6	2	2	1.0	1.0	0	Albert Édouard Le Brethon de Caligny,Sir Thomas Wheate, 1st Baronet,Sir Thomas Wheate, 2nd Baronet,Sir Thomas Dereham, 4th Baronet,Sir Thomas Beaumont, 1st Baronet
+retrievers	hybrid	49b22d0a0bde11eba7f7acde48001122	2	2	1.0	1.0	0	The Straw Hat,Bert Grund,Henri Verdun,Araby Lockhart,Isaac Schwartz
+retrievers	hybrid	78b10fb00bdc11eba7f7acde48001122	2	2	1.0	1.0	0	A Nest of Noblemen,Dana Blankstein,Peter Levin,Ian Barry (director),Vladimir Gardin
+retrievers	hybrid	879d21e208fc11ebbdadac1f6bf848b6	2	2	1.0	1.0	0	Pietro Salini,Domenico Ravenna,Benedetto Ghirlandaio,Hieronymus Payer,Pierfelice Ravenna
+retrievers	hybrid	62a9cd640bb011ebab90acde48001122	2	1	0.5	1.0	0	John Ernest, Duke of Saxe-Eisenach,John William III, Duke of Saxe-Eisenach,Dorothea Maria of Saxe-Gotha-Altenburg,Fredericka Elisabeth of Saxe-Eisenach,John George II, Duke of Saxe-Eisenach
+retrievers	hybrid	cda459160bda11eba7f7acde48001122	2	1	0.5	1.0	0	Palo Alto (2013 film),Paul Brooke,Jack Kilmer,Lars Eliasson,Zoe Levin
+retrievers	hybrid	1dfaa6200bdd11eba7f7acde48001122	2	1	0.5	1.0	0	Los Pagares de Mendieta,Mary Parets,Gerónimo de Mendieta,Peter Levin,Francisco Rovira Beleta
+retrievers	hybrid	ea151f3908e011ebbda2ac1f6bf848b6	2	2	1.0	1.0	0	Hubert Mordek,Levon Ashotovich Grigorian,Lévon Sayan,Leo V, King of Armenia,Maximus of Tyre
+retrievers	hybrid	8e07f1f00bda11eba7f7acde48001122	2	1	0.5	1.0	0	My Three Merry Widows,The Very Merry Widows,Maria Teresa, Grand Duchess of Luxembourg,My Three Angels (film),Mehdi Abrishamchi
+retrievers	hybrid	b7f5f7200bdd11eba7f7acde48001122	2	1	0.5	1.0	0	Thunder on the Hill,Walter Ulfig,Thomas Morse,Henri Verdun,Tarcisio Fusco
+retrievers	hybrid	0dc9691b087911ebbd67ac1f6bf848b6	4	2	0.5	1.0	0	Arrête ton cinéma,Agni (2004 film),Arrête ton char... bidasse!,Claude Weisz,Fascination (2004 film)
+retrievers	hybrid	ec70a8a208a311ebbd7cac1f6bf848b6	2	2	1.0	1.0	0	Werner Mensching,Johnny Bell (Canadian football),Karel Zich,Rita Blumenberg,Karol Hochberg
+retrievers	hybrid	0083038e0bde11eba7f7acde48001122	2	1	0.5	1.0	0	Prince Ferdinand of Bavaria,Prince Ferdinand of Hohenzollern,Princess Pilar of Bavaria,Prince Ferdinand, Duke of Castro,Princess Maria Elisabeth of Bavaria
+retrievers	hybrid	6b8402c40bdd11eba7f7acde48001122	2	1	0.5	1.0	0	An Event,Dana Blankstein,Eric Chan,Carl Haber,Laurent Le Bon
+retrievers	hybrid	d9c894ec0bd911eba7f7acde48001122	2	1	0.5	1.0	0	Good People (film),Peter Levin,Stefan Walz,Dana Blankstein,Ian Barry (director)
+retrievers	hybrid	4d3ab509099c11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Gare de La Roche-sur-Yon,Gare de Namps-Quevauvillers,Gare de Bouaye,Gare de Challans,Gare de Montreuil-Bellay
+retrievers	hybrid	a9e322b20bdc11eba7f7acde48001122	2	1	0.5	1.0	0	Fortunella (film),Peter Levin,Ian Barry (director),Dana Blankstein,Jason Moore (director)
+retrievers	hybrid	8f783c7a0bda11eba7f7acde48001122	2	1	0.5	1.0	0	Joanna Elisabeth of Holstein-Gottorp,John Adolf, Duke of Holstein-Gottorp,Duchess Marie Elisabeth of Saxony,Adolf, Duke of Holstein-Gottorp,Augusta Marie of Holstein-Gottorp
+retrievers	hybrid	b642318c0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Abdul-Aziz bin Muhammad,Abdul Aziz bin Musaid,Muhammad bin Saud,Abdul Aziz Abdul Majid,Abdul Aziz bin Fahd
+retrievers	hybrid	a52e9e1908b711ebbd88ac1f6bf848b6	4	2	0.5	1.0	0	I Cover the Underworld,Love, Honor and Oh-Baby!,Love, Honor, and Oh Baby!,Love, Honor and Behave (1920 film),Love, Honor and Obey
+retrievers	hybrid	fcdafe320bdb11eba7f7acde48001122	2	1	0.5	1.0	0	The Circus Cyclone,The Circus Clown,Ian Barry (director),Olav Aaraas,Peter Levin
+retrievers	hybrid	7d87730c087211ebbd66ac1f6bf848b6	2	2	1.0	1.0	0	Final Exam (1981 film),Wizards of the Lost Kingdom II,Wizards of the Lost Kingdom,The Guns and the Fury,Take It or Leave It (1981 film)
+retrievers	hybrid	ee5cf4a008a711ebbd7fac1f6bf848b6	2	2	1.0	1.0	0	Museum of Croatian Archaeological Monuments,Estonian Theatre and Music Museum,Geological Museum of the State Geological Institute,Bayernhof Music Museum,Soldier's Monument
+retrievers	hybrid	037da85d08c611ebbd90ac1f6bf848b6	2	2	1.0	1.0	0	Frances M. Vega,Christopher Newton,Christopher Newton (criminal),David Newton (artist),Adam Horovitz (poet)
+retrievers	hybrid	e15d99380bdd11eba7f7acde48001122	2	2	1.0	0.5	0	Dancing in the Rain,Dancing in the Rain (film),Boštjan Hladnik,Ian Barry (director),To the Heart
+retrievers	hybrid	f05423560bda11eba7f7acde48001122	2	1	0.5	1.0	0	Saw Thanda,Beaulieu-sur-Loire,Kerf (disambiguation),Where Was I,Valley of Death
+retrievers	hybrid	0ce9a92008ed11ebbda7ac1f6bf848b6	2	2	1.0	1.0	0	Inside the Room,Crude Set Drama,In the Room,The Room (film),The Room
+retrievers	hybrid	7d7237ac08a011ebbd78ac1f6bf848b6	4	2	0.5	1.0	0	The Marriage of Princess Demidoff,The Pocket-knife,Hassan Zee,The Marriage of Krechinsky,Pieter van Vollenhoven
+retrievers	hybrid	90c8793c087411ebbd67ac1f6bf848b6	4	2	0.5	1.0	0	Return to Cabin by the Lake,Airheads,Ben Palmer,Scotty Fox,Rufus Norris
+retrievers	hybrid	63c16246095211ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	A Romance of Seville,Pirates of the Sky,Romance of Celluloid,Pirates of the Coast,Pirates of Treasure Island
+retrievers	hybrid	48e6d06e086f11ebbd62ac1f6bf848b6	4	2	0.5	1.0	0	Blind Man's Eyes,Dead Man's Eyes,William Cagney,Lost in the Stratosphere,Blind Man (film)
+retrievers	hybrid	d18fc6640bda11eba7f7acde48001122	2	2	1.0	1.0	0	Am I Wrong (Étienne de Crécy song),Étienne de Crécy,Kristian Leontiou,Bernie Bonvoisin,Panda (Astro song)
+retrievers	hybrid	4a11106f08ea11ebbda7ac1f6bf848b6	2	2	1.0	1.0	0	Bruce Coulter,Marjatta Raita,Aarno Sulkanen,Bruce Leung,Pauline Delpech
+retrievers	hybrid	a457e11c0bdb11eba7f7acde48001122	2	1	0.5	0.25	0	Dana Blankstein,Minamoto no Chikako,Ian Barry (director),Atomised (film),Peter Levin
+retrievers	hybrid	632fcc82085611ebbd59ac1f6bf848b6	2	2	1.0	1.0	0	Juan Carlos Falcón,Angus Wagner,José Luis Falcón,Juan de Courten (elder),Ismael Falcón
+retrievers	hybrid	076288460bde11eba7f7acde48001122	2	2	1.0	1.0	0	Henry I of Ziębice,Etan Boritzer,Fulk FitzRoy,Nicholas the Small,Sampson Erdeswicke
+retrievers	hybrid	402c6e0008c611ebbd90ac1f6bf848b6	2	2	1.0	1.0	0	Renaud Garcia-Fons,David Lauser,Sammy Hagar,Reginald of Sidon,Henry Moore (cricketer)
+retrievers	hybrid	9523a3df088911ebbd6eac1f6bf848b6	2	2	1.0	1.0	0	David Elliot (illustrator),David Elliot (footballer),Eustace William Ferguson,David Elliot Loye,David Elliot Johnson
+retrievers	hybrid	5ff291a80bda11eba7f7acde48001122	2	2	1.0	1.0	0	Back in the U.S.A.,Back from the Edge (disambiguation),Alexandru Cristea,Chuck Berry,Alexander Courage
+retrievers	hybrid	a08aa2a9089111ebbd73ac1f6bf848b6	2	2	1.0	1.0	0	Cheryl Saban,Dmitry Grigorieff,Tifanie Christun,Dmitry of Uglich,Jovan Markovski
+retrievers	hybrid	63240f22089d11ebbd78ac1f6bf848b6	4	2	0.5	1.0	0	Malabimba – The Malicious Whore,The First Day of Freedom,Ben Palmer,Rumbi Katedza,Patrick Ladeen Curran
+retrievers	hybrid	fde95590089c11ebbd78ac1f6bf848b6	2	2	1.0	1.0	0	Yuliya Baraley,Yulia Yasenok,Jorge Ledezma,Wesley Barresi,Henry Moore (cricketer)
+retrievers	hybrid	3bb9c0740bb011ebab90acde48001122	2	1	0.5	1.0	0	Sibyl Hathaway,Dudley Beaumont,Nancy Lancaster,Robert Vadra,Nick Sidi
+retrievers	hybrid	dfb1d2c8085611ebbd59ac1f6bf848b6	4	3	0.75	1.0	0	Captain Apache,Sins of Madeleine,Alexander Singer,Claude Weisz,Henry Moore (cricketer)
+retrievers	hybrid	e7dc72940baf11ebab90acde48001122	2	1	0.5	0.3333333333333333	0	Peju Ogunmola,Susan Moody,Godomar II,Verona Barnes,Dorothy Granger
+retrievers	hybrid	764446780bde11eba7f7acde48001122	2	1	0.5	0.5	0	Outlaw Express,The Outlaw Express,Code of the Outlaw,Olav Aaraas,Brian Kennedy (gallery director)
+retrievers	hybrid	bb97d66208ba11ebbd88ac1f6bf848b6	4	2	0.5	1.0	0	45 Calibre Echo,Bons Baisers de Hong Kong,Leroy Haynes,Lai Sun Cheung,Jeane Manson
+retrievers	hybrid	f1a794f20bdc11eba7f7acde48001122	2	1	0.5	0.25	0	Ali Rahuma,Khalid al-Habib,Rumbold of Mechelen,Lamprocles,Baglan Mailybayev
+retrievers	hybrid	47bb70600bde11eba7f7acde48001122	2	1	0.5	1.0	0	I Like Control,Kristian Leontiou,Do My...,Panda (Astro song),Dáithí Sproule
+retrievers	hybrid	6cbb0ed6089911ebbd77ac1f6bf848b6	4	2	0.5	1.0	0	Romance on the Run,The Palace of Angels,City of Angels,Romance on the Range,Palace of Justice, Cluj-Napoca
+retrievers	hybrid	594ca25608df11ebbda0ac1f6bf848b6	4	3	0.75	1.0	0	Ek Hi Bhool (1940 film),Ek Hi Bhool,Mord Em'ly,George Pearson (filmmaker),Mouna Geethangal
+retrievers	hybrid	a431a93808d511ebbd98ac1f6bf848b6	4	3	0.75	1.0	0	The Korean Wedding Chest,True to the Navy,The Wedding Chest,Frank Tuttle,Claude Weisz
+retrievers	hybrid	421d07aa0bb011ebab90acde48001122	2	2	1.0	1.0	0	Marianus V of Arborea,Marianus I of Arborea,Brancaleone Doria,Verona Barnes,Susan Moody
+retrievers	hybrid	3f48bc400bb011ebab90acde48001122	2	1	0.5	1.0	0	Margaret of Bavaria, Marchioness of Mantua,Albrecht, Duke of Bavaria,Margaret of Bavaria, Electress Palatine,Margaret Paleologa,Margaret of Brieg
+retrievers	hybrid	c68eb0be08e611ebbda5ac1f6bf848b6	4	2	0.5	1.0	0	Dr. Who and the Daleks,Roberta Tovey,Felices 140,Daleks' Invasion Earth 2150 A.D.,Dr Victor
+retrievers	hybrid	ab28bfb6097d11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Beauties on Motor Scooters,Mama's Little Pirate,Beauties on Bicycles,Mama's Little Girl (disambiguation),Such a Little Pirate
+retrievers	hybrid	0f97e1f3096f11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Dinner at the Ritz,Two Brides and a Baby,Puttin' On the Ritz (film),Stella Damasus,Dinner at Eight (1989 film)
+retrievers	hybrid	3ab846860bde11eba7f7acde48001122	2	2	1.0	1.0	0	Camille (1926 feature film),Henri Verdun,Tarcisio Fusco,William Axt,Bert Grund
+retrievers	hybrid	8cd3fe6c0baf11ebab90acde48001122	2	2	1.0	1.0	0	Colgú mac Faílbe Flaind,Tnúthgal mac Donngaile,Bradley Orr,Finguine mac Cathail,Faílbe Flann mac Áedo Duib
+retrievers	hybrid	0d9251260baf11ebab90acde48001122	2	2	1.0	1.0	0	Jean Tangye,Robert Vadra,Derek Tangye,Nick Sidi,James Armour (Master mason)
+retrievers	hybrid	8cdc97de0bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Track & Field News,Bert Nelson (publisher),Marco Roth,Derrick Florence,Chris Commons
+retrievers	hybrid	178a2b9408d611ebbd98ac1f6bf848b6	2	2	1.0	1.0	0	Shahanuddin Choudhury,Domenico Distilo,Domenico de Dominicis,Domenico Maggiotto,Henry Moore (cricketer)
+retrievers	hybrid	d73fa07c0bdd11eba7f7acde48001122	2	2	1.0	0.5	0	Juan Alfonso Pérez de Guzmán, 6th Duke of Medina Sidonia,Juan Alfonso Pérez de Guzmán, 3rd Duke of Medina Sidonia,Alfonso Pérez de Guzmán, 5th Duke of Medina Sidonia,Enrique Pérez de Guzmán, 4th Duke of Medina Sidonia,Juan Claros Pérez de Guzmán, 11th Duke of Medina Sidonia
+retrievers	hybrid	9bc54aba0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Merry-Go-Round (Ayumi Hamasaki song),Ayumi Hamasaki,Ed Sayles,Live (The Merry-Go-Round song),Merry Go Round (Royce da 5'9" song)
+retrievers	hybrid	36b8644508af11ebbd83ac1f6bf848b6	4	2	0.5	1.0	0	Buckaroo from Powder River,The Lone Prairie,The Ridin' Kid from Powder River,The Hawk of Powder River,Ben Palmer
+retrievers	hybrid	81e0d683087c11ebbd6aac1f6bf848b6	4	2	0.5	1.0	0	César and Rosalie,Beatrice (1987 film),Attention bandits!,Rumbi Katedza,Hassan Zee
+retrievers	hybrid	689d225009b411ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Qillqa (Melgar),Wiqu (Lima),Machu Kunturi,Lima, Pepin County, Wisconsin,Santa Rosa (mountain)
+retrievers	hybrid	5cbb015f087511ebbd67ac1f6bf848b6	4	2	0.5	1.0	0	Where Does It Hurt?,The Glass Wall,Querelle,Robert White Johnson,Death of Garry Hoy
+retrievers	hybrid	0016373a0bda11eba7f7acde48001122	2	1	0.5	1.0	0	Hermann II, Landgrave of Hesse,William I, Elector of Hesse,William II, Landgrave of Hesse-Wanfried-Rheinfels,Louis I, Landgrave of Hesse,Charles I, Landgrave of Hesse-Philippsthal
+retrievers	hybrid	ccd086f80bdb11eba7f7acde48001122	2	1	0.5	0.3333333333333333	0	Do You Believe in Magic (film),Do You Believe?,Do You Believe? (film),Peter Levin,Mária Kráľovičová
+retrievers	hybrid	965e667e0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Humphrey Sturt, 2nd Baron Alington,Etan Boritzer,Henry Sturt, 1st Baron Alington,Napier Sturt, 3rd Baron Alington,William Alington, 3rd Baron Alington
+retrievers	hybrid	49ccfdfa08ce11ebbd94ac1f6bf848b6	4	2	0.5	1.0	0	Amira & Sam,Fat Man and Little Boy,Ben Palmer,Gerald Hiken,Scotty Fox
+retrievers	hybrid	43eb7b380bde11eba7f7acde48001122	2	1	0.5	1.0	0	Peter's Friends,Peter Levin,Alphonsia Emmanuel,Ian Barry (director),J. Michael T. Thompson
+retrievers	hybrid	f48667b80bda11eba7f7acde48001122	2	1	0.5	1.0	0	The Miscellany News,GlobalPost,Las Cruces Sun-News,Manchester Mercury,Chappell & Co.
+retrievers	hybrid	d6e9771908dd11ebbd9eac1f6bf848b6	4	2	0.5	1.0	0	My Wife's Best Friend,Les amies de ma femme,Haiducii (film),My Wife's Enemy,My Wife Is a Gangster 3
+retrievers	hybrid	bd9609880bdb11eba7f7acde48001122	2	1	0.5	1.0	0	Battle in Seattle,Obata Toramori,Peter Hamel,Yasuichi Oshima,Paul Brooke
+retrievers	hybrid	748446060bdb11eba7f7acde48001122	2	1	0.5	1.0	0	Make the World Move,Walter Robinson (composer),Alexandru Cristea,Alexander Courage,Pydimarri Venkata Subba Rao
+retrievers	hybrid	e2de58500bd911eba7f7acde48001122	2	2	1.0	1.0	0	The Notorious Miss Lisle,The Time, the Place and the Girl (1946 film),James Young (director),Jesse E. Hobson,Olav Aaraas
+retrievers	hybrid	f04cc9b408d611ebbd99ac1f6bf848b6	4	3	0.75	1.0	0	Bernardo Bertolucci,The Last Tango,Beasts of Prey,Last Foxtrot in Burbank,Last Tango in Paris
+retrievers	hybrid	5c7842780baf11ebab90acde48001122	2	2	1.0	1.0	0	Dui Finn,Abd al-Muttalib,Kaya Alp,Lyon Cohen,Sétna Innarraid
+retrievers	hybrid	0c24f02e08c711ebbd91ac1f6bf848b6	2	2	1.0	1.0	0	Range War,Billy the Kid's Range War,The Tender Years,Empties,Tender years doctrine
+retrievers	hybrid	84c99c760bb011ebab90acde48001122	2	1	0.5	1.0	0	Louis, Dauphin of France (son of Louis XV),Louis, Duke of Burgundy,Marie Adélaïde of Savoy,Maria Teresa Rafaela of Spain,Marie Émilie de Joly de Choin
+retrievers	hybrid	f253a3040bdd11eba7f7acde48001122	2	1	0.5	0.3333333333333333	0	Princess Maria-Olympia of Greece and Denmark,Princess Xenia Georgievna of Russia,Princess Maria of Greece and Denmark,Princess Alexia of Greece and Denmark,Prince Nikolaos of Greece and Denmark
+retrievers	hybrid	8dcaaf24089811ebbd77ac1f6bf848b6	4	2	0.5	1.0	0	I Like Only You,Brother Rat and a Baby,Brother Rat,Querelle,Only You (2015 film)
+retrievers	hybrid	43d8b52c0baf11ebab90acde48001122	2	1	0.5	0.5	0	Mafalda von Hessen,Princess Mafalda of Savoy,Marie Jeanne Baptiste of Savoy-Nemours,Tjuyu,Hubba bint Hulail
+retrievers	hybrid	63ccce2308cb11ebbd92ac1f6bf848b6	2	2	1.0	1.0	0	Rona Randall,Wang Shusen,Jeff Barlow,Shannah Trailor,Pauline Delpech
+retrievers	hybrid	15d1892108ef11ebbda8ac1f6bf848b6	2	2	1.0	1.0	0	Sy Kattelson,Vincenzo Lapuma,Vincenzo Gamba,Jacob Knaani,Judah Even Shemuel
+retrievers	hybrid	755fdd7c08a411ebbd7cac1f6bf848b6	4	4	1.0	1.0	0	Broadway or Bust,Ballad of Tara,Edward Sedgwick,Bahram Beyzai,Dáire Drechlethan
+retrievers	hybrid	94198d580bb011ebab90acde48001122	2	2	1.0	1.0	0	William II of Dampierre,Hubba bint Hulail,William II, Count of Flanders,William II, Count of Eu,Baldwin V, Count of Flanders
+retrievers	hybrid	0ecb27fa0bde11eba7f7acde48001122	2	2	1.0	1.0	0	Whispers (Corina song),Corina (singer),Panda (Astro song),Kristian Leontiou,Bernie Bonvoisin
+retrievers	hybrid	e9e18ee608d811ebbd9cac1f6bf848b6	2	2	1.0	1.0	0	Undercover with the KKK,Kalaya Tasmai Namaha,She's on Duty,Rakka (film),Empties
+retrievers	hybrid	77ccf6e40bdd11eba7f7acde48001122	2	1	0.5	1.0	0	Princess Rodam of Kartli,Prince Adarnase of Kartli,Etan Boritzer,Theodred II (Bishop of Elmham),Thomas Scott (diver)
+retrievers	hybrid	287c0ebf08b411ebbd87ac1f6bf848b6	2	2	1.0	1.0	0	Isaac P. Walker,Ranginui Walker,Nakkhatra Mangala,Wee Willie Walker,Busba Kitiyakara
+retrievers	hybrid	cebd0a2a089a11ebbd77ac1f6bf848b6	4	2	0.5	1.0	0	Possession (1922 film),Mark Lewis (filmmaker),La Boum,Sophie Marceau,Macbeth (1922 film)
+retrievers	hybrid	6b6a5a7f092e11ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	La marca de Satanás,Sofia's Last Ambulance,El Festín de Satanás,Proezas de Satanás na Vila de Leva e Tráz,The Mark of the Skunk
+retrievers	hybrid	843ef89008fa11ebbdacac1f6bf848b6	2	2	1.0	1.0	0	Denise Kandel,Bruce Robinson,Roman Smishko,Alan Chipp,Zoran Švonja
+retrievers	hybrid	7efb04e708a011ebbd78ac1f6bf848b6	4	2	0.5	1.0	0	Halloween Kills,Tinnu Anand,Goopy Bagha Phire Elo,Goopi Gawaiya Bagha Bajaiya,Goopy Gyne Bagha Byne
+retrievers	hybrid	96b7c1a60bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Sancha of Castile, Queen of Navarre,Blanche of Navarre, Countess of Champagne,Sancha of León,Eleanor of Castile, Queen of Navarre,Berengaria of Barcelona
+retrievers	hybrid	121ddeae0bdc11eba7f7acde48001122	2	2	1.0	0.5	0	Nayelly Hernández,Hypsicratea,Ali Rahuma,Khalid al-Habib,Mithridates VI of Pontus
+retrievers	hybrid	3ed2ba7a0bda11eba7f7acde48001122	2	1	0.5	1.0	0	Power of Women (film),Yasuichi Oshima,Paul Brooke,Ian Barry (director),Peter Hamel
+retrievers	hybrid	77f521780bb011ebab90acde48001122	2	2	1.0	1.0	0	Margaret of Baux,Peter Burroughs,Peter I, Count of Saint-Pol,Benedetto del Balzo,Ogawa Mataji
+retrievers	hybrid	0868539a0bdb11eba7f7acde48001122	2	2	1.0	1.0	0	Lucius Antonius (grandson of Mark Antony),Iulla Antonia,Iullus Antonius,Quintus Salvidienus Rufus,Lucius Antonius Albus (proconsul of Asia)
+retrievers	hybrid	b088d3ca08e211ebbda4ac1f6bf848b6	4	3	0.75	1.0	0	Forbidden Ground,Free Guy,Forbidden Ground (2013 film),Shawn Levy,Martin Copping
+retrievers	hybrid	44e9813a0bdc11eba7f7acde48001122	2	2	1.0	0.5	0	Sarre Anglo-Saxon cemetery,Osthryth,Emperor Daigo,William Rockhill Nelson,Oswiu
+retrievers	hybrid	2ccc68a108fe11ebbdadac1f6bf848b6	2	2	1.0	1.0	0	Woman's Century,Entertain Magazine,Personal Computer World,Word Up! (magazine),Audrey (magazine)
+retrievers	hybrid	29bf69d20bb011ebab90acde48001122	2	2	1.0	1.0	0	Sara Ali Khan,Henriette Feuerbach,Saif Ali Khan,Ali Baksh Jarnail,Jawaad Ali Khan
+retrievers	hybrid	acbf27ee089211ebbd73ac1f6bf848b6	4	4	1.0	1.0	0	Before the Bat's Flight Is Done,Agar Tum Na Hote,Péter Tímár,Lekh Tandon,The Bat (1959 film)
+retrievers	hybrid	3040e4fb085611ebbd59ac1f6bf848b6	2	2	1.0	1.0	0	Powerful: Energy for Everyone,A Rose for Everyone,Scaregivers,Rakka (film),Royal Tramp II
+retrievers	hybrid	696ce7cd08be11ebbd8aac1f6bf848b6	2	2	1.0	0.5	0	Lara Porzak,Marianne Wiggins,Leslie Pietrzyk,Mary Proctor,Mari Mancusi
+retrievers	hybrid	c531e7560baf11ebab90acde48001122	2	2	1.0	1.0	0	Marie Zéphyrine of France,Tjuyu,Anne Denman,Princess Marie of Hanover,Louis, Dauphin of France (son of Louis XV)
+retrievers	hybrid	0cafe4700bb011ebab90acde48001122	2	1	0.5	1.0	0	Anna Dorothea, Abbess of Quedlinburg,Anna Sophia II, Abbess of Quedlinburg,Anna Amalia, Abbess of Quedlinburg,Agnes II, Abbess of Quedlinburg,Anna Dorothea Therbusch
+retrievers	hybrid	60402bf80bde11eba7f7acde48001122	2	2	1.0	0.5	0	Conall mac Áedáin,Comgall mac Domangairt,Connad Cerr,Conall mac Fidhghal,Conall mac Comgaill
+retrievers	hybrid	fe2dd4b20bdb11eba7f7acde48001122	2	2	1.0	1.0	0	The Glass Boat,Constantin J. David,Heather D. Gibson,Mehdi Abrishamchi,Maria Teresa, Grand Duchess of Luxembourg
+retrievers	hybrid	d5cee073085911ebbd5bac1f6bf848b6	2	2	1.0	1.0	0	Leonas Milčius,Jan Britstra,Zoran Švonja,Roman Smishko,Miloš Zličić
+retrievers	hybrid	6ee6201a0bdc11eba7f7acde48001122	2	2	1.0	1.0	0	Humphrey Stafford, Earl of Stafford,Humphrey Stafford, 1st Duke of Buckingham,Thomas Stafford, 3rd Earl of Stafford,Humphrey de Bohun, 7th Earl of Hereford,Humphrey Stafford, 1st Earl of Devon
+retrievers	hybrid	1b36c01f08df11ebbd9fac1f6bf848b6	2	2	1.0	0.5	0	Walfredo de los Reyes,Zac Dysert,Walfredo Reyes Jr.,Sergio Reyes Jr.,Ernie Reyes Sr.
+retrievers	hybrid	095c87880bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Al-Mu'tasim,Al-Mu'ayyad,Ashinas,Harun al-Rashid,Al-Musta'sim (Cairo)
+retrievers	hybrid	81c9a46c0bb011ebab90acde48001122	2	2	1.0	1.0	0	Joan Ramon II, Count of Cardona,John Ramon III, Count of Cardona,Antonio de Cardona,Maria de Cardona,William II de Haya
+retrievers	hybrid	1cf6b11808a111ebbd78ac1f6bf848b6	4	4	1.0	1.0	0	A Yank in the R.A.F.,The Planet of Junior Brown,Henry King (director),Conquest of the Planet of the Apes,Clement Virgo
+retrievers	hybrid	f20ae8a80bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Louisa Charlotte Tyndall,Sir William Geary, 3rd Baronet,John Tyndall,Dave Grossman (game developer),J. A. Lawrence
+retrievers	hybrid	86ea0e1e0bb011ebab90acde48001122	2	1	0.5	1.0	0	Ermengarde of Hesbaye,Ingerman, Count of Hesbaye,Sigramnus, Count of Hesbaye,Thuringbert, Count of Hesbaye,Peter Burroughs
+retrievers	hybrid	e42d315308f711ebbdaaac1f6bf848b6	2	2	1.0	1.0	0	Dreamville Presents: Revenge,Once More with Feeling,One More Time with Feeling,One More Time (2015 film),One More Time
+retrievers	hybrid	bbfe9c84087511ebbd67ac1f6bf848b6	4	3	0.75	1.0	0	Mutiny (1952 film),The Eagle's Feather,Edward Dmytryk,Claude Weisz,Eagle Feather
+retrievers	hybrid	1fa46e26084911ebbd55ac1f6bf848b6	4	2	0.5	1.0	0	The Umbrella Coup,Kyōen Kobanzame,The Cow and I,Gaai Aur Gori,David Feiss
+retrievers	hybrid	4f8e349e08e111ebbda2ac1f6bf848b6	4	2	0.5	1.0	0	Devil's Doorway,Hotel Paradis,Witchboard 2: The Devil's Doorway,James Strange French,Abhishek Saxena
+retrievers	hybrid	f0faeb9a0bdb11eba7f7acde48001122	2	1	0.5	1.0	0	Duniya Meri Jeb Mein,Yasuichi Oshima,Peter Hamel,Obata Toramori,Ian Barry (director)
+retrievers	hybrid	182ecc9a0baf11ebab90acde48001122	2	1	0.5	1.0	0	Sigrid of Sweden (1566–1633),Diana Guardato,Åke Henriksson Tott,Tjuyu,Anne Denman
+retrievers	hybrid	bcc4e26c08c111ebbd8bac1f6bf848b6	4	4	1.0	1.0	0	Three Strangers,A Trial in Prague,Zuzana Justman,Petr Hájek,Jean Negulesco
+retrievers	hybrid	31e34c220bde11eba7f7acde48001122	2	2	1.0	1.0	0	Adam Włodek,Wisława Szymborska,Eunoë (wife of Bogudes),Waldrada of Lotharingia,Agatha (wife of Samuel of Bulgaria)
+retrievers	hybrid	38e0bdd2094e11ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	A Day at the Museum,A Day,Ryan's Daughter,Coney Island Baby (film),The Poacher's Foster Daughter or Noble Millionaire
+retrievers	hybrid	37f3bd380baf11ebab90acde48001122	2	1	0.5	0.5	0	Francesca von Habsburg,Karl von Habsburg,Tjuyu,Andrea von Habsburg,Michaela von Habsburg
+retrievers	hybrid	b8ef144a0bdd11eba7f7acde48001122	2	2	1.0	1.0	0	Thomas Lyon-Bowes, Lord Glamis,Thomas Lyon-Bowes, 11th Earl of Strathmore and Kinghorne,Thomas Lyon-Bowes, Master of Glamis (born 1821),Claude Bowes-Lyon, 13th Earl of Strathmore and Kinghorne,Charlotte Lyon-Bowes, Lady Glamis
+retrievers	hybrid	5caef2f8096411ebbdafac1f6bf848b6	2	2	1.0	1.0	0	An Empress and the Warriors,Die Screaming, Marianne,Momotaro: Sacred Sailors,Deathstalker and the Warriors from Hell,March or Die
+retrievers	hybrid	0856e5d4085b11ebbd5cac1f6bf848b6	4	3	0.75	1.0	0	Diary of a Maniac,Return of the Hero,Laurent Tirard,Claude Weisz,W. Augustus Barratt
+retrievers	hybrid	498dc8a2089111ebbd72ac1f6bf848b6	4	4	1.0	1.0	0	The Lights of Buenos Aires,Dahleez,Adelqui Migliar,Celia Tapias,Ravi Chopra
+retrievers	hybrid	5d3230dc0bde11eba7f7acde48001122	2	1	0.5	1.0	0	Ting-Xing Ye,Stan Rice,Zhang Ye (footballer, born 1989),Jon Leach,Stan Marks
+retrievers	hybrid	350ec8b80bde11eba7f7acde48001122	2	2	1.0	1.0	0	By the Beautiful Sea (song),Walter Robinson (composer),Harry Carroll,William Sea,Alexandru Cristea
+retrievers	hybrid	ee212a820bdc11eba7f7acde48001122	2	2	1.0	1.0	0	The Trail of the Lonesome Pine (1923 film),The Trail of the Lonesome Pine (1916 film),The Trail of the Lonesome Pine (1936 film),The Trail of the Octopus,Charles Maigne
+retrievers	hybrid	337c710c08b511ebbd88ac1f6bf848b6	2	2	1.0	1.0	0	John Ellis Roosevelt,Thomas Cooper (bishop),Thomas Valentine Cooper,John Gilbert Cooper,T. V. Eddy
+retrievers	hybrid	c46f575c0bd911eba7f7acde48001122	2	1	0.5	1.0	0	Edsel Ford,Edsel Ford (poet),Edsel Ford (disambiguation),Motherland (disambiguation),Melyssa Ford
+retrievers	hybrid	75668b40094111ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Ang Kwento Ni Mabuti,A Jester's Tale,Life Is What You Make It (film),Sidhi (film),Panday
+retrievers	hybrid	82de9a9f088911ebbd6eac1f6bf848b6	4	2	0.5	1.0	0	The Lawful Cheater,The Sleeping City,Ben Palmer,Hassan Zee,Catherine I of Russia
+retrievers	hybrid	5f2bb1060bd911eba7f7acde48001122	2	1	0.5	1.0	0	La Yuma,Olav Aaraas,John Farrell (businessman),Peter Levin,Ian Barry (director)
+retrievers	hybrid	92ae94d309bb11ebbdb0ac1f6bf848b6	2	2	1.0	1.0	0	Allqamari,Juch'uy Llallawa,Mount Hardisty,Inka P'iqi,Uchuy Milla
+retrievers	hybrid	f6582e180bae11ebab90acde48001122	2	1	0.5	1.0	0	Archduchess Maria Antonia of Austria (1899–1977),Princess Maria Antonia of Parma,Maria Antonia of Austria,Archduchess Maria Antonia of Austria (1858–1883),Archduke Franz Karl of Austria
+retrievers	hybrid	ea294116094111ebbdaeac1f6bf848b6	2	2	1.0	1.0	0	Love & War (BarlowGirl album),Don't Freak Me Out,Love & War (Daniel Merriweather album),Love + War (Kwabs album),The Love & War MasterPeace
+retrievers	hybrid	c4bdfbea08c911ebbd92ac1f6bf848b6	2	2	1.0	1.0	0	Steven Perry,John D. Perry,Ausaf Ali,Stephen Williams,Stephen Brown
+retrievers	hybrid	9a7f003a0bdb11eba7f7acde48001122	2	1	0.5	1.0	0	Summer Skin (film),Yasuichi Oshima,Peter Hamel,Obata Toramori,Ian Barry (director)
+retrievers	hybrid	6a4840d608dc11ebbd9cac1f6bf848b6	4	2	0.5	1.0	0	A Better Tomorrow III: Love & Death in Saigon,A Better Tomorrow,Har Dil Jo Pyar Karega,Sana Saeed,A Better Tomorrow II
+retrievers	hybrid	c213141e08e411ebbda4ac1f6bf848b6	2	2	1.0	1.0	0	Siti Noerbaja,Flash Gordon Conquers the Universe,Frankenstein Conquers the World,Purple Death from Outer Space,Flash Gordon's Trip to Mars
+retrievers	hybrid	7f95fed108f511ebbdaaac1f6bf848b6	2	2	1.0	1.0	0	C. Maurice Patterson,Maj-Briht Bergström-Walan,Steve Cooreman,Henry Moore (cricketer),John McMahon (Surrey and Somerset cricketer)
+retrievers	hybrid	a488d6e2089211ebbd73ac1f6bf848b6	4	2	0.5	1.0	0	Dream of the Rhine,Majhli Didi,Abhishek Saxena,Mej Didi (1950 film),The Dream (1966 film)
+retrievers	hybrid	8540ae66088011ebbd6cac1f6bf848b6	4	2	0.5	1.0	0	The Brink's Job,Tarzan's Hidden Jungle,Vera Miles,Gordon Scott,Hassan Zee

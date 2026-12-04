@@ -100,3 +100,4 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-11-09-vector-commit-cadence`: vector generations and bytes per write and recall, and ranking parity, before and after the commit-cadence fix (#339, E129); not a reader-scored arm
 - `benchmark-results/2026-11-10-longmemeval-embed-pilot`: #289 confirmation and #266 C5 embedding job: box throughput (texts/s per split), byte identity of re-embedded texts, and the full run's outcome; produces vectors, not a reader-scored arm
 - `benchmark-results/2026-11-25-c6-summary-survival`: #265 gold-answer survival through each summarising pass; protocol frozen, verbatim pilot only, no result yet; not a reader-scored arm
+- `benchmark-results/2026-12-03-226-blend-normalisation`: #226 blend normalisation: retrieval recall/MRR of three relevance normalisations before the recency blend; not a reader-scored arm
