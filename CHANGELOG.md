@@ -56,12 +56,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
   more results", so with 90% of 20,000 records closed and nearest the query, `MemoryFilter.any()`
   and valid-time recall returned 0 where the exact scan returned k (the engine's traversal returned
   0 of the 2,000 matches at a fetch of 18,011). Now one rule serves every filter path: a short
-  answer is final only when it holds every live record; otherwise the fetch doubles, and once the
-  next pass would read half the collection the filter's candidates are scanned exactly. The
-  `_claims` column rounds a claim's recordedAt up, so a claim recorded later in the known-time's
-  millisecond no longer closes a window `MemoryFilter.matches` leaves open, and keeps only claims
-  that change some known-time's answer, at most 16, the most recently recorded
-  (`CrowdedClosedRecordsTest`, `ClaimsEncodingTest`, `RecallBehindClosedRecordsHttpTest`).
+  answer is final only when it holds every live record; otherwise the engine gets one widening to
+  twice the fetch, and then (or at once when that would reach the filter's candidates or half the
+  collection) the candidates are scanned exactly, so a filter matching fewer than k costs at most
+  two engine passes and one scan. The `_claims` column rounds a claim's recordedAt up, so a claim
+  recorded later in the known-time's millisecond no longer closes a window `MemoryFilter.matches`
+  leaves open, and keeps only claims that change some known-time's answer (lossless; claims that
+  arrive in time order keep one; not capped, since a cap made a closed record take a k slot and
+  left recall short). New values carry a version marker; a value without one, written by
+  d18fb7b2 with recordedAt floored, is read one millisecond later, so collections written before
+  this fix need no rewrite (`CrowdedClosedRecordsTest`, `ClaimsEncodingTest`,
+  `RetroactiveClaimsRecallTest`, `ShortFilteredAnswerCostTest`, `LegacyClaimsEncodingTest`,
+  `RecallBehindClosedRecordsHttpTest`).
 - Recall and PII fixes (#478, #480, #479):
   - Recall fills k behind unreadable records (#478). When records the caller may not read
     (another agent's private ones, ones held for clearance, pending ones, a granted owner's beyond
