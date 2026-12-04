@@ -78,3 +78,10 @@ decision rule: FAIL
 - **Collateral on LongMemEval-S: no data.** It has one question per segment, so the collateral population is 0 of 0. That is "no data", not zero, as in stage 0b.
 - **Cause of the LoCoMo-10 loss: not established.** This run does not split losses by where the answer lives. One candidate is the case stage 0b names: a live gold turn supports the answer without stating it, and the answer's only carrier was a forgotten turn. Another is the duplicate case the protocol lists. Either needs a per-question breakdown, which this harness does not record yet.
 - **`leakAll`** (the answer in any current fact, live turns included) is 12/16 and 14/48. Those answers are stated by turns that were not forgotten. It is not part of the rule.
+
+Note on the recorded commit: `raw/session-facts.commit` names the branch head the run was made at.
+The branch was later rebased onto `main` (d62dfad3, #504) for review. That rebase changed no file
+the measured path runs (`DerivedLeakSweep`, `WorkingMemorySessions`, `MemoryStore`, `TurnExtractor`,
+`ExtractedMemory`), so the recorded hash is no longer on the branch. The one harness edit after the
+run builds the scripted extractor's `ExtractedMemory` with the canonical constructor instead of a
+helper; it produces the same value.
