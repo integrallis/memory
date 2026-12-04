@@ -417,6 +417,45 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     return new Builder();
   }
 
+  /** Most conversations a thread's last store reads are kept for. */
+  private static final int STORE_READS_PER_THREAD = 64;
+
+  /**
+   * What each thread last read through a store from {@link #chatMemoryStore()}, per conversation:
+   * each handed-out message, by identity, to its stored turn's id (#507 review). Taken by the
+   * thread's next save of that conversation; at most {@value #STORE_READS_PER_THREAD} conversations
+   * per thread, least recently read dropped.
+   */
+  private final ThreadLocal<
+          java.util.LinkedHashMap<
+              MemoryScope, java.util.Map<dev.langchain4j.data.message.ChatMessage, String>>>
+      storeReads =
+          ThreadLocal.withInitial(
+              () ->
+                  new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                    @java.io.Serial private static final long serialVersionUID = 1L;
+
+                    @Override
+                    protected boolean removeEldestEntry(
+                        java.util.Map.Entry<
+                                MemoryScope,
+                                java.util.Map<dev.langchain4j.data.message.ChatMessage, String>>
+                            eldest) {
+                      return size() > STORE_READS_PER_THREAD;
+                    }
+                  });
+
+  /** This thread read {@code handed} of {@code scope} through a store. */
+  void storeRead(
+      MemoryScope scope, java.util.Map<dev.langchain4j.data.message.ChatMessage, String> handed) {
+    storeReads.get().put(scope, handed);
+  }
+
+  /** What this thread last read of {@code scope} through a store, taken; null when nothing. */
+  java.util.Map<dev.langchain4j.data.message.ChatMessage, String> takeStoreRead(MemoryScope scope) {
+    return storeReads.get().remove(scope);
+  }
+
   /**
    * A {@link MemoryChatMemoryStore} on this provider's sessions, for an application that keeps
    * LangChain4j's own chat memory (a {@code MessageWindowChatMemory}, say) over this library's

@@ -1204,16 +1204,25 @@ public final class WorkingMemorySessions {
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite) {
     Objects.requireNonNull(messages, "messages");
-    Objects.requireNonNull(beforeWrite, "beforeWrite");
     var incoming = List.copyOf(messages);
-    return serialized(
+    return saveWindow(
         scope,
-        () -> {
-          var current = get(scope, now).orElseGet(() -> WorkingMemory.create(scope, now));
-          var transcript = current.messages();
+        now,
+        beforeWrite,
+        (current, transcript) -> {
+          // A failed (#296) or hidden (#349) turn is never in a framework's window, so no message
+          // of
+          // the window is one: it is matched to none, and kept as it is (#507 review). A question
+          // asked again after its model call failed is a new turn, not the failed copy.
+          var failed =
+              transcript.stream()
+                  .filter(message -> message.isFailed() || current.isHidden(message))
+                  .toList();
           var stored = new HashMap<String, ArrayDeque<MemoryMessage>>();
           for (var message : transcript) {
-            stored.computeIfAbsent(identityOf(message), k -> new ArrayDeque<>()).add(message);
+            if (!message.isFailed() && !current.isHidden(message)) {
+              stored.computeIfAbsent(identityOf(message), k -> new ArrayDeque<>()).add(message);
+            }
           }
           var next = new ArrayList<MemoryMessage>(incoming.size());
           var fresh = new ArrayList<MemoryMessage>();
@@ -1229,32 +1238,101 @@ public final class WorkingMemorySessions {
               next.add(match);
             }
           }
-          // A failed (#296) or hidden (#349) turn is never in a framework's window: keep it.
-          var failed =
-              transcript.stream()
-                  .filter(
-                      message ->
-                          (message.isFailed() || current.isHidden(message))
-                              && !kept.contains(message))
-                  .toList();
           var dropped =
               transcript.stream()
                   .filter(message -> !kept.contains(message) && !failed.contains(message))
                   .toList();
-          var merged = withFailedTurns(next, failed);
-          var updated = current.retiring(dropped).withMessages(merged).touched(now);
+          return new WindowPlan(withFailedTurns(next, failed), dropped, fresh);
+        });
+  }
+
+  /**
+   * Applies one framework save as a change to the transcript (#507 review): the turns {@code
+   * evicted} names (by turn id) leave it, retired as {@link #replaceMessages} retires a turn a
+   * window dropped, and {@code added} are appended as new turns (a system message is put first),
+   * handed to {@code beforeWrite} as stored and announced as {@link #append} announces a turn.
+   * Every other turn stays as it is, whatever the save's window held.
+   *
+   * <p>For a framework that saves its whole window computed from an earlier read, such as
+   * LangChain4j's {@code MessageWindowChatMemory}: the adapter knows which turns the read handed
+   * out, so it names as evicted only those the window left out and as added only the messages the
+   * read did not hand out. Two invocations saving stale windows of one conversation then neither
+   * drop each other's turns nor bring a dropped turn back as new. A failed or hidden turn named as
+   * evicted is kept: no window carries it.
+   *
+   * @return the session as stored
+   */
+  public WorkingMemory saveWindowChange(
+      MemoryScope scope,
+      java.util.Collection<String> evicted,
+      List<MemoryMessage> added,
+      Instant now,
+      java.util.function.Consumer<List<MemoryMessage>> beforeWrite) {
+    var gone = java.util.Set.copyOf(Objects.requireNonNull(evicted, "evicted"));
+    var incoming = List.copyOf(Objects.requireNonNull(added, "added"));
+    return saveWindow(
+        scope,
+        now,
+        beforeWrite,
+        (current, transcript) -> {
+          var next = new ArrayList<MemoryMessage>(transcript.size() + incoming.size());
+          var dropped = new ArrayList<MemoryMessage>();
+          for (var message : transcript) {
+            if (gone.contains(message.turnId())
+                && !message.isFailed()
+                && !current.isHidden(message)) {
+              dropped.add(message);
+            } else {
+              next.add(message);
+            }
+          }
+          var systems = 0;
+          for (var message : incoming) {
+            if (message.role() == MemoryMessage.Role.SYSTEM) {
+              next.add(systems++, message);
+            } else {
+              next.add(message);
+            }
+          }
+          return new WindowPlan(next, dropped, incoming);
+        });
+  }
+
+  /** A save's outcome: the transcript, the turns it retires and the new turns among it. */
+  private record WindowPlan(
+      List<MemoryMessage> next, List<MemoryMessage> dropped, List<MemoryMessage> fresh) {}
+
+  /**
+   * One save of a window, under the session's lock: {@code plan} reads the transcript once and
+   * answers the next one; the new turns are handed to {@code beforeWrite} with the ids the session
+   * gives them, before the write, then announced.
+   */
+  private WorkingMemory saveWindow(
+      MemoryScope scope,
+      Instant now,
+      java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
+      java.util.function.BiFunction<WorkingMemory, List<MemoryMessage>, WindowPlan> plan) {
+    Objects.requireNonNull(beforeWrite, "beforeWrite");
+    return serialized(
+        scope,
+        () -> {
+          var current = get(scope, now).orElseGet(() -> WorkingMemory.create(scope, now));
+          var planned = plan.apply(current, current.messages());
+          var updated =
+              current.retiring(planned.dropped()).withMessages(planned.next()).touched(now);
           // The stored copies carry the turn ids the session gave them; withMessages keeps order.
           var freshSet = Collections.newSetFromMap(new IdentityHashMap<MemoryMessage, Boolean>());
-          freshSet.addAll(fresh);
-          var freshStored = new ArrayList<MemoryMessage>(fresh.size());
-          for (var i = 0; i < merged.size(); i++) {
-            if (freshSet.contains(merged.get(i))) {
-              freshStored.add(updated.messages().get(i));
+          freshSet.addAll(planned.fresh());
+          var stored = updated.messages();
+          var freshStored = new ArrayList<MemoryMessage>(planned.fresh().size());
+          for (var i = 0; i < planned.next().size(); i++) {
+            if (freshSet.contains(planned.next().get(i))) {
+              freshStored.add(stored.get(i));
             }
           }
           beforeWrite.accept(List.copyOf(freshStored));
           write(updated);
-          for (var message : fresh) {
+          for (var message : freshStored) {
             announce(() -> listener.messageAppended(scope, message));
           }
           return updated;

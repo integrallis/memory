@@ -26,7 +26,6 @@ import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
-import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
@@ -108,15 +107,8 @@ class StoreConcurrentSavesTest {
         .build();
   }
 
-  private static String lastUser(ChatRequest request) {
-    String last = null;
-    for (ChatMessage message : request.messages()) {
-      if (message instanceof UserMessage user) {
-        last = user.singleText();
-      }
-    }
-    return last;
-  }
+  /** The question the invocation on this thread asks. */
+  private static final ThreadLocal<String> ASKING = new ThreadLocal<>();
 
   /**
    * Deterministic. C reads the empty window and waits; B saves its question and waits in its model
@@ -240,7 +232,9 @@ class StoreConcurrentSavesTest {
             } catch (InterruptedException e) {
               Thread.currentThread().interrupt();
             }
-            var last = lastUser(request);
+            // The invocation's own question, set on its (calling) thread: the shared window's last
+            // user message may be another invocation's, saved meanwhile.
+            var last = ASKING.get();
             if (last.startsWith("FAIL")) {
               throw new IllegalStateException("model unavailable");
             }
@@ -256,6 +250,7 @@ class StoreConcurrentSavesTest {
       futures.add(
           CompletableFuture.runAsync(
               () -> {
+                ASKING.set(text);
                 try {
                   service.chat(conversation, text);
                 } catch (RuntimeException e) {
