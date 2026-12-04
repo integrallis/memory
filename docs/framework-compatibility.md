@@ -374,6 +374,18 @@ reactive service, or the store's `*Async` methods) belongs to no invocation.
 `StoreFailedQuestionTest` drives this through a real `AiServices` proxy and
 `MessageWindowChatMemory` on every line of the matrix.
 
+Each save is applied as a change to what the saving thread last read through the store: a message
+that read handed out is that stored turn (by identity), one the window leaves out was evicted by
+this save, and a message the read did not hand out is a new turn. LangChain4j's
+`MessageWindowChatMemory` reads, adds and saves its whole window, so invocations sharing one
+conversation save windows computed from stale reads; applied as changes, those saves neither drop
+another invocation's turns nor bring one back as new, and each new turn is attributed only to the
+invocation that added it (`StoreConcurrentSavesTest`, 400 invocations over 8 conversations on
+virtual threads and on a fixed pool, plus a deterministic three-invocation interleaving). Failed and
+hidden turns are never matched to a window's message, so a question asked again after a failure is
+a new turn. A save on a thread that read nothing of the conversation since its last save is matched
+by role and words, as a replacement.
+
 A store built with its constructors has no provider. It persists the window where extraction and
 promotion see it, with no failure semantics, and must not be paired with a capture listener on the
 same session.
