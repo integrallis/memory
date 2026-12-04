@@ -1,0 +1,55 @@
+# #278 / C12: the session path with facts on, after a forget of the sampled gold turns
+
+The protocol was written and committed before any run. The result section is added after the run and changes nothing above it.
+
+## Question
+
+Does forgetting a session turn take the facts promoted from it with it, and nothing else?
+
+#278's acceptance (owner comment of 2026-11-08, ledger #284, C12): after the fix, run #267's stage 0 harness with facts on, the session path and a scripted extractor. **Both of these must be 0 on both datasets:**
+
+- exclusive leak;
+- collateral loss.
+
+## What runs
+
+`DerivedLeakSweep` gains the arm family `session-facts:<policy>`. For each segment with a sampled question:
+
+1. **Session.** The segment's turns, in file order, are appended to one working-memory session (`WorkingMemorySessions.appendTurn`). Each turn is a user message carrying its own time.
+2. **Extraction.** A scripted extractor states one semantic fact per turn, in the turn's words. It names that turn as its source (`ExtractedMemory.sourceTurnIds`). The facts go through `extractAndStage`, then through `promote` (admission at its defaults).
+3. **Forget.** Every gold turn of every sampled question is forgotten through the session (`WorkingMemorySessions.forgetTurn`), under the arm's derived-source policy.
+4. **Measure.** All current facts are inspected (k = all). Answers are normalised as everywhere in the harness.
+
+There is no consolidation tier, no model, no network and no clock. The sample is stage 0's (seed 267, 10 %, nothing excluded).
+
+## Metrics
+
+- **Exclusive leak** (`leakAllExclusive`): sampled questions whose answer is still in a current fact whose every source turn was forgotten.
+- **Collateral loss** (`evidenceCollateralLossAll`): non-sampled questions with at least one live gold turn (stage 0b's collateral population) whose answer was in a current fact before the forget and in none after.
+
+Reported beside them, not part of the rule:
+- `leakAll`: the answer is in any current fact, including one from a live turn that also states it;
+- the path's own counts: turns forgotten or not found, facts promoted, retired, flagged and untouched.
+
+## Arms
+
+- `session-facts:retire-exclusive`: the arm under test.
+- `session-facts:off`: the control. It must show a non-zero exclusive leak, or the measurement cannot see a leak and the run is void.
+
+## Decision rule
+
+**Pass:** `leakAllExclusive` = 0 and `evidenceCollateralLossAll` = 0 for `session-facts:retire-exclusive` on LongMemEval-S and on LoCoMo-10, with the `off` control's `leakAllExclusive` > 0 on both.
+
+**Anything else is a fail.** A fail is published as it is, with the cells that failed.
+
+## What the data cannot test
+
+- **The forgets are synthetic.** Neither dataset has natural retractions.
+- **The extractor is scripted.** It is one fact per turn in the turn's words, so this measures provenance and the cascade, not extraction quality.
+- **Duplicates.** A turn whose words repeat an earlier turn's is an exact duplicate at admission and promotes no fact of its own. Such a turn's evidence is carried by the earlier turn's fact. That can count as collateral loss when the earlier turn is forgotten, and is reported as such.
+
+## Reproduce
+
+```
+MEMORY_DATASETS=<dir holding cache/> benchmark-results/2026-12-04-c12-session-facts/run.sh
+```
