@@ -155,7 +155,7 @@ public final class Compaction {
    */
   public static String describeGates() {
     return "authority=CONSOLIDATION policy=may-supersede(consolidate:+may-admit)"
-        + " trust=admission-gate pins=kept refusals=journalled";
+        + " trust=admission-gate pins=kept refusals=journalled consolidate=episodic-only";
   }
 
   public Compaction(String writerId) {
@@ -243,14 +243,27 @@ public final class Compaction {
   }
 
   /**
-   * Folds memories of {@code typeId} older than {@code olderThan} into one summary per pass,
-   * retiring the originals under claims that name it.
+   * What the summariser is asked for (#277): an account of what happened, not a restatement of
+   * facts. A standing fact, preference or rule stays a memory of its own; folding it into a
+   * model-written summary and retiring it is what #267 measured as a leak.
+   */
+  public static final String EPISODE_SUMMARY_INSTRUCTION =
+      "Summarise these older episodes as one account of what happened, in time order, in at most"
+          + " 200 words: who did what, when and where. Describe the events; do not restate standing"
+          + " facts, preferences or rules as facts of their own.";
+
+  /**
+   * Folds episodic memories older than {@code olderThan} into one summary per pass, retiring the
+   * originals under claims that name it.
    *
-   * <p>Summarization loses detail by construction — constraints, numbers, edge cases — so this is
-   * offered for episodic clutter and not for the types a system reasons from. The derivation trail
-   * is what makes the loss recoverable: the summary says which memories it came from, and those
-   * memories are retired, never removed.
+   * <p>Episodic only (#277, owner decision): summarization loses detail by construction —
+   * constraints, numbers, edge cases — so this folds episodic clutter and never the types a system
+   * reasons from; {@code typeId} other than {@code episodic} is refused. An episode that carries a
+   * claim (subject, predicate and object) is not folded either. The summariser is asked for {@link
+   * #EPISODE_SUMMARY_INSTRUCTION}. The derivation trail is what makes the loss recoverable: the
+   * summary says which memories it came from, and those memories are retired, never removed.
    *
+   * @throws IllegalArgumentException when {@code typeId} is not {@code episodic}
    * @param minimumToFold refuses to summarize fewer than this many memories; folding two episodes
    *     into a summary costs detail and saves nothing
    */
@@ -285,6 +298,7 @@ public final class Compaction {
       Instant now,
       int maxFanIn) {
     Objects.requireNonNull(typeId, "typeId");
+    requireEpisodic(typeId);
     if (maxFanIn < 0) {
       throw new IllegalArgumentException("maxFanIn must not be negative: " + maxFanIn);
     }
@@ -346,11 +360,7 @@ public final class Compaction {
     var folded = 0;
     for (var chunk : chunks) {
       var texts = chunk.stream().map(MemoryRecord::content).toList();
-      var summary =
-          summarizer.summarize(
-              texts,
-              "Condense these older memories into one factual summary of at most 200 words. Keep"
-                  + " every name, date, number and stated preference exactly; drop repetition.");
+      var summary = summarizer.summarize(texts, EPISODE_SUMMARY_INSTRUCTION);
       if (summary == null || summary.isBlank()) {
         // A failed summarizer must not cost the memories it was going to fold: this chunk stays,
         // and the chunks already written stand.
@@ -426,6 +436,22 @@ public final class Compaction {
       }
     }
     return live;
+  }
+
+  /**
+   * Refuses a consolidation of any type but {@code episodic} (#277): the one check the library pass
+   * and the maintenance route share.
+   *
+   * @throws IllegalArgumentException naming the type and why
+   */
+  public static void requireEpisodic(String typeId) {
+    if (!com.integrallis.memory.api.model.MemoryType.EPISODIC.id().equals(typeId)) {
+      throw new IllegalArgumentException(
+          "consolidation folds episodic memories only, not '"
+              + typeId
+              + "': a summary restates what it folds and retires it, which loses the facts a"
+              + " system reasons from (#277)");
+    }
   }
 
   /** A record carrying {@code subject}, {@code predicate} and {@code object} is a claim. */

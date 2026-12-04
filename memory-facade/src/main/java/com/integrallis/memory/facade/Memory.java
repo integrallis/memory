@@ -1040,9 +1040,11 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * Folds memories of one type older than {@code olderThan} into a summary that names its sources,
-   * retiring the originals. Summarization loses detail by construction, so this is for episodic
-   * clutter, not for what a system reasons from.
+   * Folds episodic memories older than {@code olderThan} into a summary that names its sources,
+   * retiring the originals. Summarization loses detail by construction, so this folds episodic
+   * clutter only (#277): {@code typeId} must be {@code episodic}.
+   *
+   * @throws IllegalArgumentException when {@code typeId} is not {@code episodic}
    */
   public Compaction.CompactionStats consolidate(
       MemoryScope scope,

@@ -913,6 +913,11 @@ public class MemoryApiController {
     if (userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
     }
+    var consolidateType = (String) request.get("consolidateType");
+    if (consolidateType != null && !consolidateType.isBlank()) {
+      // Episodic only (#277): refused before any stage runs, summariser or not.
+      com.integrallis.memory.core.Compaction.requireEpisodic(consolidateType);
+    }
     var tenant = namespaceOf((String) request.get("namespace"));
     var scope = MemoryScope.of(tenant, userId);
     var report = new java.util.LinkedHashMap<String, Object>();
@@ -954,7 +959,6 @@ public class MemoryApiController {
               "keptByTrust", deduped.keptByTrust()));
     }
 
-    var consolidateType = (String) request.get("consolidateType");
     if (consolidateType != null && !consolidateType.isBlank()) {
       var summarizer = summarizers.getIfAvailable();
       if (summarizer == null) {
