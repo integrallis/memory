@@ -95,6 +95,28 @@ class AttachmentScopeHttpTest {
         .andExpect(content().string(not(containsString("initech"))));
   }
 
+  /**
+   * Owner decision on #489: {@code /api/v1/config} reports how many attachments the server holds,
+   * never who is attached to what.
+   */
+  @Test
+  void theConfigurationReportCountsAttachmentsAndNamesNone() throws Exception {
+    mvc.perform(
+            post("/api/v1/attachments")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"userId\":\"initech-auditor\",\"namespace\":\"initech\","
+                        + "\"scope\":\"initech-ledger\",\"mode\":\"READ_ONLY\"}"))
+        .andExpect(status().isOk());
+
+    mvc.perform(get("/api/v1/config"))
+        .andExpect(status().isOk())
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                "$.data.attachments", org.hamcrest.Matchers.matchesPattern("[0-9]+")))
+        .andExpect(content().string(not(containsString("initech"))));
+  }
+
   @Test
   void aListingNamingNoCallerIsRefused() throws Exception {
     mvc.perform(get("/api/v1/attachments")).andExpect(status().isBadRequest());

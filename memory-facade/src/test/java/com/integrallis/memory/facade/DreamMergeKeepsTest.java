@@ -66,17 +66,18 @@ class DreamMergeKeepsTest {
     return MemoryRecord.create(id, JORDAN, "semantic", "Jordan prefers email.", metadata, T0);
   }
 
-  /** Dreams, requires the merge of {@code target} into {@code survivor}, and accepts it. */
-  private static String merge(Memory memory, String target, String survivor) {
-    var proposal = memory.dream(SELF, JORDAN);
-    assertThat(proposal.changes())
-        .as("the fixture yields the merge under test")
-        .anySatisfy(
-            c -> {
-              assertThat(c.target()).hasValue(target);
-              assertThat(c.survivor()).hasValue(survivor);
-            });
-    return memory.acceptProposal(SELF, JORDAN, proposal.id()).applied().getFirst().outcome();
+  private static Memory memory() {
+    return Memory.builder()
+        .embedder(EMBEDDER)
+        .clock(CLOCK)
+        .dreamStages(List.of("duplicate-merge"))
+        .build();
+  }
+
+  /** Whether a dream now proposes closing {@code target}. */
+  private static boolean proposesClosing(Memory memory, String target) {
+    return memory.dream(SELF, JORDAN).changes().stream()
+        .anyMatch(c -> c.target().filter(target::equals).isPresent());
   }
 
   private static boolean open(Memory memory, String id) {
@@ -84,38 +85,63 @@ class DreamMergeKeepsTest {
   }
 
   @Test
-  void aPinnedTargetIsKept() {
-    try (var memory =
-        Memory.builder()
-            .embedder(EMBEDDER)
-            .clock(CLOCK)
-            .dreamStages(List.of("duplicate-merge"))
-            .build()) {
+  void theControlAnEqualRestatementIsProposed() {
+    try (var memory = memory()) {
+      memory.remember(SELF, note("first", "a", Map.of()));
+      memory.remember(SELF, note("second", "b", Map.of()));
+      assertThat(proposesClosing(memory, "second")).isTrue();
+    }
+  }
+
+  /**
+   * Re-review of #489: the stage applies compaction's rule itself, so a target the merge would keep
+   * is never proposed, rather than proposed on every run and refused on every acceptance.
+   */
+  @Test
+  void aPinnedTargetIsNeverProposed() {
+    try (var memory = memory()) {
       memory.remember(SELF, note("first", "a", Map.of()));
       memory.remember(SELF, note("second", "b", Map.of(LifecycleMaintenance.PINNED_KEY, "true")));
-
-      var outcome = merge(memory, "second", "first");
-
-      assertThat(open(memory, "second")).as("the pinned record is still current").isTrue();
-      assertThat(outcome).contains("pinned");
+      assertThat(proposesClosing(memory, "second")).isFalse();
+      assertThat(proposesClosing(memory, "second")).as("nor on the next run").isFalse();
+      assertThat(open(memory, "second")).isTrue();
     }
   }
 
   @Test
-  void aTargetAboveTheSurvivorsTrustIsKept() {
-    try (var memory =
-        Memory.builder()
-            .embedder(EMBEDDER)
-            .clock(CLOCK)
-            .dreamStages(List.of("duplicate-merge"))
-            .build()) {
+  void aTargetAboveTheSurvivorsTrustIsNeverProposed() {
+    try (var memory = memory()) {
       memory.remember(SELF, note("first", "a", Map.of(Trust.TRUST_KEY, "REPORTED")));
       memory.remember(SELF, note("second", "b", Map.of(Trust.TRUST_KEY, "AUTHORITATIVE")));
+      assertThat(proposesClosing(memory, "second")).isFalse();
+      assertThat(open(memory, "second")).isTrue();
+    }
+  }
 
-      var outcome = merge(memory, "second", "first");
-
-      assertThat(open(memory, "second")).as("the authoritative record is still current").isTrue();
-      assertThat(outcome).contains("trust");
+  /**
+   * The merge's own write path keeps them too, whoever calls it: a pinned target, and one above the
+   * survivor's trust, stay current.
+   */
+  @Test
+  void retireInFavourOfKeepsAPinnedOrHigherTrustTarget() {
+    try (var memory = memory()) {
+      memory.remember(SELF, note("first", "a", Map.of(Trust.TRUST_KEY, "REPORTED")));
+      memory.remember(SELF, note("pinned", "b", Map.of(LifecycleMaintenance.PINNED_KEY, "true")));
+      memory.remember(SELF, note("high", "c", Map.of(Trust.TRUST_KEY, "AUTHORITATIVE")));
+      var survivorHash = memory.engine().get(JORDAN, "first").orElseThrow().contentHash();
+      for (var target : List.of("pinned", "high")) {
+        var claim =
+            com.integrallis.memory.api.temporal.InvalidationClaim.causedBy(
+                T0,
+                com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
+                survivorHash,
+                SELF.id(),
+                T0);
+        assertThat(memory.secured().retireInFavourOf(SELF, JORDAN, target, "first", claim))
+            .as(target)
+            .isFalse();
+        assertThat(open(memory, target)).as(target + " still current").isTrue();
+      }
     }
   }
 }

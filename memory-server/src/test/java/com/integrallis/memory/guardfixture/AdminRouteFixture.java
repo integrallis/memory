@@ -79,6 +79,18 @@ public class AdminRouteFixture {
     return memory.erasureStatus("acme", "R-1");
   }
 
+  @PostMapping("/api/v1/admin/helped")
+  public void forgedThroughAHelper(Memory memory, MemoryScope scope, String issuedBy) {
+    memory.erase(
+        com.integrallis.memory.facade.probe.ProbeHelper.forge(issuedBy, scope), scope, "R-3");
+    memory.erase(com.integrallis.memory.facade.probe.ProbeHelper.asSubject(scope), scope, "R-4");
+  }
+
+  @PostMapping("/api/v1/things/helped")
+  public void uncheckedThroughAHelper(Memory memory, MemoryScope session) {
+    com.integrallis.memory.facade.probe.ProbeHelper.clearUnchecked(memory, session);
+  }
+
   /** Reached only through {@link Supplier#get}, from {@link #throughAJdkInterface}. */
   public static final class SessionsPeek implements Supplier<String> {
     private final Memory memory;

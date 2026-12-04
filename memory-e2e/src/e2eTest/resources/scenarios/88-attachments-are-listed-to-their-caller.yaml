@@ -27,3 +27,8 @@ steps:
       status: 200
       contains: ["globex/gil -> globex/gil: READ_ONLY"]
       excludes: ["initech"]
+  - note: the configuration report counts attachments and names none (owner decision)
+    config: {}
+    expect:
+      fields: {data.attachments: "2"}
+      excludes: ["initech", "globex/gil"]

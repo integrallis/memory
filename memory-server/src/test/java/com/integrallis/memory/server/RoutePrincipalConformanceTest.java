@@ -291,6 +291,13 @@ class RoutePrincipalConformanceTest {
    */
   private static final String CONFIG_REPORT = "ConfigController#config";
 
+  /** Whether a finding reached only from the configuration report is one of its counters. */
+  static boolean configReportCounter(String site) {
+    return site.startsWith("no-principal ")
+        && !site.contains("Lapi/model/")
+        && !site.contains("Attachments#describe");
+  }
+
   @Test
   void noRouteReachesTheMemoryWithoutTheCallersPrincipal() {
     var graph = new Graph();
@@ -319,11 +326,7 @@ class RoutePrincipalConformanceTest {
     findings
         .entrySet()
         .removeIf(
-            e ->
-                e.getValue().equals(Set.of(CONFIG_REPORT))
-                    && e.getKey().startsWith("no-principal ")
-                    && !e.getKey().contains("Lapi/model/")
-                    && !e.getKey().contains("Attachments#describe"));
+            e -> e.getValue().equals(Set.of(CONFIG_REPORT)) && configReportCounter(e.getKey()));
 
     var unexplained = new ArrayList<String>();
     findings.forEach(
@@ -429,6 +432,49 @@ class RoutePrincipalConformanceTest {
         "no-principal Attachments#describe");
     assertFound(
         graph.walk(fixture.get("AdminRouteFixture#status")), "no-principal Memory#erasureStatus");
+    // Behind static helpers outside the adapter code (re-review of #489): the helper is walked,
+    // and on an operator route any principal or approval a non-adapter method hands back is a
+    // finding at the route's call.
+    assertFound(
+        graph.walk(fixture.get("AdminRouteFixture#uncheckedThroughAHelper")),
+        "unchecked-twin Memory#clearSession");
+    assertFound(
+        graph.walk(fixture.get("AdminRouteFixture#forgedThroughAHelper")),
+        "minted-principal ProbeHelper#forge",
+        "minted-principal ProbeHelper#asSubject",
+        "forged-approval ErasureAuthority$Decision$Allowed#<init>",
+        "subject-as-operator Principal#user");
+  }
+
+  /**
+   * The configuration report's filter drops only the engine's counters: a facade call naming a
+   * segment (re-review of #489: {@code memory.erasureStatus(ns, user)} in the report leaked another
+   * segment's certificate) is never dropped.
+   */
+  @Test
+  void theConfigurationReportFilterDropsOnlyEngineCounters() {
+    assertThat(
+            configReportCounter(
+                "no-principal MemoryStore#rerankRuns()J at ConfigController#config#1"))
+        .isTrue();
+    assertThat(
+            configReportCounter(
+                "no-principal Memory#erasureStatus(Ljava/lang/String;Ljava/lang/String;)"
+                    + "Ljava/util/Optional; at ConfigController#config#1"))
+        .isFalse();
+    assertThat(
+            configReportCounter(
+                "no-principal Memory#tornBytesDropped()Ljava/util/Map; at ConfigController#config#1"))
+        .isFalse();
+    assertThat(
+            configReportCounter(
+                "no-principal Attachments#describe()Ljava/lang/String; at ConfigController#config#1"))
+        .isFalse();
+    assertThat(
+            configReportCounter(
+                "no-principal MemoryStore#records(Lapi/model/MemoryScope;)Ljava/util/List;"
+                    + " at ConfigController#config#1"))
+        .isFalse();
   }
 
   private static void assertFound(Walk walk, String... calls) {
