@@ -454,6 +454,32 @@ class MemoryApiControllerTest {
         .andExpect(jsonPath("$.data.consolidation.skipped").value("no summarizer configured"));
   }
 
+  /**
+   * #277: consolidation folds episodic memories only. Another type is a 400 naming why, before the
+   * pass runs anything, summariser or not.
+   */
+  @Test
+  void consolidatingATypeOtherThanEpisodicIsA400() throws Exception {
+    store(
+        Map.of(
+            "text",
+            "Jordan is allergic to peanuts.",
+            "memoryType",
+            "semantic",
+            "userId",
+            "maint3"));
+
+    mvc.perform(
+            post("/api/v1/memories/maintenance")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Authored.body(Map.of("userId", "maint3", "consolidateType", "semantic")))))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.error", containsString("episodic")));
+  }
+
   @Test
   void unknownMemoryTypeIsA400NotA500() throws Exception {
     mvc.perform(

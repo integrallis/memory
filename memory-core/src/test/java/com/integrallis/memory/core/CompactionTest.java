@@ -210,6 +210,111 @@ class CompactionTest {
     }
   }
 
+  /**
+   * #277, owner decision ("episodic only + prompt"): consolidation folds episodic memories only. A
+   * fact the system reasons from is never restated into a model-written summary and retired.
+   */
+  @Test
+  void consolidatingATypeOtherThanEpisodicIsRefused() {
+    remember("f0", "Jordan is allergic to peanuts.", T0, 1.0f, 0.0f, 0.0f);
+    remember("f1", "Jordan's badge number is 4471.", T0, 0.0f, 1.0f, 0.0f);
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                compaction.consolidateOlderThan(
+                    store,
+                    SCOPE,
+                    MemoryType.SEMANTIC.id(),
+                    Duration.ofDays(30),
+                    2,
+                    SUMMARIZER,
+                    text -> new float[] {0.5f, 0.5f, 0.0f},
+                    NOW))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("episodic");
+    assertThat(store.get(SCOPE, "f0").orElseThrow().validity().isValidAt(NOW)).isTrue();
+    assertThat(store.get(SCOPE, "f1").orElseThrow().validity().isValidAt(NOW)).isTrue();
+  }
+
+  /**
+   * #277: the summariser is asked for an account of the episodes, not for a factual summary that
+   * keeps "every name, date, number and stated preference" (which restated claims).
+   */
+  @Test
+  void theSummariserIsAskedToRecountEpisodesNotToRestateFacts() {
+    remember("e0", "Jordan and Sam met to plan the launch.", MemoryType.EPISODIC.id(), T0, 1, 0, 0);
+    remember("e1", "The launch review ran long.", MemoryType.EPISODIC.id(), T0, 1, 0, 0);
+    var instructions = new java.util.ArrayList<String>();
+
+    compaction.consolidateOlderThan(
+        store,
+        SCOPE,
+        MemoryType.EPISODIC.id(),
+        Duration.ofDays(30),
+        2,
+        (texts, instruction) -> {
+          instructions.add(instruction);
+          return "Jordan and Sam planned the launch; the review ran long.";
+        },
+        text -> new float[] {0.5f, 0.5f, 0.0f},
+        NOW);
+
+    assertThat(instructions)
+        .singleElement()
+        .asString()
+        .contains("episodes")
+        .doesNotContain("stated preference")
+        .doesNotContain("factual summary");
+  }
+
+  /**
+   * #277's test first: consolidating a segment that holds claims and facts beside its episodes
+   * leaves every claim and fact current and retrievable as itself, and the summary cites only the
+   * episodes it folded.
+   */
+  @Test
+  void claimsAndFactsStayCurrentAndTheSummaryCitesOnlyEpisodes() {
+    remember("e0", "Episode zero", MemoryType.EPISODIC.id(), T0, 1.0f, 0.0f, 0.0f);
+    remember("e1", "Episode one", MemoryType.EPISODIC.id(), T0, 1.0f, 0.0f, 0.0f);
+    remember("f0", "Jordan is allergic to peanuts.", T0, 0.0f, 1.0f, 0.0f);
+    rememberClaim(
+        "c0", "Jordan", "preference", "Jordan prefers window seats.", T0, 0.0f, 0.0f, 1.0f);
+
+    var stats =
+        compaction.consolidateOlderThan(
+            store,
+            SCOPE,
+            MemoryType.EPISODIC.id(),
+            Duration.ofDays(30),
+            2,
+            SUMMARIZER,
+            text -> new float[] {0.5f, 0.5f, 0.0f},
+            NOW);
+
+    assertThat(stats.consolidated()).isEqualTo(2);
+    for (var id : java.util.List.of("f0", "c0")) {
+      assertThat(store.get(SCOPE, id).orElseThrow().validity().isValidAt(NOW)).as(id).isTrue();
+    }
+    assertThat(store.recall(SCOPE, new float[] {0, 1, 0}, 1, MemoryFilter.any(), NOW))
+        .extracting(MemoryRecord::id)
+        .containsExactly("f0");
+    assertThat(store.recall(SCOPE, new float[] {0, 0, 1}, 1, MemoryFilter.any(), NOW))
+        .extracting(MemoryRecord::id)
+        .containsExactly("c0");
+    var summary =
+        store.records(SCOPE).stream()
+            .filter(r -> r.id().startsWith("consolidated-"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(
+            java.util.Set.of(
+                summary
+                    .metadata()
+                    .get(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY)
+                    .split(",")))
+        .containsExactlyInAnyOrder("e0", "e1");
+  }
+
   @Test
   void claimsAreSkippedDuringConsolidation() {
     remember("e0", "Episode zero", MemoryType.EPISODIC.id(), T0, 1.0f, 0.0f, 0.0f);
