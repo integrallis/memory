@@ -151,7 +151,6 @@ public final class WorkingMemorySessions {
   private final AtomicLong stagedFailedTurn = new AtomicLong();
   private final AtomicLong stagedHiddenTurn = new AtomicLong();
   private final AtomicLong stagedForgottenTurn = new AtomicLong();
-  private final AtomicLong turnsForgotten = new AtomicLong();
 
   /**
    * Prefixes of session-data keys that hold something about one turn, followed by its turn id
@@ -898,7 +897,6 @@ public final class WorkingMemorySessions {
             updated = updated.withoutStaged(ids);
           }
           write(updated.touched(now));
-          turnsForgotten.incrementAndGet();
           discard(session, Discard.FORGOTTEN_TURN, dropped, "extracted from a forgotten turn", now);
           var remaining = updated;
           var cascade =
@@ -912,11 +910,6 @@ public final class WorkingMemorySessions {
               cascade.untouched(),
               policy);
         });
-  }
-
-  /** How many session turns {@link #forgetTurn} has forgotten since start (#278). */
-  public long turnsForgotten() {
-    return turnsForgotten.get();
   }
 
   /**

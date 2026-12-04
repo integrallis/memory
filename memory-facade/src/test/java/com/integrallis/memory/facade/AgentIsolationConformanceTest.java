@@ -477,6 +477,12 @@ class AgentIsolationConformanceTest {
                 unlessDenied(() -> x.memory.clearSession(who, JORDAN.withSession("plan-1")))));
     f.add(
         cell(
+            "Memory.forgetTurn(Principal,MemoryScope,String)",
+            (x, who) ->
+                unlessDenied(
+                    () -> x.memory.forgetTurn(who, JORDAN.withSession("plan-1"), "no-such-turn"))));
+    f.add(
+        cell(
             "Memory.compactSession(Principal,MemoryScope,Summarizer,int)",
             (x, who) ->
                 unlessDenied(
@@ -975,6 +981,7 @@ class AgentIsolationConformanceTest {
           "Memory.append(MemoryScope,MemoryMessage)",
           "Memory.session(MemoryScope)",
           "Memory.clearSession(MemoryScope)",
+          "Memory.forgetTurn(MemoryScope,String)",
           "Memory.compactSession(MemoryScope,Summarizer,int)",
           "Memory.extract(MemoryScope,MemoryExtractor)",
           "Memory.deduplicate(MemoryScope,double)",

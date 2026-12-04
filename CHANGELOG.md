@@ -17,7 +17,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
     promoted from it through `wm.sourceTurns`, under the derived-source policy. Session responses
     carry each turn's `id`.
   - New: `WorkingMemoryListener.Discard.FORGOTTEN_TURN`, `Discards.stagedForgottenTurn`, and the
-    `/api/v1/config` counters `sessionTurnsForgotten` and `sessionStagedForgottenTurn`.
+    `/api/v1/config` counter `sessionStagedForgottenTurn`.
   - `DerivedLeakSweep` gains the `session-facts:<policy>` arms (C12,
     `benchmark-results/2026-12-04-c12-session-facts/`).
 - Trust follow-ups from the #515 re-review (#529):
