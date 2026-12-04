@@ -142,11 +142,14 @@ class ClaimsEncodingTest {
 
   /**
    * The worst case: each claim recorded later closes earlier, so every one changes some
-   * known-time's answer. The column stays bounded, and for every known-time the index still keeps
-   * what matches keeps; the cost of the bound is only over-inclusion, which hydration removes.
+   * known-time's answer and all are kept. The column is not capped (review of #495): a cap dropped
+   * a claim some known-time reads, the index then kept a record that did not hold, it took a slot
+   * before the cut to k, and hydration left the recall short. With whole-second instants, where
+   * rounding cannot differ, the index answers exactly as {@link MemoryFilter#matches} at every
+   * known-time, in both directions.
    */
   @Test
-  void retroactiveClaimsAreBoundedAndTheIndexStillNeverDropsWhatMatchesKeeps() {
+  void retroactiveClaimsAreAllKeptAndTheIndexAnswersExactlyAsMatches() {
     var validity =
         MemoryRecord.create("w", USER, MemoryType.SEMANTIC, "w", Map.of(), T0).validity();
     var claims = 500;
@@ -158,21 +161,16 @@ class ClaimsEncodingTest {
     }
     var memory = record(validity);
     var metadata = MemoryFilters.metadataOf(memory);
-    assertThat(claims(memory).split(";")).hasSizeLessThanOrEqualTo(16);
+    assertThat(claims(memory).split(";")).hasSize(claims);
     for (var i = -1; i <= claims; i++) {
       var knownAt = T5.plusSeconds(i);
       for (var j = 0; j <= claims; j += 7) {
         var filter = MemoryFilter.any().validAt(T5.minusSeconds(j)).knownAt(knownAt);
-        if (filter.matches(memory)) {
-          assertThat(MemoryFilters.matches(filter, metadata)).as(filter.toString()).isTrue();
-        }
+        assertThat(MemoryFilters.matches(filter, metadata))
+            .as(filter.toString())
+            .isEqualTo(filter.matches(memory));
       }
     }
-    // The newest knowledge is what is kept: as known now, the earliest closure is exact.
-    var now = T5.plusSeconds(claims);
-    var closedBefore = T5.minusSeconds(claims - 1);
-    assertThat(MemoryFilters.validToKnownAt(metadata, MemoryFilters.epochMillis(now)))
-        .isEqualTo(MemoryFilters.epochMillis(closedBefore));
   }
 
   private static String claims(MemoryRecord memory) {
