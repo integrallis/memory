@@ -275,4 +275,33 @@ class DerivedLeakSweepTest {
       System.clearProperty("leak.removal");
     }
   }
+
+  /**
+   * #278's measurement mode: the session path with facts on. The segment's turns go through a
+   * working-memory session, a scripted extractor states one fact per turn naming that turn, the
+   * facts are promoted, and the sampled gold turns are forgotten through the session
+   * ({@code WorkingMemorySessions.forgetTurn}). Under retire-exclusive the fact from the forgotten
+   * turn is retired (no exclusive leak) and nothing a live turn supports is lost.
+   */
+  @Test
+  void theSessionFactsArmLeaksNothingExclusiveAndLosesNoCollateral() {
+    var cell = cell(DerivedLeakSweep.SESSION_FACTS + "retire-exclusive");
+    assertThat(cell)
+        .containsEntry("storePolicy", "retire-exclusive")
+        .containsEntry("sampled", 1)
+        .containsEntry("leakAllExclusive", 0)
+        .containsEntry("evidenceCollateralLossAll", 0)
+        .containsEntry("turnsForgotten", 1)
+        .containsEntry("factsRetired", 1);
+  }
+
+  /** The control: with the cascade off, the same forget leaves the fact, and the arm sees it. */
+  @Test
+  void theSessionFactsArmSeesTheLeakWhenTheCascadeIsOff() {
+    var cell = cell(DerivedLeakSweep.SESSION_FACTS + "off");
+    assertThat(cell)
+        .containsEntry("storePolicy", "off")
+        .containsEntry("leakAllExclusive", 1)
+        .containsEntry("factsRetired", 0);
+  }
 }
