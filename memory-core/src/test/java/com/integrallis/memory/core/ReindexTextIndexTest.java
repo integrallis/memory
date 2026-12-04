@@ -71,7 +71,7 @@ class ReindexTextIndexTest {
 
     assertThat(embedded).as("nothing re-embedded: the vectors survived").hasValue(0);
     assertThat(reembedded).isZero();
-    assertThat(text.contains("m1")).as("the lexical index holds the record again").isTrue();
+    assertThat(text.contains(SCOPE, "m1")).as("the lexical index holds the record again").isTrue();
     assertThat(text.search("ZX-4410", 5)).extracting(hit -> hit.id()).containsExactly("m1");
   }
 }

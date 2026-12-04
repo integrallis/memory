@@ -16,6 +16,7 @@
 package com.integrallis.memory.api.store;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
 import java.util.List;
@@ -31,21 +32,34 @@ import java.util.List;
  * <p>As with {@link VectorIndex}, a memory is indexed with its record so an implementation can hold
  * the attributes a {@link MemoryFilter} constrains and evaluate the filter in its own engine.
  * However it is evaluated, the result must agree with {@link MemoryFilter#matches(MemoryRecord)}.
+ *
+ * <p>As there too, an entry is named by its record's segment and id (#500): ids are unique within a
+ * segment only, so indexing a record never replaces, and a delete never removes, another segment's
+ * entry under the same id.
  */
 public interface TextIndex extends AutoCloseable {
 
-  /** Indexes a memory's text under its identifier, replacing any existing entry. */
+  /**
+   * Indexes a memory's text under its segment and identifier, replacing any existing entry for that
+   * segment and identifier and no other.
+   */
   void index(MemoryRecord record);
 
   /**
-   * Removes the entry for {@code id}.
+   * Removes the entry for {@code id} in {@code segment}'s segment; another segment's entry under
+   * the same id stays.
    *
+   * @param segment any scope of the segment; agent and session narrowing are ignored
    * @return {@code true} if an entry was removed
    */
-  boolean delete(String id);
+  boolean delete(MemoryScope segment, String id);
 
-  /** Whether an entry exists for {@code id}. */
-  boolean contains(String id);
+  /**
+   * Whether an entry exists for {@code id} in {@code segment}'s segment.
+   *
+   * @param segment any scope of the segment; agent and session narrowing are ignored
+   */
+  boolean contains(MemoryScope segment, String id);
 
   /** The number of indexed memories. */
   int size();

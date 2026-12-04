@@ -153,16 +153,16 @@ class Bm25TextIndexTest {
   void delete_removesTheEntryAndItsTerms() {
     add("m1", "vanishing text");
 
-    assertThat(index.delete("m1")).isTrue();
+    assertThat(index.delete(SCOPE, "m1")).isTrue();
 
     assertThat(index.search("vanishing", 10)).isEmpty();
-    assertThat(index.contains("m1")).isFalse();
+    assertThat(index.contains(SCOPE, "m1")).isFalse();
     assertThat(index.size()).isZero();
   }
 
   @Test
   void delete_reportsFalseForAnUnknownId() {
-    assertThat(index.delete("missing")).isFalse();
+    assertThat(index.delete(SCOPE, "missing")).isFalse();
   }
 
   @Test
@@ -281,6 +281,35 @@ class Bm25TextIndexTest {
     assertThatNullPointerException().isThrownBy(() -> index.index(null));
     assertThatNullPointerException().isThrownBy(() -> index.search(null, 1));
     assertThatNullPointerException().isThrownBy(() -> index.search("q", 1, null));
-    assertThatNullPointerException().isThrownBy(() -> index.delete(null));
+    assertThatNullPointerException().isThrownBy(() -> index.delete(SCOPE, null));
+    assertThatNullPointerException().isThrownBy(() -> index.delete(null, "m1"));
+  }
+
+  // --- one id in two segments (#500) -----------------------------------------
+
+  private static final MemoryScope OTHER = MemoryScope.of("globex", "jordan");
+
+  @Test
+  void theSameIdInTwoSegmentsIsTwoEntriesAndADeleteRemovesOnlyOne() {
+    index.index(
+        MemoryRecord.create("x", SCOPE, MemoryType.SEMANTIC, "acme ships monday", Map.of(), T0));
+    index.index(
+        MemoryRecord.create("x", OTHER, MemoryType.SEMANTIC, "globex ships friday", Map.of(), T0));
+
+    assertThat(index.size()).isEqualTo(2);
+    assertThat(index.contains(SCOPE, "x")).isTrue();
+    assertThat(index.contains(OTHER, "x")).isTrue();
+    assertThat(ids(index.search("monday", 10, MemoryFilter.any().inScope(SCOPE))))
+        .containsExactly("x");
+    assertThat(ids(index.search("friday", 10, MemoryFilter.any().inScope(OTHER))))
+        .containsExactly("x");
+
+    assertThat(index.delete(SCOPE, "x")).isTrue();
+
+    assertThat(index.contains(SCOPE, "x")).isFalse();
+    assertThat(index.contains(OTHER, "x")).isTrue();
+    assertThat(index.search("monday", 10, MemoryFilter.any().inScope(SCOPE))).isEmpty();
+    assertThat(ids(index.search("friday", 10, MemoryFilter.any().inScope(OTHER))))
+        .containsExactly("x");
   }
 }

@@ -211,8 +211,8 @@ class ObjectStoreFloorFaultsTest {
     try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
       var restored = (VectorCollectionIndex) fresh.vectorIndex(EMBEDDER).orElseThrow();
       assertThat(restored.storedGeneration()).isEqualTo(committedVectors);
-      assertThat(restored.contains("m1")).isTrue();
-      assertThat(restored.contains("m2")).isFalse();
+      assertThat(restored.contains(SCOPE, "m1")).isTrue();
+      assertThat(restored.contains(SCOPE, "m2")).isFalse();
       restored.close();
       closeStores(fresh);
     }
@@ -348,7 +348,7 @@ class ObjectStoreFloorFaultsTest {
     try (var fresh = floor(heap, dir.resolve("fresh")).open()) {
       var restored = (VectorCollectionIndex) fresh.vectorIndex(EMBEDDER).orElseThrow();
       for (var id : List.of("m1", "m2")) {
-        if (restored.contains(id)) {
+        if (restored.contains(SCOPE, id)) {
           assertThat(fresh.documentStore().contains("memory:" + id))
               .as("vector " + id + " restored without its record")
               .isTrue();

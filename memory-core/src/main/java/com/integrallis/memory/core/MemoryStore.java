@@ -148,6 +148,19 @@ public final class MemoryStore implements AutoCloseable {
       new java.util.concurrent.ConcurrentHashMap<>();
 
   /**
+   * Record id to the keys of the segments holding a record under it: filled once from the document
+   * store's keys on first need, kept current beside the lookups, and emptied by erasure, the only
+   * path that deletes records. Ids are unique within a segment only (#500), so this is how {@link
+   * #requireDerivationWithinSegment} tells a source held in another segment from one held nowhere,
+   * now that the indexes key entries by segment and id.
+   */
+  private final java.util.Map<String, java.util.Set<String>> segmentsById =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** Whether {@link #segmentsById} has been filled from the document store's keys. */
+  private boolean segmentsByIdLoaded;
+
+  /**
    * Source id to the ids of the records whose {@code derivedFrom} names it (#267), keyed by segment
    * like the lookups above, so a retirement finds what was derived from it without a scan. Additive
    * like them: a stale entry is checked against the decoded record.
@@ -1563,8 +1576,8 @@ public final class MemoryStore implements AutoCloseable {
         if (stored != null && stampOf(stored) < epoch) {
           var id = key.substring(prefix.length());
           if (rawDocuments.delete(key)) {
-            index.delete(id);
-            textIndex.ifPresent(text -> text.delete(id));
+            index.delete(segment, id);
+            textIndex.ifPresent(text -> text.delete(segment, id));
             removed.add(id);
           }
         }
@@ -1593,6 +1606,14 @@ public final class MemoryStore implements AutoCloseable {
                   });
         }
         removed.forEach(id -> ownerById.remove(segmentKey + KEY_SEPARATOR + id));
+        removed.forEach(
+            id ->
+                segmentsById.computeIfPresent(
+                    id,
+                    (unused, segments) -> {
+                      segments.remove(segmentKey);
+                      return segments.isEmpty() ? null : segments;
+                    }));
         commitIndexes();
       }
     }
@@ -2357,7 +2378,7 @@ public final class MemoryStore implements AutoCloseable {
    * {@link #candidate}): a read by an id the view admitted, never a way to find one.
    */
   private Optional<float[]> candidateVector(MemoryRecord admitted) {
-    return index.vectorOf(admitted.id());
+    return index.vectorOf(admitted.scope(), admitted.id());
   }
 
   /** A neighbour {@link #candidates} would admit: the vector index's hit, read through access. */
@@ -3131,9 +3152,12 @@ public final class MemoryStore implements AutoCloseable {
     return new AdmissionDecision.Admitted(candidate);
   }
 
-  /** A stored memory's embedding, when the index still holds one — what curation compares. */
-  public java.util.Optional<float[]> vectorOf(String id) {
-    return index.vectorOf(Objects.requireNonNull(id, "id"));
+  /**
+   * A stored memory's embedding in the scope's segment, when the index still holds one — what
+   * curation compares. By segment and id (#500): ids are unique within a segment only.
+   */
+  public java.util.Optional<float[]> vectorOf(MemoryScope scope, String id) {
+    return index.vectorOf(Objects.requireNonNull(scope, "scope"), Objects.requireNonNull(id, "id"));
   }
 
   /** Nearest neighbours by embedding alone, unfiltered by validity — a curation primitive. */
@@ -3160,8 +3184,19 @@ public final class MemoryStore implements AutoCloseable {
    * empty after such a restart. A record the vector index holds is not re-embedded; a record the
    * text index lacks is put back in it, which costs no embedding.
    *
+   * <p><b>Migration, and when it fails</b> (#500, review of #505). A vector index written before
+   * #500 holds documents under bare record ids, and such a document's vector may be another
+   * tenant's: one tenant's upsert replaced the other's entry, and a later attribute refresh kept
+   * the replaced vector. This reindex embeds each such record again ({@link
+   * VectorIndex#needsReembedding}). If {@code embed} throws, the exception propagates and the
+   * records not yet reached stay as they were: a store that carries on serving after catching it
+   * keeps serving those bare-id documents, whose vectors may belong to another tenant, until a
+   * reindex completes. The server, the MCP server and the Spring AI autoconfiguration do not catch
+   * it, so their startup fails instead.
+   *
    * @param scopes the segments to rebuild; each is scanned once
-   * @return how many records were re-embedded into the vector index
+   * @return how many records were embedded into the vector index, re-embeddings of bare-id
+   *     documents included
    */
   public int reindex(
       Iterable<MemoryScope> scopes, java.util.function.Function<String, float[]> embed) {
@@ -3169,6 +3204,7 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(embed, "embed");
     var rebuilt = 0;
     var relexed = 0;
+    var refreshed = 0;
     synchronized (writeLock) {
       for (var scope : scopes) {
         for (var record : segmentRecords(scope)) {
@@ -3178,17 +3214,28 @@ public final class MemoryStore implements AutoCloseable {
           // or contradictions after a restart — the failure would look like a store that had
           // simply never seen those claims.
           reindexLookups(record);
-          if (!index.contains(record.id())) {
+          if (!index.contains(record.scope(), record.id())) {
             index.upsert(record, embed.apply(record.content()));
             rebuilt++;
+          } else if (index.needsReembedding(record)) {
+            // Written under the bare id by a build before #500, so its vector may be another
+            // segment's (review of #505): embedded again, once, as the record says.
+            index.upsert(record, embed.apply(record.content()));
+            rebuilt++;
+          } else if (index.needsRefresh(record)) {
+            // Written by an older build: under the bare id (#500), or without the known-time
+            // claims column (#501). The index cannot rewrite it alone, since the fields it lacks
+            // come from the record; it keeps its vector, so this costs no embedding.
+            index.upsertRecord(record);
+            refreshed++;
           }
-          if (textIndex.isPresent() && !textIndex.get().contains(record.id())) {
+          if (textIndex.isPresent() && !textIndex.get().contains(record.scope(), record.id())) {
             textIndex.get().index(record);
             relexed++;
           }
         }
       }
-      if (rebuilt > 0 || relexed > 0) {
+      if (rebuilt > 0 || relexed > 0 || refreshed > 0) {
         commitIndexes();
       }
     }
@@ -3390,7 +3437,7 @@ public final class MemoryStore implements AutoCloseable {
         vectors.put(
             id,
             index
-                .vectorOf(id)
+                .vectorOf(scope, id)
                 .orElseThrow(
                     () ->
                         new IllegalStateException("no stored embedding to carry over for " + id)));
@@ -3557,7 +3604,7 @@ public final class MemoryStore implements AutoCloseable {
         var restored = version(source, sourceId + "~" + revertId, metadata, validity, now);
         var vector =
             index
-                .vectorOf(version.id())
+                .vectorOf(version.scope(), version.id())
                 .orElseThrow(
                     () ->
                         new IllegalStateException(
@@ -4181,7 +4228,7 @@ public final class MemoryStore implements AutoCloseable {
   private void writeReinstated(MemoryRecord version, String incumbentId) {
     var vector =
         index
-            .vectorOf(incumbentId)
+            .vectorOf(version.scope(), incumbentId)
             .orElseThrow(
                 () ->
                     new IllegalStateException(
@@ -7366,8 +7413,9 @@ public final class MemoryStore implements AutoCloseable {
    * violation: a source in this segment is fine; a source that resolves nowhere is a source that
    * was legitimately forgotten or erased, and refusing every absent source would break compaction
    * over retired memories; a source that exists but is <em>not</em> in this segment is the leak.
-   * {@code VectorIndex.contains} answers the middle question globally in constant time, so the
-   * cross-segment check costs a lookup per source rather than a scan.
+   * {@link #segmentsById} answers the middle question globally in constant time, so the
+   * cross-segment check costs a lookup per source rather than a scan. (It was the vector index's
+   * bare-id {@code contains}, until the index was keyed by segment and id, #500.)
    *
    * <p><b>Why all-absent sources are refused (#340).</b> A derivation whose <em>every</em> source
    * is absent was likely computed before an erasure removed them, or before a forget that cascaded.
@@ -7395,7 +7443,8 @@ public final class MemoryStore implements AutoCloseable {
     for (var sourceId : sources) {
       // The raw store, since the index is unfiltered too (#317): a source an erasure hid is in
       // this segment, merely unreadable, never "another segment".
-      if (rawDocuments.contains(keyOf(record.scope(), sourceId)) || !index.contains(sourceId)) {
+      if (rawDocuments.contains(keyOf(record.scope(), sourceId))
+          || !heldInAnotherSegment(sourceId, record.scope().segmentKey())) {
         continue;
       }
       throw new IllegalArgumentException(
@@ -7456,11 +7505,17 @@ public final class MemoryStore implements AutoCloseable {
     for (var i = 0; i < recalled.size(); i++) {
       asRanked.add(new ScoredId(recalled.get(i).id(), recalled.size() - i));
     }
-    var order =
-        new MaximalMarginalRelevance(settings.diversityLambda())
-            .select(asRanked, index::vectorOf, recalled.size());
     var byId = new java.util.HashMap<String, MemoryRecord>(recalled.size());
     recalled.forEach(memory -> byId.put(memory.id(), memory));
+    // Each vector from its own record's segment (#500): ids are unique within a segment only.
+    var order =
+        new MaximalMarginalRelevance(settings.diversityLambda())
+            .select(
+                asRanked,
+                id ->
+                    Optional.ofNullable(byId.get(id))
+                        .flatMap(memory -> index.vectorOf(memory.scope(), id)),
+                recalled.size());
     return order.stream().map(hit -> byId.get(hit.id())).filter(Objects::nonNull).toList();
   }
 
@@ -7485,11 +7540,37 @@ public final class MemoryStore implements AutoCloseable {
           .add(record.id());
       ownerById.put(segment + KEY_SEPARATOR + record.id(), record.scope().agentId().orElse(""));
     }
+    segmentsById.computeIfAbsent(record.id(), k -> newIdSet()).add(segment);
     for (var sourceId : com.integrallis.memory.api.model.Derivation.sourceIdsOf(record)) {
       idsByDerivedSource
           .computeIfAbsent(segment + KEY_SEPARATOR + sourceId, k -> newIdSet())
           .add(record.id());
     }
+  }
+
+  /**
+   * Whether a segment other than {@code segmentKey} holds a record {@code id}. The first call fills
+   * {@link #segmentsById} from the document store's record keys, which name segment and id without
+   * a decode (review of #505): a store opened without a reindex, or one that reindexed only some
+   * segments as the CLI does, must refuse a cross-segment derivation as a fully reindexed one does.
+   * Called under the write lock, as erasure, the only path that deletes records, runs.
+   */
+  private boolean heldInAnotherSegment(String id, String segmentKey) {
+    requireWriteLock();
+    if (!segmentsByIdLoaded) {
+      for (var key : rawDocuments.keysWithPrefix(RECORD_KEY_PREFIX)) {
+        var rest = key.substring(RECORD_KEY_PREFIX.length());
+        var holder = segmentKeyOf(rest);
+        if (holder != null) {
+          segmentsById
+              .computeIfAbsent(rest.substring(holder.length() + 1), k -> newIdSet())
+              .add(holder);
+        }
+      }
+      segmentsByIdLoaded = true;
+    }
+    var holders = segmentsById.get(id);
+    return holders != null && (holders.size() > 1 || !holders.contains(segmentKey));
   }
 
   private static java.util.Set<String> newIdSet() {

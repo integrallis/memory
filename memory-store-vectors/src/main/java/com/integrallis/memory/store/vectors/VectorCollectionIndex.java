@@ -16,6 +16,7 @@
 package com.integrallis.memory.store.vectors;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.ScoredId;
 import com.integrallis.memory.api.store.CommitResult;
@@ -115,6 +116,26 @@ public final class VectorCollectionIndex implements VectorIndex {
 
   /** How many times {@link #loadMembers} read the collection; once per index, at most. */
   private final AtomicLong membershipLoads = new AtomicLong();
+
+  /**
+   * The documents a read found with a {@code _claims} value it could not parse in full (#502), by
+   * document id: reported by {@link #diagnostics} so corruption is visible rather than silent.
+   */
+  private final java.util.Set<String> malformedClaims = ConcurrentHashMap.newKeySet();
+
+  /**
+   * Documents deleted since the last commit (review of #505). The collection still reports and
+   * lists them until the commit, so neither the cold-cache fill nor a lookup may take one for live.
+   */
+  private final java.util.Set<String> stagedDeletes = ConcurrentHashMap.newKeySet();
+
+  /**
+   * Makes staging a delete and committing the collection atomic with respect to {@link
+   * #stagedDeletes} (re-review of #505): a delete is staged in the collection and recorded in the
+   * set together, and a commit publishes and clears the set together, so a delete staged while
+   * another thread commits is neither cleared before it is published nor left recorded after.
+   */
+  private final Object commitLock = new Object();
 
   private final AtomicLong engineSearches = new AtomicLong();
   private final AtomicLong recordsScanned = new AtomicLong();
@@ -1226,7 +1247,15 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   @Override
   public Map<String, String> diagnostics() {
-    return opened == null ? Map.of() : opened.asMap();
+    var malformed = malformedClaims.size();
+    if (opened == null && malformed == 0) {
+      return Map.of();
+    }
+    var out = new LinkedHashMap<String, String>(opened == null ? Map.of() : opened.asMap());
+    // Documents whose _claims a known-time read could not parse, and so read as holding fewer
+    // claims (#502); the store's reindex rewrites them from their records.
+    out.put("malformedClaims", String.valueOf(malformed));
+    return Collections.unmodifiableMap(out);
   }
 
   @Override
@@ -1243,12 +1272,28 @@ public final class VectorCollectionIndex implements VectorIndex {
       throw new IllegalArgumentException(
           "vector has " + vector.length + " dimensions, index has " + dimension);
     }
-    var unit = normalised(vector);
+    write(record, normalised(vector));
+  }
+
+  /**
+   * Writes {@code record}'s document under its segment-qualified id (#500), and removes the
+   * document an older build wrote for the same segment and id under the bare id, in the same staged
+   * batch, so the two are never searchable together.
+   */
+  private void write(MemoryRecord record, float[] unit) {
+    var segmentKey = record.scope().segmentKey();
+    var documentId = documentId(segmentKey, record.id());
     collection.upsert(
         Document.withHash(
-            record.id(), unit, record.contentHash(), MemoryFilters.metadataOf(record)));
-    vectors.put(record.id(), unit);
-    addMember(record.id(), record.scope().segmentKey(), record.scope().agentId().orElse(""));
+            documentId, unit, record.contentHash(), MemoryFilters.metadataOf(record)));
+    stagedDeletes.remove(documentId);
+    // Rewritten in the current encoding: whatever was unreadable before is gone (review of #505).
+    malformedClaims.remove(documentId);
+    vectors.put(documentId, unit);
+    addMember(documentId, segmentKey, record.scope().agentId().orElse(""));
+    if (holdsLegacy(segmentKey, record.id())) {
+      dropDocument(record.id());
+    }
   }
 
   /**
@@ -1258,50 +1303,169 @@ public final class VectorCollectionIndex implements VectorIndex {
    * supersession, none of which change the text and so none of which should pay for an embedding.
    * An access-time touch does not come here at all (#339): it changes nothing this collection
    * stores. Returns false when the id is unknown rather than inventing a zero vector, because a
-   * record with no embedding would be silently unreachable by search.
+   * record with no embedding would be silently unreachable by search. A document an older build
+   * wrote under the bare id is rewritten under the segment-qualified one.
    */
   @Override
   public boolean upsertRecord(MemoryRecord record) {
     Objects.requireNonNull(record, "record");
     refuseReserved(record);
-    var existing = vectorOf(record.id()).orElse(null);
+    var existing = vectorOf(record.scope(), record.id()).orElse(null);
     if (existing == null) {
       return false;
     }
-    collection.upsert(
-        Document.withHash(
-            record.id(), existing, record.contentHash(), MemoryFilters.metadataOf(record)));
+    write(record, existing);
     return true;
   }
 
+  /**
+   * True for a document an older build wrote: under the bare id (before #500), without a {@code
+   * _claims} column (before #486, #501), or with one in the floored encoding or unreadable (#494,
+   * #502). Rewriting it with {@link #upsertRecord} gives it the current id and encoding.
+   */
   @Override
-  public boolean delete(String id) {
-    Objects.requireNonNull(id, "id");
-    vectors.remove(id);
-    removeMember(id);
-    return collection.delete(id);
+  public boolean needsRefresh(MemoryRecord record) {
+    Objects.requireNonNull(record, "record");
+    var segmentKey = record.scope().segmentKey();
+    var documentId = documentId(segmentKey, record.id());
+    var document = live(documentId) ? collection.get(documentId) : null;
+    if (document == null) {
+      return holdsLegacy(segmentKey, record.id());
+    }
+    return !MemoryFilters.claimsCurrent(document.metadata());
+  }
+
+  /**
+   * True for a record this index holds only under the bare id an older build wrote (before #500):
+   * that document's vector may be another segment's, because one segment's upsert replaced the
+   * other's and a later attribute refresh kept the replaced vector (review of #505).
+   */
+  @Override
+  public boolean needsReembedding(MemoryRecord record) {
+    Objects.requireNonNull(record, "record");
+    var segmentKey = record.scope().segmentKey();
+    return !live(documentId(segmentKey, record.id())) && holdsLegacy(segmentKey, record.id());
+  }
+
+  /** Whether the document is live: written, and not deleted since the last commit. */
+  private boolean live(String documentId) {
+    return !stagedDeletes.contains(documentId)
+        && (vectors.containsKey(documentId) || collection.contains(documentId));
   }
 
   @Override
-  public boolean contains(String id) {
+  public boolean delete(MemoryScope segment, String id) {
+    Objects.requireNonNull(segment, "segment");
     Objects.requireNonNull(id, "id");
-    return collection.contains(id);
+    var segmentKey = segment.segmentKey();
+    var legacy = holdsLegacy(segmentKey, id);
+    var removed = dropDocument(documentId(segmentKey, id));
+    if (legacy) {
+      removed |= dropDocument(id);
+    }
+    return removed;
+  }
+
+  private boolean dropDocument(String documentId) {
+    vectors.remove(documentId);
+    removeMember(documentId);
+    malformedClaims.remove(documentId);
+    synchronized (commitLock) {
+      stagedDeletes.add(documentId);
+      return collection.delete(documentId);
+    }
+  }
+
+  /**
+   * Commits the collection and ends the staging window: every commit of the collection goes through
+   * here, {@link #compact} and its retention push included, so no delete stays recorded as staged
+   * after it was published (re-review of #505).
+   */
+  private void commitCollection() {
+    synchronized (commitLock) {
+      collection.commit();
+      stagedDeletes.clear();
+    }
   }
 
   @Override
-  public Optional<float[]> vectorOf(String id) {
-    Objects.requireNonNull(id, "id");
-    var cached = vectors.get(id);
+  public boolean contains(MemoryScope segment, String id) {
+    return resolve(segment, id) != null;
+  }
+
+  @Override
+  public Optional<float[]> vectorOf(MemoryScope segment, String id) {
+    var documentId = resolve(segment, id);
+    return documentId == null ? Optional.empty() : vectorOfDocument(documentId);
+  }
+
+  private Optional<float[]> vectorOfDocument(String documentId) {
+    var cached = vectors.get(documentId);
     if (cached != null) {
       return Optional.of(cached.clone());
     }
-    if (!collection.contains(id)) {
+    if (stagedDeletes.contains(documentId) || !collection.contains(documentId)) {
       return Optional.empty();
     }
     // Present in the collection but not cached: a reopened persistent collection, whose vectors
     // are on disk and whose cache is cold. Pay the one full scan and keep the result.
     hydrate();
-    return Optional.ofNullable(vectors.get(id)).map(float[]::clone);
+    return Optional.ofNullable(vectors.get(documentId)).map(float[]::clone);
+  }
+
+  /**
+   * The id of the document holding {@code id} in {@code segment}'s segment, or null: the
+   * segment-qualified document, or else one an older build wrote under the bare id for this
+   * segment.
+   */
+  private String resolve(MemoryScope segment, String id) {
+    Objects.requireNonNull(segment, "segment");
+    Objects.requireNonNull(id, "id");
+    var segmentKey = segment.segmentKey();
+    var qualified = documentId(segmentKey, id);
+    // live() reads the cache first: it holds a write staged since the last commit, which the
+    // collection does not report yet, so a refresh right after an upsert finds its vector.
+    if (live(qualified)) {
+      return qualified;
+    }
+    return holdsLegacy(segmentKey, id) ? id : null;
+  }
+
+  /**
+   * Whether the collection holds a document an older build wrote under the bare {@code id} for this
+   * segment (before #500). Read compatibly so a collection written then keeps working before the
+   * store's reindex rewrites its documents; its {@code _segment} column says whose it is, so
+   * another segment's bare document under the same id is never taken for this one's.
+   */
+  private boolean holdsLegacy(String segmentKey, String id) {
+    if (id.indexOf(SEPARATOR) >= 0 || stagedDeletes.contains(id) || !collection.contains(id)) {
+      return false;
+    }
+    var document = collection.get(id);
+    return document != null
+        && document.metadata().get(MemoryFilters.SEGMENT)
+            instanceof com.integrallis.vectors.core.MetadataValue.Str segment
+        && segment.value().equals(segmentKey);
+  }
+
+  /**
+   * The separator between a document id's segment key and record id: the one {@link
+   * MemoryScope#segmentKey()} already joins tenant and scope with. No part of a segment key, and no
+   * record id the index accepts, may contain it, so the record id is what follows the last one.
+   */
+  static final char SEPARATOR = '\u001F';
+
+  /** The document id of record {@code id} in the segment {@code segmentKey} (#500). */
+  static String documentId(String segmentKey, String id) {
+    return segmentKey + SEPARATOR + id;
+  }
+
+  /**
+   * The record id a document id names: what follows its last separator, or the whole id for a
+   * document an older build wrote under the bare record id.
+   */
+  static String recordIdOf(String documentId) {
+    return documentId.substring(documentId.lastIndexOf(SEPARATOR) + 1);
   }
 
   @Override
@@ -1321,7 +1485,9 @@ public final class VectorCollectionIndex implements VectorIndex {
   private void hydrate() {
     for (var document : collection.documents()) {
       var vector = document.vector();
-      if (vector != null) {
+      // A document deleted since the last commit is still listed until the commit (review of
+      // #505); filling it back would make a staged delete readable again.
+      if (vector != null && !stagedDeletes.contains(document.id())) {
         vectors.putIfAbsent(document.id(), vector.clone());
       }
     }
@@ -1387,10 +1553,16 @@ public final class VectorCollectionIndex implements VectorIndex {
         if (PLACEHOLDER_ID.equals(hit.id())) {
           continue; // the erasure purge's placeholder, live for an instant (#317)
         }
-        if (exactAfter && !MemoryFilters.matches(filter, hit.document().metadata())) {
+        var documentId = hit.id();
+        if (stagedDeletes.contains(documentId)) {
+          continue; // deleted since the last commit (review of #505)
+        }
+        if (exactAfter
+            && !MemoryFilters.matches(
+                filter, hit.document().metadata(), () -> malformedClaims.add(documentId))) {
           continue;
         }
-        scored.add(new ScoredId(hit.id(), cosine(unitQuery, hit)));
+        scored.add(new ScoredId(recordIdOf(documentId), cosine(unitQuery, hit)));
       }
       // The order and tie-break of BruteForceVectorIndex, so the two answer alike wherever the
       // engine's candidates contain the exact answer.
@@ -1431,6 +1603,9 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   private void addMember(String id, String segment, String agent) {
+    // A rewrite may move the record to another agent of its segment: its old place goes first, or
+    // the document is a candidate under both agents and a scan returns it twice (review of #505).
+    removeMember(id);
     members
         .computeIfAbsent(segment, unused -> new ConcurrentHashMap<>())
         .computeIfAbsent(agent, unused -> ConcurrentHashMap.newKeySet())
@@ -1462,7 +1637,9 @@ public final class VectorCollectionIndex implements VectorIndex {
       }
       membershipLoads.incrementAndGet();
       for (var document : collection.documents()) {
-        if (PLACEHOLDER_ID.equals(document.id()) || memberOf.containsKey(document.id())) {
+        if (PLACEHOLDER_ID.equals(document.id())
+            || memberOf.containsKey(document.id())
+            || stagedDeletes.contains(document.id())) {
           continue;
         }
         var metadata = document.metadata();
@@ -1527,10 +1704,12 @@ public final class VectorCollectionIndex implements VectorIndex {
     for (var id : candidates) {
       recordsScanned.incrementAndGet();
       var document = collection.get(id);
-      if (document == null || !MemoryFilters.matches(filter, document.metadata())) {
+      if (document == null
+          || !MemoryFilters.matches(filter, document.metadata(), () -> malformedClaims.add(id))) {
         continue;
       }
-      var stored = document.vector() != null ? document.vector() : vectorOf(id).orElse(null);
+      var stored =
+          document.vector() != null ? document.vector() : vectorOfDocument(id).orElse(null);
       if (stored == null || stored.length != unitQuery.length) {
         continue;
       }
@@ -1540,7 +1719,7 @@ public final class VectorCollectionIndex implements VectorIndex {
       for (var i = 0; i < stored.length; i++) {
         sum += (double) unitQuery[i] * stored[i];
       }
-      scored.add(new ScoredId(id, (float) sum));
+      scored.add(new ScoredId(recordIdOf(id), (float) sum));
     }
     scored.sort(Comparator.comparingDouble(ScoredId::score).reversed().thenComparing(ScoredId::id));
     return List.copyOf(scored.subList(0, Math.min(k, scored.size())));
@@ -1557,6 +1736,16 @@ public final class VectorCollectionIndex implements VectorIndex {
   /** Records the exact scan examined since {@link #resetSearchWork}. */
   long recordsScanned() {
     return recordsScanned.get();
+  }
+
+  /** How many deletes are staged since the last commit of the collection; for tests. */
+  int stagedDeleteCount() {
+    return stagedDeletes.size();
+  }
+
+  /** Whether the collection holds a document under exactly this document id; for tests. */
+  boolean holdsDocument(String documentId) {
+    return collection.contains(documentId);
   }
 
   /** How many times the segment membership was filled from the collection; for tests. */
@@ -1616,7 +1805,7 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   @Override
   public CommitResult commit() {
-    collection.commit();
+    commitCollection();
     // Over-fetching keeps results correct however many tombstones there are; this keeps their
     // number from growing without bound. At twice the live size the rebuild is amortised -- each
     // compaction at least halves the ratio, so the cost per rewrite stays constant.
@@ -1688,7 +1877,7 @@ public final class VectorCollectionIndex implements VectorIndex {
   @Override
   public void compact() {
     requireNoDiscardStaging();
-    collection.commit();
+    commitCollection();
     collection.compact();
     var root = collection.config().storageRoot();
     if (root == null) {
@@ -1739,9 +1928,9 @@ public final class VectorCollectionIndex implements VectorIndex {
     placeholder[0] = 1;
     collection.upsert(new Document(PLACEHOLDER_ID, placeholder, "", Map.of()));
     afterCompaction.run();
-    collection.commit();
+    commitCollection();
     collection.delete(PLACEHOLDER_ID);
-    collection.commit();
+    commitCollection();
   }
 
   /** Refuses a memory with the placeholder's id, which the purge would delete. */
@@ -1749,6 +1938,12 @@ public final class VectorCollectionIndex implements VectorIndex {
     if (PLACEHOLDER_ID.equals(record.id())) {
       throw new IllegalArgumentException(
           "the id " + PLACEHOLDER_ID + " is reserved by the erasure purge (#317)");
+    }
+    if (record.id().indexOf(SEPARATOR) >= 0) {
+      // A document id is <segment key><separator><id>; a separator in the id would read back as a
+      // different record id (#500).
+      throw new IllegalArgumentException(
+          "a memory id may not contain U+001F, the separator of the index's document ids");
     }
   }
 
@@ -1794,7 +1989,8 @@ public final class VectorCollectionIndex implements VectorIndex {
     vectors.clear();
     members.clear();
     memberOf.clear();
-    collection.commit();
+    malformedClaims.clear();
+    commitCollection();
   }
 
   @Override

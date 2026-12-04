@@ -82,17 +82,18 @@ final class UnopenedVectorIndex implements VectorIndex {
   }
 
   @Override
-  public boolean delete(String id) {
+  public boolean delete(com.integrallis.memory.api.model.MemoryScope segment, String id) {
     throw unopened("delete a vector");
   }
 
   @Override
-  public boolean contains(String id) {
+  public boolean contains(com.integrallis.memory.api.model.MemoryScope segment, String id) {
     return false;
   }
 
   @Override
-  public Optional<float[]> vectorOf(String id) {
+  public Optional<float[]> vectorOf(
+      com.integrallis.memory.api.model.MemoryScope segment, String id) {
     return Optional.empty();
   }
 

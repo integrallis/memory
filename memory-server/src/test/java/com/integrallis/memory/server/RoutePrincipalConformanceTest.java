@@ -677,7 +677,7 @@ class RoutePrincipalConformanceTest {
     // #497: an argument, a list, an Optional of anything but a String, or void is not a counter.
     assertThat(
             configReportCounter(
-                "no-principal MemoryStore#vectorOf(Ljava/lang/String;)Ljava/util/Optional;"
+                "no-principal MemoryStore#vectorOf(Lcom/integrallis/memory/api/model/MemoryScope;Ljava/lang/String;)Ljava/util/Optional;"
                     + " at ConfigController#config#1"))
         .isFalse();
     assertThat(

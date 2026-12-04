@@ -97,7 +97,7 @@ public abstract class VectorIndexContract {
     index.commit();
 
     assertThat(index.size()).isEqualTo(1);
-    assertThat(index.contains("a")).isTrue();
+    assertThat(index.contains(SCOPE, "a")).isTrue();
     assertThat(ids(index.search(new float[] {1, 0, 0}, 10))).containsExactly("a");
   }
 
@@ -117,16 +117,16 @@ public abstract class VectorIndexContract {
     indexRecord("a", MemoryType.SEMANTIC, 1, 0, 0);
     index.commit();
 
-    assertThat(index.delete("a")).isTrue();
+    assertThat(index.delete(SCOPE, "a")).isTrue();
     index.commit();
 
-    assertThat(index.contains("a")).isFalse();
+    assertThat(index.contains(SCOPE, "a")).isFalse();
     assertThat(index.search(new float[] {1, 0, 0}, 10)).isEmpty();
   }
 
   @Test
   void delete_reportsFalseForAnUnknownId() {
-    assertThat(index.delete("missing")).isFalse();
+    assertThat(index.delete(SCOPE, "missing")).isFalse();
   }
 
   @Test
@@ -322,7 +322,7 @@ public abstract class VectorIndexContract {
     index.upsert(record("a", MemoryType.SEMANTIC), new float[] {3, 0, 0});
     index.commit();
 
-    var stored = index.vectorOf("a").orElseThrow();
+    var stored = index.vectorOf(SCOPE, "a").orElseThrow();
 
     // Unit length, so a dot product between two of these is a cosine similarity.
     var magnitude =
@@ -332,7 +332,7 @@ public abstract class VectorIndexContract {
 
   @Test
   void vectorOf_isEmptyForAnUnindexedMemory() {
-    assertThat(index.vectorOf("absent")).isEmpty();
+    assertThat(index.vectorOf(SCOPE, "absent")).isEmpty();
   }
 
   @Test
@@ -340,7 +340,7 @@ public abstract class VectorIndexContract {
     index.upsert(record("a", MemoryType.SEMANTIC), new float[] {1, 0, 0});
     index.commit();
 
-    index.vectorOf("a").orElseThrow()[0] = 99f;
+    index.vectorOf(SCOPE, "a").orElseThrow()[0] = 99f;
 
     assertThat(index.search(new float[] {1, 0, 0}, 1).getFirst().score())
         .isCloseTo(1.0f, org.assertj.core.data.Offset.offset(1e-6f));
@@ -391,7 +391,7 @@ public abstract class VectorIndexContract {
     assertThat(index.upsertRecord(record("absent", MemoryType.SEMANTIC))).isFalse();
 
     assertThat(index.size()).isZero();
-    assertThat(index.contains("absent")).isFalse();
+    assertThat(index.contains(SCOPE, "absent")).isFalse();
   }
 
   /**
@@ -463,8 +463,87 @@ public abstract class VectorIndexContract {
         .isThrownBy(() -> index.upsert(record("a", MemoryType.SEMANTIC), null));
     assertThatNullPointerException().isThrownBy(() -> index.search(null, 1));
     assertThatNullPointerException().isThrownBy(() -> index.search(new float[] {1, 0, 0}, 1, null));
-    assertThatNullPointerException().isThrownBy(() -> index.delete(null));
+    assertThatNullPointerException().isThrownBy(() -> index.delete(SCOPE, null));
     assertThatNullPointerException().isThrownBy(() -> index.upsertRecord(null));
-    assertThatNullPointerException().isThrownBy(() -> index.vectorOf(null));
+    assertThatNullPointerException().isThrownBy(() -> index.vectorOf(SCOPE, null));
+    assertThatNullPointerException().isThrownBy(() -> index.delete(null, "a"));
+    assertThatNullPointerException().isThrownBy(() -> index.contains(null, "a"));
+    assertThatNullPointerException().isThrownBy(() -> index.vectorOf(null, "a"));
+  }
+
+  // --- one id in two segments (#500) -----------------------------------------
+
+  /** Another tenant's segment, holding records under the same ids as {@link #SCOPE}. */
+  protected static final MemoryScope OTHER = MemoryScope.of("globex", "jordan");
+
+  private static MemoryRecord in(MemoryScope scope, String id, String content) {
+    return MemoryRecord.create(id, scope, MemoryType.SEMANTIC, content, Map.of(), T0);
+  }
+
+  @Test
+  void theSameIdInTwoSegmentsIsTwoEntries() {
+    index.upsert(in(SCOPE, "x", "acme's"), new float[] {1, 0, 0});
+    index.upsert(in(OTHER, "x", "globex's"), new float[] {0, 1, 0});
+    index.commit();
+
+    assertThat(index.size()).isEqualTo(2);
+    assertThat(index.contains(SCOPE, "x")).isTrue();
+    assertThat(index.contains(OTHER, "x")).isTrue();
+    assertThat(index.contains(MemoryScope.of("initech", "jordan"), "x")).isFalse();
+    assertThat(index.vectorOf(SCOPE, "x").orElseThrow()).containsExactly(1, 0, 0);
+    assertThat(index.vectorOf(OTHER, "x").orElseThrow()).containsExactly(0, 1, 0);
+    // Narrowing a scope to an agent names the same segment.
+    assertThat(index.vectorOf(SCOPE.withAgent("bot"), "x").orElseThrow()).containsExactly(1, 0, 0);
+
+    var acme = index.search(new float[] {1, 0, 0}, 5, MemoryFilter.any().inScope(SCOPE));
+    assertThat(ids(acme)).containsExactly("x");
+    assertThat(acme.getFirst().score()).isCloseTo(1f, org.assertj.core.data.Offset.offset(1e-6f));
+    var globex = index.search(new float[] {0, 1, 0}, 5, MemoryFilter.any().inScope(OTHER));
+    assertThat(ids(globex)).containsExactly("x");
+    assertThat(globex.getFirst().score()).isCloseTo(1f, org.assertj.core.data.Offset.offset(1e-6f));
+    assertThat(ids(index.search(new float[] {1, 0, 0}, 5))).containsExactly("x", "x");
+  }
+
+  @Test
+  void aWriteInOneSegmentLeavesTheOtherSegmentsEntry() {
+    index.upsert(in(SCOPE, "x", "acme's"), new float[] {1, 0, 0});
+    index.upsert(in(OTHER, "x", "globex's"), new float[] {0, 1, 0});
+    index.upsert(in(SCOPE, "x", "acme's, rewritten"), new float[] {0, 0, 1});
+    var closed = in(SCOPE, "x", "acme's, rewritten");
+    assertThat(index.upsertRecord(closed.withValidity(closed.validity().invalidate(T1)))).isTrue();
+    index.commit();
+
+    assertThat(index.vectorOf(OTHER, "x").orElseThrow()).containsExactly(0, 1, 0);
+    assertThat(
+            ids(
+                index.search(
+                    new float[] {0, 1, 0}, 5, MemoryFilter.any().inScope(OTHER).validAt(T2))))
+        .containsExactly("x");
+    assertThat(
+            ids(
+                index.search(
+                    new float[] {0, 0, 1}, 5, MemoryFilter.any().inScope(SCOPE).validAt(T2))))
+        .isEmpty();
+  }
+
+  @Test
+  void aDeleteInOneSegmentLeavesTheOtherSegmentsEntry() {
+    index.upsert(in(SCOPE, "x", "acme's"), new float[] {1, 0, 0});
+    index.upsert(in(OTHER, "x", "globex's"), new float[] {0, 1, 0});
+    index.commit();
+
+    assertThat(index.delete(SCOPE, "x")).isTrue();
+    assertThat(index.delete(SCOPE, "x")).isFalse();
+    index.commit();
+
+    assertThat(index.size()).isEqualTo(1);
+    assertThat(index.contains(SCOPE, "x")).isFalse();
+    assertThat(index.vectorOf(SCOPE, "x")).isEmpty();
+    assertThat(index.contains(OTHER, "x")).isTrue();
+    assertThat(index.vectorOf(OTHER, "x").orElseThrow()).containsExactly(0, 1, 0);
+    assertThat(ids(index.search(new float[] {0, 1, 0}, 5, MemoryFilter.any().inScope(OTHER))))
+        .containsExactly("x");
+    assertThat(ids(index.search(new float[] {1, 0, 0}, 5, MemoryFilter.any().inScope(SCOPE))))
+        .isEmpty();
   }
 }

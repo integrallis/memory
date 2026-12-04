@@ -241,18 +241,29 @@ class RecallFillsKBehindUnreadableTest {
     }
 
     @Override
-    public boolean delete(String id) {
-      return inner.delete(id);
+    public boolean delete(com.integrallis.memory.api.model.MemoryScope segment, String id) {
+      return inner.delete(segment, id);
     }
 
     @Override
-    public boolean contains(String id) {
-      return inner.contains(id);
+    public boolean contains(com.integrallis.memory.api.model.MemoryScope segment, String id) {
+      return inner.contains(segment, id);
     }
 
     @Override
-    public Optional<float[]> vectorOf(String id) {
-      return inner.vectorOf(id);
+    public Optional<float[]> vectorOf(
+        com.integrallis.memory.api.model.MemoryScope segment, String id) {
+      return inner.vectorOf(segment, id);
+    }
+
+    @Override
+    public boolean needsRefresh(MemoryRecord record) {
+      return inner.needsRefresh(record);
+    }
+
+    @Override
+    public boolean needsReembedding(MemoryRecord record) {
+      return inner.needsReembedding(record);
     }
 
     @Override
