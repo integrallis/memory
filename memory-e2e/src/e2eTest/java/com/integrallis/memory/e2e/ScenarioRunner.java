@@ -49,10 +49,10 @@ import java.util.regex.Pattern;
  * (substrings of the raw body); {@code count} (path to an array's size); {@code atMost} (path to an
  * array's largest allowed size); {@code top} ({@code text} found in the {@code text} or {@code
  * content} of one of the first {@code k} elements of {@code data}); {@code notTop} (the converse);
- * {@code headers} (name to {@code <present>} or a value). A {@code request} step may send extra
- * request headers ({@code headers: {name: value}}), and a {@code save} entry may name a response
- * header as {@code header:<Name>}. Paths are dot-separated, with numbers for array indexes: {@code
- * data.0.id}.
+ * {@code headers} (name to {@code <present>} or a value). A {@code request} or {@code remember}
+ * step may send extra request headers ({@code headers: {name: value}}; a remember step's are taken
+ * out of its body), and a {@code save} entry may name a response header as {@code header:<Name>}.
+ * Paths are dot-separated, with numbers for array indexes: {@code data.0.id}.
  *
  * <p>The {@code cli} step runs the {@code memory} command line as its own process in remote mode
  * against the server ({@link CliStep}): {@code cli: {args: [...], user: U, tenant: T, env: {...}}}.
@@ -313,7 +313,17 @@ final class ScenarioRunner {
     return switch (kind) {
       // MemoryApiController.java:160 createMemory. memoryType defaults to semantic here only to
       // keep the scenarios short; the server itself requires it.
-      case "remember" -> http.send("POST", "/api/v1/memories", withType(args));
+      // A remember step's headers (#504 review: X-Trust-Credential) are sent as request headers,
+      // never in the body.
+      case "remember" ->
+          args.has("headers")
+              ? http.send(
+                  "POST",
+                  "/api/v1/memories",
+                  rememberBody(args),
+                  authorization("token", http),
+                  headersOf(args.path("headers")))
+              : http.send("POST", "/api/v1/memories", withType(args));
       // MemoryApiController.java:526 searchMemories.
       case "recall" -> http.send("POST", "/api/v1/memories/search", args);
       // MemoryApiController.java:401 getMemory; userId required since #175.
@@ -524,6 +534,13 @@ final class ScenarioRunner {
       copy.put("memoryType", args.path("type").asText("semantic"));
     }
     copy.remove("type");
+    return copy;
+  }
+
+  /** A remember step's body: its arguments without {@code headers}, typed as remember sends. */
+  static JsonNode rememberBody(JsonNode args) {
+    var copy = (ObjectNode) withType(args);
+    copy.remove("headers");
     return copy;
   }
 

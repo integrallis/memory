@@ -55,4 +55,16 @@ class RequestHeadersStepTest {
             Map.entry("If-Erasure-Epoch", "0"), Map.entry("X-Erasure-Credential", "s"));
     assertThat(ScenarioRunner.headersOf(ServerClient.JSON.missingNode())).isEmpty();
   }
+
+  @Test
+  void aRememberStepsHeadersLeaveItsBody() throws Exception {
+    var args =
+        ServerClient.JSON.readTree(
+            "{\"userId\": \"ivy\", \"text\": \"t\", \"headers\": {\"X-Trust-Credential\": \"s\"}}");
+    var body = ScenarioRunner.rememberBody(args);
+    assertThat(body.has("headers")).isFalse();
+    assertThat(body.path("memoryType").asText()).isEqualTo("semantic");
+    assertThat(ScenarioRunner.headersOf(args.path("headers")))
+        .containsExactly(Map.entry("X-Trust-Credential", "s"));
+  }
 }
