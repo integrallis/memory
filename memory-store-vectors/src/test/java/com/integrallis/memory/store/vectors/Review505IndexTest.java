@@ -211,4 +211,33 @@ class Review505IndexTest {
           .containsEntry("malformedClaims", "0");
     }
   }
+
+  /**
+   * Re-review of #505: every commit of the collection ends the staging window, the erasure purge's
+   * included ({@code compact()} and the generation it pushes out of retention), so the set of
+   * deletes since the last commit is empty after it, not kept until the next {@code commit()}.
+   */
+  @Test
+  void compactionEndsTheStagingWindow() {
+    var unit = new float[DIMENSION];
+    unit[0] = 1;
+    try (var index = VectorCollectionIndex.inMemory(DIMENSION)) {
+      index.upsert(MemoryRecord.create("x", ACME, MemoryType.SEMANTIC, "x", Map.of(), T0), unit);
+      index.commit();
+      index.delete(ACME, "x");
+      assertThat(index.stagedDeleteCount()).isEqualTo(1);
+      index.compact();
+      assertThat(index.stagedDeleteCount()).as("in memory, after compact()").isZero();
+    }
+    try (var index = VectorCollectionIndex.persistentIn(dir.resolve("v"), DIMENSION)) {
+      index.upsert(MemoryRecord.create("x", ACME, MemoryType.SEMANTIC, "x", Map.of(), T0), unit);
+      index.upsert(MemoryRecord.create("y", ACME, MemoryType.SEMANTIC, "y", Map.of(), T0), unit);
+      index.commit();
+      index.delete(ACME, "x");
+      index.compact();
+      assertThat(index.stagedDeleteCount()).as("persistent, after the purge pass").isZero();
+      assertThat(index.contains(ACME, "x")).isFalse();
+      assertThat(index.contains(ACME, "y")).isTrue();
+    }
+  }
 }

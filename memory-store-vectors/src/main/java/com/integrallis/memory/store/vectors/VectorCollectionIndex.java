@@ -1716,6 +1716,11 @@ public final class VectorCollectionIndex implements VectorIndex {
     return recordsScanned.get();
   }
 
+  /** How many deletes are staged since the last commit of the collection; for tests. */
+  int stagedDeleteCount() {
+    return stagedDeletes.size();
+  }
+
   /** Whether the collection holds a document under exactly this document id; for tests. */
   boolean holdsDocument(String documentId) {
     return collection.contains(documentId);
