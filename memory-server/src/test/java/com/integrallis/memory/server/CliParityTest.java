@@ -710,18 +710,50 @@ class CliParityTest {
     return run(home, args, true);
   }
 
+  /**
+   * #242 against this server, booted agent-private with a HUMAN,AGENT write policy: the shell's
+   * matching variables pass silently (every parity case runs that way), and a variable the server
+   * contradicts is a usage error naming it and what the server reports, before any command runs.
+   */
+  @Test
+  void aPolicyVariableTheServerContradictsIsRefused() {
+    var server = "http://127.0.0.1:" + port;
+    var matching = run(remoteHome, List.of("--server", server, "config", "-o", "json"));
+    assertThat(matching.exit()).isZero();
+    assertThat(matching.err()).doesNotContain("MEMORY_");
+
+    var contradicted =
+        run(
+            remoteHome,
+            List.of(
+                "--server", server, "remember", "The 242 canary moved to ten past.", "-o", "json"),
+            true,
+            Map.of("MEMORY_ISOLATION_AGENT_PRIVATE", "false"));
+    assertThat(contradicted.exit()).isEqualTo(2);
+    assertThat(contradicted.err())
+        .contains("MEMORY_ISOLATION_AGENT_PRIVATE")
+        .contains("agentPrivate=true");
+    var recalled =
+        run(remoteHome, List.of("--server", server, "recall", "242 canary", "-o", "json"));
+    assertThat(recalled.exit()).isZero();
+    assertThat(recalled.out()).doesNotContain("canary");
+  }
+
   private Run run(Path home, List<String> args, boolean withToken) {
+    return run(home, args, withToken, Map.of());
+  }
+
+  private Run run(Path home, List<String> args, boolean withToken, Map<String, String> extra) {
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
     int exit;
     try (var outStream = new PrintStream(out, true, StandardCharsets.UTF_8);
         var errStream = new PrintStream(err, true, StandardCharsets.UTF_8)) {
-      // The store policy goes to embedded runs only: a remote run gets the same policy from the
-      // server it is booted with, and the CLI names embedded-only variables it ignores (#242).
-      var variables = new HashMap<String, String>();
-      if (!args.contains("--server")) {
-        variables.putAll(STORE_POLICY);
-      }
+      // The store policy goes to both modes, as one shell running the server and the CLI holds
+      // it: the embedded store applies it, and a remote run checks it against this server's
+      // /api/v1/config, which it matches, so it passes silently (#242, option C).
+      var variables = new HashMap<String, String>(STORE_POLICY);
+      variables.putAll(extra);
       variables.put("MEMORY_HOME", home.toString());
       // The server's API token (#187) in both modes: the embedded backend ignores it, and a
       // variable only one mode saw would make the two runs differ in more than their backend.
