@@ -4,6 +4,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Native image (#409): `:memory-cli:nativeCompile` builds the `memory` executable on Linux x86_64
+  and macOS aarch64; it built `memory.so` / `memory.dylib` because the native build tools plugin
+  (0.10.6) sets the main binary's `sharedLibrary` convention to true whenever `java-library` is
+  applied, which the root build does for every module. The CLI states `sharedLibrary.set(false)`,
+  and picocli's annotation processor (`picocli-codegen`, compile time only) now writes the command
+  classes' reflection configuration, without which the executable failed creating its version
+  provider. The `native-image` workflow's smoke test fails unless the image is an executable that
+  answers `--version` and `--help`; it no longer passes on a shared library or a binary that fails
+  at runtime. The `-H:+BuildReport` diagnostic is removed.
+
 - Follow-ups to the #489 review (#496, #497, #498):
   - Erasing one segment no longer drops another segment's admission lookups (#496). The erasure
     removed the erased record ids from every segment's claim-key, content-hash and derived-source
