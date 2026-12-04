@@ -87,6 +87,11 @@ public interface WorkingMemoryListener {
      * an output guardrail rejected, a cleared chat memory). Nothing extracted from a hidden turn
      * survives; the pass's other turns are offered to extraction again.
      */
-    HIDDEN_TURN
+    HIDDEN_TURN,
+    /**
+     * They were extracted from a turn the caller forgot (#278, {@code
+     * WorkingMemorySessions.forgetTurn}): nothing staged from a forgotten turn survives it.
+     */
+    FORGOTTEN_TURN
   }
 }

@@ -31,13 +31,18 @@ import java.util.Optional;
  * @param topics subject labels, possibly empty
  * @param entities named entities mentioned, possibly empty
  * @param eventDate when the remembered event happened, if the memory is about an event
+ * @param sourceTurnIds the turns of the offered conversation this memory came from, by {@link
+ *     com.integrallis.memory.api.model.MemoryMessage#turnId()} (#278); empty when the extractor
+ *     cannot say, and the pipeline then names every turn it offered. A turn not offered to this
+ *     pass is ignored.
  */
 public record ExtractedMemory(
     String typeId,
     String text,
     List<String> topics,
     List<String> entities,
-    Optional<Instant> eventDate) {
+    Optional<Instant> eventDate,
+    List<String> sourceTurnIds) {
 
   public ExtractedMemory {
     Objects.requireNonNull(typeId, "typeId");
@@ -48,6 +53,22 @@ public record ExtractedMemory(
     topics = List.copyOf(topics);
     entities = List.copyOf(entities);
     Objects.requireNonNull(eventDate, "eventDate");
+    sourceTurnIds = List.copyOf(sourceTurnIds);
+  }
+
+  /** A memory whose extractor does not name its source turns: every offered turn is its source. */
+  public ExtractedMemory(
+      String typeId,
+      String text,
+      List<String> topics,
+      List<String> entities,
+      Optional<Instant> eventDate) {
+    this(typeId, text, topics, entities, eventDate, List.of());
+  }
+
+  /** The same memory, naming the turns it came from (#278). */
+  public ExtractedMemory withSourceTurnIds(List<String> turnIds) {
+    return new ExtractedMemory(typeId, text, topics, entities, eventDate, turnIds);
   }
 
   public static ExtractedMemory semantic(String text) {

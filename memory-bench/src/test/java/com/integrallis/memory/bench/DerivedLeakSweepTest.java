@@ -279,9 +279,9 @@ class DerivedLeakSweepTest {
   /**
    * #278's measurement mode: the session path with facts on. The segment's turns go through a
    * working-memory session, a scripted extractor states one fact per turn naming that turn, the
-   * facts are promoted, and the sampled gold turns are forgotten through the session
-   * ({@code WorkingMemorySessions.forgetTurn}). Under retire-exclusive the fact from the forgotten
-   * turn is retired (no exclusive leak) and nothing a live turn supports is lost.
+   * facts are promoted, and the sampled gold turns are forgotten through the session ({@code
+   * WorkingMemorySessions.forgetTurn}). Under retire-exclusive the fact from the forgotten turn is
+   * retired (no exclusive leak) and nothing a live turn supports is lost.
    */
   @Test
   void theSessionFactsArmLeaksNothingExclusiveAndLosesNoCollateral() {

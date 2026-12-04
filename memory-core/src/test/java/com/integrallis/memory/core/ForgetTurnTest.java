@@ -131,7 +131,9 @@ class ForgetTurnTest {
     sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
     sessions.append(SESSION, MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)), T0);
     sessions.extractAndStage(
-        SESSION, (messages, now) -> List.of(ExtractedMemory.semantic("Jordan lives in Lisbon.")), T1);
+        SESSION,
+        (messages, now) -> List.of(ExtractedMemory.semantic("Jordan lives in Lisbon.")),
+        T1);
     promote();
 
     assertThat(fact("Jordan lives in Lisbon.").metadata())
@@ -207,7 +209,9 @@ class ForgetTurnTest {
     sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
     sessions.append(SESSION, MemoryMessage.user("Lisbon is home now.", T0.plusSeconds(1)), T0);
     sessions.extractAndStage(
-        SESSION, (messages, now) -> List.of(ExtractedMemory.semantic("Jordan lives in Lisbon.")), T1);
+        SESSION,
+        (messages, now) -> List.of(ExtractedMemory.semantic("Jordan lives in Lisbon.")),
+        T1);
     promote();
     var first = turnId(0);
     var second = turnId(1);

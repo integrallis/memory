@@ -48,12 +48,14 @@ public record SessionResponse(
     int promoted) {
 
   /**
-   * One raw turn: who said it, what, when, whether extraction has consumed it, whether its model
-   * call failed (#296), leaving it unanswered and out of extraction and context, and whether a
-   * framework hid it (#349: a guardrail removed it, or a chat memory was cleared), which keeps it
-   * out of extraction and context too.
+   * One raw turn: its id (what {@code DELETE /api/v1/sessions/{id}/messages/{turnId}} forgets,
+   * #278), who said it, what, when, whether extraction has consumed it, whether its model call
+   * failed (#296), leaving it unanswered and out of extraction and context, and whether a framework
+   * hid it (#349: a guardrail removed it, or a chat memory was cleared), which keeps it out of
+   * extraction and context too.
    */
   public record Turn(
+      String id,
       String role,
       String content,
       Instant createdAt,

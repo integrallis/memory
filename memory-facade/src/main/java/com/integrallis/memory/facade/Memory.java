@@ -1253,6 +1253,24 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * Forgets one turn of a session and cascades to what was promoted from it (#278), see {@link
+   * WorkingMemorySessions#forgetTurn}.
+   */
+  public WorkingMemorySessions.TurnForgotten forgetTurn(MemoryScope session, String turnId) {
+    return sessions.forgetTurn(session, turnId, clock.instant());
+  }
+
+  /**
+   * Forgets one turn of a session as the caller, refused as {@link #append(Principal, MemoryScope,
+   * MemoryMessage)} is (#278).
+   */
+  public WorkingMemorySessions.TurnForgotten forgetTurn(
+      Principal who, MemoryScope session, String turnId) {
+    requireWritable(who, session, "forget a turn");
+    return forgetTurn(session, turnId);
+  }
+
+  /**
    * Discards a session's working memory as the caller, refused as {@link #append(Principal,
    * MemoryScope, MemoryMessage)} is.
    */

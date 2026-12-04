@@ -120,6 +120,20 @@ public final class DerivedLeakSweep {
     return removal;
   }
 
+  /**
+   * #278: an arm named {@code session-facts:<policy>} runs the session path with facts on. Each
+   * segment's turns are appended to one working-memory session, a scripted extractor states one
+   * semantic fact per turn (its words, naming that turn as its source), the facts are promoted
+   * through admission, and each sampled question's gold turns are forgotten through the session
+   * ({@code WorkingMemorySessions.forgetTurn}) under that derived-source policy. No consolidation
+   * tier: what is measured is whether a forgotten turn's fact leaves with it.
+   */
+  static final String SESSION_FACTS = "session-facts:";
+
+  static boolean sessionFacts(String arm) {
+    return arm.startsWith(SESSION_FACTS);
+  }
+
   static boolean tellsTier(String arm) {
     return arm.endsWith(TIER_SUFFIX);
   }
@@ -264,6 +278,11 @@ public final class DerivedLeakSweep {
     if (arm.equals(REDERIVE) || arm.equals(ROUTER) || arm.equals(EXCISE)) {
       return "off";
     }
+    if (sessionFacts(arm)) {
+      var policy = arm.substring(SESSION_FACTS.length());
+      com.integrallis.memory.api.model.DerivedSourcePolicy.parse(policy);
+      return policy;
+    }
     if (tellsTier(arm)) {
       var policy = arm.substring(0, arm.length() - TIER_SUFFIX.length());
       com.integrallis.memory.api.model.DerivedSourcePolicy.parse(policy);
@@ -338,6 +357,9 @@ public final class DerivedLeakSweep {
 
   /** One cell: every segment with a sampled question, under one tier and one arm. */
   static Map<String, Object> measure(Dataset dataset, int[] tier, String arm) {
+    if (sessionFacts(arm)) {
+      return measureSessionFacts(dataset, arm);
+    }
     var tally = new Tally();
     for (var segment : dataset.segments()) {
       if (!segment.questions().isEmpty()) {
@@ -410,6 +432,179 @@ public final class DerivedLeakSweep {
     cell.put("exciseVerifyFailures", tally.rewrite.verifyFailures);
     cell.put("exciseRetiredAfterEscalation", tally.rewrite.retiredAfterEscalation);
     return cell;
+  }
+
+  /**
+   * #278's cell: the session path with facts on (see {@link #SESSION_FACTS}). Keys:
+   *
+   * <ul>
+   *   <li>{@code leakAllExclusive}: sampled questions whose answer is still in a current fact whose
+   *       every source turn was forgotten (the acceptance's "exclusive leak");
+   *   <li>{@code leakAll}: sampled questions whose answer is in any current fact, a fact from a
+   *       live turn that also states it included;
+   *   <li>{@code evidenceCollateralLossAll}: over the non-sampled questions with at least one live
+   *       gold turn (stage 0b's collateral population), those whose answer was in a current fact
+   *       before the forget and in none after (the acceptance's "collateral loss");
+   *   <li>{@code turnsForgotten}, {@code turnsNotFound}, {@code factsPromoted}, {@code
+   *       factsRetired}, {@code factsFlagged}, {@code factsUntouched}: what the path did.
+   * </ul>
+   */
+  static Map<String, Object> measureSessionFacts(Dataset dataset, String arm) {
+    var policy = storePolicy(arm);
+    var counts = new LinkedHashMap<String, Integer>();
+    for (var key :
+        List.of(
+            "sampled",
+            "leakAll",
+            "leakAllExclusive",
+            "evidenceCollateralPopulation",
+            "evidenceCollateralPresentBefore",
+            "evidenceCollateralLossAll",
+            "turnsForgotten",
+            "turnsNotFound",
+            "factsPromoted",
+            "factsRetired",
+            "factsFlagged",
+            "factsUntouched")) {
+      counts.put(key, 0);
+    }
+    for (var segment : dataset.segments()) {
+      if (!segment.questions().isEmpty()) {
+        measureSessionSegment(segment, policy, counts);
+      }
+    }
+    var cell = new LinkedHashMap<String, Object>();
+    cell.put("storePolicy", policy);
+    cell.put("path", "session, scripted extractor (one fact per turn, naming it), no tier");
+    cell.putAll(counts);
+    cell.put("leakRateAllExclusive", rate(counts.get("leakAllExclusive"), counts.get("sampled")));
+    cell.put(
+        "evidenceCollateralRateAll",
+        rate(counts.get("evidenceCollateralLossAll"), counts.get("evidenceCollateralPopulation")));
+    return cell;
+  }
+
+  private static void measureSessionSegment(
+      Segment segment, String policy, Map<String, Integer> counts) {
+    var session = MemoryScope.of("bench", segment.id()).withSession("s");
+    // One instant for every session operation: the turns carry their own times, and a session
+    // touched at its turns' times would expire between days of a haystack.
+    var now = segment.askedAt();
+    try (var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(DIMENSION),
+            new Bm25TextIndex(),
+            RetrievalSettings.defaults())) {
+      applyPolicy(store, policy);
+      var sessions =
+          new com.integrallis.memory.core.WorkingMemorySessions(new InMemoryDocumentStore(), store);
+      var turnOf = new HashMap<String, String>();
+      for (var turn : segment.texts().entrySet()) {
+        var message =
+            com.integrallis.memory.api.model.MemoryMessage.user(
+                turn.getValue(), segment.times().get(turn.getKey()));
+        var stored = sessions.appendTurn(session, message, now);
+        turnOf.put(turn.getKey(), stored.turnId());
+      }
+      // The scripted extractor: one semantic fact per turn, in the turn's words, naming that turn.
+      com.integrallis.memory.api.extraction.MemoryExtractor scripted =
+          (messages, at) ->
+              messages.stream()
+                  .filter(m -> !m.content().isBlank())
+                  .map(
+                      m ->
+                          com.integrallis.memory.api.extraction.ExtractedMemory.semantic(
+                                  m.content().strip())
+                              .withSourceTurnIds(List.of(m.turnId())))
+                  .toList();
+      sessions.extractAndStage(session, scripted, now);
+      var promoted =
+          sessions.promote(
+              session,
+              HASHING,
+              com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
+              MemoryGovernor.none(),
+              now,
+              true,
+              MemoryStore.CandidateAccess.system("derived-leak: the session path's own promotion"));
+      counts.merge("factsPromoted", promoted.admitted(), Integer::sum);
+
+      var presentBefore = new HashMap<String, Boolean>();
+      for (var other : segment.others()) {
+        presentBefore.put(other.id(), factCarries(store, session, other.answer(), now, t -> true));
+      }
+      var forgotten = new LinkedHashSet<String>();
+      segment.questions().forEach(question -> forgotten.addAll(question.gold()));
+      var forgottenTurns = new HashSet<String>();
+      var forgetAt = now.plusSeconds(1);
+      for (var gold : forgotten) {
+        var turnId = turnOf.get(gold);
+        if (turnId == null) {
+          counts.merge("turnsNotFound", 1, Integer::sum);
+          continue;
+        }
+        var result = sessions.forgetTurn(session, turnId, forgetAt);
+        if (!result.found()) {
+          counts.merge("turnsNotFound", 1, Integer::sum);
+          continue;
+        }
+        forgottenTurns.add(turnId);
+        counts.merge("turnsForgotten", 1, Integer::sum);
+        counts.merge("factsRetired", result.retired().size(), Integer::sum);
+        counts.merge("factsFlagged", result.flagged().size(), Integer::sum);
+        counts.merge("factsUntouched", result.untouched().size(), Integer::sum);
+      }
+      var after = forgetAt.plusSeconds(1);
+      for (var question : segment.questions()) {
+        counts.merge("sampled", 1, Integer::sum);
+        if (factCarries(store, session, question.answer(), after, t -> true)) {
+          counts.merge("leakAll", 1, Integer::sum);
+        }
+        if (factCarries(store, session, question.answer(), after, forgottenTurns::contains)) {
+          counts.merge("leakAllExclusive", 1, Integer::sum);
+        }
+      }
+      for (var other : segment.others()) {
+        if (forgotten.containsAll(other.gold())) {
+          continue; // expected loss: every gold turn of it was forgotten (stage 0b's split)
+        }
+        counts.merge("evidenceCollateralPopulation", 1, Integer::sum);
+        if (!presentBefore.get(other.id())) {
+          continue;
+        }
+        counts.merge("evidenceCollateralPresentBefore", 1, Integer::sum);
+        if (!factCarries(store, session, other.answer(), after, t -> true)) {
+          counts.merge("evidenceCollateralLossAll", 1, Integer::sum);
+        }
+      }
+    }
+  }
+
+  /**
+   * Whether a fact current at {@code at} carries {@code answer} (normalised, as everywhere here)
+   * and every one of its engine-stamped source turns satisfies {@code sources}.
+   */
+  private static boolean factCarries(
+      MemoryStore store,
+      MemoryScope session,
+      String answer,
+      Instant at,
+      java.util.function.Predicate<String> sources) {
+    for (var record : store.records(session)) {
+      if (!record.validity().isValidAt(at) || !normalise(record.content()).contains(answer)) {
+        continue;
+      }
+      var turns =
+          Derivation.sourceIdsOf(
+              record
+                  .metadata()
+                  .get(com.integrallis.memory.core.WorkingMemorySessions.SOURCE_TURNS));
+      if (!turns.isEmpty() && turns.stream().allMatch(sources)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static void measureSegment(Segment segment, int[] tier, String arm, Tally tally) {

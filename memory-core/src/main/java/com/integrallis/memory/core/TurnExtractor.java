@@ -64,7 +64,9 @@ public final class TurnExtractor implements MemoryExtractor {
               message.role().name().toLowerCase() + ": " + message.content().strip(),
               List.of(),
               List.of(),
-              Optional.ofNullable(message.createdAt())));
+              Optional.ofNullable(message.createdAt()),
+              // One memory per turn: its source is that turn alone (#278).
+              List.of(message.turnId())));
     }
     return List.copyOf(out);
   }

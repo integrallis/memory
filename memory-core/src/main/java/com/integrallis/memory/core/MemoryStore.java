@@ -1870,6 +1870,118 @@ public final class MemoryStore implements AutoCloseable {
     }
   }
 
+  /**
+   * What forgetting one session turn did to the long-term memories promoted from it (#278).
+   *
+   * @param retired retired under {@code retire-exclusive}, every source turn gone
+   * @param flagged marked {@code staleSource}
+   * @param untouched left as they are under {@code off}
+   */
+  public record TurnCascade(List<String> retired, List<String> flagged, List<String> untouched) {
+    public TurnCascade {
+      retired = List.copyOf(retired);
+      flagged = List.copyOf(flagged);
+      untouched = List.copyOf(untouched);
+    }
+  }
+
+  /**
+   * The derived-source cascade (#267) for a forgotten session turn (#278): every current memory of
+   * {@code session}'s segment and session whose engine-stamped source turns ({@code
+   * WorkingMemorySessions.SOURCE_TURNS}, which a caller cannot state) name {@code turnId}. Under
+   * {@code retire-exclusive} a memory none of whose source turns is still in the session ({@code
+   * liveTurn}) is retired with reason {@code SOURCE_RETIRED}; one with a source turn left, and
+   * every one under {@code flag}, is marked {@code staleSource} naming the turn; under {@code off}
+   * they are listed untouched. A retirement refused by the write policy is journalled and flagged,
+   * as for a retired record's derivations. What was derived from a retired memory in turn follows
+   * the usual cascade.
+   */
+  public TurnCascade sessionTurnForgotten(
+      MemoryScope session,
+      String turnId,
+      java.util.function.Predicate<String> liveTurn,
+      Instant at) {
+    Objects.requireNonNull(turnId, "turnId");
+    Objects.requireNonNull(liveTurn, "liveTurn");
+    Objects.requireNonNull(at, "at");
+    var sessionId =
+        session
+            .sessionId()
+            .orElseThrow(() -> new IllegalArgumentException("a session scope names its session"));
+    var policy = derivedSourcePolicy;
+    var retired = new ArrayList<String>();
+    var flagged = new ArrayList<String>();
+    var untouched = new ArrayList<String>();
+    synchronized (writeLock) {
+      for (var record : segmentRecords(session)) {
+        if (!isCurrent(record) || !sessionId.equals(record.scope().sessionId().orElse(null))) {
+          continue;
+        }
+        var turns =
+            com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+                record.metadata().get(WorkingMemorySessions.SOURCE_TURNS));
+        if (!turns.contains(turnId)) {
+          continue;
+        }
+        if (policy == com.integrallis.memory.api.model.DerivedSourcePolicy.OFF) {
+          untouched.add(record.id());
+          continue;
+        }
+        if (policy == com.integrallis.memory.api.model.DerivedSourcePolicy.RETIRE_EXCLUSIVE
+            && turns.stream().noneMatch(liveTurn)) {
+          var refusal =
+              retirementRefusal(
+                  Optional.of(com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION),
+                  writePolicies.forScope(record.scope()),
+                  "retire derived memories");
+          if (refusal == null) {
+            retireForgottenTurn(record, turnId, at);
+            retired.add(record.id());
+            continue;
+          }
+          journalConsolidation(
+              record,
+              AdmissionJournal.Outcome.REFUSED,
+              turnId,
+              "memory kept current although every source turn is forgotten: " + refusal,
+              com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+              at);
+        }
+        flagDerived(record, turnId, "FORGOTTEN", at, new java.util.HashSet<>());
+        flagged.add(record.id());
+      }
+    }
+    cascadeRetiredSources();
+    return new TurnCascade(retired, flagged, untouched);
+  }
+
+  /** Closes a memory whose every source turn was forgotten, journalled RETIRED naming the turn. */
+  private void retireForgottenTurn(MemoryRecord derived, String turnId, Instant at) {
+    var from = derived.validity().validFrom();
+    var claim =
+        InvalidationClaim.of(
+                at.isBefore(from) ? from : at,
+                InvalidationReason.SOURCE_RETIRED,
+                DERIVATION_WRITER,
+                at)
+            .withProvenance(turnId);
+    writeWithExistingEmbedding(derived.withValidity(derived.validity().invalidate(claim)));
+    commitIndexes();
+    journalConsolidation(
+        derived,
+        AdmissionJournal.Outcome.RETIRED,
+        turnId,
+        "retired by SOURCE_RETIRED: every source turn of "
+            + derived.id()
+            + " is forgotten (last "
+            + turnId
+            + ")",
+        com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+        at);
+    closeStaleItems(derived, "every source turn forgotten; retired by SOURCE_RETIRED", at);
+    noteCascaded(derived.id());
+  }
+
   private boolean allSourcesRetired(MemoryRecord derived) {
     for (var sourceId : com.integrallis.memory.api.model.Derivation.sourceIdsOf(derived)) {
       var source = get(derived.scope(), sourceId);
