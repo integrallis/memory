@@ -4,6 +4,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Follow-ups to the #489 review (#496, #497, #498):
+  - Erasing one segment no longer drops another segment's admission lookups (#496). The erasure
+    removed the erased record ids from every segment's claim-key, content-hash and derived-source
+    lookups, so another tenant holding a record with the same id lost its duplicate detection,
+    supersession, derived-source cascade and fact-extraction vocabulary for that record until a
+    restart. Only the erased segment's entries are removed now.
+  - `RoutePrincipalConformanceTest`'s configuration-report filter drops only `MemoryStore`
+    accessors that take no argument and return a primitive, a `String`, a `Map<String, String>`,
+    an `Optional<String>` or a store (#497); before, it dropped every `MemoryStore` call without a
+    memory model type, including `vectorOf(id)` and writes such as `applyPredicateConsolidation`.
+    `ErasureLedger` is checked as a store, so `erasureLedger().entries()` (every tenant's
+    certificates) on a route is a finding. The report's existing reads are each allowlisted by call
+    site with the reason they are safe.
+  - The dreamed duplicate merge keeps the highest-trust copy, a pinned copy before an unpinned one
+    of the same trust, and the earliest among equals, as compaction does (#498). It always kept the
+    earliest, so a later copy of higher trust was never merged while `deduplicate` retired the
+    lower-trust copy.
 - **Breaking:** `GET /api/v1/attachments` requires `userId` (and takes `namespace`); without it
   the answer is 400. It lists only the caller's attachments and those onto its segment. A client
   that listed every attachment must now ask per user. `/api/v1/config` reports `attachments` as a
