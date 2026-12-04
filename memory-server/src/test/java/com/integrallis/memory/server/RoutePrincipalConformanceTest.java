@@ -138,7 +138,9 @@ class RoutePrincipalConformanceTest {
           "com/integrallis/memory/security/SecuredMemoryStore",
           "com/integrallis/memory/security/Attachments",
           "com/integrallis/memory/facade/ErasurePurge",
-          "com/integrallis/memory/facade/ProposalReview");
+          "com/integrallis/memory/facade/ProposalReview",
+          // Every tenant's erasure certificates (#497), handed out by MemoryStore#erasureLedger.
+          "com/integrallis/memory/api/erasure/ErasureLedger");
 
   /** Owners every class extends: following their overrides would walk every class. */
   private static final Set<String> UNIVERSAL =
@@ -382,6 +384,37 @@ class RoutePrincipalConformanceTest {
         "no-principal Attachments#count()I at ConfigController#config#1",
         "the configuration report: how many attachments the server holds, naming nobody (owner"
             + " decision, #489 review)");
+    // #497: configuration-report reads the tightened filter no longer drops, each one site.
+    allowed.put(
+        "no-principal ErasureLedger#oldestDeadline()Ljava/util/Optional; at ConfigController#config#1",
+        "the configuration report: the earliest purge deadline among recorded erasures, an instant;"
+            + " no certificate, segment or subject is reported");
+    allowed.put(
+        "no-principal MemoryStore#admissionQuota()Lapi/admission/AdmissionQuota; at AdmissionWiring#report#1",
+        "the configuration report: the installed admission quota, reported as its description, a"
+            + " server-wide setting");
+    allowed.put(
+        "no-principal MemoryStore#gateTimeout()Ljava/time/Duration; at AdmissionWiring#report#1",
+        "the configuration report: the decision gate's timeout, a server-wide duration setting");
+    allowed.put(
+        "no-principal MemoryStore#construction()Ljava/util/Optional; at ConfigController#config#1",
+        "the configuration report: the construction new admissions are built under (#55), a"
+            + " server-wide setting reported as its fingerprint and flat keys");
+    allowed.put(
+        "no-principal MemoryStore#constructionCensus()Ljava/util/Map; at ConfigController#config#1",
+        "the configuration report: how many segments were last built under each construction"
+            + " fingerprint (#55), counts keyed by fingerprint; names no segment");
+    allowed.put(
+        "no-principal MemoryStore#intentClassifier()Ljava/util/Optional; at ConfigController#config#1",
+        "the configuration report: the installed intent gate, reported as heuristic, its class"
+            + " name or off");
+    allowed.put(
+        "no-principal MemoryStore#writePolicies()Lapi/admission/WritePolicies; at ConfigController#config#1",
+        "the configuration report: the server-wide write policy, reported as its description");
+    allowed.put(
+        "no-principal MemoryStore#writePolicies()Lapi/admission/WritePolicies; at ConfigController#config#2",
+        "the configuration report: whether the server-wide default write policy admits IMPORT, a"
+            + " yes or no");
     allowed.put(
         "minted-principal ErasureAuthority$Decision$Allowed#principalFor(Lapi/model/MemoryScope;)"
             + "Lapi/security/Principal; at ErasureController#erase#1",
@@ -400,25 +433,65 @@ class RoutePrincipalConformanceTest {
 
   /**
    * Whether a finding reached only from the configuration report is one of the engine's counters or
-   * settings: a {@code MemoryStore} method carrying no memory model type, or a facade accessor that
-   * only hands out a store (every call on that store is checked in turn). Any other facade or store
-   * call, whatever it takes or returns, is a finding to key above (re-review of #489: {@code
-   * memory.erasureStatus(ns, user)} added to the report leaked another segment's certificate).
+   * settings: a {@code MemoryStore} accessor that takes no argument and returns a primitive, a
+   * {@code String}, a {@code Map<String, String>} or an {@code Optional<String>}; or a {@code
+   * MemoryStore} or facade accessor that takes no argument and only hands out a store (every call
+   * on that store is checked in turn). Any other facade or store call, whatever it takes or
+   * returns, is a finding to key above: re-review of #489, {@code memory.erasureStatus(ns, user)}
+   * added to the report leaked another segment's certificate; and #497, a filter that dropped every
+   * {@code MemoryStore} call without a memory model type let {@code vectorOf(id)} (any record's
+   * embedding), {@code applyPredicateConsolidation(...)} (a write) and the erasure ledger's
+   * accessor through.
    */
   static boolean configReportCounter(String site) {
     if (!site.startsWith("no-principal ")) {
       return false;
     }
     var call = site.substring("no-principal ".length(), site.indexOf(" at "));
-    if (call.startsWith("MemoryStore#")) {
-      return !call.contains("Lapi/model/");
+    var open = call.indexOf('(');
+    if (!call.startsWith("()", open)) {
+      return false;
     }
-    return call.startsWith("Memory#")
-        && call.contains("()L")
-        && STORES.stream()
+    var returned = call.substring(open + 2);
+    var handsOutAStore =
+        STORES.stream()
             .anyMatch(
-                store ->
-                    call.endsWith("()" + "L" + store.replace("com/integrallis/memory/", "") + ";"));
+                store -> returned.equals("L" + store.replace("com/integrallis/memory/", "") + ";"));
+    if (call.startsWith("Memory#")) {
+      return handsOutAStore;
+    }
+    if (!call.startsWith("MemoryStore#")) {
+      return false;
+    }
+    if (handsOutAStore
+        || (returned.length() == 1 && "ZBCSIJFD".contains(returned))
+        || returned.equals("Ljava/lang/String;")) {
+      return true;
+    }
+    if (returned.equals("Ljava/util/Map;") || returned.equals("Ljava/util/Optional;")) {
+      var name = call.substring("MemoryStore#".length(), open);
+      var generic = memoryStoreSignature(name, call.substring(open)).orElse("");
+      return generic.equals("()Ljava/util/Map<Ljava/lang/String;Ljava/lang/String;>;")
+          || generic.equals("()Ljava/util/Optional<Ljava/lang/String;>;");
+    }
+    return false;
+  }
+
+  /** The generic signature of a {@code MemoryStore} method, read from its class file. */
+  private static Optional<String> memoryStoreSignature(String name, String descriptor) {
+    try (InputStream in =
+        RoutePrincipalConformanceTest.class
+            .getClassLoader()
+            .getResourceAsStream("com/integrallis/memory/core/MemoryStore.class")) {
+      var model = ClassFile.of().parse(in.readAllBytes());
+      return model.methods().stream()
+          .filter(m -> m.methodName().equalsString(name) && m.methodType().equalsString(descriptor))
+          .findFirst()
+          .flatMap(m -> m.findAttribute(java.lang.classfile.Attributes.signature()))
+          .map(signature -> signature.signature().stringValue());
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   @Test
