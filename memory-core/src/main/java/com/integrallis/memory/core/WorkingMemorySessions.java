@@ -1210,8 +1210,9 @@ public final class WorkingMemorySessions {
         scope,
         () -> {
           var current = get(scope, now).orElseGet(() -> WorkingMemory.create(scope, now));
+          var transcript = current.messages();
           var stored = new HashMap<String, ArrayDeque<MemoryMessage>>();
-          for (var message : current.messages()) {
+          for (var message : transcript) {
             stored.computeIfAbsent(identityOf(message), k -> new ArrayDeque<>()).add(message);
           }
           var next = new ArrayList<MemoryMessage>(incoming.size());
@@ -1230,14 +1231,14 @@ public final class WorkingMemorySessions {
           }
           // A failed (#296) or hidden (#349) turn is never in a framework's window: keep it.
           var failed =
-              current.messages().stream()
+              transcript.stream()
                   .filter(
                       message ->
                           (message.isFailed() || current.isHidden(message))
                               && !kept.contains(message))
                   .toList();
           var dropped =
-              current.messages().stream()
+              transcript.stream()
                   .filter(message -> !kept.contains(message) && !failed.contains(message))
                   .toList();
           var merged = withFailedTurns(next, failed);

@@ -90,7 +90,7 @@ class TranscriptReadersTest {
               "isFailed()"),
           "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
           new Reviewed(
-              30,
+              29,
               Kind.SESSION_LIFECYCLE,
               "append, appendTurn, setSystemMessage, hideTurns, showTurn and unmarkTurnFailed"
                   + " (#349), compaction, replaceMessages, extraction's commit, marking and settling;"
