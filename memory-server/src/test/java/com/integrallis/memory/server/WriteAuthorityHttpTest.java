@@ -19,6 +19,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -138,14 +139,18 @@ class WriteAuthorityHttpTest {
         .andExpect(status().isCreated());
   }
 
+  /**
+   * The report gives the default policy and how many segments override it, never which: a segment's
+   * name is another tenant's user id (#499 review, the owner's /config decision for attachments: a
+   * count only).
+   */
   @Test
-  void configReportsThePolicyTheStoreEnforces() throws Exception {
+  void configReportsTheDefaultPolicyAndACountOfOverrides() throws Exception {
     mvc.perform(get("/api/v1/config"))
         .andExpect(status().isOk())
         .andExpect(
-            jsonPath(
-                "$.data.admissionPolicy",
-                is(
-                    "default: admit=ALL supersede=HUMAN,PIPELINE; default/locked: admit=HUMAN supersede=HUMAN")));
+            jsonPath("$.data.admissionPolicy", is("default: admit=ALL supersede=HUMAN,PIPELINE")))
+        .andExpect(jsonPath("$.data.admissionPolicyOverrides", is("1")))
+        .andExpect(content().string(org.hamcrest.Matchers.not(containsString("default/locked"))));
   }
 }

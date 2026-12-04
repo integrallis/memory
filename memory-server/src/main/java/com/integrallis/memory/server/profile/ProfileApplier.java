@@ -77,7 +77,15 @@ public final class ProfileApplier {
     // Who may admit and who may supersede, per scope (#22).
     var writePolicies = profile.writePolicies();
     memory.engine().writePolicies(writePolicies);
-    System.out.println("[memory-server] write policy: " + writePolicies.describe());
+    // The default policy and how many segments override it, never which (#504 review): a
+    // segment's name is a tenant's user id, and logs travel further than the profile file.
+    var overrides = writePolicies.byScope().size();
+    System.out.println(
+        "[memory-server] write policy: default: "
+            + writePolicies.defaults().describe()
+            + " ("
+            + overrides
+            + (overrides == 1 ? " segment override)" : " segment overrides)"));
     // Agents as principals (#83): required scope components, agent privacy, cross-agent grants.
     var isolation = profile.isolation();
     memory.secured().isolation(isolation);

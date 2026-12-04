@@ -569,8 +569,12 @@ public class ConfigController {
           "recovery.journal.tornBytesDropped",
           String.valueOf(memory.engine().journalTornBytesDropped()));
     }
-    // Who may admit and who may supersede, per scope (#22), read from the store that enforces it.
-    config.put("admissionPolicy", memory.engine().writePolicies().describe());
+    // Who may admit and who may supersede (#22), read from the store that enforces it: the default
+    // policy, and how many segments override it, never which (#499 review). A segment's name is a
+    // tenant's user id; the report names nobody, as for attachments.
+    var writePolicies = memory.engine().writePolicies();
+    config.put("admissionPolicy", "default: " + writePolicies.defaults().describe());
+    config.put("admissionPolicyOverrides", String.valueOf(writePolicies.byScope().size()));
     // OKF interchange (#19, #20) at /api/v1/okf: export always, import as IMPORT through admission,
     // so the default write policy decides whether it admits (a scope's own policy may differ).
     config.put(

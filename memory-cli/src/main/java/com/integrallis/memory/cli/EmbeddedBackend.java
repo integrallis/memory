@@ -201,6 +201,8 @@ final class EmbeddedBackend implements Backend {
     reported.put("embedder", env.embedders().name());
     reported.put("journal", store.resolve(JOURNAL_FILE).toString());
     reported.put("vectors", describeVectors(store.resolve(VECTORS_DIR)));
+    // Every override with its segment, unlike memory-server's /config: the embedded CLI reads the
+    // operator's own local store, and only that operator sees this view.
     reported.put("writePolicy", writePolicies.describe());
     reported.put("isolation", isolation.describe());
     reported.put("taskOutcomeGate", String.valueOf(taskOutcomeGate));

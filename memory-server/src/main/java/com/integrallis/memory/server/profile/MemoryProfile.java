@@ -90,6 +90,25 @@ public record MemoryProfile(
 
   /** The profile as the YAML the loader reads; loading it back yields an equal profile. */
   public String toYaml() {
+    return yaml(quote(scopes));
+  }
+
+  /**
+   * The overrides as {@link #hash} sees them: each override's policy, sorted, without the segment
+   * it applies to (#504 review F-d). Anyone reading {@code /api/v1/config} can rebuild every other
+   * part of the YAML, so a hash over the segment names would confirm a guessed name; over the
+   * policies alone two guesses hash the same. Changing the set of override policies changes it;
+   * moving policies between segments does not, because no hash blind to the names can see that.
+   */
+  private String anonymousScopes() {
+    return quote(
+        writePolicies().byScope().values().stream()
+            .map(com.integrallis.memory.api.admission.WritePolicy::describe)
+            .sorted()
+            .collect(java.util.stream.Collectors.joining(";")));
+  }
+
+  private String yaml(String quotedScopes) {
     return "name: "
         + quote(name)
         + "\n"
@@ -104,7 +123,7 @@ public record MemoryProfile(
         + quote(maySupersede)
         + "\n"
         + "  scopes: "
-        + quote(scopes)
+        + quotedScopes
         + "\n"
         + "isolation:\n"
         + "  require-agent: "
@@ -136,11 +155,19 @@ public record MemoryProfile(
         + "\n";
   }
 
-  /** The first twelve hex digits of the canonical YAML's SHA-256: what a result records. */
+  /**
+   * The first twelve hex digits of the canonical YAML's SHA-256: what a result records. The
+   * per-segment overrides enter it as their policies only, never the segments they name ({@link
+   * #anonymousScopes}): renaming an override's segment, or moving policies between segments, leaves
+   * the hash as it was; changing the default policy, any other profile field, or the set of
+   * override policies changes it. So two profiles that restrict different tenants the same way
+   * share a hash.
+   */
   public String hash() {
     try {
       var digest =
-          MessageDigest.getInstance("SHA-256").digest(toYaml().getBytes(StandardCharsets.UTF_8));
+          MessageDigest.getInstance("SHA-256")
+              .digest(yaml(anonymousScopes()).getBytes(StandardCharsets.UTF_8));
       return HexFormat.of().formatHex(digest).substring(0, 12);
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException(e);
@@ -155,7 +182,10 @@ public record MemoryProfile(
     out.put("profile.admission.supersede", String.valueOf(supersede));
     out.put("profile.admission.may-admit", mayAdmit);
     out.put("profile.admission.may-supersede", maySupersede);
-    out.put("profile.admission.scopes", scopes);
+    // How many segments the profile gives their own write policy, never which (#499 review): a
+    // segment's name is a tenant's user id. profileHash covers the overrides' policies, not their
+    // segments, so it cannot confirm a guessed name either (#504 review).
+    out.put("profile.admission.scopes", String.valueOf(writePolicies().byScope().size()));
     out.put("profile.isolation.require-agent", String.valueOf(requireAgent));
     out.put("profile.isolation.require-session", String.valueOf(requireSession));
     out.put("profile.isolation.agent-private", String.valueOf(agentPrivate));

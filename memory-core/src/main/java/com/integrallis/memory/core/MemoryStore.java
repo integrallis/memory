@@ -4758,6 +4758,36 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * The survivor of a group of duplicate copies: the copy of highest {@link
+   * com.integrallis.memory.api.provenance.Trust}, a pinned copy before an unpinned one of the same
+   * trust, then the earliest {@code recordedAt}, then the smallest id so the choice never depends
+   * on the order the copies were listed in. The dreamed duplicate merge and its regrouping, when a
+   * proposal invalidates the survivor, both elect by it (#498, #499 review). A copy {@link
+   * #compactionKeeps} would keep against the survivor is then left current, so a pinned copy is
+   * never retired.
+   *
+   * <p>{@code Compaction.deduplicate} does not elect by this yet: it keeps the earliest copy and
+   * never retires one recorded earlier than the copy it compares from. The two agree whenever the
+   * elected survivor is the earliest copy. They disagree only when it is not (a later copy of
+   * higher trust, or a later pinned copy of equal trust): then {@code deduplicate} keeps both the
+   * earliest copy and that survivor.
+   *
+   * @throws java.util.NoSuchElementException if {@code copies} is empty
+   */
+  public static MemoryRecord duplicateSurvivor(java.util.Collection<MemoryRecord> copies) {
+    return copies.stream().min(SURVIVOR_FIRST).orElseThrow();
+  }
+
+  /** {@link #duplicateSurvivor}'s order: the survivor sorts first. */
+  private static final java.util.Comparator<MemoryRecord> SURVIVOR_FIRST =
+      java.util.Comparator.comparing(
+              (MemoryRecord r) -> com.integrallis.memory.api.provenance.Trust.of(r.metadata()),
+              java.util.Comparator.reverseOrder())
+          .thenComparing((MemoryRecord r) -> !LifecycleMaintenance.isPinned(r))
+          .thenComparing((MemoryRecord r) -> r.validity().recordedAt())
+          .thenComparing(MemoryRecord::id);
+
+  /**
    * Why compaction must keep this record when what replaces it carries {@code replacementTrust}, or
    * null when it may be retired (#268). The same question {@link #retireByCompaction} asks, so a
    * pass can choose what to fold before it writes anything.

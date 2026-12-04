@@ -169,7 +169,8 @@ class RoutePrincipalConformanceTest {
           + " principal-checked";
   private static final String CONFIG_GETTER =
       "the configuration report: a server-wide counter, setting or policy description, reported as"
-          + " a number or a setting; names no segment's memories and takes nothing from the request";
+          + " a number or a setting; reads no record, names no segment (an isolation grant names"
+          + " agent ids from the server's own configuration) and takes nothing from the request";
   private static final String TYPES =
       "the server's memory-type registry: configuration, the same for every caller";
   private static final String ISOLATION =
@@ -410,7 +411,9 @@ class RoutePrincipalConformanceTest {
             + " name or off");
     allowed.put(
         "no-principal MemoryStore#writePolicies()Lapi/admission/WritePolicies; at ConfigController#config#1",
-        "the configuration report: the server-wide write policy, reported as its description");
+        "the configuration report: the default write policy, reported as its description, and how"
+            + " many segments override it, a count; no overriding segment is named (#499 review:"
+            + " WritePolicies.describe() names each one, so it is not reported)");
     allowed.put(
         "no-principal MemoryStore#writePolicies()Lapi/admission/WritePolicies; at ConfigController#config#2",
         "the configuration report: whether the server-wide default write policy admits IMPORT, a"

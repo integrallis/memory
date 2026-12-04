@@ -4,6 +4,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- **Breaking (`/api/v1/config`):** `admissionPolicy` reports only the default write policy
+  (`default: admit=... supersede=...`); the per-segment overrides it used to list after `; ` are
+  reported as a count in the new `admissionPolicyOverrides`, and `profile.admission.scopes` reports
+  the profile's override count (`0` with none) instead of its `tenant/scope=...` entries. Both
+  named every segment with its own policy, and a segment's name is a tenant's user id; this applies
+  the owner's count-only decision for `attachments` (#499 review). `profileHash` hashes each
+  override's policy but not the segment it names, so it cannot confirm a guessed segment; renaming
+  an override's segment, or moving policies between segments, no longer changes it, while
+  changing the default policy, any other profile field or the set of override policies does. The
+  boot log prints the default policy and the override count instead of every override (#504
+  review).
 - Native image (#409): `:memory-cli:nativeCompile` builds the `memory` executable on Linux x86_64
   and macOS aarch64; it built `memory.so` / `memory.dylib` because the native build tools plugin
   (0.10.6) sets the main binary's `sharedLibrary` convention to true whenever `java-library` is
@@ -13,7 +24,6 @@ Records what has changed in the codebase. Entries are factual and added as work 
   provider. The `native-image` workflow's smoke test fails unless the image is an executable that
   answers `--version` and `--help`; it no longer passes on a shared library or a binary that fails
   at runtime. The `-H:+BuildReport` diagnostic is removed.
-
 - Follow-ups to the #489 review (#496, #497, #498):
   - Erasing one segment no longer drops another segment's admission lookups (#496). The erasure
     removed the erased record ids from every segment's claim-key, content-hash and derived-source
@@ -28,9 +38,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
     certificates) on a route is a finding. The report's existing reads are each allowlisted by call
     site with the reason they are safe.
   - The dreamed duplicate merge keeps the highest-trust copy, a pinned copy before an unpinned one
-    of the same trust, and the earliest among equals, as compaction does (#498). It always kept the
-    earliest, so a later copy of higher trust was never merged while `deduplicate` retired the
-    lower-trust copy.
+    of the same trust, and the earliest among equals (#498). It always kept the earliest, so a later
+    copy of higher trust was never merged. `deduplicate` does not use this rule yet: it keeps the
+    earliest copy and never retires one recorded earlier than the copy it compares from. The two
+    disagree only when the elected survivor is not the earliest copy (a later copy of higher trust,
+    or a later pinned copy of equal trust); then `deduplicate` keeps both the earliest copy and
+    that survivor.
+  - When one proposal invalidates a duplicate group's survivor, the group is regrouped around a
+    survivor elected by the same rule (`MemoryStore.duplicateSurvivor`, shared by the stage and
+    the regrouping) over every open copy of the group, a pinned one included, not around the
+    earliest proposed copy still open (#499 review, #504 review). Before, the regrouped merge
+    could close a CORROBORATED copy in favour of a REPORTED one, which acceptance refused, or miss
+    a pinned copy of higher trust, and the real merge waited for the next run.
 - **Breaking:** `GET /api/v1/attachments` requires `userId` (and takes `namespace`); without it
   the answer is 400. It lists only the caller's attachments and those onto its segment. A client
   that listed every attachment must now ask per user. `/api/v1/config` reports `attachments` as a

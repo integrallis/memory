@@ -116,6 +116,13 @@ class DefaultConfigUnchangedTest {
     expected.remove("attachments");
     actual.remove("attachments");
     assertThat(now).containsEntry("attachments", "0");
+    // Changed deliberately by the #499 review (the same owner decision): how many segments the
+    // profile overrides the write policy for, never their names; "" became "0".
+    expected.remove("profile.admission.scopes");
+    actual.remove("profile.admission.scopes");
+    assertThat(now).containsEntry("profile.admission.scopes", "0");
+    // Added by the #499 review: the count beside admissionPolicy, 0 with no overrides.
+    assertThat(now).containsEntry("admissionPolicyOverrides", "0");
     // Changed deliberately by #367: stale_after is read as the OKF v0.2 text's datetime as well as
     // the older date, so the policy names an instant rather than only the start of a date.
     expected.remove("authoredLifecycle");
