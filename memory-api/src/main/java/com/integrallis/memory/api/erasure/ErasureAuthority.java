@@ -173,6 +173,13 @@ public interface ErasureAuthority {
       var decision = authority.authorize(request);
       return decision == null ? new Decision.Denied(FAILED) : decision;
     } catch (RuntimeException e) {
+      // Logged with the stack trace, without the request: its toString withholds the credential
+      // anyway, but the authority's own message may carry detail an operator needs.
+      System.getLogger(ErasureAuthority.class.getName())
+          .log(
+              System.Logger.Level.WARNING,
+              "erasure authority threw; refusing request " + request.requestId(),
+              e);
       return new Decision.Denied(FAILED);
     }
   }

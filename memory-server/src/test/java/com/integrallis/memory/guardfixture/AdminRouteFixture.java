@@ -71,7 +71,7 @@ public class AdminRouteFixture {
   @PostMapping("/api/v1/things/accessors")
   public String accessors(Memory memory, MemoryScope scope) {
     memory.dreaming().proposals(scope);
-    return memory.secured().attachments().describe();
+    return String.valueOf(memory.secured().attachments().count());
   }
 
   @PostMapping("/api/v1/things/status")

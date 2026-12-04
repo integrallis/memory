@@ -366,24 +366,28 @@ public final class SecuredMemoryStore {
    */
   public List<String> knownPredicates(Principal principal, MemoryScope scope, int limit) {
     requireTenant(principal, scope);
-    if (isolation.agentPrivate()
-        && principal.type() == com.integrallis.memory.api.security.PrincipalType.AGENT) {
+    var policy = isolation;
+    var isolatedAgent =
+        policy.agentPrivate()
+            && principal.type() == com.integrallis.memory.api.security.PrincipalType.AGENT;
+    // Another agent's claims are left out by their owner, unread; a read claim must pass mayRead.
+    var vocabulary =
+        store.knownPredicates(
+            scope,
+            limit,
+            owner ->
+                !isolatedAgent
+                    || owner.isEmpty()
+                    || owner.equals(principal.id())
+                    || policy.grantFor(principal.id(), owner).isPresent(),
+            record -> mayRead(principal, record));
+    if (isolatedAgent) {
       // A filtering path journals what it withheld (#83), as the review queue and a forget's dry
-      // run do: the claims of other agents whose relations were not offered.
-      var withheld =
-          (int)
-              store.records(scope).stream()
-                  .filter(record -> record.metadata().get("predicate") != null)
-                  .filter(record -> !visibleUnderIsolation(principal, record))
-                  .count();
-      journalWithheld(principal, scope, "the known predicates of " + scope.segmentKey(), withheld);
+      // run do.
+      journalWithheld(
+          principal, scope, "the known predicates of " + scope.segmentKey(), vocabulary.withheld());
     }
-    return store.knownPredicates(
-        scope,
-        limit,
-        MemoryStore.CandidateAccess.of(
-            "read view of " + principal.type() + " " + principal.tenantId() + "/" + principal.id(),
-            record -> mayRead(principal, record)));
+    return vocabulary.predicates();
   }
 
   /**

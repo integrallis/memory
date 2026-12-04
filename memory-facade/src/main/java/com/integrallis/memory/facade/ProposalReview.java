@@ -606,8 +606,10 @@ public final class ProposalReview {
               closed
                   ? "superseded by " + survivorId
                   : kept == com.integrallis.memory.core.MemoryStore.CompactionRetirement.KEPT_PINNED
-                      ? "kept: pinned"
-                      : kept != null ? "kept: its trust is above the survivor's" : "not found");
+                      ? "not applied: kept, pinned"
+                      : kept != null
+                          ? "not applied: kept, its trust is above the survivor's"
+                          : "not found");
         }
         var decision =
             secured.supersedeDerived(

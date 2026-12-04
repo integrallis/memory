@@ -595,7 +595,8 @@ public class ConfigController {
     config.put("derivedOnSourceRetired", memory.engine().derivedSourcePolicy().configName());
     config.put("derivedCascade", com.integrallis.memory.core.MemoryStore.describeDerivedCascade());
     // Which principals are attached to which scopes, and how (#23).
-    config.put("attachments", memory.secured().attachments().describe());
+    // A count, never who is attached to what (owner decision, #489 review).
+    config.put("attachments", String.valueOf(memory.secured().attachments().count()));
     // Kept under the data directory (#222), or for the life of the process without one.
     config.put("attachmentsPersisted", String.valueOf(memory.secured().attachments().persisted()));
     // Agents as principals (#83): what is required, whether agents are private, which grants exist.

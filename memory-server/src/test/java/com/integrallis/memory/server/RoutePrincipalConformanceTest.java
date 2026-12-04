@@ -62,9 +62,10 @@ import org.junit.jupiter.api.Test;
  * serves (that is how #157's {@code working_memory_add} reached the store over REST). Followed:
  * direct calls and every adapter override of them; lambdas and method references from where they
  * are created; every method of an adapter class the route instantiates (an anonymous {@code
- * Runnable} handed to an executor); and every adapter implementation of a JDK or memory-api
- * interface method the route calls ({@code Supplier.get}, an SPI). The graph over-approximates what
- * a request runs.
+ * Runnable} handed to an executor); every adapter implementation of a JDK or memory-api interface
+ * method the route calls ({@code Supplier.get}, an SPI); and static helpers in memory-facade and
+ * memory-api, so a helper one call away from a route is checked like the route (#489 re-review).
+ * The graph over-approximates what a request runs.
  *
  * <p><b>What is refused</b>, at every call in that graph:
  *
@@ -83,22 +84,29 @@ import org.junit.jupiter.api.Test;
  *   <li>{@code subject-as-operator}: on an operator route, a user or agent principal from the
  *       factories or the constructor. An operator route acts as the operator it authenticated,
  *       never as the data subject it acts on (#474).
- *   <li>{@code forged-approval}: on an operator route, an {@code ErasureAuthority} approval the
- *       route builds itself, whose {@code principalFor} would act as whatever name the route chose.
+ *   <li>{@code forged-approval}: on an operator route, an {@code ErasureAuthority} approval built
+ *       in the request, whose {@code principalFor} would act as whatever name was chosen.
+ *   <li>{@code minted-principal}: on an operator route, any call into code outside the adapter that
+ *       hands back a {@code Principal} or an approval (a helper, {@code principalFor}): where the
+ *       operator's principal came from is the question, so each such call is keyed and justified.
  * </ul>
  *
  * <p>Each correct finding is in {@link #ALLOWED}, keyed on its call site (the calling method, the
  * callee's descriptor and the call's index in that method) with the reason it is safe. A second
  * call beside an allowed one is a new finding, and an entry that no longer matches one fails the
- * test, so the list cannot rot into a blanket exemption. The configuration report's calls that name
- * no segment and carry no memory model type are not findings ({@link #CONFIG_REPORT}).
+ * test, so the list cannot rot into a blanket exemption. A key leaves the route out on purpose: an
+ * entry justifies what one call does, which is the same whichever route reaches it, and the failure
+ * message names every route that reaches an unexplained site. Only the configuration report's
+ * engine counters and store accessors are not findings ({@link #configReportCounter}).
  *
  * <p><b>What it cannot see</b> (limits, stated rather than hidden): reflection and method handles
  * built at run time; an implementation outside the adapter code reached through an interface (a
- * library calling back into a store); and a call passing the <em>wrong</em> principal. Before
- * credential identity (S1, #458) a route's principal is built from the request's {@code userId}, so
- * whether it is the right one is a question of identity, not of this graph; the guard checks that a
- * principal is passed and that operator routes do not act as the subject, not whose it is.
+ * library calling back into a store); instance methods of classes outside the adapter code that are
+ * neither the facade nor one of its stores (such a call is checked against the rules above, its
+ * body is not walked); and a call passing the <em>wrong</em> principal. Before credential identity
+ * (S1, #458) a route's principal is built from the request's {@code userId}, so whether it is the
+ * right one is a question of identity, not of this graph; the guard checks that a principal is
+ * passed and that operator routes do not act as the subject, not whose it is.
  */
 class RoutePrincipalConformanceTest {
 
@@ -157,6 +165,9 @@ class RoutePrincipalConformanceTest {
       "the segment's erasure counter (#340): a number for the Memory-Erasure-Epoch header or the"
           + " If-Erasure-Epoch precondition, never a record; the read or write beside it is"
           + " principal-checked";
+  private static final String CONFIG_GETTER =
+      "the configuration report: a server-wide counter, setting or policy description, reported as"
+          + " a number or a setting; names no segment's memories and takes nothing from the request";
   private static final String TYPES =
       "the server's memory-type registry: configuration, the same for every caller";
   private static final String ISOLATION =
@@ -275,12 +286,108 @@ class RoutePrincipalConformanceTest {
             + "Ljava/lang/String;Ljava/util/Set;Lapi/security/Sensitivity;)V"
             + " at StructuredServerSettings$Account#principal#1",
         STRUCTURED);
+    // The configuration report's server-wide readings, each keyed on its call site (re-review of
+    // #489: only MemoryStore counters and store accessors are filtered; everything else is listed).
+    for (var entry :
+        List.of(
+            Map.entry(
+                "no-principal Attachments#persisted()Z at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal DreamCadence#dreamDescription()Ljava/lang/String; at ConfigController#putDreaming#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal DreamCadence#dreamStages()Ljava/util/Optional; at ConfigController#putDreaming#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal DreamCadence#failures()J at ConfigController#putDreaming#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal DreamCadence#fired(Lcore/dreaming/DreamCadence$Cause;)J at ConfigController#putDreaming#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal DreamCadence#lastFailure()Ljava/util/Optional; at ConfigController#putDreaming#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal DreamCadence#lastRun()Ljava/util/Optional; at ConfigController#putDreaming#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal DreamCadence#nextDue()Ljava/util/Optional; at ConfigController#putDreaming#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal DreamCadence#proposalsDropped()J at ConfigController#putDreaming#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal DreamCadence#proposalsHeld()I at ConfigController#putDreaming#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal DreamCadence#runs()J at ConfigController#putDreaming#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal DreamCadence#triggers()Lcore/dreaming/DreamTriggers; at ConfigController#putDreaming#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal ErasurePurge#entries()Ljava/util/List; at ConfigController#config#1",
+                "the configuration report: the size of the erasure ledger, a number; no entry is reported"),
+            Map.entry(
+                "no-principal ErasurePurge#passes()J at ConfigController#config#1", CONFIG_GETTER),
+            Map.entry(
+                "no-principal ErasurePurge#pending()Ljava/util/List; at ConfigController#config#1",
+                "the configuration report: how many erasures await the purge pass, a number; no entry is reported"),
+            Map.entry(
+                "no-principal Memory#admissionSettings()Lapi/admission/AdmissionSettings; at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal Memory#admissionSettings()Lapi/admission/AdmissionSettings; at ConfigController#config#2",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal Memory#durableStorage()Ljava/util/Optional; at ConfigController#putStorage#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal Memory#followOnDerivationsDroppedByErasure()J at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal Memory#longTexts()Lcore/WindowedEmbedder$Stats; at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal Memory#sessionDiscards()Lcore/WorkingMemorySessions$Discards; at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal Memory#taskOutcomeGate()Z at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal Memory#tierDerivationsDroppedByErasure()J at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal Memory#tornBytesDropped()Ljava/util/Map; at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal SecuredMemoryStore#attachments()Lsecurity/Attachments; at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal SecuredMemoryStore#attachments()Lsecurity/Attachments; at ConfigController#config#2",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal SecuredMemoryStore#isolation()Lapi/security/IsolationPolicy; at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal SecuredMemoryStore#recallWithheldByClearance()J at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal SecuredMemoryStore#validator()Ljava/util/Optional; at ConfigController#config#1",
+                CONFIG_GETTER))) {
+      allowed.put(entry.getKey(), entry.getValue());
+    }
     allowed.put(
-        "no-principal Attachments#describe()Ljava/lang/String; at ConfigController#config#1",
-        "OPEN QUESTION for the owner, recorded rather than hidden: /api/v1/config reports every"
-            + " tenant's attachments to any token holder, as GET /api/v1/attachments did before the"
-            + " #489 review. Changing a /config field is a user-facing change and is left to the"
-            + " owner");
+        "no-principal Attachments#count()I at ConfigController#config#1",
+        "the configuration report: how many attachments the server holds, naming nobody (owner"
+            + " decision, #489 review)");
+    allowed.put(
+        "minted-principal ErasureAuthority$Decision$Allowed#principalFor(Lapi/model/MemoryScope;)"
+            + "Lapi/security/Principal; at ErasureController#erase#1",
+        "the erasure's principal: the approver of an Allowed that ErasureAuthority.decide returned"
+            + " from the installed authority, after the credential check (#474); a forged approval"
+            + " on this route is its own finding");
     return allowed;
   }
 
@@ -291,11 +398,27 @@ class RoutePrincipalConformanceTest {
    */
   private static final String CONFIG_REPORT = "ConfigController#config";
 
-  /** Whether a finding reached only from the configuration report is one of its counters. */
+  /**
+   * Whether a finding reached only from the configuration report is one of the engine's counters or
+   * settings: a {@code MemoryStore} method carrying no memory model type, or a facade accessor that
+   * only hands out a store (every call on that store is checked in turn). Any other facade or store
+   * call, whatever it takes or returns, is a finding to key above (re-review of #489: {@code
+   * memory.erasureStatus(ns, user)} added to the report leaked another segment's certificate).
+   */
   static boolean configReportCounter(String site) {
-    return site.startsWith("no-principal ")
-        && !site.contains("Lapi/model/")
-        && !site.contains("Attachments#describe");
+    if (!site.startsWith("no-principal ")) {
+      return false;
+    }
+    var call = site.substring("no-principal ".length(), site.indexOf(" at "));
+    if (call.startsWith("MemoryStore#")) {
+      return !call.contains("Lapi/model/");
+    }
+    return call.startsWith("Memory#")
+        && call.contains("()L")
+        && STORES.stream()
+            .anyMatch(
+                store ->
+                    call.endsWith("()" + "L" + store.replace("com/integrallis/memory/", "") + ";"));
   }
 
   @Test
@@ -429,7 +552,7 @@ class RoutePrincipalConformanceTest {
         "no-principal DreamCadence#proposals",
         "no-principal Memory#secured",
         "no-principal SecuredMemoryStore#attachments",
-        "no-principal Attachments#describe");
+        "no-principal Attachments#count");
     assertFound(
         graph.walk(fixture.get("AdminRouteFixture#status")), "no-principal Memory#erasureStatus");
     // Behind static helpers outside the adapter code (re-review of #489): the helper is walked,
@@ -656,6 +779,11 @@ class RoutePrincipalConformanceTest {
           for (var callee : callees) {
             var site = sites.merge(callee, 1, Integer::sum);
             check(at, callee, site, operatorRoute, found);
+            if (staticHelper(element, callee)) {
+              // A static helper outside the adapter code (memory-facade, memory-api) runs in the
+              // request as surely as adapter code does (#489 re-review), so it is walked too.
+              queue.add(callee);
+            }
             if (adapter(callee.owner())) {
               queue.addAll(targets(callee));
               if (callee.name().equals("<init>")) {
@@ -717,7 +845,9 @@ class RoutePrincipalConformanceTest {
               && parameters(at.descriptor()).contains(PRINCIPAL))) {
         found.putIfAbsent("unchecked-twin " + call, at.toString());
       }
-      if (callee.owner().equals(PRINCIPAL_CLASS) && callee.name().equals("<init>")) {
+      if (callee.owner().equals(PRINCIPAL_CLASS)
+          && callee.name().equals("<init>")
+          && !at.owner().equals(PRINCIPAL_CLASS)) {
         // The canonical constructor, not a factory: a principal assembled field by field.
         found.putIfAbsent(
             (operatorRoute ? "subject-as-operator " : "principal-constructed ") + call,
@@ -727,6 +857,17 @@ class RoutePrincipalConformanceTest {
           && callee.owner().equals(PRINCIPAL_CLASS)
           && (callee.name().equals("user") || callee.name().equals("agent"))) {
         found.putIfAbsent("subject-as-operator " + call, at.toString());
+      }
+      var returns =
+          MethodTypeDesc.ofDescriptor(callee.descriptor()).returnType().descriptorString();
+      if (operatorRoute
+          && !adapter(callee.owner())
+          && !callee.owner().equals(PRINCIPAL_CLASS)
+          && (returns.equals(PRINCIPAL) || returns.equals("L" + APPROVAL + ";"))) {
+        // A principal or an approval handed back by code outside the adapter (a helper, an
+        // approval's principalFor): on an operator route, where it came from is the question
+        // (#489 re-review), so each such call is keyed and justified.
+        found.putIfAbsent("minted-principal " + call, at.toString());
       }
       if (operatorRoute && callee.owner().equals(APPROVAL) && callee.name().equals("<init>")) {
         // An approval the route wrote itself: principalFor on it would act as whoever the route
@@ -891,6 +1032,15 @@ class RoutePrincipalConformanceTest {
         }
       }
       return names;
+    }
+
+    /** A static call into memory-facade or memory-api code other than the facade class itself. */
+    private static boolean staticHelper(java.lang.classfile.CodeElement element, MethodRef callee) {
+      return element instanceof InvokeInstruction call
+          && call.opcode() == java.lang.classfile.Opcode.INVOKESTATIC
+          && !callee.owner().equals(MEMORY)
+          && (callee.owner().startsWith("com/integrallis/memory/facade/")
+              || callee.owner().startsWith("com/integrallis/memory/api/"));
     }
 
     /**

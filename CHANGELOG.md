@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- **Breaking:** `GET /api/v1/attachments` requires `userId` (and takes `namespace`); without it
+  the answer is 400. It lists only the caller's attachments and those onto its segment. A client
+  that listed every attachment must now ask per user. `/api/v1/config` reports `attachments` as a
+  count (`0` with none), never the list. Both are owner decisions on the #489 review.
 - Principal bypasses (#474, #157, #473, #268):
   - Erasure runs as the approver the `ErasureAuthority` established, a service principal acting
     for the subject (`ErasureAuthority.Decision.Allowed#principalFor`), on the REST route and the
@@ -27,7 +31,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
     and `namespace` and, like the answer to `POST`, lists only the caller's attachments and those
     onto its segment (`Memory.attachments`); before, both listed every tenant's.
   - An accepted dreamed merge (`MemoryStore.retireInFavourOf`) keeps a pinned target and one above
-    the survivor's trust, as compaction does, with a `REFUSED` journal line.
+    the survivor's trust, as compaction does, with a `REFUSED` journal line, and the outcome says
+    `not applied`. The duplicate-merge stage no longer proposes such a target, so it is not proposed
+    and refused on every run.
+  - The vocabulary offered to an agent's fact extraction leaves other agents' claims out through an
+    owner index, without reading them; a call reads about one record per relation offered.
+  - `Attachments.describe()` (every tenant's attachments) is removed; `describeFor(principal)` and
+    `count()` replace it.
   - Without `X-Erasure-Credential` (CLI: `MEMORY_ERASURE_CREDENTIAL`) an erasure or its status is
     refused before the authority is asked (`ErasureAuthority.decide`): holding the credential is the
     erasure capability until S1 (#458).

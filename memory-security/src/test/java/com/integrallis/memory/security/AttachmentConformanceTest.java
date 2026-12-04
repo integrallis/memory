@@ -160,7 +160,7 @@ class AttachmentConformanceTest {
       store.attach(AGENT, WORK, AccessMode.READ_WRITE);
       store.attach(AGENT, WORK, AccessMode.READ_ONLY);
       assertThat(store.attachments().modeFor(AGENT, WORK)).contains(AccessMode.READ_ONLY);
-      assertThat(store.attachments().describe())
+      assertThat(store.attachments().describeFor(AGENT))
           .contains("acme/ops-agent -> acme/runbook: READ_ONLY");
     }
   }
