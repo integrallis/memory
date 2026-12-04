@@ -65,6 +65,14 @@ final class MemoryFilters {
   static final String EXPIRED_AT = "_expiredAt";
 
   /**
+   * The record's invalidation claims, each {@code <at>@<recordedAt>} in epoch millis ({@code at}
+   * rounded up, as {@link #VALID_TO} is), joined by {@code ;}: what reading validity as known at an
+   * instant needs (#293 re-review), since {@link #VALID_TO} counts every claim, including ones
+   * recorded later. Empty for an open record; absent on a document written before it existed.
+   */
+  static final String CLAIMS = "_claims";
+
+  /**
    * Prefix for the record's own metadata.
    *
    * <p>Namespaced because a caller's metadata key is arbitrary and could otherwise collide with a
@@ -134,6 +142,17 @@ final class MemoryFilters {
     out.put(VALID_TO, MetadataValue.of(epochMillisCeiling(validity.validTo())));
     out.put(RECORDED_AT, MetadataValue.of(epochMillis(validity.recordedAt())));
     out.put(EXPIRED_AT, MetadataValue.of(epochMillisCeiling(validity.expiredAt())));
+    var claims = new StringBuilder();
+    for (var claim : validity.invalidations()) {
+      if (!claims.isEmpty()) {
+        claims.append(';');
+      }
+      claims
+          .append((long) epochMillisCeiling(claim.at()))
+          .append('@')
+          .append((long) epochMillis(claim.recordedAt()));
+    }
+    out.put(CLAIMS, MetadataValue.of(claims.toString()));
 
     record.metadata().forEach((k, v) -> out.put(METADATA_PREFIX + k, MetadataValue.of(v)));
     return out;
@@ -186,9 +205,11 @@ final class MemoryFilters {
               var t = epochMillis(at);
               clauses.add(new Filter.NumericRange(VALID_FROM, null, false, t, true));
               // The validTo column is the earliest claim of all, including claims recorded after
-              // a knownAt. With knownAt, MemoryFilter.matches reads validity as known then, which
-              // a column cannot express: the upper bound is left to the caller's exact check
-              // (recall re-filters every hit), so the pushdown keeps a superset, never fewer.
+              // a knownAt. With knownAt, validity is read as known then, which a range clause
+              // cannot express, so the pushdown leaves the upper bound out and the engine returns
+              // a superset. matches (below) reads it exactly from CLAIMS, and the index applies it
+              // to every candidate before cutting to k, deepening until k hold: recall gets the k
+              // records that held as known then, as the brute-force index returns them.
               if (filter.knownAt().isEmpty()) {
                 clauses.add(new Filter.NumericRange(VALID_TO, t, false, null, false));
               }
@@ -246,7 +267,11 @@ final class MemoryFilters {
     }
     if (filter.validAt().isPresent()) {
       var t = epochMillis(filter.validAt().get());
-      if (!(number(metadata, VALID_FROM) <= t && number(metadata, VALID_TO) > t)) {
+      var validTo =
+          filter.knownAt().isPresent()
+              ? validToKnownAt(metadata, epochMillis(filter.knownAt().get()))
+              : number(metadata, VALID_TO);
+      if (!(number(metadata, VALID_FROM) <= t && validTo > t)) {
         return false;
       }
     }
@@ -265,6 +290,29 @@ final class MemoryFilters {
       }
     }
     return true;
+  }
+
+  /**
+   * The end of the valid window as known at {@code knownAt}: the earliest claim recorded by then
+   * ({@link MemoryFilter#matches}'s reading). A document without {@link #CLAIMS}, written before it
+   * existed, answers open, so it is kept and the caller's exact check on the record decides.
+   */
+  static double validToKnownAt(Map<String, MetadataValue> metadata, double knownAt) {
+    var encoded = text(metadata, CLAIMS);
+    if (encoded == null) {
+      return OPEN;
+    }
+    var end = OPEN;
+    if (encoded.isEmpty()) {
+      return end;
+    }
+    for (var claim : encoded.split(";")) {
+      var at = claim.indexOf('@');
+      if (Double.parseDouble(claim.substring(at + 1)) <= knownAt) {
+        end = Math.min(end, Double.parseDouble(claim.substring(0, at)));
+      }
+    }
+    return end;
   }
 
   private static String text(Map<String, MetadataValue> metadata, String key) {

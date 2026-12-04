@@ -1374,6 +1374,10 @@ public final class VectorCollectionIndex implements VectorIndex {
     // whole collection; until then the pool widens fourfold.
     var filtered = !filter.isUnconstrained();
     var expansion = 4.0f;
+    // With a known-time the pushdown cannot bound validTo (the column counts claims recorded
+    // later), so the engine's candidates are a superset: each is checked exactly here, before the
+    // cut to k, or closed records would take the slots of ones that held (#293 re-review).
+    var exactAfter = filter.validAt().isPresent() && filter.knownAt().isPresent();
     while (true) {
       var request =
           SearchRequest.builder(unitQuery, fetch)
@@ -1381,13 +1385,16 @@ public final class VectorCollectionIndex implements VectorIndex {
               .filterExpansion(expansion)
               .includeVector(true)
               .includeText(false)
-              .includeMetadata(false)
+              .includeMetadata(exactAfter)
               .build();
       var hits = collection.search(request).hits();
       var scored = new ArrayList<ScoredId>(hits.size());
       for (var hit : hits) {
         if (PLACEHOLDER_ID.equals(hit.id())) {
           continue; // the erasure purge's placeholder, live for an instant (#317)
+        }
+        if (exactAfter && !MemoryFilters.matches(filter, hit.document().metadata())) {
+          continue;
         }
         scored.add(new ScoredId(hit.id(), cosine(unitQuery, hit)));
       }
@@ -1402,6 +1409,11 @@ public final class VectorCollectionIndex implements VectorIndex {
         continue;
       }
       var exhausted = hits.size() + tombstones < fetch || fetch >= physical;
+      if (exactAfter && scored.size() < k && !exhausted) {
+        // The exact check left fewer than k: fetch deeper until k hold or nothing is left.
+        fetch = (int) Math.min((long) fetch * 2, collection.physicalSize());
+        continue;
+      }
       var tieStraddlesK =
           scored.size() > k && scored.get(k - 1).score() == scored.getLast().score();
       if (exhausted || !tieStraddlesK) {

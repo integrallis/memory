@@ -65,9 +65,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
     may not read never comes back (`JournalReadPathsConformanceTest`).
   - A time-travel read with a known-time now reads validity as known then: a claim recorded after
     `knownAt` no longer closes the window. Fixed in recall, `MemoryFilter.matches` (and so
-    `GET /api/v1/records?validAt=&knownAt=`) and the CLI's `--as-of --known-at`; the vectors-store
-    pushdown keeps a superset in that case and recall applies the exact check. Before, recall
-    `asOf(t)` after a later retraction returned nothing.
+    `GET /api/v1/records?validAt=&knownAt=`) and the CLI's `--as-of --known-at`. The vectors index
+    stores each record's claims in its document metadata (`_claims`) so its exact path reads the
+    same way; its pushdown leaves the validTo bound out under a known-time, and the index checks
+    every candidate exactly before cutting to k, deepening until k hold, so recall returns what
+    the brute-force index returns (`KnownAtParityTest`, `ClosedNeighboursDoNotUnderfetchTest`).
+    Before, recall `asOf(t)` after a later retraction returned nothing.
 
 - CI hygiene and tests that could not tell on from off:
   - The e2e job runs on pushes to main as well as on pull requests; before, a merge never ran it.
