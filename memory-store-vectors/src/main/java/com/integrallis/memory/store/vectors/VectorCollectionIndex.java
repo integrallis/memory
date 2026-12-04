@@ -1449,9 +1449,10 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   /**
-   * True for a document an older build wrote: under the bare id (before #500), without a {@code
-   * _claims} column (before #486, #501), or with one in the floored encoding or unreadable (#494,
-   * #502). Rewriting it with {@link #upsertRecord} gives it the current id and encoding.
+   * True for a document an older build wrote: under the bare id (before #500), with the record's
+   * text (before #379, #330), without a {@code _claims} column (before #486, #501), or with one in
+   * the floored encoding or unreadable (#494, #502). Rewriting it with {@link #upsertRecord} gives
+   * it the current id and encoding.
    */
   @Override
   public boolean needsRefresh(MemoryRecord record) {
@@ -1462,7 +1463,9 @@ public final class VectorCollectionIndex implements VectorIndex {
     if (document == null) {
       return holdsLegacy(segmentKey, record.id());
     }
-    return !MemoryFilters.claimsCurrent(document.metadata());
+    // A document a build before #379 wrote carries the record's text, which no read uses and
+    // erasure would have to reach (#330): rewriting it drops the text and keeps the vector.
+    return document.text() != null || !MemoryFilters.claimsCurrent(document.metadata());
   }
 
   /**
