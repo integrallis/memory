@@ -114,8 +114,8 @@ class IncrementalWriteTest {
   void aWriteCostsBytesInProportionToTheRecord(@TempDir Path dir) {
     var root = dir.resolve("vectors");
     var dimension = 64;
-    var seeded = 1_500;
-    var writes = 1_500;
+    var seeded = 2_500;
+    var writes = 2_500;
     var random = new Random(7);
     try (var index = VectorCollectionIndex.persistentIn(root, dimension)) {
       for (var i = 0; i < seeded; i++) {
@@ -144,6 +144,10 @@ class IncrementalWriteTest {
                 i + 1, seeded + i, recordBytes)
             .isLessThanOrEqualTo(8 * recordBytes);
       }
+      System.out.printf(
+          "[#339] %d writes into %d records: %d bytes written, mean %.0f per write, largest %d;"
+              + " one record %.0f bytes in a generation%n",
+          writes, seeded, total, (double) total / writes, largest, recordBytes);
       assertThat(index.size()).isEqualTo(seeded + writes);
       // The folds still happen: the log does not grow without bound.
       assertThat(largest)
@@ -221,6 +225,8 @@ class IncrementalWriteTest {
       index.upsert(record("a"), new float[] {1, 0, 0});
       index.commit();
       index.upsert(record("b"), new float[] {0, 1, 0});
+      index.commit();
+      index.upsert(record("c"), new float[] {0, 0, 1});
       index.commit();
     }
     var log = root.resolve(LOG);

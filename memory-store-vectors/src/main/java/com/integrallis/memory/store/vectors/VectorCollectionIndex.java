@@ -148,7 +148,54 @@ public final class VectorCollectionIndex implements VectorIndex {
   /** The generation the collection was at when opened, to tell whether this index published. */
   private final long generationAtOpen;
 
+  /**
+   * The write log (#339), or {@code null} for a collection with no storage root or one shipped to
+   * an object store, which commit a generation per commit as before.
+   */
+  private final WriteLog log;
+
+  /** Writes staged since the last {@link #commit()}, in order; guarded by {@link #commitLock}. */
+  private final List<WriteLog.Op> unlogged = new ArrayList<>();
+
+  /**
+   * Documents written by a logged commit and not yet in a generation, by document id: what search,
+   * lookups and {@link #size} read over the collection, which does not report them until the log is
+   * folded. Each holds its unit vector.
+   */
+  private final ConcurrentHashMap<String, Document> logged = new ConcurrentHashMap<>();
+
+  /** Document ids deleted by a logged commit and not yet in a generation. */
+  private final java.util.Set<String> loggedDeletes = ConcurrentHashMap.newKeySet();
+
+  /** Bytes of the generation the collection serves, measured when one is written or opened. */
+  private volatile long generationBytes;
+
+  /** The log length below which it is never folded; see {@link #FOLD_MINIMUM_BYTES}. */
+  private volatile long foldMinimumBytes = FOLD_MINIMUM_BYTES;
+
+  /**
+   * The write log is folded into a generation once it holds at least this fraction's reciprocal of
+   * the generation's bytes (#339): a quarter. A fold writes the whole collection, about {@code
+   * FOLD_DIVISOR} times the log's bytes, once per log of that size, so folding costs at most {@code
+   * FOLD_DIVISOR} frames' bytes per logged write on top of the write's own frame, however large the
+   * collection. A smaller divisor folds less often and keeps more writes in the log, which search
+   * scans exactly and an open replays.
+   */
+  static final int FOLD_DIVISOR = 4;
+
+  /**
+   * The log is not folded below this many bytes, so a small collection does not write a generation
+   * every few writes (#339). One MiB is about 500 writes of 384-dimensional records, which an open
+   * replays in a few milliseconds of parsing.
+   */
+  static final long FOLD_MINIMUM_BYTES = 1L << 20;
+
   private VectorCollectionIndex(VectorCollection collection, int dimension, OpenReport opened) {
+    this(collection, dimension, opened, false);
+  }
+
+  private VectorCollectionIndex(
+      VectorCollection collection, int dimension, OpenReport opened, boolean writeLog) {
     this.collection = Objects.requireNonNull(collection, "collection");
     this.dimension = dimension;
     this.opened = opened;
@@ -157,6 +204,76 @@ public final class VectorCollectionIndex implements VectorIndex {
     if (collection.contains(PLACEHOLDER_ID)) {
       collection.delete(PLACEHOLDER_ID);
       collection.commit();
+    }
+    var root = collection.config().storageRoot();
+    if (writeLog && root != null) {
+      WriteLog.Opened opening;
+      try {
+        opening = WriteLog.open(root, dimension);
+      } catch (WriteLog.Damaged damaged) {
+        collection.close();
+        throw refusal(
+            root,
+            "its write log " + root.resolve(WriteLog.FILE) + " is damaged: " + damaged.getMessage(),
+            damaged);
+      }
+      this.log = opening.log();
+      replay(opening.ops());
+      this.generationBytes = currentGenerationBytes();
+    } else {
+      this.log = null;
+    }
+  }
+
+  /**
+   * Applies the write log's operations, in order, as the commits that logged them did: staged in
+   * the collection and read over it, never written, so an opener that only reads changes nothing.
+   */
+  private void replay(List<WriteLog.Op> ops) {
+    for (var op : ops) {
+      switch (op) {
+        case WriteLog.Upsert(var document) -> {
+          var id = document.id();
+          collection.upsert(document);
+          stagedDeletes.remove(id);
+          loggedDeletes.remove(id);
+          logged.put(id, document);
+          vectors.put(id, document.vector().clone());
+          var metadata = document.metadata();
+          if (metadata.get(MemoryFilters.SEGMENT)
+                  instanceof com.integrallis.vectors.core.MetadataValue.Str segment
+              && metadata.get(MemoryFilters.AGENT)
+                  instanceof com.integrallis.vectors.core.MetadataValue.Str agent) {
+            addMember(id, segment.value(), agent.value());
+          }
+        }
+        case WriteLog.Delete(var id) -> {
+          collection.delete(id);
+          logged.remove(id);
+          loggedDeletes.add(id);
+          stagedDeletes.add(id);
+          vectors.remove(id);
+          removeMember(id);
+        }
+      }
+    }
+  }
+
+  /** The bytes of the generation the collection serves, or 0 when it has none on disk. */
+  private long currentGenerationBytes() {
+    var root = collection.config().storageRoot();
+    var current = collection.generationNumber();
+    if (root == null || current < 0) {
+      return 0L;
+    }
+    try (var files = Files.list(generationDirectory(root, current))) {
+      var total = 0L;
+      for (var file : files.toList()) {
+        total += Files.size(file);
+      }
+      return total;
+    } catch (IOException | UncheckedIOException e) {
+      return 0L; // pruned or not yet written; the fold threshold then rests on its minimum
     }
   }
 
@@ -228,7 +345,7 @@ public final class VectorCollectionIndex implements VectorIndex {
           stored.get(),
           null);
     }
-    return new VectorCollectionIndex(collection, dimension, opening.report());
+    return new VectorCollectionIndex(collection, dimension, opening.report(), shipping == null);
   }
 
   /**
@@ -269,7 +386,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     var stored = probe.config().recipe();
     if (stored.isPresent()) {
       if (stored.get().recipeHash().equals(recipe.recipeHash())) {
-        return new VectorCollectionIndex(probe, dimension, opening.report());
+        return new VectorCollectionIndex(probe, dimension, opening.report(), shipping == null);
       }
       probe.close();
       throw new EmbeddingSpaceMismatchException(
@@ -285,7 +402,9 @@ public final class VectorCollectionIndex implements VectorIndex {
           stored.get(),
           recipe);
     }
-    var holdsVectors = probe.size() > 0;
+    // Vectors committed to the write log count too (#339): they are as unattested as a
+    // generation's.
+    var holdsVectors = probe.size() > 0 || WriteLog.holdsFrames(storageRoot);
     probe.close();
     if (holdsVectors) {
       throw new EmbeddingSpaceMismatchException(
@@ -536,7 +655,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     }
     var opening = openPersistent(storageRoot, recipe.dimension(), recipe, shipping);
     return new VectorCollectionIndex(
-        opening.collection(), recipe.dimension(), earlier.then(opening.report()));
+        opening.collection(), recipe.dimension(), earlier.then(opening.report()), shipping == null);
   }
 
   /**
@@ -1041,6 +1160,12 @@ public final class VectorCollectionIndex implements VectorIndex {
       if (Files.exists(pointer)) {
         Files.move(pointer, staging.resolve(FileFormat.CURRENT_FILE));
       }
+      // The write log too (#339): the rebuild re-embeds every record from the document store, and
+      // nothing written over the discarded generations is replayed onto the empty collection.
+      var writeLog = storageRoot.resolve(WriteLog.FILE);
+      if (Files.exists(writeLog)) {
+        Files.move(writeLog, staging.resolve(WriteLog.FILE));
+      }
       deleteRecursively(staging);
     } catch (IOException e) {
       throw new UncheckedIOException("cannot discard the damaged collection at " + storageRoot, e);
@@ -1283,9 +1408,14 @@ public final class VectorCollectionIndex implements VectorIndex {
   private void write(MemoryRecord record, float[] unit) {
     var segmentKey = record.scope().segmentKey();
     var documentId = documentId(segmentKey, record.id());
-    collection.upsert(
-        Document.withHash(
-            documentId, unit, record.contentHash(), MemoryFilters.metadataOf(record)));
+    var document =
+        Document.withHash(documentId, unit, record.contentHash(), MemoryFilters.metadataOf(record));
+    synchronized (commitLock) {
+      collection.upsert(document);
+      if (log != null) {
+        unlogged.add(new WriteLog.Upsert(document));
+      }
+    }
     stagedDeletes.remove(documentId);
     // Rewritten in the current encoding: whatever was unreadable before is gone (review of #505).
     malformedClaims.remove(documentId);
@@ -1328,7 +1458,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     Objects.requireNonNull(record, "record");
     var segmentKey = record.scope().segmentKey();
     var documentId = documentId(segmentKey, record.id());
-    var document = live(documentId) ? collection.get(documentId) : null;
+    var document = live(documentId) ? document(documentId) : null;
     if (document == null) {
       return holdsLegacy(segmentKey, record.id());
     }
@@ -1372,8 +1502,27 @@ public final class VectorCollectionIndex implements VectorIndex {
     malformedClaims.remove(documentId);
     synchronized (commitLock) {
       stagedDeletes.add(documentId);
-      return collection.delete(documentId);
+      if (log != null) {
+        unlogged.add(new WriteLog.Delete(documentId));
+      }
+      var inLog = logged.containsKey(documentId);
+      return collection.delete(documentId) || inLog;
     }
+  }
+
+  /**
+   * The document stored under {@code documentId}, as a search sees it: the version a logged commit
+   * wrote, or else the collection's, or null for one deleted since the last generation.
+   */
+  private Document document(String documentId) {
+    var inLog = logged.get(documentId);
+    if (inLog != null) {
+      return inLog;
+    }
+    if (stagedDeletes.contains(documentId)) {
+      return null;
+    }
+    return collection.get(documentId);
   }
 
   /**
@@ -1384,8 +1533,63 @@ public final class VectorCollectionIndex implements VectorIndex {
   private void commitCollection() {
     synchronized (commitLock) {
       collection.commit();
+      // Every staged write, logged or not, is in the generation now: the log has nothing left to
+      // replay, and nothing need be read over the collection.
       stagedDeletes.clear();
+      unlogged.clear();
+      logged.clear();
+      loggedDeletes.clear();
+      if (log != null) {
+        log.delete();
+        generationBytes = currentGenerationBytes();
+      }
     }
+  }
+
+  /**
+   * Appends the writes staged since the last commit to the write log, durably, and makes them
+   * visible to search (#339). Folds the log into a generation once it reaches {@link
+   * #FOLD_DIVISOR}'s share of the generation's bytes, and not below {@link #FOLD_MINIMUM_BYTES}.
+   */
+  private void commitLogged() {
+    synchronized (commitLock) {
+      log.append(unlogged);
+      for (var op : unlogged) {
+        switch (op) {
+          case WriteLog.Upsert(var document) -> {
+            logged.put(document.id(), document);
+            loggedDeletes.remove(document.id());
+          }
+          case WriteLog.Delete(var id) -> {
+            logged.remove(id);
+            loggedDeletes.add(id);
+          }
+        }
+      }
+      unlogged.clear();
+      // A collection with no document in any generation folds at once: its first generation with
+      // work is what records the embedding recipe on disk (vectors writes recipe.json and the
+      // manifest's anchor then), so the recipe checks at open see it. It costs that commit's
+      // documents only.
+      if (collection.physicalSize() == 0
+          || foldMinimumBytes <= 0
+          || log.length() >= Math.max(foldMinimumBytes, generationBytes / FOLD_DIVISOR)) {
+        commitCollection();
+      }
+    }
+  }
+
+  /**
+   * Test seam (#339): the log length below which it is never folded; 0 or less folds it at every
+   * commit, a generation per commit as before the log existed, for tests of generation handling.
+   */
+  void foldMinimumBytes(long bytes) {
+    this.foldMinimumBytes = bytes;
+  }
+
+  /** Bytes the write log holds, header included; 0 with no log; for tests. */
+  long writeLogBytes() {
+    return log == null ? 0L : log.length();
   }
 
   @Override
@@ -1471,7 +1675,19 @@ public final class VectorCollectionIndex implements VectorIndex {
   @Override
   public int size() {
     // The erasure purge's placeholder is not a memory, even for the instant it is live (#317).
-    return collection.size() - (collection.contains(PLACEHOLDER_ID) ? 1 : 0);
+    var size = collection.size() - (collection.contains(PLACEHOLDER_ID) ? 1 : 0);
+    // Writes a logged commit published, which the collection does not count until the log folds.
+    for (var id : logged.keySet()) {
+      if (!collection.contains(id)) {
+        size++;
+      }
+    }
+    for (var id : loggedDeletes) {
+      if (collection.contains(id)) {
+        size--;
+      }
+    }
+    return size;
   }
 
   /**
@@ -1504,7 +1720,7 @@ public final class VectorCollectionIndex implements VectorIndex {
       throw new IllegalArgumentException(
           "query has " + query.length + " dimensions, index has " + dimension);
     }
-    if (collection.size() == 0) {
+    if (collection.size() == 0 && logged.isEmpty()) {
       return List.of();
     }
     // Over-fetch by exactly the tombstone count. A collection keeps superseded versions until it
@@ -1518,11 +1734,21 @@ public final class VectorCollectionIndex implements VectorIndex {
     // see. (Recall's access-time touch used to add one per returned record; since #339 it does not
     // write to this collection.)
     var tombstones = Math.max(0, collection.physicalSize() - collection.size());
+    // Documents the engine still holds that a logged commit replaced or deleted (#339): the engine
+    // returns them and they are dropped below, so they are over-fetched like tombstones.
+    tombstones += logged.size() + stagedDeletes.size();
     var unitQuery = normalised(query);
     var candidates = selectiveCandidates(filter, k);
     if (candidates != null) {
       return exactScan(unitQuery, k, filter, candidates);
     }
+    if (collection.size() == 0) {
+      // Everything is in the write log: no engine pass to make.
+      return exactScan(unitQuery, k, filter, filterCandidates(filter));
+    }
+    // The documents a logged commit wrote, scored exactly: the engine does not see them until the
+    // log is folded into a generation (#339).
+    var fromLog = scoreLogged(unitQuery, filter);
     var pushedDown = MemoryFilters.toFilter(filter);
     // Widen until the k-th score is strictly above the last one fetched, or everything that could
     // match was fetched. Otherwise a run of tied scores straddling k is cut wherever the engine's
@@ -1557,6 +1783,9 @@ public final class VectorCollectionIndex implements VectorIndex {
         if (stagedDeletes.contains(documentId)) {
           continue; // deleted since the last commit (review of #505)
         }
+        if (logged.containsKey(documentId)) {
+          continue; // replaced by a logged commit, whose version fromLog scored (#339)
+        }
         if (exactAfter
             && !MemoryFilters.matches(
                 filter, hit.document().metadata(), () -> malformedClaims.add(documentId))) {
@@ -1564,11 +1793,12 @@ public final class VectorCollectionIndex implements VectorIndex {
         }
         scored.add(new ScoredId(recordIdOf(documentId), cosine(unitQuery, hit)));
       }
+      scored.addAll(fromLog);
       // The order and tie-break of BruteForceVectorIndex, so the two answer alike wherever the
       // engine's candidates contain the exact answer.
       scored.sort(
           Comparator.comparingDouble(ScoredId::score).reversed().thenComparing(ScoredId::id));
-      var physical = Math.max(1, collection.physicalSize());
+      var physical = Math.max(1, collection.physicalSize() + logged.size());
       if (scored.size() < k && scored.size() < size()) {
         // Short of k: the one rule for every filter path (#494). A short answer is never read as
         // "nothing more matches". The engine's filtered traversal skips non-matching and deleted
@@ -1600,6 +1830,36 @@ public final class VectorCollectionIndex implements VectorIndex {
       }
       fetch = (int) Math.min((long) fetch * 2, physical);
     }
+  }
+
+  /**
+   * The documents a logged commit wrote that match {@code filter}, scored as the engine's hits are
+   * ({@link #cosine}, the exact scan's arithmetic), so a ranking does not depend on whether a
+   * document is still in the log or already in a generation (#339).
+   */
+  private List<ScoredId> scoreLogged(float[] unitQuery, MemoryFilter filter) {
+    if (logged.isEmpty()) {
+      return List.of();
+    }
+    var out = new ArrayList<ScoredId>();
+    for (var entry : logged.entrySet()) {
+      var id = entry.getKey();
+      var document = entry.getValue();
+      if (stagedDeletes.contains(id)
+          || !MemoryFilters.matches(filter, document.metadata(), () -> malformedClaims.add(id))) {
+        continue;
+      }
+      out.add(new ScoredId(recordIdOf(id), dot(unitQuery, document.vector())));
+    }
+    return out;
+  }
+
+  private static float dot(float[] unitQuery, float[] stored) {
+    double sum = 0.0;
+    for (var i = 0; i < stored.length; i++) {
+      sum += (double) unitQuery[i] * stored[i];
+    }
+    return (float) sum;
   }
 
   private void addMember(String id, String segment, String agent) {
@@ -1703,7 +1963,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     var scored = new ArrayList<ScoredId>(candidates.size());
     for (var id : candidates) {
       recordsScanned.incrementAndGet();
-      var document = collection.get(id);
+      var document = document(id);
       if (document == null
           || !MemoryFilters.matches(filter, document.metadata(), () -> malformedClaims.add(id))) {
         continue;
@@ -1805,12 +2065,25 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   @Override
   public CommitResult commit() {
-    commitCollection();
-    // Over-fetching keeps results correct however many tombstones there are; this keeps their
-    // number from growing without bound. At twice the live size the rebuild is amortised -- each
-    // compaction at least halves the ratio, so the cost per rewrite stays constant.
-    if (collection.physicalSize() > 2 * Math.max(1, collection.size())) {
-      collection.compact();
+    synchronized (commitLock) {
+      if (log == null) {
+        commitCollection();
+      } else {
+        commitLogged();
+      }
+      // Over-fetching keeps results correct however many tombstones there are; this keeps their
+      // number from growing without bound. At twice the live size the rebuild is amortised -- each
+      // compaction at least halves the ratio, so the cost per rewrite stays constant. Only with
+      // nothing in the log: vectors' compaction publishes staged writes, which would leave the
+      // log's writes in a generation and in the log at once.
+      if (logged.isEmpty()
+          && loggedDeletes.isEmpty()
+          && collection.physicalSize() > 2 * Math.max(1, collection.size())) {
+        collection.compact();
+        if (log != null) {
+          generationBytes = currentGenerationBytes();
+        }
+      }
     }
     return new CommitResult(generation.incrementAndGet());
   }
@@ -1988,8 +2261,14 @@ public final class VectorCollectionIndex implements VectorIndex {
   public void clear() {
     // Ids from the collection, not the cache: after a reopen the cache is cold and clearing it
     // would leave the collection full while reporting success.
-    for (var document : collection.documents()) {
-      collection.delete(document.id());
+    synchronized (commitLock) {
+      for (var document : collection.documents()) {
+        collection.delete(document.id());
+      }
+      // Written by a logged commit: staged in the collection, not listed by it (#339).
+      for (var id : logged.keySet()) {
+        collection.delete(id);
+      }
     }
     vectors.clear();
     members.clear();
@@ -2003,6 +2282,10 @@ public final class VectorCollectionIndex implements VectorIndex {
     var root = collection.config().storageRoot();
     var current = collection.generationNumber();
     collection.close();
+    if (log != null) {
+      // Not folded: the log is what the next open replays, so closing writes no generation.
+      log.close();
+    }
     vectors.clear();
     // Only collections this class opened from disk (opened != null), and only when this index
     // published a generation: see pruneClosed.

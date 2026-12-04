@@ -43,10 +43,11 @@ import org.junit.jupiter.api.io.TempDir;
  *
  * <p>Every commit with staged work writes a whole new generation of the collection, and on main
  * every touching recall had staged work: the touch re-published each returned record, unchanged, to
- * the vector index. A recall now writes no generation; a write still writes exactly one, before it
- * returns, so nothing about write durability changed. And a collection whose retained generations
- * are all damaged is discarded and rebuilt from the document store rather than opening silently
- * empty.
+ * the vector index. A recall now writes no generation. A write writes none either (#339): it is
+ * appended to the index's write log and synced before it returns, so it is as durable as a
+ * generation was, and the log is folded into a generation once it reaches a quarter of the
+ * generation's size. And a collection whose retained generations are all damaged is discarded and
+ * rebuilt from the document store rather than opening silently empty.
  */
 class VectorCommitCadenceTest {
 
@@ -93,7 +94,7 @@ class VectorCommitCadenceTest {
   }
 
   @Test
-  @DisplayName("a touching recall writes no vector generation; a write writes exactly one")
+  @DisplayName("a touching recall writes no vector generation; a write appends to the log, durably")
   void recallWritesNoGeneration(@TempDir Path dir) {
     var root = dir.resolve("vectors");
     try (var store =
@@ -116,8 +117,16 @@ class VectorCommitCadenceTest {
       // The touches were recorded where reads come from.
       assertThat(store.get(SCOPE, "a").orElseThrow().accessCount()).isEqualTo(10L);
 
+      var logBefore = sizes(root).getOrDefault(root.resolve("memory-writes.log"), 0L);
       store.remember(record("c", "jordan has a dog"), new float[] {1, 1});
-      assertThat(newestGeneration(root)).isEqualTo(afterWrites + 1);
+      // Appended to the write log, not a new generation (#339).
+      assertThat(newestGeneration(root)).isEqualTo(afterWrites);
+      assertThat(sizes(root).get(root.resolve("memory-writes.log"))).isGreaterThan(logBefore);
+    }
+    // Durable: a reopen holds it without a reindex.
+    try (var reopened = MemoryServerConfig.vectorsIndex(EMBEDDER, 2, dir.toString(), false)) {
+      assertThat(reopened.contains(SCOPE, "c")).isTrue();
+      assertThat(reopened.size()).isEqualTo(3);
     }
   }
 
@@ -216,6 +225,10 @@ class VectorCommitCadenceTest {
                 i + 1, recordBytes, seeded + i)
             .isLessThanOrEqualTo(8 * recordBytes);
       }
+      System.out.printf(
+          "[#339] 200 remembers into %d records: %d vector-index bytes, mean %.0f; one record %.0f"
+              + " bytes%n",
+          seeded, total, total / 200.0, recordBytes);
     }
   }
 
