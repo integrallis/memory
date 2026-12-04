@@ -17,6 +17,7 @@ package com.integrallis.memory.store.vectors;
 
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.temporal.InvalidationClaim;
 import com.integrallis.vectors.core.MetadataValue;
 import com.integrallis.vectors.core.filter.Filter;
 import java.time.Instant;
@@ -65,12 +66,28 @@ final class MemoryFilters {
   static final String EXPIRED_AT = "_expiredAt";
 
   /**
-   * The record's invalidation claims, each {@code <at>@<recordedAt>} in epoch millis ({@code at}
-   * rounded up, as {@link #VALID_TO} is), joined by {@code ;}: what reading validity as known at an
-   * instant needs (#293 re-review), since {@link #VALID_TO} counts every claim, including ones
-   * recorded later. Empty for an open record; absent on a document written before it existed.
+   * The record's invalidation claims, each {@code <at>@<recordedAt>} in epoch millis, joined by
+   * {@code ;}: what reading validity as known at an instant needs (#293 re-review), since {@link
+   * #VALID_TO} counts every claim, including ones recorded later. Empty for an open record; absent
+   * on a document written before it existed.
+   *
+   * <p>Both instants are rounded <em>up</em> (#494). {@code at} for the reason {@link #VALID_TO}
+   * is. {@code recordedAt} because a claim counts as known when it was recorded no later than the
+   * known-time, which is truncated: floored, a claim recorded later within the known-time's own
+   * millisecond counted as known and closed a window {@link MemoryFilter#matches} leaves open, so
+   * the index dropped a record it keeps. Rounded up, the index can only miss a claim recorded
+   * earlier in that millisecond, keeping a record hydration's exact re-check then removes.
+   *
+   * <p>Only claims that change some known-time's answer are stored, at most {@link #MAX_CLAIMS} of
+   * them; see {@link #claims}.
    */
   static final String CLAIMS = "_claims";
+
+  /**
+   * The most claims {@link #CLAIMS} holds (#494). Reached only when each of 17 or more claims was
+   * recorded after, and closes before, every one stored so far; see {@link #claims}.
+   */
+  static final int MAX_CLAIMS = 16;
 
   /**
    * Prefix for the record's own metadata.
@@ -142,20 +159,54 @@ final class MemoryFilters {
     out.put(VALID_TO, MetadataValue.of(epochMillisCeiling(validity.validTo())));
     out.put(RECORDED_AT, MetadataValue.of(epochMillis(validity.recordedAt())));
     out.put(EXPIRED_AT, MetadataValue.of(epochMillisCeiling(validity.expiredAt())));
-    var claims = new StringBuilder();
-    for (var claim : validity.invalidations()) {
-      if (!claims.isEmpty()) {
-        claims.append(';');
-      }
-      claims
-          .append((long) epochMillisCeiling(claim.at()))
-          .append('@')
-          .append((long) epochMillis(claim.recordedAt()));
-    }
-    out.put(CLAIMS, MetadataValue.of(claims.toString()));
+    out.put(CLAIMS, MetadataValue.of(claims(validity.invalidations())));
 
     record.metadata().forEach((k, v) -> out.put(METADATA_PREFIX + k, MetadataValue.of(v)));
     return out;
+  }
+
+  /**
+   * The {@link #CLAIMS} encoding of {@code invalidations}, bounded (#494).
+   *
+   * <p>The column answers one question: as known at {@code K}, the earliest {@code at} among claims
+   * recorded by {@code K}. A claim recorded no earlier and closing no earlier than another never
+   * changes that answer, so only the claims that close earlier than every claim recorded before
+   * them are kept: in recording order, each strictly lowers the end. That is lossless, and a record
+   * whose claims arrive in time order, the usual case, keeps one.
+   *
+   * <p>Beyond that the column keeps the {@link #MAX_CLAIMS} most recently recorded. Dropping a
+   * claim can only raise the end the index computes for some known-time, so the index keeps a
+   * record {@link MemoryFilter#matches} may drop, never the reverse, and hydration's exact re-check
+   * removes it; the claims kept are the ones a recent known-time reads, so "as known now" stays
+   * exact.
+   */
+  static String claims(java.util.Collection<InvalidationClaim> invalidations) {
+    var rounded = new ArrayList<long[]>(invalidations.size());
+    for (var claim : invalidations) {
+      rounded.add(
+          new long[] {
+            (long) epochMillisCeiling(claim.recordedAt()), (long) epochMillisCeiling(claim.at())
+          });
+    }
+    rounded.sort(
+        java.util.Comparator.<long[]>comparingLong(c -> c[0]).thenComparingLong(c -> c[1]));
+    var frontier = new ArrayList<long[]>();
+    var end = Long.MAX_VALUE;
+    for (var claim : rounded) {
+      if (claim[1] < end) {
+        frontier.add(claim);
+        end = claim[1];
+      }
+    }
+    var kept = frontier.subList(Math.max(0, frontier.size() - MAX_CLAIMS), frontier.size());
+    var out = new StringBuilder();
+    for (var claim : kept) {
+      if (!out.isEmpty()) {
+        out.append(';');
+      }
+      out.append(claim[1]).append('@').append(claim[0]);
+    }
+    return out.toString();
   }
 
   /**
