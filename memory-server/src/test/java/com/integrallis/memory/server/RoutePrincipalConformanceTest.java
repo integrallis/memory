@@ -598,6 +598,60 @@ class RoutePrincipalConformanceTest {
                 "no-principal MemoryStore#records(Lapi/model/MemoryScope;)Ljava/util/List;"
                     + " at ConfigController#config#1"))
         .isFalse();
+    // #497: an argument, a list, an Optional of anything but a String, or void is not a counter.
+    assertThat(
+            configReportCounter(
+                "no-principal MemoryStore#vectorOf(Ljava/lang/String;)Ljava/util/Optional;"
+                    + " at ConfigController#config#1"))
+        .isFalse();
+    assertThat(
+            configReportCounter(
+                "no-principal ErasureLedger#entries()Ljava/util/List; at ConfigController#config#1"))
+        .isFalse();
+    assertThat(
+            configReportCounter(
+                "no-principal MemoryStore#intentClassifier()Ljava/util/Optional;"
+                    + " at ConfigController#config#1"))
+        .isFalse();
+    assertThat(
+            configReportCounter(
+                "no-principal MemoryStore#purgeErasedBytes()V at ConfigController#config#1"))
+        .isFalse();
+    assertThat(
+            configReportCounter(
+                "no-principal MemoryStore#erasureLedger()Lapi/erasure/ErasureLedger;"
+                    + " at ConfigController#config#1"))
+        .as("an accessor handing out a store, every call on which is checked in turn")
+        .isTrue();
+    assertThat(
+            configReportCounter(
+                "no-principal MemoryStore#indexDiagnostics()Ljava/util/Map;"
+                    + " at ConfigController#config#1"))
+        .isTrue();
+  }
+
+  /**
+   * The negative control for the configuration report's filter (#497): engine calls whose types are
+   * not memory model types, written into a route, are findings the filter keeps. Reading every
+   * tenant's erasure certificates, reading any record's embedding by id, and a write taking
+   * non-model types were all dropped as "counters" while the filter only looked for model types.
+   */
+  @Test
+  void theConfigurationReportFilterKeepsEngineCallsThatAreNotCounters() {
+    var graph = new Graph(true);
+    var walk =
+        graph.walk(
+            graph.routesIn(FIXTURE + "AdminRouteFixture").get("AdminRouteFixture#engineReads"));
+    var kept = new TreeMap<String, String>(walk.findings());
+    kept.keySet().removeIf(RoutePrincipalConformanceTest::configReportCounter);
+    var dropped =
+        Stream.of(
+                "no-principal ErasureLedger#entries(",
+                "no-principal MemoryStore#vectorOf(",
+                "no-principal MemoryStore#applyPredicateConsolidation(")
+            .filter(call -> kept.keySet().stream().noneMatch(key -> key.startsWith(call)))
+            .toList();
+    assertThat(dropped).as("engine calls the filter dropped as counters").isEmpty();
   }
 
   private static void assertFound(Walk walk, String... calls) {
