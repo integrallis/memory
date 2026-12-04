@@ -97,8 +97,8 @@ public record MemoryProfile(
    * The overrides as {@link #hash} sees them: each override's policy, sorted, without the segment
    * it applies to (#504 review F-d). Anyone reading {@code /api/v1/config} can rebuild every other
    * part of the YAML, so a hash over the segment names would confirm a guessed name; over the
-   * policies alone two guesses hash the same, and changing an override's authorities still changes
-   * it.
+   * policies alone two guesses hash the same. Changing the set of override policies changes it;
+   * moving policies between segments does not, because no hash blind to the names can see that.
    */
   private String anonymousScopes() {
     return quote(
@@ -158,8 +158,10 @@ public record MemoryProfile(
   /**
    * The first twelve hex digits of the canonical YAML's SHA-256: what a result records. The
    * per-segment overrides enter it as their policies only, never the segments they name ({@link
-   * #anonymousScopes}): renaming an override's segment leaves the hash as it was, and every other
-   * change to the profile, an override's authorities included, changes it.
+   * #anonymousScopes}): renaming an override's segment, or moving policies between segments, leaves
+   * the hash as it was; changing the default policy, any other profile field, or the set of
+   * override policies changes it. So two profiles that restrict different tenants the same way
+   * share a hash.
    */
   public String hash() {
     try {

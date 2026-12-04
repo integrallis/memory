@@ -11,8 +11,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   named every segment with its own policy, and a segment's name is a tenant's user id; this applies
   the owner's count-only decision for `attachments` (#499 review). `profileHash` hashes each
   override's policy but not the segment it names, so it cannot confirm a guessed segment; renaming
-  an override's segment no longer changes it, and every other change still does. The boot log
-  prints the default policy and the override count instead of every override (#504 review).
+  an override's segment, or moving policies between segments, no longer changes it, while
+  changing the default policy, any other profile field or the set of override policies does. The
+  boot log prints the default policy and the override count instead of every override (#504
+  review).
 - Native image (#409): `:memory-cli:nativeCompile` builds the `memory` executable on Linux x86_64
   and macOS aarch64; it built `memory.so` / `memory.dylib` because the native build tools plugin
   (0.10.6) sets the main binary's `sharedLibrary` convention to true whenever `java-library` is
