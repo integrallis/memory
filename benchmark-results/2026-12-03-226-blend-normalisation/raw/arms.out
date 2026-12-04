@@ -1,0 +1,862 @@
+=== 2026-12-03T22:40:00Z START: 2wikimultihop-k5-max ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: none
+Downloading https://services.gradle.org/distributions/gradle-9.4.1-all.zip
+......................10%.......................20%.......................30%......................40%.......................50%.......................60%......................70%.......................80%.......................90%.......................100%
+
+Dec 03, 2026 10:41:33 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) to ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 03, 2026 10:41:34 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 10% (31.8 MiB of 318.1 MiB)
+Dec 03, 2026 10:41:34 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 20% (63.6 MiB of 318.1 MiB)
+Dec 03, 2026 10:41:35 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 30% (95.4 MiB of 318.1 MiB)
+Dec 03, 2026 10:41:35 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 40% (127.3 MiB of 318.1 MiB)
+Dec 03, 2026 10:41:35 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 50% (159.1 MiB of 318.1 MiB)
+Dec 03, 2026 10:41:36 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 60% (190.9 MiB of 318.1 MiB)
+Dec 03, 2026 10:41:36 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 70% (222.7 MiB of 318.1 MiB)
+Dec 03, 2026 10:41:36 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 80% (254.5 MiB of 318.1 MiB)
+Dec 03, 2026 10:41:36 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 90% (286.3 MiB of 318.1 MiB)
+Dec 03, 2026 10:41:37 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Downloading ggml_org_embeddinggemma_300m_gguf_q8_0: 100% (318.1 MiB of 318.1 MiB)
+Dec 03, 2026 10:41:37 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Download complete; verifying SHA-256 for ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 03, 2026 10:41:37 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model ready in cache: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 03, 2026 10:41:37 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 03, 2026 10:41:37 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 03, 2026 10:41:38 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 03, 2026 10:41:38 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 03, 2026 10:41:38 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 03, 2026 10:41:39 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 03, 2026 10:41:39 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 03, 2026 10:41:39 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 03, 2026 10:41:39 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 03, 2026 10:41:39 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2wikimultihop[200] — 200 queries, 1994 candidate documents, k=5, model 768-d
+Source: 2WikiMultihopQA (Apache-2.0, Ho et al. COLING 2020), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/2wikimultihop/8abc2805873cd76c6771768874f08411.vec: 0 of 1666 distinct texts cached, 1666 to embed
+  embedded 512/1666 (31%), 25 min elapsed, ~57 min remaining
+  embedded 1024/1666 (61%), 49 min elapsed, ~31 min remaining
+  embedded 1536/1666 (92%), 77 min elapsed, ~6 min remaining
+  embedded 1666/1666 (100%), 83 min elapsed, ~0 min remaining
+Embedded 2194 texts in 5021s (0 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.775    0.897   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.790    0.885   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.779    0.950   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/2wikimultihop-k5-max.tsv (600 rows)
+cache sha256 after: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+=== 2026-12-04T00:05:22Z OK: 2wikimultihop-k5-max ===
+=== 2026-12-04T00:05:22Z START: 2wikimultihop-k5-raw ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+
+Dec 04, 2026 12:05:25 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:25 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:25 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:05:25 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:05:25 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:26 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:26 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:26 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:26 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:27 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:27 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:27 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2wikimultihop[200] — 200 queries, 1994 candidate documents, k=5, model 768-d
+Source: 2WikiMultihopQA (Apache-2.0, Ho et al. COLING 2020), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/2wikimultihop/8abc2805873cd76c6771768874f08411.vec: 1666 of 1666 distinct texts cached, 0 to embed
+Embedded 2194 texts in 0s (1666 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.775    0.897   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  lexical-only              0.790    0.885   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  hybrid                    0.779    0.950   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/2wikimultihop-k5-raw.tsv (600 rows)
+cache sha256 after: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+=== 2026-12-04T00:05:28Z OK: 2wikimultihop-k5-raw ===
+=== 2026-12-04T00:05:28Z START: 2wikimultihop-k5-rank ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+
+Dec 04, 2026 12:05:30 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:30 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:31 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:05:31 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:05:31 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:31 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:32 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:32 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:32 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:32 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:33 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:33 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2wikimultihop[200] — 200 queries, 1994 candidate documents, k=5, model 768-d
+Source: 2WikiMultihopQA (Apache-2.0, Ho et al. COLING 2020), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/2wikimultihop/8abc2805873cd76c6771768874f08411.vec: 1666 of 1666 distinct texts cached, 0 to embed
+Embedded 2194 texts in 0s (1666 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.775    0.897   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  lexical-only              0.790    0.885   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  hybrid                    0.779    0.950   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/2wikimultihop-k5-rank.tsv (600 rows)
+cache sha256 after: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+=== 2026-12-04T00:05:34Z OK: 2wikimultihop-k5-rank ===
+=== 2026-12-04T00:05:34Z START: 2wikimultihop-k10-max ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+
+Dec 04, 2026 12:05:36 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:36 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:36 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:05:36 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:05:37 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:37 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:37 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:37 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:38 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:38 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:38 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:38 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2wikimultihop[200] — 200 queries, 1994 candidate documents, k=10, model 768-d
+Source: 2WikiMultihopQA (Apache-2.0, Ho et al. COLING 2020), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/2wikimultihop/8abc2805873cd76c6771768874f08411.vec: 1666 of 1666 distinct texts cached, 0 to embed
+Embedded 2194 texts in 0s (1666 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             1.000    0.899   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.984    0.887   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    1.000    0.951   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/2wikimultihop-k10-max.tsv (600 rows)
+cache sha256 after: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+=== 2026-12-04T00:05:40Z OK: 2wikimultihop-k10-max ===
+=== 2026-12-04T00:05:40Z START: 2wikimultihop-k10-raw ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+
+Dec 04, 2026 12:05:41 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:42 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:42 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:05:42 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:05:42 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:43 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:43 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:43 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:43 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:44 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:44 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:44 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2wikimultihop[200] — 200 queries, 1994 candidate documents, k=10, model 768-d
+Source: 2WikiMultihopQA (Apache-2.0, Ho et al. COLING 2020), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/2wikimultihop/8abc2805873cd76c6771768874f08411.vec: 1666 of 1666 distinct texts cached, 0 to embed
+Embedded 2194 texts in 0s (1666 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             1.000    0.899   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  lexical-only              0.984    0.887   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  hybrid                    1.000    0.951   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/2wikimultihop-k10-raw.tsv (600 rows)
+cache sha256 after: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+=== 2026-12-04T00:05:45Z OK: 2wikimultihop-k10-raw ===
+=== 2026-12-04T00:05:45Z START: 2wikimultihop-k10-rank ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+
+Dec 04, 2026 12:05:47 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:47 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:47 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:05:47 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:05:48 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:48 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:49 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:49 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:49 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:49 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:49 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:50 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2wikimultihop[200] — 200 queries, 1994 candidate documents, k=10, model 768-d
+Source: 2WikiMultihopQA (Apache-2.0, Ho et al. COLING 2020), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/2wikimultihop/8abc2805873cd76c6771768874f08411.vec: 1666 of 1666 distinct texts cached, 0 to embed
+Embedded 2194 texts in 0s (1666 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             1.000    0.899   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  lexical-only              0.984    0.887   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  hybrid                    1.000    0.951   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/2wikimultihop-k10-rank.tsv (600 rows)
+cache sha256 after: 6b90161dc2842344c17a067ad3e49951d06375f36b8998c895158f84d0097d98
+=== 2026-12-04T00:05:51Z OK: 2wikimultihop-k10-rank ===
+=== 2026-12-04T00:05:51Z START: hotpotqa-k5-max ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+
+Dec 04, 2026 12:05:53 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:53 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:53 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:05:53 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:05:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:54 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+hotpotqa[200] — 200 queries, 1990 candidate documents, k=5, model 768-d
+Source: HotpotQA (CC BY-SA 4.0, Yang et al. EMNLP 2018), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/hotpotqa/8abc2805873cd76c6771768874f08411.vec: 2185 of 2185 distinct texts cached, 0 to embed
+Embedded 2190 texts in 0s (2185 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.928    0.939   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.813    0.883   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.913    0.936   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/hotpotqa-k5-max.tsv (600 rows)
+cache sha256 after: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+=== 2026-12-04T00:05:57Z OK: hotpotqa-k5-max ===
+=== 2026-12-04T00:05:57Z START: hotpotqa-k5-raw ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+
+Dec 04, 2026 12:05:59 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:05:59 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:05:59 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:05:59 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:05:59 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:00 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:00 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:00 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:00 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:01 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:01 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:01 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+hotpotqa[200] — 200 queries, 1990 candidate documents, k=5, model 768-d
+Source: HotpotQA (CC BY-SA 4.0, Yang et al. EMNLP 2018), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/hotpotqa/8abc2805873cd76c6771768874f08411.vec: 2185 of 2185 distinct texts cached, 0 to embed
+Embedded 2190 texts in 0s (2185 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.928    0.939   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  lexical-only              0.813    0.883   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  hybrid                    0.913    0.936   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/hotpotqa-k5-raw.tsv (600 rows)
+cache sha256 after: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+=== 2026-12-04T00:06:02Z OK: hotpotqa-k5-raw ===
+=== 2026-12-04T00:06:02Z START: hotpotqa-k5-rank ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+
+Dec 04, 2026 12:06:04 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:04 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:04 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:06:04 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:06:05 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:05 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:05 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:06 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:06 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:06 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:06 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:07 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+hotpotqa[200] — 200 queries, 1990 candidate documents, k=5, model 768-d
+Source: HotpotQA (CC BY-SA 4.0, Yang et al. EMNLP 2018), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/hotpotqa/8abc2805873cd76c6771768874f08411.vec: 2185 of 2185 distinct texts cached, 0 to embed
+Embedded 2190 texts in 0s (2185 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.928    0.939   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  lexical-only              0.813    0.883   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  hybrid                    0.913    0.936   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/hotpotqa-k5-rank.tsv (600 rows)
+cache sha256 after: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+=== 2026-12-04T00:06:08Z OK: hotpotqa-k5-rank ===
+=== 2026-12-04T00:06:08Z START: hotpotqa-k10-max ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+
+Dec 04, 2026 12:06:10 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:10 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:10 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:06:10 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:06:11 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:11 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:11 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:11 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:12 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:12 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:12 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:12 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+hotpotqa[200] — 200 queries, 1990 candidate documents, k=10, model 768-d
+Source: HotpotQA (CC BY-SA 4.0, Yang et al. EMNLP 2018), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/hotpotqa/8abc2805873cd76c6771768874f08411.vec: 2185 of 2185 distinct texts cached, 0 to embed
+Embedded 2190 texts in 0s (2185 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             1.000    0.939   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              1.000    0.888   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    1.000    0.937   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/hotpotqa-k10-max.tsv (600 rows)
+cache sha256 after: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+=== 2026-12-04T00:06:14Z OK: hotpotqa-k10-max ===
+=== 2026-12-04T00:06:14Z START: hotpotqa-k10-raw ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+
+Dec 04, 2026 12:06:15 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:16 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:16 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:06:16 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:06:16 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:17 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:17 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:17 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:17 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:18 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:18 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:18 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+hotpotqa[200] — 200 queries, 1990 candidate documents, k=10, model 768-d
+Source: HotpotQA (CC BY-SA 4.0, Yang et al. EMNLP 2018), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/hotpotqa/8abc2805873cd76c6771768874f08411.vec: 2185 of 2185 distinct texts cached, 0 to embed
+Embedded 2190 texts in 0s (2185 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             1.000    0.939   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  lexical-only              1.000    0.888   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  hybrid                    1.000    0.937   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/hotpotqa-k10-raw.tsv (600 rows)
+cache sha256 after: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+=== 2026-12-04T00:06:19Z OK: hotpotqa-k10-raw ===
+=== 2026-12-04T00:06:19Z START: hotpotqa-k10-rank ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+
+Dec 04, 2026 12:06:21 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:21 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:21 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:06:21 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:06:22 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:22 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:23 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:23 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:23 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:23 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:24 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:24 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+hotpotqa[200] — 200 queries, 1990 candidate documents, k=10, model 768-d
+Source: HotpotQA (CC BY-SA 4.0, Yang et al. EMNLP 2018), as distributed with HippoRAG (MIT)
+0 of 200 queries carry timestamps — recency and decay cannot be measured on this dataset
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/hotpotqa/8abc2805873cd76c6771768874f08411.vec: 2185 of 2185 distinct texts cached, 0 to embed
+Embedded 2190 texts in 0s (2185 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             1.000    0.939   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  lexical-only              1.000    0.888   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  hybrid                    1.000    0.937   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/hotpotqa-k10-rank.tsv (600 rows)
+cache sha256 after: ea12a1c4a1853f759a4c2aaf9bc23c51619d8aace187628b0af5bcd6155e9d2a
+=== 2026-12-04T00:06:25Z OK: hotpotqa-k10-rank ===
+=== 2026-12-04T00:06:25Z START: longmemeval-k5-max ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+
+LongMemEval: skipped 6 questions with no flagged answering turn
+Dec 04, 2026 12:06:28 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:28 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:28 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:06:28 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:06:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:29 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:30 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:30 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:30 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:30 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[119] — 119 queries, 58843 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+119 of 119 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/longmemeval/8abc2805873cd76c6771768874f08411.vec: 54845 of 54845 distinct texts cached, 0 to embed
+Embedded 58962 texts in 1s (54845 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.744    0.727   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.623    0.643   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.774    0.775   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/longmemeval-k5-max.tsv (357 rows)
+cache sha256 after: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+=== 2026-12-04T00:06:42Z OK: longmemeval-k5-max ===
+=== 2026-12-04T00:06:43Z START: longmemeval-k5-raw ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+
+LongMemEval: skipped 6 questions with no flagged answering turn
+Dec 04, 2026 12:06:45 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:45 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:45 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:06:45 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:06:46 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:46 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:46 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:47 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:47 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:47 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:06:47 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:06:47 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[119] — 119 queries, 58843 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+119 of 119 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/longmemeval/8abc2805873cd76c6771768874f08411.vec: 54845 of 54845 distinct texts cached, 0 to embed
+Embedded 58962 texts in 1s (54845 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.744    0.715   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  lexical-only              0.623    0.642   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  hybrid                    0.774    0.770   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/longmemeval-k5-raw.tsv (357 rows)
+cache sha256 after: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+=== 2026-12-04T00:07:00Z OK: longmemeval-k5-raw ===
+=== 2026-12-04T00:07:00Z START: longmemeval-k5-rank ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+
+LongMemEval: skipped 6 questions with no flagged answering turn
+Dec 04, 2026 12:07:03 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:03 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:03 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:07:03 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:07:04 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:04 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:04 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:04 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:04 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:05 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:05 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:05 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[119] — 119 queries, 58843 candidate documents, k=5, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+119 of 119 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/longmemeval/8abc2805873cd76c6771768874f08411.vec: 54845 of 54845 distinct texts cached, 0 to embed
+Embedded 58962 texts in 1s (54845 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.744    0.740   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  lexical-only              0.623    0.642   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  hybrid                    0.774    0.775   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/longmemeval-k5-rank.tsv (357 rows)
+cache sha256 after: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+=== 2026-12-04T00:07:18Z OK: longmemeval-k5-rank ===
+=== 2026-12-04T00:07:18Z START: longmemeval-k10-max ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+
+LongMemEval: skipped 6 questions with no flagged answering turn
+Dec 04, 2026 12:07:20 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:20 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:21 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:07:21 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:07:21 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:21 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:22 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:22 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:22 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:22 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:22 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:23 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[119] — 119 queries, 58843 candidate documents, k=10, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+119 of 119 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/longmemeval/8abc2805873cd76c6771768874f08411.vec: 54845 of 54845 distinct texts cached, 0 to embed
+Embedded 58962 texts in 1s (54845 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.836    0.739   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  lexical-only              0.710    0.651   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+  hybrid                    0.854    0.777   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/longmemeval-k10-max.tsv (357 rows)
+cache sha256 after: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+=== 2026-12-04T00:07:35Z OK: longmemeval-k10-max ===
+=== 2026-12-04T00:07:36Z START: longmemeval-k10-raw ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+
+LongMemEval: skipped 6 questions with no flagged answering turn
+Dec 04, 2026 12:07:38 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:38 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:38 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:07:38 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:07:39 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:39 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:39 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:40 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:40 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:40 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:40 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:40 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[119] — 119 queries, 58843 candidate documents, k=10, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+119 of 119 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/longmemeval/8abc2805873cd76c6771768874f08411.vec: 54845 of 54845 distinct texts cached, 0 to embed
+Embedded 58962 texts in 1s (54845 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.836    0.728   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  lexical-only              0.710    0.651   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+  hybrid                    0.854    0.771   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=raw
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/longmemeval-k10-raw.tsv (357 rows)
+cache sha256 after: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+=== 2026-12-04T00:07:53Z OK: longmemeval-k10-raw ===
+=== 2026-12-04T00:07:53Z START: longmemeval-k10-rank ===
+host=b226 cpu=AMD EPYC-Genoa Processor nproc=16 commit=a3826307
+cache sha256 before: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+
+LongMemEval: skipped 6 questions with no flagged answering turn
+Dec 04, 2026 12:07:55 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:56 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:56 AM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256 (capped from hardware-preferred 512; raise with -Dvectors.maxBits))
+Dec 04, 2026 12:07:56 AM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=512 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=16 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 04, 2026 12:07:56 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:57 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:57 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:57 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:57 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+Dec 04, 2026 12:07:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at ~/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+Dec 04, 2026 12:07:58 AM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+longmemeval-s[119] — 119 queries, 58843 candidate documents, k=10, model 768-d
+Source: LongMemEval-S cleaned (MIT), Wu et al. ICLR 2025, via huggingface xiaowu0162
+119 of 119 queries carry timestamps
+Embedder: gemma-300m (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1), 768-d
+Embedding prefixes: none query="" document=""
+Embedding cache <scratch>/longmemeval/8abc2805873cd76c6771768874f08411.vec: 54845 of 54845 distinct texts cached, 0 to embed
+Embedded 58962 texts in 1s (54845 reused from cache)
+
+Reranker: off
+retrievers
+  configuration          recall@k      MRR   settings
+  semantic-only             0.836    0.751   semantic floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  lexical-only              0.710    0.651   lexical floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+  hybrid                    0.854    0.781   hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off blend=rank
+
+Per-query outcomes: <repo>/benchmark-results/2026-12-03-226-blend-normalisation/raw/longmemeval-k10-rank.tsv (357 rows)
+cache sha256 after: 6341ebe30d712cf2e97bd94015ea5bae9ed6621fef5fa204d3f210a6e6b90f72
+=== 2026-12-04T00:08:11Z OK: longmemeval-k10-rank ===

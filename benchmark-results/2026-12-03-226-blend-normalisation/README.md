@@ -158,3 +158,21 @@ Secrets:                       none on the box (no hosted model, no API key)
 ## Log
 
 - 2026-12-03: protocol, runner, summarizer and the `blendNormalisation` knob committed before any run.
+- 2026-12-03T22:33:58Z box created (server 178895725, cpx62 hel1); 22:40Z `run-226.sh arms` started on commit
+  a3826307. The first arm embedded 2WikiMultihopQA's 1,666 texts in about 85 min (embedder threads
+  oversubscribed the 16 shared vCPU; a cost, not a result); the other 17 arms read cached vectors.
+- 2026-12-04T00:08:11Z all 18 arms OK. raw/ copied back (`raw/arms.out` is the runner's console),
+  `summarize.py > results.md` run from raw only. Gates 1-5 pass.
+- 2026-12-04T00:08:57Z box deleted, firewall deleted, re-audit clean. Box lifetime 1 h 35 min:
+  2 billed hours x 0.2083 = EUR 0.42 (plus the IPv4 for the same hours). VPS log:
+  memory-research/research/226-blend-normalisation-2026-12-03-vps-log.md.
+
+## Outcome (from results.md, decided by the rule above)
+
+No arm differs from `max` beyond the noise bar in any decision cell. The largest LongMemEval-S
+movement is semantic-only: `rank` +0.0126 MRR@5 and +0.0115 MRR@10, `raw` -0.0126 and -0.0113,
+both under the 0.0168 bar. On hybrid, the server's default route, `rank` moves MRR@10 by +0.0038
+and `raw` by -0.0056. Recall is identical across arms by construction (gate 3), and HotpotQA and
+2WikiMultihopQA are identical across arms (gate 4, no event times: no data). Per the rule, `max`
+stays the default as the most predictable option; this is no difference at n = 119, not
+equivalence. The follow-up the rule names: delete `RAW` and `RANK` with their allowlist entries.
