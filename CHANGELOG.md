@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- #226 blend normalisation measured: three scales for the relevance fed to the recency and
+  importance blends (raw, divided by the candidate maximum, rank mapped to [0, 1]) on
+  LongMemEval-S, HotpotQA and 2WikiMultihopQA. No arm differed from the shipped one (divide by
+  the maximum, #377) beyond two questions' worth, so it stays the only behaviour and the
+  alternatives are not shipped. Record:
+  [`benchmark-results/2026-12-03-226-blend-normalisation`](benchmark-results/2026-12-03-226-blend-normalisation/README.md).
 - Recall and PII fixes (#478, #480, #479):
   - Recall fills k behind unreadable records (#478). When records the caller may not read
     (another agent's private ones, ones held for clearance, pending ones, a granted owner's beyond

@@ -134,6 +134,9 @@
     },
     "2026-11-09-gated-rerank": {
       "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
+    },
+    "2026-12-03-226-blend-normalisation": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
     }
   }
 }

@@ -92,4 +92,39 @@ class BlendScaleTest {
 
     assertThat(order(hybrid, true)).isEqualTo(order(semantic, true));
   }
+
+  /**
+   * The documented order on this fixture under the shipped normalisation (#226, #377): relevance is
+   * divided by the highest candidate score before the blend {@code w·relevance + (1 − w)·recency}.
+   * A's recency is about 0.0001 (a year old against 30- and 7-day half-lives), B's is 1. The
+   * lexical leg is empty, so hybrid recall has one ranking and, since #377, fuses nothing:
+   * relevance is the cosine on both routes, A 0.995037, B 0.6, so A 1.0 and B 0.602993 after
+   * division.
+   *
+   * <ul>
+   *   <li>w 0.8: A 0.800, B 0.682, so [A, B].
+   *   <li>w 0.7: A 0.700, B 0.722, so [B, A].
+   *   <li>w 0.716, the narrow band where the division decides it: A 0.71603, B 0.71574, so [A, B].
+   *       The undivided cosine (before #377) gives A 0.71245, B 0.71360 there, so [B, A].
+   * </ul>
+   *
+   * <p>The raw and rank alternatives were measured against this and not adopted:
+   * benchmark-results/2026-12-03-226-blend-normalisation.
+   */
+  @Test
+  void theShippedNormalisationProducesItsDocumentedOrder() {
+    for (var route :
+        List.of(
+            RetrievalSettings.defaults().hybrid(), RetrievalSettings.defaults().semanticOnly())) {
+      assertThat(order(route.withRecency(0.8), false))
+          .as(route.describe())
+          .containsExactly("a", "b");
+      assertThat(order(route.withRecency(0.7), false))
+          .as(route.describe())
+          .containsExactly("b", "a");
+      assertThat(order(route.withRecency(0.716), false))
+          .as(route.describe())
+          .containsExactly("a", "b");
+    }
+  }
 }
