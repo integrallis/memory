@@ -417,6 +417,17 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     return new Builder();
   }
 
+  /**
+   * A {@link MemoryChatMemoryStore} on this provider's sessions, for an application that keeps
+   * LangChain4j's own chat memory (a {@code MessageWindowChatMemory}, say) over this library's
+   * working memory (#349). Its saves are attributed to this provider's invocations as this
+   * provider's memories' adds are, so a {@link ConversationCaptureListener} built on this provider
+   * marks a question the store saved failed when its model call fails.
+   */
+  public MemoryChatMemoryStore chatMemoryStore() {
+    return new MemoryChatMemoryStore(this);
+  }
+
   @Override
   public ChatMemory get(Object memoryId) {
     var id = memoryId == null ? ConversationCaptureListener.DEFAULT_CONVERSATION_ID : memoryId;

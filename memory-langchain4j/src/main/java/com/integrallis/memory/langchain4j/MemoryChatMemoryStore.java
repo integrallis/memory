@@ -38,14 +38,22 @@ import java.util.concurrent.Executor;
  * overwrite what the listener appended, and turns the window already holds would otherwise be
  * written twice.
  *
- * <p><b>No failure semantics (#349).</b> LangChain4j's chat memory adds the user's message through
- * this store before the model is called, and a store, handed only a memory id and the whole window
- * on each save, cannot tell which invocation a message belongs to: a question whose model call
- * fails stays in working memory as conversation. For that, keep the conversation in a {@link
- * MemoryChatMemory} ({@link MemoryChatMemoryProvider}) with a {@link ConversationCaptureListener}
- * built on it, which marks a failed question by identity. This store remains for an application
- * that keeps LangChain4j's own chat memory (its windowing, or a summarising memory of its own) and
- * wants the window persisted where extraction and promotion see it, without failure marking.
+ * <p><b>Failed questions (#349).</b> LangChain4j's chat memory saves the user's message through
+ * this store before the model is called and never takes it back when the call fails, and a store is
+ * handed only a memory id and the whole window. So take the store from a {@link
+ * MemoryChatMemoryProvider} ({@link MemoryChatMemoryProvider#chatMemoryStore()}) and register the
+ * {@link ConversationCaptureListener} built on that provider ({@code chatMemory(provider)}) on the
+ * same AI Service. A save then hands each new turn to the provider in the step that stores it,
+ * under the session's lock: a user message saved on an invocation's thread is that invocation's
+ * question, the other turns it saves on its thread are its own, and the listener marks them failed
+ * if the model call fails, by identity, before LangChain4j hands the failure to the application
+ * ({@link InvocationTurns}). No words are compared and no timing is guessed. The listener writes
+ * none of those turns itself. A store built with a constructor here has no provider: nothing marks
+ * a failed question it saved, and it must not be paired with a listener on the same session. As
+ * with {@link MemoryChatMemory}, a save on a thread with no invocation on it (an asynchronous or
+ * reactive service, whose chat memory saves off the calling thread, or the {@code *Async} methods
+ * here) belongs to no invocation, so its failure is not marked; {@link
+ * MemoryChatMemoryProvider#unattributedQuestions()} counts such questions.
  *
  * <p>Drop-in for any {@code MessageWindowChatMemory} or {@code TokenWindowChatMemory}: the
  * application keeps its own windowing policy and this becomes where the window lives — and, unlike
@@ -85,6 +93,9 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
   private final Clock clock;
   private final Executor executor;
 
+  /** The provider whose invocations this store's saves are attributed to (#349), or null. */
+  private final MemoryChatMemoryProvider provider;
+
   public MemoryChatMemoryStore(WorkingMemorySessions sessions, ConversationScope scopes) {
     this(sessions, scopes, Clock.systemUTC());
   }
@@ -101,6 +112,16 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     this.scopes = Objects.requireNonNull(scopes, "scopes");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.executor = Objects.requireNonNull(executor, "executor");
+    this.provider = null;
+  }
+
+  /** On {@code provider}'s sessions, scopes, clock and executor, attributing saves to it (#349). */
+  MemoryChatMemoryStore(MemoryChatMemoryProvider provider) {
+    this.provider = Objects.requireNonNull(provider, "provider");
+    this.sessions = provider.sessions();
+    this.scopes = provider.scopes();
+    this.clock = provider.clock();
+    this.executor = provider.executor();
   }
 
   /** {@code "tenant/subject/session"} when the id has that shape, else the given tenant/subject. */
@@ -142,12 +163,41 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     }
     // The transcript only (#294): the staging area, summary and data stay, so a window slide does
     // not drop a staged candidate that was never promoted.
-    sessions.replaceMessages(scopes.resolve(memoryId), window, now);
+    var scope = scopes.resolve(memoryId);
+    if (provider == null) {
+      sessions.replaceMessages(scope, window, now);
+      return;
+    }
+    SessionProviders.sweepAll(sessions);
+    // Each new turn is claimed or attributed in the step that stores it, under the session's lock
+    // and before it is written, so no extraction pass reads it before it is held as its
+    // invocation's (#349); a system message belongs to no invocation.
+    var turns = provider.turns();
+    sessions.replaceMessages(
+        scope,
+        window,
+        now,
+        fresh -> {
+          for (var turn : fresh) {
+            if (turn.role() == MemoryMessage.Role.USER) {
+              turns.claimQuestion(scope, turn);
+            } else if (turn.role() != MemoryMessage.Role.SYSTEM) {
+              turns.attribute(scope, turn);
+            }
+          }
+          if (turns.tracks(scope)) {
+            provider.busy(scope);
+          }
+        });
   }
 
   @Override
   public void deleteMessages(Object memoryId) {
-    sessions.delete(scopes.resolve(memoryId), clock.instant());
+    var scope = scopes.resolve(memoryId);
+    sessions.delete(scope, clock.instant());
+    if (provider != null) {
+      provider.forget(scope);
+    }
   }
 
   /** {@link #getMessages(Object)} on this store's executor (LangChain4j 1.20.0 async seam). */

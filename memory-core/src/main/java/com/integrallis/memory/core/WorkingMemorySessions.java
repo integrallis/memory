@@ -1187,7 +1187,24 @@ public final class WorkingMemorySessions {
    */
   public WorkingMemory replaceMessages(
       MemoryScope scope, List<MemoryMessage> messages, Instant now) {
+    return replaceMessages(scope, messages, now, fresh -> {});
+  }
+
+  /**
+   * {@link #replaceMessages(MemoryScope, List, Instant)}, handing {@code beforeWrite} the new turns
+   * as they will be stored (with their turn ids), in order, in the same step under the session's
+   * lock and before the session is written (#349): a framework adapter attributes a new turn to the
+   * invocation that added it before any extraction pass can read it, as {@link
+   * #appendTurn(MemoryScope, MemoryMessage, Instant, java.util.function.BiFunction)} lets it for an
+   * appended turn. A turn matched to a stored one is not new and is not handed over.
+   */
+  public WorkingMemory replaceMessages(
+      MemoryScope scope,
+      List<MemoryMessage> messages,
+      Instant now,
+      java.util.function.Consumer<List<MemoryMessage>> beforeWrite) {
     Objects.requireNonNull(messages, "messages");
+    Objects.requireNonNull(beforeWrite, "beforeWrite");
     var incoming = List.copyOf(messages);
     return serialized(
         scope,
@@ -1223,8 +1240,18 @@ public final class WorkingMemorySessions {
               current.messages().stream()
                   .filter(message -> !kept.contains(message) && !failed.contains(message))
                   .toList();
-          var updated =
-              current.retiring(dropped).withMessages(withFailedTurns(next, failed)).touched(now);
+          var merged = withFailedTurns(next, failed);
+          var updated = current.retiring(dropped).withMessages(merged).touched(now);
+          // The stored copies carry the turn ids the session gave them; withMessages keeps order.
+          var freshSet = Collections.newSetFromMap(new IdentityHashMap<MemoryMessage, Boolean>());
+          freshSet.addAll(fresh);
+          var freshStored = new ArrayList<MemoryMessage>(fresh.size());
+          for (var i = 0; i < merged.size(); i++) {
+            if (freshSet.contains(merged.get(i))) {
+              freshStored.add(updated.messages().get(i));
+            }
+          }
+          beforeWrite.accept(List.copyOf(freshStored));
           write(updated);
           for (var message : fresh) {
             announce(() -> listener.messageAppended(scope, message));

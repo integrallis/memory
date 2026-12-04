@@ -343,10 +343,40 @@ transcript). An application that called `clear()` to erase a conversation calls
 `MemoryChatMemory.forget()`. Do not register an unbound
 capture listener on the same service: the memory already writes every turn.
 
-`MemoryChatMemoryStore` stays, as a plain store with no failure semantics, for an application that
-keeps LangChain4j's own chat memory (its windowing, or a summarising memory of its own) and wants the
-window persisted where extraction and promotion see it. The store pairing explored in #351 to #358
-inferred ownership from text and was never released; it is not part of this change.
+### Keeping LangChain4j's own chat memory over the store
+
+An application that keeps LangChain4j's own chat memory (its `MessageWindowChatMemory` windowing,
+or a summarising memory of its own) takes the store from the provider, and registers the listener
+built on that provider:
+
+```java
+var memory = MemoryChatMemoryProvider.builder().sessions(sessions).conversationScoped("acme", "jordan").build();
+var store = memory.chatMemoryStore();
+var capture = ConversationCaptureListener.builder().chatMemory(memory).build();
+AiServices.builder(Assistant.class)
+    .chatModel(model)
+    .chatMemoryProvider(id -> MessageWindowChatMemory.builder().id(id).maxMessages(20).chatMemoryStore(store).build())
+    .registerListeners(capture.listeners())
+    .build();
+```
+
+LangChain4j's chat memory saves the user's message through the store on the invocation's thread
+before the model is called (the same add the table above cites, followed by
+`ChatMemoryStore.updateMessages`). Each save hands its new turns to the provider in the step that
+stores them, under the session's lock (`WorkingMemorySessions.replaceMessages` with a
+`beforeWrite` hook): a user message saved on an invocation's thread is that invocation's question,
+the other turns it saves there are its own, and the listener marks them failed when the model call
+fails, by identity, exactly as for `MemoryChatMemory`. Nothing is inferred from text; the store
+pairing explored in #351 to #358 inferred ownership from text and was never released. The window
+the store hands back leaves failed turns out, and a save keeps them in the transcript. What is not
+covered below applies to the store too: a save off the invocation's thread (an asynchronous or
+reactive service, or the store's `*Async` methods) belongs to no invocation.
+`StoreFailedQuestionTest` drives this through a real `AiServices` proxy and
+`MessageWindowChatMemory` on every line of the matrix.
+
+A store built with its constructors has no provider. It persists the window where extraction and
+promotion see it, with no failure semantics, and must not be paired with a capture listener on the
+same session.
 
 ### What is not covered
 
