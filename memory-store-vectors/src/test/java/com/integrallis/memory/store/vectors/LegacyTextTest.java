@@ -1,0 +1,98 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.store.vectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.query.MemoryFilter;
+import com.integrallis.memory.api.query.ScoredId;
+import com.integrallis.vectors.core.Document;
+import com.integrallis.vectors.core.SimilarityFunction;
+import com.integrallis.vectors.db.VectorCollection;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * #330: a collection written before the index stopped storing record text (#379) stays readable,
+ * and its text leaves the collection. A document that carries text is reported as needing a
+ * refresh, so the store's reindex rewrites it without the text, keeping its vector; the erasure
+ * compaction then removes the old generations that held it.
+ */
+class LegacyTextTest {
+
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "jordan");
+  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+  private static final String TEXT = "the vault code is Ravenmoor11";
+
+  @Test
+  void aDocumentCarryingTextIsReadableAndRewrittenWithoutIt(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    var record = MemoryRecord.create("a", SCOPE, MemoryType.SEMANTIC, TEXT, Map.of(), T0);
+    // As a build before #379 wrote it: the record's text stored beside its vector, in the current
+    // id and attribute encoding, so nothing but the text marks it as old.
+    try (var old =
+        VectorCollection.builder()
+            .dimension(3)
+            .metric(SimilarityFunction.COSINE)
+            .storagePath(root)
+            .build()) {
+      old.upsert(
+          new Document(
+              VectorCollectionIndex.documentId(SCOPE.segmentKey(), "a"),
+              new float[] {1, 0, 0},
+              TEXT,
+              MemoryFilters.metadataOf(record)));
+      old.commit();
+    }
+    assertThat(filesHolding(root)).isTrue();
+
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      assertThat(index.search(new float[] {1, 0, 0}, 1, MemoryFilter.any()))
+          .extracting(ScoredId::id)
+          .containsExactly("a");
+      assertThat(index.needsReembedding(record)).isFalse();
+      assertThat(index.needsRefresh(record)).as("a document that carries text").isTrue();
+
+      assertThat(index.upsertRecord(record)).isTrue();
+      index.commit();
+      assertThat(index.needsRefresh(record)).isFalse();
+      index.compact();
+
+      assertThat(filesHolding(root)).as("the text anywhere under the collection").isFalse();
+      assertThat(index.vectorOf(SCOPE, "a"))
+          .hasValueSatisfying(v -> assertThat(v[0]).isEqualTo(1f));
+    }
+  }
+
+  private static boolean filesHolding(Path root) throws Exception {
+    try (var walk = Files.walk(root)) {
+      for (var file : walk.filter(Files::isRegularFile).toList()) {
+        if (new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1).contains(TEXT)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+}
