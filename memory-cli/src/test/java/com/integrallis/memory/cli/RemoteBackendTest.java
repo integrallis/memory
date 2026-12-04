@@ -367,4 +367,69 @@ class RemoteBackendTest {
     assertThat(run.exit()).isEqualTo(ExitCode.OK.code());
     assertThat(run.err()).doesNotContain("MEMORY_");
   }
+
+  private static String isolationReport(String grants) {
+    return "{\"success\":true,\"data\":{\"build\":\"0.0.1\",\"persistence\":\"off\","
+        + "\"isolationPolicy\":\"requireAgent=false requireSession=false agentPrivate=true"
+        + " grants="
+        + grants
+        + "\"}}";
+  }
+
+  private CliRun config(String name, String value) {
+    return CliRun.in(
+        home, java.util.Map.of(name, value), "--server", url(), "config", "-o", "json");
+  }
+
+  /** #507 review follow-up 1: an agent id may hold a space; grants are the rest of the report. */
+  @Test
+  void grantsAreComparedWholeEvenWhenAnAgentIdHasASpace() {
+    body = isolationReport("planner bot>coder:1");
+    assertThat(config("MEMORY_ISOLATION_GRANTS", "planner bot>coder:1").exit())
+        .isEqualTo(ExitCode.OK.code());
+    var other = config("MEMORY_ISOLATION_GRANTS", "planner x>coder:1");
+    assertThat(other.exit()).isEqualTo(ExitCode.USAGE.code());
+    assertThat(other.err()).contains("planner bot>coder:1");
+  }
+
+  /** #507 review follow-up 3: the same grant named twice is one grant, as a set. */
+  @Test
+  void aGrantNamedTwiceIsOneGrant() {
+    body = isolationReport("coder>planner:1");
+    assertThat(config("MEMORY_ISOLATION_GRANTS", "coder>planner:1,coder>planner:1").exit())
+        .isEqualTo(ExitCode.OK.code());
+  }
+
+  /**
+   * #507 review follow-up 2: the boolean spellings memory-server's configuration accepts for the
+   * same variable (Spring's: true/false, on/off, yes/no, 1/0, any case) mean the same here.
+   */
+  @Test
+  void theBooleanSpellingsTheServerAcceptsAreAccepted() {
+    body = isolationReport("none");
+    for (var yes : java.util.List.of("true", "ON", "yes", "1")) {
+      assertThat(config("MEMORY_ISOLATION_AGENT_PRIVATE", yes).exit())
+          .as(yes)
+          .isEqualTo(ExitCode.OK.code());
+    }
+    for (var no : java.util.List.of("false", "off", "No", "0")) {
+      var run = config("MEMORY_ISOLATION_AGENT_PRIVATE", no);
+      assertThat(run.exit()).as(no).isEqualTo(ExitCode.USAGE.code());
+      assertThat(run.err()).as(no).contains("agentPrivate=true");
+    }
+    var nonsense = config("MEMORY_ISOLATION_AGENT_PRIVATE", "maybe");
+    assertThat(nonsense.exit()).isEqualTo(ExitCode.USAGE.code());
+    assertThat(nonsense.err()).contains("must be");
+  }
+
+  /**
+   * #507 review follow-up 4: the refusal names a way out that works. Every command is refused while
+   * the variable is set, `memory config` included, so it says how to run without it.
+   */
+  @Test
+  void theRefusalSaysHowToRunWithoutTheVariable() {
+    body = isolationReport("none");
+    var run = config("MEMORY_ISOLATION_AGENT_PRIVATE", "false");
+    assertThat(run.err()).contains("env -u MEMORY_ISOLATION_AGENT_PRIVATE");
+  }
 }

@@ -33,10 +33,13 @@ import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.MemoryId;
+import dev.langchain4j.service.TokenStream;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -147,22 +150,32 @@ class StoreFailedQuestionTest {
           .clock(clock)
           .build();
 
+  private final MemoryChatMemoryStore store = provider.chatMemoryStore();
+
   /** LangChain4j's window over this library's store, as an application configures it. */
   private Assistant assistant(Mode mode, ScriptedModel model) {
+    return assistant(mode, model, 20);
+  }
+
+  private Assistant assistant(Mode mode, ScriptedModel model, int window) {
     var capture =
         ConversationCaptureListener.builder().chatMemory(provider).clock(clock).mode(mode).build();
-    var store = provider.chatMemoryStore();
     return AiServices.builder(Assistant.class)
         .chatModel(model)
         .chatMemoryProvider(
             id ->
                 MessageWindowChatMemory.builder()
                     .id(id)
-                    .maxMessages(20)
+                    .maxMessages(window)
                     .chatMemoryStore(store)
                     .build())
         .registerListeners(capture.listeners())
         .build();
+  }
+
+  interface StreamingAssistant {
+    TokenStream chat(
+        @MemoryId String conversation, @dev.langchain4j.service.UserMessage String text);
   }
 
   private List<MemoryMessage> transcript() {
@@ -205,7 +218,7 @@ class StoreFailedQuestionTest {
         .singleElement()
         .satisfies(turn -> assertThat(turn.isFailed()).as("marked failed").isTrue());
     // Neither the window LangChain4j reads back nor extraction is handed the failed question.
-    assertThat(provider.chatMemoryStore().getMessages("s1"))
+    assertThat(store.getMessages("s1"))
         .noneMatch(m -> m instanceof UserMessage u && u.singleText().contains("spare key"));
     assertThat(offeredToExtraction()).noneMatch(text -> text.contains("spare key"));
   }
@@ -242,5 +255,120 @@ class StoreFailedQuestionTest {
     assertThat(transcript()).noneMatch(MemoryMessage::isFailed);
     assertThat(offeredToExtraction())
         .containsExactly("USER Where do I keep the spare key?", "ASSISTANT Under the mat.");
+  }
+
+  /**
+   * #507 review B1: the same question asked again after its model call failed is a new turn,
+   * answered, not the failed copy matched by its words (which lost the answered retry on 1.17.2 and
+   * 1.23.0, and failed with "messages cannot be null or empty" on 1.6.0).
+   */
+  @ParameterizedTest
+  @MethodSource("modes")
+  void aFailedQuestionAskedAgainIsANewAnsweredTurn(Mode mode) {
+    var model =
+        new ScriptedModel()
+            .fail(new IllegalStateException("model unavailable"))
+            .answer("Under the mat.");
+    var assistant = assistant(mode, model);
+
+    assertThatThrownBy(() -> assistant.chat("s1", "Where do I keep the spare key?"));
+    assertThat(assistant.chat("s1", "Where do I keep the spare key?")).isEqualTo("Under the mat.");
+
+    assertThat(userTexts(model.requests.get(1))).containsExactly("Where do I keep the spare key?");
+    assertThat(transcript())
+        .extracting(m -> m.role() + " " + m.content() + (m.isFailed() ? " [failed]" : ""))
+        .containsExactly(
+            "USER Where do I keep the spare key? [failed]",
+            "USER Where do I keep the spare key?",
+            "ASSISTANT Under the mat.");
+    assertThat(offeredToExtraction())
+        .containsExactly("USER Where do I keep the spare key?", "ASSISTANT Under the mat.");
+  }
+
+  /**
+   * #507 review follow-up 5: a window that evicts an old turn with the same words as the question
+   * it adds, in the same save. The new question is the new turn, and its failure marks it; the
+   * evicted turn leaves the window, as LangChain4j decided.
+   */
+  @ParameterizedTest
+  @MethodSource("modes")
+  void aQuestionEqualToTheTurnItsSaveEvictsIsANewTurn(Mode mode) {
+    var model =
+        new ScriptedModel().answer("Yes.").fail(new IllegalStateException("model unavailable"));
+    var assistant = assistant(mode, model, 2);
+
+    assertThat(assistant.chat("s1", "yes")).isEqualTo("Yes.");
+    assertThatThrownBy(() -> assistant.chat("s1", "yes"));
+
+    assertThat(transcript())
+        .filteredOn(m -> m.content().equals("yes"))
+        .extracting(MemoryMessage::isFailed)
+        .containsExactly(true);
+    assertThat(store.getMessages("s1"))
+        .noneMatch(m -> m instanceof UserMessage u && u.singleText().equals("yes"));
+  }
+
+  /**
+   * #507 review follow-up 6: a streaming invocation builds its model request from its read and runs
+   * the rest on the model's thread, so a save the application makes on the caller's thread after
+   * {@code start()} is not that invocation's turn and is not marked by its failure. LangChain4j
+   * 1.6.0 has no request-issued event; the store's read takes the invocation off the thread.
+   */
+  @ParameterizedTest
+  @MethodSource("modes")
+  void aStreamingInvocationsFailureDoesNotMarkTheCallersLaterSave(Mode mode) throws Exception {
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var callbacks = java.util.concurrent.Executors.newSingleThreadExecutor();
+    StreamingChatModel streaming =
+        new StreamingChatModel() {
+          @Override
+          public void doChat(ChatRequest request, StreamingChatResponseHandler handler) {
+            callbacks.submit(
+                () -> {
+                  try {
+                    release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                  } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                  }
+                  handler.onError(new IllegalStateException("stream failed"));
+                });
+          }
+        };
+    var capture =
+        ConversationCaptureListener.builder().chatMemory(provider).clock(clock).mode(mode).build();
+    var assistant =
+        AiServices.builder(StreamingAssistant.class)
+            .streamingChatModel(streaming)
+            .chatMemoryProvider(
+                id ->
+                    MessageWindowChatMemory.builder()
+                        .id(id)
+                        .maxMessages(20)
+                        .chatMemoryStore(store)
+                        .build())
+            .registerListeners(capture.listeners())
+            .build();
+    var done = new java.util.concurrent.CompletableFuture<Object>();
+    try {
+      assistant
+          .chat("s1", "Streamed question?")
+          .onPartialResponse(token -> {})
+          .onCompleteResponse(done::complete)
+          .onError(done::completeExceptionally)
+          .start();
+      var own = new ArrayList<>(store.getMessages("s1"));
+      own.add(AiMessage.from("An aside the application saved."));
+      store.updateMessages("s1", own);
+      release.countDown();
+      assertThatThrownBy(() -> done.get(10, java.util.concurrent.TimeUnit.SECONDS))
+          .hasRootCauseMessage("stream failed");
+      capture.idle().get(10, java.util.concurrent.TimeUnit.SECONDS);
+    } finally {
+      callbacks.shutdownNow();
+    }
+
+    assertThat(transcript())
+        .extracting(m -> m.content() + (m.isFailed() ? " [failed]" : ""))
+        .containsExactly("Streamed question? [failed]", "An aside the application saved.");
   }
 }

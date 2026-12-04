@@ -294,6 +294,29 @@ class WorkingMemorySessionsTest {
     assertThat(offered).containsExactly("Jordan prefers email.");
   }
 
+  /**
+   * #507 review B1: a saved window's message with the words of a failed (or hidden) turn is a new
+   * turn. The failed turn is never in a framework's window, so it cannot be the message the window
+   * carries; matching it lost the answered retry of a failed question.
+   */
+  @Test
+  void aWindowMessageWithAFailedTurnsWordsIsANewTurn() {
+    var question = MemoryMessage.user("Where is the spare key?", T0);
+    sessions.replaceMessages(SESSION, java.util.List.of(question), T0);
+    var stored = sessions.get(SESSION, T0).orElseThrow().messages().getFirst();
+    sessions.markTurnFailed(SESSION, stored, T0);
+
+    var retried = MemoryMessage.user("Where is the spare key?", T1);
+    var handed = new java.util.ArrayList<MemoryMessage>();
+    sessions.replaceMessages(SESSION, java.util.List.of(retried), T1, handed::addAll);
+
+    var transcript = sessions.get(SESSION, T1).orElseThrow().messages();
+    assertThat(transcript)
+        .extracting(m -> m.content() + (m.isFailed() ? " [failed]" : ""))
+        .containsExactly("Where is the spare key? [failed]", "Where is the spare key?");
+    assertThat(handed).extracting(MemoryMessage::isFailed).containsExactly(false);
+  }
+
   /** #278: a promoted record carries the turn ids it was extracted from, so provenance survives. */
   @Test
   void promotionPreservesSourceTurnIdsAsDerivedFrom() {
