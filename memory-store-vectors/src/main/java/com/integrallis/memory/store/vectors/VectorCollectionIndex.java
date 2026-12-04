@@ -98,6 +98,20 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   private final ConcurrentHashMap<String, float[]> vectors = new ConcurrentHashMap<>();
 
+  /**
+   * Which ids each segment holds, by agent ({@code ""} for none), and each id's place (re-review of
+   * #487): how a selective filter finds its few candidates without an engine pass over every
+   * tenant's records. Filled on write, and once from the collection on the first need after a
+   * reopen.
+   */
+  private final ConcurrentHashMap<String, ConcurrentHashMap<String, java.util.Set<String>>>
+      members = new ConcurrentHashMap<>();
+
+  private final ConcurrentHashMap<String, String[]> memberOf = new ConcurrentHashMap<>();
+  private volatile boolean membersLoaded;
+  private final AtomicLong engineSearches = new AtomicLong();
+  private final AtomicLong recordsScanned = new AtomicLong();
+
   private final AtomicLong generation = new AtomicLong();
 
   /** What opening found and did on disk; {@code null} for a collection with no storage root. */
@@ -1227,6 +1241,7 @@ public final class VectorCollectionIndex implements VectorIndex {
         Document.withHash(
             record.id(), unit, record.contentHash(), MemoryFilters.metadataOf(record)));
     vectors.put(record.id(), unit);
+    addMember(record.id(), record.scope().segmentKey(), record.scope().agentId().orElse(""));
   }
 
   /**
@@ -1256,6 +1271,7 @@ public final class VectorCollectionIndex implements VectorIndex {
   public boolean delete(String id) {
     Objects.requireNonNull(id, "id");
     vectors.remove(id);
+    removeMember(id);
     return collection.delete(id);
   }
 
@@ -1330,6 +1346,11 @@ public final class VectorCollectionIndex implements VectorIndex {
     // write to this collection.)
     var tombstones = Math.max(0, collection.physicalSize() - collection.size());
     var unitQuery = normalised(query);
+    var candidates = selectiveCandidates(filter, k);
+    if (candidates != null) {
+      return exactScan(unitQuery, k, filter, candidates);
+    }
+    engineSearches.incrementAndGet();
     var pushedDown = MemoryFilters.toFilter(filter);
     // Widen until the k-th score is strictly above the last one fetched, or everything that could
     // match was fetched. Otherwise a run of tied scores straddling k is cut wherever the engine's
@@ -1381,6 +1402,125 @@ public final class VectorCollectionIndex implements VectorIndex {
       }
       fetch = (int) Math.min((long) fetch * 2, collection.physicalSize());
     }
+  }
+
+  private void addMember(String id, String segment, String agent) {
+    members
+        .computeIfAbsent(segment, unused -> new ConcurrentHashMap<>())
+        .computeIfAbsent(agent, unused -> ConcurrentHashMap.newKeySet())
+        .add(id);
+    memberOf.put(id, new String[] {segment, agent});
+  }
+
+  private void removeMember(String id) {
+    var place = memberOf.remove(id);
+    if (place != null) {
+      var bySegment = members.get(place[0]);
+      if (bySegment != null) {
+        var ids = bySegment.get(place[1]);
+        if (ids != null) {
+          ids.remove(id);
+        }
+      }
+    }
+  }
+
+  /** Reads every document's segment and agent once, after a reopen left the membership cold. */
+  private void loadMembers() {
+    if (membersLoaded) {
+      return;
+    }
+    synchronized (members) {
+      if (membersLoaded) {
+        return;
+      }
+      for (var document : collection.documents()) {
+        if (PLACEHOLDER_ID.equals(document.id()) || memberOf.containsKey(document.id())) {
+          continue;
+        }
+        var metadata = document.metadata();
+        if (metadata.get(MemoryFilters.SEGMENT)
+                instanceof com.integrallis.vectors.core.MetadataValue.Str segment
+            && metadata.get(MemoryFilters.AGENT)
+                instanceof com.integrallis.vectors.core.MetadataValue.Str agent) {
+          addMember(document.id(), segment.value(), agent.value());
+        }
+      }
+      membersLoaded = true;
+    }
+  }
+
+  /**
+   * The ids a selective filter can match, or null to use the engine (re-review of #487). A filter
+   * naming a segment narrows to that segment's ids, and to the agents it allows (its scope's agent,
+   * or {@link MemoryFilter#ownerAgents}). When those are at most an eighth of the collection, or no
+   * more than four times what was asked for, scanning them exactly costs less than the engine pass
+   * a short filtered answer needs, which grows with every tenant's records: measured in the
+   * re-review on a 60k collection, a 6-record segment cost 102.7 ms through the widened engine pool
+   * and 4.8 ms by exact scan, where main returned 0 of the 6.
+   */
+  private java.util.Collection<String> selectiveCandidates(MemoryFilter filter, int k) {
+    if (filter.scope().isEmpty()) {
+      return null;
+    }
+    loadMembers();
+    var scope = filter.scope().get();
+    var bySegment = members.getOrDefault(scope.segmentKey(), new ConcurrentHashMap<>());
+    var out = new ArrayList<String>();
+    for (var entry : bySegment.entrySet()) {
+      var agent = entry.getKey();
+      if (scope.agentId().isPresent() && !scope.agentId().get().equals(agent)) {
+        continue;
+      }
+      if (!filter.ownerAgents().isEmpty() && !filter.ownerAgents().contains(agent)) {
+        continue;
+      }
+      out.addAll(entry.getValue());
+    }
+    var physical = Math.max(1, collection.physicalSize());
+    return (long) out.size() * 8 <= physical || out.size() <= 4L * k ? out : null;
+  }
+
+  /** The exact answer over {@code candidates}: the filter, cosine, and the exact scan's order. */
+  private List<ScoredId> exactScan(
+      float[] unitQuery, int k, MemoryFilter filter, java.util.Collection<String> candidates) {
+    var scored = new ArrayList<ScoredId>(candidates.size());
+    for (var id : candidates) {
+      recordsScanned.incrementAndGet();
+      var document = collection.get(id);
+      if (document == null || !MemoryFilters.matches(filter, document.metadata())) {
+        continue;
+      }
+      var stored = document.vector() != null ? document.vector() : vectorOf(id).orElse(null);
+      if (stored == null || stored.length != unitQuery.length) {
+        continue;
+      }
+      // Stored unit-normalised at upsert, and scored as cosine(unitQuery, hit) scores an engine
+      // hit.
+      double sum = 0.0;
+      for (var i = 0; i < stored.length; i++) {
+        sum += (double) unitQuery[i] * stored[i];
+      }
+      scored.add(new ScoredId(id, (float) sum));
+    }
+    scored.sort(Comparator.comparingDouble(ScoredId::score).reversed().thenComparing(ScoredId::id));
+    return List.copyOf(scored.subList(0, Math.min(k, scored.size())));
+  }
+
+  /** Engine searches since {@link #resetSearchWork}; for tests that bound a search's work. */
+  long engineSearches() {
+    return engineSearches.get();
+  }
+
+  /** Records the exact scan examined since {@link #resetSearchWork}. */
+  long recordsScanned() {
+    return recordsScanned.get();
+  }
+
+  /** Zeroes {@link #engineSearches} and {@link #recordsScanned}. */
+  void resetSearchWork() {
+    engineSearches.set(0);
+    recordsScanned.set(0);
   }
 
   /**
@@ -1605,6 +1745,8 @@ public final class VectorCollectionIndex implements VectorIndex {
       collection.delete(document.id());
     }
     vectors.clear();
+    members.clear();
+    memberOf.clear();
     collection.commit();
   }
 
