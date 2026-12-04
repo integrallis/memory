@@ -129,6 +129,14 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   private final java.util.Set<String> stagedDeletes = ConcurrentHashMap.newKeySet();
 
+  /**
+   * Makes staging a delete and committing the collection atomic with respect to {@link
+   * #stagedDeletes} (re-review of #505): a delete is staged in the collection and recorded in the
+   * set together, and a commit publishes and clears the set together, so a delete staged while
+   * another thread commits is neither cleared before it is published nor left recorded after.
+   */
+  private final Object commitLock = new Object();
+
   private final AtomicLong engineSearches = new AtomicLong();
   private final AtomicLong recordsScanned = new AtomicLong();
 
@@ -1359,11 +1367,25 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   private boolean dropDocument(String documentId) {
-    stagedDeletes.add(documentId);
     vectors.remove(documentId);
     removeMember(documentId);
     malformedClaims.remove(documentId);
-    return collection.delete(documentId);
+    synchronized (commitLock) {
+      stagedDeletes.add(documentId);
+      return collection.delete(documentId);
+    }
+  }
+
+  /**
+   * Commits the collection and ends the staging window: every commit of the collection goes through
+   * here, {@link #compact} and its retention push included, so no delete stays recorded as staged
+   * after it was published (re-review of #505).
+   */
+  private void commitCollection() {
+    synchronized (commitLock) {
+      collection.commit();
+      stagedDeletes.clear();
+    }
   }
 
   @Override
@@ -1783,8 +1805,7 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   @Override
   public CommitResult commit() {
-    collection.commit();
-    stagedDeletes.clear();
+    commitCollection();
     // Over-fetching keeps results correct however many tombstones there are; this keeps their
     // number from growing without bound. At twice the live size the rebuild is amortised -- each
     // compaction at least halves the ratio, so the cost per rewrite stays constant.
@@ -1856,7 +1877,7 @@ public final class VectorCollectionIndex implements VectorIndex {
   @Override
   public void compact() {
     requireNoDiscardStaging();
-    collection.commit();
+    commitCollection();
     collection.compact();
     var root = collection.config().storageRoot();
     if (root == null) {
@@ -1907,9 +1928,9 @@ public final class VectorCollectionIndex implements VectorIndex {
     placeholder[0] = 1;
     collection.upsert(new Document(PLACEHOLDER_ID, placeholder, "", Map.of()));
     afterCompaction.run();
-    collection.commit();
+    commitCollection();
     collection.delete(PLACEHOLDER_ID);
-    collection.commit();
+    commitCollection();
   }
 
   /** Refuses a memory with the placeholder's id, which the purge would delete. */
@@ -1969,8 +1990,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     members.clear();
     memberOf.clear();
     malformedClaims.clear();
-    collection.commit();
-    stagedDeletes.clear();
+    commitCollection();
   }
 
   @Override

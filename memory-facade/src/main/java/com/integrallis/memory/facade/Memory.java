@@ -1019,6 +1019,13 @@ public final class Memory implements AutoCloseable {
    * no-op for a fresh store; the count says how many records were re-indexed, which is worth
    * logging at startup because it is the difference between a server that recalls and one that only
    * gets.
+   *
+   * <p>It also migrates a vector index written before #500, embedding again every record held under
+   * a bare id, whose stored vector may be another tenant's (see {@link MemoryStore#reindex}). If
+   * embedding fails the exception propagates: a caller that catches it and keeps serving keeps
+   * serving those documents, whose vectors may belong to another tenant, until a reindex completes.
+   * The server, the MCP server and the Spring AI autoconfiguration let it fail their startup
+   * instead.
    */
   public int reindexAll() {
     return engine.reindex(engine.segments(), embedder::embed);

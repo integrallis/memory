@@ -23,9 +23,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
     tenant's upsert had replaced another's entry and the first tenant's record was later refreshed
     (an invalidation, a verification), the bare document held the first tenant's attributes over
     the second tenant's vector. A tenant whose entry was replaced outright is embedded by the same
-    reindex. Documents already under the qualified id are never re-embedded.
+    reindex. Documents already under the qualified id are never re-embedded. If that embedding
+    fails, `reindex`/`reindexAll` throws and the records not yet reached keep their bare-id
+    documents: a library caller that catches the failure and keeps serving keeps serving vectors
+    that may belong to another tenant, until a reindex completes. The server, the MCP server and the
+    Spring AI autoconfiguration do not catch it, so their startup fails instead.
   - The vectors index no longer serves a document deleted since the last commit from its vector
-    cache, and a record rewritten under another agent of its segment is one search candidate, not
+    cache (every commit of the collection, the erasure purge's included, ends that window), and a
+    record rewritten under another agent of its segment is one search candidate, not
     two.
   - The same reindex rewrites documents written before #486 without a `_claims` column, so a
     known-time recall no longer gives a closed record a slot that hydration then drops (#501).

@@ -3184,8 +3184,19 @@ public final class MemoryStore implements AutoCloseable {
    * empty after such a restart. A record the vector index holds is not re-embedded; a record the
    * text index lacks is put back in it, which costs no embedding.
    *
+   * <p><b>Migration, and when it fails</b> (#500, review of #505). A vector index written before
+   * #500 holds documents under bare record ids, and such a document's vector may be another
+   * tenant's: one tenant's upsert replaced the other's entry, and a later attribute refresh kept
+   * the replaced vector. This reindex embeds each such record again ({@link
+   * VectorIndex#needsReembedding}). If {@code embed} throws, the exception propagates and the
+   * records not yet reached stay as they were: a store that carries on serving after catching it
+   * keeps serving those bare-id documents, whose vectors may belong to another tenant, until a
+   * reindex completes. The server, the MCP server and the Spring AI autoconfiguration do not catch
+   * it, so their startup fails instead.
+   *
    * @param scopes the segments to rebuild; each is scanned once
-   * @return how many records were re-embedded into the vector index
+   * @return how many records were embedded into the vector index, re-embeddings of bare-id
+   *     documents included
    */
   public int reindex(
       Iterable<MemoryScope> scopes, java.util.function.Function<String, float[]> embed) {
