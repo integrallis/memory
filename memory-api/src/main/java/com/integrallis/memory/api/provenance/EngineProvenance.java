@@ -38,10 +38,10 @@ import java.util.Set;
  *       compare-and-set conflicts and trunks follow them.
  *   <li>{@code proposal} names the dreaming proposal whose acceptance wrote a record.
  *   <li>{@code wm.sourceTurns} names the session turns a promoted memory was extracted from;
-  *       dreaming dates a fact at them, and forgetting one of them reaches the memory (#278).
-  *   <li>{@code wm.sourceSession} names the incarnation of the session those turns belong to, so a
-  *       session id used again cannot reach what an earlier incarnation promoted (#278).
-  *   <li>{@code compactionSummary} marks a compaction summary and names the type it folded.
+ *       dreaming dates a fact at them, and forgetting one of them reaches the memory (#278).
+ *   <li>{@code wm.sourceSession} names the incarnation of the session those turns belong to, so a
+ *       session id used again cannot reach what an earlier incarnation promoted (#278).
+ *   <li>{@code compactionSummary} marks a compaction summary and names the type it folded.
  *   <li>Every key under {@code dreaming.} (a pattern note's source, {@code dreaming.patternOf}).
  * </ul>
  *
