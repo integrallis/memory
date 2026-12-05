@@ -650,6 +650,20 @@ class AgentIsolationConformanceTest {
                             WriteAuthority.AGENT,
                             "both stand"))));
     f.add(
+        cell(
+            "Memory.resolve(Principal,MemoryScope,String,Action,WriteAuthority,Trust,String)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.resolve(
+                            who,
+                            JORDAN,
+                            x.reviewItemId,
+                            ReviewResolution.Action.KEEP_BOTH,
+                            WriteAuthority.AGENT,
+                            com.integrallis.memory.api.provenance.Trust.REPORTED,
+                            "both stand"))));
+    f.add(
         userCell(
             "Memory.dream(Principal,MemoryScope)",
             (x, who) -> unlessDenied(() -> x.memory.dream(who, JORDAN))));

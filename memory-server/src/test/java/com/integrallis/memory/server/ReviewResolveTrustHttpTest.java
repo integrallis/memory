@@ -46,8 +46,8 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * #518 over HTTP: a resolution takes its resolver and authority from the body, so accepting a
  * challenge over an incumbent the trust gate protected needs a reviewer credential whose own trust
- * reaches the incumbent's. A plain writer, a source credential and a reviewer credentialed lower are
- * refused; the item stays open and the incumbent current. The digests are SHA-256 of {@code
+ * reaches the incumbent's. A plain writer, a source credential and a reviewer credentialed lower
+ * are refused; the item stays open and the incumbent current. The digests are SHA-256 of {@code
  * rq-reviewer-secret} (verifier, AUTHORITATIVE) and {@code rq-junior-secret} (verifier,
  * CORROBORATED).
  */
@@ -145,8 +145,7 @@ class ReviewResolveTrustHttpTest {
       resolve(
               itemId,
               null,
-              Map.of(
-                  "userId", "rt-plain", "action", "ACCEPT_CANDIDATE", "authority", authority))
+              Map.of("userId", "rt-plain", "action", "ACCEPT_CANDIDATE", "authority", authority))
           .andExpect(status().isForbidden());
     }
     incumbentStaysCurrentAndItemOpen("rt-plain");
@@ -177,8 +176,7 @@ class ReviewResolveTrustHttpTest {
   }
 
   @Test
-  void aReviewerCredentialedAtTheIncumbentsTrustAcceptsAndIsNamedAsTheResolver()
-      throws Exception {
+  void aReviewerCredentialedAtTheIncumbentsTrustAcceptsAndIsNamedAsTheResolver() throws Exception {
     var itemId = conflictFor("rt-head");
 
     resolve(
