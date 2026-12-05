@@ -29,19 +29,72 @@ import com.integrallis.memory.core.MemoryStore;
  * {@code trust.raisedWithoutCredentialAtStart}, a number naming no record or segment.
  *
  * <p>A derived record (a summary, a trunk) takes its sources' weakest trust and follows them when
- * they are re-derived, so it is not counted. Counted once, when the server starts: no write the
- * server accepts afterwards raises trust without stamping {@link Trust#RAISED_BY_KEY}.
+ * they are re-derived, so it is not counted.
+ *
+ * <p>The count decodes every record, history included, so its cost grows with the store. The server
+ * takes it on its own thread once start-up is done ({@link #inBackground}, {@link #start}), never
+ * while start-up waits (#529); until it is done {@link #report} says {@value #PENDING}, never a
+ * number it has not counted. No write the server accepts raises trust without stamping {@link
+ * Trust#RAISED_BY_KEY}, so records written while the count runs cannot add to it.
  */
 public final class TrustAudit {
 
-  private final long raisedWithoutCredential;
+  /** What {@link #report} says until the count is done. */
+  public static final String PENDING = "pending";
 
-  private TrustAudit(long raisedWithoutCredential) {
-    this.raisedWithoutCredential = raisedWithoutCredential;
+  /** What {@link #report} says when the count failed; the cause is logged. */
+  public static final String FAILED = "failed";
+
+  private final java.util.concurrent.CompletableFuture<Long> count;
+  private final Runnable task;
+
+  private TrustAudit(java.util.concurrent.CompletableFuture<Long> count, Runnable task) {
+    this.count = count;
+    this.task = task;
   }
 
-  /** Counts {@code store}'s current records raised without a recorded cause. */
+  /** Counts {@code store}'s current records raised without a recorded cause, now. */
   public static TrustAudit of(MemoryStore store) {
+    return new TrustAudit(
+        java.util.concurrent.CompletableFuture.completedFuture(countIn(store)), () -> {});
+  }
+
+  /**
+   * An audit of {@code store} that counts on a thread from {@code threads} once {@link #start}ed,
+   * and hands the count to {@code onCounted}.
+   */
+  public static TrustAudit inBackground(
+      MemoryStore store,
+      java.util.concurrent.ThreadFactory threads,
+      java.util.function.LongConsumer onCounted) {
+    var count = new java.util.concurrent.CompletableFuture<Long>();
+    var started = new java.util.concurrent.atomic.AtomicBoolean();
+    Runnable run =
+        () -> {
+          try {
+            var counted = countIn(store);
+            count.complete(counted);
+            onCounted.accept(counted);
+          } catch (RuntimeException | Error e) {
+            count.completeExceptionally(e);
+            System.err.println("[memory-server] trust audit failed: " + e);
+          }
+        };
+    Runnable start =
+        () -> {
+          if (started.compareAndSet(false, true)) {
+            threads.newThread(run).start();
+          }
+        };
+    return new TrustAudit(count, start);
+  }
+
+  /** Starts the count, once; a no-op for an audit already counted or started. */
+  public void start() {
+    task.run();
+  }
+
+  private static long countIn(MemoryStore store) {
     var count = 0L;
     for (var segment : store.segments()) {
       for (var record : store.records(segment)) {
@@ -50,7 +103,7 @@ public final class TrustAudit {
         }
       }
     }
-    return new TrustAudit(count);
+    return count;
   }
 
   /**
@@ -65,8 +118,26 @@ public final class TrustAudit {
         && !record.metadata().containsKey(Derivation.DERIVED_FROM_KEY);
   }
 
-  /** The count taken at start. */
+  /**
+   * The count taken at start.
+   *
+   * @throws IllegalStateException while it is still {@value #PENDING}, or when it failed
+   */
   public long raisedWithoutCredential() {
-    return raisedWithoutCredential;
+    if (!count.isDone() || count.isCompletedExceptionally()) {
+      throw new IllegalStateException("trust audit is " + report());
+    }
+    return count.join();
+  }
+
+  /** What {@code /api/v1/config} reports: the count, {@value #PENDING} or {@value #FAILED}. */
+  public String report() {
+    if (!count.isDone()) {
+      return PENDING;
+    }
+    if (count.isCompletedExceptionally()) {
+      return FAILED;
+    }
+    return String.valueOf(count.join());
   }
 }

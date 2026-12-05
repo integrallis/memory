@@ -200,6 +200,21 @@ public final class TrustCredentials {
   public record Grant(
       com.integrallis.memory.api.provenance.Trust trust, Optional<String> raisedBy) {
 
+    /**
+     * The grant for new text written over a record of trust {@code previous} (#529). A record below
+     * {@link com.integrallis.memory.api.provenance.Trust#REPORTED} is held back (an UNTRUSTED
+     * source's, kept for review), and rewriting it does not release it: the new version keeps the
+     * lower of {@code previous} and this grant, with nothing recorded as raising it. A record at or
+     * above REPORTED does not lend its trust to new text, so this grant stands.
+     */
+    public Grant over(com.integrallis.memory.api.provenance.Trust previous) {
+      if (previous.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0
+          && previous.compareTo(trust) < 0) {
+        return new Grant(previous, Optional.empty());
+      }
+      return this;
+    }
+
     /** Writes the grant into {@code metadata}: the trust, and what raised it when anything did. */
     public void putInto(java.util.Map<String, String> metadata) {
       metadata.put(com.integrallis.memory.api.provenance.Trust.TRUST_KEY, trust.declared());

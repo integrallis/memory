@@ -327,20 +327,36 @@ public class MemoryServerConfig {
   /**
    * The records the store held at start above REPORTED with nothing recorded as raising them (#515
    * review): raised before raised trust was bound to a credential. They keep their trust; the count
-   * is reported on /config so an operator learns they exist.
+   * is reported on /config so an operator learns they exist. It decodes every record, so it is
+   * taken on its own thread once the application is ready, never while start-up waits (#529); a
+   * {@code trustAuditThreads} bean supplies that thread, a daemon platform thread by default.
    */
   @Bean
   public com.integrallis.memory.server.access.TrustAudit trustAudit(
-      com.integrallis.memory.facade.Memory memory) {
-    var audit = com.integrallis.memory.server.access.TrustAudit.of(memory.engine());
-    if (audit.raisedWithoutCredential() > 0) {
-      System.out.println(
-          "[memory-server] trust: "
-              + audit.raisedWithoutCredential()
-              + " current records are above REPORTED with nothing recorded as raising them"
-              + " (raised before trust was bound to a credential); they keep their trust");
-    }
-    return audit;
+      com.integrallis.memory.facade.Memory memory,
+      @org.springframework.beans.factory.annotation.Qualifier("trustAuditThreads")
+          org.springframework.beans.factory.ObjectProvider<java.util.concurrent.ThreadFactory>
+              threads) {
+    return com.integrallis.memory.server.access.TrustAudit.inBackground(
+        memory.engine(),
+        threads.getIfAvailable(() -> Thread.ofPlatform().daemon().name("trust-audit").factory()),
+        count -> {
+          if (count > 0) {
+            System.out.println(
+                "[memory-server] trust: "
+                    + count
+                    + " current records are above REPORTED with nothing recorded as raising them"
+                    + " (raised before trust was bound to a credential); they keep their trust");
+          }
+        });
+  }
+
+  /** Starts the trust audit once the application is ready (#529), off the start-up path. */
+  @Bean
+  public org.springframework.context.ApplicationListener<
+          org.springframework.boot.context.event.ApplicationReadyEvent>
+      trustAuditStarter(com.integrallis.memory.server.access.TrustAudit trustAudit) {
+    return ready -> trustAudit.start();
   }
 
   /**
