@@ -387,9 +387,15 @@ and each new turn is attributed only to the invocation that added it (`StoreConc
 400 invocations over 8 conversations on virtual threads and on a fixed pool, plus a deterministic
 three-invocation interleaving; `StoreReadAcrossThreadsTest`, a save on a thread whose last read was
 another call's, and `addAsync` on a round-robin pool). A window none of whose messages a read handed
-out is new turns only after an empty read on the saving thread (the first exchange); otherwise, and
-when its messages come from more than one read, it is saved as a replacement, matched by role and
-words. Failed and hidden turns are never matched to a window's message, so a question asked again
+out (computed from an empty read, or from no read) is never saved as a replacement, which would
+delete turns other writers stored and the window was never computed from (#524, #539): it is
+appended, or, when it carries everything stored and more, only the rest is appended
+(`WorkingMemorySessions.extendWindow`). Turns are matched by position, never collapsed by words, so
+two writers saving the same exchange keep both; the cost is a turn stored twice where a window of new
+objects repeats stored turns without continuing them. A `MessageWindowChatMemory.set` with new
+objects therefore adds to a conversation that holds turns; clear it first to replace it
+(`StoreStaleEmptyReadTest`). When a window's messages come from more than one read, it is saved as
+a replacement, matched by role and words. Failed and hidden turns are never matched to a window's message, so a question asked again
 after a failure is a new turn.
 
 A store built with its constructors has no provider. It persists the window where extraction and

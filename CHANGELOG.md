@@ -219,24 +219,27 @@ Records what has changed in the codebase. Entries are factual and added as work 
   application's own save on any line) keep both exchanges, as before. No stored conversation turn
   is evicted. System messages follow LangChain4j's own rule: one equal to a stored system message
   is that one, and a continuing window's other system message takes the stored one's place.
-  The empty reads are now kept per conversation, with the thread that made each, instead of in a
-  thread-local flag. A synchronous save takes only its own thread's; a save through
-  `updateMessagesAsync`, which reads and saves on the executor's threads, may take another
-  thread's, the oldest. So an asynchronous memory that reads and saves on different pooled threads
-  is recognised (two `addAsync(List)` calls with different words kept only one exchange, on an
-  executor with a thread per task and on the default executor, #546), and a save with no read of
-  its own no longer takes another invocation's empty read, which turned that invocation's save
-  into a replacement and lost what the first save stored. The empty reads are bounded: one stops
-  counting 30 seconds after it was made (by the provider's clock), and at most 64 per conversation
-  and 4096 in all are kept, oldest dropped first, so reads no save follows (conversations read and
-  never written, failed first exchanges) neither accumulate nor decide how a much later save is
-  stored. A save whose empty read expired or was dropped is stored as a save with no read, a
-  replacement. An empty read cannot be keyed to the read itself: it hands out no message object,
-  and LangChain4j copies what a read returns into its own window. Unresolved, as on main: another
-  writer's exchange that is exactly the start of the window (it stored `[hello]`, the window is
-  `[hello, hi]`) is taken for the window's own; and a window that starts before what is stored,
-  because another writer's window slid past the front (stored `[a1, q2]`, window
-  `[q1, a1, q2, q3]`), is appended whole, storing `a1, q2` twice.
+  A window no read is recognised in (computed from an empty read, from a read whose objects are
+  gone, or from no read at all, which the store cannot tell apart) is now always saved this way,
+  never as a replacement: a replacement deleted turns other writers stored that the window was never
+  computed from. The thread-local "last read was empty" flag that chose between the two is gone, so
+  nothing depends on which thread reads or saves: two `addAsync(List)` calls with different words
+  on the default executor keep both exchanges (#546), and a save from a thread with no read, a save
+  long after its read, a burst of first questions, and an asynchronous save beside a synchronous
+  one all keep the turns other writers stored, as main does. The cost is a turn stored twice where
+  a window of new objects repeats stored turns without continuing them: a window that slid past
+  the front of the conversation (stored `[q1, a1, q2]`, window `[a1, q2, a2]`), or one that starts
+  before what is stored because another writer's window slid (stored `[a1, q2]`, window
+  `[q1, a1, q2, q3]`). **Behaviour change:** `MessageWindowChatMemory.set` with new objects on a
+  conversation that already holds turns, through a provider's store, now adds to them rather than
+  replacing them; clear the conversation first (`deleteMessages`) to replace it. A window whose
+  objects come from a read is saved as a change to that read, as before. Another writer's exchange
+  that is exactly the start of the window (it stored `[hello]`, the window is `[hello, hi]`) is
+  taken for the window's own. A system message the window carries that differs from the stored
+  one takes its place when the window continues the stored conversation, as LangChain4j's
+  `MessageWindowChatMemory` keeps a single system message: a stored system message the window does
+  not carry is then retired, even one another writer stored (stored `[sysA]`, window `[sysB, qB]`
+  keeps only `sysB`).
   `StoreStaleEmptyReadTest`, on 1.6.0, 1.17.2 and 1.23.0, and `WorkingMemorySessionsTest`.
 - #517 (answered questions marked failed on LangChain4j 1.6.0 under virtual-thread load) does not
   reproduce as a misattribution. `ConcurrentVirtualThreadAttributionTest` compares each question's
