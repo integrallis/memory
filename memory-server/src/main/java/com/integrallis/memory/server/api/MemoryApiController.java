@@ -913,7 +913,12 @@ public class MemoryApiController {
     if (userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
     }
-    var consolidateType = (String) request.get("consolidateType");
+    var requestedType = request.get("consolidateType");
+    if (requestedType != null && !(requestedType instanceof String)) {
+      throw new IllegalArgumentException(
+          "consolidateType must be a string naming a memory type, not " + requestedType);
+    }
+    var consolidateType = (String) requestedType;
     if (consolidateType != null && !consolidateType.isBlank()) {
       // Episodic only (#277): refused before any stage runs, summariser or not.
       com.integrallis.memory.core.Compaction.requireEpisodic(consolidateType);

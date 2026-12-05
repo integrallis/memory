@@ -10,8 +10,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `consolidateType` other than `episodic`, before the pass runs anything. A caller that
   consolidated `semantic` (or another type) must stop: those memories now stay as they are. The
   summariser is asked for an account of the episodes (`Compaction.EPISODE_SUMMARY_INSTRUCTION`)
-  instead of "one factual summary ... keep every name, date, number and stated preference", so
-  summaries recount events rather than restate facts. `/api/v1/config`'s `compaction` adds
+  instead of "one factual summary ... keep every name, date, number and stated preference": it
+  keeps every name, date and number exactly and recounts a fact stated in an episode as what was
+  said ("Jordan said ..."), rather than restating it as a standing fact or dropping it. The new
+  instruction is unmeasured (the C6 survival record's results used the old one). A
+  `consolidateType` that is not a string is a 400. `/api/v1/config`'s `compaction` adds
   `consolidate=episodic-only`.
 
 - **Behaviour change (CLI, #242, owner decision option C):** with `--server`, an embedded policy

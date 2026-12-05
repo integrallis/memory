@@ -249,8 +249,10 @@ public final class Compaction {
    */
   public static final String EPISODE_SUMMARY_INSTRUCTION =
       "Summarise these older episodes as one account of what happened, in time order, in at most"
-          + " 200 words: who did what, when and where. Describe the events; do not restate standing"
-          + " facts, preferences or rules as facts of their own.";
+          + " 200 words: who did what, when and where. Keep every name, date and number exactly."
+          + " When an episode states a fact, preference or rule, recount it as what was said"
+          + " (\"Jordan said ...\"), never drop it and never restate it as a standing fact of its"
+          + " own.";
 
   /**
    * Folds episodic memories older than {@code olderThan} into one summary per pass, retiring the
