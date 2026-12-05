@@ -843,7 +843,72 @@ public final class SecuredMemoryStore {
         && hiddenFrom(principal, scope, record.get(), "read a memory outside its reach")) {
       return Optional.empty();
     }
-    return record;
+    return record.map(r -> shownTo(principal, r));
+  }
+
+  /**
+   * Metadata keys whose value names other records by id, comma-separated where it may name several
+   * (#493): version links, derivation and its stale sources, the source a fact was extracted from,
+   * the belief a task revert reinstated, a re-key's two ends, and the memory a dreamed pattern note
+   * names as recurring. {@link #shownTo} drops from each the ids of stored records the caller may
+   * not read. {@code RecordIdKeysConformanceTest} classifies every metadata key constant in the
+   * library as one of these or as naming no record.
+   */
+  public static final java.util.Set<String> RECORD_ID_KEYS =
+      java.util.Set.of(
+          MemoryStore.SUPERSEDED_BY_KEY,
+          MemoryStore.SUPERSEDES_KEY,
+          com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY,
+          com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY,
+          com.integrallis.memory.api.model.SourceLayer.SOURCE_ID_KEY,
+          com.integrallis.memory.core.TaskRevertPlan.REINSTATES_KEY,
+          com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_FROM_KEY,
+          com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_TO_KEY,
+          com.integrallis.memory.core.dreaming.DreamStages.PATTERN_OF_KEY);
+
+  /**
+   * {@code record} as {@code principal} may be shown it (#493): every id under {@link
+   * #RECORD_ID_KEYS} that names a stored record the principal may not read ({@link #mayRead}) is
+   * left out, and a key left with no id is removed. A record another agent may not read is answered
+   * as one that does not exist (#469 review), so its id must not reach that agent as a link either.
+   * An id naming nothing stored is kept: it tells nothing. The record's content hash is then the
+   * hash of what was shown, which a conditional write by the same principal matches ({@link
+   * #viewOf}).
+   */
+  public MemoryRecord shownTo(Principal principal, MemoryRecord record) {
+    var shown = record;
+    for (var key : RECORD_ID_KEYS) {
+      var value = record.metadata().get(key);
+      if (value == null || value.isBlank()) {
+        continue;
+      }
+      var kept = new java.util.ArrayList<String>();
+      var dropped = false;
+      for (var part : value.split(",")) {
+        var id = part.strip();
+        if (id.isEmpty()) {
+          continue;
+        }
+        var named = store.get(record.scope(), id);
+        if (named.isPresent() && !mayRead(principal, named.get())) {
+          dropped = true;
+        } else {
+          kept.add(id);
+        }
+      }
+      if (dropped) {
+        shown =
+            kept.isEmpty()
+                ? shown.withoutMetadata(key)
+                : shown.withMetadata(key, String.join(",", kept));
+      }
+    }
+    return shown;
+  }
+
+  /** {@link #shownTo} over a list, keeping its order. */
+  private List<MemoryRecord> shownTo(Principal principal, List<MemoryRecord> records) {
+    return records.stream().map(record -> shownTo(principal, record)).toList();
   }
 
   /**
@@ -940,13 +1005,15 @@ public final class SecuredMemoryStore {
       MemoryFilter filter,
       Instant now) {
     requireTenant(principal, scope);
-    return validate(
-        isolate(
-            principal,
-            scope,
-            readable(principal, scope, store.recall(scope, query, k, filter, now), now),
-            now),
-        now);
+    return shownTo(
+        principal,
+        validate(
+            isolate(
+                principal,
+                scope,
+                readable(principal, scope, store.recall(scope, query, k, filter, now), now),
+                now),
+            now));
   }
 
   /** Hybrid recall, filtered to what the principal may read. */
@@ -1059,7 +1126,7 @@ public final class SecuredMemoryStore {
       }
       narrated.merge(owner, 1, Integer::sum);
     }
-    return validate(isolate(principal, scope, found, now, narrated), now);
+    return shownTo(principal, validate(isolate(principal, scope, found, now, narrated), now));
   }
 
   /**
@@ -1074,25 +1141,29 @@ public final class SecuredMemoryStore {
   public List<MemoryRecord> history(
       Principal principal, MemoryScope scope, String subject, String predicate) {
     requireTenant(principal, scope);
-    return isolate(
+    return shownTo(
         principal,
-        scope,
-        store.history(scope, subject, predicate).stream()
-            .filter(record -> evaluator.permits(principal, record, Permission.READ))
-            .collect(Collectors.toList()),
-        java.time.Instant.now());
+        isolate(
+            principal,
+            scope,
+            store.history(scope, subject, predicate).stream()
+                .filter(record -> evaluator.permits(principal, record, Permission.READ))
+                .collect(Collectors.toList()),
+            java.time.Instant.now()));
   }
 
   /** What changed at or after an instant, filtered to what the principal may read. */
   public List<MemoryRecord> since(Principal principal, MemoryScope scope, Instant transactionTime) {
     requireTenant(principal, scope);
-    return isolate(
+    return shownTo(
         principal,
-        scope,
-        store.since(scope, transactionTime).stream()
-            .filter(record -> evaluator.permits(principal, record, Permission.READ))
-            .collect(Collectors.toList()),
-        java.time.Instant.now());
+        isolate(
+            principal,
+            scope,
+            store.since(scope, transactionTime).stream()
+                .filter(record -> evaluator.permits(principal, record, Permission.READ))
+                .collect(Collectors.toList()),
+            java.time.Instant.now()));
   }
 
   /**
@@ -1123,7 +1194,7 @@ public final class SecuredMemoryStore {
       throw new AccessDeniedException(principal, "verify memory " + id);
     }
     requireOwnsOrShared(principal, existing.get().scope(), "verify memory " + id);
-    return store.verify(scope, id, asCaller);
+    return store.verify(scope, id, asCaller).map(record -> shownTo(principal, record));
   }
 
   /**
@@ -1212,21 +1283,23 @@ public final class SecuredMemoryStore {
     // The id names everything the rule depends on (#469 review): who, in which tenant, under which
     // isolation policy and evaluator. A value, so two requests by one principal are one view.
     return MemoryStore.CandidateAccess.of(
-        "principal "
-            + principal.type()
-            + " "
-            + principal.tenantId()
-            + "/"
-            + principal.id()
-            + " acting for "
-            + new java.util.TreeSet<>(principal.actsFor())
-            + " cleared "
-            + principal.clearance()
-            + "; isolation "
-            + isolation.describe()
-            + "; evaluator "
-            + evaluator.getClass().getName(),
-        existing -> mayTouch(principal, existing));
+            "principal "
+                + principal.type()
+                + " "
+                + principal.tenantId()
+                + "/"
+                + principal.id()
+                + " acting for "
+                + new java.util.TreeSet<>(principal.actsFor())
+                + " cleared "
+                + principal.clearance()
+                + "; isolation "
+                + isolation.describe()
+                + "; evaluator "
+                + evaluator.getClass().getName(),
+            existing -> mayTouch(principal, existing))
+        // A conditional write names the hash of the record as the caller was shown it (#493).
+        .showing(record -> shownTo(principal, record));
   }
 
   /**

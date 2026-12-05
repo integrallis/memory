@@ -352,7 +352,10 @@ public final class MemoryStore implements AutoCloseable {
    * @param system whether this is the system's own write ({@link #system}) rather than a caller's
    */
   public record CandidateAccess(
-      String id, java.util.function.Predicate<MemoryRecord> admits, boolean system) {
+      String id,
+      java.util.function.Predicate<MemoryRecord> admits,
+      boolean system,
+      java.util.function.UnaryOperator<MemoryRecord> shown) {
 
     /** Every record: the engine's own writes, and the default nowhere a caller can reach. */
     static final CandidateAccess ALL = new CandidateAccess("system: all", record -> true, true);
@@ -360,6 +363,22 @@ public final class MemoryStore implements AutoCloseable {
     public CandidateAccess {
       java.util.Objects.requireNonNull(id, "id");
       java.util.Objects.requireNonNull(admits, "admits");
+      java.util.Objects.requireNonNull(shown, "shown");
+    }
+
+    /** A view that shows records as they are stored. */
+    public CandidateAccess(
+        String id, java.util.function.Predicate<MemoryRecord> admits, boolean system) {
+      this(id, admits, system, java.util.function.UnaryOperator.identity());
+    }
+
+    /**
+     * This view, for a caller shown each record as {@code shown} renders it (#493: without the ids
+     * of records it may not read). A conditional write then matches the hash of the record as shown
+     * as well as the stored one, and a conflict reports the shown hash.
+     */
+    public CandidateAccess showing(java.util.function.UnaryOperator<MemoryRecord> shown) {
+      return new CandidateAccess(id, admits, system, shown);
     }
 
     /** A caller's view, {@code id} naming what its rule depends on. */
@@ -5020,7 +5039,10 @@ public final class MemoryStore implements AutoCloseable {
         candidate(scope, id, access)
             .orElseThrow(() -> new java.util.NoSuchElementException("no memory " + id));
     var open = current.validity().isOpenValidity();
-    if (expectedHash == null || (open && current.contentHash().equals(expectedHash))) {
+    if (expectedHash == null
+        || (open
+            && (current.contentHash().equals(expectedHash)
+                || access.shown().apply(current).contentHash().equals(expectedHash)))) {
       return current;
     }
     var head = current;
@@ -5038,7 +5060,10 @@ public final class MemoryStore implements AutoCloseable {
     var live = head.validity().isOpenValidity();
     var stale =
         new StaleWriteException(
-            id, expectedHash, live ? head.contentHash() : null, live ? head.id() : null);
+            id,
+            expectedHash,
+            live ? access.shown().apply(head).contentHash() : null,
+            live ? head.id() : null);
     var journalling = journal;
     if (journalling != null) {
       var subjectOf = attempted != null ? attempted : current;
