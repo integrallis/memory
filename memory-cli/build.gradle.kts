@@ -58,8 +58,16 @@ graalvmNative {
             buildArgs.add("--enable-native-access=ALL-UNNAMED")
             // The embedded store maps its files through shared FFM arenas (Arena.ofShared); the
             // image refuses them at run time without this (smoke test: "Support for Arena.ofShared
-            // is not active").
+            // is not active"). It needs GraalVM 25.1.3 or later (the workflow pins 25.6): on 25.0.4
+            // the image build failed in SubstrateOptimizeSharedArenaAccessPhase ("After inserting
+            // all session checks call ...AbstractLayout.varHandleInternal was not inlined and could
+            // access a session"), fixed by oracle/graal#13334 (#509).
             buildArgs.add("-H:+SharedArenaSupport")
+            // GraalVM refuses shared arenas together with its Vector API intrinsics (GR-65162: "Support
+            // for Arena.ofShared ... is not available with Vector API support"). VectorAPISupport
+            // defaults to on from 25.1 and was off on 25.0.4, so turning it off keeps the image's
+            // Vector API code where it was on 25.0.4. The JVM build is unaffected.
+            buildArgs.add("-H:-VectorAPISupport")
             // The embedder loads a native library through JNI; GraalVM needs to see those classes.
             buildArgs.add("-H:+ReportExceptionStackTraces")
             // The embedder's resources (#509, found by the smoke's embedded remember): ModelJars
@@ -71,11 +79,6 @@ graalvmNative {
             // The weights are fetched over https on first use; native-image enables only http and
             // file by default ("Accessing a URL protocol that was not enabled").
             buildArgs.add("--enable-url-protocols=https")
-            // Not enough yet: the embedder then needs Arena.ofShared, which native-image refuses
-            // without -H:+SharedArenaSupport, and that option fails the image build on GraalVM 25
-            // ("After inserting all session checks ... AbstractSpecies.makeDummyVector was not
-            // inlined and could access a session"). The embedded write path does not run in the
-            // native image; the smoke's remember step fails on it (#509).
             // JLine terminal + reader modules are pure Java; the fat jar's bundled JNI/JNA/FFM
             // providers are excluded. If JLine's auto-discovery still fires, force dumb.
             buildArgs.add("-Djline.terminal.type=dumb")
