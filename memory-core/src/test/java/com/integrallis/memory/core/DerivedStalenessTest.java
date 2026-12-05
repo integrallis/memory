@@ -401,6 +401,7 @@ class DerivedStalenessTest {
         ReviewResolution.Action.ACCEPT_CANDIDATE,
         "jordan",
         WriteAuthority.HUMAN,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         "b still holds",
         T1);
     store.resolve(
@@ -409,6 +410,7 @@ class DerivedStalenessTest {
         ReviewResolution.Action.DISMISS,
         "jordan",
         WriteAuthority.HUMAN,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         "nothing left",
         T1);
 

@@ -187,6 +187,7 @@ class ReviewQueueTest {
                       ReviewResolution.Action.ACCEPT_CANDIDATE,
                       "mallory",
                       authority,
+                      com.integrallis.memory.api.provenance.Trust.REPORTED,
                       "trust me",
                       T2))
           .withMessageContaining("AUTHORITATIVE");
@@ -211,6 +212,7 @@ class ReviewQueueTest {
         ReviewResolution.Action.KEEP_INCUMBENT,
         "mallory",
         WriteAuthority.HUMAN,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         "",
         T2);
     assertThat(store.get(SCOPE, "old").orElseThrow().validity().isValidAt(T2)).isTrue();
@@ -228,6 +230,7 @@ class ReviewQueueTest {
         ReviewResolution.Action.DISMISS,
         "riley",
         WriteAuthority.HUMAN,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         "spam",
         T2);
 
@@ -256,6 +259,7 @@ class ReviewQueueTest {
         ReviewResolution.Action.KEEP_BOTH,
         "riley",
         WriteAuthority.HUMAN,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         "two employers",
         T2);
 
@@ -321,6 +325,7 @@ class ReviewQueueTest {
                     ReviewResolution.Action.ACCEPT_CANDIDATE,
                     "bot",
                     WriteAuthority.AGENT,
+                    com.integrallis.memory.api.provenance.Trust.REPORTED,
                     "",
                     T2))
         .withMessageContaining("AGENT");
@@ -334,6 +339,7 @@ class ReviewQueueTest {
                     ReviewResolution.Action.DISMISS,
                     "etl",
                     WriteAuthority.PIPELINE,
+                    com.integrallis.memory.api.provenance.Trust.REPORTED,
                     "",
                     T2));
 
@@ -354,6 +360,7 @@ class ReviewQueueTest {
         ReviewResolution.Action.ACCEPT_CANDIDATE,
         "riley",
         WriteAuthority.HUMAN,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         "",
         T2);
     assertThat(store.get(SCOPE, "old").orElseThrow().validity().isValidAt(T2)).isFalse();
@@ -398,7 +405,14 @@ class ReviewQueueTest {
 
     assertThat(store.openReviewCount()).isEqualTo(2);
     store.resolve(
-        SCOPE, item.id(), ReviewResolution.Action.DISMISS, "riley", WriteAuthority.HUMAN, "", T2);
+        SCOPE,
+        item.id(),
+        ReviewResolution.Action.DISMISS,
+        "riley",
+        WriteAuthority.HUMAN,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        "",
+        T2);
     assertThat(store.openReviewCount()).isEqualTo(1);
   }
 
@@ -445,6 +459,7 @@ class ReviewQueueTest {
                     ReviewResolution.Action.KEEP_INCUMBENT,
                     "riley",
                     WriteAuthority.HUMAN,
+                    com.integrallis.memory.api.provenance.Trust.REPORTED,
                     "",
                     T2));
 
@@ -454,6 +469,7 @@ class ReviewQueueTest {
         ReviewResolution.Action.ACCEPT_CANDIDATE,
         "riley",
         WriteAuthority.HUMAN,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         "looks right",
         T2);
     assertThat(recalled()).contains("inf", "old");
@@ -470,7 +486,14 @@ class ReviewQueueTest {
             inferred("inf", "old"), new float[] {0, 1, 0}, T1, store.erasureEpoch(SCOPE));
 
     store.resolve(
-        SCOPE, item.id(), ReviewResolution.Action.DISMISS, "riley", WriteAuthority.HUMAN, "no", T2);
+        SCOPE,
+        item.id(),
+        ReviewResolution.Action.DISMISS,
+        "riley",
+        WriteAuthority.HUMAN,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        "no",
+        T2);
 
     assertThat(store.get(SCOPE, "inf").orElseThrow().validity().isValidAt(T2)).isFalse();
     assertThat(recalled()).doesNotContain("inf");

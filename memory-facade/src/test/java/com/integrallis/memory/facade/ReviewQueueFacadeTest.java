@@ -146,6 +146,7 @@ class ReviewQueueFacadeTest {
                       id,
                       ReviewResolution.Action.DISMISS,
                       WriteAuthority.AGENT,
+                      com.integrallis.memory.api.provenance.Trust.REPORTED,
                       ""));
       assertThat(memory.reviewItems(SELF, JORDAN, ReviewItem.Status.OPEN))
           .as("the refusal changed nothing")
@@ -170,6 +171,7 @@ class ReviewQueueFacadeTest {
                         id,
                         ReviewResolution.Action.DISMISS,
                         WriteAuthority.HUMAN,
+                        com.integrallis.memory.api.provenance.Trust.REPORTED,
                         ""));
       }
       assertThat(memory.reviewItems(SELF, JORDAN, ReviewItem.Status.OPEN)).hasSize(1);
@@ -231,7 +233,13 @@ class ReviewQueueFacadeTest {
           .containsExactly(id);
 
       reopened.resolve(
-          SELF, JORDAN, id, ReviewResolution.Action.DISMISS, WriteAuthority.HUMAN, "noise");
+          SELF,
+          JORDAN,
+          id,
+          ReviewResolution.Action.DISMISS,
+          WriteAuthority.HUMAN,
+          com.integrallis.memory.api.provenance.Trust.REPORTED,
+          "noise");
 
       assertThat(reopened.reviewItems(SELF, JORDAN, ReviewItem.Status.OPEN)).isEmpty();
       assertThat(reopened.reviewItems(SELF, JORDAN, ReviewItem.Status.RESOLVED))
