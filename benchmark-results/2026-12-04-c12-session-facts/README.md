@@ -155,3 +155,40 @@ Tables from `summarize_diagnostic.py`:
 - **The verdict stays FAIL** under the protocol as written: the rule counts this loss. Whether the
   rule should exclude losses whose live gold turns do not state the answer is a protocol change
   for the owner to decide, before any new run, not a reclassification of this one.
+
+## Amendment of 2026-12-05 (written after the run)
+
+**This amendment was written after the run and after the diagnostic breakdown.** The owner decided
+it on 2026-12-05, having seen `conv-26/qa12`. Nothing above it is edited: the frozen protocol, its
+decision rule and the FAIL verdict stand as recorded.
+
+**Amended decision rule.** The same as the frozen rule, except that a collateral loss is left out
+when none of the question's live (not forgotten) gold turns contains the normalised answer. Such a
+loss is one of the containment metric: the live turn supports the answer without stating it, so no
+fact from a live turn could carry the answer.
+
+**Re-score, not a new run.** `rescore_amended.py` scores the recorded run's counts
+(`raw/result-session-facts.json`) under the amended rule. It reads which losses the amendment
+excludes from the diagnostic re-run's per-loss breakdown (`raw/diagnostic/`), and refuses to score
+unless every count the two runs share is equal. Output:
+
+| dataset | tier | arm | leakAllExclusive | evidenceCollateralLossAll (frozen rule) | losses excluded by the amendment | evidenceCollateralLossAll (amended) | collateral population |
+|---|---|---|---|---|---|---|---|
+| longmemeval-s | server | session-facts:retire-exclusive | 0 | 0 | 0 | 0 | 0 |
+| longmemeval-s | server | session-facts:off | 16 | 0 | 0 | 0 | 0 |
+| longmemeval-s | fine | session-facts:retire-exclusive | 0 | 0 | 0 | 0 | 0 |
+| longmemeval-s | fine | session-facts:off | 16 | 0 | 0 | 0 | 0 |
+| locomo10 | server | session-facts:retire-exclusive | 0 | 1 | 1 | 0 | 419 |
+| locomo10 | server | session-facts:off | 48 | 0 | 0 | 0 | 419 |
+| locomo10 | fine | session-facts:retire-exclusive | 0 | 1 | 1 | 0 | 419 |
+| locomo10 | fine | session-facts:off | 48 | 0 | 0 | 0 | 419 |
+
+frozen rule: FAIL
+amended rule (2026-12-05): PASS
+collateral population 0 (no data, not zero): longmemeval-s/server, longmemeval-s/fine
+
+**Both verdicts.**
+- **Frozen rule: FAIL.** One LoCoMo-10 collateral loss.
+- **Amended rule (2026-12-05): PASS.** That loss is `conv-26/qa12`, which the amendment excludes.
+- **LongMemEval-S collateral is no data under both rules.** Its collateral population is 0 (one
+  question per segment), so "collateral loss 0" holds there arithmetically, not as a measurement.
