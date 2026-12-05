@@ -1,0 +1,54 @@
+name: task-revert-reopens-bounded-write
+source: >-
+  #491: a late write valid from before a task's write is bounded by admission at the task write's
+  valid-from; reverting the task reinstated the belief the task replaced and left the late write
+  closed at an instant that, after the revert, never held. TaskRevertPlan now lists a record a
+  task write bounded, and the revert reopens it and settles it against the reinstated belief as
+  admission would have.
+story: >-
+  I said the build command was ./gradlew build. A coding agent's task changed it to make all. I
+  then recorded, late, that we had switched to bazel build the day before the task. The task
+  failed and I revert it: bazel build is the build command, and ./gradlew build held only until
+  the switch.
+# Synthetic functional fixture, not a benchmark.
+server:
+  env:
+    MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
+  config:
+    facts: "false"
+steps:
+  - remember: {userId: kai, authority: HUMAN, subject: build, predicate: command, object: "./gradlew build", text: "The build command is ./gradlew build.", validFrom: "2026-11-01T09:00:00Z"}
+    save: {before: data.id}
+  - note: the task's write supersedes it
+    remember: {userId: kai, agentId: coder, authority: AGENT, subject: build, predicate: command, object: "make all", text: "The build command is make all.", validFrom: "2026-11-03T09:00:00Z"}
+    expect:
+      headers: {Memory-Decision: CONTRADICTS}
+    save: {task: data.id, since: data.createdAt}
+  - note: a late write, valid from before the task's, is bounded where the task's write begins
+    remember: {userId: kai, authority: HUMAN, subject: build, predicate: command, object: "bazel build", text: "The build command is bazel build.", validFrom: "2026-11-02T09:00:00Z"}
+    save: {late: data.id}
+  - get: {userId: kai, id: "${late}"}
+    expect:
+      fields: {data.invalidations.0.reason: SUPERSEDED}
+  - note: the dry run lists the bounded write beside the belief the task replaced
+    request:
+      method: POST
+      path: /api/v1/memories/task-revert/preview
+      body: {userId: kai, writerAgentId: coder, since: "${since}"}
+    expect:
+      status: 200
+      count: {data.retire: 1, data.reinstate: 2, data.review: 0}
+      contains: ["${before}", "${late}"]
+    save: {fingerprint: data.fingerprint}
+  - request:
+      method: POST
+      path: /api/v1/memories/task-revert/apply
+      body: {userId: kai, writerAgentId: coder, since: "${since}", fingerprint: "${fingerprint}", authority: HUMAN}
+    expect:
+      status: 200
+      count: {data.retired: 1, data.reinstated: 2, data.reviewItems: 0}
+  - note: as known now, bazel build holds from the switch on, and make all never held
+    recall: {userId: kai, query: "What is the build command?", limit: 5}
+    expect:
+      top: {k: 1, text: "bazel build"}
+      excludes: ["make all", "./gradlew build"]
