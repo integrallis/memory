@@ -36,8 +36,8 @@ import org.junit.jupiter.api.Test;
 /**
  * When one proposal invalidates a duplicate group's survivor, the group is regrouped around a new
  * survivor elected by the rule the duplicate-merge stage uses ({@code
- * MemoryStore.duplicateSurvivor}: highest trust, a pinned copy before an unpinned one, then the
- * earliest), over every open copy of the group, not only the copies the stage proposed (#499 review
+ * MemoryStore.duplicateSurvivor}: highest trust, then the earliest; a pin does not elect, #526
+ * review), over every open copy of the group, not only the copies the stage proposed (#499 review
  * F2, #504 review F-a). Regrouping around the earliest still-open copy proposed a merge the
  * acceptance was bound to refuse (a CORROBORATED copy closed in favour of a REPORTED one) and left
  * the real merge for the next run; electing over the proposed copies only missed a pinned copy,
@@ -139,6 +139,39 @@ class DreamRegroupSurvivorTest {
       var accepted = memory.acceptProposal(SELF, JORDAN, proposal.id());
       assertThat(accepted.applied())
           .allSatisfy(applied -> assertThat(applied.outcome()).doesNotStartWith("not applied"));
+      assertThat(memory.dream(SELF, JORDAN).changes()).as("re-dreaming proposes nothing").isEmpty();
+    }
+  }
+
+  /**
+   * A pin does not elect on a regroup either (owner decision, #526 review): with the AUTHORITATIVE
+   * survivor retracted, a later pinned REPORTED copy does not outrank the earlier REPORTED one. The
+   * group regroups around r2; the pinned copy is never proposed and stays current.
+   */
+  @Test
+  void aRegroupDoesNotElectAPinnedCopyOfEqualTrust() {
+    try (var memory =
+        Memory.builder().embedder(EMBEDDER).clock(CLOCK).dreamStages(DreamStages.NAMES).build()) {
+      remember(memory, "a1", "AUTHORITATIVE", T0);
+      memory.append(
+          JORDAN.withSession("s1"), MemoryMessage.user("No, " + TEXT, T0.plusSeconds(3600)));
+      remember(memory, "r2", "REPORTED", T0.plusSeconds(7200));
+      remember(memory, "p3", "REPORTED", true, T0.plusSeconds(7201));
+      remember(memory, "r4", "REPORTED", T0.plusSeconds(7202));
+
+      var proposal = memory.dream(SELF, JORDAN);
+      assertThat(proposal.changes().stream().map(DreamRegroupSurvivorTest::describe))
+          .as("the group regroups around the earliest copy, not the pinned one")
+          .containsExactlyInAnyOrder("INVALIDATE a1", "SUPERSEDE r4->r2");
+      var accepted = memory.acceptProposal(SELF, JORDAN, proposal.id());
+      assertThat(accepted.applied())
+          .allSatisfy(applied -> assertThat(applied.outcome()).doesNotStartWith("not applied"));
+      var open =
+          List.of("a1", "r2", "p3", "r4").stream()
+              .filter(
+                  id -> memory.engine().get(JORDAN, id).orElseThrow().validity().isOpenValidity())
+              .toList();
+      assertThat(open).containsExactly("r2", "p3");
       assertThat(memory.dream(SELF, JORDAN).changes()).as("re-dreaming proposes nothing").isEmpty();
     }
   }
