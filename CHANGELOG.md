@@ -37,9 +37,6 @@ Records what has changed in the codebase. Entries are factual and added as work 
   recorded in `vectors/memory-legacy-text.pending` until one completes, so it survives a restart;
   one that fails before rewriting the collection is retried at the next commit, and one that fails
   after it runs again at the first commit after the next open.
-  leaves every generation on disk, the retained predecessor included; a failed compaction is logged
-  and retried at the next commit.
-  (#330).
 - **Breaking (#277, owner decision "episodic only + prompt"):** `Compaction.consolidateOlderThan`
   and `Memory.consolidate` fold episodic memories only; any other type is refused with an
   `IllegalArgumentException`, and `POST /api/v1/memories/maintenance` answers 400 for a
