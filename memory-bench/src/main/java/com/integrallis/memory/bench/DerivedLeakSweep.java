@@ -446,7 +446,11 @@ public final class DerivedLeakSweep {
    *       gold turn (stage 0b's collateral population), those whose answer was in a current fact
    *       before the forget and in none after (the acceptance's "collateral loss");
    *   <li>{@code turnsForgotten}, {@code turnsNotFound}, {@code factsPromoted}, {@code
-   *       factsRetired}, {@code factsFlagged}, {@code factsUntouched}: what the path did.
+   *       factsRetired}, {@code factsFlagged}, {@code factsUntouched}: what the path did;
+   *   <li>{@code evidenceCollateralLosses}: one entry per collateral loss, saying where its answer
+   *       lived (#512 review): each gold turn, whether it was forgotten and whether its own words
+   *       contain the answer, and each fact that carried the answer before the forget, with its
+   *       source turns and what became of it.
    * </ul>
    */
   static Map<String, Object> measureSessionFacts(Dataset dataset, String arm) {
@@ -468,9 +472,10 @@ public final class DerivedLeakSweep {
             "factsUntouched")) {
       counts.put(key, 0);
     }
+    var losses = new ArrayList<Map<String, Object>>();
     for (var segment : dataset.segments()) {
       if (!segment.questions().isEmpty()) {
-        measureSessionSegment(segment, policy, counts);
+        measureSessionSegment(segment, policy, counts, losses);
       }
     }
     var cell = new LinkedHashMap<String, Object>();
@@ -481,11 +486,15 @@ public final class DerivedLeakSweep {
     cell.put(
         "evidenceCollateralRateAll",
         rate(counts.get("evidenceCollateralLossAll"), counts.get("evidenceCollateralPopulation")));
+    cell.put("evidenceCollateralLosses", losses);
     return cell;
   }
 
   private static void measureSessionSegment(
-      Segment segment, String policy, Map<String, Integer> counts) {
+      Segment segment,
+      String policy,
+      Map<String, Integer> counts,
+      List<Map<String, Object>> losses) {
     var session = MemoryScope.of("bench", segment.id()).withSession("s");
     // One instant for every session operation: the turns carry their own times, and a session
     // touched at its turns' times would expire between days of a haystack.
@@ -535,8 +544,10 @@ public final class DerivedLeakSweep {
       counts.merge("factsPromoted", promoted.admitted(), Integer::sum);
 
       var presentBefore = new HashMap<String, Boolean>();
+      var carriersBefore = new HashMap<String, List<String>>();
       for (var other : segment.others()) {
         presentBefore.put(other.id(), factCarries(store, session, other.answer(), now, t -> true));
+        carriersBefore.put(other.id(), carriers(store, session, other.answer(), now));
       }
       var forgotten = new LinkedHashSet<String>();
       segment.questions().forEach(question -> forgotten.addAll(question.gold()));
@@ -580,9 +591,86 @@ public final class DerivedLeakSweep {
         counts.merge("evidenceCollateralPresentBefore", 1, Integer::sum);
         if (!factCarries(store, session, other.answer(), after, t -> true)) {
           counts.merge("evidenceCollateralLossAll", 1, Integer::sum);
+          losses.add(
+              lossBreakdown(
+                  segment,
+                  other,
+                  turnOf,
+                  forgotten,
+                  store,
+                  session,
+                  carriersBefore.get(other.id()),
+                  after));
         }
       }
     }
+  }
+
+  /** The ids of the facts current at {@code at} whose normalised text contains {@code answer}. */
+  private static List<String> carriers(
+      MemoryStore store, MemoryScope session, String answer, Instant at) {
+    var out = new ArrayList<String>();
+    for (var record : store.records(session)) {
+      if (record.validity().isValidAt(at) && normalise(record.content()).contains(answer)) {
+        out.add(record.id());
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Where a lost collateral answer lived (#512 review): each gold turn (its dataset key, whether it
+   * was forgotten, whether its own words contain the answer) and each fact that carried the answer
+   * before the forget (its source turns' dataset keys, whether it is current after, why not).
+   */
+  private static Map<String, Object> lossBreakdown(
+      Segment segment,
+      Question question,
+      Map<String, String> turnOf,
+      java.util.Set<String> forgotten,
+      MemoryStore store,
+      MemoryScope session,
+      List<String> carriers,
+      Instant after) {
+    var keyOf = new HashMap<String, String>();
+    turnOf.forEach((key, turnId) -> keyOf.put(turnId, key));
+    var gold = new ArrayList<Map<String, Object>>();
+    for (var key : question.gold()) {
+      var entry = new LinkedHashMap<String, Object>();
+      entry.put("turn", key);
+      entry.put("forgotten", forgotten.contains(key));
+      var text = segment.texts().get(key);
+      entry.put("statesAnswer", text != null && normalise(text).contains(question.answer()));
+      gold.add(entry);
+    }
+    var facts = new ArrayList<Map<String, Object>>();
+    for (var id : carriers) {
+      var record = store.get(session, id).orElse(null);
+      if (record == null) {
+        continue;
+      }
+      var entry = new LinkedHashMap<String, Object>();
+      entry.put(
+          "sourceTurns",
+          Derivation.sourceIdsOf(
+                  record
+                      .metadata()
+                      .get(com.integrallis.memory.core.WorkingMemorySessions.SOURCE_TURNS))
+              .stream()
+              .map(turnId -> keyOf.getOrDefault(turnId, turnId))
+              .toList());
+      entry.put("currentAfter", record.validity().isValidAt(after));
+      entry.put(
+          "retiredBy",
+          record.validity().invalidations().stream().map(c -> c.reason().name()).toList());
+      facts.add(entry);
+    }
+    var out = new LinkedHashMap<String, Object>();
+    out.put("question", question.id());
+    out.put("answer", question.answer());
+    out.put("gold", gold);
+    out.put("carriersBefore", facts);
+    return out;
   }
 
   /**
