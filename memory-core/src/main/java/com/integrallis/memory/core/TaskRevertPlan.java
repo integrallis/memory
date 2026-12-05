@@ -260,7 +260,8 @@ public record TaskRevertPlan(
 
   /**
    * Whether the engine authored this version: the system write authority, a dreamed proposal's
-   * write, or a predicate consolidation's re-key. Such a version is never a task write.
+   * write, a predicate consolidation's re-key, or an episode an un-fold reinstated (#530). Such a
+   * version is never a task write.
    */
   static boolean engineAuthored(MemoryRecord record) {
     var metadata = record.metadata();
@@ -273,7 +274,8 @@ public record TaskRevertPlan(
     } catch (IllegalArgumentException malformed) {
       return false;
     }
-    return metadata.containsKey(
+    return metadata.containsKey(MemoryStore.UNFOLDED_FROM_KEY)
+        || metadata.containsKey(
             com.integrallis.memory.core.dreaming.ProposedGeneration.PROPOSAL_KEY)
         || metadata.keySet().stream().anyMatch(k -> k.startsWith("dreaming."))
         || metadata.containsKey(

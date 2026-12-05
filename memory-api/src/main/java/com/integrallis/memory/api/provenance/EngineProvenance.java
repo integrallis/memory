@@ -42,6 +42,10 @@ import java.util.Set;
  *   <li>{@code wm.sourceSession} names the incarnation of the session those turns belong to, so a
  *       session id used again cannot reach what an earlier incarnation promoted (#278).
  *   <li>{@code compactionSummary} marks a compaction summary and names the type it folded.
+ *   <li>{@code mergedInto} marks a copy a duplicate merge retired in favour of the survivor it
+ *       names; the derived-source cascade lets the copy stand in for that survivor (#532).
+ *   <li>{@code unfoldedFrom} marks an episode reinstated when the summary it was folded into was
+ *       retired because one of that summary's turns was forgotten (#530).
  *   <li>Every key under {@code dreaming.} (a pattern note's source, {@code dreaming.patternOf}).
  * </ul>
  *
@@ -68,6 +72,22 @@ public final class EngineProvenance {
    */
   public static final String COMPACTION_SUMMARY = "compactionSummary";
 
+  /**
+   * On a copy a duplicate merge retired (compaction's deduplicate, or a dreamed merge), and on
+   * nothing else: the survivor that holds its content (#532). The derived-source cascade does not
+   * react to that retirement, and lets the copy stand in for the survivor instead, so retiring the
+   * survivor later reaches what was derived from the copy. Only the engine may state it, or a
+   * caller could keep a retirement from reaching what was derived from a record.
+   */
+  public static final String MERGED_INTO = "mergedInto";
+
+  /**
+   * On an episode reinstated by un-folding a compaction summary (#530): the id of the summary it
+   * had been folded into. Only the engine may state it; a task revert treats such a version as the
+   * engine's, not as a write of the task.
+   */
+  public static final String UNFOLDED_FROM = "unfoldedFrom";
+
   /** The metadata keys only the engine writes. */
   public static final Set<String> RESERVED_KEYS =
       Set.of(
@@ -77,7 +97,9 @@ public final class EngineProvenance {
           "wm.sourceTurns",
           "wm.sourceSession",
           RESTATES_AGENTS,
-          COMPACTION_SUMMARY);
+          COMPACTION_SUMMARY,
+          MERGED_INTO,
+          UNFOLDED_FROM);
 
   /** The metadata key prefixes only the engine writes. */
   public static final Set<String> RESERVED_PREFIXES = Set.of("dreaming.");

@@ -309,8 +309,9 @@ class ForgetTurnTest {
 
   /**
    * After consolidation folded the episodes promoted from two turns into one summary, forgetting
-   * one turn reaches the summary through the retired episode: flagged while the other episode it
-   * folded is still supported by a live turn, retired when both turns are forgotten.
+   * one turn reaches the summary through the retired episode and un-folds it (#530): the summary is
+   * retired and the other episode reinstated as a new version, which forgetting its own turn then
+   * reaches.
    */
   @Test
   void forgettingAFoldedEpisodesTurnReachesTheSummary() {
@@ -339,24 +340,25 @@ class ForgetTurnTest {
             .findFirst()
             .orElseThrow();
 
+    // #530: the summary is un-folded, and the bike episode comes back as a new version.
     var once = forget(SESSION, lisbon, T2.plusSeconds(1));
-    assertThat(once.flagged()).contains(summary.id());
+    assertThat(once.retired()).contains(summary.id());
     assertThat(
             longTerm
                 .get(SESSION, summary.id())
                 .orElseThrow()
                 .validity()
                 .isValidAt(T2.plusSeconds(2)))
-        .isTrue();
+        .isFalse();
+    assertThat(once.reinstated()).hasSize(1);
+    var bikeAgain = once.reinstated().getFirst();
+    assertThat(longTerm.get(SESSION, bikeAgain).orElseThrow().content())
+        .isEqualTo("user: I bought a red bike.");
 
     var twice = forget(SESSION, bike, T2.plusSeconds(3));
-    assertThat(twice.retired()).contains(summary.id());
+    assertThat(twice.retired()).contains(bikeAgain);
     assertThat(
-            longTerm
-                .get(SESSION, summary.id())
-                .orElseThrow()
-                .validity()
-                .isValidAt(T2.plusSeconds(4)))
+            longTerm.get(SESSION, bikeAgain).orElseThrow().validity().isValidAt(T2.plusSeconds(4)))
         .isFalse();
   }
 

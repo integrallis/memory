@@ -4,6 +4,34 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- **Behaviour change under `memory.server.derived.on-source-retired=flag` and `retire-exclusive`:**
+  duplicate merges and forgotten folded turns (#532, #530). Under `off` nothing changes.
+  - A duplicate merge no longer cascades (#532, owner decision "no cascade plus stand-in"). The
+    merge may be compaction's `deduplicate` (`POST /api/v1/memories/maintenance`) or an accepted
+    dreamed merge. The retired copy's content lives on in its survivor, so a summary or trunk
+    derived from the copy is no longer marked `staleSource` or retired as `SOURCE_RETIRED` when the
+    copy is merged away. The copy now carries `mergedInto` (engine provenance, refused on every
+    caller write path) naming its survivor beside `supersededBy`. For derived reach it stands in
+    for that survivor: retiring or forgetting the survivor later reaches what was derived from the
+    copy, as `staleSource` naming the copy under `flag`, or retired under `retire-exclusive` when
+    no source is left. While the survivor is current, the copy counts as a current source, and a
+    forget's dry run (`derived`) lists what the copy stands in for. `MergeCascadeTest`; scenarios
+    143 and 144.
+  - Forgetting a turn whose episode compaction folded into a summary now un-folds the summary
+    (#530, owner decision "un-fold"). Before, the summary stayed current, carrying the forgotten
+    turn's text, and was only marked `staleSource`; nothing ever re-derived it. Now
+    `DELETE /api/v1/sessions/{id}/messages/{turnId}` retires the summary as `SOURCE_RETIRED`,
+    naming the turn. Every episode the summary folded that carries no forgotten turn is
+    reinstated as a new version (`<id>~<summary id>`, marked `unfoldedFrom`, with its own turns and
+    claims), and a summary folded into it is un-folded in turn. No summariser runs at the forget;
+    the next compaction folds the reinstated episodes again. The answer lists the new versions
+    under `reinstated`. What the forget retired is handed to each consolidation tier over the
+    segment (`Consolidation.onSourcesRetired`), which re-derives a section that condensed the
+    summary. A task revert treats a reinstated episode as the engine's write, never the task's.
+    `UnfoldOnForgetTest`, `UnfoldOnForgetFacadeTest`, `ForgetFoldedTurnHttpTest`; `ForgetTurnTest`
+    now expects the un-fold.
+  - `/api/v1/config`'s `derivedCascade` now says so: `duplicate-merge` among what the cascade
+    ignores, `mergedCopy=stands-in-for-survivor` and `turnForgotten=unfolds-compaction-summary`.
 - A record a caller may read no longer names a record it may not read (#493). Under agent
   privacy the user's claim superseded by the planner's private record carried `supersededBy`
   naming it, so another agent learned that the private record existed and its id; an unreadable
