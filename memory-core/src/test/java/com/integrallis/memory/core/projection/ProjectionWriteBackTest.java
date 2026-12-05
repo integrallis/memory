@@ -514,4 +514,98 @@ class ProjectionWriteBackTest {
         .isTrue();
     assertThat(dir.resolve("contact-preference-2.md")).content().contains("video calls");
   }
+
+  /**
+   * A record added beside the seeded ones, with {@code extra} metadata, and the tree re-rendered.
+   */
+  private MemoryRecord seedRecord(String id, String text, Map<String, String> extra)
+      throws IOException {
+    var metadata = new java.util.HashMap<String, String>(Map.of(WriteAuthority.KEY, "HUMAN"));
+    metadata.putAll(extra);
+    var record =
+        MemoryRecord.create(
+            id,
+            ProjectionScenario.SCOPE,
+            MemoryType.SEMANTIC,
+            text,
+            metadata,
+            NOW.minusSeconds(60));
+    store.remember(record, new float[] {0, 0, 1});
+    Projection.render(store, ProjectionScenario.SCOPE, dir);
+    return record;
+  }
+
+  private boolean current(String id) {
+    return store.get(ProjectionScenario.SCOPE, id).orElseThrow().validity().isOpenValidity();
+  }
+
+  /**
+   * #537 item 4: an edit does not release a record held below REPORTED. The new reading keeps the
+   * lower trust, as PUT and the embedded CLI update do ({@code TrustCredentials.Grant.over}).
+   */
+  @Test
+  void anEditOfAnUntrustedRecordKeepsItUntrusted() throws IOException {
+    var held =
+        seedRecord("scraped-claim", "The launch moved to May.", Map.of("trust", "UNTRUSTED"));
+    edit(Projection.pathOf(held), "moved to May", "moved to June");
+
+    var report = apply();
+
+    assertThat(report.changes())
+        .singleElement()
+        .extracting(c -> c.kind())
+        .isEqualTo(Kind.SUPERSEDED);
+    var edited =
+        store.get(ProjectionScenario.SCOPE, report.changes().getFirst().detail()).orElseThrow();
+    assertThat(com.integrallis.memory.api.provenance.Trust.of(edited.metadata()))
+        .isEqualTo(com.integrallis.memory.api.provenance.Trust.UNTRUSTED);
+    assertThat(edited.metadata())
+        .doesNotContainKey(com.integrallis.memory.api.provenance.Trust.RAISED_BY_KEY);
+  }
+
+  /** #490: a deleted file retires its record only where the write policy lets the editor retire. */
+  @Test
+  void aWritePolicyThatForbidsRetiringRefusesADeletedFileAndJournalsIt() throws IOException {
+    // FILE_EDIT may write but not retire: the edit beside it is refused by supersede already.
+    store.writePolicies(WritePolicies.of(WritePolicy.of("ALL", "HUMAN"), Map.of()));
+    Files.delete(dir.resolve("build-before-pr.md"));
+    lines.clear();
+
+    var report = apply();
+
+    assertThat(report.changes()).singleElement().extracting(c -> c.kind()).isEqualTo(Kind.REFUSED);
+    assertThat(report.changes().getFirst().detail()).contains("FILE_EDIT");
+    assertThat(current("build-before-pr")).isTrue();
+    assertThat(lines)
+        .anySatisfy(
+            line -> {
+              assertThat(line.recordId()).isEqualTo("build-before-pr");
+              assertThat(line.outcome()).isEqualTo(Outcome.REFUSED);
+            });
+    assertThat(lines).noneMatch(line -> line.outcome() == Outcome.RETIRED);
+  }
+
+  /** #490: a deleted file does not retire a pinned record, nor one above the editor's trust. */
+  @Test
+  void aDeletedFileKeepsAPinnedRecordAndAMoreTrustedOne() throws IOException {
+    seedRecord("pinned-rule", "Never deploy on Fridays.", Map.of("pinned", "true"));
+    seedRecord("payroll-fact", "Dana is paid monthly.", Map.of("trust", "AUTHORITATIVE"));
+    Files.delete(dir.resolve("pinned-rule.md"));
+    Files.delete(dir.resolve("payroll-fact.md"));
+    lines.clear();
+
+    var report = apply();
+
+    assertThat(report.of(Kind.REFUSED))
+        .extracting(ProjectionWriteBack.Change::recordId)
+        .containsExactlyInAnyOrder("pinned-rule", "payroll-fact");
+    assertThat(report.of(Kind.RETRACTED)).isEmpty();
+    assertThat(current("pinned-rule")).isTrue();
+    assertThat(current("payroll-fact")).isTrue();
+    assertThat(lines)
+        .filteredOn(line -> line.outcome() == Outcome.REFUSED)
+        .extracting(AdmissionJournal.Entry::recordId)
+        .contains("pinned-rule", "payroll-fact");
+    assertThat(dir.resolve("pinned-rule.md")).exists();
+  }
 }

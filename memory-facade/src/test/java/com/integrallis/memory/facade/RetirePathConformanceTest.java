@@ -75,7 +75,8 @@ class RetirePathConformanceTest {
           "resolve",
           "retireInFavourOf",
           "supersedeReading",
-          "settleSupersession");
+          "settleSupersession",
+          "retireAsCaller");
 
   private static final Map<String, String> RETIRE_PATHS = retirePaths();
 
@@ -129,11 +130,11 @@ class RetirePathConformanceTest {
         "caller: a file edit, admitted as its write authority through supersede, which checks the"
             + " write policy");
     paths.put(
-        "ProjectionWriteBack#retract -> MemoryStore#invalidate",
-        "caller: a deleted projection file, conditional on the record's content hash. NOT checked"
-            + " against the write policy, unlike the edit beside it; ProjectionWriteBack has no"
-            + " surface yet (reachability allowlist, #448), and the gap is reported as its own"
-            + " issue rather than fixed here");
+        "ProjectionWriteBack#retract -> MemoryStore#retireAsCaller",
+        "caller: a deleted projection file, conditional on the record's content hash, through"
+            + " retireAsCaller: the write policy for the editor's authority (retirementRefusal, as"
+            + " supersession and a forget), then the pin and the trust gate against the editor's"
+            + " REPORTED trust (compactionKeeps); a refusal is journalled REFUSED (#490)");
     paths.put(
         "SecuredMemoryStore#retireInFavourOf -> MemoryStore#retireInFavourOf",
         "caller and compaction's rule: an accepted dreamed merge, principal-checked here, and"
