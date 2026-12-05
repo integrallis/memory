@@ -71,7 +71,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   shown to pass the JDK's `java` and refuse its `libjava` shared library. The workflow now runs on
   pull requests that touch the facade, api, core, security, embedded store, vectors store or
   inference modules, the build files, `packaging/native` or the workflow, not only `memory-cli` and
-  `install.sh`. Not done here: a Windows job, release assets named as `install.sh`, Homebrew and
+  `install.sh`. The image now includes the embedder's resources (`META-INF/modeljars/*`,
+  `META-INF/models/*`) and enables https for the first-use weight download, both found by the new
+  remember step. **The embedded write path still does not run in the native image**: the embedder
+  then needs `Arena.ofShared`, which native-image refuses without `-H:+SharedArenaSupport`, and
+  that option fails the image build on GraalVM 25 (session-check errors in the Vector API and
+  memory-layout code). The smoke's remember step fails on it, so this workflow is red until that
+  is resolved. Not done here: a Windows job, release assets named as `install.sh`, Homebrew and
   Scoop expect, and the cold-start measurement (#183), which needs a dedicated host.
 
 - Session provenance follow-ups to #512 (#527, #531, #528):
