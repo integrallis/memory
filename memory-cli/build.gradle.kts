@@ -68,6 +68,14 @@ graalvmNative {
             // defaults to on from 25.1 and was off on 25.0.4, so turning it off keeps the image's
             // Vector API code where it was on 25.0.4. The JVM build is unaffected.
             buildArgs.add("-H:-VectorAPISupport")
+            // The embedder's FFM downcalls (Models' NativeKernelLibrary) are registered in
+            // src/main/resources/META-INF/native-image/com.integrallis/memory-cli/
+            // reachability-metadata.json: one entry per FunctionDescriptor constant in
+            // NativeKernelLibrary (models 0.5.22), the ones it links with Linker.Option.critical(true)
+            // marked critical, so lazily linked kernels are covered too, not only the nine the
+            // smoke's remember and recall link ("MissingForeignRegistrationError: Cannot perform
+            // downcall with leaf type (long)int" without it). A Models upgrade that adds or changes
+            // a descriptor needs this file updated; the smoke catches the descriptors it reaches.
             // The embedder loads a native library through JNI; GraalVM needs to see those classes.
             buildArgs.add("-H:+ReportExceptionStackTraces")
             // The embedder's resources (#509, found by the smoke's embedded remember): ModelJars
