@@ -986,6 +986,8 @@ class AgentIsolationConformanceTest {
           "SecuredMemoryStore.mayTouch(Principal,MemoryRecord)",
           // The engine view built from mayTouch (#469 review); a value, not a path.
           "SecuredMemoryStore.viewOf(Principal)",
+          // How a record is shown to a principal (#493), built from mayRead; a value, not a path.
+          "SecuredMemoryStore.shownTo(Principal,MemoryRecord)",
           "SecuredMemoryStore.requireOwnsOrShared(Principal,MemoryScope,String)",
           "SecuredMemoryStore.requireNotIsolatedAgent(Principal,MemoryScope,String)",
           "SecuredMemoryStore.journalWithheld(Principal,MemoryScope,String,int)");
