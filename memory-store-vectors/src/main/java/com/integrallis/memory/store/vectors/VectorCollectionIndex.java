@@ -177,6 +177,17 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   private volatile boolean legacyTextReplaced;
 
+  /**
+   * File under the storage root that records {@link #legacyTextReplaced} durably, so a compaction
+   * that failed or never ran before a restart runs at the first commit after it (review of #516).
+   * Deleted by the compaction that completes.
+   */
+  static final String LEGACY_TEXT_MARKER = "memory-legacy-text.pending";
+
+  /** Compactions whose rewrite of the collection completed, failed waits after it included. */
+  private final java.util.concurrent.atomic.AtomicLong compactionsDone =
+      new java.util.concurrent.atomic.AtomicLong();
+
   /** The log length below which it is never folded; see {@link #FOLD_MINIMUM_BYTES}. */
   private volatile long foldMinimumBytes = FOLD_MINIMUM_BYTES;
 
@@ -213,6 +224,9 @@ public final class VectorCollectionIndex implements VectorIndex {
       collection.commit();
     }
     var root = collection.config().storageRoot();
+    if (opened != null && root != null && Files.exists(root.resolve(LEGACY_TEXT_MARKER))) {
+      legacyTextReplaced = true;
+    }
     if (writeLog && root != null) {
       WriteLog.Opened opening;
       try {
@@ -1536,6 +1550,46 @@ public final class VectorCollectionIndex implements VectorIndex {
     var replaced = collection.get(documentId);
     if (replaced != null && replaced.text() != null) {
       legacyTextReplaced = true;
+      var root = collection.config().storageRoot();
+      if (opened != null && root != null) {
+        writeLegacyTextMarker(root);
+      }
+    }
+  }
+
+  /** Writes {@link #LEGACY_TEXT_MARKER} durably, its directory entry included. */
+  private static void writeLegacyTextMarker(Path root) {
+    var marker = root.resolve(LEGACY_TEXT_MARKER);
+    try (var channel =
+        java.nio.channels.FileChannel.open(
+            marker,
+            java.nio.file.StandardOpenOption.CREATE,
+            java.nio.file.StandardOpenOption.WRITE)) {
+      channel.force(true);
+      forceDirectory(root);
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot write " + marker, e);
+    }
+  }
+
+  /** Deletes {@link #LEGACY_TEXT_MARKER} durably once a compaction has removed the text. */
+  private static void clearLegacyTextMarker(Path root) {
+    try {
+      if (Files.deleteIfExists(root.resolve(LEGACY_TEXT_MARKER))) {
+        forceDirectory(root);
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot delete " + root.resolve(LEGACY_TEXT_MARKER), e);
+    }
+  }
+
+  /** Syncs {@code directory} itself; Windows cannot open one as a channel and journals it. */
+  private static void forceDirectory(Path directory) throws IOException {
+    try (var channel =
+        java.nio.channels.FileChannel.open(directory, java.nio.file.StandardOpenOption.READ)) {
+      channel.force(true);
+    } catch (java.nio.file.AccessDeniedException unsupported) {
+      // Windows refuses to open a directory as a channel; NTFS journals the change itself.
     }
   }
 
@@ -2117,19 +2171,30 @@ public final class VectorCollectionIndex implements VectorIndex {
     if (legacyTextReplaced && opened != null && collection.config().storageRoot() != null) {
       // A document that carried the record's text was rewritten or deleted (#330): its text is
       // still in the retained generations until a compaction pushes them out, so compact now, once
-      // per migration. The commit itself is already durable; a compaction that fails is logged and
-      // retried at the next commit rather than reported as a failed commit.
+      // per migration. The commit itself is already durable, so a compaction that fails is logged,
+      // not reported as a failed commit. One that failed before rewriting the collection is
+      // retried at the next commit; one that rewrote it and then failed waiting for the pruner is
+      // not repeated at every commit (review of #516): its marker stays on disk, so it runs again
+      // at the first commit after the next open.
       legacyTextReplaced = false;
+      var before = compactionsDone.get();
       try {
         compact();
       } catch (RuntimeException failed) {
-        legacyTextReplaced = true;
+        var rewrote = compactionsDone.get() > before;
+        if (!rewrote) {
+          legacyTextReplaced = true;
+        }
         LOG.log(
             System.Logger.Level.WARNING,
             "vectors collection at "
                 + collection.config().storageRoot()
                 + ": documents carrying record text were rewritten, but the compaction that removes"
-                + " the text from disk failed; it is retried at the next commit",
+                + " the text from disk failed; "
+                + (rewrote
+                    ? "it rewrote the collection, and runs again at the first commit after the next"
+                        + " open"
+                    : "it is retried at the next commit"),
             failed);
       }
     }
@@ -2200,6 +2265,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     requireNoDiscardStaging();
     commitCollection();
     collection.compact();
+    compactionsDone.incrementAndGet();
     var root = collection.config().storageRoot();
     if (root == null) {
       return;
@@ -2207,6 +2273,8 @@ public final class VectorCollectionIndex implements VectorIndex {
     try {
       var clean = GenerationDirectory.readCurrent(root);
       if (clean < 0) {
+        clearLegacyTextMarker(root);
+        legacyTextReplaced = false;
         return;
       }
       pushOutOfRetention();
@@ -2229,6 +2297,9 @@ public final class VectorCollectionIndex implements VectorIndex {
         }
         Thread.sleep(PRUNE_POLL.toMillis());
       }
+      // Every generation is clean now, so no document's text is left on disk either (#330).
+      clearLegacyTextMarker(root);
+      legacyTextReplaced = false;
     } catch (IOException e) {
       throw new UncheckedIOException("cannot list the generations of the collection at " + root, e);
     } catch (InterruptedException e) {

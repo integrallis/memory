@@ -17,19 +17,26 @@ Records what has changed in the codebase. Entries are factual and added as work 
   logged writes over the collection, scored with the same arithmetic, so rankings do not depend on
   whether a write has been folded. Opening replays the log without writing anything. A commit is
   one frame, so a crash mid-append replays it whole or not at all, never an upsert without the
-  deletions committed beside it. A torn last frame is dropped, and so is a zero-filled tail (a file
-  size that grew without its data reaching the device, as a power loss can leave); a damaged frame
-  with non-zero bytes after it refuses the open with nothing deleted. The erasure compaction folds and deletes the log before it compacts, so an erased
+  deletions committed beside it. Only the last append can be torn, since each commit is synced
+  before the next begins: a frame that fails its checks is dropped as a torn tail only when no valid
+  frame starts after it (a zero-filled tail, or a commit whose first page never reached the device,
+  is dropped), and refuses the open with nothing deleted when one does (a damaged length or garbage
+  in a middle frame). A frame's header carries its own checksum. A log whose header is all zero is
+  read as no log. The erasure compaction folds and deletes the log before it compacts, so an erased
   record's bytes leave the log within the same pass. Measured by test (bytes written, not time):
   2,500 writes into 2,500 records of 64 dimensions (one record is 487 bytes in a generation) wrote
   1,828,941 bytes per write on average before (4,572,351,490 in all; the first write 1,218,496) and
-  write 1,425 now, folds included. On the
+  write 1,427 now, folds included. On the
   server's index, the first remember into 500 records wrote 179,358 bytes before; 200 remembers now
-  average 457 bytes. A collection shipped to an object store, or given to `over`, commits a
+  average 461 bytes. A collection shipped to an object store, or given to `over`, commits a
   generation per commit as before. Write and recall latency are not measured here.
 - A vectors document written before #379 with the record's text is reported by `needsRefresh`, so
   the reindex the server and CLI run on open rewrites it without the text, keeping its vector
   (#330). The commit that rewrites or deletes such a document compacts the collection, so the text
+  leaves every generation on disk, the retained predecessor included. The pending compaction is
+  recorded in `vectors/memory-legacy-text.pending` until one completes, so it survives a restart;
+  one that fails before rewriting the collection is retried at the next commit, and one that fails
+  after it runs again at the first commit after the next open.
   leaves every generation on disk, the retained predecessor included; a failed compaction is logged
   and retried at the next commit.
   (#330).

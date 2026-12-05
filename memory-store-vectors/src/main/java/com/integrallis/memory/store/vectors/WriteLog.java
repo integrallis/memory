@@ -48,23 +48,31 @@ import java.util.zip.CRC32;
  * number of records per write however large the collection grows.
  *
  * <p><b>Format.</b> A 12-byte header (magic, version, dimension), then one frame per commit: a
- * big-endian payload length, the CRC-32 of the payload, and the payload: the number of operations,
- * then each operation's length and bytes, an upsert (document id, content hash, vector, metadata)
- * or a delete (document id). Never a document's text: memory does not store it in the index (#330),
- * and a document carrying text is refused here.
+ * big-endian payload length, the CRC-32 of the payload, the CRC-32 of those eight bytes, and the
+ * payload: the number of operations, then each operation's length and bytes, an upsert (document
+ * id, content hash, vector, metadata) or a delete (document id). Never a document's text: memory
+ * does not store it in the index (#330), and a document carrying text is refused here.
  *
  * <p><b>Reading.</b> A commit is one frame under one checksum, so it replays whole or not at all,
  * as a generation commit did: a crash mid-append never applies an upsert without the deletions
- * committed beside it (review of #516). Frames are applied in order and replay is idempotent, so a
- * crash between the generation that absorbed the log and the deletion of the log replays the same
- * writes onto a generation that already holds them. A crash mid-append leaves at most a torn last
- * frame: its length runs past the end of the file, or it fails its checksum (or is shorter than any
- * commit) with nothing but zero bytes after it. Zero bytes are what a file system can leave after a
- * power loss when it kept a file's grown size without its data, so a zero-filled tail, from any
- * byte on, is torn too. A torn frame is dropped, and the file is cut back to the valid prefix only
- * when the next commit appends, so an opener that only reads changes nothing. A frame that fails
- * its checksum with non-zero bytes after it is not a torn append; the read refuses ({@link
- * Damaged}) rather than drop the writes after it, which could include deletions.
+ * committed beside it. Frames are applied in order and replay is idempotent, so a crash between the
+ * generation that absorbed the log and the deletion of the log replays the same writes onto a
+ * generation that already holds them.
+ *
+ * <p><b>Torn or damaged.</b> Every commit is synced before the next append begins, so only the last
+ * append can be torn. A frame that is not valid (its header checksum, its length, or its payload
+ * checksum fails) is therefore a torn tail only when no valid frame starts at any later offset, and
+ * is refused ({@link Damaged}) when one does (review of #516). That decides by what the bytes after
+ * it are, not by what they look like: a torn commit whose first page never reached the device but
+ * whose later pages did is dropped, and a damaged length or garbage in a middle frame, with
+ * committed frames after it, refuses the open rather than silently dropping those commits and
+ * undoing their deletions. The scan tests each offset with the same checks the reader applies, so a
+ * committed frame after the bad one is always found; the header checksum rejects an offset that is
+ * not a frame in constant time. A false match needs both checksums and the decode to pass on bytes
+ * that are not a frame, and costs a refusal, never a lost commit. A log header of zeros (a crash
+ * while creating it, before any frame) reads as no log; a zero header with bytes after it is
+ * refused, since the header is synced before any frame is written. A dropped tail is cut off only
+ * when the next commit appends, so an opener that only reads changes nothing.
  *
  * <p><b>Directory.</b> The log's directory is synced after the log is created and after it is
  * unlinked, so neither the file's existence nor its removal is lost to a power cut that the file's
@@ -76,9 +84,9 @@ final class WriteLog implements AutoCloseable {
   static final String FILE = "memory-writes.log";
 
   private static final int MAGIC = 0x4D574C31; // "MWL1"
-  private static final int VERSION = 2;
+  private static final int VERSION = 3;
   static final int HEADER_BYTES = 12;
-  private static final int FRAME_HEADER_BYTES = 8;
+  private static final int FRAME_HEADER_BYTES = 12;
 
   /**
    * The shortest payload a commit can have: its operation count, one operation's length, and a
@@ -149,13 +157,21 @@ final class WriteLog implements AutoCloseable {
     } catch (IOException e) {
       throw new UncheckedIOException("cannot read the vectors write log " + file, e);
     }
-    if (bytes.length < HEADER_BYTES) {
-      // The header is written and synced before any frame: shorter is a crash while creating it.
+    if (bytes.length < HEADER_BYTES || zeroFrom(bytes, 0)) {
+      // The header is written and synced before any frame: shorter, or all zero (a size that
+      // reached the device without its data), is a crash while creating it.
       return new Opened(new WriteLog(file, dimension, 0L), List.of());
     }
     var buffer = ByteBuffer.wrap(bytes);
     if (buffer.getInt(0) != MAGIC || buffer.getInt(4) != VERSION) {
-      throw new Damaged(file + " is not a vectors write log of version " + VERSION);
+      throw new Damaged(
+          file
+              + " is not a vectors write log of version "
+              + VERSION
+              + (zeroFrom(bytes, 0, HEADER_BYTES)
+                  ? ": its header is zero but bytes follow it, and the header is synced before"
+                      + " any frame is written"
+                  : ""));
     }
     if (buffer.getInt(8) != dimension) {
       throw new Damaged(
@@ -164,50 +180,84 @@ final class WriteLog implements AutoCloseable {
     var ops = new ArrayList<Op>();
     var position = HEADER_BYTES;
     while (position < bytes.length) {
-      var remaining = bytes.length - position;
-      if (zeroFrom(bytes, position)) {
-        break; // torn: the file's size grew but its data never reached the device
+      var length = checkedLength(bytes, position);
+      if (length >= 0) {
+        // Header and payload checksums hold: a commit as this class wrote it. One that does not
+        // decode was written by something else.
+        ops.addAll(
+            decodeCommit(ByteBuffer.wrap(bytes, position + FRAME_HEADER_BYTES, length), dimension));
+        position += FRAME_HEADER_BYTES + length;
+        continue;
       }
-      if (remaining < FRAME_HEADER_BYTES) {
-        break; // torn: a frame header cut short
-      }
-      var length = buffer.getInt(position);
-      if (length < 0 || length > remaining - FRAME_HEADER_BYTES) {
-        break; // torn: the frame runs past the end of the file
-      }
-      var end = position + FRAME_HEADER_BYTES + length;
-      var crc = new CRC32();
-      crc.update(bytes, position + FRAME_HEADER_BYTES, length);
-      if (length < MIN_COMMIT_BYTES || (int) crc.getValue() != buffer.getInt(position + 4)) {
-        if (zeroFrom(bytes, end)) {
-          break; // torn: the last commit's bytes never all arrived
+      // Not a valid frame. Every commit before the last was synced before the next append began,
+      // so only the last append can be torn: this is a torn tail only if no valid frame starts
+      // anywhere after it (review of #516). Each offset is tested with the same checks, so no
+      // commit that reached the device after this point is dropped.
+      for (var later = position + 1; later + FRAME_HEADER_BYTES <= bytes.length; later++) {
+        var found = checkedLength(bytes, later);
+        if (found >= 0 && decodes(bytes, later, found, dimension)) {
+          throw new Damaged(
+              file
+                  + ": the frame at byte "
+                  + position
+                  + " is not valid, and a valid frame starts at byte "
+                  + later
+                  + " after it; a torn append leaves no frame after the bad one");
         }
-        throw new Damaged(
-            file
-                + ": the frame at byte "
-                + position
-                + (length < MIN_COMMIT_BYTES
-                    ? " is shorter than any commit"
-                    : " fails its checksum")
-                + " and is followed by "
-                + (bytes.length - end)
-                + " more bytes that are not all zero, which a torn append cannot leave");
       }
-      ops.addAll(
-          decodeCommit(ByteBuffer.wrap(bytes, position + FRAME_HEADER_BYTES, length), dimension));
-      position = end;
+      break; // torn: the last append never all reached the device
     }
     return new Opened(new WriteLog(file, dimension, position), List.copyOf(ops));
   }
 
   /** Whether every byte of {@code bytes} from {@code from} on is zero; true when none is left. */
   private static boolean zeroFrom(byte[] bytes, int from) {
-    for (var i = from; i < bytes.length; i++) {
+    return zeroFrom(bytes, from, bytes.length);
+  }
+
+  /** Whether every byte of {@code bytes} in {@code [from, to)} is zero. */
+  private static boolean zeroFrom(byte[] bytes, int from, int to) {
+    for (var i = from; i < to; i++) {
       if (bytes[i] != 0) {
         return false;
       }
     }
     return true;
+  }
+
+  /**
+   * The payload length of the frame at {@code at} if its header checksum and its payload checksum
+   * both hold, or -1. The header checksum covers the length and the payload checksum, so a damaged
+   * length is caught here rather than read as a frame that runs past the end of the file, and an
+   * offset that is not a frame is rejected without reading a payload.
+   */
+  private static int checkedLength(byte[] bytes, int at) {
+    if (bytes.length - at < FRAME_HEADER_BYTES) {
+      return -1;
+    }
+    var header = new CRC32();
+    header.update(bytes, at, 8);
+    var buffer = ByteBuffer.wrap(bytes);
+    if ((int) header.getValue() != buffer.getInt(at + 8)) {
+      return -1;
+    }
+    var length = buffer.getInt(at);
+    if (length < MIN_COMMIT_BYTES || length > bytes.length - at - FRAME_HEADER_BYTES) {
+      return -1;
+    }
+    var payload = new CRC32();
+    payload.update(bytes, at + FRAME_HEADER_BYTES, length);
+    return (int) payload.getValue() == buffer.getInt(at + 4) ? length : -1;
+  }
+
+  /** Whether the checked frame at {@code at} decodes as a commit. */
+  private static boolean decodes(byte[] bytes, int at, int length, int dimension) {
+    try {
+      decodeCommit(ByteBuffer.wrap(bytes, at + FRAME_HEADER_BYTES, length), dimension);
+      return true;
+    } catch (Damaged notACommit) {
+      return false;
+    }
   }
 
   /** The operations of one commit's payload, in order. */
@@ -270,10 +320,13 @@ final class WriteLog implements AutoCloseable {
       var payload = commit.toByteArray();
       var crc = new CRC32();
       crc.update(payload);
+      var head = ByteBuffer.allocate(8).putInt(payload.length).putInt((int) crc.getValue());
+      var headCrc = new CRC32();
+      headCrc.update(head.array());
       var out = new ByteArrayOutputStream(payload.length + FRAME_HEADER_BYTES);
       var data = new DataOutputStream(out);
-      data.writeInt(payload.length);
-      data.writeInt((int) crc.getValue());
+      data.write(head.array());
+      data.writeInt((int) headCrc.getValue());
       data.write(payload);
       data.flush();
       var frames = ByteBuffer.wrap(out.toByteArray());
