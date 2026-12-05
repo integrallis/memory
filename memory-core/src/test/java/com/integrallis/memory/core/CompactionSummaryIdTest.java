@@ -93,8 +93,7 @@ class CompactionSummaryIdTest {
 
   private List<MemoryRecord> summaries(MemoryScope scope) {
     return store.records(scope).stream()
-        .filter(
-            r -> WriteAuthority.CONSOLIDATION.name().equals(r.metadata().get(WriteAuthority.KEY)))
+        .filter(r -> r.metadata().containsKey(Compaction.SUMMARY_KEY))
         .toList();
   }
 
@@ -113,6 +112,9 @@ class CompactionSummaryIdTest {
     assertThat(acme.getFirst().id()).isNotEqualTo(globex.getFirst().id());
     // The type the id used to spell out is the record's own type.
     assertThat(acme.getFirst().typeId()).isEqualTo(EPISODIC);
+    assertThat(acme.getFirst().metadata()).containsEntry(Compaction.SUMMARY_KEY, EPISODIC);
+    assertThat(acme.getFirst().metadata())
+        .containsEntry(WriteAuthority.KEY, WriteAuthority.CONSOLIDATION.name());
     assertThat(globex.getFirst().typeId()).isEqualTo(EPISODIC);
   }
 

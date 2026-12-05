@@ -134,6 +134,9 @@ class EngineProvenanceConformanceTest {
     }
     var keys = new ArrayList<>(EngineProvenance.RESERVED_KEYS);
     keys.add(DreamStages.PATTERN_OF_KEY);
+    // The compaction summary marker (#508): a caller stating it would pass its text off as a
+    // summary.
+    keys.add(com.integrallis.memory.core.Compaction.SUMMARY_KEY);
     for (var key : keys) {
       out.add(Map.of("authority", "HUMAN", key, "x"));
     }

@@ -323,6 +323,77 @@ class IncrementalWriteTest {
     }
   }
 
+  /**
+   * A frame a caller could smuggle in as metadata: valid as a frame of the log format that checked
+   * only the frame's own bytes (an all-ASCII delete of a short id, found by search).
+   */
+  private static String smuggledFrame() {
+    for (var n = 0; ; n++) {
+      var id = ("e" + n).getBytes(StandardCharsets.US_ASCII);
+      var payload =
+          java.nio.ByteBuffer.allocate(4 + 4 + 1 + 4 + id.length)
+              .putInt(1)
+              .putInt(1 + 4 + id.length)
+              .put((byte) 2)
+              .putInt(id.length)
+              .put(id)
+              .array();
+      var crc = new java.util.zip.CRC32();
+      crc.update(payload);
+      var head =
+          java.nio.ByteBuffer.allocate(8)
+              .putInt(payload.length)
+              .putInt((int) crc.getValue())
+              .array();
+      var headCrc = new java.util.zip.CRC32();
+      headCrc.update(head);
+      var frame =
+          java.nio.ByteBuffer.allocate(12 + payload.length)
+              .put(head)
+              .putInt((int) headCrc.getValue())
+              .put(payload)
+              .array();
+      var ascii = true;
+      for (var b : frame) {
+        ascii &= b >= 0;
+      }
+      if (ascii) {
+        return new String(frame, StandardCharsets.ISO_8859_1);
+      }
+    }
+  }
+
+  @Test
+  @DisplayName("a frame smuggled in a record's metadata never makes a torn commit refuse the open")
+  void aSmuggledFrameCannotRefuseTheOpen(@TempDir Path dir) throws IOException {
+    var root = dir.resolve("vectors");
+    var smuggled = smuggledFrame();
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(record("seed"), new float[] {1, 0, 0});
+      index.commit(); // folds
+      index.upsert(
+          MemoryRecord.create("a", SCOPE, MemoryType.SEMANTIC, "x", Map.of("note", smuggled), T0),
+          new float[] {0, 1, 0});
+      index.commit();
+    }
+    var log = root.resolve(LOG);
+    var afterA = (int) Files.size(log);
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(
+          MemoryRecord.create("b", SCOPE, MemoryType.SEMANTIC, "x", Map.of("note", smuggled), T0),
+          new float[] {0, 0, 1});
+      index.commit();
+    }
+    var full = Files.readAllBytes(log);
+    for (var cut = afterA; cut < full.length; cut++) {
+      Files.write(log, java.util.Arrays.copyOf(full, cut));
+      try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
+        assertThat(reopened.contains(SCOPE, "a")).as("cut at %d", cut).isTrue();
+        assertThat(reopened.contains(SCOPE, "b")).as("cut at %d", cut).isFalse();
+      }
+    }
+  }
+
   /** Three logged commits after a fold; returns the log's length after each. */
   private static List<Integer> threeLoggedCommits(Path root) throws IOException {
     var lengths = new java.util.ArrayList<Integer>();

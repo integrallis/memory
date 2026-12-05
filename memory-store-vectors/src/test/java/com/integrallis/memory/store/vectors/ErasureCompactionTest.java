@@ -100,6 +100,8 @@ class ErasureCompactionTest {
       index.delete(SCOPE, "erased");
       index.commit();
       assertThat(generationsHolding(root, "erased")).isNotEmpty();
+      var compacted = new java.util.concurrent.atomic.AtomicLong(-1);
+      index.compactionHooks(() -> compacted.set(readCurrent(root)));
 
       index.compact();
 
@@ -107,8 +109,9 @@ class ErasureCompactionTest {
           .as("no generation directory, retained predecessor included, holds the deleted document")
           .isEmpty();
       assertThat(generationsHolding(root, "kept")).isNotEmpty();
+      // Exactly the two generations the extra commits wrote after the compacted one.
       assertThat(GenerationDirectory.listGenerationDirectories(root))
-          .hasSizeLessThanOrEqualTo(VectorCollectionIndex.RETAINED_GENERATIONS);
+          .containsExactlyInAnyOrder(compacted.get() + 1, compacted.get() + 2);
     }
     try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
       assertThat(
@@ -145,14 +148,15 @@ class ErasureCompactionTest {
       index.commit();
       index.delete(SCOPE, "erased");
       index.commit();
+      var compacted = new java.util.concurrent.atomic.AtomicLong(-1);
       index.compactionHooks(
           () -> {
             try {
-              var compacted = GenerationDirectory.readCurrent(root);
+              compacted.set(GenerationDirectory.readCurrent(root));
               // The first extra commit: the placeholder's generation, one past the compacted one.
               index.commit();
               var deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
-              while (oldest(root) < compacted) {
+              while (oldest(root) < compacted.get()) {
                 if (System.nanoTime() > deadline) {
                   throw new IllegalStateException("the pruner never ran");
                 }
@@ -167,8 +171,139 @@ class ErasureCompactionTest {
 
       assertThat(GenerationDirectory.listGenerationDirectories(root))
           .as("generation directories when compact() returns")
-          .hasSizeLessThanOrEqualTo(VectorCollectionIndex.RETAINED_GENERATIONS);
+          .containsExactlyInAnyOrder(compacted.get() + 1, compacted.get() + 2);
       assertThat(generationsHolding(root, "erased")).isEmpty();
+    }
+  }
+
+  private static long readCurrent(Path root) {
+    try {
+      return GenerationDirectory.readCurrent(root);
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
+  }
+
+  /**
+   * #329: with a retention of R, the compaction leaves exactly the R newest generations, every one
+   * of them written after the compacted one, for every R, odd or even (review of #525).
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(ints = {1, 2, 3, 4, 5, 16})
+  void theCompactionKeepsExactlyTheConfiguredRetention(int retain, @TempDir Path dir)
+      throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3, retain)) {
+      index.upsert(record("erased", "Quillfeather7Z9"), new float[] {1, 0, 0});
+      index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
+      index.commit();
+      for (var i = 0; i < 4; i++) {
+        index.upsert(record("other-" + i, "Copperfield55"), new float[] {0, 0, 1});
+        index.commit();
+      }
+      index.delete(SCOPE, "erased");
+      index.commit();
+      var compacted = new java.util.concurrent.atomic.AtomicLong(-1);
+      index.compactionHooks(() -> compacted.set(readCurrent(root)));
+
+      index.compact();
+
+      var on = GenerationDirectory.listGenerationDirectories(root);
+      var current = readCurrent(root);
+      assertThat(on)
+          .as("retain %d", retain)
+          .containsExactlyInAnyOrderElementsOf(
+              java.util.stream.LongStream.rangeClosed(current - retain + 1, current)
+                  .boxed()
+                  .toList());
+      assertThat(on.stream().mapToLong(Long::longValue).min().orElseThrow())
+          .as("retain %d: the oldest generation left is written after the compacted one", retain)
+          .isGreaterThan(compacted.get());
+      assertThat(generationsHolding(root, "erased")).isEmpty();
+      assertThat(index.diagnostics())
+          .containsEntry("retainGenerations", String.valueOf(retain))
+          .containsEntry("generationsOnDisk", String.valueOf(retain));
+    }
+  }
+
+  @Test
+  void aRetentionAboveSixteenIsRefused(@TempDir Path dir) {
+    assertThatThrownBy(() -> VectorCollectionIndex.persistentIn(dir.resolve("vectors"), 3, 17))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("at most 16");
+  }
+
+  /**
+   * The extra commits run under the pass's deadline (review of #525): a pass out of time stops
+   * pushing, leaves no placeholder, and fails, so the erasure stays pending instead of writing
+   * generations without end.
+   */
+  @Test
+  void theExtraCommitsStopAtTheDeadline(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3, 16)) {
+      index.upsert(record("erased", "Quillfeather7Z9"), new float[] {1, 0, 0});
+      index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
+      index.commit();
+      index.delete(SCOPE, "erased");
+      index.commit();
+      index.pruneWait(Duration.ZERO);
+      var size = index.size();
+      var before = readCurrent(root);
+
+      assertThatThrownBy(index::compact).isInstanceOf(IllegalStateException.class);
+
+      // The fold of the write log and the compaction itself, and none of the sixteen extra commits
+      // a retention of 16 asks for.
+      assertThat(readCurrent(root) - before)
+          .as("generations written by a pass out of time")
+          .isLessThanOrEqualTo(2);
+      assertThat(index.size()).isEqualTo(size);
+    }
+  }
+
+  /**
+   * The retention lag is logged, not failed (#481 follow-up): with every generation older than the
+   * compacted one gone the erasure is complete, so a compacted generation the pruner cannot delete
+   * yet leaves the pass successful, on disk beside its successors.
+   */
+  @Test
+  void aRetentionLagAfterTheErasureIsLoggedNotFailed(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    var compacted = new java.util.concurrent.atomic.AtomicLong(-1);
+    java.io.File locked = null;
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(record("erased", "Quillfeather7Z9"), new float[] {1, 0, 0});
+      index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
+      index.commit();
+      index.delete(SCOPE, "erased");
+      index.commit();
+      index.pruneWait(Duration.ofSeconds(3));
+      var lockedRef = new java.util.concurrent.atomic.AtomicReference<java.io.File>();
+      index.compactionHooks(
+          () -> {
+            compacted.set(readCurrent(root));
+            // The pruner can delete everything but the compacted generation's files.
+            var directory =
+                root.resolve(
+                        com.integrallis.vectors.db.storage.FileFormat.generationDirName(
+                            compacted.get()))
+                    .toFile();
+            assertThat(directory.setWritable(false)).isTrue();
+            lockedRef.set(directory);
+          });
+      try {
+        index.compact();
+      } finally {
+        locked = lockedRef.get();
+        if (locked != null) {
+          locked.setWritable(true);
+        }
+      }
+      assertThat(generationsHolding(root, "erased")).isEmpty();
+      assertThat(GenerationDirectory.listGenerationDirectories(root))
+          .as("the compacted generation, still on disk when the pass returned")
+          .contains(compacted.get());
     }
   }
 

@@ -171,6 +171,66 @@ class LegacyTextTest {
     }
   }
 
+  @Test
+  void aMarkerThatCannotBeWrittenLeavesTheWriteUnappliedAndIsWrittenNextTime(@TempDir Path dir)
+      throws Exception {
+    var root = dir.resolve("vectors");
+    legacy(root, 5);
+    var marker = root.resolve(VectorCollectionIndex.LEGACY_TEXT_MARKER);
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      var before = index.search(new float[] {1, 3, 0}, 5, MemoryFilter.any());
+      assertThat(root.toFile().setWritable(false)).isTrue();
+      try {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> index.delete(SCOPE, "a3"))
+            .isInstanceOf(java.io.UncheckedIOException.class);
+        assertThat(index.contains(SCOPE, "a3")).as("the refused delete").isTrue();
+        assertThat(index.search(new float[] {1, 3, 0}, 5, MemoryFilter.any()))
+            .as("search, as before the refused delete")
+            .isEqualTo(before);
+      } finally {
+        root.toFile().setWritable(true);
+      }
+      // The flag was never set without its marker: the next change that drops text writes it.
+      index.upsertRecord(legacyRecord(4));
+      assertThat(Files.exists(marker)).as("the marker, once the root is writable").isTrue();
+    }
+  }
+
+  @Test
+  void aLegacyRewriteStagedDuringACompactionKeepsItsMarker(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    legacy(root, 5);
+    var marker = root.resolve(VectorCollectionIndex.LEGACY_TEXT_MARKER);
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsertRecord(legacyRecord(0));
+      assertThat(Files.exists(marker)).isTrue();
+      // Another writer's legacy rewrite lands after the collection was compacted and before the
+      // pass finishes: that compaction did not cover it.
+      var once = new java.util.concurrent.atomic.AtomicBoolean();
+      index.compactionHooks(
+          () -> {
+            if (once.compareAndSet(false, true)) {
+              index.upsertRecord(legacyRecord(1));
+            }
+          });
+      index.commit(); // compacts for record 0
+      assertThat(Files.exists(marker))
+          .as("the marker of the rewrite the compaction did not cover")
+          .isTrue();
+      index.compactionHooks(() -> {});
+      index.upsert(
+          MemoryRecord.create("w", SCOPE, MemoryType.SEMANTIC, "x", Map.of(), T0),
+          new float[] {0, 0, 1});
+      index.commit();
+      assertThat(Files.exists(marker)).isFalse();
+      for (var i = 2; i < 5; i++) {
+        index.upsertRecord(legacyRecord(i));
+      }
+      index.commit();
+      assertThat(filesHolding(root)).isFalse();
+    }
+  }
+
   private static boolean filesHolding(Path root) throws Exception {
     try (var walk = Files.walk(root)) {
       for (var file : walk.filter(Files::isRegularFile).toList()) {

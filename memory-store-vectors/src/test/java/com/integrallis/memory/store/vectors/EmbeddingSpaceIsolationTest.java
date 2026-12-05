@@ -205,7 +205,9 @@ class EmbeddingSpaceIsolationTest {
       fill(index);
     }
 
-    try (var rebuilt = VectorCollectionIndex.rebuildIn(root, B)) {
+    try (var rebuilt =
+        VectorCollectionIndex.rebuildIn(
+            root, B, VectorCollectionIndex.DEFAULT_RETAIN_GENERATIONS)) {
       // Never partial: not one of A's vectors survives into B's space.
       assertThat(rebuilt.size()).isZero();
       assertThat(rebuilt.contains(SCOPE, "a")).isFalse();
@@ -228,7 +230,9 @@ class EmbeddingSpaceIsolationTest {
       fill(legacy);
     }
 
-    try (var rebuilt = VectorCollectionIndex.rebuildIn(root, A)) {
+    try (var rebuilt =
+        VectorCollectionIndex.rebuildIn(
+            root, A, VectorCollectionIndex.DEFAULT_RETAIN_GENERATIONS)) {
       assertThat(rebuilt.size()).isZero();
       assertThat(rebuilt.recipe()).contains(A);
     }
@@ -244,7 +248,9 @@ class EmbeddingSpaceIsolationTest {
     // manifest at build, and closing before the first commit used to leave recipe.json missing.
     // Verified to fail with the sidecar pre-write in VectorCollectionIndex.adopt removed.
     var root = dir.resolve("vectors");
-    try (var rebuilt = VectorCollectionIndex.rebuildIn(root, A)) {
+    try (var rebuilt =
+        VectorCollectionIndex.rebuildIn(
+            root, A, VectorCollectionIndex.DEFAULT_RETAIN_GENERATIONS)) {
       assertThat(rebuilt.recipe()).contains(A);
     }
     try (var reopened = VectorCollectionIndex.persistentIn(root, A)) {
@@ -259,7 +265,10 @@ class EmbeddingSpaceIsolationTest {
     Files.createDirectories(root);
     Files.writeString(root.resolve("records.log"), "someone else's data");
 
-    assertThatThrownBy(() -> VectorCollectionIndex.rebuildIn(root, A))
+    assertThatThrownBy(
+            () ->
+                VectorCollectionIndex.rebuildIn(
+                    root, A, VectorCollectionIndex.DEFAULT_RETAIN_GENERATIONS))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("does not hold a vectors collection");
     assertThat(root.resolve("records.log")).exists();
