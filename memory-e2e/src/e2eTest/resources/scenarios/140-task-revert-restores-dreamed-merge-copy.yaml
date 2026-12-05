@@ -1,0 +1,69 @@
+name: task-revert-restores-dreamed-merge-copy
+source: >-
+  #535: a dreamed duplicate merge retires a copy in favour of a task's higher-trust write, closed
+  as of the pass; TaskRevertPlan matched a retirement only by the task write's valid-from, so
+  reverting the task retired its copy and left none current. A retirement naming a task write
+  under supersededBy is now the task's, whatever its instant.
+story: >-
+  Before a task, the coding agent noted that Kai prefers email. The task imported the same fact
+  from the CRM, and a dreaming run merged the two copies, keeping the CRM's. The task failed and I
+  revert it: the copy the agent wrote before the task is current again, so Kai's preference is
+  still known.
+# Synthetic functional fixture, not a benchmark. The digest is SHA-256 of "e2e-crm-secret". Two
+# copies of one text with different topics: different content hashes, so admission stores both.
+server:
+  env:
+    MEMORY_DREAM_STAGE_DUPLICATE_MERGE: "true"
+    MEMORY_TRUST_AUTHORITATIVE: crm-export
+    MEMORY_TRUST_CREDENTIALS: "0ce768ded7437e984cabe3079e40e0e81936f479421bf26670cb40fc1a8d5627:source:*:crm-export"
+  config:
+    facts: "false"
+    dreaming.stage.duplicate-merge: "true"
+steps:
+  - note: before the task, the agent knew Kai's preference
+    remember: {userId: kai, agentId: coder, authority: AGENT, text: "Kai prefers email for updates.", topics: [contact]}
+    save: {before: data.id}
+  - note: the task imports the same fact from the CRM, more trusted
+    remember: {userId: kai, agentId: coder, authority: AGENT, text: "Kai prefers email for updates.", topics: [crm], headers: {X-Trust-Credential: e2e-crm-secret}}
+    expect:
+      status: 201
+      fields: {data.metadata.trust: AUTHORITATIVE}
+    save: {task: data.id, since: data.createdAt}
+  - dream: {userId: kai}
+    expect:
+      fields: {data.changes: "1"}
+    save: {proposal: data.id}
+  - proposal.accept: {id: "${proposal}", userId: kai}
+    expect:
+      count: {data.applied: 1}
+  - note: the merge keeps the task's copy and retires the earlier one in its favour
+    get: {userId: kai, agentId: coder, id: "${before}"}
+    expect:
+      fields: {data.invalidations.0.reason: SUPERSEDED, data.metadata.supersededBy: "${task}"}
+  - note: the dry run brings the merged-away copy back
+    request:
+      method: POST
+      path: /api/v1/memories/task-revert/preview
+      body: {userId: kai, writerAgentId: coder, since: "${since}"}
+    expect:
+      status: 200
+      fields:
+        data.reinstate.0.incumbentId: "${before}"
+        data.reinstate.0.supersededBy: "${task}"
+      count: {data.retire: 1, data.reinstate: 1, data.review: 0, data.left: 0}
+    save: {fingerprint: data.fingerprint}
+  - request:
+      method: POST
+      path: /api/v1/memories/task-revert/apply
+      body: {userId: kai, writerAgentId: coder, since: "${since}", fingerprint: "${fingerprint}", authority: HUMAN}
+    expect:
+      status: 200
+      count: {data.retired: 1, data.reinstated: 1}
+    save: {restored: data.reinstated.0.restoredId}
+  - note: one copy of the fact is current again, the one written before the task
+    get: {userId: kai, agentId: coder, id: "${restored}"}
+    expect:
+      fields: {data.text: "Kai prefers email for updates.", data.invalidations.0: <absent>}
+  - recall: {userId: kai, query: "How does Kai prefer to get updates?", limit: 5}
+    expect:
+      top: {k: 1, text: "prefers email"}
