@@ -90,11 +90,28 @@ import java.util.function.Predicate;
  * {@code TrustCredentials}, the one place trust may come from: their results are clean and they
  * spread no taint.
  *
- * <p>Limits, written down so a flat result is not read as more than it is: fields are not tracked
- * (a metadata map stored in a field and read back elsewhere is clean); a call through an interface
- * or a class outside the scanned set is conservative, not followed; locals are tracked in
- * instruction order, so a value assigned late in a loop body and read early in the next iteration
- * is missed; recursion is cut at the first repeat, with an empty summary.
+ * <p>Since #537 also: a field a tainted value is stored into taints every read of that field
+ * (field-insensitive to the instance, settled to a fixpoint over the scanned classes, so a builder
+ * holding the map in a field is found where the field is read back); a call on an object the method
+ * created resolves to the class it was created as, so an anonymous or inner class's method is
+ * followed; a helper outside the codebase handed a record is followed, and a copy it writes is
+ * reported at the call; and {@code Method.invoke}, {@code Constructor.newInstance} and {@code
+ * MethodHandle.invoke}, {@code invokeExact} and {@code invokeWithArguments} with a tainted argument
+ * are writes, since they run whatever method they name.
+ *
+ * <p>Limits, written down so a flat result is not read as more than it is: a call through an
+ * interface on an object the method did not create (a parameter, a field), or into a class of this
+ * codebase outside the scanned set other than a static helper, is conservative, not followed; a
+ * static helper of this codebase outside the scanned set that reads a record's metadata and writes
+ * a record from it itself is the engine's own provenance handling and is not reported (its return
+ * value is still tracked); a field holding something other than the map (a record, an array of
+ * records) is clean when read, as is a field read before a tainted store reaches it on a path the
+ * fixpoint never interprets; flows through collections other than maps, arrays and the copies named
+ * above are conservative (a tainted input taints the result and every reference input); implicit
+ * flows (a branch on the old trust choosing a constant) are found only as {@code sets-trust} on the
+ * constant key; locals are tracked in instruction order, so a value assigned late in a loop body
+ * and read early in the next iteration is missed; recursion is cut at the first repeat, with an
+ * empty summary.
  */
 final class MetadataFlow {
 
@@ -112,6 +129,11 @@ final class MetadataFlow {
     boolean tainted;
     final Set<Integer> params = new HashSet<>();
     final String constant;
+
+    /**
+     * The class this value was created as ({@code new C}), when known: how a call on it resolves.
+     */
+    String type;
 
     Value(String constant) {
       this.constant = constant;
@@ -142,6 +164,7 @@ final class MetadataFlow {
       var out = new Value(java.util.Objects.equals(a.constant, b.constant) ? a.constant : null);
       out.absorb(a);
       out.absorb(b);
+      out.type = java.util.Objects.equals(a.type, b.type) ? a.type : null;
       return out;
     }
   }
@@ -157,6 +180,9 @@ final class MetadataFlow {
    * @param keys the trust and verified keys it loads, itself or through scanned callees
    * @param credentialed it calls {@code TrustCredentials#trustFor}, itself or through callees
    * @param writes it writes a record, itself or through scanned callees
+   * @param writesTainted it writes a record from metadata it read itself: a finding of its own,
+   *     which a caller reports when the method is not in the scanned set (a foreign helper, #537)
+   * @param fieldParams per field ({@code Owner.name}), the parameters stored into it
    */
   record Summary(
       boolean returnsTainted,
@@ -166,9 +192,12 @@ final class MetadataFlow {
       Map<Integer, Set<Integer>> feeds,
       Set<String> keys,
       boolean credentialed,
-      boolean writes) {
+      boolean writes,
+      boolean writesTainted,
+      Map<String, Set<Integer>> fieldParams) {
     static final Summary EMPTY =
-        new Summary(false, Set.of(), Set.of(), Set.of(), Map.of(), Set.of(), false, false);
+        new Summary(
+            false, Set.of(), Set.of(), Set.of(), Map.of(), Set.of(), false, false, false, Map.of());
   }
 
   /** A method: owner internal name, name, descriptor. */
@@ -182,11 +211,38 @@ final class MetadataFlow {
   private final Set<Ref> inProgress = new HashSet<>();
 
   /**
+   * Fields ({@code Owner.name}) a tainted value was stored into, anywhere: a read of one is tainted
+   * (#537). Field-insensitive to the instance, so one tainted store taints every read of that
+   * field.
+   */
+  private final Set<String> taintedFields = new HashSet<>();
+
+  /**
    * @param scanned which classes (internal names) are the code under test: their findings are
    *     reported and their instance methods followed
    */
   MetadataFlow(Predicate<String> scanned) {
     this.scanned = scanned;
+  }
+
+  /**
+   * Every finding in {@code classNames}, as {@code rule Class#method -> Callee#n}, once the tainted
+   * fields are settled: a field stored in one method and read in another is seen whatever order the
+   * methods are interpreted in, by interpreting everything again until no new field is tainted.
+   */
+  java.util.SortedSet<String> findings(java.util.Collection<String> classNames) {
+    var out = new java.util.TreeSet<String>();
+    while (true) {
+      var before = taintedFields.size();
+      results.clear();
+      out.clear();
+      for (var name : classNames) {
+        out.addAll(findings(name));
+      }
+      if (taintedFields.size() == before) {
+        return out;
+      }
+    }
   }
 
   /** Every finding in {@code className}'s methods, as {@code rule Class#method -> Callee#n}. */
@@ -266,9 +322,39 @@ final class MetadataFlow {
       return true;
     }
     // A static helper elsewhere in the codebase runs as surely as adapter code does.
-    return isStatic
+    if (isStatic
         && callee.owner().startsWith("com/integrallis/")
-        && !callee.owner().equals(PROVENANCE);
+        && !callee.owner().equals(PROVENANCE)) {
+      return true;
+    }
+    // A helper outside the codebase handed a record, static or not (#537 n4): what it does with
+    // the record's metadata is followed, and a copy it writes itself is reported at the call.
+    return foreign(callee.owner()) && callee.descriptor().contains("L" + RECORD + ";");
+  }
+
+  /** Whether {@code owner} is neither this codebase nor the JDK. */
+  static boolean foreign(String owner) {
+    return !owner.startsWith("com/integrallis/")
+        && !owner.startsWith("java/")
+        && !owner.startsWith("javax/")
+        && !owner.startsWith("jdk/")
+        && !owner.startsWith("sun/");
+  }
+
+  /**
+   * Calls that run whatever method their arguments name (#537 n3, n13): a record written through
+   * one is invisible to a scan of call sites, so a tainted argument to one is a write.
+   */
+  static boolean reflective(Ref callee) {
+    return switch (callee.owner()) {
+      case "java/lang/reflect/Method" -> callee.name().equals("invoke");
+      case "java/lang/reflect/Constructor" -> callee.name().equals("newInstance");
+      case "java/lang/invoke/MethodHandle" ->
+          callee.name().equals("invoke")
+              || callee.name().equals("invokeExact")
+              || callee.name().equals("invokeWithArguments");
+      default -> false;
+    };
   }
 
   /** Whether {@code ref} resolves to a method with a body; an abstract one is not followed. */
@@ -303,6 +389,7 @@ final class MetadataFlow {
     private final List<String> writeSites = new ArrayList<>();
     private final Set<String> findings = new LinkedHashSet<>();
     private final Map<String, Integer> occurrences = new HashMap<>();
+    private final Map<String, Set<Integer>> fieldParams = new HashMap<>();
 
     Interpretation(Ref ref, MethodModel method) {
       this.ref = ref;
@@ -388,7 +475,9 @@ final class MetadataFlow {
               Map.copyOf(feeds),
               Set.copyOf(keys),
               credentialed,
-              !writeSites.isEmpty());
+              !writeSites.isEmpty(),
+              findings.stream().anyMatch(f -> f.startsWith("copies-metadata ")),
+              Map.copyOf(fieldParams));
       return new Result(summary, report ? List.copyOf(findings) : List.of());
     }
 
@@ -497,21 +586,26 @@ final class MetadataFlow {
         }
         case FieldInstruction field -> {
           var size = TypeKind.from(field.typeSymbol()).slotSize();
+          var key = field.owner().asInternalName() + "." + field.name().stringValue();
           switch (field.opcode()) {
-            case GETSTATIC -> push(Value.fresh(), size);
-            case PUTSTATIC -> pop(size);
+            case GETSTATIC -> push(readField(key), size);
+            case PUTSTATIC -> storeField(key, pop(size));
             case GETFIELD -> {
               pop(1);
-              push(Value.fresh(), size);
+              push(readField(key), size);
             }
             case PUTFIELD -> {
-              pop(size);
+              storeField(key, pop(size));
               pop(1);
             }
             default -> throw new IllegalStateException(field.opcode().toString());
           }
         }
-        case NewObjectInstruction ignored -> push(Value.fresh(), 1);
+        case NewObjectInstruction created -> {
+          var value = Value.fresh();
+          value.type = created.className().asInternalName();
+          push(value, 1);
+        }
         case NewPrimitiveArrayInstruction ignored -> {
           pop(1);
           push(Value.fresh(), 1);
@@ -666,6 +760,22 @@ final class MetadataFlow {
       }
     }
 
+    // ---------------------------------------------------------------- fields
+
+    /** A field's value: tainted once anything tainted was stored into it (#537 n1, n2). */
+    private Value readField(String key) {
+      return taintedFields.contains(key) ? Value.tainted() : Value.fresh();
+    }
+
+    private void storeField(String key, Value value) {
+      if (value.tainted) {
+        taintedFields.add(key);
+      }
+      if (!value.params.isEmpty()) {
+        fieldParams.computeIfAbsent(key, k -> new HashSet<>()).addAll(value.params);
+      }
+    }
+
     // ---------------------------------------------------------------- calls
 
     private String occurrence(Ref callee) {
@@ -697,6 +807,16 @@ final class MetadataFlow {
       var type = call.typeSymbol();
       var isStatic = call.opcode() == Opcode.INVOKESTATIC;
       var args = arguments(type, !isStatic);
+      // A call through an interface or a superclass on an object this method created resolves to
+      // the class it was created as (#537 n9: an anonymous or inner class's method).
+      if ((call.opcode() == Opcode.INVOKEINTERFACE || call.opcode() == Opcode.INVOKEVIRTUAL)
+          && args.getFirst().type != null
+          && !args.getFirst().type.equals(callee.owner())) {
+        var concrete = new Ref(args.getFirst().type, callee.name(), callee.descriptor());
+        if (followed(concrete, false) && hasCode(concrete)) {
+          callee = concrete;
+        }
+      }
       var returns = type.returnType();
       var result = apply(callee, args, type, isStatic);
       if (!returns.descriptorString().equals("V")) {
@@ -784,8 +904,27 @@ final class MetadataFlow {
       if (owner.equals(PROVENANCE) && name.equals("withoutReserved")) {
         findings.add("copies-metadata " + site + " -> " + occurrence(callee));
       }
+      if (reflective(callee) && args.stream().anyMatch(arg -> arg.tainted)) {
+        var write = occurrence(callee);
+        writeSites.add(write);
+        findings.add("copies-metadata " + site + " -> " + write);
+      }
       if (followed(callee, isStatic) && hasCode(callee)) {
         var summary = result(callee).summary();
+        for (var entry : summary.fieldParams().entrySet()) {
+          for (var i : entry.getValue()) {
+            if (i < args.size() && args.get(i).tainted) {
+              taintedFields.add(entry.getKey());
+            }
+          }
+        }
+        if (summary.writesTainted() && foreign(owner)) {
+          // A foreign helper's own copy is not reported where it is (it is not scanned), so it is
+          // reported here, at the call that ran it (#537 n4).
+          var write = occurrence(callee);
+          writeSites.add(write);
+          findings.add("copies-metadata " + site + " -> " + write);
+        }
         for (var entry : summary.feeds().entrySet()) {
           for (var from : entry.getValue()) {
             if (entry.getKey() < args.size() && from < args.size()) {
