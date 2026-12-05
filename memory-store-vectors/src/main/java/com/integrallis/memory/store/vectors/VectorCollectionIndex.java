@@ -170,6 +170,13 @@ public final class VectorCollectionIndex implements VectorIndex {
   /** Bytes of the generation the collection serves, measured when one is written or opened. */
   private volatile long generationBytes;
 
+  /**
+   * Set when a staged write or delete replaced a document that carries the record's text, as a
+   * build before #379 wrote it (#330): the next {@link #commit} then compacts, so the text leaves
+   * every generation on disk rather than staying in the retained ones until an erasure.
+   */
+  private volatile boolean legacyTextReplaced;
+
   /** The log length below which it is never folded; see {@link #FOLD_MINIMUM_BYTES}. */
   private volatile long foldMinimumBytes = FOLD_MINIMUM_BYTES;
 
@@ -186,7 +193,7 @@ public final class VectorCollectionIndex implements VectorIndex {
   /**
    * The log is not folded below this many bytes, so a small collection does not write a generation
    * every few writes (#339). One MiB is about 500 writes of 384-dimensional records, which an open
-   * replays in a few milliseconds of parsing.
+   * parses and replays; that cost is not measured here.
    */
   static final long FOLD_MINIMUM_BYTES = 1L << 20;
 
@@ -1411,6 +1418,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     var document =
         Document.withHash(documentId, unit, record.contentHash(), MemoryFilters.metadataOf(record));
     synchronized (commitLock) {
+      noteLegacyText(documentId);
       collection.upsert(document);
       if (log != null) {
         unlogged.add(new WriteLog.Upsert(document));
@@ -1504,12 +1512,30 @@ public final class VectorCollectionIndex implements VectorIndex {
     removeMember(documentId);
     malformedClaims.remove(documentId);
     synchronized (commitLock) {
+      noteLegacyText(documentId);
       stagedDeletes.add(documentId);
       if (log != null) {
         unlogged.add(new WriteLog.Delete(documentId));
       }
       var inLog = logged.containsKey(documentId);
       return collection.delete(documentId) || inLog;
+    }
+  }
+
+  /**
+   * Records that the document about to be replaced or deleted carries the record's text (#330). The
+   * write log never holds text, so only a document in the collection's generation can.
+   */
+  private void noteLegacyText(String documentId) {
+    if (legacyTextReplaced
+        || logged.containsKey(documentId)
+        || stagedDeletes.contains(documentId)
+        || !collection.contains(documentId)) {
+      return;
+    }
+    var replaced = collection.get(documentId);
+    if (replaced != null && replaced.text() != null) {
+      legacyTextReplaced = true;
     }
   }
 
@@ -1580,6 +1606,11 @@ public final class VectorCollectionIndex implements VectorIndex {
         commitCollection();
       }
     }
+  }
+
+  /** Test seam (review of #516): how many times the write log synced its directory. */
+  int writeLogDirectorySyncs() {
+    return log == null ? 0 : log.directorySyncs();
   }
 
   /**
@@ -2081,6 +2112,25 @@ public final class VectorCollectionIndex implements VectorIndex {
         if (log != null) {
           generationBytes = currentGenerationBytes();
         }
+      }
+    }
+    if (legacyTextReplaced && opened != null && collection.config().storageRoot() != null) {
+      // A document that carried the record's text was rewritten or deleted (#330): its text is
+      // still in the retained generations until a compaction pushes them out, so compact now, once
+      // per migration. The commit itself is already durable; a compaction that fails is logged and
+      // retried at the next commit rather than reported as a failed commit.
+      legacyTextReplaced = false;
+      try {
+        compact();
+      } catch (RuntimeException failed) {
+        legacyTextReplaced = true;
+        LOG.log(
+            System.Logger.Level.WARNING,
+            "vectors collection at "
+                + collection.config().storageRoot()
+                + ": documents carrying record text were rewritten, but the compaction that removes"
+                + " the text from disk failed; it is retried at the next commit",
+            failed);
       }
     }
     return new CommitResult(generation.incrementAndGet());

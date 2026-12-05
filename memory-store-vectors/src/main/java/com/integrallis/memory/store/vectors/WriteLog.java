@@ -37,7 +37,7 @@ import java.util.zip.CRC32;
 
 /**
  * The vectors index's write-ahead log (#339): the writes committed since the collection last wrote
- * a generation, appended one frame per document and made durable with one {@code fsync} per commit.
+ * a generation, appended one frame per commit and made durable with one {@code fsync} per commit.
  *
  * <p><b>Why.</b> vectors' {@code FLAT} commit writes every document of the collection into a new
  * generation (vectors-db 0.1.36 {@code VectorCollectionImpl.commitPersistent}: {@code vectors.bin},
@@ -47,19 +47,28 @@ import java.util.zip.CRC32;
  * generation once it reaches a fraction of the generation's size, so the folds cost a bounded
  * number of records per write however large the collection grows.
  *
- * <p><b>Format.</b> A 12-byte header (magic, version, dimension), then frames: a big-endian payload
- * length, the CRC-32 of the payload, and the payload, one operation: an upsert (document id,
- * content hash, vector, metadata) or a delete (document id). Never a document's text: memory does
- * not store it in the index (#330), and a document carrying text is refused here.
+ * <p><b>Format.</b> A 12-byte header (magic, version, dimension), then one frame per commit: a
+ * big-endian payload length, the CRC-32 of the payload, and the payload: the number of operations,
+ * then each operation's length and bytes, an upsert (document id, content hash, vector, metadata)
+ * or a delete (document id). Never a document's text: memory does not store it in the index (#330),
+ * and a document carrying text is refused here.
  *
- * <p><b>Reading.</b> Frames are applied in order and replay is idempotent, so a crash between the
- * generation that absorbed the log and the deletion of the log replays the same writes onto a
- * generation that already holds them. A crash mid-append leaves at most a torn last frame (its
- * length runs past the end of the file, or the last frame fails its checksum); that frame is
- * dropped, and the file is cut back to the valid prefix only when the next commit appends, so an
- * opener that only reads changes nothing. A frame that fails its checksum with more frames after it
- * is not a torn append; the read refuses ({@link Damaged}) rather than drop the writes after it,
- * which could include deletions.
+ * <p><b>Reading.</b> A commit is one frame under one checksum, so it replays whole or not at all,
+ * as a generation commit did: a crash mid-append never applies an upsert without the deletions
+ * committed beside it (review of #516). Frames are applied in order and replay is idempotent, so a
+ * crash between the generation that absorbed the log and the deletion of the log replays the same
+ * writes onto a generation that already holds them. A crash mid-append leaves at most a torn last
+ * frame: its length runs past the end of the file, or it fails its checksum (or is shorter than any
+ * commit) with nothing but zero bytes after it. Zero bytes are what a file system can leave after a
+ * power loss when it kept a file's grown size without its data, so a zero-filled tail, from any
+ * byte on, is torn too. A torn frame is dropped, and the file is cut back to the valid prefix only
+ * when the next commit appends, so an opener that only reads changes nothing. A frame that fails
+ * its checksum with non-zero bytes after it is not a torn append; the read refuses ({@link
+ * Damaged}) rather than drop the writes after it, which could include deletions.
+ *
+ * <p><b>Directory.</b> The log's directory is synced after the log is created and after it is
+ * unlinked, so neither the file's existence nor its removal is lost to a power cut that the file's
+ * own {@code fsync} survived.
  */
 final class WriteLog implements AutoCloseable {
 
@@ -67,9 +76,15 @@ final class WriteLog implements AutoCloseable {
   static final String FILE = "memory-writes.log";
 
   private static final int MAGIC = 0x4D574C31; // "MWL1"
-  private static final int VERSION = 1;
+  private static final int VERSION = 2;
   static final int HEADER_BYTES = 12;
   private static final int FRAME_HEADER_BYTES = 8;
+
+  /**
+   * The shortest payload a commit can have: its operation count, one operation's length, and a
+   * delete of the empty id (kind byte and string length).
+   */
+  private static final int MIN_COMMIT_BYTES = 4 + 4 + 1 + 4;
 
   private static final byte UPSERT = 1;
   private static final byte DELETE = 2;
@@ -109,6 +124,9 @@ final class WriteLog implements AutoCloseable {
   private long validLength;
   private FileChannel channel;
 
+  /** How many times the log's directory was synced: a counter for tests (review of #516). */
+  private int directorySyncs;
+
   private WriteLog(Path file, int dimension, long validLength) {
     this.file = file;
     this.dimension = dimension;
@@ -147,6 +165,9 @@ final class WriteLog implements AutoCloseable {
     var position = HEADER_BYTES;
     while (position < bytes.length) {
       var remaining = bytes.length - position;
+      if (zeroFrom(bytes, position)) {
+        break; // torn: the file's size grew but its data never reached the device
+      }
       if (remaining < FRAME_HEADER_BYTES) {
         break; // torn: a frame header cut short
       }
@@ -154,25 +175,64 @@ final class WriteLog implements AutoCloseable {
       if (length < 0 || length > remaining - FRAME_HEADER_BYTES) {
         break; // torn: the frame runs past the end of the file
       }
+      var end = position + FRAME_HEADER_BYTES + length;
       var crc = new CRC32();
       crc.update(bytes, position + FRAME_HEADER_BYTES, length);
-      var end = position + FRAME_HEADER_BYTES + length;
-      if ((int) crc.getValue() != buffer.getInt(position + 4)) {
-        if (end == bytes.length) {
-          break; // torn: the last frame's bytes never all arrived
+      if (length < MIN_COMMIT_BYTES || (int) crc.getValue() != buffer.getInt(position + 4)) {
+        if (zeroFrom(bytes, end)) {
+          break; // torn: the last commit's bytes never all arrived
         }
         throw new Damaged(
             file
                 + ": the frame at byte "
                 + position
-                + " fails its checksum and is followed by "
+                + (length < MIN_COMMIT_BYTES
+                    ? " is shorter than any commit"
+                    : " fails its checksum")
+                + " and is followed by "
                 + (bytes.length - end)
-                + " more bytes, which a torn append cannot leave");
+                + " more bytes that are not all zero, which a torn append cannot leave");
       }
-      ops.add(decode(ByteBuffer.wrap(bytes, position + FRAME_HEADER_BYTES, length), dimension));
+      ops.addAll(
+          decodeCommit(ByteBuffer.wrap(bytes, position + FRAME_HEADER_BYTES, length), dimension));
       position = end;
     }
     return new Opened(new WriteLog(file, dimension, position), List.copyOf(ops));
+  }
+
+  /** Whether every byte of {@code bytes} from {@code from} on is zero; true when none is left. */
+  private static boolean zeroFrom(byte[] bytes, int from) {
+    for (var i = from; i < bytes.length; i++) {
+      if (bytes[i] != 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** The operations of one commit's payload, in order. */
+  private static List<Op> decodeCommit(ByteBuffer in, int dimension) {
+    try {
+      var count = in.getInt();
+      if (count < 1 || count > in.remaining()) {
+        throw new Damaged("a commit of the vectors write log claims " + count + " operations");
+      }
+      var ops = new ArrayList<Op>(count);
+      for (var i = 0; i < count; i++) {
+        var length = in.getInt();
+        if (length < 0 || length > in.remaining()) {
+          throw new Damaged("an operation of the vectors write log claims " + length + " bytes");
+        }
+        ops.add(decode(in.slice(in.position(), length), dimension));
+        in.position(in.position() + length);
+      }
+      if (in.hasRemaining()) {
+        throw new Damaged("a commit of the vectors write log has bytes after its last operation");
+      }
+      return ops;
+    } catch (java.nio.BufferUnderflowException e) {
+      throw new Damaged("a commit of the vectors write log does not decode: " + e);
+    }
   }
 
   /** Whether {@code storageRoot} holds a write log with at least one frame's bytes. */
@@ -189,22 +249,32 @@ final class WriteLog implements AutoCloseable {
   /** A log opened for appending, and what it held. */
   record Opened(WriteLog log, List<Op> ops) {}
 
-  /** Appends {@code ops} and syncs them to disk before returning. */
+  /**
+   * Appends {@code ops} as one commit, one frame under one checksum, and syncs it to disk before
+   * returning.
+   */
   void append(List<Op> ops) {
     if (ops.isEmpty()) {
       return;
     }
     try {
-      var out = new ByteArrayOutputStream();
-      var data = new DataOutputStream(out);
+      var commit = new ByteArrayOutputStream();
+      var body = new DataOutputStream(commit);
+      body.writeInt(ops.size());
       for (var op : ops) {
-        var payload = encode(op);
-        var crc = new CRC32();
-        crc.update(payload);
-        data.writeInt(payload.length);
-        data.writeInt((int) crc.getValue());
-        data.write(payload);
+        var encoded = encode(op);
+        body.writeInt(encoded.length);
+        body.write(encoded);
       }
+      body.flush();
+      var payload = commit.toByteArray();
+      var crc = new CRC32();
+      crc.update(payload);
+      var out = new ByteArrayOutputStream(payload.length + FRAME_HEADER_BYTES);
+      var data = new DataOutputStream(out);
+      data.writeInt(payload.length);
+      data.writeInt((int) crc.getValue());
+      data.write(payload);
       data.flush();
       var frames = ByteBuffer.wrap(out.toByteArray());
       var target = channel();
@@ -235,6 +305,7 @@ final class WriteLog implements AutoCloseable {
         channel.write(header, HEADER_BYTES - header.remaining());
       }
       channel.force(true);
+      forceDirectory();
       validLength = HEADER_BYTES;
     } else if (channel.size() > validLength) {
       // The torn frame a crash left: cut off before anything is appended after it.
@@ -255,11 +326,35 @@ final class WriteLog implements AutoCloseable {
   void delete() {
     close();
     try {
-      Files.deleteIfExists(file);
+      if (Files.deleteIfExists(file)) {
+        forceDirectory();
+      }
     } catch (IOException e) {
       throw new UncheckedIOException("cannot delete the vectors write log " + file, e);
     }
     validLength = 0L;
+  }
+
+  /** Directory syncs so far: see {@link #directorySyncs}. */
+  int directorySyncs() {
+    return directorySyncs;
+  }
+
+  /**
+   * Syncs the log's directory, so its creation or removal survives a power cut. A platform that
+   * cannot open a directory as a channel (Windows) leaves it to its file system's journal.
+   */
+  private void forceDirectory() throws IOException {
+    var parent = file.toAbsolutePath().getParent();
+    if (parent == null) {
+      return;
+    }
+    try (var directory = FileChannel.open(parent, StandardOpenOption.READ)) {
+      directory.force(true);
+    } catch (java.nio.file.AccessDeniedException unsupported) {
+      // Windows refuses to open a directory as a channel; NTFS journals the change itself.
+    }
+    directorySyncs++;
   }
 
   @Override

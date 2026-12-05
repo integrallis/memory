@@ -6,24 +6,32 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 - A write to the persistent vectors index no longer rewrites the whole collection (#339).
   vectors' `FLAT` commit writes every document into a new generation, so each remembered memory
-  cost a copy of the collection (2.4 to 30 MB per write at 10^3 to 10^4 records, E129).
+  cost a copy of the collection (E129 measured 2.4 to 3.9 MB per write at 10^3 records and 23 to
+  30 MB at about 10^4, across its two datasets).
   `VectorCollectionIndex` opened on a directory (the server's data directory, the CLI's store) now
-  appends each commit's writes to `vectors/memory-writes.log`, one CRC-checked frame per document,
-  synced before the commit returns, and folds the log into a generation once it holds a quarter of
+  appends each commit's writes to `vectors/memory-writes.log`, one CRC-checked frame per commit,
+  synced before the commit returns (the directory is synced when the log is created and when it is
+  unlinked), and folds the log into a generation once it holds a quarter of
   the generation's bytes (never below 1 MiB, and at once while no generation holds a document, so
   the embedding recipe is recorded on disk as before). Searches, lookups and `size()` read the
   logged writes over the collection, scored with the same arithmetic, so rankings do not depend on
-  whether a write has been folded. Opening replays the log without writing anything; a torn last
-  frame is dropped, and a damaged frame with frames after it refuses the open with nothing
-  deleted. The erasure compaction folds and deletes the log before it compacts, so an erased
+  whether a write has been folded. Opening replays the log without writing anything. A commit is
+  one frame, so a crash mid-append replays it whole or not at all, never an upsert without the
+  deletions committed beside it. A torn last frame is dropped, and so is a zero-filled tail (a file
+  size that grew without its data reaching the device, as a power loss can leave); a damaged frame
+  with non-zero bytes after it refuses the open with nothing deleted. The erasure compaction folds and deletes the log before it compacts, so an erased
   record's bytes leave the log within the same pass. Measured by test (bytes written, not time):
-  one write into 1,500 records wrote 730,496 bytes before (one record is 487 bytes in a generation);
-  2,500 writes into 2,500 records now write 1,422 bytes per write on average, folds included. On the
+  2,500 writes into 2,500 records of 64 dimensions (one record is 487 bytes in a generation) wrote
+  1,828,941 bytes per write on average before (4,572,351,490 in all; the first write 1,218,496) and
+  write 1,425 now, folds included. On the
   server's index, the first remember into 500 records wrote 179,358 bytes before; 200 remembers now
-  average 449 bytes. A collection shipped to an object store, or given to `over`, commits a
+  average 457 bytes. A collection shipped to an object store, or given to `over`, commits a
   generation per commit as before. Write and recall latency are not measured here.
 - A vectors document written before #379 with the record's text is reported by `needsRefresh`, so
   the reindex the server and CLI run on open rewrites it without the text, keeping its vector
+  (#330). The commit that rewrites or deletes such a document compacts the collection, so the text
+  leaves every generation on disk, the retained predecessor included; a failed compaction is logged
+  and retried at the next commit.
   (#330).
 - **Breaking (#277, owner decision "episodic only + prompt"):** `Compaction.consolidateOlderThan`
   and `Memory.consolidate` fold episodic memories only; any other type is refused with an
