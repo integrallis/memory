@@ -65,6 +65,7 @@ class TrustWritePathConformanceTest {
   private static final String SERVER = "com/integrallis/memory/server/";
   private static final String MCP = "com/integrallis/memory/mcp/";
   private static final String FIXTURE = "com/integrallis/memory/guardfixture/TrustWriteFixture";
+  private static final String EVASION = "com/integrallis/memory/guardfixture/EvasionFixture";
 
   private static final String RECORD = "com/integrallis/memory/api/model/MemoryRecord";
   private static final String PROVENANCE = "com/integrallis/memory/api/provenance/EngineProvenance";
@@ -89,15 +90,45 @@ class TrustWritePathConformanceTest {
     assertThat(stale).as("ALLOWED entries matching no finding; delete them").isEmpty();
   }
 
-  /** The negative control: each shape PUT had, or could have had, is found. */
+  /** The negative control: each shape PUT had, or could have had, is found, at its call site. */
   @Test
   void theShapesThisGuardExistsForAreFound() {
     assertThat(findings(List.of(FIXTURE), true))
         .contains(
-            "copies-metadata TrustWriteFixture#copiesThroughWithoutReserved",
-            "copies-metadata TrustWriteFixture#copiesThroughAHashMap",
-            "sets-trust TrustWriteFixture#setsTrust",
-            "sets-verified TrustWriteFixture#setsVerified");
+            "copies-metadata TrustWriteFixture#copiesThroughWithoutReserved"
+                + " -> EngineProvenance#withoutReserved#1",
+            "copies-metadata TrustWriteFixture#copiesThroughAHashMap -> MemoryRecord#create#1",
+            "sets-trust TrustWriteFixture#setsTrust -> MemoryRecord#withMetadata#1",
+            "sets-verified TrustWriteFixture#setsVerified -> MemoryRecord#withMetadata#1");
+  }
+
+  /**
+   * The shapes the #515 re-review got past the per-method guard (#529): no copy at all, other map
+   * copies, a helper on either side of the write, a lambda, a key built at run time, {@code
+   * withContent} and the canonical constructor. Each is found at its write; the sanctioned copy is
+   * not.
+   */
+  @Test
+  void theReviewersEvasionShapesAreFound() {
+    var found = findings(List.of(EVASION), true);
+    assertThat(found)
+        .contains(
+            "copies-metadata EvasionFixture#passesMetadataStraight -> MemoryRecord#create#1",
+            "copies-metadata EvasionFixture#copiesWithLinkedHashMap -> MemoryRecord#create#1",
+            "copies-metadata EvasionFixture#copiesWithTreeMap -> MemoryRecord#create#1",
+            "copies-metadata EvasionFixture#copiesWithConcurrentHashMap -> MemoryRecord#create#1",
+            "copies-metadata EvasionFixture#copiesWithMapCopyOf -> MemoryRecord#create#1",
+            "copies-metadata EvasionFixture#copiesThroughAHelper -> MemoryRecord#create#1",
+            "copies-metadata EvasionFixture#copiesInALambda -> MemoryRecord#create#1",
+            "sets-unknown-key EvasionFixture#setsTrustWithBuiltKey -> MemoryRecord#withMetadata#1",
+            "copies-metadata EvasionFixture#readsInAHelper -> MemoryRecord#create#1",
+            "copies-metadata EvasionFixture#writesInAHelper -> EvasionFixture$Helper#write#1",
+            "copies-metadata EvasionFixture#keepsMetadataUnderNewText"
+                + " -> MemoryRecord#withContent#1",
+            "copies-metadata EvasionFixture#constructsWithOldMetadata -> MemoryRecord#<init>#1");
+    assertThat(found)
+        .as("the sanctioned copy, EngineProvenance.forNewVersion, is not a finding")
+        .noneMatch(f -> f.contains("#copiesThroughForNewVersion"));
   }
 
   private static Set<String> findings(List<String> prefixes, boolean fixture) {
