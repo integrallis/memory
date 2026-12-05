@@ -5,7 +5,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 - **Behaviour change under `memory.server.derived.on-source-retired=flag` and `retire-exclusive`:**
-  duplicate merges and forgotten folded turns (#532, #530). Under `off` nothing changes.
+  duplicate merges and forgotten folded turns (#532, #530). Under `off` the cascade is unchanged;
+  `mergedInto` is still stamped on a merged copy and the REST forget answer gains `reinstated`.
   - A duplicate merge no longer cascades (#532, owner decision "no cascade plus stand-in"). The
     merge may be compaction's `deduplicate` (`POST /api/v1/memories/maintenance`) or an accepted
     dreamed merge. The retired copy's content lives on in its survivor, so a summary or trunk
