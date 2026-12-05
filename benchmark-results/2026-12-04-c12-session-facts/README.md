@@ -112,3 +112,46 @@ the result left open: where did the one LoCoMo-10 loss's answer live?
 MEMORY_DATASETS=<dir holding cache/> benchmark-results/2026-12-04-c12-session-facts/run-diagnostic.sh
 python3 benchmark-results/2026-12-04-c12-session-facts/summarize_diagnostic.py
 ```
+
+## Diagnostic result (added after the re-run; nothing above changed)
+
+Run at commit `43cf4e00` (`raw/diagnostic/session-facts-diagnostic.commit`); raw output
+`raw/diagnostic/result-session-facts-diagnostic.json`, log `raw/diagnostic/session-facts-diagnostic.log`.
+Tables from `summarize_diagnostic.py`:
+
+| dataset | tier | arm | sampled | leakAllExclusive | leakAll | evidenceCollateralPopulation | evidenceCollateralPresentBefore | evidenceCollateralLossAll | turnsForgotten | factsPromoted | factsRetired | factsUntouched | same as recorded |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| longmemeval-s | server | session-facts:retire-exclusive | 16 | 0 | 12 | 0 | 0 | 0 | 28 | 7683 | 28 | 0 | yes |
+| longmemeval-s | server | session-facts:off | 16 | 16 | 16 | 0 | 0 | 0 | 28 | 7683 | 0 | 28 | yes |
+| longmemeval-s | fine | session-facts:retire-exclusive | 16 | 0 | 12 | 0 | 0 | 0 | 28 | 7683 | 28 | 0 | yes |
+| longmemeval-s | fine | session-facts:off | 16 | 16 | 16 | 0 | 0 | 0 | 28 | 7683 | 0 | 28 | yes |
+| locomo10 | server | session-facts:retire-exclusive | 48 | 0 | 14 | 419 | 419 | 1 | 51 | 5875 | 51 | 0 | yes |
+| locomo10 | server | session-facts:off | 48 | 48 | 48 | 419 | 419 | 0 | 51 | 5875 | 0 | 51 | yes |
+| locomo10 | fine | session-facts:retire-exclusive | 48 | 0 | 14 | 419 | 419 | 1 | 51 | 5875 | 51 | 0 | yes |
+| locomo10 | fine | session-facts:off | 48 | 48 | 48 | 419 | 419 | 0 | 51 | 5875 | 0 | 51 | yes |
+
+| dataset | tier | arm | question | answer | gold turn | forgotten | states answer |
+|---|---|---|---|---|---|---|---|
+| locomo10 | server | session-facts:retire-exclusive | conv-26/qa12 | sweden | D3:13 | False | False |
+| locomo10 | server | session-facts:retire-exclusive | conv-26/qa12 | sweden | D4:3 | True | True |
+| locomo10 | fine | session-facts:retire-exclusive | conv-26/qa12 | sweden | D3:13 | False | False |
+| locomo10 | fine | session-facts:retire-exclusive | conv-26/qa12 | sweden | D4:3 | True | True |
+
+| dataset | tier | arm | question | carrier source turns | current after | retired by |
+|---|---|---|---|---|---|---|
+| locomo10 | server | session-facts:retire-exclusive | conv-26/qa12 | D4:3 | False | SOURCE_RETIRED |
+| locomo10 | fine | session-facts:retire-exclusive | conv-26/qa12 | D4:3 | False | SOURCE_RETIRED |
+
+- **Counts:** every cell matches the recorded run. The #512 review fixes moved no number, as
+  expected for one session per segment with one agent and no compaction or consolidation.
+- **The one LoCoMo-10 loss is `conv-26/qa12`** (answer `sweden`). It has two gold turns. `D4:3`
+  was forgotten (it is gold for a sampled question) and its words contain the answer. `D3:13` is
+  live, and its words do not contain the answer. The only fact that carried the answer before the
+  forget is `D4:3`'s own, retired with it (`SOURCE_RETIRED`).
+- **So the loss is a case of the containment metric**, the one stage 0b names: a live gold turn
+  supports the answer without stating it, and the answer's only carrier came from a forgotten
+  turn. No fact sourced from a live turn was retired. The cascade did what `retire-exclusive`
+  says.
+- **The verdict stays FAIL** under the protocol as written: the rule counts this loss. Whether the
+  rule should exclude losses whose live gold turns do not state the answer is a protocol change
+  for the owner to decide, before any new run, not a reclassification of this one.

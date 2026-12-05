@@ -148,7 +148,7 @@ the `proposal` id acceptance writes, and authority CONSOLIDATION. None of these 
 caller (`EngineProvenance`):
 - every user-facing surface writes through `SecuredMemoryStore`'s caller paths, which refuse the
   system authority CONSOLIDATION and the reserved keys `supersededBy`, `supersedes`, `proposal`,
-  `wm.sourceTurns` and `dreaming.*`;
+  `wm.sourceTurns`, `wm.sourceSession` and `dreaming.*`;
 - the engine's own writes (dreaming acceptance, consolidation's summaries, derived trunks) use
   `admitDerived`, `supersedeDerived` and `admissibleDerived`. These need the store's engine token,
   which `Memory` claims when it builds the store (`claimEngineToken`, once per store), so a library
