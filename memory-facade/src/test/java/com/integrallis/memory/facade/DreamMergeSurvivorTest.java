@@ -41,10 +41,11 @@ import org.junit.jupiter.api.Test;
  * the higher-trust copy and retired the other.
  *
  * <p>Each copy is recorded a second after the one before it, so "later" is a later {@code
- * recordedAt}, not an order of listing. The comparison with {@code deduplicate} records both copies
- * at one instant: compaction retires a neighbour only when it is not earlier than the record it
- * compares from, so with distinct instants it keeps both copies (the case the issue probed used one
- * instant).
+ * recordedAt}, not an order of listing. {@code deduplicate} elects by the same rule ({@code
+ * MemoryStore.duplicateSurvivor}, owner decision "highest trust everywhere"), so the two paths keep
+ * the same copy whether the copies are recorded at one instant or a second apart. Before,
+ * compaction never retired a copy recorded earlier than the one it compared from, so a second apart
+ * it kept both a REPORTED copy and a later AUTHORITATIVE one.
  */
 class DreamMergeSurvivorTest {
 
@@ -195,6 +196,86 @@ class DreamMergeSurvivorTest {
           .isEqualTo(current(compacted, "m1-reported", "m2-authoritative"))
           .containsExactly("m2-authoritative");
     }
+  }
+
+  /**
+   * The copies left current by the dreamed merge and by {@code deduplicate}, each over its own
+   * store holding {@code copies}, recorded {@code apart} seconds apart in the order given.
+   */
+  private static List<List<String>> bothPaths(long apart, MemoryRecord... copies) {
+    var dreamedClock = new SteppedClock();
+    var compactedClock = new SteppedClock();
+    try (var dreamed = memory(dreamedClock);
+        var compacted = memory(compactedClock)) {
+      for (var record : copies) {
+        for (var pair :
+            List.of(Map.entry(dreamed, dreamedClock), Map.entry(compacted, compactedClock))) {
+          pair.getValue().now = pair.getValue().now.plusSeconds(apart);
+          pair.getKey()
+              .remember(
+                  SELF,
+                  MemoryRecord.create(
+                      record.id(),
+                      record.scope(),
+                      record.typeId(),
+                      record.content(),
+                      record.metadata(),
+                      pair.getValue().instant()));
+        }
+      }
+      dreamedClock.step();
+      compactedClock.step();
+      dreamAndAccept(dreamed);
+      compacted.deduplicate(JORDAN, 1.0);
+      var ids = java.util.Arrays.stream(copies).map(MemoryRecord::id).toArray(String[]::new);
+      return List.of(current(dreamed, ids), current(compacted, ids));
+    }
+  }
+
+  @Test
+  void bothPathsKeepALaterAuthoritativeCopyOneSecondAfterAReportedOne() {
+    assertThat(
+            bothPaths(
+                1,
+                copy("m1-reported", trust("REPORTED")),
+                copy("m2-authoritative", trust("AUTHORITATIVE"))))
+        .containsExactly(List.of("m2-authoritative"), List.of("m2-authoritative"));
+  }
+
+  @Test
+  void bothPathsKeepAnEarlierAuthoritativeCopy() {
+    for (var apart : List.of(0L, 1L)) {
+      assertThat(
+              bothPaths(
+                  apart,
+                  copy("m1-authoritative", trust("AUTHORITATIVE")),
+                  copy("m2-reported", trust("REPORTED"))))
+          .as(apart + " s apart")
+          .containsExactly(List.of("m1-authoritative"), List.of("m1-authoritative"));
+    }
+  }
+
+  @Test
+  void bothPathsKeepALaterPinnedCopyOfEqualTrust() {
+    assertThat(
+            bothPaths(
+                1,
+                copy("m1-early", trust("REPORTED")),
+                copy(
+                    "m2-pinned",
+                    Map.of(Trust.TRUST_KEY, "REPORTED", LifecycleMaintenance.PINNED_KEY, "true"))))
+        .containsExactly(List.of("m2-pinned"), List.of("m2-pinned"));
+  }
+
+  @Test
+  void bothPathsKeepTheHighestTrustOfThreeCopies() {
+    assertThat(
+            bothPaths(
+                1,
+                copy("m1-reported", trust("REPORTED")),
+                copy("m2-corroborated", trust("CORROBORATED")),
+                copy("m3-authoritative", trust("AUTHORITATIVE"))))
+        .containsExactly(List.of("m3-authoritative"), List.of("m3-authoritative"));
   }
 
   @Test
