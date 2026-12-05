@@ -170,8 +170,8 @@ class CompactionTrustTest {
   }
 
   /**
-   * A pinned copy of lower trust than the survivor is kept beside it. (A pinned copy of equal trust
-   * is the survivor itself, so the pin is exercised against a higher-trust original.)
+   * A pinned copy of lower trust than the survivor is kept beside it. A pin never elects (#526
+   * review), so a pinned copy of equal trust is kept beside the earlier survivor the same way.
    */
   @Test
   void aPinnedRestatementIsNotRetiredByDeduplication() {

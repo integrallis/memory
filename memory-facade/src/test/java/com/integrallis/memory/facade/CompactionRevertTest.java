@@ -94,11 +94,15 @@ class CompactionRevertTest {
 
       var since = T0.plusSeconds(50);
       var plan = memory.previewTaskRevert(SELF, TASK, since, null);
-      memory.applyTaskRevert(SELF, TASK, since, null, plan.fingerprint(), WriteAuthority.HUMAN);
+      assertThat(plan.render()).contains("reinstate a-before-task (superseded by b-task-write)");
+      var outcome =
+          memory.applyTaskRevert(SELF, TASK, since, null, plan.fingerprint(), WriteAuthority.HUMAN);
+      var restored = outcome.reinstated().getFirst().restoredId();
 
       assertThat(current(memory))
           .as("the task's copy is retired and the copy it replaced is current again")
-          .containsExactly("a-before-task");
+          .containsExactly(restored);
+      assertThat(memory.engine().get(TASK, restored).orElseThrow().content()).isEqualTo(TEXT);
     }
   }
 }

@@ -56,13 +56,16 @@ import java.util.function.Function;
  * reversible and an audit possible. Only erasure removes bytes.
  *
  * <p><b>The survivor of a duplicate group is the one {@link MemoryStore#duplicateSurvivor}
- * elects</b>, as for the dreamed duplicate merge: the highest trust, then a pinned copy, then the
- * earliest, then the smallest id. A later near-duplicate that genuinely contradicts would have been
- * caught at admission; what reaches compaction is restatement. Among copies of equal trust the
- * earliest is the one whose provenance sits closest to the source, and keeping the newest would
- * hand an attacker the winning move — write last, write often — which is precisely how the
- * memory-poisoning literature describes taking over a store. Trust comes first because only a
- * credentialed source or verifier can raise it (#515), so a writer cannot win by it.
+ * elects</b>, as for the dreamed duplicate merge: the highest trust, then the earliest, then the
+ * smallest id. A later near-duplicate that genuinely contradicts would have been caught at
+ * admission; what reaches compaction is restatement. Among copies of equal trust the earliest is
+ * the one whose provenance sits closest to the source, and keeping the newest would hand an
+ * attacker the winning move — write last, write often — which is precisely how the memory-poisoning
+ * literature describes taking over a store. Trust comes first because only a credentialed source or
+ * verifier can raise it (#515), so a writer cannot win by it. A pin does not elect, since any
+ * writer may set one (#526 review); a pinned copy is only never retired. Copies are compared within
+ * one scope and access policy, as the dreamed merge compares them, and a retired copy names its
+ * survivor under {@link MemoryStore#SUPERSEDED_BY_KEY}.
  *
  * <p><b>Compaction is a writer like any other (#268).</b> Both operations act under {@code
  * CONSOLIDATION} authority and pass the scope's write policy first ({@link
@@ -89,7 +92,8 @@ public final class Compaction {
    * What a compaction pass did.
    *
    * @param examined memories considered
-   * @param deduplicated restatements retired in favour of an earlier memory
+   * @param deduplicated restatements retired in favour of the survivor {@link
+   *     MemoryStore#duplicateSurvivor} elects, which may be a later copy of higher trust
    * @param consolidated old memories folded into summaries
    * @param summariesWritten summaries derived
    * @param refusedByPolicy the scope's write policy does not let {@code CONSOLIDATION} retire (or,
@@ -167,8 +171,11 @@ public final class Compaction {
 
   /**
    * Retires restatements: walking currently-valid memories in {@link
-   * MemoryStore#duplicateSurvivor}'s order, any memory of the same type that sorts after one and
-   * whose embedding sits at or above {@code similarity} is retired in favour of it.
+   * MemoryStore#duplicateSurvivor}'s order, any memory of the same type, scope and access policy
+   * that sorts after one and whose embedding sits at or above {@code similarity} is retired in
+   * favour of it, naming it under {@link MemoryStore#SUPERSEDED_BY_KEY}. A pinned memory, or one
+   * whose trust is above the survivor's when it is retired (a verification can land between the
+   * pass reading it and retiring it), is kept.
    *
    * @param similarity cosine threshold; the admission near-duplicate threshold is a sensible floor
    */
@@ -218,9 +225,14 @@ public final class Compaction {
           continue;
         }
         var candidate = store.get(scope, neighbour.id()).orElse(null);
+        // One partition, as the dreamed merge (DreamStages.duplicateMerge): the same type, scope
+        // (tenant, user, agent, session) and access policy, so no copy is retired in favour of
+        // one its owner may not read, nor one agent's in favour of another's (#526 review).
         if (candidate == null
             || !candidate.validity().isValidAt(now)
             || !candidate.typeId().equals(original.typeId())
+            || !candidate.scope().equals(original.scope())
+            || !candidate.access().equals(original.access())
             || MemoryStore.SURVIVOR_FIRST.compare(candidate, original) < 0) {
           continue;
         }
@@ -229,9 +241,14 @@ public final class Compaction {
                 scope,
                 candidate.id(),
                 InvalidationClaim.causedBy(
-                    now, InvalidationReason.SUPERSEDED, original.contentHash(), writerId, now),
+                    supersededAt(candidate, original, now),
+                    InvalidationReason.SUPERSEDED,
+                    original.contentHash(),
+                    writerId,
+                    now),
                 Trust.of(original.metadata()),
-                original.id());
+                original.id(),
+                true);
         switch (outcome) {
           case RETIRED -> {
             retired.add(candidate.id());
@@ -431,6 +448,18 @@ public final class Compaction {
     }
     return new CompactionStats(
         old.size(), 0, folded, written.size(), false, keptPinned, keptByTrust);
+  }
+
+  /**
+   * When a retired copy stops being believed (#526 review). A survivor that began later took over
+   * at its own valid-from, as a supersession's replacement does, so the claim is at that instant:
+   * what a task revert matches ({@link TaskRevertPlan#causedByTask}) to bring the retired copy back
+   * when it retires the survivor. A survivor that began earlier was restated by the copy, which is
+   * retired as of the pass, as before; so is one valid only in the future.
+   */
+  private static Instant supersededAt(MemoryRecord retired, MemoryRecord survivor, Instant now) {
+    var from = survivor.validity().validFrom();
+    return from.isAfter(retired.validity().validFrom()) && !from.isAfter(now) ? from : now;
   }
 
   private static List<MemoryRecord> validRecords(
