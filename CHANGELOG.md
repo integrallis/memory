@@ -73,6 +73,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   neither drop nor re-claim each other's turns; failed and hidden turns are matched to no window
   message in `replaceMessages` (a failed question asked again is a new turn); and the store's read
   takes a streaming invocation off the caller's thread on 1.6.0.
+- `Compaction.deduplicate` keeps the copy `MemoryStore.duplicateSurvivor` elects, as the dreamed
+  duplicate merge does: the highest trust, then a pinned copy, then the earliest `recordedAt`,
+  then the smallest id (owner decision "highest trust everywhere"). It kept the earliest copy and
+  never retired one recorded earlier than the copy it compared from, so a later copy of higher
+  trust, or a later pinned copy of equal trust, left both copies current, and the two paths
+  disagreed. Now a REPORTED copy is retired in favour of a later AUTHORITATIVE one, whether they
+  were recorded at one instant or apart, and a later pinned copy retires an earlier unpinned one
+  of equal trust. A pinned copy of lower trust than the survivor is still kept, as before. Trust
+  can come first because raising it needs a credential (#515), so a writer cannot win by it.
+  `CompactionSurvivorTest` (memory-core) and `DreamMergeSurvivorTest` (memory-facade, both paths
+  over the same copies).
 - The vectors index's erasure compaction returns only once the retention bound holds (#481). It
   waited until every generation older than the compacted one was gone, so a pruner tick that fell
   between its two extra commits let it return with the compacted generation still on disk beside
@@ -201,11 +212,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
     site with the reason they are safe.
   - The dreamed duplicate merge keeps the highest-trust copy, a pinned copy before an unpinned one
     of the same trust, and the earliest among equals (#498). It always kept the earliest, so a later
-    copy of higher trust was never merged. `deduplicate` does not use this rule yet: it keeps the
-    earliest copy and never retires one recorded earlier than the copy it compares from. The two
-    disagree only when the elected survivor is not the earliest copy (a later copy of higher trust,
-    or a later pinned copy of equal trust); then `deduplicate` keeps both the earliest copy and
-    that survivor.
+    copy of higher trust was never merged. `deduplicate` now elects by the same rule (see the
+    entry above).
   - When one proposal invalidates a duplicate group's survivor, the group is regrouped around a
     survivor elected by the same rule (`MemoryStore.duplicateSurvivor`, shared by the stage and
     the regrouping) over every open copy of the group, a pinned one included, not around the

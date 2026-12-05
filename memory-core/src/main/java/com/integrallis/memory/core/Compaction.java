@@ -55,11 +55,14 @@ import java.util.function.Function;
  * remains answerable as of when it was believed, which is what makes an over-aggressive compaction
  * reversible and an audit possible. Only erasure removes bytes.
  *
- * <p><b>The survivor of a duplicate pair is the earliest, not the latest.</b> A later
- * near-duplicate that genuinely contradicts would have been caught at admission; what reaches
- * compaction is restatement, and the earliest record is the one whose provenance sits closest to
- * the source. Keeping the newest would also hand an attacker the winning move — write last, write
- * often — which is precisely how the memory-poisoning literature describes taking over a store.
+ * <p><b>The survivor of a duplicate group is the one {@link MemoryStore#duplicateSurvivor}
+ * elects</b>, as for the dreamed duplicate merge: the highest trust, then a pinned copy, then the
+ * earliest, then the smallest id. A later near-duplicate that genuinely contradicts would have been
+ * caught at admission; what reaches compaction is restatement. Among copies of equal trust the
+ * earliest is the one whose provenance sits closest to the source, and keeping the newest would
+ * hand an attacker the winning move — write last, write often — which is precisely how the
+ * memory-poisoning literature describes taking over a store. Trust comes first because only a
+ * credentialed source or verifier can raise it (#515), so a writer cannot win by it.
  *
  * <p><b>Compaction is a writer like any other (#268).</b> Both operations act under {@code
  * CONSOLIDATION} authority and pass the scope's write policy first ({@link
@@ -163,8 +166,9 @@ public final class Compaction {
   }
 
   /**
-   * Retires restatements: for each currently-valid memory, any later memory of the same type whose
-   * embedding sits at or above {@code similarity} is retired in favour of it.
+   * Retires restatements: walking currently-valid memories in {@link
+   * MemoryStore#duplicateSurvivor}'s order, any memory of the same type that sorts after one and
+   * whose embedding sits at or above {@code similarity} is retired in favour of it.
    *
    * @param similarity cosine threshold; the admission near-duplicate threshold is a sensible floor
    */
@@ -182,8 +186,8 @@ public final class Compaction {
     if (store.compactionRefusal(scope, "deduplicate", false, now) != null) {
       return CompactionStats.refused(live.size());
     }
-    // Oldest first: the survivor of any pair is the earlier memory.
-    live.sort(Comparator.comparing(record -> record.validity().recordedAt()));
+    // Survivor first: of any pair, the one duplicateSurvivor would elect is compared from.
+    live.sort(MemoryStore.SURVIVOR_FIRST);
 
     var retired = new HashSet<String>();
     var count = 0;
@@ -217,7 +221,7 @@ public final class Compaction {
         if (candidate == null
             || !candidate.validity().isValidAt(now)
             || !candidate.typeId().equals(original.typeId())
-            || candidate.validity().recordedAt().isBefore(original.validity().recordedAt())) {
+            || MemoryStore.SURVIVOR_FIRST.compare(candidate, original) < 0) {
           continue;
         }
         var outcome =

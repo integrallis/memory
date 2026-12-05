@@ -105,8 +105,13 @@ class CompactionTrustTest {
 
   // --- deduplication -------------------------------------------------------
 
+  /**
+   * The survivor is the copy {@code MemoryStore.duplicateSurvivor} elects, so the later
+   * AUTHORITATIVE record is compared from and retires the earlier REPORTED one. It used to be kept
+   * by the trust gate beside the REPORTED copy, which then also stayed current.
+   */
   @Test
-  void anAuthoritativeRecordWrittenLaterIsNotRetiredByAnEarlierReportedRestatement() {
+  void anAuthoritativeRecordWrittenLaterRetiresAnEarlierReportedRestatement() {
     remember(
         "reported",
         "Jordan's badge number is 4417.",
@@ -129,16 +134,10 @@ class CompactionTrustTest {
     var stats = compaction.deduplicate(store, SCOPE, 0.95, NOW);
 
     assertThat(current("authoritative")).isTrue();
-    assertThat(stats.deduplicated()).isZero();
-    assertThat(stats.keptByTrust()).isEqualTo(1);
-    assertThat(refusalsOf("authoritative"))
-        .singleElement()
-        .satisfies(
-            line -> {
-              assertThat(line.otherId()).contains("reported");
-              assertThat(line.authority()).contains(WriteAuthority.CONSOLIDATION);
-              assertThat(line.detail()).contains("AUTHORITATIVE").contains("REPORTED");
-            });
+    assertThat(current("reported")).isFalse();
+    assertThat(stats.deduplicated()).isEqualTo(1);
+    assertThat(stats.keptByTrust()).isZero();
+    assertThat(refusalsOf("authoritative")).isEmpty();
   }
 
   @Test
@@ -170,6 +169,10 @@ class CompactionTrustTest {
     assertThat(stats.keptByTrust()).isZero();
   }
 
+  /**
+   * A pinned copy of lower trust than the survivor is kept beside it. (A pinned copy of equal trust
+   * is the survivor itself, so the pin is exercised against a higher-trust original.)
+   */
   @Test
   void aPinnedRestatementIsNotRetiredByDeduplication() {
     remember(
@@ -177,7 +180,7 @@ class CompactionTrustTest {
         "Jordan prefers window seats.",
         MemoryType.SEMANTIC.id(),
         T0,
-        Map.of(),
+        trust(Trust.AUTHORITATIVE),
         1,
         0,
         0);

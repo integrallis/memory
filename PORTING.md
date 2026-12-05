@@ -103,10 +103,12 @@ Recorded so an auditor can tell drift from decision:
   survivor, so an over-aggressive pass is reversible, the segment still answers as of earlier
   instants, and there is an audit trail. We report no bytes saved, because we save none — that is
   the trade the never-delete invariant makes on purpose.
-- **The survivor of a duplicate pair is the earliest, not the latest** — a later near-duplicate
-  that genuinely contradicted would have been caught at admission, so what reaches compaction is
-  restatement, and keeping the newest would make "write last, write often" a store takeover (the
-  exact move the memory-poisoning literature describes; every shipping product resolves by recency).
+- **The survivor of a duplicate group is the highest-trust copy, then a pinned one, then the
+  earliest, never simply the latest** — a later near-duplicate that genuinely contradicted would
+  have been caught at admission, so what reaches compaction is restatement, and keeping the newest
+  would make "write last, write often" a store takeover (the exact move the memory-poisoning
+  literature describes; every shipping product resolves by recency). Compaction and the dreamed
+  duplicate merge elect by one rule (`MemoryStore.duplicateSurvivor`).
 - **Consolidated summaries carry a `derivedFrom` trail**, so the detail summarization destroys is
   traceable to the memories that held it — and those memories are retired, never removed.
 - **Importance is blended, not added, and defaults to off.** The base shipped fixed weights

@@ -4813,11 +4813,8 @@ public final class MemoryStore implements AutoCloseable {
    * #compactionKeeps} would keep against the survivor is then left current, so a pinned copy is
    * never retired.
    *
-   * <p>{@code Compaction.deduplicate} does not elect by this yet: it keeps the earliest copy and
-   * never retires one recorded earlier than the copy it compares from. The two agree whenever the
-   * elected survivor is the earliest copy. They disagree only when it is not (a later copy of
-   * higher trust, or a later pinned copy of equal trust): then {@code deduplicate} keeps both the
-   * earliest copy and that survivor.
+   * <p>{@code Compaction.deduplicate} elects by the same order, so compaction and the dreamed merge
+   * keep the same copy (owner decision "highest trust everywhere").
    *
    * @throws java.util.NoSuchElementException if {@code copies} is empty
    */
@@ -4825,8 +4822,10 @@ public final class MemoryStore implements AutoCloseable {
     return copies.stream().min(SURVIVOR_FIRST).orElseThrow();
   }
 
-  /** {@link #duplicateSurvivor}'s order: the survivor sorts first. */
-  private static final java.util.Comparator<MemoryRecord> SURVIVOR_FIRST =
+  /**
+   * {@link #duplicateSurvivor}'s order: the survivor sorts first. {@code Compaction} walks by it.
+   */
+  static final java.util.Comparator<MemoryRecord> SURVIVOR_FIRST =
       java.util.Comparator.comparing(
               (MemoryRecord r) -> com.integrallis.memory.api.provenance.Trust.of(r.metadata()),
               java.util.Comparator.reverseOrder())
