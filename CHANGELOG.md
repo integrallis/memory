@@ -6,7 +6,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 - Session provenance follow-ups to #512 (#527, #531, #528):
   - Dreaming dates a promoted fact only at a turn of the session incarnation promotion stamped
-    (`wm.sourceSession`): `Transcript` carries the session's incarnation, and `DreamStages.statedAt`
+    (`wm.sourceSession`): `Transcript` carries the session's incarnation (a fourth component;
+    **source-incompatible** for callers constructing a `Transcript`), and `DreamStages.statedAt`
     skips another incarnation's turns, so a reused session id whose turn carries the same id no
     longer dates the fact (and lets a retraction made before it was said reach it). A fact promoted
     before incarnations were stamped matches by session id as before (#527).

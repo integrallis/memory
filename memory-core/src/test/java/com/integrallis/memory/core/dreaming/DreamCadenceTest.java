@@ -86,7 +86,10 @@ class DreamCadenceTest {
         segment ->
             List.of(
                 new Transcript(
-                    "s1", java.util.Optional.empty(), List.of(MemoryMessage.user("hello", T0)))),
+                    "s1",
+                    java.util.Optional.empty(),
+                    List.of(MemoryMessage.user("hello", T0)),
+                    java.util.Optional.empty())),
         clock,
         ticker);
   }
@@ -273,7 +276,8 @@ class DreamCadenceTest {
                           new Transcript(
                               "s1",
                               java.util.Optional.empty(),
-                              List.of(MemoryMessage.user("bye", T0))))
+                              List.of(MemoryMessage.user("bye", T0)),
+                              java.util.Optional.empty()))
                       : List.<Transcript>of();
               transcriptsSeen.add(seen);
               return seen;

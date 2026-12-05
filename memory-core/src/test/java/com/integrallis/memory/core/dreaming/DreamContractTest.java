@@ -189,7 +189,8 @@ class DreamContractTest {
         new Transcript(
             "s1",
             java.util.Optional.empty(),
-            List.of(MemoryMessage.user("I moved to Lisbon.", T0)));
+            List.of(MemoryMessage.user("I moved to Lisbon.", T0)),
+            java.util.Optional.empty());
     var good = new Citation.RecordInput("m1", m1.contentHash());
 
     assertRefused(
@@ -468,7 +469,9 @@ class DreamContractTest {
                 ? MemoryMessage.user("turn " + t + " " + random.nextInt(100), at)
                 : MemoryMessage.assistant("reply " + t, at));
       }
-      out.add(new Transcript("s" + s, java.util.Optional.empty(), messages));
+      out.add(
+          new Transcript(
+              "s" + s, java.util.Optional.empty(), messages, java.util.Optional.empty()));
     }
     return out;
   }
