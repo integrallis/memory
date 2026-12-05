@@ -136,6 +136,8 @@ class ErasureCompactionTest {
       throws Exception {
     var root = dir.resolve("vectors");
     try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      // A generation per commit, so the hook's commit below is the first extra generation (#339).
+      index.foldMinimumBytes(0);
       index.upsert(record("erased", "Quillfeather7Z9"), new float[] {1, 0, 0});
       index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
       index.commit();
