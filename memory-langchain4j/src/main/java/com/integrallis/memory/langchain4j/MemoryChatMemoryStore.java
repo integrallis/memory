@@ -28,7 +28,6 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
@@ -195,8 +194,10 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    * stored turns without continuing them, for instance a window of new objects that slid past the
    * front of the conversation. So a {@code MessageWindowChatMemory.set} with new objects on a
    * conversation that already holds turns adds to them; to replace a conversation, clear it first
-   * ({@link #deleteMessages}), which also discards the session's staged memories. When a window's
-   * messages come from more than one read, it is saved as a replacement, matched by role and words.
+   * ({@link #deleteMessages}), which also discards the session's staged memories. A window whose
+   * messages come from more than one read is saved as a change to all of them (#555): the turns any
+   * of those reads handed out and the window left out are evicted, its new messages are appended,
+   * and a turn another writer stored after those reads stays.
    */
   @Override
   public void updateMessages(Object memoryId, List<ChatMessage> messages) {
@@ -242,10 +243,6 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
         added.add(ChatMessages.toTurn(message, now));
       }
     }
-    if (from.size() > 1) {
-      sessions.replaceMessages(scope, turnsOf(messages, now), now, attribute);
-      return;
-    }
     if (from.isEmpty()) {
       // No read is recognised in the window (#524, #539 reviews): it was computed from an empty
       // read, from a read whose objects are gone, or from no read at all, and those cannot be told
@@ -255,7 +252,6 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
       sessions.extendWindow(scope, turnsOf(messages, now), now, attribute);
       return;
     }
-    var read = from.isEmpty() ? null : from.iterator().next();
     // The new turns come back from the save with any system message first, as it stores them.
     var inStoredOrder = new ArrayList<ChatMessage>(addedMessages.size());
     addedMessages.stream()
@@ -264,7 +260,13 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     addedMessages.stream()
         .filter(m -> ChatMessages.roleOf(m) != MemoryMessage.Role.SYSTEM)
         .forEach(inStoredOrder::add);
-    var evicted = read == null ? Set.<String>of() : StoreReads.evicted(read, keptIds);
+    // Evicted: the turns a read this window came from handed out and the window left out. A window
+    // mixing the objects of several reads (#555) evicts what any of them handed out and it dropped,
+    // and nothing else: a turn another writer stored after those reads was never in this window.
+    var evicted = new HashSet<String>();
+    for (var read : from) {
+      evicted.addAll(StoreReads.evicted(read, keptIds));
+    }
     sessions.saveWindowChange(
         scope,
         evicted,
@@ -272,9 +274,9 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
         now,
         fresh -> {
           attribute.accept(fresh);
-          if (read != null) {
-            // The objects this save stored stand for their new turns, for a later save computed
-            // from the same read (a set after a read, or an application's own window).
+          // The objects this save stored stand for their new turns, for a later save computed from
+          // the same reads (a set after a read, or an application's own window).
+          for (var read : from) {
             for (var i = 0; i < fresh.size() && i < inStoredOrder.size(); i++) {
               reads.stored(read, inStoredOrder.get(i), fresh.get(i).turnId());
             }
