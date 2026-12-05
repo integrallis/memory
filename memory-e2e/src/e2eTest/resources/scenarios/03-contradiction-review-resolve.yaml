@@ -9,9 +9,9 @@ story: >-
 server:
   env:
     MEMORY_REVIEW_QUEUE: "true"
-    MEMORY_TRUST_AUTHORITATIVE: hr-system
+    MEMORY_TRUST_AUTHORITATIVE: "hr-system,hr-reviewer"
     MEMORY_TRUST_UNTRUSTED: web-scrape
-    MEMORY_TRUST_CREDENTIALS: "64afa1bee444d26e4eb670da6129d9c4d927100c89352b1bd6f0d0eb0bc506e8:source:*:hr-system"
+    MEMORY_TRUST_CREDENTIALS: "64afa1bee444d26e4eb670da6129d9c4d927100c89352b1bd6f0d0eb0bc506e8:source:*:hr-system,3f73c1fc24ae4dc0610907c1e5fe3fbeb93c94fec62a8bed5f3abe55e945262a:verifier:*:hr-reviewer"
   config:
     embedder: gemma
     facts: "false"
@@ -40,8 +40,12 @@ steps:
     expect:
       top: {k: 1, text: "Priya Raman"}
       excludes: ["Tom Becker"]
-  - note: resolving needs an authority the scope lets supersede
-    review.resolve: {id: "${item}", userId: ivy, action: ACCEPT_CANDIDATE, authority: HUMAN, reason: "confirmed with HR"}
+  - note: "resolving needs an authority the scope lets supersede and, over an authoritative claim, a reviewer credentialed at its trust (#518; scenario 130 shows the refusals)"
+    request:
+      method: POST
+      path: "/api/v1/review/${item}/resolve"
+      headers: {X-Trust-Credential: e2e-reviewer-secret}
+      body: {userId: ivy, action: ACCEPT_CANDIDATE, authority: HUMAN, reason: "confirmed with HR"}
     expect:
       fields: {data.status: RESOLVED, data.resolution.action: ACCEPT_CANDIDATE}
   - recall: {userId: ivy, query: "Who is Ivy's manager?", limit: 5}
