@@ -387,6 +387,57 @@ class StoreStaleEmptyReadTest {
   }
 
   /**
+   * #546: the same as {@link #twoAddAsyncListsReadAndSavedOnDifferentThreadsKeepBothExchanges} on
+   * the provider's default executor (a virtual thread per task), as an application gets it. Main
+   * kept one exchange ({@code [hello 0, hi 0]} in the #539 review probe).
+   */
+  @Test
+  void twoAddAsyncListsOnTheDefaultExecutorKeepBothExchanges() throws Exception {
+    java.lang.reflect.Method addAsync;
+    try {
+      addAsync = MessageWindowChatMemory.class.getMethod("addAsync", List.class);
+    } catch (NoSuchMethodException absent) {
+      org.junit.jupiter.api.Assumptions.abort("ChatMemory.addAsync arrived in 1.20");
+      return;
+    }
+    var gated = new BarrierAfterRead(store, new java.util.concurrent.CyclicBarrier(2));
+    var callers = Executors.newFixedThreadPool(2);
+    try {
+      var adds = new java.util.ArrayList<java.util.concurrent.CompletableFuture<?>>();
+      for (var k = 0; k < 2; k++) {
+        var memory =
+            MessageWindowChatMemory.builder()
+                .id("ez")
+                .maxMessages(20)
+                .chatMemoryStore(gated)
+                .build();
+        var exchange = List.of(UserMessage.from("hello " + k), AiMessage.from("hi " + k));
+        adds.add(
+            java.util.concurrent.CompletableFuture.supplyAsync(
+                    () -> {
+                      try {
+                        return (java.util.concurrent.CompletableFuture<?>)
+                            addAsync.invoke(memory, exchange);
+                      } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException(e);
+                      }
+                    },
+                    callers)
+                .thenCompose(f -> f));
+      }
+      java.util.concurrent.CompletableFuture.allOf(
+              adds.toArray(java.util.concurrent.CompletableFuture[]::new))
+          .get(20, TimeUnit.SECONDS);
+    } finally {
+      callers.shutdownNow();
+    }
+
+    assertThat(transcript())
+        .containsExactlyInAnyOrder(
+            "USER hello 0", "ASSISTANT hi 0", "USER hello 1", "ASSISTANT hi 1");
+  }
+
+  /**
    * #539 review B: whether a save is taken for the continuation of an empty read does not depend on
    * which pooled thread saves it. A thread whose last read of a conversation, long ago, was empty
    * saves the same window to it as a thread with no read at all saves to another: both are stored
