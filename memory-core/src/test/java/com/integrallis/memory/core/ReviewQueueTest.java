@@ -163,6 +163,58 @@ class ReviewQueueTest {
             });
   }
 
+  /**
+   * #518: a resolver that vouches for nothing beyond a plain write cannot accept a challenge over an
+   * incumbent the trust gate protected, whatever authority it names. Keeping the incumbent needs no
+   * vouching: it lowers nothing.
+   */
+  @Test
+  void aPlainResolverCannotAcceptAChallengeOverAMoreTrustedIncumbent() {
+    store.reviewQueue(true);
+    var item = conflict();
+    lines.clear();
+
+    for (var authority : List.of(WriteAuthority.HUMAN, WriteAuthority.VERIFIER)) {
+      assertThatExceptionOfType(com.integrallis.memory.api.review.ResolutionRefusedException.class)
+          .as("a resolution under %s vouching for no trust", authority)
+          .isThrownBy(
+              () ->
+                  store.resolve(
+                      SCOPE,
+                      item.id(),
+                      ReviewResolution.Action.ACCEPT_CANDIDATE,
+                      "mallory",
+                      authority,
+                      "trust me",
+                      T2))
+          .withMessageContaining("AUTHORITATIVE");
+    }
+
+    assertThat(store.get(SCOPE, "old").orElseThrow().validity().isValidAt(T2)).isTrue();
+    assertThat(store.get(SCOPE, "old").orElseThrow().metadata()).doesNotContainKey("supersededBy");
+    assertThat(store.reviewItems(SCOPE, ReviewItem.Status.OPEN)).hasSize(1);
+    assertThat(recalled()).doesNotContain("new");
+    assertThat(lines)
+        .hasSize(2)
+        .allSatisfy(
+            line -> {
+              assertThat(line.outcome()).isEqualTo(AdmissionJournal.Outcome.REFUSED);
+              assertThat(line.recordId()).isEqualTo("new");
+              assertThat(line.otherId()).contains("old");
+            });
+
+    store.resolve(
+        SCOPE,
+        item.id(),
+        ReviewResolution.Action.KEEP_INCUMBENT,
+        "mallory",
+        WriteAuthority.HUMAN,
+        "",
+        T2);
+    assertThat(store.get(SCOPE, "old").orElseThrow().validity().isValidAt(T2)).isTrue();
+    assertThat(store.reviewItems(SCOPE, ReviewItem.Status.OPEN)).isEmpty();
+  }
+
   @Test
   void dismissingRetiresTheCandidateAndTheJournalKeepsTheReason() {
     store.reviewQueue(true);

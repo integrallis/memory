@@ -91,7 +91,9 @@ class ReviewQueueHttpTest {
 
   @Test
   void aConflictIsListedAndAcceptingItSettlesIt() throws Exception {
-    claim("rq-old", "Jordan works at Acme.", "authoritative", "2026-03-01T00:00:00Z");
+    // REPORTED, not AUTHORITATIVE: accepting over an incumbent the candidate does not reach in
+    // trust needs a reviewer credential (#518, ReviewResolveTrustHttpTest), not a plain writer.
+    claim("rq-old", "Jordan works at Acme.", "reported", "2026-03-01T00:00:00Z");
     claim("rq-new", "Jordan works at Globex.", "untrusted", "2026-04-01T00:00:00Z");
 
     var listed =
