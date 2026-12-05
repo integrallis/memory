@@ -120,6 +120,64 @@ class ErasureCompactionTest {
   }
 
   /**
+   * #481: the compaction returns only once the retention bound holds, however the pruner's ticks
+   * fall between its commits.
+   *
+   * <p>The wait used to end as soon as every generation older than the compacted one was gone. A
+   * pruner tick between the extra commits deletes exactly those, with the compacted generation
+   * still inside the window of that moment, so the wait ended at once and the compacted generation
+   * stayed on disk beside its two successors: three directories where the bound is two. Under load
+   * that tick lands there by chance (seen once in #477's verification); here it is put there on
+   * purpose, by holding the extra commit until the pruner has run after the first of them, polling
+   * the directories rather than sleeping blind.
+   */
+  @Test
+  void theRetentionBoundHoldsWhenThePrunerTicksBetweenTheExtraCommits(@TempDir Path dir)
+      throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(record("erased", "Quillfeather7Z9"), new float[] {1, 0, 0});
+      index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
+      index.commit();
+      index.upsert(record("other", "Copperfield55"), new float[] {0, 0, 1});
+      index.commit();
+      index.delete(SCOPE, "erased");
+      index.commit();
+      index.compactionHooks(
+          () -> {
+            try {
+              var compacted = GenerationDirectory.readCurrent(root);
+              // The first extra commit: the placeholder's generation, one past the compacted one.
+              index.commit();
+              var deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+              while (oldest(root) < compacted) {
+                if (System.nanoTime() > deadline) {
+                  throw new IllegalStateException("the pruner never ran");
+                }
+                Thread.sleep(20);
+              }
+            } catch (Exception e) {
+              throw new IllegalStateException(e);
+            }
+          });
+
+      index.compact();
+
+      assertThat(GenerationDirectory.listGenerationDirectories(root))
+          .as("generation directories when compact() returns")
+          .hasSizeLessThanOrEqualTo(VectorCollectionIndex.RETAINED_GENERATIONS);
+      assertThat(generationsHolding(root, "erased")).isEmpty();
+    }
+  }
+
+  private static long oldest(Path root) throws java.io.IOException {
+    return GenerationDirectory.listGenerationDirectories(root).stream()
+        .mapToLong(Long::longValue)
+        .min()
+        .orElse(Long.MAX_VALUE);
+  }
+
+  /**
    * The discard staging area is erasure surface (#317, #339): generations a crash left in {@code
    * <root>-damage/discarding/} hold record text, so the compaction deletes them before it returns
    * and no byte of the erased text is left anywhere beside the collection.

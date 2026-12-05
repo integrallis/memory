@@ -1889,12 +1889,17 @@ public final class VectorCollectionIndex implements VectorIndex {
         return;
       }
       pushOutOfRetention();
+      // Wait for the retention bound itself, not only for the generations older than the compacted
+      // one (#481). A pruner tick between the extra commits deletes exactly those while the
+      // compacted generation is still inside the window of that moment; waiting for them alone
+      // then returned at once over the compacted generation and both its successors.
+      var bound = Math.max(clean, GenerationDirectory.readCurrent(root) - RETAINED_GENERATIONS + 1);
       var deadline = System.nanoTime() + pruneWait.toNanos();
-      while (oldestGeneration(root) < clean) {
+      while (oldestGeneration(root) < bound) {
         if (System.nanoTime() >= deadline) {
           throw new IllegalStateException(
               "vectors' pruner did not delete the generations older than "
-                  + clean
+                  + bound
                   + " under "
                   + root
                   + " within "
