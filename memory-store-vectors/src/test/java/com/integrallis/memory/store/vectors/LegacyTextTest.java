@@ -36,8 +36,8 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * #330: a collection written before the index stopped storing record text (#379) stays readable,
  * and its text leaves the collection. A document that carries text is reported as needing a
- * refresh, so the store's reindex rewrites it without the text, keeping its vector; the erasure
- * compaction then removes the old generations that held it.
+ * refresh, so the store's reindex rewrites it without the text, keeping its vector; the commit that
+ * publishes the rewrite compacts, so the old generations that held the text leave disk.
  */
 class LegacyTextTest {
 
@@ -77,8 +77,9 @@ class LegacyTextTest {
       assertThat(index.upsertRecord(record)).isTrue();
       index.commit();
       assertThat(index.needsRefresh(record)).isFalse();
-      index.compact();
 
+      // No separate compaction: the commit that rewrote a document carrying text compacts, so the
+      // text leaves every generation, the retained predecessor included.
       assertThat(filesHolding(root)).as("the text anywhere under the collection").isFalse();
       assertThat(index.vectorOf(SCOPE, "a"))
           .hasValueSatisfying(v -> assertThat(v[0]).isEqualTo(1f));

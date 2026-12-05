@@ -217,6 +217,116 @@ class IncrementalWriteTest {
     }
   }
 
+  @org.junit.jupiter.params.ParameterizedTest(name = "{0} zero bytes")
+  @org.junit.jupiter.params.provider.ValueSource(ints = {4, 8, 9, 64, 600})
+  @DisplayName("a zero-filled tail (file size extended, data never written) is a torn append")
+  void aZeroFilledTailIsTorn(int zeros, @TempDir Path dir) throws IOException {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(record("a"), new float[] {1, 0, 0});
+      index.commit();
+      index.upsert(record("b"), new float[] {0, 1, 0});
+      index.commit();
+    }
+    var log = root.resolve(LOG);
+    // After a power loss a file system may keep the grown size without the data: zeros. An
+    // all-zero frame header reads as an empty payload whose CRC-32 is 0, so it passes its checksum.
+    Files.write(log, new byte[zeros], StandardOpenOption.APPEND);
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
+      assertThat(reopened.size()).isEqualTo(2);
+      assertThat(reopened.contains(SCOPE, "b")).isTrue();
+      reopened.upsert(record("c"), new float[] {0, 0, 1});
+      reopened.commit();
+    }
+    try (var again = VectorCollectionIndex.persistentIn(root, 3)) {
+      assertThat(again.size()).isEqualTo(3);
+    }
+  }
+
+  @Test
+  @DisplayName("a commit cut at any byte replays whole or not at all, never in part")
+  void aTornCommitIsAllOrNothing(@TempDir Path dir) throws IOException {
+    var root = dir.resolve("vectors");
+    var other = MemoryScope.of("globex", "jordan");
+    var dimension = 4;
+    var random = new Random(3);
+    try (var index = VectorCollectionIndex.persistentIn(root, dimension)) {
+      for (var i = 0; i < 10; i++) {
+        index.upsert(record("m" + i), vector(random, dimension));
+      }
+      index.commit(); // the first commit folds
+      index.upsert(
+          MemoryRecord.create("m0", other, MemoryType.SEMANTIC, "x", Map.of(), T0),
+          vector(random, dimension));
+      index.commit(); // logged
+    }
+    var log = root.resolve(LOG);
+    var before = Files.size(log);
+    var beforeState = state(root, other, dimension);
+    try (var index = VectorCollectionIndex.persistentIn(root, dimension)) {
+      // One commit: a supersession, a new record and two deletions.
+      index.upsertRecord(record("m1").invalidate(T0.plusSeconds(1)));
+      index.upsert(record("m10"), vector(random, dimension));
+      index.delete(SCOPE, "m2");
+      index.delete(other, "m0");
+      index.commit();
+    }
+    var full = Files.readAllBytes(log);
+    var afterState = state(root, other, dimension);
+    assertThat(afterState).isNotEqualTo(beforeState);
+    for (var cut = before; cut < full.length; cut++) {
+      Files.write(log, java.util.Arrays.copyOf(full, (int) cut));
+      assertThat(state(root, other, dimension))
+          .as("the log cut at byte %d of %d (the commit starts at %d)", cut, full.length, before)
+          .isEqualTo(beforeState);
+    }
+    Files.write(log, full);
+    assertThat(state(root, other, dimension)).isEqualTo(afterState);
+  }
+
+  /** What a reopened index holds of the torn-commit test's records. */
+  private static List<Object> state(Path root, MemoryScope other, int dimension) {
+    try (var index = VectorCollectionIndex.persistentIn(root, dimension)) {
+      var m1Valid =
+          index.vectorOf(SCOPE, "m1").isPresent()
+              && index
+                  .search(
+                      index.vectorOf(SCOPE, "m1").orElseThrow(),
+                      50,
+                      MemoryFilter.any().validAt(T0.plusSeconds(5)))
+                  .stream()
+                  .anyMatch(hit -> hit.id().equals("m1"));
+      return List.of(
+          index.size(),
+          index.contains(SCOPE, "m10"),
+          index.contains(SCOPE, "m2"),
+          index.contains(other, "m0"),
+          m1Valid);
+    }
+  }
+
+  @Test
+  @DisplayName("the log's directory is synced when the log is created and when it is unlinked")
+  void theDirectoryIsSyncedAroundTheLog(@TempDir Path dir) {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(record("a"), new float[] {1, 0, 0});
+      index.commit(); // the first commit folds and leaves no log
+      assertThat(Files.exists(root.resolve(LOG))).isFalse();
+      var base = index.writeLogDirectorySyncs();
+      index.upsert(record("b"), new float[] {0, 1, 0});
+      index.commit(); // creates the log
+      assertThat(Files.exists(root.resolve(LOG))).isTrue();
+      assertThat(index.writeLogDirectorySyncs()).as("after creating the log").isEqualTo(base + 1);
+      index.foldMinimumBytes(0);
+      index.upsert(record("c"), new float[] {0, 0, 1});
+      index.commit(); // folds, then unlinks the log
+      assertThat(Files.exists(root.resolve(LOG))).isFalse();
+      assertThat(index.writeLogDirectorySyncs()).as("after unlinking the log").isEqualTo(base + 2);
+    }
+  }
+
   @Test
   @DisplayName("a damaged frame with frames after it is refused, deleting nothing")
   void aDamagedFrameInsideTheLogIsRefused(@TempDir Path dir) throws IOException {
