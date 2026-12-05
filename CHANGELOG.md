@@ -4,6 +4,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A task revert no longer strands what the task's write closed (#535, #491):
+  - A copy retired in favour of the task's write by a dreamed duplicate merge, or by compaction when
+    the survivor's valid-from is no later than the copy's, is closed as of the pass, not at the
+    task write's valid-from, so `TaskRevertPlan` left it closed ("closed since by a SUPERSEDED
+    claim ..., not by the task") and the revert left no copy of the fact current. The claim that
+    made a record name a task write under `supersededBy` (the latest supersession recorded since
+    that write) is now the task's, whatever its instant. Scenario 140.
+  - A late write valid from before the task's write, which admission bounded where the task's
+    write began, stayed closed there after the revert. The dry run now lists it under `reinstate`;
+    the apply reopens it as a new version and settles it against the belief the task replaced as
+    admission would have without the task's write (history bound, trust gate, write policy). When a
+    gate refuses, both stay current and a CONFLICT review item names the revert. As-of reads before
+    the revert are unchanged. Scenario 141.
 - A failed (#296) or hidden (#349) turn keeps its place in the transcript when a framework's
   window is saved (#510). `WorkingMemorySessions.replaceMessages` put such a turn back by a strict
   `createdAt` comparison, so one that shared its instant with the turns after it (a fixed clock,

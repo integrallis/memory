@@ -51,9 +51,11 @@ import java.util.function.Predicate;
  *
  * <ul>
  *   <li>{@link #retire()}: the task's records still current and not pinned, oldest first.
- *   <li>{@link #reinstate()}: each earlier belief a task write superseded, when every record that
- *       superseded it since is the task's (or the task deleted its own write), and nothing else
- *       closed it since. Written again as a new version; the original is closed at its own
+ *   <li>{@link #reinstate()}: each earlier belief a task write superseded or merged away (it names
+ *       the write under {@link MemoryStore#SUPERSEDED_BY_KEY}, #535) or bounded as history (a late
+ *       write valid from before the task's write, closed where it begins, #491), when every record
+ *       that superseded it since is the task's (or the task deleted its own write), and nothing
+ *       else closed it since. Written again as a new version; the original is closed at its own
  *       valid-from, so as known now exactly one of the two holds, and as known before the revert
  *       nothing changed.
  *   <li>{@link #review()}: what the revert does not decide alone, each with a review item: an
@@ -285,23 +287,100 @@ public record TaskRevertPlan(
   }
 
   /**
-   * Whether a claim on an earlier belief was caused by a task write: a supersession or
-   * contradiction, citing a cause, at the valid-from of one of the task's writes. Matched on the
-   * claim's instant and reason rather than the cause's content hash, which covers metadata and so
-   * moves when the task write is itself superseded (review B1).
+   * What a claim the task caused is matched against: the task's writes, by id, and their
+   * valid-froms.
+   *
+   * @param writes the task's records, by id
+   * @param validFroms the valid-from instants of the task's records
    */
-  static boolean causedByTask(InvalidationClaim claim, Set<Instant> taskValidFroms) {
+  record TaskCauses(Map<String, MemoryRecord> writes, Set<Instant> validFroms) {}
+
+  /**
+   * Whether a claim on an earlier belief was caused by a task write: a supersession or
+   * contradiction, citing a cause, that either
+   *
+   * <ul>
+   *   <li>is at the valid-from of one of the task's writes, as admission closes a belief a write
+   *       replaces. Matched on the claim's instant and reason rather than the cause's content hash,
+   *       which covers metadata and so moves when the task write is itself superseded (review B1);
+   *       or
+   *   <li>is the claim that made {@code record} name a task write under {@link
+   *       MemoryStore#SUPERSEDED_BY_KEY}, whatever its instant (#535): a duplicate merge, dreamed
+   *       or by compaction, retires a copy in favour of the task's write as of the pass when the
+   *       write does not begin later than the copy. That claim is the latest supersession or
+   *       contradiction recorded since the task write was, since every later one moves the pointer.
+   * </ul>
+   */
+  static boolean causedByTask(MemoryRecord record, InvalidationClaim claim, TaskCauses causes) {
+    if (!isReplacement(claim)) {
+      return false;
+    }
+    return causes.validFroms().contains(claim.at())
+        || pointerClaim(record, causes).map(claim::equals).orElse(false);
+  }
+
+  private static boolean isReplacement(InvalidationClaim claim) {
     return claim.causeContentHash().isPresent()
         && (claim.reason() == InvalidationReason.CONTRADICTED
-            || claim.reason() == InvalidationReason.SUPERSEDED)
-        && taskValidFroms.contains(claim.at());
+            || claim.reason() == InvalidationReason.SUPERSEDED);
+  }
+
+  /**
+   * The claim that pointed {@code record} at a task write under {@link
+   * MemoryStore#SUPERSEDED_BY_KEY}: the latest supersession or contradiction recorded at or after
+   * that write was. Empty when the record names no task write.
+   */
+  private static Optional<InvalidationClaim> pointerClaim(MemoryRecord record, TaskCauses causes) {
+    var write = causes.writes().get(record.metadata().get(MemoryStore.SUPERSEDED_BY_KEY));
+    if (write == null) {
+      return Optional.empty();
+    }
+    var written = write.validity().recordedAt();
+    return record.validity().invalidations().stream()
+        .filter(TaskRevertPlan::isReplacement)
+        .filter(claim -> !claim.recordedAt().isBefore(written))
+        .max(
+            Comparator.comparing(InvalidationClaim::recordedAt)
+                .thenComparing(InvalidationClaim::at));
+  }
+
+  /**
+   * The task write that bounded {@code record} (#491): a record the task did not write, naming no
+   * replacement, closed by a supersession or contradiction at a task write's valid-from and
+   * recorded after that write. This is admission's history bound: a late write valid from before
+   * the task's write is closed where the task's write begins. Empty when there is none.
+   */
+  static Optional<MemoryRecord> boundingTaskWrite(MemoryRecord record, TaskCauses causes) {
+    if (causes.writes().containsKey(record.id())
+        || record.metadata().containsKey(MemoryStore.SUPERSEDED_BY_KEY)) {
+      return Optional.empty();
+    }
+    for (var claim : record.validity().invalidations()) {
+      if (!isReplacement(claim)) {
+        continue;
+      }
+      var bounding =
+          causes.writes().values().stream()
+              .filter(w -> w.validity().validFrom().equals(claim.at()))
+              .filter(w -> !claim.recordedAt().isBefore(w.validity().recordedAt()))
+              .filter(w -> record.validity().recordedAt().isAfter(w.validity().recordedAt()))
+              .sorted(
+                  Comparator.comparing(
+                          (MemoryRecord w) ->
+                              !w.contentHash().equals(claim.causeContentHash().orElseThrow()))
+                      .thenComparing(MemoryRecord::id))
+              .findFirst();
+      if (bounding.isPresent()) {
+        return bounding;
+      }
+    }
+    return Optional.empty();
   }
 
   /** The claims on {@code record} the task's writes did not cause. */
-  static List<InvalidationClaim> claimsNotCausedByTask(
-      MemoryRecord record, Set<Instant> taskValidFroms) {
+  static List<InvalidationClaim> claimsNotCausedByTask(MemoryRecord record, TaskCauses causes) {
     return record.validity().invalidations().stream()
-        .filter(claim -> !causedByTask(claim, taskValidFroms))
+        .filter(claim -> !causedByTask(record, claim, causes))
         .toList();
   }
 
@@ -317,12 +396,19 @@ public record TaskRevertPlan(
         .toList();
   }
 
-  /** The valid-from instants of the task's records: what a claim the task caused is at. */
-  static Set<Instant> taskValidFroms(
+  /** The task's records and their valid-froms: what a claim the task caused is matched against. */
+  static TaskCauses taskCauses(
       List<MemoryRecord> records, MemoryScope writer, Instant since, Instant until) {
-    var out = new HashSet<Instant>();
-    taskWrites(records, writer, since, until).forEach(t -> out.add(t.validity().validFrom()));
-    return out;
+    var writes = new HashMap<String, MemoryRecord>();
+    var validFroms = new HashSet<Instant>();
+    for (var write : taskWrites(records, writer, since, until)) {
+      writes.put(write.id(), write);
+      validFroms.add(write.validity().validFrom());
+    }
+    // Unmodifiable views, not copies: a lookup by an absent pointer (null) answers null.
+    return new TaskCauses(
+        java.util.Collections.unmodifiableMap(writes),
+        java.util.Collections.unmodifiableSet(validFroms));
   }
 
   /** The plan over one segment's records, seeing only those {@code visible} admits; reads only. */
@@ -342,11 +428,8 @@ public record TaskRevertPlan(
         reinstated.add(restores);
       }
     }
-    var taskWrites = new HashMap<String, MemoryRecord>();
-    for (var record : taskWrites(records, writer, since, until)) {
-      taskWrites.put(record.id(), record);
-    }
-    var taskValidFroms = taskValidFroms(records, writer, since, until);
+    var causes = taskCauses(records, writer, since, until);
+    var taskWrites = causes.writes();
     var order =
         Comparator.comparing((MemoryRecord r) -> r.validity().recordedAt())
             .thenComparing(MemoryRecord::id);
@@ -373,17 +456,27 @@ public record TaskRevertPlan(
     retire.forEach(r -> retiring.add(r.id()));
 
     var reinstate = new ArrayList<Reinstatement>();
+    // Each earlier belief with the task write that closed it: the one it names as its replacement,
+    // or, for a record a task write bounded as history (#491), that write.
+    var closedBy = new HashMap<String, MemoryRecord>();
+    for (var record : records) {
+      if (taskWrites.containsKey(record.id())
+          || isCurrent(record)
+          || reinstated.contains(record.id())) {
+        continue;
+      }
+      var replacement = taskWrites.get(record.metadata().get(MemoryStore.SUPERSEDED_BY_KEY));
+      if (replacement != null) {
+        closedBy.put(record.id(), replacement);
+      } else {
+        boundingTaskWrite(record, causes).ifPresent(w -> closedBy.put(record.id(), w));
+      }
+    }
     var incumbents =
-        records.stream()
-            .filter(r -> !taskWrites.containsKey(r.id()))
-            .filter(r -> !isCurrent(r))
-            .filter(r -> taskWrites.containsKey(r.metadata().get(MemoryStore.SUPERSEDED_BY_KEY)))
-            .filter(r -> !reinstated.contains(r.id()))
-            .sorted(order)
-            .toList();
+        records.stream().filter(r -> closedBy.containsKey(r.id())).sorted(order).toList();
     for (var incumbent : incumbents) {
-      var taskWrite = taskWrites.get(incumbent.metadata().get(MemoryStore.SUPERSEDED_BY_KEY));
-      var closedOtherwise = claimsNotCausedByTask(incumbent, taskValidFroms);
+      var taskWrite = closedBy.get(incumbent.id());
+      var closedOtherwise = claimsNotCausedByTask(incumbent, causes);
       if (!closedOtherwise.isEmpty()) {
         var claim = closedOtherwise.getFirst();
         left.add(

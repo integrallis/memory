@@ -4256,8 +4256,8 @@ public final class MemoryStore implements AutoCloseable {
         throw new TaskRevertPlan.RefusedException(refusal);
       }
       var cause = "task revert " + revertId + " by " + by;
-      var taskValidFroms =
-          TaskRevertPlan.taskValidFroms(
+      var taskCauses =
+          TaskRevertPlan.taskCauses(
               records.stream().filter(access.admits()).toList(), writer, since, until);
       var retired = new ArrayList<String>();
       for (var id : plan.retire()) {
@@ -4291,7 +4291,7 @@ public final class MemoryStore implements AutoCloseable {
       var restoredIds = new java.util.HashMap<String, String>();
       for (var reinstatement : plan.reinstate()) {
         var original = get(segment, reinstatement.incumbentId()).orElseThrow();
-        var version = reinstatedVersion(original, revertId, taskValidFroms, now);
+        var version = reinstatedVersion(original, revertId, taskCauses, now);
         writeReinstated(version, original.id());
         if (!get(segment, version.id()).map(TaskRevertPlan::isCurrent).orElse(false)) {
           throw new IllegalStateException(
@@ -4329,6 +4329,7 @@ public final class MemoryStore implements AutoCloseable {
             now);
       }
       var items = new ArrayList<String>();
+      settleReinstated(segment, plan, records, restoredIds, by, cause, authority, now, items);
       for (var held : plan.review()) {
         String candidate;
         com.integrallis.memory.api.review.ReviewItem.Kind kind;
@@ -4340,7 +4341,7 @@ public final class MemoryStore implements AutoCloseable {
         } else {
           var original = get(segment, held.recordId()).orElseThrow();
           journalled =
-              reinstatedVersion(original, revertId, taskValidFroms, now)
+              reinstatedVersion(original, revertId, taskCauses, now)
                   .withMetadata(REVIEW_KEY, "pending");
           writeReinstated(journalled, original.id());
           candidate = journalled.id();
@@ -4504,21 +4505,129 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Settles beliefs a task revert brought back that the same task write closed, when one of them
+   * was bounded by it as history (#491): a late write valid from before the task's write was closed
+   * where that write began, and the belief the write replaced comes back beside it. Without the
+   * task's write, admission would have compared the late write with that belief, so it does now:
+   * each bounded belief, in the order the originals were recorded, is settled against every other
+   * restored belief recorded before it and still open, with {@link #supersedeReadingLocked}
+   * (admission's history bound, trust gate and write policy, in that order). When a gate refuses,
+   * both stay current and a CONFLICT review item naming the revert asks a person. Beliefs a task
+   * write replaced or merged away and nothing bounded are left as restored: copies a merge retired
+   * come back as they were. Called under the write lock.
+   */
+  private void settleReinstated(
+      MemoryScope segment,
+      TaskRevertPlan plan,
+      List<MemoryRecord> records,
+      java.util.Map<String, String> restoredIds,
+      String by,
+      String cause,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      Instant now,
+      List<String> items) {
+    var byId = new java.util.HashMap<String, MemoryRecord>();
+    records.forEach(r -> byId.put(r.id(), r));
+    var groups = new java.util.LinkedHashMap<String, List<MemoryRecord>>();
+    for (var reinstatement : plan.reinstate()) {
+      var original = byId.get(reinstatement.incumbentId());
+      if (original == null || !restoredIds.containsKey(original.id())) {
+        continue;
+      }
+      groups
+          .computeIfAbsent(chainEnd(reinstatement.supersededBy(), byId), k -> new ArrayList<>())
+          .add(original);
+    }
+    for (var group : groups.values()) {
+      group.sort(
+          java.util.Comparator.comparing((MemoryRecord r) -> r.validity().recordedAt())
+              .thenComparing(MemoryRecord::id));
+      for (int i = 1; i < group.size(); i++) {
+        var late = group.get(i);
+        if (late.metadata().containsKey(SUPERSEDED_BY_KEY)) {
+          continue; // replaced or merged away, not bounded: nothing to settle
+        }
+        for (int j = 0; j < i; j++) {
+          var earlierId = restoredIds.get(group.get(j).id());
+          var lateId = restoredIds.get(late.id());
+          var earlier = get(segment, earlierId).orElse(null);
+          if (earlier == null || !TaskRevertPlan.isCurrent(earlier)) {
+            continue;
+          }
+          var decision = supersedeReadingLocked(segment, earlierId, lateId, by, now);
+          if (decision instanceof AdmissionDecision.Contradicts) {
+            journalRevert(
+                get(segment, lateId).orElseThrow(),
+                AdmissionJournal.Outcome.SUPERSEDED,
+                earlierId,
+                cause + ": " + lateId + " and " + earlierId + " settled as admission would have",
+                authority,
+                now);
+            continue;
+          }
+          var item =
+              new com.integrallis.memory.api.review.ReviewItem(
+                  "review-" + java.util.UUID.randomUUID(),
+                  segment,
+                  com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT,
+                  lateId,
+                  java.util.Optional.of(earlierId),
+                  List.of(),
+                  cause
+                      + ": "
+                      + late.id()
+                      + " was bounded by the reverted task write and comes back beside "
+                      + group.get(j).id()
+                      + ", which it may not supersede ("
+                      + decision.getClass().getSimpleName()
+                      + ")",
+                  com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+                  now,
+                  java.util.Optional.empty());
+          putReview(reviewKeyOf(segment, item.id()), ReviewItemCodec.encode(item));
+          items.add(item.id());
+          journalRevert(
+              get(segment, lateId).orElseThrow(),
+              AdmissionJournal.Outcome.SUPERSESSION_REFUSED,
+              earlierId,
+              cause + ": " + item.evidence() + "; review " + item.id(),
+              authority,
+              now);
+        }
+      }
+    }
+  }
+
+  /** The last record along {@code id}'s supersession chain, within {@code byId}. */
+  private static String chainEnd(String id, java.util.Map<String, MemoryRecord> byId) {
+    var cursor = id;
+    var seen = new java.util.HashSet<String>();
+    while (seen.add(cursor)) {
+      var record = byId.get(cursor);
+      var next = record == null ? null : record.metadata().get(SUPERSEDED_BY_KEY);
+      if (next == null) {
+        return cursor;
+      }
+      cursor = next;
+    }
+    return cursor;
+  }
+
+  /**
    * A new version of {@code original} for a task revert: its content and metadata without the
    * supersession pointer, its own valid-from, and only the claims the task's writes did not cause
    * (matched by {@link TaskRevertPlan#causedByTask}), recorded at {@code now} under {@code
    * <id>~<revertId>}.
    */
   private static MemoryRecord reinstatedVersion(
-      MemoryRecord original, String revertId, java.util.Set<Instant> taskValidFroms, Instant now) {
+      MemoryRecord original, String revertId, TaskRevertPlan.TaskCauses taskCauses, Instant now) {
     var metadata = new java.util.LinkedHashMap<>(original.metadata());
     metadata.remove(SUPERSEDED_BY_KEY);
     metadata.remove(REVIEW_KEY);
     metadata.put(TaskRevertPlan.TASK_REVERT_KEY, revertId);
     metadata.put(TaskRevertPlan.REINSTATES_KEY, original.id());
     var kept =
-        new java.util.LinkedHashSet<>(
-            TaskRevertPlan.claimsNotCausedByTask(original, taskValidFroms));
+        new java.util.LinkedHashSet<>(TaskRevertPlan.claimsNotCausedByTask(original, taskCauses));
     return version(
         original,
         original.id() + "~" + revertId,
@@ -7141,6 +7250,12 @@ public final class MemoryStore implements AutoCloseable {
       String supersedingId,
       AdmissionSettings settings,
       Instant now) {
+    return supersedeReadingLocked(scope, incumbentId, supersedingId, settings.writerId(), now);
+  }
+
+  /** {@link #supersedeReadingLocked}, its claims written by {@code writerId}. */
+  private AdmissionDecision supersedeReadingLocked(
+      MemoryScope scope, String incumbentId, String supersedingId, String writerId, Instant now) {
     var incumbent =
         get(scope, incumbentId)
             .orElseThrow(() -> new IllegalArgumentException("no record " + incumbentId));
@@ -7159,7 +7274,7 @@ public final class MemoryStore implements AutoCloseable {
               incumbent.validity().validFrom(),
               InvalidationReason.SUPERSEDED,
               incumbent.contentHash(),
-              settings.writerId(),
+              writerId,
               now));
       return new AdmissionDecision.Contradicts(
           get(scope, supersedingId).orElseThrow(), incumbentId);
@@ -7188,7 +7303,7 @@ public final class MemoryStore implements AutoCloseable {
             pointed.validity().validFrom(),
             InvalidationReason.SUPERSEDED,
             pointed.contentHash(),
-            settings.writerId(),
+            writerId,
             now));
     return new AdmissionDecision.Contradicts(get(scope, supersedingId).orElseThrow(), incumbentId);
   }
