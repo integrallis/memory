@@ -1,0 +1,71 @@
+name: agent-privacy-rebuilds-legacy-summaries
+source: >-
+  #488: POST /api/v1/memories/consolidate/rebuild-legacy (Memory.rebuildLegacySummaries,
+  ConsolidationService.rebuildLegacySummaries, Consolidation.rebuildPending) retires the segment
+  summaries consolidation wrote over several agents' records while agent privacy was off and
+  re-derives them in each agent's tier; reported as consolidationLegacyRebuild on /api/v1/config.
+story: >-
+  Two agents worked for the team while agent memories were shared, and consolidation summarised
+  their notes together. I switch agent privacy on and rebuild: each agent now recalls a summary of
+  its own notes only, the shared summary is kept in history, and rebuilding again changes nothing.
+slow: >-
+  Consolidation runs the real local summariser (Qwen3.5 4B Q4_K_M, about 2.7 GB, downloaded on
+  first use): one section before the restart and one per agent at the rebuild, each a generation
+  on CPU.
+# Synthetic functional fixture, not a benchmark. The arc size is set past this scenario's sources,
+# so the rebuild derives one section per agent and no arc or global. The off arm is the first half:
+# with agent privacy off the route is a 409 and /api/v1/config says why.
+server:
+  env:
+    MEMORY_SERVER_CONSOLIDATION_ENABLED: "true"
+    MEMORY_SERVER_CONSOLIDATION_SECTIONSIZE: "2"
+    MEMORY_SERVER_CONSOLIDATION_ARCSIZE: "50"
+    MEMORY_ISOLATION_AGENT_PRIVATE: "false"
+  config:
+    consolidation: "true"
+steps:
+  - remember: {userId: team, agentId: alpha, authority: AGENT, memoryType: episodic, text: "Alpha noted that the merger codename is Bluebird."}
+  - note: the second note completes a section that restates both agents
+    remember: {userId: team, agentId: beta, authority: AGENT, memoryType: episodic, text: "Beta noted that the auditor is named Dana."}
+  - recall: {userId: team, agentId: alpha, query: "merger codename auditor", memoryType: summary.section, limit: 5}
+    expect:
+      contains: ["Bluebird", "Dana"]
+  - config: {}
+    expect:
+      fields: {data.consolidationLegacyRebuild: "off: agent privacy is off"}
+  - note: with agent privacy off there is nothing to rebuild
+    request: {method: POST, path: /api/v1/memories/consolidate/rebuild-legacy, body: {userId: team}}
+    expect:
+      status: 409
+      contains: ["agent privacy is off"]
+  - restart: {env: {MEMORY_ISOLATION_AGENT_PRIVATE: "true"}}
+  - config: {}
+    expect:
+      fields: {data.consolidationLegacyRebuild: available}
+  - note: an agent may not rebuild the segment
+    request: {method: POST, path: /api/v1/memories/consolidate/rebuild-legacy, body: {userId: team, agentId: alpha}}
+    expect:
+      status: 403
+  - request: {method: POST, path: /api/v1/memories/consolidate/rebuild-legacy, body: {userId: team}}
+    expect:
+      status: 200
+      count: {data.retired: 1, data.kept: 0, data.derived: 2}
+    save: {mixed: data.retired.0}
+  - note: each agent recalls a summary of its own notes only
+    recall: {userId: team, agentId: alpha, query: "merger codename auditor", memoryType: summary.section, limit: 5}
+    expect:
+      contains: ["Bluebird"]
+      excludes: ["Dana"]
+  - recall: {userId: team, agentId: beta, query: "merger codename auditor", memoryType: summary.section, limit: 5}
+    expect:
+      contains: ["Dana"]
+      excludes: ["Bluebird"]
+  - note: the shared summary is retired, not deleted
+    get: {userId: team, id: "${mixed}"}
+    expect:
+      fields: {data.invalidations.0.reason: SUPERSEDED}
+  - note: a second rebuild retires and writes nothing
+    request: {method: POST, path: /api/v1/memories/consolidate/rebuild-legacy, body: {userId: team}}
+    expect:
+      status: 200
+      count: {data.retired: 0, data.kept: 0, data.derived: 0}
