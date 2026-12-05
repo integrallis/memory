@@ -466,6 +466,23 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     }
   }
 
+  /** How many empty reads are outstanding, in all; for tests. */
+  int outstandingEmptyReads() {
+    synchronized (emptyReads) {
+      return emptyReads.values().stream()
+          .mapToInt(t -> t.values().stream().mapToInt(Integer::intValue).sum())
+          .sum();
+    }
+  }
+
+  /** How many empty reads of {@code scope} are outstanding; for tests. */
+  int outstandingEmptyReads(MemoryScope scope) {
+    synchronized (emptyReads) {
+      var threads = emptyReads.get(scope);
+      return threads == null ? 0 : threads.values().stream().mapToInt(Integer::intValue).sum();
+    }
+  }
+
   /**
    * Takes an outstanding empty read of {@code scope} for a save no read is recognised in: this
    * thread's own if it made one, else the oldest (an asynchronous memory saves on another thread

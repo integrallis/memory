@@ -390,34 +390,226 @@ class StoreStaleEmptyReadTest {
    * #539 review B: whether a save is taken for the continuation of an empty read does not depend on
    * which pooled thread saves it. A thread whose last read of a conversation, long ago, was empty
    * saves the same window to it as a thread with no read at all saves to another: both are stored
-   * the same way.
+   * the same way. "Long ago" is past the time an empty read stays outstanding.
    */
   @Test
   void aSaveDoesNotDependOnTheSavingThreadsReadHistory() throws Exception {
+    var clock = new MovableClock();
+    var clocked = clockedStore(clock);
     var readEarlier = Executors.newSingleThreadExecutor();
     var neverRead = Executors.newSingleThreadExecutor();
     try {
       for (var id : List.of("k1", "k2")) {
         if (id.equals("k1")) {
-          readEarlier.submit(() -> store.getMessages(id)).get(10, TimeUnit.SECONDS);
+          readEarlier.submit(() -> clocked.getMessages(id)).get(10, TimeUnit.SECONDS);
         }
         // The application fills each conversation from its own window, after any read.
-        store.updateMessages(
+        clocked.updateMessages(
             id,
             List.of(
                 UserMessage.from("old q"), AiMessage.from("old a"), UserMessage.from("old q2")));
       }
+      clock.advance(java.time.Duration.ofMinutes(5));
       var window =
           List.<dev.langchain4j.data.message.ChatMessage>of(
               UserMessage.from("new q"), AiMessage.from("new a"));
-      readEarlier.submit(() -> store.updateMessages("k1", window)).get(10, TimeUnit.SECONDS);
-      neverRead.submit(() -> store.updateMessages("k2", window)).get(10, TimeUnit.SECONDS);
+      readEarlier.submit(() -> clocked.updateMessages("k1", window)).get(10, TimeUnit.SECONDS);
+      neverRead.submit(() -> clocked.updateMessages("k2", window)).get(10, TimeUnit.SECONDS);
     } finally {
       readEarlier.shutdownNow();
       neverRead.shutdownNow();
     }
 
-    assertThat(transcriptOf("k1")).isEqualTo(transcriptOf("k2"));
+    assertThat(transcriptOf("k1", clock.instant())).isEqualTo(transcriptOf("k2", clock.instant()));
+    assertThat(transcriptOf("k1", clock.instant()))
+        .containsExactly("USER new q", "ASSISTANT new a");
+  }
+
+  /**
+   * #539 re-review: a synchronous save with no read of its own does not take another thread's empty
+   * read. Invocation A's chat memory reads the conversation empty and is held there; a thread that
+   * made no read saves the application's {@code [w1, w2]}; A then saves {@code [qA]}. That save
+   * took A's empty read, so A's own save was taken for a replacement and {@code w1, w2} were lost.
+   */
+  @Test
+  void aSynchronousSaveWithNoReadOfItsOwnLeavesAnotherThreadsEmptyRead() throws Exception {
+    var read = new java.util.concurrent.CountDownLatch(1);
+    var go = new java.util.concurrent.CountDownLatch(1);
+    var holdFirstRead = new java.util.concurrent.atomic.AtomicBoolean(true);
+    var held =
+        new dev.langchain4j.store.memory.chat.ChatMemoryStore() {
+          @Override
+          public List<dev.langchain4j.data.message.ChatMessage> getMessages(Object id) {
+            var messages = store.getMessages(id);
+            if (holdFirstRead.getAndSet(false)) {
+              read.countDown();
+              try {
+                go.await(10, TimeUnit.SECONDS);
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+            }
+            return messages;
+          }
+
+          @Override
+          public void updateMessages(
+              Object id, List<dev.langchain4j.data.message.ChatMessage> messages) {
+            store.updateMessages(id, messages);
+          }
+
+          @Override
+          public void deleteMessages(Object id) {
+            store.deleteMessages(id);
+          }
+        };
+    var invocationThread = Executors.newSingleThreadExecutor();
+    var invocationA =
+        invocationThread.submit(
+            () ->
+                MessageWindowChatMemory.builder()
+                    .id("ez")
+                    .maxMessages(20)
+                    .chatMemoryStore(held)
+                    .build()
+                    .add(UserMessage.from("qA")));
+    assertThat(read.await(10, TimeUnit.SECONDS)).isTrue();
+    other
+        .submit(
+            () -> store.updateMessages("ez", List.of(UserMessage.from("w1"), AiMessage.from("w2"))))
+        .get(10, TimeUnit.SECONDS);
+    go.countDown();
+    try {
+      invocationA.get(10, TimeUnit.SECONDS);
+    } finally {
+      invocationThread.shutdownNow();
+    }
+
+    assertThat(transcript()).containsExactly("USER w1", "ASSISTANT w2", "USER qA");
+  }
+
+  /**
+   * #539 re-review: another writer's window, saved from no read of its own, does not turn this
+   * thread's save after its empty read into a replacement: {@code [hello]} after another writer
+   * stored {@code [hello, hi]} is this thread's own question, and is appended.
+   */
+  @Test
+  void anotherWritersSaveDoesNotTurnThisThreadsSaveIntoAReplacement() throws Exception {
+    assertThat(window().messages()).isEmpty();
+    other
+        .submit(
+            () ->
+                store.updateMessages(
+                    "ez", List.of(UserMessage.from("hello"), AiMessage.from("hi"))))
+        .get(10, TimeUnit.SECONDS);
+
+    store.updateMessages("ez", List.of(UserMessage.from("hello")));
+
+    assertThat(transcript()).containsExactly("USER hello", "ASSISTANT hi", "USER hello");
+  }
+
+  /**
+   * #539 re-review: empty reads that no save follows (a conversation read and never written, a
+   * failed first exchange) do not accumulate without bound, per conversation or in all.
+   */
+  @Test
+  void emptyReadsThatNoSaveFollowsStayBounded() throws Exception {
+    try (var readers = Executors.newVirtualThreadPerTaskExecutor()) {
+      for (var i = 0; i < 5000; i++) {
+        var id = "never-written-" + i;
+        readers.submit(() -> store.getMessages(id));
+      }
+    }
+    try (var readers = Executors.newVirtualThreadPerTaskExecutor()) {
+      for (var i = 0; i < 2000; i++) {
+        readers.submit(() -> store.getMessages("read-often"));
+      }
+    }
+
+    // The documented caps: 64 per conversation, 4096 in all.
+    assertThat(
+            provider.outstandingEmptyReads(
+                MemoryScope.of("acme", "jordan").withSession("read-often")))
+        .isLessThanOrEqualTo(64);
+    assertThat(provider.outstandingEmptyReads()).isLessThanOrEqualTo(4096);
+  }
+
+  /**
+   * #539 re-review: an empty read that no save followed stops counting after a while. A pooled
+   * thread read the conversation empty and never saved; another invocation then stored {@code
+   * [q1]}; much later the pooled thread saves an application window of new objects. That save is
+   * not the continuation of the old read, and replaces the transcript as a save with no read does.
+   * The leftover read made it an append.
+   */
+  @Test
+  void anEmptyReadThatNoSaveFollowedExpires() throws Exception {
+    var clock = new MovableClock();
+    var clocked = clockedStore(clock);
+    var pooled = Executors.newSingleThreadExecutor();
+    try {
+      pooled.submit(() -> clocked.getMessages("ez")).get(10, TimeUnit.SECONDS);
+      other
+          .submit(
+              () ->
+                  MessageWindowChatMemory.builder()
+                      .id("ez")
+                      .maxMessages(20)
+                      .chatMemoryStore(clocked)
+                      .build()
+                      .add(UserMessage.from("q1")))
+          .get(10, TimeUnit.SECONDS);
+      clock.advance(java.time.Duration.ofMinutes(5));
+      pooled
+          .submit(() -> clocked.updateMessages("ez", List.of(UserMessage.from("only this"))))
+          .get(10, TimeUnit.SECONDS);
+    } finally {
+      pooled.shutdownNow();
+    }
+
+    assertThat(transcriptOf("ez", clock.instant())).containsExactly("USER only this");
+  }
+
+  /** A clock the test moves forward. */
+  private static final class MovableClock extends java.time.Clock {
+    private volatile Instant now = Instant.now();
+
+    void advance(java.time.Duration by) {
+      now = now.plus(by);
+    }
+
+    @Override
+    public java.time.ZoneId getZone() {
+      return java.time.ZoneOffset.UTC;
+    }
+
+    @Override
+    public java.time.Clock withZone(java.time.ZoneId zone) {
+      return this;
+    }
+
+    @Override
+    public Instant instant() {
+      return now;
+    }
+  }
+
+  private MemoryChatMemoryStore clockedStore(java.time.Clock clock) {
+    return MemoryChatMemoryProvider.builder()
+        .sessions(sessions)
+        .conversationScoped("acme", "jordan")
+        .clock(clock)
+        .build()
+        .chatMemoryStore();
+  }
+
+  private List<String> transcriptOf(String conversation, Instant at) {
+    return sessions
+        .get(MemoryScope.of("acme", "jordan").withSession(conversation), at)
+        .map(s -> s.messages())
+        .orElse(List.of())
+        .stream()
+        .map(m -> m.role() + " " + m.content())
+        .toList();
   }
 
   private List<String> transcriptOf(String conversation) {
