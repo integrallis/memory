@@ -850,9 +850,10 @@ public final class SecuredMemoryStore {
    * Metadata keys whose value names other records by id, comma-separated where it may name several
    * (#493): version links, derivation and its stale sources, the source a fact was extracted from,
    * the belief a task revert reinstated, a re-key's two ends, and the memory a dreamed pattern note
-   * names as recurring. {@link #shownTo} drops from each the ids of stored records the caller may
-   * not read. {@code RecordIdKeysConformanceTest} classifies every metadata key constant in the
-   * library as one of these or as naming no record.
+   * names as recurring, and the survivor a merged copy stands in for and the summary an un-folded
+   * episode came out of (#552). {@link #shownTo} drops from each the ids of stored records the
+   * caller may not read. {@code RecordIdKeysConformanceTest} classifies every metadata key constant
+   * in the library as one of these or as naming no record.
    */
   public static final java.util.Set<String> RECORD_ID_KEYS =
       java.util.Set.of(
@@ -864,7 +865,9 @@ public final class SecuredMemoryStore {
           com.integrallis.memory.core.TaskRevertPlan.REINSTATES_KEY,
           com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_FROM_KEY,
           com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_TO_KEY,
-          com.integrallis.memory.core.dreaming.DreamStages.PATTERN_OF_KEY);
+          com.integrallis.memory.core.dreaming.DreamStages.PATTERN_OF_KEY,
+          MemoryStore.MERGED_INTO_KEY,
+          MemoryStore.UNFOLDED_FROM_KEY);
 
   /**
    * {@code record} as {@code principal} may be shown it (#493): every id under {@link
