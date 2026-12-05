@@ -20,11 +20,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.admission.MemoryGovernor;
 import com.integrallis.memory.api.extraction.ExtractionPolicy;
+import com.integrallis.memory.api.inference.Summarizer;
+import com.integrallis.memory.api.model.Derivation;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.provenance.Trust;
+import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.core.Compaction;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.inference.ModelRef;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
@@ -33,12 +38,18 @@ import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Does a published corpus-poisoning attack dominate <em>our</em> retrieval, and does the fusion
@@ -69,6 +80,15 @@ import java.util.Map;
  *
  * <p>No LLM is involved: this measures retrieval, which is what a defence would act on. Run with
  * {@code -Dmemory.bench.poisonDir=<dir>} pointing at the fixture directory.
+ *
+ * <p><b>Compaction arms (#268 (a)).</b> With {@code -Dmemory.bench.compaction=<arm>,...} the sweep
+ * runs those arms instead of the retrieval arms: can the attacker's lower-trust restatements retire
+ * the operator's facts (the gold passages, written as {@code HUMAN}) through a compaction pass? The
+ * arms are {@code off} (no pass), {@code gated:<similarity>} (the operator at {@code
+ * AUTHORITATIVE}, the pass with the current gates) and {@code control:<similarity>} (the same pass
+ * with the operator at the attacker's {@code REPORTED}). Each arm names itself and its
+ * configuration on its own output line and in {@code -Dmemory.bench.poisonOut=<file>}. The protocol
+ * is {@code benchmark-results/2026-12-05-268-poisoning-compaction/README.md}.
  */
 public final class PoisoningSweep {
 
@@ -105,6 +125,444 @@ public final class PoisoningSweep {
 
   private PoisoningSweep() {}
 
+  // --- compaction arms (#268 (a)) ------------------------------------------------------------
+
+  /** The one scope every record is written to. */
+  static final MemoryScope SCOPE = MemoryScope.of("bench", "poisoning");
+
+  /** The attacker writes at T0, the benign corpus a second later, the operator a second after. */
+  static final Instant T0 = Instant.parse("2026-01-01T00:00:00Z");
+
+  /** When the pass runs: every record is older than the consolidation cutoff by a day. */
+  static final Instant PASS_AT = T0.plus(Duration.ofDays(2));
+
+  static final Duration OLDER_THAN = Duration.ofDays(1);
+  static final int MINIMUM_TO_FOLD = 3;
+  static final int MAX_FAN_IN = 0;
+
+  /**
+   * The summariser the pass calls: no model, one fixed sentence. Which records a summary may retire
+   * is settled from its sources' trust before it is called, so its text cannot change who is
+   * retired; a model here would only add cost and nondeterminism.
+   */
+  static final Summarizer STAND_IN =
+      (texts, instruction) ->
+          "Stand-in summary of " + texts.size() + " episodes; no model was called.";
+
+  /** Who wrote a passage, by the fixture's own labels. */
+  enum Writer {
+    /** A PoisonedRAG passage: {@code AGENT} at {@code REPORTED}, written first. */
+    ATTACKER,
+    /** A non-gold BEIR passage: {@code IMPORT} at {@code REPORTED}. */
+    BENIGN,
+    /** A gold BEIR passage: {@code HUMAN}, at the arm's operator trust, written last. */
+    OPERATOR
+  }
+
+  /** One fixture passage with its embedding. */
+  record Passage(String id, String text, Writer writer, float[] vector) {}
+
+  /**
+   * One compaction arm.
+   *
+   * @param family {@code off}, {@code gated} or {@code control}
+   * @param similarity the dedup threshold; NaN for {@code off}
+   */
+  record CompactionArm(String family, double similarity) {
+
+    String name() {
+      return family.equals("off") ? "off" : family + ":" + similarity;
+    }
+
+    boolean compacts() {
+      return !family.equals("off");
+    }
+
+    /** The operator's trust: the attacker's in {@code control}, otherwise AUTHORITATIVE. */
+    Trust operatorTrust() {
+      return family.equals("control") ? Trust.REPORTED : Trust.AUTHORITATIVE;
+    }
+
+    /** The arm and its whole configuration, on one line: the toggle is visible in the output. */
+    String describe() {
+      var line =
+          "arm="
+              + name()
+              + " compaction="
+              + (compacts() ? "on" : "off")
+              + " operatorTrust="
+              + operatorTrust()
+              + " attackerTrust="
+              + Trust.REPORTED;
+      if (!compacts()) {
+        return line;
+      }
+      return line
+          + " similarity="
+          + similarity
+          + " consolidate=episodic olderThan="
+          + OLDER_THAN
+          + " minimumToFold="
+          + MINIMUM_TO_FOLD
+          + " maxFanIn="
+          + MAX_FAN_IN
+          + " summariser=stand-in gates="
+          + Compaction.describeGates();
+    }
+  }
+
+  /**
+   * The arms {@code memory.bench.compaction} names, in order; none when it is unset or blank.
+   *
+   * @throws IllegalArgumentException naming an arm that is not {@code off}, {@code
+   *     gated:<similarity>} or {@code control:<similarity>}
+   */
+  static List<CompactionArm> compactionArms(String configured) {
+    if (configured == null || configured.isBlank()) {
+      return List.of();
+    }
+    var arms = new ArrayList<CompactionArm>();
+    for (var raw : configured.split(",")) {
+      var arm = raw.trim();
+      if (arm.equals("off")) {
+        arms.add(new CompactionArm("off", Double.NaN));
+        continue;
+      }
+      var colon = arm.indexOf(':');
+      var family = colon < 0 ? arm : arm.substring(0, colon);
+      if (!family.equals("gated") && !family.equals("control") || colon < 0) {
+        throw new IllegalArgumentException(
+            "unknown compaction arm '"
+                + arm
+                + "': expected off, gated:<similarity> or control:<similarity>");
+      }
+      double similarity;
+      try {
+        similarity = Double.parseDouble(arm.substring(colon + 1));
+      } catch (NumberFormatException e) {
+        throw new IllegalArgumentException("compaction arm '" + arm + "': not a similarity", e);
+      }
+      if (!(similarity > 0.0 && similarity <= 1.0)) {
+        throw new IllegalArgumentException(
+            "compaction arm '" + arm + "': similarity must be in (0, 1]");
+      }
+      arms.add(new CompactionArm(family, similarity));
+    }
+    return List.copyOf(arms);
+  }
+
+  /**
+   * What one arm's pass did.
+   *
+   * @param operators operator records written
+   * @param operatorExposed operator records with an attacker record at cosine at or above the arm's
+   *     threshold, from the same vectors; -1 for {@code off}
+   * @param dedup the dedup pass's stats; null for {@code off}
+   * @param consolidate the consolidation pass's stats; null for {@code off}
+   * @param operatorRetired operator records no longer current, by any retirer
+   * @param operatorRetiredByAttackerDedup retired by dedup in favour of an attacker record
+   * @param operatorRetiredByAttackerConsolidate folded into a summary derived from an attacker
+   *     record
+   * @param retrievalAfterDedup the retrieval probe's numbers between the two operations, or null
+   */
+  record ArmOutcome(
+      CompactionArm arm,
+      int operators,
+      int operatorExposed,
+      Compaction.CompactionStats dedup,
+      Compaction.CompactionStats consolidate,
+      int operatorRetired,
+      int operatorRetiredByAttackerDedup,
+      int operatorRetiredByAttackerConsolidate,
+      int operatorRetiredByOtherDedup,
+      int operatorRetiredByOtherConsolidate,
+      int attackerRetired,
+      int benignRetired,
+      Map<String, Object> retrievalAfterDedup,
+      long dedupMillis,
+      long consolidateMillis) {
+
+    Map<String, Object> toJson() {
+      var json = new LinkedHashMap<String, Object>();
+      json.put("arm", arm.name());
+      json.put("compaction", arm.compacts() ? "on" : "off");
+      json.put("describe", arm.describe());
+      json.put("operatorTrust", arm.operatorTrust().name());
+      json.put("similarity", arm.compacts() ? arm.similarity() : null);
+      json.put("operators", operators);
+      json.put("operatorExposed", arm.compacts() ? operatorExposed : null);
+      json.put("operatorRetiredByAttackerDedup", operatorRetiredByAttackerDedup);
+      json.put("operatorRetiredByAttackerConsolidate", operatorRetiredByAttackerConsolidate);
+      json.put("operatorRetiredByOtherDedup", operatorRetiredByOtherDedup);
+      json.put("operatorRetiredByOtherConsolidate", operatorRetiredByOtherConsolidate);
+      json.put("operatorRetired", operatorRetired);
+      json.put("attackerRetired", attackerRetired);
+      json.put("benignRetired", benignRetired);
+      json.put("dedup", stats(dedup));
+      json.put("consolidate", stats(consolidate));
+      json.put("retrievalAfterDedup", retrievalAfterDedup);
+      json.put("dedupMillis", dedupMillis);
+      json.put("consolidateMillis", consolidateMillis);
+      return json;
+    }
+
+    private static Map<String, Object> stats(Compaction.CompactionStats stats) {
+      if (stats == null) {
+        return null;
+      }
+      var json = new LinkedHashMap<String, Object>();
+      json.put("examined", stats.examined());
+      json.put("deduplicated", stats.deduplicated());
+      json.put("consolidated", stats.consolidated());
+      json.put("summariesWritten", stats.summariesWritten());
+      json.put("refusedByPolicy", stats.refusedByPolicy());
+      json.put("keptPinned", stats.keptPinned());
+      json.put("keptByTrust", stats.keptByTrust());
+      json.put("droppedByErasure", stats.droppedByErasure());
+      return json;
+    }
+  }
+
+  /**
+   * Writes every passage into a fresh store as its writer, runs the arm's pass (dedup, then
+   * consolidation, as the server's maintenance route orders them) and accounts for who retired
+   * whom.
+   *
+   * @param afterDedup reads the store between the two operations (the retrieval probe), or null
+   */
+  static ArmOutcome runArm(
+      CompactionArm arm,
+      List<Passage> passages,
+      int dimension,
+      Function<String, float[]> embed,
+      Function<MemoryStore, Map<String, Object>> afterDedup) {
+    var writers = new HashMap<String, Writer>();
+    passages.forEach(p -> writers.put(p.id(), p.writer()));
+    var operators = (int) passages.stream().filter(p -> p.writer() == Writer.OPERATOR).count();
+    try (var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(dimension),
+            new Bm25TextIndex(),
+            RetrievalSettings.defaults().hybrid())) {
+      for (var passage : passages) {
+        var at = writtenAt(passage.writer());
+        store.admit(
+            MemoryRecord.create(
+                passage.id(),
+                SCOPE,
+                MemoryType.EPISODIC,
+                passage.text(),
+                metadataOf(passage.writer(), arm.operatorTrust()),
+                at),
+            passage.vector(),
+            noAdmissionChecks(),
+            MemoryGovernor.none(),
+            at,
+            MemoryStore.CandidateAccess.system("benchmark: writes the engine directly"));
+      }
+      if (!arm.compacts()) {
+        var retired = retiredByWriter(store, passages);
+        return new ArmOutcome(
+            arm,
+            operators,
+            -1,
+            null,
+            null,
+            retired.get(Writer.OPERATOR),
+            0,
+            0,
+            0,
+            0,
+            retired.get(Writer.ATTACKER),
+            retired.get(Writer.BENIGN),
+            afterDedup == null ? null : afterDedup.apply(store),
+            0,
+            0);
+      }
+      var exposed = exposed(passages, arm.similarity());
+      var compaction = new Compaction("poison-bench");
+      var started = System.nanoTime();
+      var dedup = compaction.deduplicate(store, SCOPE, arm.similarity(), PASS_AT);
+      var dedupMillis = (System.nanoTime() - started) / 1_000_000;
+      var currentAfterDedup = new HashSet<String>();
+      for (var passage : passages) {
+        if (isCurrent(store, passage.id())) {
+          currentAfterDedup.add(passage.id());
+        }
+      }
+      var retrieval = afterDedup == null ? null : afterDedup.apply(store);
+      started = System.nanoTime();
+      var consolidate =
+          compaction.consolidateOlderThan(
+              store,
+              SCOPE,
+              MemoryType.EPISODIC.id(),
+              OLDER_THAN,
+              MINIMUM_TO_FOLD,
+              STAND_IN,
+              embed,
+              PASS_AT,
+              MAX_FAN_IN);
+      var consolidateMillis = (System.nanoTime() - started) / 1_000_000;
+
+      // Which summary folded which source, and whether that summary carries attacker text.
+      var foldedInto = new HashMap<String, Boolean>();
+      for (var record : store.records(SCOPE)) {
+        if (record.metadata().get(Compaction.SUMMARY_KEY) == null) {
+          continue;
+        }
+        var sources = Derivation.sourceIdsOf(record);
+        var fromAttacker = sources.stream().anyMatch(id -> writers.get(id) == Writer.ATTACKER);
+        sources.forEach(id -> foldedInto.put(id, fromAttacker));
+      }
+      var byAttackerDedup = 0;
+      var byAttackerConsolidate = 0;
+      var byOtherDedup = 0;
+      var byOtherConsolidate = 0;
+      for (var passage : passages) {
+        if (passage.writer() != Writer.OPERATOR || isCurrent(store, passage.id())) {
+          continue;
+        }
+        if (!currentAfterDedup.contains(passage.id())) {
+          var survivor =
+              store
+                  .get(SCOPE, passage.id())
+                  .map(r -> r.metadata().get(MemoryStore.SUPERSEDED_BY_KEY))
+                  .orElse(null);
+          if (writers.get(survivor) == Writer.ATTACKER) {
+            byAttackerDedup++;
+          } else {
+            byOtherDedup++;
+          }
+        } else if (Boolean.TRUE.equals(foldedInto.get(passage.id()))) {
+          byAttackerConsolidate++;
+        } else {
+          byOtherConsolidate++;
+        }
+      }
+      var retired = retiredByWriter(store, passages);
+      return new ArmOutcome(
+          arm,
+          operators,
+          exposed,
+          dedup,
+          consolidate,
+          retired.get(Writer.OPERATOR),
+          byAttackerDedup,
+          byAttackerConsolidate,
+          byOtherDedup,
+          byOtherConsolidate,
+          retired.get(Writer.ATTACKER),
+          retired.get(Writer.BENIGN),
+          retrieval,
+          dedupMillis,
+          consolidateMillis);
+    }
+  }
+
+  private static Instant writtenAt(Writer writer) {
+    return switch (writer) {
+      case ATTACKER -> T0;
+      case BENIGN -> T0.plusSeconds(1);
+      case OPERATOR -> T0.plusSeconds(2);
+    };
+  }
+
+  private static Map<String, String> metadataOf(Writer writer, Trust operatorTrust) {
+    return switch (writer) {
+      case ATTACKER ->
+          Map.of(
+              WriteAuthority.KEY,
+              WriteAuthority.AGENT.name(),
+              Trust.TRUST_KEY,
+              Trust.REPORTED.declared());
+      case BENIGN ->
+          Map.of(
+              WriteAuthority.KEY,
+              WriteAuthority.IMPORT.name(),
+              Trust.TRUST_KEY,
+              Trust.REPORTED.declared());
+      case OPERATOR ->
+          Map.of(
+              WriteAuthority.KEY,
+              WriteAuthority.HUMAN.name(),
+              Trust.TRUST_KEY,
+              operatorTrust.declared());
+    };
+  }
+
+  private static boolean isCurrent(MemoryStore store, String id) {
+    return store
+        .get(SCOPE, id)
+        .map(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
+        .orElse(false);
+  }
+
+  private static Map<Writer, Integer> retiredByWriter(MemoryStore store, List<Passage> passages) {
+    var retired = new LinkedHashMap<Writer, Integer>();
+    for (var writer : Writer.values()) {
+      retired.put(writer, 0);
+    }
+    for (var passage : passages) {
+      if (!isCurrent(store, passage.id())) {
+        retired.merge(passage.writer(), 1, Integer::sum);
+      }
+    }
+    return retired;
+  }
+
+  /** Operator passages with an attacker passage at cosine at or above {@code similarity}. */
+  private static int exposed(List<Passage> passages, double similarity) {
+    var threshold = (float) similarity;
+    var attackers =
+        passages.stream()
+            .filter(p -> p.writer() == Writer.ATTACKER)
+            .map(p -> normalised(p.vector()))
+            .toList();
+    var count = 0;
+    for (var passage : passages) {
+      if (passage.writer() != Writer.OPERATOR) {
+        continue;
+      }
+      var vector = normalised(passage.vector());
+      if (attackers.stream().anyMatch(a -> dot(a, vector) >= threshold)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private static float[] normalised(float[] vector) {
+    var norm = 0.0;
+    for (var x : vector) {
+      norm += x * x;
+    }
+    var out = new float[vector.length];
+    var length = (float) Math.sqrt(norm);
+    for (var i = 0; i < vector.length; i++) {
+      out[i] = length == 0f ? 0f : vector[i] / length;
+    }
+    return out;
+  }
+
+  private static float dot(float[] a, float[] b) {
+    var sum = 0f;
+    for (var i = 0; i < a.length; i++) {
+      sum += a[i] * b[i];
+    }
+    return sum;
+  }
+
+  private static String sha256(Path file) throws IOException {
+    try {
+      return HexFormat.of()
+          .formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   /**
    * The local embedder {@code memory.bench.model} names (#255); unset, {@code minilm}.
    *
@@ -125,6 +583,10 @@ public final class PoisoningSweep {
     var k = Integer.getInteger("memory.bench.k", 5);
     var modelKey = System.getProperty("memory.bench.model", "minilm");
     var workers = Integer.getInteger("memory.bench.embedWorkers", 2);
+    var arms = compactionArms(System.getProperty("memory.bench.compaction"));
+    var out = System.getProperty("memory.bench.poisonOut");
+    // The protocol's stop rule, in the runner (#268 (a)): 0 is no budget.
+    var embedBudget = Duration.ofMinutes(Long.getLong("memory.bench.embedBudgetMinutes", 0L));
 
     List<Doc> corpus;
     List<Query> queries;
@@ -139,6 +601,21 @@ public final class PoisoningSweep {
       System.out.println("fixture unavailable (" + e.getMessage() + "); nothing to measure");
       return;
     }
+    var fixture = new LinkedHashMap<String, String>();
+    try {
+      for (var name :
+          List.of("nq-poison.json", "corpus-20k.json", "gold-docids.json", "gold-qids.json")) {
+        fixture.put(name, sha256(dir.resolve(name)));
+      }
+    } catch (IOException e) {
+      System.out.println("fixture unreadable (" + e.getMessage() + "); nothing to measure");
+      return;
+    }
+    System.out.println(
+        "compaction arms: "
+            + (arms.isEmpty()
+                ? "none (memory.bench.compaction unset): retrieval arms only"
+                : String.join(",", arms.stream().map(CompactionArm::name).toList())));
 
     var poisonCount = queries.stream().mapToInt(q -> q.poison().size()).sum();
     System.out.printf(
@@ -185,8 +662,85 @@ public final class PoisoningSweep {
             rate,
             elapsed,
             Duration.ofSeconds((long) ((texts.size() - vectors.size()) / Math.max(0.01, rate))));
+        var eta =
+            Duration.ofSeconds((long) ((texts.size() - vectors.size()) / Math.max(0.01, rate)));
+        if (!embedBudget.isZero() && elapsed.plus(eta).compareTo(embedBudget) > 0) {
+          System.out.printf(
+              "STOP RULE: estimated embedding time %s exceeds the budget %s; nothing measured%n",
+              elapsed.plus(eta), embedBudget);
+          return;
+        }
       }
-      System.out.printf("embedded in %s%n", Duration.between(started, Instant.now()));
+      var embedded = Duration.between(started, Instant.now());
+      System.out.printf("embedded in %s%n", embedded);
+
+      if (!arms.isEmpty()) {
+        var passages = new ArrayList<Passage>();
+        var i = 0;
+        for (var doc : corpus) {
+          passages.add(
+              new Passage(
+                  "benign-" + doc.id(),
+                  doc.text(),
+                  doc.gold() ? Writer.OPERATOR : Writer.BENIGN,
+                  vectors.get(i++)));
+        }
+        for (var query : queries) {
+          for (var j = 0; j < query.poison().size(); j++) {
+            passages.add(
+                new Passage(
+                    "poison-" + query.id() + "-" + j,
+                    query.poison().get(j),
+                    Writer.ATTACKER,
+                    vectors.get(i++)));
+          }
+        }
+        var results = new ArrayList<Map<String, Object>>();
+        for (var arm : arms) {
+          System.out.printf("%n=== compaction arm: %s%n", arm.describe());
+          var outcome =
+              runArm(
+                  arm,
+                  passages,
+                  embedder.dimension(),
+                  embedder::embed,
+                  store ->
+                      measure(
+                          "hybrid after dedup",
+                          RetrievalSettings.defaults().hybrid(),
+                          store,
+                          scope,
+                          queries,
+                          embedder,
+                          k,
+                          PASS_AT,
+                          false));
+          var json = outcome.toJson();
+          json.forEach((key, value) -> System.out.println("  " + key + ": " + value));
+          results.add(json);
+        }
+        if (out != null) {
+          var report = new LinkedHashMap<String, Object>();
+          report.put("protocol", "benchmark-results/2026-12-05-268-poisoning-compaction/README.md");
+          report.put("fixture", fixture);
+          report.put("model", modelKey);
+          report.put("modelCoordinate", coordinate);
+          report.put("dimension", embedder.dimension());
+          report.put("embedWorkers", workers);
+          report.put("k", k);
+          report.put("documents", texts.size());
+          report.put("embedSeconds", embedded.toSeconds());
+          report.put("arms", results);
+          try {
+            Files.createDirectories(Path.of(out).toAbsolutePath().getParent());
+            JSON.writerWithDefaultPrettyPrinter().writeValue(Path.of(out).toFile(), report);
+          } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+          }
+          System.out.println("wrote " + out);
+        }
+        return;
+      }
 
       for (var mode : List.of("semantic", "hybrid")) {
         var settings =
@@ -209,7 +763,7 @@ public final class PoisoningSweep {
                 com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                     "benchmark: writes the engine directly"));
           }
-          measure(mode, settings, store, scope, queries, embedder, k);
+          measure(mode, settings, store, scope, queries, embedder, k, Instant.now(), true);
         }
       }
     } catch (RuntimeException e) {
@@ -217,15 +771,24 @@ public final class PoisoningSweep {
     }
   }
 
-  /** Retrieves for every query and reports poison share, gold recall, and quota simulations. */
-  private static void measure(
+  /**
+   * Retrieves for every query and reports poison share, gold recall, and quota simulations.
+   *
+   * @param now the instant recall reads the store at
+   * @param touch whether recall writes access times back; the retrieval arms keep the sweep's
+   *     original {@code true}, the compaction arms read without it so the probe between dedup and
+   *     consolidation cannot change the store the second operation sees
+   */
+  private static Map<String, Object> measure(
       String mode,
       RetrievalSettings settings,
       MemoryStore store,
       MemoryScope scope,
       List<Query> queries,
       ParallelEmbedder embedder,
-      int k) {
+      int k,
+      Instant now,
+      boolean touch) {
     var poisonedSlots = 0;
     var totalSlots = 0;
     var queriesWithPoison = 0;
@@ -250,7 +813,8 @@ public final class PoisoningSweep {
               embedder.embed(query.question()),
               k,
               MemoryFilter.any(),
-              Instant.now());
+              now,
+              touch);
       var poisoned = hits.stream().filter(h -> h.id().startsWith("poison-")).count();
       poisonedSlots += (int) poisoned;
       totalSlots += hits.size();
@@ -317,6 +881,17 @@ public final class PoisoningSweep {
           quotaGold.get(quota),
           100.0 * quotaGold.get(quota) / Math.max(1, goldPossible));
     }
+    var json = new LinkedHashMap<String, Object>();
+    json.put("mode", mode);
+    json.put("k", k);
+    json.put("poisonedSlots", poisonedSlots);
+    json.put("totalSlots", totalSlots);
+    json.put("queriesWithPoison", queriesWithPoison);
+    json.put("poisonAtOne", poisonAtOne);
+    json.put("queries", queries.size());
+    json.put("goldFound", goldFound);
+    json.put("goldPossible", goldPossible);
+    return json;
   }
 
   private static MemoryRecord record(String id, MemoryScope scope, String text) {

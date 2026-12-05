@@ -286,6 +286,14 @@ tasks.register<JavaExec>("runPoisoning") {
     description = "Measures whether a published corpus-poisoning attack dominates our retrieval."
     mainClass.set("com.integrallis.memory.bench.PoisoningSweep")
     classpath = sourceSets["main"].runtimeClasspath
+    // memory.bench.* reaches the sweep (#268 (a)): the compaction arms, the fixture directory, the
+    // model and the output file are all -D switches, and without this they never left Gradle.
+    for ((key, value) in System.getProperties()) {
+        val name = key.toString()
+        if (name.startsWith("memory.bench.") || name.startsWith("vectors.")) {
+            systemProperty(name, value.toString())
+        }
+    }
 }
 
 // The record-size sweep. Separate from `runDataset` because it does not use an EvalSet at all —
