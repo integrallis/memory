@@ -111,18 +111,26 @@ class FoldIdentityTest {
         .orElseThrow();
   }
 
+  /**
+   * Marked {@code staleSource} after the fold (here written directly; the cascade marks a summary
+   * this way when another source of it retires), the summary is still reached. Forgetting a folded
+   * turn un-folds it (#530), so it is retired, not flagged.
+   */
   @Test
-  void aSummaryMarkedStaleIsStillReachedByForgettingAnotherFoldedEpisodesTurn() {
+  void aSummaryMarkedStaleIsStillReachedByForgettingAFoldedEpisodesTurn() {
     longTerm.derivedSourcePolicy(DerivedSourcePolicy.FLAG);
     var summary = foldedSummary();
-    var lisbon = turnId(0);
-    var bike = turnId(1);
-    var first = sessions.forgetTurn(SESSION, lisbon, SESSION.agentId(), T2.plusSeconds(1));
-    assertThat(first.flagged()).contains(summary.id());
+    longTerm.remember(
+        summary.withMetadata(Derivation.STALE_SOURCE_KEY, "elsewhere"),
+        EMBEDDER.embed(summary.content()));
+    assertThat(longTerm.get(SESSION, summary.id()).orElseThrow().contentHash())
+        .isNotEqualTo(summary.contentHash());
 
-    var second = sessions.forgetTurn(SESSION, bike, SESSION.agentId(), T2.plusSeconds(2));
+    var forgotten = sessions.forgetTurn(SESSION, turnId(0), SESSION.agentId(), T2.plusSeconds(1));
 
-    assertThat(second.flagged()).as("the marked summary is still reached").contains(summary.id());
+    assertThat(forgotten.retired())
+        .as("the marked summary is still reached")
+        .contains(summary.id());
   }
 
   @Test
@@ -138,7 +146,7 @@ class FoldIdentityTest {
 
     var forgotten = sessions.forgetTurn(SESSION, turnId(0), SESSION.agentId(), T2.plusSeconds(1));
 
-    assertThat(forgotten.flagged())
+    assertThat(forgotten.retired())
         .as("forgetting a folded episode's turn reaches the summary it was folded into")
         .contains(summary.id());
   }

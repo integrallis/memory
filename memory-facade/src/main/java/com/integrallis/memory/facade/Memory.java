@@ -1290,7 +1290,10 @@ public final class Memory implements AutoCloseable {
    * MemoryMessage)} is (#278). The cascade reaches what the session owner's agent promoted from the
    * turn and what the caller's own agent promoted from it, never another agent's (owner decision
    * 2026-12-05). The answer names only memories the caller may read (#512 review): what the usual
-   * cascade then retires may be another agent's.
+   * cascade then retires may be another agent's. What the forget retired, a compaction summary it
+   * un-folded included (#530), is handed to every consolidation tier over the segment ({@link
+   * com.integrallis.memory.core.consolidation.Consolidation#onSourcesRetired}), so a section that
+   * condensed it is re-derived without it.
    */
   public WorkingMemorySessions.TurnForgotten forgetTurn(
       Principal who, MemoryScope session, String turnId) {
@@ -1302,11 +1305,20 @@ public final class Memory implements AutoCloseable {
         who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT
             ? Optional.of(who.id())
             : Optional.<String>empty();
-    return sessions
-        .forgetTurn(session, turnId, callerAgent, clock.instant())
-        .readableOnly(
-            id ->
-                engine.get(segment, id).filter(record -> secured.mayRead(who, record)).isPresent());
+    var result = sessions.forgetTurn(session, turnId, callerAgent, clock.instant());
+    // What the forget retired (an un-folded compaction summary among it, #530) reaches each
+    // consolidation tier over the segment, which re-derives the sections that condensed it. Under
+    // off nothing was retired, so no tier is told.
+    var retired = new java.util.ArrayList<>(result.retired());
+    retired.addAll(result.downstreamRetired());
+    if (!retired.isEmpty()) {
+      var now = clock.instant();
+      for (var tier : tiersOf(segment)) {
+        tier.onSourcesRetired(retired, now);
+      }
+    }
+    return result.readableOnly(
+        id -> engine.get(segment, id).filter(record -> secured.mayRead(who, record)).isPresent());
   }
 
   /**

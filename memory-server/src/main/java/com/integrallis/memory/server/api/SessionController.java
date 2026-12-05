@@ -214,7 +214,8 @@ public class SessionController {
    * Forgets one turn of the session (#278): it leaves the transcript, a memory staged from it is
    * dropped, and what was promoted from it is handed to the derived-source cascade under {@code
    * memory.server.derived.on-source-retired}. Answers what the cascade did, naming only memories
-   * the caller may read; 404 when the session holds no such turn.
+   * the caller may read, including the episodes reinstated when a compaction summary that folded
+   * the turn is un-folded (#530); 404 when the session holds no such turn.
    */
   @DeleteMapping("/{sessionId}/messages/{turnId}")
   public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> forgetTurn(
@@ -239,6 +240,7 @@ public class SessionController {
     body.put("untouched", result.untouched());
     body.put("downstreamRetired", result.downstreamRetired());
     body.put("downstreamFlagged", result.downstreamFlagged());
+    body.put("reinstated", result.reinstated());
     return ResponseEntity.ok(ApiResponse.success(body));
   }
 
