@@ -176,6 +176,23 @@ public final class MemoryStore implements AutoCloseable {
   private final java.util.Map<String, java.util.Set<String>> idsByMergeSurvivor =
       new java.util.concurrent.ConcurrentHashMap<>();
 
+  /**
+   * Id to the ids of the versions a task revert wrote to reinstate it ({@link
+   * TaskRevertPlan#REINSTATES_KEY}, #554), keyed by segment like {@link #idsByDerivedSource} and
+   * additive like it: an entry is checked against the decoded version.
+   */
+  private final java.util.Map<String, java.util.Set<String>> idsByRevertReinstated =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * Id to the ids of the records that name it as their replacement under {@link
+   * #SUPERSEDED_BY_KEY}: what finds the versions a summary was edited from (#554). Keyed by segment
+   * like {@link #idsByDerivedSource} and additive like it: an entry is checked against the decoded
+   * record.
+   */
+  private final java.util.Map<String, java.util.Set<String>> idsBySuccessor =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
   /** Sources closed since the last cascade ran (#267), in the order they closed. */
   private final java.util.concurrent.ConcurrentLinkedQueue<MemoryRecord> retiredSources =
       new java.util.concurrent.ConcurrentLinkedQueue<>();
@@ -1621,7 +1638,13 @@ public final class MemoryStore implements AutoCloseable {
         // segment key may hold the separator, so the prefix names exactly this segment.
         var segmentPrefix = segmentKey + KEY_SEPARATOR;
         for (var lookup :
-            List.of(idsByClaimKey, idsByContentHash, idsByDerivedSource, idsByMergeSurvivor)) {
+            List.of(
+                idsByClaimKey,
+                idsByContentHash,
+                idsByDerivedSource,
+                idsByMergeSurvivor,
+                idsByRevertReinstated,
+                idsBySuccessor)) {
           lookup
               .entrySet()
               .removeIf(
@@ -1712,14 +1735,18 @@ public final class MemoryStore implements AutoCloseable {
       return List.of();
     }
     var affected = new java.util.LinkedHashSet<String>();
+    var assumedRetired = new java.util.HashSet<String>(sourceIds);
     var frontier = new java.util.ArrayDeque<String>(sourceIds);
     while (!frontier.isEmpty()) {
       var next = frontier.poll();
       var reach = new ArrayList<>(currentDerivedOf(scope, next));
-      // A copy merged into this record stands in for it (#532): what was derived from the copy is
-      // reached as if it cited the survivor.
-      for (var copy : standInsFor(scope, next)) {
-        reach.addAll(currentDerivedOf(scope, copy.id()));
+      // A copy merged into this record, or the belief a task revert reinstated as this record,
+      // stands in for it (#532, #554): what was derived from it is reached as if it cited this one.
+      var record = get(scope, next).orElse(null);
+      if (record != null) {
+        for (var standIn : standingFor(record, assumedRetired)) {
+          reach.addAll(currentDerivedOf(scope, standIn.id()));
+        }
       }
       for (var derived : reach) {
         if (affected.add(derived.id())) {
@@ -1751,15 +1778,26 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * The derived-source cascade (#267) as {@code /config} reports it beside the policy: which
-   * retirements trigger it, which do not, and what erasure does.
+   * The derived-source cascade (#267) under {@code policy}, as {@code /config} reports it: the
+   * policy, which retirements trigger the cascade, which do not, and what erasure does. Under
+   * {@code off} no derived record reacts to a retirement, and only erasure's deletion is named
+   * (#554).
    */
-  public static String describeDerivedCascade() {
-    return "triggers="
+  public static String describeDerivedCascade(
+      com.integrallis.memory.api.model.DerivedSourcePolicy policy) {
+    Objects.requireNonNull(policy, "policy");
+    var erasure = " erasure=deletes-derived-under-every-policy";
+    if (policy == com.integrallis.memory.api.model.DerivedSourcePolicy.OFF) {
+      return "policy=off triggers=none" + erasure;
+    }
+    return "policy="
+        + policy.configName()
+        + " triggers="
         + CASCADING_REASONS.stream().map(Enum::name).sorted().collect(Collectors.joining(","))
         + " ignores=EXPIRED,STALE,re-key,folded-into-this-summary,duplicate-merge"
-        + " mergedCopy=stands-in-for-survivor turnForgotten=unfolds-compaction-summary"
-        + " retireAuthority=CONSOLIDATION erasure=deletes-derived-under-every-policy";
+        + " mergedCopy=stands-in-for-survivor revertReinstated=believed"
+        + " turnForgotten=unfolds-compaction-summary retireAuthority=CONSOLIDATION"
+        + erasure;
   }
 
   /**
@@ -1879,11 +1917,12 @@ public final class MemoryStore implements AutoCloseable {
             .distinct()
             .sorted()
             .collect(Collectors.joining(","));
-    // What cites the retired record, then what cites a copy merged into it, which stands in for it
-    // (#532): each is named by the record it actually cites.
+    // What cites the retired record, then what cites a record standing in for it: a copy merged
+    // into it (#532), or the belief a task revert reinstated as it (#554), unless that is believed
+    // on its own. Each is named by the record it actually cites.
     var cited = new ArrayList<MemoryRecord>();
     cited.add(source);
-    cited.addAll(standInsFor(source.scope(), source.id()));
+    cited.addAll(standingFor(source, java.util.Set.of()));
     for (var named : cited) {
       for (var derived : currentDerivedOf(named.scope(), named.id())) {
         // A source folded INTO this record (compaction retires what it summarises, naming the
@@ -1928,21 +1967,96 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * Whether {@code record}'s content is still believed (#532): it is current, or it is a copy a
-   * duplicate merge retired ({@link #MERGED_INTO_KEY}) and its survivor is still believed.
+   * duplicate merge retired ({@link #MERGED_INTO_KEY}) and its survivor is still believed, or a
+   * task revert reinstated it as a version that is still believed (#554).
    */
   private boolean believed(MemoryRecord record, java.util.Set<String> visited) {
-    if (isCurrent(record)) {
+    return believed(record, visited, java.util.Set.of());
+  }
+
+  /**
+   * {@link #believed(MemoryRecord, java.util.Set)} as it would be with the records named in {@code
+   * assumedRetired} retired: what a dry run asks before anything is.
+   */
+  private boolean believed(
+      MemoryRecord record, java.util.Set<String> visited, java.util.Set<String> assumedRetired) {
+    if (isCurrent(record) && !assumedRetired.contains(record.id())) {
       return true;
     }
     if (!visited.add(record.id())) {
       return false;
+    }
+    for (var version : revertReinstatementsOf(record)) {
+      if (believed(version, visited, assumedRetired)) {
+        return true;
+      }
     }
     var survivorId = mergeSurvivorOf(record);
     if (survivorId == null) {
       return false;
     }
     var survivor = get(record.scope(), survivorId).orElse(null);
-    return survivor != null && believed(survivor, visited);
+    return survivor != null && believed(survivor, visited, assumedRetired);
+  }
+
+  /**
+   * The versions a task revert wrote to reinstate {@code record} (#554): each names it under {@link
+   * TaskRevertPlan#REINSTATES_KEY}, carries {@link TaskRevertPlan#TASK_REVERT_KEY} and holds its
+   * content. Read from the reinstatement index, each checked against its decoded version.
+   */
+  private List<MemoryRecord> revertReinstatementsOf(MemoryRecord record) {
+    var ids = idsByRevertReinstated.get(record.scope().segmentKey() + KEY_SEPARATOR + record.id());
+    if (ids == null || ids.isEmpty()) {
+      return List.of();
+    }
+    var out = new ArrayList<MemoryRecord>();
+    for (var id : new java.util.TreeSet<>(ids)) {
+      get(record.scope(), id)
+          .filter(version -> record.id().equals(revertOriginIdOf(version)))
+          .filter(version -> version.content().equals(record.content()))
+          .ifPresent(out::add);
+    }
+    return out;
+  }
+
+  /** The id of the belief a task revert reinstated as {@code version}, or null. */
+  private static String revertOriginIdOf(MemoryRecord version) {
+    return version.metadata().containsKey(TaskRevertPlan.TASK_REVERT_KEY)
+        ? version.metadata().get(TaskRevertPlan.REINSTATES_KEY)
+        : null;
+  }
+
+  /**
+   * The records that stand in for {@code source} when what was derived from them is reached (#532,
+   * #554): the copies duplicate merges retired in its favour, and, when {@code source} is a version
+   * a task revert wrote, the belief it reinstated and the copies merged into that; each only when
+   * it is not believed on its own, with the records in {@code assumedRetired} retired.
+   */
+  private List<MemoryRecord> standingFor(
+      MemoryRecord source, java.util.Set<String> assumedRetired) {
+    var assumed = new java.util.HashSet<String>(assumedRetired);
+    assumed.add(source.id());
+    var roots = new ArrayList<String>();
+    roots.add(source.id());
+    var out = new ArrayList<MemoryRecord>();
+    var originId = revertOriginIdOf(source);
+    if (originId != null) {
+      var origin = get(source.scope(), originId).orElse(null);
+      if (origin != null
+          && origin.content().equals(source.content())
+          && !believed(origin, new java.util.HashSet<>(), assumed)) {
+        out.add(origin);
+        roots.add(origin.id());
+      }
+    }
+    for (var root : roots) {
+      for (var copy : standInsFor(source.scope(), root)) {
+        if (!believed(copy, new java.util.HashSet<>(), assumed)) {
+          out.add(copy);
+        }
+      }
+    }
+    return out;
   }
 
   /**
@@ -1998,6 +2112,9 @@ public final class MemoryStore implements AutoCloseable {
    * @param downstreamFlagged what the usual cascade then marked {@code staleSource}
    * @param reinstated the new versions written for the episodes an un-folded compaction summary had
    *     folded and that carry no forgotten turn (#530)
+   * @param unfolded the compaction summaries un-folded, a summary folded into another included, and
+   *     every version folded into them: what a consolidation tier that condensed any of them must
+   *     drop (#553)
    */
   public record TurnCascade(
       List<String> retired,
@@ -2005,7 +2122,8 @@ public final class MemoryStore implements AutoCloseable {
       List<String> untouched,
       List<String> downstreamRetired,
       List<String> downstreamFlagged,
-      List<String> reinstated) {
+      List<String> reinstated,
+      List<String> unfolded) {
     public TurnCascade {
       retired = List.copyOf(retired);
       flagged = List.copyOf(flagged);
@@ -2013,6 +2131,7 @@ public final class MemoryStore implements AutoCloseable {
       downstreamRetired = List.copyOf(downstreamRetired);
       downstreamFlagged = List.copyOf(downstreamFlagged);
       reinstated = List.copyOf(reinstated);
+      unfolded = List.copyOf(unfolded);
     }
   }
 
@@ -2054,15 +2173,20 @@ public final class MemoryStore implements AutoCloseable {
    * <p>A reached memory consolidation already folded (retired into a summary) is walked through to
    * the summary, and on through any fold above it, so a summary of forgotten turns is reached too.
    *
-   * <p>A summary reached that way is un-folded under {@code flag} and {@code retire-exclusive}
-   * (#530, owner decision): it is retired with reason {@code SOURCE_RETIRED} naming the turn, and
-   * every memory folded into it that carries no forgotten turn of this incarnation is reinstated as
-   * a new version ({@code <id>~<summary id>}, marked {@link #UNFOLDED_FROM_KEY}, its own turns and
-   * claims kept, the fold's claims dropped); a summary folded into it that does carry one is
-   * un-folded in turn. No summariser runs: the next compaction folds the reinstated memories again.
-   * The summary's text therefore stops being served, and what it condensed apart from the forgotten
-   * turn stays recallable. A retirement the write policy refuses is journalled and the summary
-   * flagged instead.
+   * <p>A compaction summary ({@link Compaction#SUMMARY_KEY}) reached that way, or the current
+   * version a caller edited it into (#554), is un-folded under {@code flag} and {@code
+   * retire-exclusive} (#530, owner decision): every memory folded into it that carries no forgotten
+   * turn of this incarnation is reinstated as a new version (a fresh id, {@link #UNFOLDED_FROM_KEY}
+   * naming the folded version, its own turns and claims kept, the fold's claims dropped); a summary
+   * folded into it that does carry one is un-folded in turn; then the summary is retired with
+   * reason {@code SOURCE_RETIRED} naming the turn. No summariser runs: the next compaction folds
+   * the reinstated memories again. The summary's text therefore stops being served, and what it
+   * condensed apart from the forgotten turn stays recallable. The un-fold is all or nothing: when
+   * the write policy refuses any write it makes (retiring the summary, closing a folded version,
+   * admitting a reinstated one) or a folded version has no stored embedding to carry over, nothing
+   * is written, the refusal is journalled and the summary flagged instead. A version reinstated by
+   * an earlier attempt is not written again, so forgetting the turn again finishes an un-fold that
+   * failed partway.
    *
    * <p>Under {@code retire-exclusive} a reached memory with no supporting turn left is retired with
    * reason {@code SOURCE_RETIRED}: for a promoted memory, none of its source turns is {@code
@@ -2101,6 +2225,7 @@ public final class MemoryStore implements AutoCloseable {
     var flagged = new ArrayList<String>();
     var untouched = new ArrayList<String>();
     var reinstated = new ArrayList<String>();
+    var unfolded = new java.util.LinkedHashSet<String>();
     var cascaded =
         collectingDerived(
             () -> {
@@ -2130,11 +2255,17 @@ public final class MemoryStore implements AutoCloseable {
                     if (!foldedInto(next, derived)) {
                       continue;
                     }
-                    if (isCurrent(derived)) {
-                      reached.putIfAbsent(derived.id(), derived);
-                      viaFold.add(derived.id());
-                    } else {
+                    // A summary a caller edited since is reached as its current version (#554).
+                    var head = isCurrent(derived) ? derived : editedHeadOf(derived);
+                    if (head == null) {
                       folded.add(derived);
+                      continue;
+                    }
+                    reached.putIfAbsent(head.id(), head);
+                    // Only a compaction summary is un-folded (#554): another record that folded
+                    // the memory is reached as any record derived from the turn is.
+                    if (isCompactionSummary(head)) {
+                      viaFold.add(head.id());
                     }
                   }
                 }
@@ -2144,20 +2275,27 @@ public final class MemoryStore implements AutoCloseable {
                     continue;
                   }
                   if (viaFold.contains(record.id())) {
-                    var refusal = unfoldRefusal(record);
+                    var plan = new UnfoldPlan(reinstatedVersionsIn(owner));
+                    planUnfold(
+                        record,
+                        owner,
+                        callerAgent,
+                        incarnation,
+                        liveTurn,
+                        plan,
+                        new java.util.HashSet<>());
+                    var refusal = unfoldRefusal(record, plan);
                     if (refusal == null) {
+                      // Every reinstated version is written before the summary is retired, so a
+                      // failure partway leaves the summary current and a retry reaches it (#554).
+                      reinstated.addAll(plan.alreadyReinstated());
+                      for (var pair : plan.reinstate()) {
+                        reinstated.add(reinstateFolded(pair.folded(), pair.summary(), turnId, at));
+                      }
                       retireForgottenTurn(record, turnId, at);
                       retired.add(record.id());
-                      reinstated.addAll(
-                          unfold(
-                              record,
-                              owner,
-                              callerAgent,
-                              incarnation,
-                              liveTurn,
-                              turnId,
-                              at,
-                              new java.util.HashSet<>()));
+                      unfolded.add(record.id());
+                      unfolded.addAll(plan.unfolded());
                       continue;
                     }
                     journalConsolidation(
@@ -2222,7 +2360,13 @@ public final class MemoryStore implements AutoCloseable {
       (isCurrent(record) ? downstreamFlagged : downstreamRetired).add(id);
     }
     return new TurnCascade(
-        retired, flagged, untouched, downstreamRetired, downstreamFlagged, reinstated);
+        retired,
+        flagged,
+        untouched,
+        downstreamRetired,
+        downstreamFlagged,
+        reinstated,
+        List.copyOf(unfolded));
   }
 
   /**
@@ -2245,13 +2389,14 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Whether consolidation folded {@code source} into {@code summary}: every retirement of it that
-   * the cascade reacts to names the summary as its cause. A fold names the summary's id on its
-   * claim ({@link InvalidationClaim#provenanceRef()}, #528), which no later change to the summary
-   * moves; a fold written before that is matched by the summary's content hash as it was written,
-   * also without a {@code staleSource} mark the cascade added since.
+   * Whether consolidation folded {@code source} into {@code summary}, or into a version {@code
+   * summary} was edited from ({@link #editChainOf}, #554): every retirement of it that the cascade
+   * reacts to names one of them as its cause. A fold names the summary's id on its claim ({@link
+   * InvalidationClaim#provenanceRef()}, #528), which no later change to the summary moves; a fold
+   * written before that is matched by the summary's content hash as it was written, also without a
+   * {@code staleSource} mark the cascade added since.
    */
-  private static boolean foldedInto(MemoryRecord source, MemoryRecord summary) {
+  private boolean foldedInto(MemoryRecord source, MemoryRecord summary) {
     var claims =
         source.validity().invalidations().stream()
             .filter(claim -> CASCADING_REASONS.contains(claim.reason()))
@@ -2259,18 +2404,97 @@ public final class MemoryStore implements AutoCloseable {
     if (claims.isEmpty()) {
       return false;
     }
-    var hashes =
-        new java.util.HashSet<>(
-            List.of(
-                summary.contentHash(),
-                summary
-                    .withoutMetadata(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY)
-                    .contentHash()));
+    var ids = new java.util.HashSet<String>();
+    var hashes = new java.util.HashSet<String>();
+    for (var version : editChainOf(summary)) {
+      ids.add(version.id());
+      hashes.add(version.contentHash());
+      hashes.add(
+          version
+              .withoutMetadata(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY)
+              .contentHash());
+    }
     return claims.stream()
         .allMatch(
             claim ->
-                claim.provenanceRef().filter(summary.id()::equals).isPresent()
+                claim.provenanceRef().filter(ids::contains).isPresent()
                     || claim.causeContentHash().map(hashes::contains).orElse(false));
+  }
+
+  /**
+   * {@code summary} and the versions it was edited from (#554), {@code summary} first: each earlier
+   * version is closed and names the later one under {@link #SUPERSEDED_BY_KEY}, which only the
+   * engine writes (an update, {@link #supersede}); a copy a duplicate merge retired ({@link
+   * #MERGED_INTO_KEY}) is not an edit. Read from the successor index.
+   */
+  private List<MemoryRecord> editChainOf(MemoryRecord summary) {
+    var chain = new ArrayList<MemoryRecord>();
+    chain.add(summary);
+    var seen = new java.util.HashSet<String>(List.of(summary.id()));
+    var frontier = new java.util.ArrayDeque<MemoryRecord>(List.of(summary));
+    while (!frontier.isEmpty()) {
+      var later = frontier.poll();
+      var ids = idsBySuccessor.get(later.scope().segmentKey() + KEY_SEPARATOR + later.id());
+      if (ids == null) {
+        continue;
+      }
+      for (var id : new java.util.TreeSet<>(ids)) {
+        var earlier = get(later.scope(), id).orElse(null);
+        if (earlier != null
+            && !isCurrent(earlier)
+            && later.id().equals(earlier.metadata().get(SUPERSEDED_BY_KEY))
+            && !earlier.metadata().containsKey(MERGED_INTO_KEY)
+            && seen.add(id)) {
+          chain.add(earlier);
+          frontier.add(earlier);
+        }
+      }
+    }
+    return chain;
+  }
+
+  /**
+   * The current version {@code closed} was edited into (#554), following {@link
+   * #SUPERSEDED_BY_KEY}; null when it was not edited, was merged away ({@link #MERGED_INTO_KEY}),
+   * or no version it leads to is current.
+   */
+  private MemoryRecord editedHeadOf(MemoryRecord closed) {
+    var cursor = closed;
+    var seen = new java.util.HashSet<String>(List.of(closed.id()));
+    String nextId;
+    while ((nextId = cursor.metadata().get(SUPERSEDED_BY_KEY)) != null && seen.add(nextId)) {
+      if (cursor.metadata().containsKey(MERGED_INTO_KEY)) {
+        return null;
+      }
+      var next = get(cursor.scope(), nextId).orElse(null);
+      if (next == null) {
+        return null;
+      }
+      if (isCurrent(next)) {
+        return next;
+      }
+      cursor = next;
+    }
+    return null;
+  }
+
+  /**
+   * Whether {@code summary}, or a version it was edited from, carries {@link
+   * Compaction#SUMMARY_KEY}: the engine's own mark of a compaction summary, which an edit does not
+   * inherit (#554).
+   */
+  private boolean isCompactionSummary(MemoryRecord summary) {
+    return editChainOf(summary).stream()
+        .anyMatch(version -> version.metadata().containsKey(Compaction.SUMMARY_KEY));
+  }
+
+  /** The source ids of {@code summary} and of every version it was edited from, in order (#554). */
+  private List<String> foldedSourceIdsOf(MemoryRecord summary) {
+    var ids = new java.util.LinkedHashSet<String>();
+    for (var version : editChainOf(summary)) {
+      ids.addAll(com.integrallis.memory.api.model.Derivation.sourceIdsOf(version));
+    }
+    return List.copyOf(ids);
   }
 
   /**
@@ -2314,49 +2538,120 @@ public final class MemoryStore implements AutoCloseable {
     return true;
   }
 
-  /** Why the write policy refuses retiring {@code summary} to un-fold it (#530), or null. */
-  private String unfoldRefusal(MemoryRecord summary) {
-    return retirementRefusal(
-        Optional.of(com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION),
-        writePolicies.forScope(summary.scope()),
-        "retire derived memories");
+  /** A folded version to reinstate, with the summary it was folded into (#530). */
+  private record FoldedPair(MemoryRecord folded, MemoryRecord summary) {}
+
+  /**
+   * What un-folding one compaction summary writes (#530, #554), gathered before anything is written
+   * so the un-fold is all or nothing.
+   *
+   * @param reinstatedBy each folded version an earlier un-fold reinstated, to the id of the version
+   *     that reinstated it: a retry does not write it again
+   */
+  private record UnfoldPlan(
+      java.util.Map<String, String> reinstatedBy,
+      List<FoldedPair> reinstate,
+      List<String> alreadyReinstated,
+      java.util.LinkedHashSet<String> unfolded) {
+    UnfoldPlan(java.util.Map<String, String> reinstatedBy) {
+      this(reinstatedBy, new ArrayList<>(), new ArrayList<>(), new java.util.LinkedHashSet<>());
+    }
   }
 
   /**
-   * Reinstates what consolidation folded into {@code summary} (#530): each folded memory carrying
-   * no forgotten turn of this incarnation comes back as a new version; a folded summary carrying
-   * one is un-folded in turn and stays retired, as does a folded memory promoted from a forgotten
-   * turn. Under the write lock; answers the ids of the versions written.
+   * Each version of {@code owner}'s segment an un-fold reinstated, to the id of the version that
+   * reinstated it ({@link #UNFOLDED_FROM_KEY}).
    */
-  private List<String> unfold(
+  private java.util.Map<String, String> reinstatedVersionsIn(MemoryScope owner) {
+    var out = new java.util.HashMap<String, String>();
+    for (var record : segmentRecords(owner)) {
+      var from = record.metadata().get(UNFOLDED_FROM_KEY);
+      if (from != null) {
+        out.putIfAbsent(from, record.id());
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Why {@code summary} cannot be un-folded as {@code plan} says, or null (#530, #554): the write
+   * policy is asked for every write the un-fold makes, in the scope it makes it (retiring the
+   * summary; closing each folded version and admitting its new version, as consolidation), and each
+   * folded version must have a stored embedding to carry over.
+   */
+  private String unfoldRefusal(MemoryRecord summary, UnfoldPlan plan) {
+    var consolidation =
+        Optional.of(com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION);
+    var refusal =
+        retirementRefusal(
+            consolidation, writePolicies.forScope(summary.scope()), "retire derived memories");
+    if (refusal != null) {
+      return refusal;
+    }
+    for (var pair : plan.reinstate()) {
+      var folded = pair.folded();
+      var policy = writePolicies.forScope(folded.scope());
+      refusal = retirementRefusal(consolidation, policy, "close a folded memory");
+      if (refusal != null) {
+        return refusal;
+      }
+      if (!policy.mayAdmit(consolidation.get())) {
+        return "authority "
+            + consolidation.get()
+            + " may not admit the reinstated version of "
+            + folded.id()
+            + " in this scope ("
+            + policy.describe()
+            + ")";
+      }
+      if (index.vectorOf(folded.scope(), folded.id()).isEmpty()) {
+        return "no stored embedding to carry over for " + folded.id();
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Gathers into {@code plan} what un-folding {@code summary} writes (#530): each folded version
+   * carrying no forgotten turn of this incarnation is to come back as a new version, unless an
+   * earlier attempt reinstated it already; a folded compaction summary carrying one is un-folded in
+   * turn and stays retired, as does a folded memory promoted from a forgotten turn. Every version
+   * reached is listed in {@link UnfoldPlan#unfolded()}. Reads only.
+   */
+  private void planUnfold(
       MemoryRecord summary,
       MemoryScope owner,
       Optional<String> callerAgent,
       String incarnation,
       java.util.function.Predicate<String> liveTurn,
-      String turnId,
-      Instant at,
+      UnfoldPlan plan,
       java.util.Set<String> visited) {
-    var written = new ArrayList<String>();
     if (!visited.add(summary.id())) {
-      return written;
+      return;
     }
-    for (var sourceId : com.integrallis.memory.api.model.Derivation.sourceIdsOf(summary)) {
+    for (var sourceId : foldedSourceIdsOf(summary)) {
       var source = get(summary.scope(), sourceId).orElse(null);
       if (source == null || isCurrent(source) || !foldedInto(source, summary)) {
         continue;
       }
+      plan.unfolded().add(source.id());
       if (carriesForgottenTurn(
           source, owner, callerAgent, incarnation, liveTurn, new java.util.HashSet<>())) {
-        if (sessionTurnsOf(source).isEmpty()) {
-          written.addAll(
-              unfold(source, owner, callerAgent, incarnation, liveTurn, turnId, at, visited));
+        if (sessionTurnsOf(source).isEmpty() && isCompactionSummary(source)) {
+          planUnfold(source, owner, callerAgent, incarnation, liveTurn, plan, visited);
         }
         continue;
       }
-      written.add(reinstateFolded(source, summary, turnId, at));
+      var earlier = plan.reinstatedBy().get(source.id());
+      if (earlier != null) {
+        // A retry (#554): this version was reinstated by an attempt that failed later.
+        get(summary.scope(), earlier)
+            .filter(MemoryStore::isCurrent)
+            .ifPresent(version -> plan.alreadyReinstated().add(version.id()));
+        continue;
+      }
+      plan.reinstate().add(new FoldedPair(source, summary));
     }
-    return written;
   }
 
   /**
@@ -2378,7 +2673,7 @@ public final class MemoryStore implements AutoCloseable {
       return promotedFromSession(record, owner, callerAgent, incarnation)
           && !turns.stream().allMatch(liveTurn);
     }
-    for (var sourceId : com.integrallis.memory.api.model.Derivation.sourceIdsOf(record)) {
+    for (var sourceId : foldedSourceIdsOf(record)) {
       var source = get(record.scope(), sourceId).orElse(null);
       if (source != null
           && !isCurrent(source)
@@ -2391,26 +2686,30 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Writes {@code folded} again as a new current version {@code <id>~<summary id>} (#530): its
+   * Writes {@code folded} again as a new current version under a fresh id (#530, #554): its
    * content, embedding, valid-from and metadata, without the supersession pointers and without the
-   * claims that folded it into {@code summary}, marked {@link #UNFOLDED_FROM_KEY}. The folded
+   * claims that folded it into {@code summary}, marked {@link #UNFOLDED_FROM_KEY} with the folded
+   * version's id. The id is minted afresh, so it does not grow with every un-fold cycle. The folded
    * version is closed at its own valid-from, recorded now, as a task revert closes what it
    * reinstates, so a read as of earlier knowledge still finds it and no valid time answers both.
    */
   private String reinstateFolded(
       MemoryRecord folded, MemoryRecord summary, String turnId, Instant at) {
-    var hashes =
-        new java.util.HashSet<>(
-            List.of(
-                summary.contentHash(),
-                summary
-                    .withoutMetadata(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY)
-                    .contentHash()));
+    var ids = new java.util.HashSet<String>();
+    var hashes = new java.util.HashSet<String>();
+    for (var version : editChainOf(summary)) {
+      ids.add(version.id());
+      hashes.add(version.contentHash());
+      hashes.add(
+          version
+              .withoutMetadata(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY)
+              .contentHash());
+    }
     var kept = new java.util.LinkedHashSet<InvalidationClaim>();
     for (var claim : folded.validity().invalidations()) {
       var foldClaim =
           claim.causeContentHash().map(hashes::contains).orElse(false)
-              || claim.provenanceRef().equals(Optional.of(summary.id()));
+              || claim.provenanceRef().filter(ids::contains).isPresent();
       if (!foldClaim) {
         kept.add(claim);
       }
@@ -2418,11 +2717,11 @@ public final class MemoryStore implements AutoCloseable {
     var metadata = new java.util.LinkedHashMap<>(folded.metadata());
     metadata.remove(SUPERSEDED_BY_KEY);
     metadata.remove(MERGED_INTO_KEY);
-    metadata.put(UNFOLDED_FROM_KEY, summary.id());
+    metadata.put(UNFOLDED_FROM_KEY, folded.id());
     var version =
         version(
             folded,
-            folded.id() + "~" + summary.id(),
+            "mem-" + java.util.UUID.randomUUID(),
             metadata,
             new com.integrallis.memory.api.temporal.TemporalValidity(
                 folded.validity().validFrom(), kept, at, Instant.MAX),
@@ -2444,6 +2743,8 @@ public final class MemoryStore implements AutoCloseable {
         folded.id(),
         "reinstated "
             + folded.id()
+            + " as "
+            + version.id()
             + ": summary "
             + summary.id()
             + " was un-folded because turn "
@@ -7388,8 +7689,9 @@ public final class MemoryStore implements AutoCloseable {
       com.integrallis.memory.api.provenance.EngineProvenance.MERGED_INTO;
 
   /**
-   * Metadata key on an episode reinstated by un-folding (#530), naming the summary it had been
-   * folded into: {@link com.integrallis.memory.api.provenance.EngineProvenance#UNFOLDED_FROM}.
+   * Metadata key on an episode reinstated by un-folding (#530), naming the folded version it
+   * reinstates (#554): {@link
+   * com.integrallis.memory.api.provenance.EngineProvenance#UNFOLDED_FROM}.
    */
   public static final String UNFOLDED_FROM_KEY =
       com.integrallis.memory.api.provenance.EngineProvenance.UNFOLDED_FROM;
@@ -8297,7 +8599,9 @@ public final class MemoryStore implements AutoCloseable {
       var sourceKey = record.scope().segmentKey() + KEY_SEPARATOR + record.id();
       var derived = idsByDerivedSource.get(sourceKey);
       var merged = idsByMergeSurvivor.get(sourceKey);
-      if ((derived != null && !derived.isEmpty()) || (merged != null && !merged.isEmpty())) {
+      if ((derived != null && !derived.isEmpty())
+          || (merged != null && !merged.isEmpty())
+          || record.metadata().containsKey(TaskRevertPlan.REINSTATES_KEY)) {
         retiredSources.add(record);
       }
     }
@@ -8489,6 +8793,18 @@ public final class MemoryStore implements AutoCloseable {
     if (survivor != null) {
       idsByMergeSurvivor
           .computeIfAbsent(segment + KEY_SEPARATOR + survivor, k -> newIdSet())
+          .add(record.id());
+    }
+    var successor = record.metadata().get(SUPERSEDED_BY_KEY);
+    if (successor != null) {
+      idsBySuccessor
+          .computeIfAbsent(segment + KEY_SEPARATOR + successor, k -> newIdSet())
+          .add(record.id());
+    }
+    var reinstates = record.metadata().get(TaskRevertPlan.REINSTATES_KEY);
+    if (reinstates != null) {
+      idsByRevertReinstated
+          .computeIfAbsent(segment + KEY_SEPARATOR + reinstates, k -> newIdSet())
           .add(record.id());
     }
   }

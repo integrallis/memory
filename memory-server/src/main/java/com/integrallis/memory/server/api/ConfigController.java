@@ -621,7 +621,10 @@ public class ConfigController {
     config.put("compaction", com.integrallis.memory.core.Compaction.describeGates());
     // What a derived memory does when a source is retired (#267), read from the store that acts.
     config.put("derivedOnSourceRetired", memory.engine().derivedSourcePolicy().configName());
-    config.put("derivedCascade", com.integrallis.memory.core.MemoryStore.describeDerivedCascade());
+    config.put(
+        "derivedCascade",
+        com.integrallis.memory.core.MemoryStore.describeDerivedCascade(
+            memory.engine().derivedSourcePolicy()));
     // Which principals are attached to which scopes, and how (#23).
     // A count, never who is attached to what (owner decision, #489 review).
     config.put("attachments", String.valueOf(memory.secured().attachments().count()));

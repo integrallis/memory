@@ -1291,9 +1291,11 @@ public final class Memory implements AutoCloseable {
    * turn and what the caller's own agent promoted from it, never another agent's (owner decision
    * 2026-12-05). The answer names only memories the caller may read (#512 review): what the usual
    * cascade then retires may be another agent's. What the forget retired, a compaction summary it
-   * un-folded included (#530), is handed to every consolidation tier over the segment ({@link
-   * com.integrallis.memory.core.consolidation.Consolidation#onSourcesRetired}), so a section that
-   * condensed it is re-derived without it.
+   * un-folded included (#530), is handed to every consolidation tier over the segment with the
+   * versions folded into that summary and their reinstated versions ({@link
+   * com.integrallis.memory.core.consolidation.Consolidation#onUnfolded}, #553), so a section that
+   * condensed the summary, or a folded episode directly, is re-derived without the forgotten turn
+   * and keeps what the un-fold reinstated.
    */
   public WorkingMemorySessions.TurnForgotten forgetTurn(
       Principal who, MemoryScope session, String turnId) {
@@ -1307,14 +1309,15 @@ public final class Memory implements AutoCloseable {
             : Optional.<String>empty();
     var result = sessions.forgetTurn(session, turnId, callerAgent, clock.instant());
     // What the forget retired (an un-folded compaction summary among it, #530) reaches each
-    // consolidation tier over the segment, which re-derives the sections that condensed it. Under
-    // off nothing was retired, so no tier is told.
+    // consolidation tier over the segment, with the versions folded into the summary and their
+    // reinstated versions (#553): a tier re-derives the sections that condensed any of them. Under
+    // off nothing was retired or un-folded, so no tier is told.
     var retired = new java.util.ArrayList<>(result.retired());
     retired.addAll(result.downstreamRetired());
-    if (!retired.isEmpty()) {
+    if (!retired.isEmpty() || !result.unfolded().isEmpty()) {
       var now = clock.instant();
       for (var tier : tiersOf(segment)) {
-        tier.onSourcesRetired(retired, now);
+        tier.onUnfolded(retired, result.unfolded(), result.reinstated(), now);
       }
     }
     return result.readableOnly(

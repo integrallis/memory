@@ -609,6 +609,48 @@ public final class Consolidation {
   }
 
   /**
+   * Hands the tier what forgetting a session turn did when it un-folded a compaction summary (#530,
+   * #553). Everything in {@code retired} and in {@code unfolded} is retired from the tier as {@link
+   * #onSourcesRetired} retires it, so a section that condensed the summary, or condensed a folded
+   * episode directly, is re-derived without it. When the tier condensed or held pending anything in
+   * {@code unfolded}, each version in {@code reinstated} is then offered as {@link #onSourceStored}
+   * offers a source, so what the un-fold kept is condensed again; a tier that held none of it is
+   * not offered episodes it never saw.
+   *
+   * @param retired what the forget retired, the un-folded summaries among them
+   * @param unfolded the un-folded summaries and every version folded into them
+   * @param reinstated the new versions of the folded episodes that carry no forgotten turn
+   * @return the ids of the summaries derived
+   */
+  public List<String> onUnfolded(
+      java.util.Collection<String> retired,
+      java.util.Collection<String> unfolded,
+      java.util.Collection<String> reinstated,
+      Instant now) {
+    Objects.requireNonNull(retired, "retired");
+    Objects.requireNonNull(unfolded, "unfolded");
+    Objects.requireNonNull(reinstated, "reinstated");
+    Objects.requireNonNull(now, "now");
+    return background(
+        () -> {
+          var held =
+              unfolded.stream()
+                  .anyMatch(id -> pendingSources.contains(id) || sectionOfSource.containsKey(id));
+          var all = new java.util.LinkedHashSet<String>(unfolded);
+          all.addAll(retired);
+          var derived = new ArrayList<>(onSourcesRetiredLocked(all, now));
+          if (held) {
+            for (var id : reinstated) {
+              if (isCurrent(id)) {
+                derived.addAll(onSourceStoredLocked(id, now));
+              }
+            }
+          }
+          return List.copyOf(derived);
+        });
+  }
+
+  /**
    * The id the next global takes, one the store does not hold. Built from the counters as {@link
    * #refreshGlobal(Instant)} builds it; when the arcs only shrank, no counter moved, so a suffix
    * keeps the new revision from landing on the id of the one it supersedes.
