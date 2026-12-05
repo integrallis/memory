@@ -1,0 +1,25 @@
+name: derived-cascade-config-follows-the-policy
+source: "#554 item 6: /api/v1/config derivedCascade was one static string (MemoryStore.describeDerivedCascade) that described every reaction of the derived-source cascade even under memory.server.derived.on-source-retired=off, where none happens; it now names the policy in force and describes only what that policy does"
+story: >-
+  An operator reads /api/v1/config to learn what happens to the summaries built from a memory when
+  that memory is retired. Under the default off, it says that no derived record reacts. After a
+  restart with retire-exclusive, it names that policy and says that forgetting a folded turn
+  un-folds its compaction summary.
+# Synthetic functional fixture, not a benchmark. No model is involved: the steps only read /config.
+# The policy changes at the restart, so /config is read by steps rather than server.config, which
+# every start checks again.
+server:
+  config:
+    facts: "false"
+steps:
+  - config: {}
+    expect:
+      fields: {data.derivedOnSourceRetired: "off"}
+      contains: ["policy=off triggers=none"]
+      excludes: ["turnForgotten=unfolds", "mergedCopy=stands-in"]
+  - restart:
+      env: {MEMORY_DERIVED_ON_SOURCE_RETIRED: retire-exclusive}
+  - config: {}
+    expect:
+      fields: {data.derivedOnSourceRetired: retire-exclusive}
+      contains: ["policy=retire-exclusive", "turnForgotten=unfolds-compaction-summary", "mergedCopy=stands-in-for-survivor"]

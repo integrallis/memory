@@ -1,0 +1,62 @@
+name: task-revert-of-merge-survivor-keeps-derived
+source: "#554 item 3: a duplicate merge (POST /api/v1/memories/maintenance, Compaction.deduplicate) kept a task's higher-trust copy, and a trunk was derived from the earlier copy; reverting the task (POST /api/v1/memories/task-revert/apply) reinstated the earlier copy but retired the trunk under memory.server.derived.on-source-retired=retire-exclusive, because MemoryStore.believed did not count a copy a revert reinstated"
+story: >-
+  Cal's badge number is noted as a claim, and a trunk is derived from it. A CRM import task, with
+  its own credential, writes the same number again, and maintenance merges the two, keeping the
+  CRM's copy. The import task is then reverted. The earlier note is current again, so the trunk
+  over it stays current and unflagged.
+# Synthetic functional fixture, not a benchmark. No generation model is involved; the trunk is
+# derived from a REST-stated claim (TrunkService). The digest is SHA-256 of "e2e-crm-secret".
+server:
+  env:
+    MEMORY_DERIVED_ON_SOURCE_RETIRED: retire-exclusive
+    MEMORY_TRUST_AUTHORITATIVE: crm-export
+    MEMORY_TRUST_CREDENTIALS: "0ce768ded7437e984cabe3079e40e0e81936f479421bf26670cb40fc1a8d5627:source:*:crm-export"
+  config:
+    facts: "false"
+    derivedOnSourceRetired: retire-exclusive
+steps:
+  - remember: {userId: cal, authority: HUMAN, text: "Cal's badge number is 5120.", subject: Cal, predicate: badge-number, object: "5120"}
+    save: {note: data.id}
+    expect:
+      status: 201
+  - request: {method: POST, path: /api/v1/memories/trunks, body: {userId: cal}}
+    expect:
+      count: {data: 1}
+    save: {trunk: data.0}
+  - note: the import task, Cal's own CRM sync, writes a higher-trust copy
+    remember: {userId: cal, authority: HUMAN, text: "Cal's badge number is 5120, per HR.", headers: {X-Trust-Credential: e2e-crm-secret}}
+    save: {crm: data.id, since: data.createdAt}
+    expect:
+      status: 201
+      fields: {data.metadata.trust: AUTHORITATIVE}
+  - request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: cal, similarity: "0.8"}}
+    expect:
+      status: 200
+  - note: the note is merged into the task's copy, and the trunk is left as it was
+    get: {id: "${note}", userId: cal}
+    expect:
+      fields: {data.validTo: "<present>", data.metadata.mergedInto: "${crm}"}
+  - get: {id: "${trunk}", type: trunk, userId: cal}
+    expect:
+      fields: {data.validTo: "<absent>", data.metadata.staleSource: "<absent>"}
+  - request:
+      method: POST
+      path: /api/v1/memories/task-revert/preview
+      body: {userId: cal, since: "${since}"}
+    expect:
+      status: 200
+      fields: {data.reinstate.0.incumbentId: "${note}"}
+      count: {data.retire: 1, data.reinstate: 1}
+    save: {fingerprint: data.fingerprint}
+  - request:
+      method: POST
+      path: /api/v1/memories/task-revert/apply
+      body: {userId: cal, since: "${since}", fingerprint: "${fingerprint}", authority: HUMAN}
+    expect:
+      status: 200
+      count: {data.retired: 1, data.reinstated: 1}
+  - note: the note's content is believed again, so the trunk derived from it stays current and unflagged
+    get: {id: "${trunk}", type: trunk, userId: cal}
+    expect:
+      fields: {data.validTo: "<absent>", data.metadata.staleSource: "<absent>"}
