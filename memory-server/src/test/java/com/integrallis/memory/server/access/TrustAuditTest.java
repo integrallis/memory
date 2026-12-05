@@ -89,4 +89,69 @@ class TrustAuditTest {
       assertThat(TrustAudit.of(memory.engine()).raisedWithoutCredential()).isEqualTo(1);
     }
   }
+
+  /**
+   * #537 item 1: a thread that cannot be created or started leaves the audit {@code failed}, never
+   * {@code pending} for ever, and {@link TrustAudit#start} does not throw.
+   */
+  @Test
+  void aThreadThatCannotBeCreatedOrStartedLeavesTheAuditFailed() {
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      var noThread = TrustAudit.inBackground(memory.engine(), task -> null, count -> {});
+      noThread.start();
+      assertThat(noThread.report()).isEqualTo(TrustAudit.FAILED);
+
+      var unstartable =
+          TrustAudit.inBackground(
+              memory.engine(),
+              task ->
+                  new Thread(task) {
+                    @Override
+                    public synchronized void start() {
+                      throw new OutOfMemoryError("unable to create native thread");
+                    }
+                  },
+              count -> {});
+      unstartable.start();
+      assertThat(unstartable.report()).isEqualTo(TrustAudit.FAILED);
+    }
+  }
+
+  /** #537 item 3: a store closed before the count is a failed audit, not a count of 0. */
+  @Test
+  void aClosedStoreIsReportedFailedNotZero() throws Exception {
+    var memory = Memory.builder().embedder(EMBEDDER).build();
+    remember(memory, "legacy", Map.of(Trust.TRUST_KEY, "AUTHORITATIVE"));
+    memory.close();
+
+    var audit = TrustAudit.inBackground(memory.engine(), Thread.ofVirtual().factory(), c -> {});
+    audit.start();
+    var deadline = Instant.now().plusSeconds(30);
+    while (audit.report().equals(TrustAudit.PENDING) && Instant.now().isBefore(deadline)) {
+      Thread.sleep(10);
+    }
+    assertThat(audit.report()).isEqualTo(TrustAudit.FAILED);
+    assertThat(TrustAudit.of(memory.engine()).report()).isEqualTo(TrustAudit.FAILED);
+  }
+
+  /** #537 item 1: a failure after the count (the log line throwing) does not discard the count. */
+  @Test
+  void aFailureAfterTheCountKeepsTheCount() throws Exception {
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      remember(memory, "legacy", Map.of(Trust.TRUST_KEY, "AUTHORITATIVE"));
+      var audit =
+          TrustAudit.inBackground(
+              memory.engine(),
+              Thread.ofVirtual().factory(),
+              count -> {
+                throw new IllegalStateException("log sink broke");
+              });
+      audit.start();
+      var deadline = Instant.now().plusSeconds(30);
+      while (audit.report().equals(TrustAudit.PENDING) && Instant.now().isBefore(deadline)) {
+        Thread.sleep(10);
+      }
+      assertThat(audit.report()).isEqualTo("1");
+    }
+  }
 }
