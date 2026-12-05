@@ -4,6 +4,31 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Trust follow-ups from the #515 re-review (#529):
+  - `PUT /api/v1/memories/{type}/{id}` no longer releases a record held below REPORTED: new text
+    over an UNTRUSTED record keeps the lower of its trust and what the request's credential earns
+    (`TrustCredentials.Grant.over`), with nothing recorded as raising it, even with a source's own
+    credential. A plain writer's PUT returned it at REPORTED. A record at or above REPORTED still
+    lends new text nothing.
+  - The trust audit (`trust.raisedWithoutCredentialAtStart` on `/api/v1/config`) is counted on its
+    own thread once the application is ready, not while the server's beans are created: it decodes
+    every record, history included, so it held start-up for a time that grew with the store.
+    `/api/v1/config` reports `pending` until the count is done (`failed`, with the cause logged,
+    if it throws), never a number it has not counted. A `trustAuditThreads` `ThreadFactory` bean
+    may supply the thread. The count still covers every tenant, as for `attachments`; revisit it
+    with #458.
+  - `TrustWritePathConformanceTest` follows a record's metadata instead of matching per method
+    (`MetadataFlow`, a bytecode data-flow over the operand stack, locals, lambdas and helpers in
+    memory-server and memory-mcp, and static helpers elsewhere in the codebase). A write is any
+    `MemoryRecord.create`, canonical constructor or `withMetadata` handed a value that came from
+    `MemoryRecord#metadata` through any map copy (`HashMap`, `LinkedHashMap`, `TreeMap`,
+    `ConcurrentHashMap`, `Map.copyOf`, `putAll`), a lambda or a helper on either side of the write;
+    any `withContent`; and a `withMetadata` whose key is not a constant. Findings are keyed per
+    write site. The reviewer's evasion shapes are in the negative-control fixture and each is
+    found; production code has no finding, and the allowlist stays empty.
+  `UpdateDoesNotInheritTrustHttpTest`, `TrustAuditStartupHttpTest`,
+  `TrustWritePathConformanceTest`, and e2e `100-trust-update-earns-its-own-trust`.
+
 - A write to the persistent vectors index no longer rewrites the whole collection (#339).
   vectors' `FLAT` commit writes every document into a new generation, so each remembered memory
   cost a copy of the collection (E129 measured 2.4 to 3.9 MB per write at 10^3 records and 23 to

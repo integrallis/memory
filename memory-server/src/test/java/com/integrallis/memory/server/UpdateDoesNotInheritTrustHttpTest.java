@@ -48,6 +48,7 @@ import tools.jackson.databind.ObjectMapper;
       "memory.server.facts.enabled=false",
       "memory.server.trust.authoritative=crm-export",
       "memory.server.trust.corroborated=auditor",
+      "memory.server.trust.untrusted=web-scrape",
       "memory.server.trust.credentials="
           + "0ce768ded7437e984cabe3079e40e0e81936f479421bf26670cb40fc1a8d5627:source:*:crm-export,"
           + "4ca29f640853d931951ad67069b763066884f6c420839f6659d4307962ac6697:verifier:*:auditor"
@@ -83,7 +84,20 @@ class UpdateDoesNotInheritTrustHttpTest {
   private JsonNode send(
       MockHttpServletRequestBuilder request, String user, String text, String credential)
       throws Exception {
+    return send(request, user, text, credential, null);
+  }
+
+  private JsonNode send(
+      MockHttpServletRequestBuilder request,
+      String user,
+      String text,
+      String credential,
+      String source)
+      throws Exception {
     var body = new LinkedHashMap<String, Object>();
+    if (source != null) {
+      body.put("source", source);
+    }
     body.put("text", text);
     body.put("memoryType", "semantic");
     body.put("userId", user);
@@ -161,5 +175,40 @@ class UpdateDoesNotInheritTrustHttpTest {
     var metadata = updated.path("data").path("metadata");
     assertThat(metadata.path("trust").asString()).isEqualTo("REPORTED");
     assertThat(metadata.has("verified")).as("the auditor never checked this text").isFalse();
+  }
+
+  /**
+   * #529: a record below REPORTED is quarantined (an UNTRUSTED source's, held for review). New text
+   * written over it keeps the lower of its trust and what the request earns, so a plain writer's
+   * PUT cannot release it at REPORTED.
+   */
+  @Test
+  void aPlainWritersNewTextOverAnUntrustedRecordStaysUntrusted() throws Exception {
+    var created =
+        send(post("/api/v1/memories"), "una", "Una's flight is at 9.", null, "web-scrape");
+    assertThat(created.path("data").path("metadata").path("trust").asString())
+        .isEqualTo("UNTRUSTED");
+    var id = created.path("data").path("id").asString();
+
+    var updated =
+        send(put("/api/v1/memories/semantic/" + id), "una", "Una's flight is at 10.", null);
+    assertThat(updated.path("status").asInt()).isEqualTo(200);
+    assertThat(updated.path("data").path("metadata").path("trust").asString())
+        .as("new text over an UNTRUSTED record keeps the lower trust")
+        .isEqualTo("UNTRUSTED");
+  }
+
+  /** #529: even a source's own credential does not lift an UNTRUSTED record by rewriting it. */
+  @Test
+  void aSourcesCredentialDoesNotReleaseAnUntrustedRecord() throws Exception {
+    var created = send(post("/api/v1/memories"), "uri", "Uri's desk is 4B.", null, "web-scrape");
+    var id = created.path("data").path("id").asString();
+
+    var updated =
+        send(put("/api/v1/memories/semantic/" + id), "uri", "Uri's desk is 5C.", "e2e-crm-secret");
+    assertThat(updated.path("status").asInt()).isEqualTo(200);
+    var metadata = updated.path("data").path("metadata");
+    assertThat(metadata.path("trust").asString()).isEqualTo("UNTRUSTED");
+    assertThat(metadata.has("trustRaisedBy")).as("nothing raised it").isFalse();
   }
 }

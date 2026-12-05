@@ -709,9 +709,11 @@ public class MemoryApiController {
         com.integrallis.memory.api.provenance.EngineProvenance.forNewVersion(
             old.metadata(), old.content(), request.text());
     if (!request.text().equals(old.content())) {
+      // A record held below REPORTED stays held: the new text keeps the lower trust (#529).
       trustCredentials
           .trustFor(
               trustPolicy, tenant, java.util.Optional.empty(), request.userId(), trustCredential)
+          .over(com.integrallis.memory.api.provenance.Trust.of(old.metadata()))
           .putInto(metadata);
     }
     // An update is a new write by whoever made it: the requester's authority replaces the old one.

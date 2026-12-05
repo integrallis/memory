@@ -572,9 +572,8 @@ public class ConfigController {
     config.put("trustCredentials", String.valueOf(trustCredentials.size()));
     // Records above REPORTED at start with nothing recorded as raising them (#515 review): raised
     // before raised trust was bound to a credential. They keep their trust; a number, naming none.
-    config.put(
-        "trust.raisedWithoutCredentialAtStart",
-        String.valueOf(trustAudit.raisedWithoutCredential()));
+    // Counted off the start-up path (#529): "pending" until the count is done, never a guess.
+    config.put("trust.raisedWithoutCredentialAtStart", trustAudit.report());
     config.put("trunks", trunks.describe());
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
     if (journalFile != null && !journalFile.isBlank()) {
