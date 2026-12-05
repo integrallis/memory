@@ -61,7 +61,7 @@ steps:
       contains: ["Dana"]
       excludes: ["Bluebird"]
   - note: the shared summary is retired, not deleted
-    get: {userId: team, id: "${mixed}"}
+    get: {userId: team, type: summary.section, id: "${mixed}"}
     expect:
       fields: {data.invalidations.0.reason: SUPERSEDED}
   - note: a second rebuild retires and writes nothing
