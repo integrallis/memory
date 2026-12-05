@@ -232,7 +232,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   before what is stored because another writer's window slid (stored `[a1, q2]`, window
   `[q1, a1, q2, q3]`). **Behaviour change:** `MessageWindowChatMemory.set` with new objects on a
   conversation that already holds turns, through a provider's store, now adds to them rather than
-  replacing them; clear the conversation first (`deleteMessages`) to replace it. A window whose
+  replacing them; clear the conversation first (`deleteMessages`) to replace it, which also
+  discards the session's staged memories (a replacement used to keep them). A window whose
   objects come from a read is saved as a change to that read, as before. Another writer's exchange
   that is exactly the start of the window (it stored `[hello]`, the window is `[hello, hi]`) is
   taken for the window's own. A system message the window carries that differs from the stored
