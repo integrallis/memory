@@ -171,21 +171,6 @@ public class ConsolidationService {
   }
 
   /**
-   * Whether {@link #rebuildLegacySummaries} can run, or why not: it needs consolidation on (the
-   * owners' tiers re-derive) and agent privacy on (only then is a segment summary restating agents
-   * legacy). Reported on {@code /config} as {@code consolidationLegacyRebuild}.
-   */
-  public String legacyRebuildAvailability() {
-    if (!enabled) {
-      return "off: consolidation is off";
-    }
-    if (!memory.getObject().secured().isolation().agentPrivate()) {
-      return "off: agent privacy is off";
-    }
-    return "available";
-  }
-
-  /**
    * Retires the segment summaries a tier wrote over several agents' records while agent privacy was
    * off and re-derives them in the owners' tiers (#488), as the caller: refused as a flush is
    * unless {@code who} may curate the segment. See {@link Memory#rebuildLegacySummaries}.
@@ -196,10 +181,10 @@ public class ConsolidationService {
       Principal who, MemoryScope scope, Instant now) {
     var engine = memory.getObject();
     engine.requireMayConsolidate(who, scope);
-    var availability = legacyRebuildAvailability();
-    if (!availability.equals("available")) {
-      throw new IllegalStateException("legacy summary rebuild is " + availability);
+    if (!enabled) {
+      throw new IllegalStateException("legacy summary rebuild is off: consolidation is off");
     }
+    // Agent privacy off is refused by the facade (IllegalStateException), past the same check.
     var segment = scope.segment();
     return engine.rebuildLegacySummaries(
         who, segment, owner -> tier(owner.map(segment::withAgent).orElse(segment)));

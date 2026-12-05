@@ -456,11 +456,13 @@ public class ConfigController {
             models.summarizer(),
             consolidating == null ? null : consolidating.summarizer()));
     // POST /api/v1/memories/consolidate/rebuild-legacy (#488): available, or why it is off.
+    // The isolation policy, read once for this report (agent privacy, and isolationPolicy below).
+    var isolation = memory.secured().isolation();
     config.put(
         "consolidationLegacyRebuild",
-        consolidating == null
+        !consolidation
             ? "off: consolidation is off"
-            : consolidating.legacyRebuildAvailability());
+            : isolation.agentPrivate() ? "available" : "off: agent privacy is off");
     // Consolidation steps that failed after an admitted write; the write still answered 201.
     config.put(
         "consolidationFailures",
@@ -626,7 +628,7 @@ public class ConfigController {
     // Kept under the data directory (#222), or for the life of the process without one.
     config.put("attachmentsPersisted", String.valueOf(memory.secured().attachments().persisted()));
     // Agents as principals (#83): what is required, whether agents are private, which grants exist.
-    config.put("isolationPolicy", memory.secured().isolation().describe());
+    config.put("isolationPolicy", isolation.describe());
     // Records withheld from recalls for clearance since start (#462, owner decision): a count for
     // operators only; the caller's response carries no hint, and each such recall is one journal
     // line with the count and the caller.
