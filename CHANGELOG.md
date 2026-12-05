@@ -4,6 +4,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Compaction's consolidated summaries get unique ids (#508). They were named
+  `consolidated-<type>-<epoch millis>`, so two segments consolidating the same type within one
+  millisecond minted the same id, and one segment consolidating twice within one millisecond wrote
+  its second summary over its first, leaving the first summary's sources retired in favour of a
+  record that no longer held their summary. Summaries are now minted as every other write path
+  mints an id, `mem-<UUID>`; the type is the record's own type and the sources stay in
+  `derivedFrom`. Anything that recognised a summary by the `consolidated-` prefix should read its
+  `authority` metadata (`CONSOLIDATION`) instead.
+
 - Index entries are keyed by segment and id (#500, #501, #502):
   - **Breaking (SPI):** `VectorIndex.delete`, `contains` and `vectorOf`, and `TextIndex.delete`
     and `contains`, take the segment (`MemoryScope`) beside the id, and `MemoryStore#vectorOf`
