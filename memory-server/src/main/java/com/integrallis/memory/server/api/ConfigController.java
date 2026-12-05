@@ -455,6 +455,12 @@ public class ConfigController {
             consolidation,
             models.summarizer(),
             consolidating == null ? null : consolidating.summarizer()));
+    // POST /api/v1/memories/consolidate/rebuild-legacy (#488): available, or why it is off.
+    config.put(
+        "consolidationLegacyRebuild",
+        consolidating == null
+            ? "off: consolidation is off"
+            : consolidating.legacyRebuildAvailability());
     // Consolidation steps that failed after an admitted write; the write still answered 201.
     config.put(
         "consolidationFailures",

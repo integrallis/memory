@@ -39,6 +39,7 @@ Beyond the table:
 | a grant's cap bounds what is read, and the use is a `GRANT_USED` line | `AgentIsolationTest.aGrantLetsAnotherAgentReadUpToItsCapAndTheUseIsJournalled` |
 | the same three over HTTP (`agentId` on store and search requests), and `/config` | `AgentIsolationHttpTest` (memory-server) |
 | an unowned summary, arc, global or trunk (an engine derivation, CONSOLIDATION authority) whose derivation trail reaches another agent's record is read as that agent's; a caller-stated `derivedFrom` is never walked, so it neither hides the citing note nor tells the caller an id exists, by recall, get and the change feed; one restating only the reader's or unowned records stays readable, and the user reads all of them (#480) | `LegacySummaryAgentPrivacyTest` (memory-facade) |
+| `POST /api/v1/memories/consolidate/rebuild-legacy` retires those summaries (kept in history; pins, the write policy and the trust gate apply) and each agent's tier re-derives a summary of its own records; a second run changes nothing (#488) | `LegacySummaryRebuildTest` (memory-facade), `LegacySummaryRebuildHttpTest` (memory-server), e2e scenario 142 |
 
 ## Every path
 

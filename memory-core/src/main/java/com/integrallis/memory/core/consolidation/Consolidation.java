@@ -725,6 +725,34 @@ public final class Consolidation {
   }
 
   /**
+   * Reads the tier back from the store and condenses the sources it finds pending (#488): sources
+   * no summary the tier can read condenses. Used after summaries the tier cannot read (another
+   * owner's, or a segment summary restating agents under agent privacy) are set aside, so their
+   * sources are condensed by the tier that owns them. The pending sources become one section, as a
+   * flush makes of a tail; an arc and the global follow only at the tier's own cadence (when the
+   * sections waiting reach the arc size), not forced as {@link #flush} forces them, so a rebuild
+   * costs one summariser call per tier in the common case. Derives nothing when no source is
+   * pending, so a second call writes nothing. Returns derived ids.
+   */
+  public List<String> rebuildPending(Instant now) {
+    Objects.requireNonNull(now, "now");
+    return background(
+        () -> {
+          reset();
+          if (pendingSources.isEmpty()) {
+            return List.of();
+          }
+          var derived = new ArrayList<String>();
+          derived.add(deriveSection(now));
+          if (pendingSections.size() >= arcSize) {
+            derived.add(deriveArc(now));
+            derived.add(refreshGlobal(now));
+          }
+          return List.copyOf(derived);
+        });
+  }
+
+  /**
    * Runs a segment erasure, then drops everything the tier held (#309): its pending sources and
    * sections, its arcs, its global and its indexes, and resets its counters, so it stands as a tier
    * built over the empty segment would. {@code storeErasure} removes the summaries themselves,
