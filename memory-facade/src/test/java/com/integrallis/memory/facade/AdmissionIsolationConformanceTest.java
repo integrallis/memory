@@ -417,6 +417,8 @@ class AdmissionIsolationConformanceTest {
           "SecuredMemoryStore.requireNotIsolatedAgent(Principal,MemoryScope,String)",
           "SecuredMemoryStore.requireOwnsOrShared(Principal,MemoryScope,String)",
           "SecuredMemoryStore.retireInFavourOf(Principal,MemoryScope,String,String,InvalidationClaim)",
+          // A rendering (#493): the record without ids of records the principal may not read.
+          "SecuredMemoryStore.shownTo(Principal,MemoryRecord)",
           "SecuredMemoryStore.since(Principal,MemoryScope,Instant)",
           "SecuredMemoryStore.verify(Principal,MemoryScope,String,Verification)",
           "SecuredMemoryStore.viewOf(Principal)");
