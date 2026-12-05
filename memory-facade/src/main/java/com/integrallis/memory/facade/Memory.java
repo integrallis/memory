@@ -1374,7 +1374,16 @@ public final class Memory implements AutoCloseable {
                   out.add(
                       // Failed turns (#296) are not conversation to consolidate.
                       new com.integrallis.memory.core.dreaming.Transcript(
-                          id, session.scope().agentId(), session.contextMessages())));
+                          id,
+                          session.scope().agentId(),
+                          session.contextMessages(),
+                          // Which incarnation these turns belong to (#527).
+                          Optional.ofNullable(
+                              session
+                                  .data()
+                                  .get(
+                                      com.integrallis.memory.core.WorkingMemorySessions
+                                          .INCARNATION_KEY)))));
     }
     return out;
   }

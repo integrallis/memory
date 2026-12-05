@@ -1840,11 +1840,8 @@ public final class MemoryStore implements AutoCloseable {
     for (var derived : currentDerivedOf(source.scope(), source.id())) {
       // A source folded INTO this record (compaction retires what it summarises, naming the
       // summary as the cause) is not a retirement the summary should react to.
-      var foldedIntoIt =
-          triggering.stream()
-              .allMatch(
-                  claim -> claim.causeContentHash().equals(Optional.of(derived.contentHash())));
-      if (foldedIntoIt) {
+      // Decided by the fold's own record of the summary (#528), not only its current hash.
+      if (foldedInto(source, derived)) {
         continue;
       }
       if (policy == com.integrallis.memory.api.model.DerivedSourcePolicy.RETIRE_EXCLUSIVE
@@ -2093,9 +2090,10 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * Whether consolidation folded {@code source} into {@code summary}: every retirement of it that
-   * the cascade reacts to names the summary as its cause, by the summary's content hash as it was
-   * written. A {@code staleSource} mark the cascade added since changes that hash, so the summary
-   * is also matched without it.
+   * the cascade reacts to names the summary as its cause. A fold names the summary's id on its
+   * claim ({@link InvalidationClaim#provenanceRef()}, #528), which no later change to the summary
+   * moves; a fold written before that is matched by the summary's content hash as it was written,
+   * also without a {@code staleSource} mark the cascade added since.
    */
   private static boolean foldedInto(MemoryRecord source, MemoryRecord summary) {
     var claims =
@@ -2113,7 +2111,10 @@ public final class MemoryStore implements AutoCloseable {
                     .withoutMetadata(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY)
                     .contentHash()));
     return claims.stream()
-        .allMatch(claim -> claim.causeContentHash().map(hashes::contains).orElse(false));
+        .allMatch(
+            claim ->
+                claim.provenanceRef().filter(summary.id()::equals).isPresent()
+                    || claim.causeContentHash().map(hashes::contains).orElse(false));
   }
 
   /**

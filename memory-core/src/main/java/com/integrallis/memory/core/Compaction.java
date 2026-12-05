@@ -428,8 +428,15 @@ public final class Compaction {
             store.retireByCompaction(
                 scope,
                 record.id(),
+                // The summary's id as the fold's own record of it (#528): its content hash moves
+                // with any later change to its metadata.
                 InvalidationClaim.causedBy(
-                    now, InvalidationReason.SUPERSEDED, consolidated.contentHash(), writerId, now),
+                        now,
+                        InvalidationReason.SUPERSEDED,
+                        consolidated.contentHash(),
+                        writerId,
+                        now)
+                    .withProvenance(consolidated.id()),
                 replacementTrust,
                 consolidated.id());
         retired.add(record.id());
@@ -456,7 +463,8 @@ public final class Compaction {
           scope,
           record.id(),
           InvalidationClaim.causedBy(
-              now, InvalidationReason.SUPERSEDED, last.contentHash(), writerId, now),
+                  now, InvalidationReason.SUPERSEDED, last.contentHash(), writerId, now)
+              .withProvenance(last.id()),
           replacementTrust,
           last.id());
     }
