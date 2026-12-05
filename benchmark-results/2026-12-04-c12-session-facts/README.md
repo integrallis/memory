@@ -85,3 +85,30 @@ the measured path runs (`DerivedLeakSweep`, `WorkingMemorySessions`, `MemoryStor
 `ExtractedMemory`), so the recorded hash is no longer on the branch. The one harness edit after the
 run builds the scripted extractor's `ExtractedMemory` with the canonical constructor instead of a
 helper; it produces the same value.
+
+## Diagnostic re-run (protocol added before the run)
+
+The FAIL above stands; this re-run decides nothing and cannot overturn it. It answers the question
+the result left open: where did the one LoCoMo-10 loss's answer live?
+
+- **What changed in the harness:** each cell now carries `evidenceCollateralLosses`, one entry per
+  collateral loss: each gold turn (dataset key, whether it was forgotten, whether its own words
+  contain the normalised answer) and each fact that carried the answer before the forget (its
+  source turns' dataset keys, whether it is current after the forget, and its retirement reasons).
+- **What changed in the path since the recorded run:** the #512 review fixes (facts are reached
+  only from the session's own incarnation and owner agent; a turn not forgotten counts as live;
+  folded episodes are walked to their summary). The arm has one session per segment, one agent,
+  no compaction and no consolidation, so none of them should move a number. Any difference from
+  the recorded table is reported as a difference, not explained away.
+- **Same sample and arms:** seed 267, 10 %, `session-facts:retire-exclusive` and
+  `session-facts:off`, both datasets, both tiers. Output `raw/diagnostic/result-session-facts-diagnostic.json`,
+  commit `raw/diagnostic/session-facts-diagnostic.commit`, log `raw/diagnostic/session-facts-diagnostic.log`.
+- **Reading the breakdown:** a loss whose live gold turns do not contain the answer, and whose only
+  carrier was a fact sourced from a forgotten turn, is a loss of the containment metric (the live
+  turn supports the answer without stating it), not a fact a live turn stated being retired. A
+  carrier with a live source turn that was retired anyway would be a cascade defect.
+
+```
+MEMORY_DATASETS=<dir holding cache/> benchmark-results/2026-12-04-c12-session-facts/run-diagnostic.sh
+python3 benchmark-results/2026-12-04-c12-session-facts/summarize_diagnostic.py
+```
