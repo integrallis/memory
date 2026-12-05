@@ -620,6 +620,191 @@ class StoreStaleEmptyReadTest {
     assertThat(transcriptOf("ez", clock.instant())).containsExactly("USER only this");
   }
 
+  /**
+   * #539 third review: a save after an empty read that came long before it (a model call of more
+   * than half a minute between the application's read and its save) keeps the turns another writer
+   * stored meanwhile, as main does. An expired empty read made it a replacement.
+   */
+  @Test
+  void aSaveLongAfterItsEmptyReadKeepsTurnsWrittenMeanwhile() throws Exception {
+    var clock = new MovableClock();
+    var clocked = clockedStore(clock);
+    assertThat(
+            MessageWindowChatMemory.builder()
+                .id("ez")
+                .maxMessages(20)
+                .chatMemoryStore(clocked)
+                .build()
+                .messages())
+        .isEmpty();
+    other
+        .submit(
+            () -> {
+              var memory =
+                  MessageWindowChatMemory.builder()
+                      .id("ez")
+                      .maxMessages(20)
+                      .chatMemoryStore(clocked)
+                      .build();
+              memory.add(UserMessage.from("other q"));
+              memory.add(AiMessage.from("other a"));
+            })
+        .get(10, TimeUnit.SECONDS);
+    clock.advance(java.time.Duration.ofSeconds(31));
+
+    clocked.updateMessages("ez", List.of(UserMessage.from("my q"), AiMessage.from("my a")));
+
+    assertThat(transcriptOf("ez", clock.instant()))
+        .containsExactly("USER other q", "ASSISTANT other a", "USER my q", "ASSISTANT my a");
+  }
+
+  /**
+   * #539 third review: a burst of first questions on one conversation, every one read empty before
+   * any is saved, keeps every question, as main does. A cap on empty reads per conversation turned
+   * the saves whose reads it dropped into replacements.
+   */
+  @Test
+  void aBurstOfFirstQuestionsKeepsEveryQuestion() throws Exception {
+    var burst = 100;
+    var gated = new BarrierAfterRead(store, new java.util.concurrent.CyclicBarrier(burst));
+    var askers = Executors.newFixedThreadPool(burst);
+    try {
+      var asks = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+      for (var i = 0; i < burst; i++) {
+        var question = "q" + i;
+        asks.add(
+            askers.submit(
+                () ->
+                    MessageWindowChatMemory.builder()
+                        .id("ez")
+                        .maxMessages(500)
+                        .chatMemoryStore(gated)
+                        .build()
+                        .add(UserMessage.from(question))));
+      }
+      for (var ask : asks) {
+        ask.get(30, TimeUnit.SECONDS);
+      }
+    } finally {
+      askers.shutdownNow();
+    }
+
+    assertThat(transcript()).hasSize(burst).doesNotHaveDuplicates();
+  }
+
+  /**
+   * #539 third review: an invocation held between its empty read and its save, while thousands of
+   * other conversations are read empty and another invocation stores {@code qB}, keeps {@code qB}
+   * when it saves {@code qA}, as main does. A cap on empty reads in all dropped the held one.
+   */
+  @Test
+  void aHeldFirstSaveKeepsAnotherInvocationsQuestionWhateverElseIsRead() throws Exception {
+    var held = new HoldFirstRead(store);
+    var invocationThread = Executors.newSingleThreadExecutor();
+    var invocationA =
+        invocationThread.submit(
+            () ->
+                MessageWindowChatMemory.builder()
+                    .id("ez")
+                    .maxMessages(50)
+                    .chatMemoryStore(held)
+                    .build()
+                    .add(UserMessage.from("qA")));
+    try {
+      assertThat(held.read.await(10, TimeUnit.SECONDS)).isTrue();
+      try (var readers = Executors.newVirtualThreadPerTaskExecutor()) {
+        for (var i = 0; i < 5000; i++) {
+          var id = "noise-" + i;
+          readers.submit(() -> store.getMessages(id));
+        }
+      }
+      other.submit(() -> window().add(UserMessage.from("qB"))).get(10, TimeUnit.SECONDS);
+      held.go.countDown();
+      invocationA.get(10, TimeUnit.SECONDS);
+    } finally {
+      invocationThread.shutdownNow();
+    }
+
+    assertThat(transcript()).containsExactly("USER qB", "USER qA");
+  }
+
+  /**
+   * #539 third review: an asynchronous save does not take a synchronous invocation's empty read.
+   * Invocation A reads the conversation empty and is held; an {@code addAsync(List)} on the default
+   * executor stores {@code [qB, aB]}; A then saves {@code qA}. All three are kept, as main does.
+   */
+  @Test
+  void anAsynchronousSaveLeavesAHeldSynchronousInvocationsTurnsAlone() throws Exception {
+    java.lang.reflect.Method addAsync;
+    try {
+      addAsync = MessageWindowChatMemory.class.getMethod("addAsync", List.class);
+    } catch (NoSuchMethodException absent) {
+      org.junit.jupiter.api.Assumptions.abort("ChatMemory.addAsync arrived in 1.20");
+      return;
+    }
+    var held = new HoldFirstRead(store);
+    var invocationThread = Executors.newSingleThreadExecutor();
+    var invocationA =
+        invocationThread.submit(
+            () ->
+                MessageWindowChatMemory.builder()
+                    .id("ez")
+                    .maxMessages(50)
+                    .chatMemoryStore(held)
+                    .build()
+                    .add(UserMessage.from("qA")));
+    try {
+      assertThat(held.read.await(10, TimeUnit.SECONDS)).isTrue();
+      ((java.util.concurrent.CompletableFuture<?>)
+              addAsync.invoke(window(), List.of(UserMessage.from("qB"), AiMessage.from("aB"))))
+          .get(10, TimeUnit.SECONDS);
+      held.go.countDown();
+      invocationA.get(10, TimeUnit.SECONDS);
+    } finally {
+      invocationThread.shutdownNow();
+    }
+
+    assertThat(transcript()).containsExactly("USER qB", "ASSISTANT aB", "USER qA");
+  }
+
+  /** A store whose first read, once made, waits until the test lets it go on. */
+  private static final class HoldFirstRead
+      implements dev.langchain4j.store.memory.chat.ChatMemoryStore {
+    final java.util.concurrent.CountDownLatch read = new java.util.concurrent.CountDownLatch(1);
+    final java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+    private final java.util.concurrent.atomic.AtomicBoolean first =
+        new java.util.concurrent.atomic.AtomicBoolean(true);
+    private final MemoryChatMemoryStore delegate;
+
+    HoldFirstRead(MemoryChatMemoryStore delegate) {
+      this.delegate = delegate;
+    }
+
+    @Override
+    public List<dev.langchain4j.data.message.ChatMessage> getMessages(Object id) {
+      var messages = delegate.getMessages(id);
+      if (first.getAndSet(false)) {
+        read.countDown();
+        try {
+          go.await(20, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+      }
+      return messages;
+    }
+
+    @Override
+    public void updateMessages(Object id, List<dev.langchain4j.data.message.ChatMessage> m) {
+      delegate.updateMessages(id, m);
+    }
+
+    @Override
+    public void deleteMessages(Object id) {
+      delegate.deleteMessages(id);
+    }
+  }
+
   /** A clock the test moves forward. */
   private static final class MovableClock extends java.time.Clock {
     private volatile Instant now = Instant.now();
