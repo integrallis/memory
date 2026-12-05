@@ -1,0 +1,25 @@
+name: maintenance-consolidates-episodic-only
+source: "#277 owner decision (episodic only + prompt): consolidateOlderThan folds episodic memories only; POST /api/v1/memories/maintenance refuses any other consolidateType with 400 before the pass runs"
+story: >-
+  An operator asks maintenance to consolidate semantic memories. The server refuses with a 400 that
+  says consolidation folds episodic memories only, and the fact it would have folded stays current
+  and recallable as itself.
+# Synthetic functional fixture, not a benchmark. No summariser is configured: the refusal comes
+# before the route looks for one.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+steps:
+  - remember: {userId: quill, authority: HUMAN, memoryType: semantic, text: "Quill is allergic to peanuts."}
+  - request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: quill, consolidateType: semantic}}
+    expect:
+      status: 400
+      contains: ["episodic"]
+  - request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: quill, consolidateType: episodic}}
+    expect:
+      status: 200
+      contains: ["no summarizer configured"]
+  - recall: {userId: quill, query: "Quill allergy", limit: 5}
+    expect:
+      contains: ["Quill is allergic to peanuts."]

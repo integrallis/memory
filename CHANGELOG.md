@@ -4,6 +4,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- **Breaking (#277, owner decision "episodic only + prompt"):** `Compaction.consolidateOlderThan`
+  and `Memory.consolidate` fold episodic memories only; any other type is refused with an
+  `IllegalArgumentException`, and `POST /api/v1/memories/maintenance` answers 400 for a
+  `consolidateType` other than `episodic`, before the pass runs anything. A caller that
+  consolidated `semantic` (or another type) must stop: those memories now stay as they are. The
+  summariser is asked for an account of the episodes (`Compaction.EPISODE_SUMMARY_INSTRUCTION`)
+  instead of "one factual summary ... keep every name, date, number and stated preference": it
+  keeps every name, date and number exactly and recounts a fact stated in an episode as what was
+  said ("Jordan said ..."), rather than restating it as a standing fact or dropping it. The new
+  instruction is unmeasured (the C6 survival record's results used the old one). A
+  `consolidateType` that is not a string is a 400. `/api/v1/config`'s `compaction` adds
+  `consolidate=episodic-only`.
+
 - **Behaviour change (CLI, #242, owner decision option C):** with `--server`, an embedded policy
   variable set in the shell (`MEMORY_ADMISSION_*`, `MEMORY_ISOLATION_*`,
   `MEMORY_TASKS_OUTCOME_GATE`, `MEMORY_ERASURE_ENABLED`, `MEMORY_ERASURE_SHARED_SECRET`) is checked
