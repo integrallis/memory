@@ -73,11 +73,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   inference modules, the build files, `packaging/native` or the workflow, not only `memory-cli` and
   `install.sh`. The image now includes the embedder's resources (`META-INF/modeljars/*`,
   `META-INF/models/*`) and enables https for the first-use weight download, both found by the new
-  remember step. **The embedded write path still does not run in the native image**: the embedder
-  then needs `Arena.ofShared`, which native-image refuses without `-H:+SharedArenaSupport`, and
-  that option fails the image build on GraalVM 25 (session-check errors in the Vector API and
-  memory-layout code). The smoke's remember step fails on it, so this workflow is red until that
-  is resolved. Not done here: a Windows job, release assets named as `install.sh`, Homebrew and
+  remember step. The embedder maps through `Arena.ofShared`, so the image is built with
+  `-H:+SharedArenaSupport` on GraalVM 25.6 (the workflow pins it): on 25.0.4 that option failed the
+  build ("... AbstractLayout.varHandleInternal was not inlined and could access a session",
+  oracle/graal#13321, fixed from 25.1.3). GraalVM refuses shared arenas with its Vector API
+  intrinsics, which 25.6 turns on by default, so the image sets `-H:-VectorAPISupport`, as 25.0.4
+  had by default. The embedder's FFM downcalls (every descriptor in Models' `NativeKernelLibrary`)
+  are registered in `memory-cli`'s `reachability-metadata.json`. Not done here: a Windows job, release assets named as `install.sh`, Homebrew and
   Scoop expect, and the cold-start measurement (#183), which needs a dedicated host.
 
 - Session provenance follow-ups to #512 (#527, #531, #528):
