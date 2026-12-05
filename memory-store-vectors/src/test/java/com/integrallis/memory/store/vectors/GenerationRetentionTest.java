@@ -142,6 +142,40 @@ class GenerationRetentionTest {
         .hasMessageContaining("at least 1");
   }
 
+  /** Threads alive now that were not in {@code before}. */
+  private static java.util.Set<Thread> startedSince(java.util.Set<Thread> before)
+      throws InterruptedException {
+    Thread.sleep(200);
+    var now = new java.util.HashSet<>(Thread.getAllStackTraces().keySet());
+    now.removeAll(before);
+    now.removeIf(t -> !t.isAlive());
+    return now;
+  }
+
+  @Test
+  @DisplayName(
+      "a corrupt retention record refuses every opener, says how to fix it, and leaks nothing")
+  void aCorruptRetentionRecordRefusesWithoutLeaking(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 2, 4)) {
+      index.upsert(record("m0"), new float[] {1, 0});
+      index.commit();
+    }
+    Files.writeString(root.resolve(VectorCollectionIndex.RETENTION_FILE), "four");
+    var before = new java.util.HashSet<>(Thread.getAllStackTraces().keySet());
+
+    for (var opener :
+        List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+            () -> VectorCollectionIndex.persistentIn(root, 2, 3),
+            () -> VectorCollectionIndex.persistentIn(root, 2))) {
+      org.assertj.core.api.Assertions.assertThatThrownBy(opener)
+          .hasMessageContaining(VectorCollectionIndex.RETENTION_FILE)
+          .hasMessageContaining("1 to 16")
+          .hasMessageContaining("delete");
+    }
+    assertThat(startedSince(before)).as("threads a refused open left running").isEmpty();
+  }
+
   @Test
   @DisplayName("generations left by a store that never pruned are reclaimed when it is reopened")
   void leftoversAreReclaimedOnReopen(@TempDir Path dir) throws InterruptedException {
