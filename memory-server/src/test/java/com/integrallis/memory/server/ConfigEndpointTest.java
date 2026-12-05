@@ -80,7 +80,14 @@ class ConfigEndpointTest {
         .andExpect(jsonPath("$.data.graphHops", is("3")))
         .andExpect(jsonPath("$.data.consolidation", is("false")))
         .andExpect(jsonPath("$.data.derivedOnSourceRetired", is("off")))
-        .andExpect(jsonPath("$.data.derivedCascade").exists())
+        // #554: under off the cascade description says so, and names no reaction it would have
+        .andExpect(
+            jsonPath(
+                "$.data.derivedCascade",
+                org.hamcrest.Matchers.allOf(
+                    org.hamcrest.Matchers.startsWith("policy=off"),
+                    org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("turnForgotten")))))
         .andExpect(
             jsonPath(
                 "$.data.compaction",
