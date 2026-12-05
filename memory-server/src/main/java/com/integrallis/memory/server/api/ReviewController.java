@@ -51,6 +51,13 @@ import org.springframework.web.bind.annotation.RestController;
  * that does not act for the segment, a read-only attachment, or an authority the segment's write
  * policy refuses is 403. An unknown or already-settled item is 404; a malformed parameter is 400.
  *
+ * <p>Accepting a conflict's candidate over an incumbent more trusted than the candidate needs a
+ * reviewer (#518): an {@code X-Trust-Credential} with the verifier or operator role whose own trust
+ * ({@code memory.server.trust.*} for its id) reaches the incumbent's. The resolution then names the
+ * reviewer, not the body's user. Without one, or with a credential below the incumbent, it is 403,
+ * journalled REFUSED, and the item stays open; an unrecognised credential or one without either
+ * role is 403 too.
+ *
  * <p>The list includes dreamed proposals (#29) as items of kind {@code PROPOSAL}, whose {@code
  * candidateId} is the proposal id that {@code /api/v1/dreaming/proposals/{id}/diff} renders.
  * Resolving one decides the proposal: ACCEPT_CANDIDATE accepts it, KEEP_INCUMBENT or DISMISS
@@ -65,9 +72,16 @@ public class ReviewController {
   private static final String DEFAULT_NAMESPACE = "default";
 
   private final Memory memory;
+  private final com.integrallis.memory.api.provenance.TrustPolicy trustPolicy;
+  private final com.integrallis.memory.server.access.TrustCredentials trustCredentials;
 
-  public ReviewController(Memory memory) {
+  public ReviewController(
+      Memory memory,
+      com.integrallis.memory.api.provenance.TrustPolicy trustPolicy,
+      com.integrallis.memory.server.access.TrustCredentials trustCredentials) {
     this.memory = memory;
+    this.trustPolicy = trustPolicy;
+    this.trustCredentials = trustCredentials;
   }
 
   @GetMapping
@@ -92,6 +106,10 @@ public class ReviewController {
   @PostMapping("/{id}/resolve")
   public ResponseEntity<ApiResponse<ReviewItem>> resolve(
       @PathVariable String id,
+      @org.springframework.web.bind.annotation.RequestHeader(
+              value = com.integrallis.memory.server.access.TrustCredentials.HEADER,
+              required = false)
+          String trustCredential,
       @com.integrallis.memory.server.api.RequestKeys({
             "userId",
             "namespace",
@@ -103,17 +121,32 @@ public class ReviewController {
           @RequestBody
           Map<String, String> request) {
     var userId = require(request, "userId");
-    var tenant = request.getOrDefault("namespace", DEFAULT_NAMESPACE);
-    if (tenant == null || tenant.isBlank()) {
-      tenant = DEFAULT_NAMESPACE;
-    }
+    var named = request.getOrDefault("namespace", DEFAULT_NAMESPACE);
+    var tenant = named == null || named.isBlank() ? DEFAULT_NAMESPACE : named;
+    // Who vouches for the resolution is a credential's to say, never the body's (#518): with a
+    // reviewer credential (verifier or operator role) the resolution runs as that reviewer, a
+    // service acting for the subject, at the trust the deployment gives its id; without one it is
+    // the body's user or agent, vouching for no more than a plain write. Accepting a candidate
+    // over an incumbent more trusted than both is refused by the store (403, journalled REFUSED).
+    // The body's authority is still judged by the scope's write policy; binding it to the caller
+    // as well needs credential identity (#458).
+    var reviewer = trustCredentials.reviewer(trustPolicy, tenant, trustCredential);
+    var who =
+        reviewer
+            .map(r -> Principal.service(r.binding().id(), tenant, userId))
+            .orElseGet(() -> principalFor(userId, tenant, request.get("agentId")));
+    var vouched =
+        reviewer
+            .map(com.integrallis.memory.server.access.TrustCredentials.Reviewer::trust)
+            .orElse(com.integrallis.memory.api.provenance.Trust.REPORTED);
     var resolved =
         memory.resolve(
-            principalFor(userId, tenant, request.get("agentId")),
+            who,
             MemoryScope.of(tenant, userId),
             id,
             ReviewResolution.Action.valueOf(require(request, "action").toUpperCase(Locale.ROOT)),
             WriteAuthority.parse(require(request, "authority")),
+            vouched,
             request.getOrDefault("reason", ""));
     return ResponseEntity.ok(ApiResponse.success(resolved, "resolved"));
   }

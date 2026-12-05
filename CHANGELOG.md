@@ -4,6 +4,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- **Breaking:** accepting a review item's candidate over a more trusted incumbent needs a reviewer
+  (#518). `POST /api/v1/review/{id}/resolve` took the resolver and its write authority from the
+  body, so a writer holding only the server token could accept its own challenge over the
+  AUTHORITATIVE claim the trust gate had just refused it. `MemoryStore.resolve` now holds
+  `ACCEPT_CANDIDATE` on a conflict to admission's trust rule: the higher of the candidate's trust
+  and the trust the resolver vouches at must reach the incumbent's, or it is refused
+  (`ResolutionRefusedException`, 403, journalled REFUSED, the item stays open). The server vouches
+  above REPORTED only for an `X-Trust-Credential` with the verifier or operator role, at the trust
+  `memory.server.trust.*` gives its id, and the resolution then runs as and names that reviewer.
+  New overloads `MemoryStore.resolve(..., Trust vouched, ...)` and `Memory.resolve(..., Trust
+  vouched, ...)`; the existing ones vouch at REPORTED. `KEEP_INCUMBENT`, `DISMISS` and
+  `KEEP_BOTH` are unchanged. The body's `authority` is still the write policy's to judge; binding
+  it to the caller needs credential identity (#458). `ReviewQueueTest`,
+  `ReviewResolveTrustHttpTest`, e2e `130-review-accept-over-trusted-needs-a-credential`; scenario
+  03 now accepts with a reviewer credential.
+
 - Session turns (#278, owner decision "full"):
   - `ExtractedMemory` gains `sourceTurnIds`: the turns a memory came from. The five-argument
     constructor keeps its meaning (no sources named); the canonical constructor names them.

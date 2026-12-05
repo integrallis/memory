@@ -133,12 +133,14 @@ class ReviewQueueTest {
     var item = conflict();
     lines.clear();
 
+    // Riley vouches at the incumbent's trust (#518): a resolver vouching for less is refused.
     store.resolve(
         SCOPE,
         item.id(),
         ReviewResolution.Action.ACCEPT_CANDIDATE,
         "riley",
         WriteAuthority.HUMAN,
+        com.integrallis.memory.api.provenance.Trust.AUTHORITATIVE,
         "confirmed with HR",
         T2);
 
@@ -164,9 +166,9 @@ class ReviewQueueTest {
   }
 
   /**
-   * #518: a resolver that vouches for nothing beyond a plain write cannot accept a challenge over an
-   * incumbent the trust gate protected, whatever authority it names. Keeping the incumbent needs no
-   * vouching: it lowers nothing.
+   * #518: a resolver that vouches for nothing beyond a plain write cannot accept a challenge over
+   * an incumbent the trust gate protected, whatever authority it names. Keeping the incumbent needs
+   * no vouching: it lowers nothing.
    */
   @Test
   void aPlainResolverCannotAcceptAChallengeOverAMoreTrustedIncumbent() {

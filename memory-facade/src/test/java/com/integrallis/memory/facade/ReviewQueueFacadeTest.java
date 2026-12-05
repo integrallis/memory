@@ -111,6 +111,8 @@ class ReviewQueueFacadeTest {
               id,
               ReviewResolution.Action.ACCEPT_CANDIDATE,
               WriteAuthority.HUMAN,
+              // The incumbent is AUTHORITATIVE: the owner vouches at that trust (#518).
+              com.integrallis.memory.api.provenance.Trust.AUTHORITATIVE,
               "confirmed");
 
       assertThat(resolved.resolution().orElseThrow().by()).isEqualTo("jordan");

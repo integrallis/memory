@@ -5846,8 +5846,8 @@ public final class MemoryStore implements AutoCloseable {
    * @throws IllegalArgumentException if the action is KEEP_INCUMBENT on an inferred item, or the
    *     item is a PROPOSAL, which only {@code ProposalReview} settles
    * @throws com.integrallis.memory.api.review.ResolutionRefusedException if the scope's write
-   *     policy refuses the resolver's authority for this action (journalled REFUSED; the item stays
-   *     open)
+   *     policy refuses the resolver's authority for this action, or the resolver vouches for less
+   *     trust than accepting the candidate would retire (journalled REFUSED; the item stays open)
    */
   public com.integrallis.memory.api.review.ReviewItem resolve(
       MemoryScope scope,
@@ -5857,6 +5857,46 @@ public final class MemoryStore implements AutoCloseable {
       com.integrallis.memory.api.provenance.WriteAuthority authority,
       String reason,
       Instant now) {
+    return resolve(
+        scope,
+        itemId,
+        action,
+        by,
+        authority,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
+        reason,
+        now);
+  }
+
+  /**
+   * Settles an open review item as {@link #resolve(MemoryScope, String,
+   * com.integrallis.memory.api.review.ReviewResolution.Action, String,
+   * com.integrallis.memory.api.provenance.WriteAuthority, String, Instant)} does, with the trust
+   * the resolver vouches at (#518).
+   *
+   * <p>Accepting a conflict's candidate retires the incumbent, and the trust gate that queued the
+   * conflict refused exactly that to the candidate. So the acceptance is held to the same rule as
+   * admission ({@code trustAllowsRetiring}): what retires the incumbent is the candidate's trust or
+   * the resolver's, whichever is higher, and it must reach the incumbent's. A resolver that vouches
+   * for nothing beyond a plain write passes {@link
+   * com.integrallis.memory.api.provenance.Trust#REPORTED}; a surface passes more only for a
+   * resolver it authenticated (the server: an {@code X-Trust-Credential} with the verifier or
+   * operator role, at the trust the deployment gives that credential's id), never for a level the
+   * request names. Keeping the incumbent, dismissing and keeping both retire nothing that was
+   * believed, so they need no vouching.
+   *
+   * @param vouched the most trust the resolver may vouch for
+   */
+  public com.integrallis.memory.api.review.ReviewItem resolve(
+      MemoryScope scope,
+      String itemId,
+      com.integrallis.memory.api.review.ReviewResolution.Action action,
+      String by,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      com.integrallis.memory.api.provenance.Trust vouched,
+      String reason,
+      Instant now) {
+    Objects.requireNonNull(vouched, "vouched");
     var key = reviewKeyOf(scope, itemId);
     synchronized (writeLock) {
       var item =
@@ -5921,6 +5961,7 @@ public final class MemoryStore implements AutoCloseable {
             "review " + itemId + " is an inferred record with no incumbent to keep");
       }
       requireMayResolve(scope, item, action, authority, cause, now);
+      requireTrustMayResolve(scope, item, candidate, action, authority, vouched, cause, now);
       AdmissionJournal.Outcome outcome;
       String otherId = null;
       MemoryRecord journalled;
@@ -6027,6 +6068,57 @@ public final class MemoryStore implements AutoCloseable {
           now);
       throw new com.integrallis.memory.api.review.ResolutionRefusedException(refusal);
     }
+  }
+
+  /**
+   * Refuses accepting a conflict's candidate over an incumbent more trusted than both the candidate
+   * and the resolver (#518): the admission trust gate's rule, applied to the resolution that would
+   * otherwise be the way around it. Journalled REFUSED, naming both levels.
+   */
+  private void requireTrustMayResolve(
+      MemoryScope scope,
+      com.integrallis.memory.api.review.ReviewItem item,
+      MemoryRecord candidate,
+      com.integrallis.memory.api.review.ReviewResolution.Action action,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      com.integrallis.memory.api.provenance.Trust vouched,
+      String cause,
+      Instant now) {
+    if (action != com.integrallis.memory.api.review.ReviewResolution.Action.ACCEPT_CANDIDATE
+        || item.kind() != com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT
+        || item.incumbentId().isEmpty()) {
+      return;
+    }
+    var incumbent = get(scope, item.incumbentId().get());
+    if (incumbent.isEmpty()) {
+      return; // the accept path reports a vanished incumbent itself
+    }
+    var incumbentTrust = com.integrallis.memory.api.provenance.Trust.of(incumbent.get().metadata());
+    var candidateTrust = com.integrallis.memory.api.provenance.Trust.of(candidate.metadata());
+    var retirer = candidateTrust.atLeast(vouched) ? candidateTrust : vouched;
+    if (trustAllowsRetiring(retirer, incumbentTrust)) {
+      return;
+    }
+    var refusal =
+        "the incumbent is "
+            + incumbentTrust.declared()
+            + "; accepting a "
+            + candidateTrust.declared()
+            + " candidate over it needs a resolver vouching for at least "
+            + incumbentTrust.declared()
+            + ", and this one vouches for "
+            + vouched.declared();
+    journalConsolidation(
+        scope,
+        item.candidateId(),
+        null,
+        null,
+        AdmissionJournal.Outcome.REFUSED,
+        item.incumbentId().orElse(null),
+        cause + " refused: " + refusal,
+        authority,
+        now);
+    throw new com.integrallis.memory.api.review.ResolutionRefusedException(refusal);
   }
 
   private static String reviewKeyOf(MemoryScope scope, String itemId) {

@@ -43,7 +43,9 @@ import java.util.Set;
  *       credential is refused.
  *   <li>with the {@code verifier} or {@code operator} role, it may record a verification ({@code
  *       POST /api/v1/audit/verify}), conferring at most the trust {@code memory.server.trust.*}
- *       gives its own id.
+ *       gives its own id, and vouch at that trust for a review resolution ({@code POST
+ *       /api/v1/review/{id}/resolve}, #518), which accepting a candidate over a more trusted
+ *       incumbent needs.
  * </ul>
  *
  * <p>Format of {@code memory.server.trust.credentials}: comma-separated entries {@code
@@ -305,6 +307,41 @@ public final class TrustCredentials {
     }
     return binding;
   }
+
+  /**
+   * Who vouches for a review resolution (#518), and at what trust: a resolution carrying a
+   * credential with the verifier or operator role is that credential's, at the trust {@code policy}
+   * gives its id; one carrying none vouches for {@link
+   * com.integrallis.memory.api.provenance.Trust#REPORTED}, what any writer holding the server token
+   * gets. Accepting a conflict's candidate over a more trusted incumbent then needs the vouched
+   * trust to reach the incumbent's ({@code MemoryStore.resolve}).
+   *
+   * @return the reviewer's binding and the trust it vouches at, or empty when none was presented
+   * @throws Refused when a credential is presented but is not recognised, is not valid in this
+   *     tenant, or carries neither the verifier nor the operator role
+   */
+  public Optional<Reviewer> reviewer(
+      com.integrallis.memory.api.provenance.TrustPolicy policy, String tenant, String presented) {
+    var binding = present(presented, tenant);
+    if (binding.isEmpty()) {
+      return Optional.empty();
+    }
+    if (!binding.get().mayVerify()) {
+      throw new Refused(
+          "vouching for a review resolution needs a "
+              + HEADER
+              + " with the verifier or operator role");
+    }
+    return Optional.of(new Reviewer(binding.get(), policy.trustFor(tenant, binding.get().id())));
+  }
+
+  /**
+   * A credentialed reviewer and the trust it vouches at.
+   *
+   * @param binding the credential presented
+   * @param trust the trust the deployment gives its id
+   */
+  public record Reviewer(Binding binding, com.integrallis.memory.api.provenance.Trust trust) {}
 
   /** The presented credential's binding for this tenant; refused when presented but not valid. */
   private Optional<Binding> present(String presented, String tenant) {
