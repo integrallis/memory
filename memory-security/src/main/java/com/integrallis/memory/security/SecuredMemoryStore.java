@@ -596,6 +596,21 @@ public final class SecuredMemoryStore {
         String.join(",", owners));
   }
 
+  /**
+   * The agents whose records {@code record} restates when it is one of the engine's derivations
+   * that names no agent (#488): a summary, arc, global or trunk in the segment's own scope. Empty
+   * for any other record. Under agent privacy the segment's tier reads only records no agent owns,
+   * so such a derivation restating an agent was written while privacy was off. A trail too long to
+   * walk answers an owner that is no agent's id.
+   */
+  public java.util.Set<String> restatedAgents(MemoryRecord record) {
+    Objects.requireNonNull(record, "record");
+    if (record.scope().agentId().isPresent() || !engineDerivation(record)) {
+      return java.util.Set.of();
+    }
+    return restatedOwners(record);
+  }
+
   private java.util.Set<String> restatedOwners(MemoryRecord record) {
     var key =
         record.scope().segmentKey() + "\u0000" + record.id() + "\u0000" + record.contentHash();

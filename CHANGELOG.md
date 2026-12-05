@@ -4,6 +4,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Legacy mixed-agent summaries are rebuilt per agent when agent privacy is on (#488). `POST
+  /api/v1/memories/consolidate/rebuild-legacy` (`Memory.rebuildLegacySummaries`) retires every
+  segment-scope summary, arc and global a privacy-off tier wrote over agents' records (journalled
+  RETIRED with the reason, kept in the user's history), after each agent's tier and the segment's
+  own have condensed the sources they now find pending (`Consolidation.rebuildPending`: one section
+  per tier, an arc and the global only at the tier's own cadence). Pins, the write policy and the
+  trust gate apply, as for compaction (#268): a pinned summary, or one trusted above its sources,
+  is kept with a REFUSED line; a policy that does not let consolidation retire answers 409 and
+  changes nothing. 409 when consolidation or agent privacy is off, 403 for an agent or a read-only
+  attachment. A second run retires and writes nothing. `/api/v1/config` reports
+  `consolidationLegacyRebuild` (`available`, or why it is off). Scenario 142 (slow: the summariser).
 - Trust follow-ups from the #533 review (#537, #536, #490):
   - The trust audit's thread failing to be created or started (a factory returning null, the JVM
     out of native threads) now leaves `trust.raisedWithoutCredentialAtStart` at `failed` instead of

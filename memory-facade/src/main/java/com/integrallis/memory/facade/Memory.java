@@ -2258,6 +2258,138 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * What {@link #rebuildLegacySummaries} did (#488).
+   *
+   * @param retired the legacy summaries retired, kept in history
+   * @param kept the legacy summaries a pin or the trust gate kept current
+   * @param derived the summaries the owners' tiers derived in their place
+   * @param refused why the scope's write policy refused the rebuild, when it did; nothing changed
+   */
+  public record LegacySummaryRebuild(
+      List<String> retired, List<String> kept, List<String> derived, Optional<String> refused) {
+
+    public LegacySummaryRebuild {
+      retired = List.copyOf(retired);
+      kept = List.copyOf(kept);
+      derived = List.copyOf(derived);
+      Objects.requireNonNull(refused, "refused");
+    }
+  }
+
+  /**
+   * Retires the summaries a consolidation tier wrote over several agents' records while agent
+   * privacy was off, and re-derives them per owner (#488). Under agent privacy each agent's tier
+   * reads only that agent's records and the segment's tier only records no agent owns, so a
+   * segment-scope summary (section, arc or global) that restates any agent's record was written
+   * before privacy was on. Such a summary is hidden from every agent but the one it restates (#487)
+   * and stays readable by the user; this replaces it:
+   *
+   * <ol>
+   *   <li>refused, changing nothing, unless agent privacy is on and {@code who} may curate the
+   *       segment ({@link #requireMayConsolidate}); a write policy that does not let consolidation
+   *       retire memories here is answered in {@link LegacySummaryRebuild#refused()}, journalled;
+   *   <li>nothing to do, and nothing written, when no such summary is current: a second run retires
+   *       and writes nothing;
+   *   <li>the tier of each agent the summaries restate, and the segment's own, is read back from
+   *       the store and derives what it finds pending ({@link Consolidation#rebuildPending}): none
+   *       of them can read a legacy summary, so its sources are pending in their owners' tiers;
+   *   <li>each legacy summary is retired under a SUPERSEDED claim naming the rebuild, journalled
+   *       with that reason, unless it is pinned or its trust is above the re-derived summaries'
+   *       (compaction's gates, #268), in which case it is kept and a REFUSED line says why. Nothing
+   *       is deleted: the user's history keeps it.
+   * </ol>
+   *
+   * @param tierFor the consolidation tier for an owner: an agent's id, or empty for the segment's
+   *     own tier; the server passes the tiers it feeds
+   * @throws IllegalStateException when agent privacy is off
+   */
+  public LegacySummaryRebuild rebuildLegacySummaries(
+      Principal who,
+      MemoryScope scope,
+      java.util.function.Function<
+              Optional<String>, com.integrallis.memory.core.consolidation.Consolidation>
+          tierFor) {
+    Objects.requireNonNull(tierFor, "tierFor");
+    requireMayConsolidate(who, scope);
+    if (!secured.isolation().agentPrivate()) {
+      throw new IllegalStateException(
+          "agent privacy is off: a segment summary restating several agents is how this segment"
+              + " is consolidated, so there is nothing to rebuild");
+    }
+    var segment = scope.segment();
+    var now = clock.instant();
+    var legacy = new java.util.ArrayList<MemoryRecord>();
+    var owners = new java.util.TreeSet<String>();
+    for (var record : engine.records(segment)) {
+      if (!record.typeId().startsWith("summary.")
+          || !record.validity().isOpenValidity()
+          || !record.validity().isCurrentRecord()) {
+        continue;
+      }
+      var restated = secured.restatedAgents(record);
+      if (!restated.isEmpty()) {
+        legacy.add(record);
+        owners.addAll(restated);
+      }
+    }
+    if (legacy.isEmpty()) {
+      return new LegacySummaryRebuild(List.of(), List.of(), List.of(), Optional.empty());
+    }
+    var refusal = engine.compactionRefusal(segment, "rebuild legacy summaries", true, now);
+    if (refusal != null) {
+      return new LegacySummaryRebuild(List.of(), List.of(), List.of(), Optional.of(refusal));
+    }
+    var derived = new java.util.ArrayList<String>();
+    var tierOwners = new java.util.ArrayList<Optional<String>>();
+    // An owner that is no agent's id (a trail too long to walk) has no tier of its own.
+    owners.stream()
+        .filter(owner -> !owner.startsWith("("))
+        .forEach(owner -> tierOwners.add(Optional.of(owner)));
+    tierOwners.add(Optional.empty());
+    for (var owner : tierOwners) {
+      derived.addAll(tierFor.apply(owner).rebuildPending(now));
+    }
+    var retired = new java.util.ArrayList<String>();
+    var kept = new java.util.ArrayList<String>();
+    for (var summary : legacy) {
+      var claim =
+          com.integrallis.memory.api.temporal.InvalidationClaim.of(
+              now,
+              com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
+              "agent privacy rebuild (#488): restated agents' records in the segment's scope",
+              now);
+      var outcome =
+          engine.retireByCompaction(
+              segment,
+              summary.id(),
+              claim,
+              rebuiltTrust(segment, summary),
+              derived.isEmpty() ? "(none re-derived)" : String.join(",", derived));
+      switch (outcome) {
+        case RETIRED -> retired.add(summary.id());
+        case KEPT_PINNED, KEPT_BY_TRUST -> kept.add(summary.id());
+        case NOT_CURRENT -> {}
+      }
+    }
+    return new LegacySummaryRebuild(retired, kept, derived, Optional.empty());
+  }
+
+  /**
+   * The trust a summary rebuilt over {@code summary}'s sources carries: the weakest of theirs, as
+   * consolidation writes it; REPORTED when none is left. The trust gate compares a legacy summary
+   * with this, so a summary raised above its sources is kept, on every run alike.
+   */
+  private com.integrallis.memory.api.provenance.Trust rebuiltTrust(
+      MemoryScope segment, MemoryRecord summary) {
+    return com.integrallis.memory.api.model.Derivation.sourceIdsOf(summary).stream()
+        .map(id -> engine.get(segment, id))
+        .flatMap(Optional::stream)
+        .map(r -> com.integrallis.memory.api.provenance.Trust.of(r.metadata()))
+        .min(java.util.Comparator.naturalOrder())
+        .orElse(com.integrallis.memory.api.provenance.Trust.REPORTED);
+  }
+
+  /**
    * A consolidation tier over this memory, acting as the given principal: sources stream in via
    * {@link com.integrallis.memory.core.consolidation.Consolidation#onSourceStored}, and derived
    * summaries land through the same secured admission path as everything else — embedded here,

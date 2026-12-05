@@ -474,6 +474,52 @@ public class MemoryApiController {
   }
 
   /**
+   * Retires the segment-scope summaries consolidation wrote over several agents' records while
+   * agent privacy was off, and re-derives them per owner (#488): each agent's tier summarises its
+   * own records, the segment's tier the records no agent owns. Retired summaries stay in history.
+   * As the caller, refused as {@code /consolidate} is (403); 409 when consolidation or agent
+   * privacy is off, or when the write policy does not let consolidation retire memories. A second
+   * run retires and writes nothing.
+   */
+  @PostMapping("/consolidate/rebuild-legacy")
+  public ResponseEntity<ApiResponse<Map<String, Object>>> rebuildLegacySummaries(
+      @com.integrallis.memory.server.api.RequestKeys({"userId", "namespace", "agentId"})
+          @RequestBody
+          Map<String, String> request) {
+    var userId = request.get("userId");
+    if (userId == null || userId.isBlank()) {
+      throw new IllegalArgumentException("userId is required");
+    }
+    var tenant = namespaceOf(request.get("namespace"));
+    var scope = MemoryScope.of(tenant, userId);
+    var who = principalFor(userId, tenant, request.get("agentId"));
+    Memory.LegacySummaryRebuild outcome;
+    try {
+      outcome = consolidation.rebuildLegacySummaries(who, scope, Instant.now());
+    } catch (IllegalStateException off) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(ApiResponse.error("Not rebuilt: " + off.getMessage()));
+    }
+    if (outcome.refused().isPresent()) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(ApiResponse.error("Not rebuilt: " + outcome.refused().get()));
+    }
+    var body = new java.util.LinkedHashMap<String, Object>();
+    body.put("retired", outcome.retired());
+    body.put("kept", outcome.kept());
+    body.put("derived", outcome.derived());
+    return ResponseEntity.ok(
+        ApiResponse.success(
+            body,
+            outcome.retired().size()
+                + " retired, "
+                + outcome.kept().size()
+                + " kept, "
+                + outcome.derived().size()
+                + " derived"));
+  }
+
+  /**
    * Compacts this segment's claims into trunks and stores them, retrievable as {@code trunk}.
    *
    * <p>A separate pass for the same reason consolidation flushes rather than deriving per write:
