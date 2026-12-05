@@ -414,4 +414,41 @@ class ForgetTurnTest {
     assertThat(result.flagged()).isEmpty();
     assertThat(current("user: I moved to Lisbon.")).isTrue();
   }
+
+  /**
+   * What the usual cascade (#267) then does to memories derived from a retired fact is reported
+   * apart: retired when the fact was its only source, flagged when another source is current.
+   */
+  @Test
+  void theAnswerListsDownstreamRetirementsApart() {
+    longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    twoTurnsExtractedAndPromoted();
+    var lisbon = fact("user: I moved to Lisbon.").id();
+    var bike = fact("user: I bought a red bike.").id();
+    var segment = MemoryScope.of("acme", "jordan");
+    longTerm.remember(
+        MemoryRecord.create(
+            "only-lisbon",
+            segment,
+            "semantic",
+            "Jordan lives in Lisbon (note).",
+            java.util.Map.of(Derivation.DERIVED_FROM_KEY, lisbon),
+            T1),
+        EMBEDDER.embed("Jordan lives in Lisbon (note)."));
+    longTerm.remember(
+        MemoryRecord.create(
+            "both",
+            segment,
+            "semantic",
+            "Jordan rides a red bike in Lisbon.",
+            java.util.Map.of(Derivation.DERIVED_FROM_KEY, lisbon + "," + bike),
+            T1),
+        EMBEDDER.embed("Jordan rides a red bike in Lisbon."));
+
+    var result = sessions.forgetTurn(SESSION, turnId(0), T2);
+
+    assertThat(result.retired()).containsExactly(lisbon);
+    assertThat(result.downstreamRetired()).containsExactly("only-lisbon");
+    assertThat(result.downstreamFlagged()).containsExactly("both");
+  }
 }

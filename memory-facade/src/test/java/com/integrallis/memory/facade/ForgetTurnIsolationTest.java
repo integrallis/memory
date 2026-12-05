@@ -133,4 +133,50 @@ class ForgetTurnIsolationTest {
           .isTrue();
     }
   }
+
+  /**
+   * The answer names only what the caller may read: the usual cascade retires the planner's private
+   * note derived from the forgotten fact, and the coder who asked is not told its id.
+   */
+  @Test
+  void theAnswerNamesNothingTheCallerCannotRead() {
+    try (var memory =
+        Memory.builder().embedder(EMBEDDER).clock(Clock.fixed(T1, ZoneOffset.UTC)).build()) {
+      memory.engine().derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+      memory.secured().isolation(new IsolationPolicy(false, false, true, List.of()));
+      var user = Principal.user("jordan", "acme");
+      var shared = JORDAN.withSession("s3");
+      memory.append(user, shared, MemoryMessage.user("The release is on Friday.", T0));
+      memory.extract(user, shared, new TurnExtractor());
+      memory.promote(user, shared);
+      var fact =
+          memory.engine().records(JORDAN).stream()
+              .filter(r -> r.content().contains("Friday"))
+              .findFirst()
+              .orElseThrow();
+      memory.remember(
+          PLANNER,
+          com.integrallis.memory.api.model.MemoryRecord.create(
+              "planner-note",
+              JORDAN.withAgent("planner"),
+              "semantic",
+              "Planner: ship the release Friday morning.",
+              java.util.Map.of(
+                  "authority",
+                  "AGENT",
+                  com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY,
+                  fact.id()),
+              T0));
+      var coderSession = JORDAN.withAgent("coder").withSession("s3");
+      var turn = memory.session(CODER, coderSession).orElseThrow().messages().get(0).turnId();
+
+      var result = memory.forgetTurn(CODER, coderSession, turn);
+
+      assertThat(result.retired()).containsExactly(fact.id());
+      assertThat(memory.engine().get(JORDAN, "planner-note").orElseThrow().validity().isValidAt(T1))
+          .isFalse();
+      assertThat(result.downstreamRetired()).doesNotContain("planner-note");
+      assertThat(result.downstreamFlagged()).doesNotContain("planner-note");
+    }
+  }
 }
