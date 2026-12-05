@@ -185,14 +185,14 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    * threads). So a window's messages that a read handed out are those stored turns, and that read's
    * turns the window leaves out were evicted by this save; a message no read handed out is new.
    * Turns other invocations stored meanwhile are untouched, and a turn another save already dropped
-   * is never brought back as new. A window none of whose messages a read handed out is new only
-   * when this thread's last read of the conversation was empty and it holds one turn besides system
-   * messages (the first exchange, as LangChain4j's chat memory saves it); otherwise, and when its
-   * messages come from more than one read, it is saved as a replacement, matched by role and words.
-   * A window of several turns after an empty read was built by the application, and turns another
-   * thread stored since that read may be among it (#524): its messages equal in role and words to
-   * stored turns are those turns, the rest are new, and nothing is evicted ({@link
-   * WorkingMemorySessions#mergeWindow}).
+   * is never brought back as new. A window none of whose messages a read handed out is taken for
+   * the continuation of an empty read when one of the conversation is outstanding ({@link
+   * MemoryChatMemoryProvider#takeEmptyRead}): it is appended, and turns other writers stored since
+   * are kept; when it carries all of those turns and more (an application's own window, #524), only
+   * the rest is appended ({@link WorkingMemorySessions#extendWindow}). A window equal to what
+   * another writer stored is a second exchange with the same words and is appended whole (#539
+   * review). Otherwise, and when its messages come from more than one read, it is saved as a
+   * replacement, matched by role and words.
    */
   @Override
   public void updateMessages(Object memoryId, List<ChatMessage> messages) {
@@ -224,7 +224,6 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
           }
         };
     var reads = provider.storeReads();
-    var afterEmptyRead = provider.takeEmptyRead(scope);
     var keptIds = new HashSet<String>();
     var addedMessages = new ArrayList<ChatMessage>();
     var added = new ArrayList<MemoryMessage>();
@@ -239,18 +238,18 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
         added.add(ChatMessages.toTurn(message, now));
       }
     }
+    // Taken only by a save no read is recognised in, so a save from a read never uses up another
+    // caller's empty read.
+    var afterEmptyRead = from.isEmpty() && provider.takeEmptyRead(scope);
     if (from.size() > 1 || (from.isEmpty() && !afterEmptyRead)) {
       sessions.replaceMessages(scope, turnsOf(messages, now), now, attribute);
       return;
     }
-    if (from.isEmpty() && conversationTurns(messages) > 1) {
-      // After an empty read, LangChain4j's chat memory saves the one message it added (its
-      // MessageWindowChatMemory.add saves once per message, and an AI Service adds its system
-      // message and its question in separate calls), so a window with more than one turn was not
-      // computed from that read: an application built it, and turns another thread stored since
-      // the read may be among it (#524). Those are matched by role and words and kept as stored;
-      // the rest are new, and nothing stored is evicted.
-      sessions.mergeWindow(scope, turnsOf(messages, now), now, attribute);
+    if (from.isEmpty()) {
+      // A window computed from an empty read (#524, #539 review): the turns other writers stored
+      // since are kept; the window is appended whole, or, when it continues all of them, only its
+      // remaining messages.
+      sessions.extendWindow(scope, turnsOf(messages, now), now, attribute);
       return;
     }
     var read = from.isEmpty() ? null : from.iterator().next();
@@ -278,13 +277,6 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
             }
           }
         });
-  }
-
-  /** How many of {@code messages} are not system messages. */
-  private static long conversationTurns(List<ChatMessage> messages) {
-    return messages.stream()
-        .filter(m -> ChatMessages.roleOf(m) != MemoryMessage.Role.SYSTEM)
-        .count();
   }
 
   private static List<MemoryMessage> turnsOf(List<ChatMessage> messages, java.time.Instant now) {
