@@ -276,4 +276,142 @@ class ForgetTurnTest {
     assertThat(longTerm.get(SESSION, "stated").map(r -> r.validity().isValidAt(T2)))
         .isEqualTo(Optional.of(true));
   }
+
+  // --- #512 review --------------------------------------------------------------------------
+
+  /**
+   * A session id cleared and used again is another incarnation: forgetting a turn of the new one
+   * never reaches a fact promoted from the old one, even with the same turn id (turn ids are
+   * times).
+   */
+  @Test
+  void aReusedSessionIdDoesNotReachAnEarlierIncarnationsFacts() {
+    longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
+    sessions.extractAndStage(SESSION, new TurnExtractor(), T1);
+    promote();
+    var earlier = turnId(0);
+    sessions.delete(SESSION, T1);
+    sessions.append(SESSION, MemoryMessage.user("Unrelated words.", T0), T0);
+    var again = turnId(0);
+    assertThat(again).isEqualTo(earlier);
+
+    var result = sessions.forgetTurn(SESSION, again, T2);
+
+    assertThat(result.retired()).isEmpty();
+    assertThat(current("user: I moved to Lisbon.")).isTrue();
+  }
+
+  /**
+   * After consolidation folded the episodes promoted from two turns into one summary, forgetting
+   * one turn reaches the summary through the retired episode: flagged while the other episode it
+   * folded is still supported by a live turn, retired when both turns are forgotten.
+   */
+  @Test
+  void forgettingAFoldedEpisodesTurnReachesTheSummary() {
+    longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    twoTurnsExtractedAndPromoted();
+    var lisbon = turnId(0);
+    var bike = turnId(1);
+    var folded =
+        new Compaction("test")
+            .consolidateOlderThan(
+                longTerm,
+                SESSION,
+                com.integrallis.memory.api.model.MemoryType.EPISODIC.id(),
+                java.time.Duration.ZERO,
+                2,
+                (texts, instruction) -> String.join(" | ", texts),
+                EMBEDDER::embed,
+                T2);
+    assertThat(folded.summariesWritten()).isEqualTo(1);
+    var summary =
+        longTerm.records(SESSION).stream()
+            .filter(
+                r ->
+                    r.metadata().containsKey(Derivation.DERIVED_FROM_KEY)
+                        && r.content().contains(" | "))
+            .findFirst()
+            .orElseThrow();
+
+    var once = sessions.forgetTurn(SESSION, lisbon, T2.plusSeconds(1));
+    assertThat(once.flagged()).contains(summary.id());
+    assertThat(
+            longTerm
+                .get(SESSION, summary.id())
+                .orElseThrow()
+                .validity()
+                .isValidAt(T2.plusSeconds(2)))
+        .isTrue();
+
+    var twice = sessions.forgetTurn(SESSION, bike, T2.plusSeconds(3));
+    assertThat(twice.retired()).contains(summary.id());
+    assertThat(
+            longTerm
+                .get(SESSION, summary.id())
+                .orElseThrow()
+                .validity()
+                .isValidAt(T2.plusSeconds(4)))
+        .isFalse();
+  }
+
+  /**
+   * A turn compaction folded out of the transcript can still be forgotten: what was promoted from
+   * it is found by its turn id and handed to the cascade; a folded turn not forgotten counts as
+   * live for a fact that names it.
+   */
+  @Test
+  void aCompactedTurnCanBeForgotten() {
+    longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    twoTurnsExtractedAndPromoted();
+    var lisbon = turnId(0);
+    sessions.update(SESSION, T2, stored -> stored.withMaxTokens(1));
+    var folded = sessions.compact(SESSION, (texts, instruction) -> "earlier turns", 0, T2);
+    assertThat(folded).isEqualTo(2);
+    assertThat(sessions.get(SESSION, T2).orElseThrow().turn(lisbon)).isEmpty();
+
+    var result = sessions.forgetTurn(SESSION, lisbon, T2.plusSeconds(1));
+
+    assertThat(result.found()).isTrue();
+    assertThat(result.retired()).containsExactly(fact("user: I moved to Lisbon.").id());
+    assertThat(current("user: I bought a red bike.")).isTrue();
+  }
+
+  /**
+   * The transcript and the cascade are two steps; forgetting the same turn again runs the cascade
+   * again (a failed cascade is retried by asking again). Here the first call ran under {@code off}.
+   */
+  @Test
+  void forgettingATurnAgainRunsTheCascadeAgain() {
+    longTerm.derivedSourcePolicy(DerivedSourcePolicy.OFF);
+    twoTurnsExtractedAndPromoted();
+    var lisbon = turnId(0);
+    assertThat(sessions.forgetTurn(SESSION, lisbon, T2).untouched()).hasSize(1);
+
+    longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    var again = sessions.forgetTurn(SESSION, lisbon, T2.plusSeconds(1));
+
+    assertThat(again.found()).isTrue();
+    assertThat(again.retired()).containsExactly(fact("user: I moved to Lisbon.").id());
+  }
+
+  /**
+   * A fact another agent promoted from the session's turns is not the session owner's: forgetting
+   * the turn leaves it as it is (the cascade is filtered by the owner's agent).
+   */
+  @Test
+  void anotherAgentsPromotionFromTheSessionIsNotReached() {
+    longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    sessions.append(SESSION.withAgent("planner"), MemoryMessage.user("I moved to Lisbon.", T0), T0);
+    sessions.extractAndStage(SESSION.withAgent("coder"), new TurnExtractor(), T1);
+    promote();
+    assertThat(fact("user: I moved to Lisbon.").scope().agentId()).contains("coder");
+
+    var result = sessions.forgetTurn(SESSION, turnId(0), T2);
+
+    assertThat(result.found()).isTrue();
+    assertThat(result.retired()).isEmpty();
+    assertThat(result.flagged()).isEmpty();
+    assertThat(current("user: I moved to Lisbon.")).isTrue();
+  }
 }

@@ -1,0 +1,136 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.facade;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.DerivedSourcePolicy;
+import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.IsolationPolicy;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.core.TurnExtractor;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * #512 review: forgetting a session turn never reaches a memory of another agent's, even when the
+ * session id and the turn's time are the same, and never names one the caller cannot read.
+ */
+class ForgetTurnIsolationTest {
+
+  private static final Embedder EMBEDDER =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var vector = new float[8];
+          vector[Math.floorMod(text.hashCode(), 8)] = 1;
+          return vector;
+        }
+
+        @Override
+        public int dimension() {
+          return 8;
+        }
+      };
+
+  private static final MemoryScope JORDAN = MemoryScope.of("acme", "jordan");
+  private static final Principal PLANNER = Principal.agent("planner", "acme", "jordan");
+  private static final Principal CODER = Principal.agent("coder", "acme", "jordan");
+  private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
+  private static final Instant T1 = Instant.parse("2026-04-01T00:00:00Z");
+
+  @Test
+  void anAgentsForgetNeverRetiresOrNamesAnotherAgentsPrivateFact() {
+    try (var memory =
+        Memory.builder().embedder(EMBEDDER).clock(Clock.fixed(T1, ZoneOffset.UTC)).build()) {
+      memory.engine().derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+      memory.secured().isolation(new IsolationPolicy(false, false, true, List.of()));
+      var plannerSession = JORDAN.withAgent("planner").withSession("s1");
+      memory.append(
+          PLANNER, plannerSession, MemoryMessage.user("Planner secret: launch code 4471.", T0));
+      memory.extract(PLANNER, plannerSession, new TurnExtractor());
+      memory.promote(PLANNER, plannerSession);
+      var fact =
+          memory.engine().records(JORDAN).stream()
+              .filter(r -> r.content().contains("4471"))
+              .findFirst()
+              .orElseThrow();
+      memory.clearSession(PLANNER, plannerSession);
+
+      var coderSession = JORDAN.withAgent("coder").withSession("s1");
+      memory.append(CODER, coderSession, MemoryMessage.user("Coder: unrelated words.", T0));
+      var coderTurn = memory.session(CODER, coderSession).orElseThrow().messages().get(0).turnId();
+
+      var result = memory.forgetTurn(CODER, coderSession, coderTurn);
+
+      assertThat(result.retired()).doesNotContain(fact.id());
+      assertThat(result.flagged()).doesNotContain(fact.id());
+      assertThat(result.untouched()).doesNotContain(fact.id());
+      assertThat(memory.engine().get(JORDAN, fact.id()).orElseThrow().validity().isValidAt(T1))
+          .isTrue();
+    }
+  }
+
+  /**
+   * A session no agent owns is writable by every agent of the user, but a fact the planner promoted
+   * from it stays the planner's: the coder forgetting the turn neither retires nor names it.
+   */
+  @Test
+  void aSharedSessionsForgetDoesNotReachAnotherAgentsPrivateFact() {
+    try (var memory =
+        Memory.builder().embedder(EMBEDDER).clock(Clock.fixed(T1, ZoneOffset.UTC)).build()) {
+      memory.engine().derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+      memory.secured().isolation(new IsolationPolicy(false, false, true, List.of()));
+      var shared = JORDAN.withSession("s2");
+      memory.append(
+          Principal.user("jordan", "acme"), shared, MemoryMessage.user("Kickoff notes.", T0));
+      var plannerSession = JORDAN.withAgent("planner").withSession("s2");
+      memory.append(
+          PLANNER, plannerSession, MemoryMessage.user("Planner secret: launch code 4471.", T1));
+      memory.extract(PLANNER, plannerSession, new TurnExtractor());
+      memory.promote(PLANNER, plannerSession);
+      var fact =
+          memory.engine().records(JORDAN).stream()
+              .filter(r -> r.content().contains("4471"))
+              .findFirst()
+              .orElseThrow();
+      var turn =
+          memory
+              .session(CODER, JORDAN.withAgent("coder").withSession("s2"))
+              .orElseThrow()
+              .messages()
+              .stream()
+              .filter(m -> m.content().contains("4471"))
+              .findFirst()
+              .orElseThrow()
+              .turnId();
+
+      var result = memory.forgetTurn(CODER, JORDAN.withAgent("coder").withSession("s2"), turn);
+
+      assertThat(result.found()).isTrue();
+      assertThat(result.retired()).doesNotContain(fact.id());
+      assertThat(result.flagged()).doesNotContain(fact.id());
+      assertThat(result.untouched()).doesNotContain(fact.id());
+      assertThat(memory.engine().get(JORDAN, fact.id()).orElseThrow().validity().isValidAt(T1))
+          .isTrue();
+    }
+  }
+}
