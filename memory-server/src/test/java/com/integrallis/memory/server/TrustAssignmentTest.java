@@ -43,7 +43,9 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     properties = {
       "memory.server.trust.authoritative=payroll",
-      "memory.server.trust.untrusted=web-scraper"
+      "memory.server.trust.untrusted=web-scraper",
+      // SHA-256 of "test-payroll-secret": payroll writes only with its credential (#504 review).
+      "memory.server.trust.credentials=768aba7611380d29bb01910b78b15540a3a9bfe8e7b9ec4bd74cc21dc4e16def:source:*:payroll"
     })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -92,25 +94,40 @@ class TrustAssignmentTest {
   private String storeAs(String userId, String text) throws Exception {
     var body =
         mvc.perform(
-                post("/api/v1/memories")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(
-                        json.writeValueAsString(
-                            Authored.body(
-                                Map.of(
-                                    "text",
-                                    text,
-                                    "memoryType",
-                                    "semantic",
-                                    "userId",
-                                    userId,
-                                    "namespace",
-                                    "trust")))))
+                credentialed(
+                    post("/api/v1/memories")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                            json.writeValueAsString(
+                                Authored.body(
+                                    Map.of(
+                                        "text",
+                                        text,
+                                        "memoryType",
+                                        "semantic",
+                                        "userId",
+                                        userId,
+                                        "namespace",
+                                        "trust")))),
+                    userId))
             .andExpect(status().isCreated())
             .andReturn()
             .getResponse()
             .getContentAsString();
     return json.readTree(body).path("data").path("id").asString();
+  }
+
+  /**
+   * The payroll source's own credential (#504 review): a write as a trusted source presents it, and
+   * nothing else raises trust.
+   */
+  private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+      credentialed(
+          org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+          String source) {
+    return "payroll".equals(source)
+        ? request.header("X-Trust-Credential", "test-payroll-secret")
+        : request;
   }
 
   @Test
@@ -144,17 +161,19 @@ class TrustAssignmentTest {
    */
   private String storeInto(String namespace, String source, String text) throws Exception {
     return mvc.perform(
-            post("/api/v1/memories")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    json.writeValueAsString(
-                        Authored.body(
-                            Map.of(
-                                "text", text,
-                                "memoryType", "semantic",
-                                "userId", "jordan",
-                                "source", source,
-                                "namespace", namespace)))))
+            credentialed(
+                post("/api/v1/memories")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        json.writeValueAsString(
+                            Authored.body(
+                                Map.of(
+                                    "text", text,
+                                    "memoryType", "semantic",
+                                    "userId", "jordan",
+                                    "source", source,
+                                    "namespace", namespace)))),
+                source))
         .andExpect(status().isCreated())
         .andReturn()
         .getResponse()

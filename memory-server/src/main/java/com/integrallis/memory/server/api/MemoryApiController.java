@@ -121,6 +121,7 @@ public class MemoryApiController {
   private final com.integrallis.memory.mcp.MemoryTools tools;
   private final com.integrallis.memory.server.trunk.TrunkService trunks;
   private final com.integrallis.memory.api.provenance.TrustPolicy trustPolicy;
+  private final com.integrallis.memory.server.access.TrustCredentials trustCredentials;
   private final com.integrallis.memory.api.inference.FactExtractor factExtractor;
   private final org.springframework.beans.factory.ObjectProvider<
           com.integrallis.memory.api.inference.Summarizer>
@@ -136,6 +137,7 @@ public class MemoryApiController {
       com.integrallis.memory.mcp.MemoryTools tools,
       com.integrallis.memory.server.trunk.TrunkService trunks,
       com.integrallis.memory.api.provenance.TrustPolicy trustPolicy,
+      com.integrallis.memory.server.access.TrustCredentials trustCredentials,
       com.integrallis.memory.api.inference.FactExtractor factExtractor,
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.inference.Summarizer>
@@ -148,6 +150,7 @@ public class MemoryApiController {
     this.tools = tools;
     this.trunks = trunks;
     this.trustPolicy = trustPolicy;
+    this.trustCredentials = trustCredentials;
     this.factExtractor = factExtractor;
     this.summarizers = summarizers;
     this.serverRetrievalMode = serverRetrievalMode;
@@ -164,6 +167,10 @@ public class MemoryApiController {
               value = ERASURE_EPOCH_REQUEST,
               required = false)
           Long readEpoch,
+      @org.springframework.web.bind.annotation.RequestHeader(
+              value = com.integrallis.memory.server.access.TrustCredentials.HEADER,
+              required = false)
+          String trustCredential,
       @Valid @RequestBody MemoryRequest request) {
     requireKnownType(request.memoryType());
 
@@ -186,13 +193,16 @@ public class MemoryApiController {
     // Keyed on where the CONTENT came from, not on who wrote the record. The attack this defends
     // against induces the agent to store the poison itself, so writer identity is the attacker's
     // identity too; the ingestion path is not.
-    var source =
+    // Raised trust is bound to the credential presented, never to the body (#504 review, owner
+    // decision "restrict first"): a source the deployment trusts above REPORTED writes only with
+    // its own X-Trust-Credential, and naming it without one is refused before anything runs.
+    var named =
         request.source() == null || request.source().isBlank()
-            ? request.userId()
-            : request.source();
-    metadata.put(
-        com.integrallis.memory.api.provenance.Trust.TRUST_KEY,
-        trustPolicy.trustFor(tenant, source).declared());
+            ? java.util.Optional.<String>empty()
+            : java.util.Optional.of(request.source());
+    trustCredentials
+        .trustFor(trustPolicy, tenant, named, request.userId(), trustCredential)
+        .putInto(metadata);
     putCsv(metadata, "topics", request.topics());
     putCsv(metadata, "entities", request.entities());
     if (request.sessionId() != null && !request.sessionId().isBlank()) {
@@ -661,6 +671,10 @@ public class MemoryApiController {
               value = ERASURE_EPOCH_REQUEST,
               required = false)
           Long readEpoch,
+      @org.springframework.web.bind.annotation.RequestHeader(
+              value = com.integrallis.memory.server.access.TrustCredentials.HEADER,
+              required = false)
+          String trustCredential,
       @Valid @RequestBody MemoryRequest request) {
     requireKnownType(type);
     refuseCreateOnlyFields(request);
@@ -688,9 +702,18 @@ public class MemoryApiController {
     }
 
     // The engine's own provenance (version links, dreaming's stamps) is not the caller's to carry
-    // into a new version; the engine stamps it again.
+    // into a new version; the engine stamps it again. New text carries neither the old version's
+    // trust nor its verifications (#515 review): it is believed as far as the request's own
+    // credential earns, as a create is, and nobody has verified it yet. The same text keeps both.
     var metadata =
-        com.integrallis.memory.api.provenance.EngineProvenance.withoutReserved(old.metadata());
+        com.integrallis.memory.api.provenance.EngineProvenance.forNewVersion(
+            old.metadata(), old.content(), request.text());
+    if (!request.text().equals(old.content())) {
+      trustCredentials
+          .trustFor(
+              trustPolicy, tenant, java.util.Optional.empty(), request.userId(), trustCredential)
+          .putInto(metadata);
+    }
     // An update is a new write by whoever made it: the requester's authority replaces the old one.
     metadata.put(WriteAuthority.KEY, authorityOf(request).name());
     putCsv(metadata, "topics", request.topics());
@@ -1156,7 +1179,8 @@ public class MemoryApiController {
           named
               + " not accepted on an update: an update replaces the text, authority, topics,"
               + " entities, pin, status, staleAfter and attestation, and keeps the old version's"
-              + " claim, valid time, trust and session. Store a new memory to change those.");
+              + " claim, valid time and session (and its trust and verifications when the text is"
+              + " unchanged). Store a new memory to change those.");
     }
   }
 

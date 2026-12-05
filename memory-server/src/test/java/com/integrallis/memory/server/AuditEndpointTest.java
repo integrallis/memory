@@ -50,7 +50,14 @@ import org.springframework.test.web.servlet.MockMvc;
  * Each looked like a small follow-up on its own; together they were most of the audit story being
  * unreachable by anyone not writing Java against the facade.
  */
-@SpringBootTest(properties = {"memory.server.facts.enabled=false"})
+// The verifier credential (#504 review): SHA-256 of "test-verifier-secret", an AUTHORITATIVE
+// verifier.
+@SpringBootTest(
+    properties = {
+      "memory.server.facts.enabled=false",
+      "memory.server.trust.authoritative=auditor",
+      "memory.server.trust.credentials=dd8ef00728e3b455c7b18e84f518c5195af752963391c5e62d89cc6007712675:verifier:*:auditor"
+    })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class AuditEndpointTest {
@@ -143,6 +150,7 @@ class AuditEndpointTest {
   void verifyRecordsTheEvent() throws Exception {
     mvc.perform(
             post("/api/v1/audit/verify")
+                .header("X-Trust-Credential", "test-verifier-secret")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
@@ -151,9 +159,9 @@ class AuditEndpointTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.trust", is("AUTHORITATIVE")))
         .andExpect(jsonPath("$.data.verifications", hasSize(1)))
-        // The verifier is the principal the server established, never the body's "by" (#474's
-        // class): "payroll" in the body is ignored.
-        .andExpect(jsonPath("$.data.verifications[0].by", is("jordan")));
+        // The verifier is the credential's principal, never the body's "by" (#474's class, #504
+        // review): "payroll" in the body is ignored.
+        .andExpect(jsonPath("$.data.verifications[0].by", is("auditor")));
   }
 
   @Test
@@ -164,6 +172,7 @@ class AuditEndpointTest {
     // it, and this is the ordinary clock-and-backfill mistake rather than a server fault.
     mvc.perform(
             post("/api/v1/audit/verify")
+                .header("X-Trust-Credential", "test-verifier-secret")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
@@ -178,6 +187,7 @@ class AuditEndpointTest {
   void verifyingAnAbsentMemoryIsNotFound() throws Exception {
     mvc.perform(
             post("/api/v1/audit/verify")
+                .header("X-Trust-Credential", "test-verifier-secret")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """

@@ -13,7 +13,7 @@ verified:
 memory.id: "contact-preference-1"
 memory.tenant: "acme"
 memory.scope: "jordan"
-memory.contentHash: "aa6f4d29b3633b90919601d5c1aac41cc3f02c1bdd96031e753cc252dd53dfe9"
+memory.contentHash: "bbbaf91db2574cf06a3b4fb2b9dccc1e410cc216524162f73e9745984d43496e"
 memory.validFrom: "2026-03-01T09:00:00Z"
 memory.validTo: "2026-04-01T09:00:00Z"
 memory.recordedAt: "2026-03-01T09:00:00Z"
@@ -28,6 +28,7 @@ memory.metadata:
   "subject": "jordan"
   "supersededBy": "contact-preference-2"
   "trust": "CORROBORATED"
+  "trustRaisedBy": "riley"
 ---
 Jordan prefers email for project updates.
 

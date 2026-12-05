@@ -89,14 +89,17 @@ public class OkfController {
   private final Memory memory;
   private final OkfImportLimits limits;
   private final com.integrallis.memory.api.provenance.TrustPolicy trustPolicy;
+  private final com.integrallis.memory.server.access.TrustCredentials trustCredentials;
 
   public OkfController(
       Memory memory,
       OkfImportLimits limits,
-      com.integrallis.memory.api.provenance.TrustPolicy trustPolicy) {
+      com.integrallis.memory.api.provenance.TrustPolicy trustPolicy,
+      com.integrallis.memory.server.access.TrustCredentials trustCredentials) {
     this.memory = memory;
     this.limits = limits;
     this.trustPolicy = trustPolicy;
+    this.trustCredentials = trustCredentials;
   }
 
   /**
@@ -135,12 +138,28 @@ public class OkfController {
   /** A bundle imported into the caller's scope; the answer is the import report. */
   @PostMapping("/import")
   public ResponseEntity<ApiResponse<Map<String, Object>>> importBundle(
+      @org.springframework.web.bind.annotation.RequestHeader(
+              value = com.integrallis.memory.server.access.TrustCredentials.HEADER,
+              required = false)
+          String trustCredential,
       @Valid @RequestBody ImportCommand command) {
     if (command.files().isEmpty()) {
       throw new IllegalArgumentException("files is empty: an OKF bundle has at least one file");
     }
     limits.requireWithin(command.files());
     var tenant = namespaceOf(command.namespace());
+    // Trust is the receiver's to assign (#454 review), and raised trust is bound to the
+    // credential presented (#504 review): when the import source is trusted above REPORTED, only
+    // its own X-Trust-Credential may import, and anyone else is refused before anything is read.
+    var trust =
+        trustCredentials
+            .trustFor(
+                trustPolicy,
+                tenant,
+                java.util.Optional.of(IMPORT_SOURCE),
+                IMPORT_SOURCE,
+                trustCredential)
+            .trust();
     var who = principalOf(command.userId(), tenant, command.agentId());
     var scope = MemoryScope.of(tenant, command.userId());
     if (command.agentId() != null && !command.agentId().isBlank()) {
@@ -154,10 +173,8 @@ public class OkfController {
     }
     try {
       OkfExport.writeTree(new TreeMap<>(command.files()), bundle);
-      // Trust is the receiver's to assign (#454 review): what the TrustPolicy gives the import
-      // source, for the records and every verification their bundle carries.
-      var report =
-          memory.importOkf(who, scope, bundle, trustPolicy.trustFor(tenant, IMPORT_SOURCE));
+      // The import source's trust, for the records and every verification their bundle carries.
+      var report = memory.importOkf(who, scope, bundle, trust);
       return ResponseEntity.ok(
           ApiResponse.success(
               report.fields(),

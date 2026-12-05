@@ -1,11 +1,15 @@
 name: audit-verify-records-the-established-principal
-source: "#474's class; POST /api/v1/audit/verify records the principal the server established as the verifier (SecuredMemoryStore.verify stamps it), never the body's by"
+source: "#474's class; POST /api/v1/audit/verify records the principal the server established as the verifier (SecuredMemoryStore.verify stamps it), never the body's by. Since the #504 review that principal is the verifier whose X-Trust-Credential the request presents"
 story: >-
   When a verification is recorded against my memory, the verification names who the server knows
   is acting. Whatever name the request body puts in "by" is not what the audit trail records, so
   nobody can put an auditor's name on a check the auditor never made.
-# Synthetic functional fixture, not a benchmark. No model is involved.
+# Synthetic functional fixture, not a benchmark. No model is involved. The digest is SHA-256 of
+# "e2e-verifier-secret".
 server:
+  env:
+    MEMORY_TRUST_CORROBORATED: auditor
+    MEMORY_TRUST_CREDENTIALS: "4ca29f640853d931951ad67069b763066884f6c420839f6659d4307962ac6697:verifier:*:auditor"
   config:
     facts: "false"
 steps:
@@ -15,14 +19,15 @@ steps:
     request:
       method: POST
       path: /api/v1/audit/verify
+      headers: {X-Trust-Credential: e2e-verifier-secret}
       body: {tenantId: default, subjectId: tova, memoryId: "${fact}", by: chief-auditor, at: "2099-01-01T00:00:00Z", conferred: CORROBORATED}
     expect:
       status: 200
-      fields: {data.verifications.0.by: tova}
+      fields: {data.verifications.0.by: auditor}
       excludes: ["chief-auditor"]
   - note: read back, the verification names the same principal
     request: {method: GET, path: "/api/v1/audit/verifications?tenantId=default&subjectId=tova&id=${fact}"}
     expect:
       status: 200
-      fields: {data.0.by: tova}
+      fields: {data.0.by: auditor}
       excludes: ["chief-auditor"]

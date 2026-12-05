@@ -84,6 +84,18 @@ Where the token may go (#253):
 - Redirects are not followed, so a server cannot forward the request and its token to another
   origin. A 3xx answer is exit 1, naming where it pointed.
 
+### A trust credential
+
+A server that trusts a source above `REPORTED` accepts that source's writes only with its
+`X-Trust-Credential` (`memory.server.trust.credentials`, [rest-api.md](../rest-api.md)). In remote
+mode the CLI sends `MEMORY_TRUST_CREDENTIAL` as that header on `remember`, `update` and `import`,
+under the token's transport rule: never over plain `http://` to a host that is not loopback
+without `--insecure-token`. It is read from the environment only, never from a flag, so it stays
+out of shell history and process listings; without it nothing is sent, and a write naming a trusted
+source, or an import when `okf-import` is trusted, is refused (exit 3). Embedded mode has no
+credentials: the store's files are the operator's. The Spring AI and LangChain4j adapters run in
+the application's process and set trust through the library, so they take no trust credential.
+
 ### Precedence
 
 Highest first: a flag, an environment variable, the selected profile, the default. The backend is

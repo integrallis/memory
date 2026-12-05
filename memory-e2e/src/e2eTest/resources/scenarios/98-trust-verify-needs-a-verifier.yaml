@@ -1,0 +1,63 @@
+name: trust-verify-needs-a-verifier
+source: "#504 review, owner decision 'restrict first'; POST /api/v1/audit/verify requires an X-Trust-Credential with the verifier or operator role and confers no trust above the verifier's own (TrustPolicy for its id)"
+story: >-
+  A writer who holds the server's token cannot make their own memory authoritative by recording a
+  verification of it. Only a verifier the deployment issued a credential to can record one, and it
+  can confer no more trust than the deployment gives that verifier.
+# Synthetic functional fixture, not a benchmark. No model is involved. The digests are SHA-256 of
+# "e2e-verifier-secret" and "e2e-crm-secret".
+server:
+  env:
+    MEMORY_TRUST_CORROBORATED: auditor
+    MEMORY_TRUST_CREDENTIALS: "4ca29f640853d931951ad67069b763066884f6c420839f6659d4307962ac6697:verifier:*:auditor,0ce768ded7437e984cabe3079e40e0e81936f479421bf26670cb40fc1a8d5627:source:*:crm-export"
+  config:
+    facts: "false"
+steps:
+  - remember: {userId: tova, authority: HUMAN, text: "Tova's badge number is on file."}
+    save: {fact: data.id}
+    expect:
+      status: 201
+      fields: {data.metadata.trust: REPORTED}
+  - note: a plain writer, holding only the server token, cannot verify, so cannot raise trust
+    request:
+      method: POST
+      path: /api/v1/audit/verify
+      body: {tenantId: default, subjectId: tova, memoryId: "${fact}", at: "2099-01-01T00:00:00Z", conferred: AUTHORITATIVE}
+    expect:
+      status: 403
+  - note: a credential without the verifier role is refused the same way
+    request:
+      method: POST
+      path: /api/v1/audit/verify
+      headers: {X-Trust-Credential: e2e-crm-secret}
+      body: {tenantId: default, subjectId: tova, memoryId: "${fact}", at: "2099-01-01T00:00:00Z", conferred: AUTHORITATIVE}
+    expect:
+      status: 403
+  - note: the verifier cannot confer more than its own trust (CORROBORATED)
+    request:
+      method: POST
+      path: /api/v1/audit/verify
+      headers: {X-Trust-Credential: e2e-verifier-secret}
+      body: {tenantId: default, subjectId: tova, memoryId: "${fact}", at: "2099-01-01T00:00:00Z", conferred: AUTHORITATIVE}
+    expect:
+      status: 403
+  - note: nothing above was recorded; the memory is still REPORTED
+    request: {method: GET, path: "/api/v1/audit/verifications?tenantId=default&subjectId=tova&id=${fact}"}
+    expect:
+      status: 200
+      count: {data: 0}
+  - note: up to its own trust it may, and the verification names the verifier
+    request:
+      method: POST
+      path: /api/v1/audit/verify
+      headers: {X-Trust-Credential: e2e-verifier-secret}
+      body: {tenantId: default, subjectId: tova, memoryId: "${fact}", by: chief-auditor, at: "2099-01-01T00:00:00Z", conferred: CORROBORATED}
+    expect:
+      status: 200
+      fields: {data.trust: CORROBORATED, data.verifications.0.by: auditor}
+      excludes: ["chief-auditor"]
+  - note: the configuration report says how many trust credentials are configured, naming none
+    config: {}
+    expect:
+      fields: {data.trustCredentials: "2", data.trust.raisedWithoutCredentialAtStart: "0"}
+      excludes: ["4ca29f6408", "crm-export"]

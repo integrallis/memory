@@ -134,6 +134,10 @@ public final class ProjectionWriteBack {
           MemoryStore.SUPERSEDED_BY_KEY,
           MemoryStore.SUPERSEDES_KEY,
           Trust.TRUST_KEY,
+          // What raised the old reading and who verified it describe that reading, not the edit
+          // (#515 review).
+          Trust.RAISED_BY_KEY,
+          com.integrallis.memory.api.provenance.Verification.VERIFIED_KEY,
           WriteAuthority.KEY,
           PII_KEY,
           PII_SENSITIVITY_KEY);

@@ -359,9 +359,11 @@ final class EmbeddedBackend implements Backend {
             .get(principal(), segment(), id)
             .orElseThrow(() -> CliException.notFound("no memory " + id));
     // The engine's own provenance (version links, dreaming's stamps) is not the caller's to carry
-    // into a new version; the engine stamps it again.
+    // into a new version; the engine stamps it again. New text carries neither the old version's
+    // trust nor its verifications (#515 review); the same text keeps both.
     var metadata =
-        com.integrallis.memory.api.provenance.EngineProvenance.withoutReserved(old.metadata());
+        com.integrallis.memory.api.provenance.EngineProvenance.forNewVersion(
+            old.metadata(), old.content(), text);
     metadata.put(WriteAuthority.KEY, authority.name());
     metadata.remove(LifecycleMaintenance.PINNED_KEY);
     if (!text.equals(old.content())) {

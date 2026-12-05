@@ -39,7 +39,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 /** #50 and #51 over HTTP: a record's journal history and its verifications. */
-@SpringBootTest(properties = "memory.server.audit.journal=build/journal-history-test.ndjson")
+// The verifier credential (#504 review): SHA-256 of "test-verifier-secret", an AUTHORITATIVE
+// verifier.
+@SpringBootTest(
+    properties = {
+      "memory.server.audit.journal=build/journal-history-test.ndjson",
+      "memory.server.trust.authoritative=hr-directory",
+      "memory.server.trust.credentials=dd8ef00728e3b455c7b18e84f518c5195af752963391c5e62d89cc6007712675:verifier:*:hr-directory"
+    })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class JournalHistoryHttpTest {
@@ -158,6 +165,7 @@ class JournalHistoryHttpTest {
     var id = created.path("data").path("id").asString();
     mvc.perform(
             post("/api/v1/audit/verify")
+                .header("X-Trust-Credential", "test-verifier-secret")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     json.writeValueAsString(
@@ -182,8 +190,8 @@ class JournalHistoryHttpTest {
                 .param("subjectId", "jh-kim")
                 .param("id", id))
         .andExpect(jsonPath("$.data", hasSize(1)))
-        // The established principal, never the body's "by" (#489).
-        .andExpect(jsonPath("$.data[0].by", is("jh-kim")))
+        // The credential's principal, never the body's "by" (#489, #504 review).
+        .andExpect(jsonPath("$.data[0].by", is("hr-directory")))
         .andExpect(jsonPath("$.data[0].conferred", is("AUTHORITATIVE")));
   }
 }

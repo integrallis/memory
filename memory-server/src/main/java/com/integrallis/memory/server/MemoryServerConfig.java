@@ -311,6 +311,39 @@ public class MemoryServerConfig {
   }
 
   /**
+   * The credentials that raise trust (#504 review, owner decision "restrict first"): a trusted
+   * source's writes and a verifier's verifications need one, sent as {@code X-Trust-Credential};
+   * the server token and the request body never raise trust. Empty by default: nothing can then be
+   * written above REPORTED, and no verification can be recorded.
+   */
+  @Bean
+  public com.integrallis.memory.server.access.TrustCredentials trustCredentials(
+      @Value("${memory.server.trust.credentials:}") String credentials) {
+    var parsed = com.integrallis.memory.server.access.TrustCredentials.parse(credentials);
+    System.out.println("[memory-server] trust credentials: " + parsed.size());
+    return parsed;
+  }
+
+  /**
+   * The records the store held at start above REPORTED with nothing recorded as raising them (#515
+   * review): raised before raised trust was bound to a credential. They keep their trust; the count
+   * is reported on /config so an operator learns they exist.
+   */
+  @Bean
+  public com.integrallis.memory.server.access.TrustAudit trustAudit(
+      com.integrallis.memory.facade.Memory memory) {
+    var audit = com.integrallis.memory.server.access.TrustAudit.of(memory.engine());
+    if (audit.raisedWithoutCredential() > 0) {
+      System.out.println(
+          "[memory-server] trust: "
+              + audit.raisedWithoutCredential()
+              + " current records are above REPORTED with nothing recorded as raising them"
+              + " (raised before trust was bound to a credential); they keep their trust");
+    }
+    return audit;
+  }
+
+  /**
    * Which writers this deployment believes, from configuration the caller cannot reach.
    *
    * <p>Format: {@code memory.server.trust.authoritative=payroll,hr-system} and the same for {@code

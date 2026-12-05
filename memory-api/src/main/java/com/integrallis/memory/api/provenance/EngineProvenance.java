@@ -81,6 +81,24 @@ public final class EngineProvenance {
     return out;
   }
 
+  /**
+   * What a new version of a record carries from the old one's {@code metadata}: {@link
+   * #withoutReserved}, and, when the text changes, without its trust, what raised it and its
+   * verifications (#515 review). They describe the old text; carried onto new text, a writer could
+   * put its own words at a source's trust or under a verification of other words. The same text
+   * re-stored keeps them.
+   */
+  public static java.util.HashMap<String, String> forNewVersion(
+      Map<String, String> metadata, String oldText, String newText) {
+    var out = withoutReserved(metadata);
+    if (!java.util.Objects.equals(oldText, newText)) {
+      out.remove(Trust.TRUST_KEY);
+      out.remove(Trust.RAISED_BY_KEY);
+      out.remove(Verification.VERIFIED_KEY);
+    }
+    return out;
+  }
+
   /** The first key of {@code metadata} only the engine writes, if any. */
   public static Optional<String> reservedKeyIn(Map<String, String> metadata) {
     for (var key : metadata.keySet()) {

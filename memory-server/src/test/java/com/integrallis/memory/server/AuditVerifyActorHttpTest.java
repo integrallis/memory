@@ -41,12 +41,20 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * {@code POST /api/v1/audit/verify} records the principal the server established as the verifier,
- * never the request body's {@code by} (the class of #474). Before, the verification event named
- * whoever the body said, so anyone could put an auditor's name on a check and lift the memory's
- * trust under it. A read-only attachment refuses the verification, as every other write.
+ * {@code POST /api/v1/audit/verify} records the verifier the server established, never the request
+ * body's {@code by} (the class of #474). Before, the verification event named whoever the body
+ * said, so anyone could put an auditor's name on a check and lift the memory's trust under it.
+ * Since the #504 review the verifier is the principal of the {@code X-Trust-Credential} presented,
+ * which must carry the verifier or operator role; a plain writer cannot verify. A read-only
+ * attachment refuses the verification, as every other write. The digest is SHA-256 of
+ * "test-verifier-secret".
  */
-@SpringBootTest(properties = {"memory.server.facts.enabled=false"})
+@SpringBootTest(
+    properties = {
+      "memory.server.facts.enabled=false",
+      "memory.server.trust.corroborated=auditor",
+      "memory.server.trust.credentials=dd8ef00728e3b455c7b18e84f518c5195af752963391c5e62d89cc6007712675:verifier:*:auditor"
+    })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class AuditVerifyActorHttpTest {
@@ -113,11 +121,12 @@ class AuditVerifyActorHttpTest {
 
     mvc.perform(
             post("/api/v1/audit/verify")
+                .header("X-Trust-Credential", "test-verifier-secret")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(verification("ivo", id, "chief-auditor@acme")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.verifications", hasSize(1)))
-        .andExpect(jsonPath("$.data.verifications[0].by", is("ivo")))
+        .andExpect(jsonPath("$.data.verifications[0].by", is("auditor")))
         .andExpect(content().string(not(containsString("chief-auditor@acme"))));
 
     mvc.perform(
@@ -126,7 +135,7 @@ class AuditVerifyActorHttpTest {
                 .param("subjectId", "ivo")
                 .param("id", id))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data[0].by", is("ivo")));
+        .andExpect(jsonPath("$.data[0].by", is("auditor")));
   }
 
   @Test
@@ -135,10 +144,11 @@ class AuditVerifyActorHttpTest {
 
     mvc.perform(
             post("/api/v1/audit/verify")
+                .header("X-Trust-Credential", "test-verifier-secret")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(verification("pia", id, null)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.verifications[0].by", is("pia")));
+        .andExpect(jsonPath("$.data.verifications[0].by", is("auditor")));
   }
 
   @Test
@@ -148,11 +158,12 @@ class AuditVerifyActorHttpTest {
             post("/api/v1/attachments")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    "{\"userId\":\"rua\",\"namespace\":\"acme\",\"scope\":\"rua\",\"mode\":\"READ_ONLY\"}"))
+                    "{\"userId\":\"auditor\",\"namespace\":\"acme\",\"scope\":\"rua\",\"mode\":\"READ_ONLY\"}"))
         .andExpect(status().isOk());
 
     mvc.perform(
             post("/api/v1/audit/verify")
+                .header("X-Trust-Credential", "test-verifier-secret")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(verification("rua", id, "rua")))
         .andExpect(status().isForbidden());
@@ -160,6 +171,23 @@ class AuditVerifyActorHttpTest {
             get("/api/v1/audit/verifications")
                 .param("tenantId", "acme")
                 .param("subjectId", "rua")
+                .param("id", id))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data", hasSize(0)));
+  }
+
+  @Test
+  void aPlainWriterCannotVerify() throws Exception {
+    var id = remember("sol", "Sol's laptop is asset 4471.");
+    mvc.perform(
+            post("/api/v1/audit/verify")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(verification("sol", id, "sol")))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            get("/api/v1/audit/verifications")
+                .param("tenantId", "acme")
+                .param("subjectId", "sol")
                 .param("id", id))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data", hasSize(0)));

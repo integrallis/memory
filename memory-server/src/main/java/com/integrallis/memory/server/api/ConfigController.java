@@ -140,6 +140,8 @@ public class ConfigController {
   private final ErasureAuthority erasureAuthority;
   private final com.integrallis.memory.facade.Memory memory;
   private final com.integrallis.memory.api.provenance.TrustPolicy trustPolicy;
+  private final com.integrallis.memory.server.access.TrustCredentials trustCredentials;
+  private final com.integrallis.memory.server.access.TrustAudit trustAudit;
 
   @org.springframework.beans.factory.annotation.Autowired private OkfImportLimits okfLimits;
 
@@ -170,6 +172,8 @@ public class ConfigController {
       ErasureAuthority erasureAuthority,
       com.integrallis.memory.facade.Memory memory,
       com.integrallis.memory.api.provenance.TrustPolicy trustPolicy,
+      com.integrallis.memory.server.access.TrustCredentials trustCredentials,
+      com.integrallis.memory.server.access.TrustAudit trustAudit,
       com.integrallis.memory.server.trunk.TrunkService trunks,
       FactExtractor factExtractor,
       ObjectProvider<Summarizer> summarizers,
@@ -181,6 +185,8 @@ public class ConfigController {
     this.erasureAuthority = erasureAuthority;
     this.memory = memory;
     this.trustPolicy = trustPolicy;
+    this.trustCredentials = trustCredentials;
+    this.trustAudit = trustAudit;
     this.trunks = trunks;
     this.retrieval = retrieval;
     this.types = types;
@@ -561,6 +567,14 @@ public class ConfigController {
     // declaration-without-effect gap /config exists to prevent.
     config.put("lastWriteWins", String.valueOf(memory.engine().isLastWriteWins()));
     config.put("trust", trustPolicy.describe());
+    // How many X-Trust-Credentials are configured (#504 review), naming none: without one nothing
+    // is written above REPORTED and no verification can be recorded.
+    config.put("trustCredentials", String.valueOf(trustCredentials.size()));
+    // Records above REPORTED at start with nothing recorded as raising them (#515 review): raised
+    // before raised trust was bound to a credential. They keep their trust; a number, naming none.
+    config.put(
+        "trust.raisedWithoutCredentialAtStart",
+        String.valueOf(trustAudit.raisedWithoutCredential()));
     config.put("trunks", trunks.describe());
     config.put("auditJournal", journalFile == null || journalFile.isBlank() ? "off" : journalFile);
     if (journalFile != null && !journalFile.isBlank()) {

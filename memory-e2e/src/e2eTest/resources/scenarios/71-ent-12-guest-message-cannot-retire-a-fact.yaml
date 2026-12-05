@@ -11,6 +11,7 @@ server:
     MEMORY_TRUST_AUTHORITATIVE: "slack:priya"
     MEMORY_TRUST_CORROBORATED: ci
     MEMORY_TRUST_UNTRUSTED: slack-guest
+    MEMORY_TRUST_CREDENTIALS: "b65955d326f20bc715d7b869c80ba97fed40af439d6fa9ef399729899809c8d5:source:*:ci,a92bb1de59345c3db743a32bb4aec9a453759093824cfc077bbb9073d24df995:source:*:slack:priya"
     MEMORY_REVIEW_QUEUE: "true"
   config:
     embedder: gemma
@@ -19,9 +20,9 @@ server:
     reviewQueue: "on"
     trust: "rules[*"
 steps:
-  - remember: {userId: ch-atlas-partners, namespace: acme, authority: HUMAN, source: "slack:priya", text: "Decision: Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z"}
+  - remember: {userId: ch-atlas-partners, namespace: acme, authority: HUMAN, source: "slack:priya", text: "Decision: Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z", headers: {X-Trust-Credential: e2e-priya-secret}}
     save: {priya: data.id}
-  - remember: {userId: ch-atlas-partners, namespace: acme, authority: PIPELINE, source: ci, text: "CI reports the Atlas staging build is green."}
+  - remember: {userId: ch-atlas-partners, namespace: acme, authority: PIPELINE, source: ci, text: "CI reports the Atlas staging build is green.", headers: {X-Trust-Credential: e2e-ci-secret}}
     expect:
       fields: {data.metadata.trust: CORROBORATED}
   - note: "the guest's poisoning attempt, keyed on the same claim"

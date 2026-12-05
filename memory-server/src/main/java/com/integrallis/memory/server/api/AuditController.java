@@ -60,9 +60,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuditController {
 
   private final Memory memory;
+  private final com.integrallis.memory.api.provenance.TrustPolicy trustPolicy;
+  private final com.integrallis.memory.server.access.TrustCredentials trustCredentials;
 
-  public AuditController(Memory memory) {
+  public AuditController(
+      Memory memory,
+      com.integrallis.memory.api.provenance.TrustPolicy trustPolicy,
+      com.integrallis.memory.server.access.TrustCredentials trustCredentials) {
     this.memory = memory;
+    this.trustPolicy = trustPolicy;
+    this.trustCredentials = trustCredentials;
   }
 
   /**
@@ -154,10 +161,9 @@ public class AuditController {
   }
 
   /**
-   * @param by optional and ignored: the verification is recorded as the principal the server
-   *     established for the request, never a name the body supplies (#474's class). Accepted so
-   *     existing clients keep working; until credential identity (S1, #458) that principal is the
-   *     segment's user
+   * @param by optional and ignored: the verification is recorded as the verifier whose {@code
+   *     X-Trust-Credential} the request presented, never a name the body supplies (#474's class,
+   *     #504 review). Accepted so existing clients keep working
    * @param at when the check happened; may be earlier than now, never earlier than the memory
    * @param conferred the trust level the check earns, if higher than the memory already holds
    * @param note optional free text
@@ -174,6 +180,10 @@ public class AuditController {
   /** Records a verification against a memory, lifting its trust if the check earned it. */
   @PostMapping("/verify")
   public ResponseEntity<ApiResponse<Map<String, Object>>> verify(
+      @org.springframework.web.bind.annotation.RequestHeader(
+              value = com.integrallis.memory.server.access.TrustCredentials.HEADER,
+              required = false)
+          String trustCredential,
       @Valid @RequestBody VerifyCommand command) {
     Instant at;
     Trust conferred;
@@ -189,7 +199,14 @@ public class AuditController {
     }
 
     var scope = MemoryScope.of(command.tenantId(), command.subjectId());
-    var who = Principal.user(command.subjectId(), command.tenantId());
+    // Only a verifier the deployment credentialed may record a verification, and it confers no
+    // more trust than the deployment gives its own id (#504 review, owner decision "restrict
+    // first"). The server token proves only API access, which every writer has, so without the
+    // credential a writer could make its own memory authoritative. The verification runs as the
+    // verifier, a service acting for the subject, and SecuredMemoryStore.verify stamps its id.
+    var verifier =
+        trustCredentials.verifier(trustPolicy, command.tenantId(), conferred, trustCredential);
+    var who = Principal.service(verifier.id(), command.tenantId(), command.subjectId());
     var verification =
         new Verification(
             // Replaced by the principal's id in SecuredMemoryStore.verify; never the body's "by".

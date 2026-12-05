@@ -789,6 +789,10 @@ public final class OkfImport {
     if (trust != Trust.REPORTED) {
       metadata.put(Trust.TRUST_KEY, trust.declared());
     }
+    if (trust.compareTo(Trust.REPORTED) > 0) {
+      // What raised it (#515 review): the import, whose trust the receiver assigned.
+      metadata.put(Trust.RAISED_BY_KEY, "okf-import");
+    }
     metadata.put("subject", PREFIX + concept.id());
     metadata.put("predicate", PREDICATE);
     if (!concept.type().strip().equals(type)) {

@@ -6954,6 +6954,8 @@ public final class MemoryStore implements AutoCloseable {
       var current = Trust.of(record.metadata());
       if (verification.conferred().compareTo(current) > 0) {
         updated = updated.withMetadata(Trust.TRUST_KEY, verification.conferred().declared());
+        // What raised it (#515 review): the verifier, whom the caller authenticated.
+        updated = updated.withMetadata(Trust.RAISED_BY_KEY, verification.by());
       }
       writeWithExistingEmbedding(updated);
       commitIndexes();

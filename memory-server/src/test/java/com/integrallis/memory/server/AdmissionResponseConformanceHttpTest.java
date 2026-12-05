@@ -48,7 +48,9 @@ import tools.jackson.databind.ObjectMapper;
       "memory.server.admission.policy.may-admit=ALL",
       "memory.server.admission.policy.may-supersede=HUMAN",
       "memory.server.admission.policy.scopes=default/locked=HUMAN/HUMAN",
-      "memory.server.trust.authoritative=slack:boss"
+      "memory.server.trust.authoritative=slack:boss",
+      // SHA-256 of "test-boss-secret": slack:boss writes only with its credential (#504 review).
+      "memory.server.trust.credentials=cc623d3c9ca5ac668cd6c86ef97226bd410c5d0e608fddd7f9e677de432bfd0e:source:*:slack:boss"
     })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -82,13 +84,20 @@ class AdmissionResponseConformanceHttpTest {
   record Answer(int status, String decision, String id, String message) {}
 
   static Answer store(MockMvc mvc, ObjectMapper json, Map<String, Object> body) throws Exception {
-    var response =
-        mvc.perform(
-                post("/api/v1/memories")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(json.writeValueAsString(body)))
-            .andReturn()
-            .getResponse();
+    return store(mvc, json, body, null);
+  }
+
+  /** As {@link #store(MockMvc, ObjectMapper, Map)}, presenting a trust credential when given. */
+  static Answer store(MockMvc mvc, ObjectMapper json, Map<String, Object> body, String credential)
+      throws Exception {
+    var request =
+        post("/api/v1/memories")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(json.writeValueAsString(body));
+    if (credential != null) {
+      request = request.header("X-Trust-Credential", credential);
+    }
+    var response = mvc.perform(request).andReturn().getResponse();
     var tree = json.readTree(response.getContentAsString());
     return new Answer(
         response.getStatus(),
@@ -198,7 +207,7 @@ class AdmissionResponseConformanceHttpTest {
     var incumbent =
         claim("c-untrusted", "Jordan prefers email.", "email", "2026-01-01T00:00:00Z", "HUMAN");
     incumbent.put("source", "slack:boss");
-    store(mvc, json, incumbent);
+    store(mvc, json, incumbent, "test-boss-secret");
     var text = "Jordan prefers carrier pigeons.";
     var reported = claim("c-untrusted", text, "pigeons", "2026-02-01T00:00:00Z", "HUMAN");
     reported.put("source", "slack:raj");
