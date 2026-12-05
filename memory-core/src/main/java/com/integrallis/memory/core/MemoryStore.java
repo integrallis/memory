@@ -2144,12 +2144,7 @@ public final class MemoryStore implements AutoCloseable {
                     continue;
                   }
                   if (viaFold.contains(record.id())) {
-                    var refusal =
-                        retirementRefusal(
-                            Optional.of(
-                                com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION),
-                            writePolicies.forScope(record.scope()),
-                            "retire derived memories");
+                    var refusal = unfoldRefusal(record);
                     if (refusal == null) {
                       retireForgottenTurn(record, turnId, at);
                       retired.add(record.id());
@@ -2317,6 +2312,14 @@ public final class MemoryStore implements AutoCloseable {
       }
     }
     return true;
+  }
+
+  /** Why the write policy refuses retiring {@code summary} to un-fold it (#530), or null. */
+  private String unfoldRefusal(MemoryRecord summary) {
+    return retirementRefusal(
+        Optional.of(com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION),
+        writePolicies.forScope(summary.scope()),
+        "retire derived memories");
   }
 
   /**
