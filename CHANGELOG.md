@@ -242,6 +242,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   not carry is then retired, even one another writer stored (stored `[sysA]`, window `[sysB, qB]`
   keeps only `sysB`).
   `StoreStaleEmptyReadTest`, on 1.6.0, 1.17.2 and 1.23.0, and `WorkingMemorySessionsTest`.
+- LangChain4j bound store: a window mixing the message objects of two reads no longer drops a turn
+  another writer stored after both reads (#555). `MemoryChatMemoryStore` (from
+  `MemoryChatMemoryProvider.chatMemoryStore()`) saved such a window as a replacement matched by
+  role and words, so reads `[q1, a1]` and `[q1, a1, q2]`, another writer's `q3`, and the window
+  `[q1, q2, qM]` stored `[q1, q2, qM]`. It is now saved as a change to all of its reads: the turns
+  any of them handed out and the window left out are evicted, its new messages are appended, and
+  staged memories stay, so the same window stores `[q1, q2, q3, qM]`. A regression test now pins
+  #547 (two concurrent first exchanges carrying one system message store it once), which #539
+  fixed.
 - #517 (answered questions marked failed on LangChain4j 1.6.0 under virtual-thread load) does not
   reproduce as a misattribution. `ConcurrentVirtualThreadAttributionTest` compares each question's
   mark with whether its own `chat` call threw, over 400 virtual-thread invocations on 8

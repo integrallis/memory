@@ -394,8 +394,9 @@ appended, or, when it carries everything stored and more, only the rest is appen
 two writers saving the same exchange keep both; the cost is a turn stored twice where a window of new
 objects repeats stored turns without continuing them. A `MessageWindowChatMemory.set` with new
 objects therefore adds to a conversation that holds turns; clear it first to replace it (clearing also discards the session's staged memories)
-(`StoreStaleEmptyReadTest`). When a window's messages come from more than one read, it is saved as
-a replacement, matched by role and words. Failed and hidden turns are never matched to a window's message, so a question asked again
+(`StoreStaleEmptyReadTest`). A window whose messages come from more than one read is saved as a
+change to all of them: the turns any of those reads handed out and the window left out are evicted,
+and a turn another writer stored after them stays (#555, `StoreMixedReadWindowTest`). Failed and hidden turns are never matched to a window's message, so a question asked again
 after a failure is a new turn.
 
 A store built with its constructors has no provider. It persists the window where extraction and
