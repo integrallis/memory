@@ -1,0 +1,56 @@
+name: merge-leaves-derived-until-survivor-retires-retire-exclusive
+source: "#532 owner decision (no cascade plus stand-in): a duplicate merge (Compaction.deduplicate through POST /api/v1/memories/maintenance) no longer cascades to what was derived from the retired copy; the copy stands in for its survivor (MemoryStore.MERGED_INTO_KEY), so retiring the survivor later reaches the derived record, under memory.server.derived.on-source-retired=retire-exclusive"
+story: >-
+  Cal's badge number is noted once as a claim, and a trunk is derived from it. The CRM, with its
+  own credential, writes the same number again. Maintenance merges the two and keeps the CRM's copy.
+  The trunk is left as it was, because the number it restates is still believed. When the CRM's
+  copy is deleted later, the trunk is retired, since nothing it restates is believed any more.
+# Synthetic functional fixture, not a benchmark. No generation model is involved; the trunk is
+# derived from a REST-stated claim (TrunkService). The digest is SHA-256 of "e2e-crm-secret".
+server:
+  env:
+    MEMORY_DERIVED_ON_SOURCE_RETIRED: retire-exclusive
+    MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
+    MEMORY_TRUST_AUTHORITATIVE: crm-export
+    MEMORY_TRUST_CREDENTIALS: "0ce768ded7437e984cabe3079e40e0e81936f479421bf26670cb40fc1a8d5627:source:*:crm-export"
+  config:
+    facts: "false"
+    derivedOnSourceRetired: retire-exclusive
+    auditJournal: "${dataDir}/journal.ndjson"
+steps:
+  - remember: {userId: cal, authority: HUMAN, text: "Cal's badge number is 5120.", subject: Cal, predicate: badge-number, object: "5120"}
+    save: {note: data.id}
+    expect:
+      status: 201
+  - request: {method: POST, path: /api/v1/memories/trunks, body: {userId: cal}}
+    expect:
+      count: {data: 1}
+    save: {trunk: data.0}
+  - note: the CRM's own credential writes a higher-trust copy
+    remember: {userId: cal, authority: HUMAN, text: "Cal's badge number is 5120, per HR.", headers: {X-Trust-Credential: e2e-crm-secret}}
+    save: {crm: data.id}
+    expect:
+      status: 201
+      fields: {data.metadata.trust: AUTHORITATIVE}
+  - request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: cal, similarity: "0.8"}}
+    expect:
+      status: 200
+  - note: the merge alone leaves the trunk as it was
+    get: {id: "${trunk}", type: trunk, userId: cal}
+    expect:
+      fields: {data.validTo: "<absent>", data.metadata.staleSource: "<absent>"}
+  - note: the note is merged into the CRM's copy
+    get: {id: "${note}", userId: cal}
+    expect:
+      fields: {data.validTo: "<present>", data.metadata.supersededBy: "${crm}", data.metadata.mergedInto: "${crm}"}
+  - note: retiring the survivor reaches the trunk through the merged note
+    delete: {id: "${crm}", userId: cal}
+    expect:
+      status: 200
+  - get: {id: "${trunk}", type: trunk, userId: cal}
+    expect:
+      fields: {data.validTo: "<present>"}
+  - note: the trunk is retired, not deleted, and its journal says why
+    journal: {userId: cal, id: "${trunk}"}
+    expect:
+      contains: ["SOURCE_RETIRED", "${note}"]
