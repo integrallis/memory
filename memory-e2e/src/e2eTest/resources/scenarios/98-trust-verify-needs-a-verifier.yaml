@@ -59,5 +59,5 @@ steps:
   - note: the configuration report says how many trust credentials are configured, naming none
     config: {}
     expect:
-      fields: {data.trustCredentials: "2"}
+      fields: {data.trustCredentials: "2", data.trust.raisedWithoutCredentialAtStart: "0"}
       excludes: ["4ca29f6408", "crm-export"]

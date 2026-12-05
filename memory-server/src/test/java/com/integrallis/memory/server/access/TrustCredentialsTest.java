@@ -58,8 +58,9 @@ class TrustCredentialsTest {
 
   @Test
   void aSourceCredentialWritesAtItsTrustAndNothingElseRaisesIt() {
-    assertThat(credentials.trustFor(POLICY, "acme", Optional.empty(), "u", "e2e-priya-secret"))
-        .isEqualTo(Trust.AUTHORITATIVE);
+    var granted = credentials.trustFor(POLICY, "acme", Optional.empty(), "u", "e2e-priya-secret");
+    assertThat(granted.trust()).isEqualTo(Trust.AUTHORITATIVE);
+    assertThat(granted.raisedBy()).contains("slack:priya");
     assertThatThrownBy(
             () -> credentials.trustFor(POLICY, "acme", Optional.of("slack:priya"), "u", null))
         .isInstanceOf(TrustCredentials.Refused.class);
@@ -73,10 +74,11 @@ class TrustCredentialsTest {
             () -> credentials.trustFor(POLICY, "globex", Optional.empty(), "u", "e2e-priya-secret"))
         .as("outside its tenant")
         .isInstanceOf(TrustCredentials.Refused.class);
-    assertThat(credentials.trustFor(POLICY, "acme", Optional.of("web"), "u", null))
+    assertThat(credentials.trustFor(POLICY, "acme", Optional.of("web"), "u", null).trust())
         .isEqualTo(Trust.UNTRUSTED);
-    assertThat(credentials.trustFor(POLICY, "acme", Optional.empty(), "u", null))
-        .isEqualTo(Trust.REPORTED);
+    var plain = credentials.trustFor(POLICY, "acme", Optional.empty(), "u", null);
+    assertThat(plain.trust()).isEqualTo(Trust.REPORTED);
+    assertThat(plain.raisedBy()).isEmpty();
   }
 
   @Test
@@ -103,6 +105,10 @@ class TrustCredentialsTest {
     assertThatThrownBy(() -> TrustCredentials.parse(PRIYA + ":source:*"))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> TrustCredentials.parse(PRIYA + ":source:*:x," + PRIYA + ":source:*:x"))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () -> TrustCredentials.parse(PRIYA + ":source:*:x," + PRIYA + ":verifier:*:y"))
+        .as("two entries sharing a digest")
         .isInstanceOf(IllegalArgumentException.class);
     assertThat(TrustCredentials.parse("").size()).isZero();
   }
