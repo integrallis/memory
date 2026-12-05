@@ -491,7 +491,40 @@ public final class Memory implements AutoCloseable {
                     ? readable.test(entry.recordId())
                     : !isolatedAgent || entry.agent().filter(who.id()::equals).isPresent())
         .filter(entry -> clearedFor(who, entry))
+        .map(entry -> withoutUnreadableOther(entry, stored, readable))
         .toList();
+  }
+
+  /** What a journal line says in place of a record id its reader may not read (#493). */
+  static final String WITHHELD_ID = "(a record you cannot read)";
+
+  /**
+   * A visible line naming, as its other record, a stored record its reader may not read (#493): the
+   * line about U says U was superseded by P, and P is another agent's private memory. The other id
+   * is left out and every mention of it in the detail replaced, so the line still says what
+   * happened to U without naming P. A line whose other id names nothing stored is unchanged.
+   */
+  private static com.integrallis.memory.api.admission.AdmissionJournal.Entry withoutUnreadableOther(
+      com.integrallis.memory.api.admission.AdmissionJournal.Entry entry,
+      java.util.function.Predicate<String> stored,
+      java.util.function.Predicate<String> readable) {
+    var other = entry.otherId().orElse(null);
+    if (other == null || other.isBlank() || !stored.test(other) || readable.test(other)) {
+      return entry;
+    }
+    return new com.integrallis.memory.api.admission.AdmissionJournal.Entry(
+        entry.sequence(),
+        entry.at(),
+        entry.scope(),
+        entry.recordId(),
+        entry.outcome(),
+        entry.subject(),
+        entry.predicate(),
+        Optional.empty(),
+        entry.detail().replace(other, WITHHELD_ID),
+        entry.authority(),
+        entry.agent(),
+        entry.epoch());
   }
 
   /**

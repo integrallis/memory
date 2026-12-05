@@ -4,6 +4,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A record a caller may read no longer names a record it may not read (#493). Under agent
+  privacy the user's claim superseded by the planner's private record carried `supersededBy`
+  naming it, so another agent learned that the private record existed and its id; an unreadable
+  record has answered as a missing one since #469. `SecuredMemoryStore.shownTo` now drops, from
+  every record a read hands out (`get`, every `recall`, `history`, `since`, `verify`), each id under
+  `SecuredMemoryStore.RECORD_ID_KEYS` (`supersededBy`, `supersedes`, `derivedFrom`, `staleSource`,
+  `sourceId`, `reinstates`, `rekeyedFrom`, `rekeyedTo`, `dreaming.patternOf`) that names a stored
+  record the caller may not read, removing a key left empty. Every surface reads through those
+  methods: REST, MCP tools and projection resources, the embedded and remote CLI, explain, history,
+  versions and the projection. A journal line visible to the caller whose other record it may not
+  read loses that id, and its detail says `(a record you cannot read)` in its place. The content
+  hash of a record so shown is the hash of what was shown, and a conditional write by the same
+  caller matches either hash (`MemoryStore.CandidateAccess.showing`); a conflict reports the shown
+  hash. `RecordIdKeysConformanceTest` classifies every metadata key constant in the library and
+  requires every public read of the secured store to show records this way.
+  `SupersededByRedactionHttpTest`, `SupersededByRedactionMcpTest`, `SupersededByRedactionCliTest`,
+  e2e `131-superseded-by-names-no-unreadable-record`.
 - Legacy mixed-agent summaries are rebuilt per agent when agent privacy is on (#488). `POST
   /api/v1/memories/consolidate/rebuild-legacy` (`Memory.rebuildLegacySummaries`) retires every
   segment-scope summary, arc and global a privacy-off tier wrote over agents' records (journalled
