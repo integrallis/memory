@@ -121,6 +121,10 @@ class RecordIdKeysConformanceTest {
     keys.put("verified", "encoded verifications");
     keys.put("wm.forgottenTurns", "session data: forgotten turn ids, not record ids (#278)");
     keys.put("wm.incarnation", "session data: a session incarnation id, not a record (#278)");
+    keys.put(
+        "wm.movedProvenance",
+        "session data: a moved staged memory's source session, incarnation and turn ids, not a"
+            + " record (#531)");
     keys.put("wm.idSequence", "a working memory's id counter (session state, not record metadata)");
     keys.put("wm.retiredThrough", "a working memory sequence number (session state)");
     return keys;
