@@ -260,8 +260,9 @@ public record TaskRevertPlan(
 
   /**
    * Whether the engine authored this version: the system write authority, a dreamed proposal's
-   * write, a predicate consolidation's re-key, or an episode an un-fold reinstated (#530). Such a
-   * version is never a task write.
+   * write, or a predicate consolidation's re-key. Such a version is never a task write. An episode
+   * an un-fold reinstated is judged by the folded version it reinstates instead ({@link #authorOf},
+   * #554).
    */
   static boolean engineAuthored(MemoryRecord record) {
     var metadata = record.metadata();
@@ -274,8 +275,7 @@ public record TaskRevertPlan(
     } catch (IllegalArgumentException malformed) {
       return false;
     }
-    return metadata.containsKey(MemoryStore.UNFOLDED_FROM_KEY)
-        || metadata.containsKey(
+    return metadata.containsKey(
             com.integrallis.memory.core.dreaming.ProposedGeneration.PROPOSAL_KEY)
         || metadata.keySet().stream().anyMatch(k -> k.startsWith("dreaming."))
         || metadata.containsKey(
@@ -386,16 +386,49 @@ public record TaskRevertPlan(
         .toList();
   }
 
-  /** The task's records among {@code records}. */
+  /**
+   * The task's records among {@code records}. A version an un-fold reinstated is the task's when
+   * the write it reinstates is ({@link #authorOf}, #554): it inherits that write's writer and
+   * window, so reverting the task retires it.
+   */
   static List<MemoryRecord> taskWrites(
       List<MemoryRecord> records, MemoryScope writer, Instant since, Instant until) {
+    var byId = new HashMap<String, MemoryRecord>();
+    records.forEach(record -> byId.put(record.id(), record));
     return records.stream()
-        .filter(record -> writtenBy(record, writer))
-        .filter(record -> !record.validity().recordedAt().isBefore(since))
-        .filter(record -> until == null || record.validity().recordedAt().isBefore(until))
         .filter(record -> !record.metadata().containsKey(TASK_REVERT_KEY))
-        .filter(record -> !engineAuthored(record))
+        .filter(
+            record -> {
+              var author = authorOf(record, byId);
+              return author != null
+                  && writtenBy(author, writer)
+                  && !author.validity().recordedAt().isBefore(since)
+                  && (until == null || author.validity().recordedAt().isBefore(until))
+                  && !author.metadata().containsKey(TASK_REVERT_KEY)
+                  && !engineAuthored(author);
+            })
         .toList();
+  }
+
+  /**
+   * The write whose authorship {@code record} carries: itself, or, for a version an un-fold
+   * reinstated ({@link MemoryStore#UNFOLDED_FROM_KEY}), the write at the start of that chain of
+   * reinstatements (#554). Null when the chain names a record not among {@code byId}, or loops.
+   */
+  static MemoryRecord authorOf(MemoryRecord record, Map<String, MemoryRecord> byId) {
+    var cursor = record;
+    var seen = new HashSet<String>();
+    while (seen.add(cursor.id())) {
+      var from = cursor.metadata().get(MemoryStore.UNFOLDED_FROM_KEY);
+      if (from == null) {
+        return cursor;
+      }
+      cursor = byId.get(from);
+      if (cursor == null) {
+        return null;
+      }
+    }
+    return null;
   }
 
   /** The task's records and their valid-froms: what a claim the task caused is matched against. */

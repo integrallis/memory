@@ -983,6 +983,8 @@ public final class WorkingMemorySessions {
    * @param policy the derived-source policy the cascade ran under
    * @param reinstated new versions of the memories an un-folded compaction summary had folded,
    *     current again (#530)
+   * @param unfolded the compaction summaries un-folded and every version folded into them, which a
+   *     consolidation tier that condensed any of them must drop (#553)
    */
   public record TurnForgotten(
       boolean found,
@@ -993,7 +995,8 @@ public final class WorkingMemorySessions {
       List<String> downstreamRetired,
       List<String> downstreamFlagged,
       String policy,
-      List<String> reinstated) {
+      List<String> reinstated,
+      List<String> unfolded) {
     public TurnForgotten {
       retired = List.copyOf(retired);
       flagged = List.copyOf(flagged);
@@ -1001,6 +1004,7 @@ public final class WorkingMemorySessions {
       downstreamRetired = List.copyOf(downstreamRetired);
       downstreamFlagged = List.copyOf(downstreamFlagged);
       reinstated = List.copyOf(reinstated);
+      unfolded = List.copyOf(unfolded);
     }
 
     /**
@@ -1018,7 +1022,8 @@ public final class WorkingMemorySessions {
           downstreamRetired.stream().filter(readable).toList(),
           downstreamFlagged.stream().filter(readable).toList(),
           policy,
-          reinstated.stream().filter(readable).toList());
+          reinstated.stream().filter(readable).toList(),
+          unfolded.stream().filter(readable).toList());
     }
   }
 
@@ -1067,7 +1072,7 @@ public final class WorkingMemorySessions {
           var notFound =
               new TurnForgotten(
                   false, 0, List.of(), List.of(), List.of(), List.of(), List.of(), policy,
-                  List.of());
+                  List.of(), List.of());
           if (current == null || turnId.isEmpty() || turnId.contains(",")) {
             return notFound;
           }
@@ -1119,7 +1124,8 @@ public final class WorkingMemorySessions {
               cascade.downstreamRetired(),
               cascade.downstreamFlagged(),
               policy,
-              cascade.reinstated());
+              cascade.reinstated(),
+              cascade.unfolded());
         });
   }
 

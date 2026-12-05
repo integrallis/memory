@@ -4,6 +4,41 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Un-fold and stand-in follow-ups (#553, #554), under `memory.server.derived.on-source-retired=flag`
+  and `retire-exclusive`; under `off` nothing changes but the `/config` description.
+  - A consolidation tier that condensed promoted episodes directly, before compaction folded them,
+    kept a forgotten turn's text in its section, arc and global, so recall and the current
+    projection files served it (#553). `Memory.forgetTurn` now hands each tier the un-folded
+    summaries, the episodes folded into them and the reinstated versions
+    (`Consolidation.onUnfolded`, `TurnForgotten.unfolded`): a tier that condensed any of them
+    re-derives without the forgotten turn and condenses the reinstated versions again. A tier that
+    held none of them is not offered the reinstated versions. `UnfoldReachesTierFacadeTest`.
+  - An un-fold is all or nothing (#554). The episodes are reinstated before the summary is
+    retired, and the write policy (retiring the summary, closing each folded version, admitting
+    its new version as `CONSOLIDATION`, each in its own scope) and every folded version's stored
+    embedding are checked before anything is written. A refusal journals and flags the summary, as
+    before; a missing embedding used to throw after the summary was retired, leaving episodes
+    folded in a retired summary. A version an earlier attempt reinstated is not written again, so
+    forgetting the turn again finishes an un-fold that failed partway.
+  - A summary the caller edited (`PUT /api/v1/memories/{type}/{id}`) is un-folded like the version
+    it replaced: the fold follows the `supersededBy` chain (#554). Before, the edited summary kept
+    the forgotten text and the forget reported nothing.
+  - Only a record carrying the engine's `compactionSummary` mark (on it or on a version it was
+    edited from) is un-folded; another record that folded the episodes is flagged or retired as any
+    record derived from the turn (#554).
+  - Reinstated versions take a fresh `mem-<UUID>` id, with `unfoldedFrom` naming the folded version
+    they reinstate; the id used to grow by about 41 characters with every un-fold cycle, which
+    pushed projection filenames past 255 bytes after about six (#554).
+  - A task revert retires a reinstated version when it would retire the write that version
+    reinstates (its writer and window), instead of never (#554).
+  - A task revert that reinstates a merged copy leaves what was derived from the copy current and
+    unflagged: a copy a revert reinstated counts as believed. Retiring that reinstated version later
+    reaches what was derived from the copy, and a forget's dry run lists it (#554).
+    `RevertReinstatedStandInTest`; scenario 161.
+  - `/api/v1/config`'s `derivedCascade` names the policy in force and describes only what it does:
+    `policy=off triggers=none erasure=deletes-derived-under-every-policy` under `off` (#554). It used
+    to describe every reaction under every policy. Scenario 160.
+  - `UnfoldFollowUpsTest`, `ForgetFoldedTurnHttpTest`, `ConfigEndpointTest`.
 - **Behaviour change under `memory.server.derived.on-source-retired=flag` and `retire-exclusive`:**
   duplicate merges and forgotten folded turns (#532, #530). Under `off` the cascade is unchanged;
   `mergedInto` is still stamped on a merged copy and the REST forget answer gains `reinstated`.
@@ -23,12 +58,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
     turn's text, and was only marked `staleSource`; nothing ever re-derived it. Now
     `DELETE /api/v1/sessions/{id}/messages/{turnId}` retires the summary as `SOURCE_RETIRED`,
     naming the turn. Every episode the summary folded that carries no forgotten turn is
-    reinstated as a new version (`<id>~<summary id>`, marked `unfoldedFrom`, with its own turns and
-    claims), and a summary folded into it is un-folded in turn. No summariser runs at the forget;
+    reinstated as a new version (a fresh id, marked `unfoldedFrom` naming the folded version, with
+    its own turns and claims; #554), and a summary folded into it is un-folded in turn. No summariser runs at the forget;
     the next compaction folds the reinstated episodes again. The answer lists the new versions
     under `reinstated`. What the forget retired is handed to each consolidation tier over the
-    segment (`Consolidation.onSourcesRetired`), which re-derives a section that condensed the
-    summary. A task revert treats a reinstated episode as the engine's write, never the task's.
+    segment with the folded episodes and their reinstated versions (`Consolidation.onUnfolded`,
+    #553), which re-derives a section that condensed the summary or a folded episode. A reinstated
+    episode carries the authorship of the version it reinstates for a task revert (#554).
     `UnfoldOnForgetTest`, `UnfoldOnForgetFacadeTest`, `ForgetFoldedTurnHttpTest`; `ForgetTurnTest`
     now expects the un-fold.
   - `/api/v1/config`'s `derivedCascade` now says so: `duplicate-merge` among what the cascade

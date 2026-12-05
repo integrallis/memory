@@ -45,7 +45,8 @@ import java.util.Set;
  *   <li>{@code mergedInto} marks a copy a duplicate merge retired in favour of the survivor it
  *       names; the derived-source cascade lets the copy stand in for that survivor (#532).
  *   <li>{@code unfoldedFrom} marks an episode reinstated when the summary it was folded into was
- *       retired because one of that summary's turns was forgotten (#530).
+ *       retired because one of that summary's turns was forgotten (#530), naming the folded version
+ *       it reinstates (#554).
  *   <li>Every key under {@code dreaming.} (a pattern note's source, {@code dreaming.patternOf}).
  * </ul>
  *
@@ -82,9 +83,9 @@ public final class EngineProvenance {
   public static final String MERGED_INTO = "mergedInto";
 
   /**
-   * On an episode reinstated by un-folding a compaction summary (#530): the id of the summary it
-   * had been folded into. Only the engine may state it; a task revert treats such a version as the
-   * engine's, not as a write of the task.
+   * On an episode reinstated by un-folding a compaction summary (#530): the id of the folded
+   * version it reinstates, whose fold claim names the summary (#554). Only the engine may state it;
+   * a task revert judges such a version by the write at the start of that chain.
    */
   public static final String UNFOLDED_FROM = "unfoldedFrom";
 
