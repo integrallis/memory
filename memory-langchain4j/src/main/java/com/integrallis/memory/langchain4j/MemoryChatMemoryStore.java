@@ -23,10 +23,12 @@ import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
@@ -158,7 +160,8 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
       handed.put(message, turn.turnId());
     }
     if (provider != null) {
-      provider.storeRead(scope, handed);
+      provider.storeReads().read(scope, handed);
+      provider.emptyRead(scope, handed.isEmpty());
       var entry = provider.turns().innermost(scope);
       if (entry != null) {
         // A streaming invocation's model request is built from this read; the rest of it runs on
@@ -174,14 +177,18 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    * Saves LangChain4j's window. A store with no provider replaces the session's transcript with the
    * window ({@link WorkingMemorySessions#replaceMessages}).
    *
-   * <p>A store from a provider saves the window as a change to what this thread last read of the
-   * conversation (#507 review): LangChain4j's {@code MessageWindowChatMemory} reads the window,
-   * adds to it and saves it whole, and invocations sharing a conversation save windows computed
-   * from stale reads. So a message this thread's last read handed out is that stored turn, by
-   * identity, and one the window leaves out was evicted by this save; a message the read did not
-   * hand out is new. Turns other invocations stored meanwhile are untouched, and a turn another
-   * save already dropped is never brought back as new. A save on a thread that read nothing of the
-   * conversation since its last save is matched by role and words instead, as a replacement.
+   * <p>A store from a provider saves the window as a change to the read it was computed from (#507
+   * review): LangChain4j's {@code MessageWindowChatMemory} reads the window, adds to it and saves
+   * it whole, and invocations sharing a conversation save windows computed from stale reads. Every
+   * message object a read handed out is known, by identity and weakly held ({@link StoreReads}), on
+   * whichever thread the read and the save run (an asynchronous memory reads and saves on pooled
+   * threads). So a window's messages that a read handed out are those stored turns, and that read's
+   * turns the window leaves out were evicted by this save; a message no read handed out is new.
+   * Turns other invocations stored meanwhile are untouched, and a turn another save already dropped
+   * is never brought back as new. A window none of whose messages a read handed out is new only
+   * when this thread's last read of the conversation was empty (the first exchange); otherwise, and
+   * when its messages come from more than one read, it is saved as a replacement, matched by role
+   * and words.
    */
   @Override
   public void updateMessages(Object memoryId, List<ChatMessage> messages) {
@@ -212,24 +219,51 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
             provider.busy(scope);
           }
         };
-    var read = provider.takeStoreRead(scope);
-    if (read == null) {
-      sessions.replaceMessages(scope, turnsOf(messages, now), now, attribute);
-      return;
-    }
+    var reads = provider.storeReads();
+    var afterEmptyRead = provider.takeEmptyRead(scope);
     var keptIds = new HashSet<String>();
+    var addedMessages = new ArrayList<ChatMessage>();
     var added = new ArrayList<MemoryMessage>();
+    var from = Collections.newSetFromMap(new IdentityHashMap<StoreReads.Read, Boolean>());
     for (var message : messages) {
-      var turnId = read.get(message);
-      if (turnId != null) {
-        keptIds.add(turnId);
+      var handed = reads.recognise(scope, message);
+      if (handed.isPresent()) {
+        keptIds.add(handed.get().turnId());
+        from.add(handed.get().read());
       } else {
+        addedMessages.add(message);
         added.add(ChatMessages.toTurn(message, now));
       }
     }
-    var evicted = new HashSet<>(read.values());
-    evicted.removeAll(keptIds);
-    sessions.saveWindowChange(scope, evicted, added, now, attribute);
+    if (from.size() > 1 || (from.isEmpty() && !afterEmptyRead)) {
+      sessions.replaceMessages(scope, turnsOf(messages, now), now, attribute);
+      return;
+    }
+    var read = from.isEmpty() ? null : from.iterator().next();
+    // The new turns come back from the save with any system message first, as it stores them.
+    var inStoredOrder = new ArrayList<ChatMessage>(addedMessages.size());
+    addedMessages.stream()
+        .filter(m -> ChatMessages.roleOf(m) == MemoryMessage.Role.SYSTEM)
+        .forEach(inStoredOrder::add);
+    addedMessages.stream()
+        .filter(m -> ChatMessages.roleOf(m) != MemoryMessage.Role.SYSTEM)
+        .forEach(inStoredOrder::add);
+    var evicted = read == null ? Set.<String>of() : StoreReads.evicted(read, keptIds);
+    sessions.saveWindowChange(
+        scope,
+        evicted,
+        added,
+        now,
+        fresh -> {
+          attribute.accept(fresh);
+          if (read != null) {
+            // The objects this save stored stand for their new turns, for a later save computed
+            // from the same read (a set after a read, or an application's own window).
+            for (var i = 0; i < fresh.size() && i < inStoredOrder.size(); i++) {
+              reads.stored(read, inStoredOrder.get(i), fresh.get(i).turnId());
+            }
+          }
+        });
   }
 
   private static List<MemoryMessage> turnsOf(List<ChatMessage> messages, java.time.Instant now) {

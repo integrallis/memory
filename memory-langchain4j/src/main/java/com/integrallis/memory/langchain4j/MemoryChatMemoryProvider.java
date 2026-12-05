@@ -417,45 +417,34 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     return new Builder();
   }
 
-  /** Most conversations a thread's last store reads are kept for. */
-  private static final int STORE_READS_PER_THREAD = 64;
+  /**
+   * Every message a store from {@link #chatMemoryStore()} handed out, by identity (#507 review).
+   */
+  private final StoreReads storeReads = new StoreReads();
 
   /**
-   * What each thread last read through a store from {@link #chatMemoryStore()}, per conversation:
-   * each handed-out message, by identity, to its stored turn's id (#507 review). Taken by the
-   * thread's next save of that conversation; at most {@value #STORE_READS_PER_THREAD} conversations
-   * per thread, least recently read dropped.
+   * The conversations whose last read through such a store on this thread was empty: a window of
+   * only new messages saved on this thread is then the first exchange, not a replacement.
    */
-  private final ThreadLocal<StoreReads> storeReads = ThreadLocal.withInitial(StoreReads::new);
+  private final ThreadLocal<java.util.Set<MemoryScope>> emptyReads =
+      ThreadLocal.withInitial(java.util.HashSet::new);
 
-  /** One thread's last store reads, least recently read dropped past the bound. */
-  private static final class StoreReads
-      extends java.util.LinkedHashMap<
-          MemoryScope, java.util.Map<dev.langchain4j.data.message.ChatMessage, String>> {
-    @java.io.Serial private static final long serialVersionUID = 1L;
+  StoreReads storeReads() {
+    return storeReads;
+  }
 
-    StoreReads() {
-      super(16, 0.75f, true);
-    }
-
-    @Override
-    protected boolean removeEldestEntry(
-        java.util.Map.Entry<
-                MemoryScope, java.util.Map<dev.langchain4j.data.message.ChatMessage, String>>
-            eldest) {
-      return size() > STORE_READS_PER_THREAD;
+  /** This thread's read of {@code scope} through a store was {@code empty}, or not. */
+  void emptyRead(MemoryScope scope, boolean empty) {
+    if (empty) {
+      emptyReads.get().add(scope);
+    } else {
+      emptyReads.get().remove(scope);
     }
   }
 
-  /** This thread read {@code handed} of {@code scope} through a store. */
-  void storeRead(
-      MemoryScope scope, java.util.Map<dev.langchain4j.data.message.ChatMessage, String> handed) {
-    storeReads.get().put(scope, handed);
-  }
-
-  /** What this thread last read of {@code scope} through a store, taken; null when nothing. */
-  java.util.Map<dev.langchain4j.data.message.ChatMessage, String> takeStoreRead(MemoryScope scope) {
-    return storeReads.get().remove(scope);
+  /** Whether this thread's last read of {@code scope} was empty, taken by its save. */
+  boolean takeEmptyRead(MemoryScope scope) {
+    return emptyReads.get().remove(scope);
   }
 
   /**
