@@ -2291,12 +2291,13 @@ public final class Memory implements AutoCloseable {
    *   <li>nothing to do, and nothing written, when no such summary is current: a second run retires
    *       and writes nothing;
    *   <li>the tier of each agent the summaries restate, and the segment's own, is read back from
-   *       the store and derives what it finds pending ({@link Consolidation#rebuildPending}): none
-   *       of them can read a legacy summary, so its sources are pending in their owners' tiers;
+   *       the store and derives what it finds pending ({@link
+   *       com.integrallis.memory.core.consolidation.Consolidation#rebuildPending}): none of them
+   *       can read a legacy summary, so its sources are pending in their owners' tiers;
    *   <li>each legacy summary is retired under a SUPERSEDED claim naming the rebuild, journalled
-   *       with that reason, unless it is pinned or its trust is above the re-derived summaries'
-   *       (compaction's gates, #268), in which case it is kept and a REFUSED line says why. Nothing
-   *       is deleted: the user's history keeps it.
+   *       with that reason, unless it is pinned or its trust is above its sources' (what a rebuilt
+   *       summary carries; compaction's gates, #268), in which case it is kept and a REFUSED line
+   *       says why. Nothing is deleted: the user's history keeps it.
    * </ol>
    *
    * @param tierFor the consolidation tier for an owner: an agent's id, or empty for the segment's
