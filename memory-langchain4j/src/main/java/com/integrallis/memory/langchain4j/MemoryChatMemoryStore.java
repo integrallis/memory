@@ -17,13 +17,18 @@ package com.integrallis.memory.langchain4j;
 
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.WorkingMemory;
 import com.integrallis.memory.core.WorkingMemorySessions;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.store.memory.chat.ChatMemoryStore;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
@@ -38,14 +43,22 @@ import java.util.concurrent.Executor;
  * overwrite what the listener appended, and turns the window already holds would otherwise be
  * written twice.
  *
- * <p><b>No failure semantics (#349).</b> LangChain4j's chat memory adds the user's message through
- * this store before the model is called, and a store, handed only a memory id and the whole window
- * on each save, cannot tell which invocation a message belongs to: a question whose model call
- * fails stays in working memory as conversation. For that, keep the conversation in a {@link
- * MemoryChatMemory} ({@link MemoryChatMemoryProvider}) with a {@link ConversationCaptureListener}
- * built on it, which marks a failed question by identity. This store remains for an application
- * that keeps LangChain4j's own chat memory (its windowing, or a summarising memory of its own) and
- * wants the window persisted where extraction and promotion see it, without failure marking.
+ * <p><b>Failed questions (#349).</b> LangChain4j's chat memory saves the user's message through
+ * this store before the model is called and never takes it back when the call fails, and a store is
+ * handed only a memory id and the whole window. So take the store from a {@link
+ * MemoryChatMemoryProvider} ({@link MemoryChatMemoryProvider#chatMemoryStore()}) and register the
+ * {@link ConversationCaptureListener} built on that provider ({@code chatMemory(provider)}) on the
+ * same AI Service. A save then hands each new turn to the provider in the step that stores it,
+ * under the session's lock: a user message saved on an invocation's thread is that invocation's
+ * question, the other turns it saves on its thread are its own, and the listener marks them failed
+ * if the model call fails, by identity, before LangChain4j hands the failure to the application
+ * ({@link InvocationTurns}). No words are compared and no timing is guessed. The listener writes
+ * none of those turns itself. A store built with a constructor here has no provider: nothing marks
+ * a failed question it saved, and it must not be paired with a listener on the same session. As
+ * with {@link MemoryChatMemory}, a save on a thread with no invocation on it (an asynchronous or
+ * reactive service, whose chat memory saves off the calling thread, or the {@code *Async} methods
+ * here) belongs to no invocation, so its failure is not marked; {@link
+ * MemoryChatMemoryProvider#unattributedQuestions()} counts such questions.
  *
  * <p>Drop-in for any {@code MessageWindowChatMemory} or {@code TokenWindowChatMemory}: the
  * application keeps its own windowing policy and this becomes where the window lives — and, unlike
@@ -85,6 +98,9 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
   private final Clock clock;
   private final Executor executor;
 
+  /** The provider whose invocations this store's saves are attributed to (#349), or null. */
+  private final MemoryChatMemoryProvider provider;
+
   public MemoryChatMemoryStore(WorkingMemorySessions sessions, ConversationScope scopes) {
     this(sessions, scopes, Clock.systemUTC());
   }
@@ -101,6 +117,16 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     this.scopes = Objects.requireNonNull(scopes, "scopes");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.executor = Objects.requireNonNull(executor, "executor");
+    this.provider = null;
+  }
+
+  /** On {@code provider}'s sessions, scopes, clock and executor, attributing saves to it (#349). */
+  MemoryChatMemoryStore(MemoryChatMemoryProvider provider) {
+    this.provider = Objects.requireNonNull(provider, "provider");
+    this.sessions = provider.sessions();
+    this.scopes = provider.scopes();
+    this.clock = provider.clock();
+    this.executor = provider.executor();
   }
 
   /** {@code "tenant/subject/session"} when the id has that shape, else the given tenant/subject. */
@@ -118,36 +144,143 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
 
   @Override
   public List<ChatMessage> getMessages(Object memoryId) {
-    var session = sessions.get(scopes.resolve(memoryId), clock.instant());
-    if (session.isEmpty()) {
-      return List.of();
+    var scope = scopes.resolve(memoryId);
+    if (provider != null) {
+      SessionProviders.sweepAll(sessions);
     }
-    // The history window the model is given: a turn whose model call failed (#296) is left out,
-    // and replaceMessages keeps it in the transcript when this window is saved back.
-    var turns = session.get().contextMessages();
+    var session = sessions.get(scope, clock.instant());
+    // The history window the model is given: a turn whose model call failed (#296) or that was
+    // hidden (#349) is left out, and a save keeps it in the transcript.
+    var turns = session.map(WorkingMemory::contextMessages).orElse(List.of());
     var messages = new ArrayList<ChatMessage>(turns.size());
-    for (var message : turns) {
-      messages.add(ChatMessages.toChatMessage(message));
+    var handed = new IdentityHashMap<ChatMessage, String>();
+    for (var turn : turns) {
+      var message = ChatMessages.toChatMessage(turn);
+      messages.add(message);
+      handed.put(message, turn.turnId());
+    }
+    if (provider != null) {
+      provider.storeReads().read(scope, handed);
+      provider.emptyRead(scope, handed.isEmpty());
+      var entry = provider.turns().innermost(scope);
+      if (entry != null) {
+        // A streaming invocation's model request is built from this read; the rest of it runs on
+        // the model's callback thread, so it leaves the caller's thread now (#507 review), as
+        // MemoryChatMemory's read does. LangChain4j 1.6.0 has no request-issued event for it.
+        provider.turns().readForRequest(entry);
+      }
     }
     return List.copyOf(messages);
   }
 
+  /**
+   * Saves LangChain4j's window. A store with no provider replaces the session's transcript with the
+   * window ({@link WorkingMemorySessions#replaceMessages}).
+   *
+   * <p>A store from a provider saves the window as a change to the read it was computed from (#507
+   * review): LangChain4j's {@code MessageWindowChatMemory} reads the window, adds to it and saves
+   * it whole, and invocations sharing a conversation save windows computed from stale reads. Every
+   * message object a read handed out is known, by identity and weakly held ({@link StoreReads}), on
+   * whichever thread the read and the save run (an asynchronous memory reads and saves on pooled
+   * threads). So a window's messages that a read handed out are those stored turns, and that read's
+   * turns the window leaves out were evicted by this save; a message no read handed out is new.
+   * Turns other invocations stored meanwhile are untouched, and a turn another save already dropped
+   * is never brought back as new. A window none of whose messages a read handed out is new only
+   * when this thread's last read of the conversation was empty (the first exchange); otherwise, and
+   * when its messages come from more than one read, it is saved as a replacement, matched by role
+   * and words.
+   */
   @Override
   public void updateMessages(Object memoryId, List<ChatMessage> messages) {
     Objects.requireNonNull(messages, "messages");
     var now = clock.instant();
+    // The transcript only (#294): the staging area, summary and data stay, so a window slide does
+    // not drop a staged candidate that was never promoted.
+    var scope = scopes.resolve(memoryId);
+    if (provider == null) {
+      sessions.replaceMessages(scope, turnsOf(messages, now), now);
+      return;
+    }
+    SessionProviders.sweepAll(sessions);
+    // Each new turn is claimed or attributed in the step that stores it, under the session's lock
+    // and before it is written, so no extraction pass reads it before it is held as its
+    // invocation's (#349); a system message belongs to no invocation.
+    var turns = provider.turns();
+    java.util.function.Consumer<List<MemoryMessage>> attribute =
+        fresh -> {
+          for (var turn : fresh) {
+            if (turn.role() == MemoryMessage.Role.USER) {
+              turns.claimQuestion(scope, turn);
+            } else if (turn.role() != MemoryMessage.Role.SYSTEM) {
+              turns.attribute(scope, turn);
+            }
+          }
+          if (turns.tracks(scope)) {
+            provider.busy(scope);
+          }
+        };
+    var reads = provider.storeReads();
+    var afterEmptyRead = provider.takeEmptyRead(scope);
+    var keptIds = new HashSet<String>();
+    var addedMessages = new ArrayList<ChatMessage>();
+    var added = new ArrayList<MemoryMessage>();
+    var from = Collections.newSetFromMap(new IdentityHashMap<StoreReads.Read, Boolean>());
+    for (var message : messages) {
+      var handed = reads.recognise(scope, message);
+      if (handed.isPresent()) {
+        keptIds.add(handed.get().turnId());
+        from.add(handed.get().read());
+      } else {
+        addedMessages.add(message);
+        added.add(ChatMessages.toTurn(message, now));
+      }
+    }
+    if (from.size() > 1 || (from.isEmpty() && !afterEmptyRead)) {
+      sessions.replaceMessages(scope, turnsOf(messages, now), now, attribute);
+      return;
+    }
+    var read = from.isEmpty() ? null : from.iterator().next();
+    // The new turns come back from the save with any system message first, as it stores them.
+    var inStoredOrder = new ArrayList<ChatMessage>(addedMessages.size());
+    addedMessages.stream()
+        .filter(m -> ChatMessages.roleOf(m) == MemoryMessage.Role.SYSTEM)
+        .forEach(inStoredOrder::add);
+    addedMessages.stream()
+        .filter(m -> ChatMessages.roleOf(m) != MemoryMessage.Role.SYSTEM)
+        .forEach(inStoredOrder::add);
+    var evicted = read == null ? Set.<String>of() : StoreReads.evicted(read, keptIds);
+    sessions.saveWindowChange(
+        scope,
+        evicted,
+        added,
+        now,
+        fresh -> {
+          attribute.accept(fresh);
+          if (read != null) {
+            // The objects this save stored stand for their new turns, for a later save computed
+            // from the same read (a set after a read, or an application's own window).
+            for (var i = 0; i < fresh.size() && i < inStoredOrder.size(); i++) {
+              reads.stored(read, inStoredOrder.get(i), fresh.get(i).turnId());
+            }
+          }
+        });
+  }
+
+  private static List<MemoryMessage> turnsOf(List<ChatMessage> messages, java.time.Instant now) {
     var window = new ArrayList<MemoryMessage>(messages.size());
     for (var message : messages) {
       window.add(ChatMessages.toTurn(message, now));
     }
-    // The transcript only (#294): the staging area, summary and data stay, so a window slide does
-    // not drop a staged candidate that was never promoted.
-    sessions.replaceMessages(scopes.resolve(memoryId), window, now);
+    return window;
   }
 
   @Override
   public void deleteMessages(Object memoryId) {
-    sessions.delete(scopes.resolve(memoryId), clock.instant());
+    var scope = scopes.resolve(memoryId);
+    sessions.delete(scope, clock.instant());
+    if (provider != null) {
+      provider.forget(scope);
+    }
   }
 
   /** {@link #getMessages(Object)} on this store's executor (LangChain4j 1.20.0 async seam). */

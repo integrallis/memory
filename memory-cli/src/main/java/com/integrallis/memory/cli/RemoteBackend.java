@@ -88,27 +88,9 @@ final class RemoteBackend implements Backend {
             .connectTimeout(CONNECT_TIMEOUT)
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
-    warnAboutEmbeddedPolicy(env);
-  }
-
-  /**
-   * Names the embedded store's policy variables set in this shell, which a remote call does not
-   * apply (#242). memory-server reads the same names, so a shell running both is normal and is not
-   * refused; staying silent would let a caller believe the variable governed the call.
-   */
-  private static void warnAboutEmbeddedPolicy(CliEnvironment env) {
-    var ignored =
-        EmbeddedBackend.policyVariables().keySet().stream()
-            .filter(name -> env.variables().containsKey(name))
-            .toList();
-    if (!ignored.isEmpty()) {
-      env.err()
-          .println(
-              "memory: ignoring "
-                  + String.join(", ", ignored)
-                  + " with --server: they set the embedded store's policy; the server applies its"
-                  + " own policy (see `memory config`).");
-    }
+    // #242 (option C): an embedded policy variable set in this shell is an expectation of the
+    // server's policy, checked against its /api/v1/config before the command runs.
+    ServerPolicyCheck.check(env.variables(), server, this::reported, env.err());
   }
 
   @Override

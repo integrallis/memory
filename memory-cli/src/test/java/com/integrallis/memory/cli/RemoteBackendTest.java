@@ -252,35 +252,211 @@ class RemoteBackendTest {
     assertThat(run.errorJson().get("message").asString()).contains("no readable journal");
   }
 
+  /** What a default memory-server reports for each policy the embedded variables describe. */
+  private static final String DEFAULT_POLICIES =
+      "{\"success\":true,\"data\":{\"build\":\"0.0.1\",\"persistence\":\"off\","
+          + "\"admissionPolicy\":\"default: admit=ALL supersede=ALL\","
+          + "\"admissionPolicyOverrides\":\"0\","
+          + "\"isolationPolicy\":\"requireAgent=false requireSession=false agentPrivate=false"
+          + " grants=none\","
+          + "\"taskOutcomeGate\":\"false\",\"erasure\":\"disabled\","
+          + "\"erasureAuthority\":\"none (every call refused)\"}}";
+
   /**
-   * The embedded store's policy variables configure a store this process opens; against a server
-   * they configure nothing, since the server applies its own policy. Named on stderr rather than
-   * ignored silently, so a caller who set one does not believe it took effect, and not refused,
-   * because memory-server reads the same names and a shell running both is normal (#242).
+   * Every embedded policy variable, with a value that describes the default server's policy and one
+   * that does not. A variable added to {@link EmbeddedBackend#policyVariables()} without a row here
+   * fails {@link #everyPolicyVariableIsCheckedAgainstTheServer()}.
+   */
+  private static final java.util.Map<String, java.util.List<String>> MATCHING_AND_NOT =
+      java.util.Map.ofEntries(
+          java.util.Map.entry("MEMORY_ADMISSION_MAY_ADMIT", java.util.List.of("all", "HUMAN")),
+          java.util.Map.entry("MEMORY_ADMISSION_MAY_SUPERSEDE", java.util.List.of("ALL", "NONE")),
+          java.util.Map.entry(
+              "MEMORY_ADMISSION_SCOPE_POLICIES", java.util.List.of("", "acme/jordan=HUMAN/HUMAN")),
+          java.util.Map.entry("MEMORY_ISOLATION_REQUIRE_AGENT", java.util.List.of("false", "true")),
+          java.util.Map.entry(
+              "MEMORY_ISOLATION_REQUIRE_SESSION", java.util.List.of("false", "true")),
+          java.util.Map.entry("MEMORY_ISOLATION_AGENT_PRIVATE", java.util.List.of("", "true")),
+          java.util.Map.entry("MEMORY_ISOLATION_GRANTS", java.util.List.of("", "coder>planner:1")),
+          java.util.Map.entry("MEMORY_TASKS_OUTCOME_GATE", java.util.List.of("false", "true")),
+          java.util.Map.entry("MEMORY_ERASURE_ENABLED", java.util.List.of("false", "true")),
+          java.util.Map.entry(
+              "MEMORY_ERASURE_SHARED_SECRET", java.util.List.of("", "not-printed-s3cret")));
+
+  /**
+   * #242, owner decision (option C): with {@code --server}, every embedded policy variable set in
+   * the shell is compared with the server's {@code /api/v1/config}. One that describes the server's
+   * policy passes silently, so a shell running both keeps working; one that does not is a usage
+   * error naming the variable. No variable is skipped: each has a value of each kind here.
    */
   @Test
-  void anEmbeddedPolicyVariableIsNamedAsIgnoredAgainstAServer() {
-    // #242: the server reads the same variable names, so a shell running both must keep working;
-    // the variable is not applied remotely, and the CLI now says so instead of staying silent.
+  void everyPolicyVariableIsCheckedAgainstTheServer() {
+    assertThat(MATCHING_AND_NOT.keySet())
+        .containsExactlyInAnyOrderElementsOf(EmbeddedBackend.policyVariables().keySet());
+    body = DEFAULT_POLICIES;
+    for (var entry : MATCHING_AND_NOT.entrySet()) {
+      var name = entry.getKey();
+      var matching =
+          CliRun.in(
+              home,
+              java.util.Map.of(name, entry.getValue().get(0)),
+              "--server",
+              url(),
+              "config",
+              "-o",
+              "json");
+      assertThat(matching.exit()).as(name + " matching the server").isEqualTo(ExitCode.OK.code());
+      assertThat(matching.err()).as(name + " matching the server").doesNotContain(name);
+
+      var mismatched =
+          CliRun.in(
+              home,
+              java.util.Map.of(name, entry.getValue().get(1)),
+              "--server",
+              url(),
+              "config",
+              "-o",
+              "json");
+      assertThat(mismatched.exit())
+          .as(name + " contradicting the server")
+          .isEqualTo(ExitCode.USAGE.code());
+      assertThat(mismatched.err()).as(name + " contradicting the server").contains(name);
+      assertThat(mismatched.err()).doesNotContain("not-printed-s3cret");
+    }
+  }
+
+  /** A refused invocation stops before the command: a write reaches no server. */
+  @Test
+  void aContradictedVariableStopsAWriteBeforeItIsSent() {
+    body = DEFAULT_POLICIES;
     var run =
         CliRun.in(
             home,
             java.util.Map.of("MEMORY_ISOLATION_REQUIRE_AGENT", "true"),
             "--server",
             url(),
+            "remember",
+            "Jordan prefers email.",
+            "-o",
+            "json");
+    assertThat(run.exit()).isEqualTo(ExitCode.USAGE.code());
+    assertThat(lastPath.get()).isEqualTo("/api/v1/config");
+  }
+
+  /**
+   * A server whose {@code /api/v1/config} does not report the policy a variable describes cannot
+   * confirm it: refused, not assumed to match.
+   */
+  @Test
+  void aPolicyTheServerDoesNotReportIsRefused() {
+    var run =
+        CliRun.in(
+            home,
+            java.util.Map.of("MEMORY_ISOLATION_REQUIRE_AGENT", "false"),
+            "--server",
+            url(),
             "config",
             "-o",
             "json");
-    assertThat(run.exit()).isEqualTo(ExitCode.OK.code());
-    assertThat(run.err())
-        .contains("MEMORY_ISOLATION_REQUIRE_AGENT")
-        .contains("server applies its own policy");
+    assertThat(run.exit()).isEqualTo(ExitCode.USAGE.code());
+    assertThat(run.err()).contains("MEMORY_ISOLATION_REQUIRE_AGENT").contains("isolationPolicy");
   }
 
   @Test
-  void noPolicyVariableMeansNoWarning() {
+  void noPolicyVariableMeansNoCheck() {
     var run = CliRun.in(home, java.util.Map.of(), "--server", url(), "config", "-o", "json");
     assertThat(run.exit()).isEqualTo(ExitCode.OK.code());
-    assertThat(run.err()).doesNotContain("server applies its own policy");
+    assertThat(run.err()).doesNotContain("MEMORY_");
+  }
+
+  private static String isolationReport(String grants) {
+    return "{\"success\":true,\"data\":{\"build\":\"0.0.1\",\"persistence\":\"off\","
+        + "\"isolationPolicy\":\"requireAgent=false requireSession=false agentPrivate=true"
+        + " grants="
+        + grants
+        + "\"}}";
+  }
+
+  private CliRun config(String name, String value) {
+    return CliRun.in(
+        home, java.util.Map.of(name, value), "--server", url(), "config", "-o", "json");
+  }
+
+  /** #507 review follow-up 1: an agent id may hold a space; grants are the rest of the report. */
+  @Test
+  void grantsAreComparedWholeEvenWhenAnAgentIdHasASpace() {
+    body = isolationReport("planner bot>coder:1");
+    assertThat(config("MEMORY_ISOLATION_GRANTS", "planner bot>coder:1").exit())
+        .isEqualTo(ExitCode.OK.code());
+    var other = config("MEMORY_ISOLATION_GRANTS", "planner x>coder:1");
+    assertThat(other.exit()).isEqualTo(ExitCode.USAGE.code());
+    assertThat(other.err()).contains("planner bot>coder:1");
+  }
+
+  /** #507 review follow-up 3: the same grant named twice is one grant, as a set. */
+  @Test
+  void aGrantNamedTwiceIsOneGrant() {
+    body = isolationReport("coder>planner:1");
+    assertThat(config("MEMORY_ISOLATION_GRANTS", "coder>planner:1,coder>planner:1").exit())
+        .isEqualTo(ExitCode.OK.code());
+  }
+
+  /**
+   * #507 review follow-up 2: the boolean spellings memory-server's configuration accepts for the
+   * same variable (Spring's: true/false, on/off, yes/no, 1/0, any case) mean the same here.
+   */
+  @Test
+  void theBooleanSpellingsTheServerAcceptsAreAccepted() {
+    body = isolationReport("none");
+    for (var yes : java.util.List.of("true", "ON", "yes", "1")) {
+      assertThat(config("MEMORY_ISOLATION_AGENT_PRIVATE", yes).exit())
+          .as(yes)
+          .isEqualTo(ExitCode.OK.code());
+    }
+    for (var no : java.util.List.of("false", "off", "No", "0")) {
+      var run = config("MEMORY_ISOLATION_AGENT_PRIVATE", no);
+      assertThat(run.exit()).as(no).isEqualTo(ExitCode.USAGE.code());
+      assertThat(run.err()).as(no).contains("agentPrivate=true");
+    }
+    var nonsense = config("MEMORY_ISOLATION_AGENT_PRIVATE", "maybe");
+    assertThat(nonsense.exit()).isEqualTo(ExitCode.USAGE.code());
+    assertThat(nonsense.err()).contains("must be");
+  }
+
+  /**
+   * #507 review follow-up 4: the refusal names a way out that works. Every command is refused while
+   * the variable is set, `memory config` included, so it says how to run without it.
+   */
+  @Test
+  void theRefusalSaysHowToRunWithoutTheVariable() {
+    body = isolationReport("none");
+    var run = config("MEMORY_ISOLATION_AGENT_PRIVATE", "false");
+    assertThat(run.err()).contains("env -u MEMORY_ISOLATION_AGENT_PRIVATE");
+  }
+
+  /**
+   * #507 review B3, owner decision: since #504 the server reports the default write policy and how
+   * many segments override it ({@code admissionPolicyOverrides}), never which. The scope policies'
+   * count is compared exactly; when it matches, a one-line notice says the per-scope contents
+   * cannot be verified remotely, so the variable never passes silently.
+   */
+  @Test
+  void scopePoliciesAreComparedByCountWithANoticeThatTheirContentsAreNotVerified() {
+    body =
+        "{\"success\":true,\"data\":{\"build\":\"0.0.1\",\"persistence\":\"off\","
+            + "\"admissionPolicy\":\"default: admit=ALL supersede=ALL\","
+            + "\"admissionPolicyOverrides\":\"1\"}}";
+    var matching = config("MEMORY_ADMISSION_SCOPE_POLICIES", "acme/jordan=HUMAN/HUMAN");
+    assertThat(matching.exit()).isEqualTo(ExitCode.OK.code());
+    assertThat(matching.err())
+        .contains("MEMORY_ADMISSION_SCOPE_POLICIES")
+        .contains("cannot be verified remotely");
+    assertThat(matching.err().lines().filter(l -> l.contains("cannot be verified")).count())
+        .isEqualTo(1);
+
+    var miscounted =
+        config("MEMORY_ADMISSION_SCOPE_POLICIES", "acme/jordan=HUMAN/HUMAN;acme/sam=HUMAN/HUMAN");
+    assertThat(miscounted.exit()).isEqualTo(ExitCode.USAGE.code());
+    assertThat(miscounted.err()).contains("MEMORY_ADMISSION_SCOPE_POLICIES").contains("1");
   }
 }

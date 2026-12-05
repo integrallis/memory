@@ -4,6 +4,29 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- **Behaviour change (CLI, #242, owner decision option C):** with `--server`, an embedded policy
+  variable set in the shell (`MEMORY_ADMISSION_*`, `MEMORY_ISOLATION_*`,
+  `MEMORY_TASKS_OUTCOME_GATE`, `MEMORY_ERASURE_ENABLED`, `MEMORY_ERASURE_SHARED_SECRET`) is checked
+  against the server's `/api/v1/config` before the command runs. A variable describing what the
+  server applies passes silently; one that does not, or whose policy the server does not report, is
+  a usage error (exit 2) naming the variable and what the server reports. The shared secret is
+  compared by presence only and never printed. This replaces the stderr warning that named the
+  variables and carried on. Every policy variable has a check, and a test enumerates them. Booleans take the spellings the
+  server accepts (`on`/`off`, `yes`/`no`, `1`/`0`), in embedded mode too; grants compare as a set. `MEMORY_ADMISSION_SCOPE_POLICIES` compares its count with
+  `admissionPolicyOverrides` (#504), with a one-line notice that the per-scope contents cannot be
+  verified remotely.
+- LangChain4j (#349): `MemoryChatMemoryProvider.chatMemoryStore()` gives a `MemoryChatMemoryStore`
+  whose saves are attributed to the provider's invocations, so with the `ConversationCaptureListener`
+  built on that provider a question LangChain4j's own `MessageWindowChatMemory` saved through the
+  store is marked failed when its model call fails (tested through `AiServices` on 1.6.0, 1.17.2 and
+  1.23.0). `WorkingMemorySessions.replaceMessages` takes a `beforeWrite` hook that receives the new
+  turns, with their ids, under the session's lock. A store built with its constructors keeps no
+  failure semantics. The Spring AI adapter has no chat-memory store and is unaffected.
+  Review fixes: a store from the provider applies each save as a change to what the saving thread
+  last read (`WorkingMemorySessions.saveWindowChange`), so invocations sharing a conversation
+  neither drop nor re-claim each other's turns; failed and hidden turns are matched to no window
+  message in `replaceMessages` (a failed question asked again is a new turn); and the store's read
+  takes a streaming invocation off the caller's thread on 1.6.0.
 - The vectors index's erasure compaction returns only once the retention bound holds (#481). It
   waited until every generation older than the compacted one was gone, so a pruner tick that fell
   between its two extra commits let it return with the compacted generation still on disk beside

@@ -2,7 +2,6 @@
 # debt-2026-12-02 entries: no memory-e2e scenario boots the server with this setting changed. See #448.
 memory.server.admission.last-write-wins  debt-2026-12-02 #448
 memory.server.admission.policy.may-supersede  debt-2026-12-02 #448
-memory.server.admission.policy.scopes  debt-2026-12-02 #448
 memory.server.admission.source-layer  debt-2026-12-02 #448
 memory.server.admission.supersede  debt-2026-12-02 #448
 memory.server.auth  debt-2026-12-02 #448

@@ -417,6 +417,47 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     return new Builder();
   }
 
+  /**
+   * Every message a store from {@link #chatMemoryStore()} handed out, by identity (#507 review).
+   */
+  private final StoreReads storeReads = new StoreReads();
+
+  /**
+   * The conversations whose last read through such a store on this thread was empty: a window of
+   * only new messages saved on this thread is then the first exchange, not a replacement.
+   */
+  private final ThreadLocal<java.util.Set<MemoryScope>> emptyReads =
+      ThreadLocal.withInitial(java.util.HashSet::new);
+
+  StoreReads storeReads() {
+    return storeReads;
+  }
+
+  /** This thread's read of {@code scope} through a store was {@code empty}, or not. */
+  void emptyRead(MemoryScope scope, boolean empty) {
+    if (empty) {
+      emptyReads.get().add(scope);
+    } else {
+      emptyReads.get().remove(scope);
+    }
+  }
+
+  /** Whether this thread's last read of {@code scope} was empty, taken by its save. */
+  boolean takeEmptyRead(MemoryScope scope) {
+    return emptyReads.get().remove(scope);
+  }
+
+  /**
+   * A {@link MemoryChatMemoryStore} on this provider's sessions, for an application that keeps
+   * LangChain4j's own chat memory (a {@code MessageWindowChatMemory}, say) over this library's
+   * working memory (#349). Its saves are attributed to this provider's invocations as this
+   * provider's memories' adds are, so a {@link ConversationCaptureListener} built on this provider
+   * marks a question the store saved failed when its model call fails.
+   */
+  public MemoryChatMemoryStore chatMemoryStore() {
+    return new MemoryChatMemoryStore(this);
+  }
+
   @Override
   public ChatMemory get(Object memoryId) {
     var id = memoryId == null ? ConversationCaptureListener.DEFAULT_CONVERSATION_ID : memoryId;

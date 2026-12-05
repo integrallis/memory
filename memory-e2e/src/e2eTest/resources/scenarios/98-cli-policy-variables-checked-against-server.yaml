@@ -1,0 +1,69 @@
+name: cli-policy-variables-checked-against-server
+source: "#242 owner decision (2026-12-03, option C): with --server, an embedded policy variable set in the shell is compared with the server's /api/v1/config and refused (exit 2, naming the variable) only on a mismatch; a match passes silently"
+story: >-
+  A shell that started memory-server with agent-private isolation and a HUMAN,AGENT write policy
+  also runs the CLI against it. The variables that match the server pass without a word; a variable
+  that says something the server does not apply stops every command, a write included, before it
+  reaches the server, and names the variable.
+server:
+  env:
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+    MEMORY_ADMISSION_MAY_ADMIT: "HUMAN,AGENT"
+    MEMORY_ADMISSION_SCOPE_POLICIES: "acme/quill=HUMAN/HUMAN"
+  config:
+    embedder: gemma
+    facts: "false"
+    isolationPolicy: "requireAgent=false requireSession=false agentPrivate=true grants=none"
+    admissionPolicy: "default: admit=HUMAN,AGENT supersede=ALL"
+    admissionPolicyOverrides: "1"
+    taskOutcomeGate: "false"
+steps:
+  - note: the shared shell, every variable matching the server, passes silently
+    cli: {user: quinn, env: {MEMORY_ISOLATION_AGENT_PRIVATE: "true", MEMORY_ADMISSION_MAY_ADMIT: "HUMAN,AGENT"}, args: [config, -o, json]}
+    expect:
+      status: 0
+      excludes: ["MEMORY_ISOLATION_AGENT_PRIVATE", "MEMORY_ADMISSION_MAY_ADMIT", "ignoring"]
+  - note: "#507 review B3 (owner decision): /config reports the scope policies as a count since #504; a matching count passes with a one-line notice that their contents cannot be verified remotely"
+    cli: {user: quinn, env: {MEMORY_ADMISSION_SCOPE_POLICIES: "acme/quill=HUMAN/HUMAN"}, args: [config, -o, json]}
+    expect:
+      status: 0
+      contains: ["MEMORY_ADMISSION_SCOPE_POLICIES", "cannot be verified remotely"]
+  - note: a different number of scope policies is refused
+    cli: {user: quinn, env: {MEMORY_ADMISSION_SCOPE_POLICIES: ""}, args: [config, -o, json]}
+    expect:
+      status: 2
+      contains: ["MEMORY_ADMISSION_SCOPE_POLICIES", "admissionPolicyOverrides"]
+  - note: the same authorities in another order and case are the same policy
+    cli: {user: quinn, env: {MEMORY_ADMISSION_MAY_ADMIT: "agent, human"}, args: [remember, "Quinn keeps the release checklist in the wiki.", -o, json]}
+    expect:
+      status: 0
+  - note: a variable the server contradicts is refused, naming the variable and both values
+    cli: {user: quinn, env: {MEMORY_ISOLATION_AGENT_PRIVATE: "false"}, args: [config, -o, json]}
+    expect:
+      status: 2
+      contains: ["MEMORY_ISOLATION_AGENT_PRIVATE", "agentPrivate=true"]
+  - cli: {user: quinn, env: {MEMORY_ISOLATION_REQUIRE_AGENT: "true"}, args: [config, -o, json]}
+    expect:
+      status: 2
+      contains: ["MEMORY_ISOLATION_REQUIRE_AGENT", "requireAgent=false"]
+  - cli: {user: quinn, env: {MEMORY_ADMISSION_MAY_ADMIT: "ALL"}, args: [config, -o, json]}
+    expect:
+      status: 2
+      contains: ["MEMORY_ADMISSION_MAY_ADMIT", "admit=HUMAN,AGENT"]
+  - cli: {user: quinn, env: {MEMORY_TASKS_OUTCOME_GATE: "true"}, args: [config, -o, json]}
+    expect:
+      status: 2
+      contains: ["MEMORY_TASKS_OUTCOME_GATE", "taskOutcomeGate"]
+  - cli: {user: quinn, env: {MEMORY_ERASURE_ENABLED: "true"}, args: [config, -o, json]}
+    expect:
+      status: 2
+      contains: ["MEMORY_ERASURE_ENABLED", "erasure"]
+  - note: a refused invocation writes nothing
+    cli: {user: quinn, env: {MEMORY_ISOLATION_GRANTS: "coder>planner:1"}, args: [remember, "Quinn moved the standup to 10:00.", -o, json]}
+    expect:
+      status: 2
+      contains: ["MEMORY_ISOLATION_GRANTS"]
+  - records: {userId: quinn}
+    expect:
+      count: {data: 1}
+      excludes: ["standup"]

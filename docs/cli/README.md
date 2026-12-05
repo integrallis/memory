@@ -146,10 +146,24 @@ nothing is isolated. `config` reports the effective `writePolicy` and `isolation
 
 An invalid value is a usage error (exit 2).
 
-These variables govern only a store this process opens. With `--server` they configure nothing,
-since the server applies its own policy; when any is set, the CLI names it on stderr and carries
-on (memory-server reads the same names, so a shell that runs both is normal). Read the server's
-policy with `memory --server … config`.
+These variables govern only a store this process opens. With `--server` the server applies its
+own policy, and memory-server reads the same names, so a shell that runs both is normal. A variable
+set in that mode is therefore checked, not applied: the CLI computes the policy it describes and
+compares it with the server's `/api/v1/config` (`admissionPolicy`, `admissionPolicyOverrides`, `isolationPolicy`,
+`taskOutcomeGate`, `erasure`, and for `MEMORY_ERASURE_SHARED_SECRET` only whether an
+`erasureAuthority` is installed, never the secret). `MEMORY_ADMISSION_SCOPE_POLICIES` is compared by
+the number of scope policies: the server reports how many segments override the default, never
+which, so a matching count of one or more is accepted with a one-line notice on stderr that the
+per-scope contents cannot be verified remotely. A variable that matches passes silently; one
+that does not, or whose policy the server does not report, is a usage error (exit 2) naming it and
+what the server reports, before the command runs; every command is refused while a variable
+differs, so unset it, or run one command without it (`env -u NAME memory --server … config`) to
+read the server's policy. Booleans take the spellings the server's configuration accepts: `true`/`false`,
+`on`/`off`, `yes`/`no`, `1`/`0`. memory-server does not read `MEMORY_ERASURE_ENABLED` or
+`MEMORY_ERASURE_SHARED_SECRET`: its erasure is `memory.server.erasure.enabled` and
+`memory.server.erasure.shared-secret` (environment `MEMORY_SERVER_ERASURE_ENABLED`,
+`MEMORY_SERVER_ERASURE_SHARED_SECRET`). The two `MEMORY_ERASURE_*` variables configure the
+embedded store only, and with `--server` they are checked against what the server reports.
 
 ### Remote mode
 

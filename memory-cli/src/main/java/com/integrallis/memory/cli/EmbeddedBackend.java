@@ -173,12 +173,19 @@ final class EmbeddedBackend implements Backend {
     }
   }
 
-  private static boolean flag(Map<String, String> variables, String name) {
+  /**
+   * A boolean variable, in the spellings memory-server's configuration accepts for the same name
+   * (Spring's: {@code true}/{@code false}, {@code on}/{@code off}, {@code yes}/{@code no}, {@code
+   * 1}/{@code 0}, any case); unset or empty is false.
+   */
+  static boolean flag(Map<String, String> variables, String name) {
     var value = variables.getOrDefault(name, "false").strip().toLowerCase(Locale.ROOT);
     return switch (value) {
-      case "true" -> true;
-      case "false", "" -> false;
-      default -> throw CliException.usage(name + " must be true or false, not '" + value + "'");
+      case "true", "on", "yes", "1" -> true;
+      case "false", "off", "no", "0", "" -> false;
+      default ->
+          throw CliException.usage(
+              name + " must be true or false (or on/off, yes/no, 1/0), not '" + value + "'");
     };
   }
 

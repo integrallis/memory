@@ -343,10 +343,57 @@ transcript). An application that called `clear()` to erase a conversation calls
 `MemoryChatMemory.forget()`. Do not register an unbound
 capture listener on the same service: the memory already writes every turn.
 
-`MemoryChatMemoryStore` stays, as a plain store with no failure semantics, for an application that
-keeps LangChain4j's own chat memory (its windowing, or a summarising memory of its own) and wants the
-window persisted where extraction and promotion see it. The store pairing explored in #351 to #358
-inferred ownership from text and was never released; it is not part of this change.
+### Keeping LangChain4j's own chat memory over the store
+
+An application that keeps LangChain4j's own chat memory (its `MessageWindowChatMemory` windowing,
+or a summarising memory of its own) takes the store from the provider, and registers the listener
+built on that provider:
+
+```java
+var memory = MemoryChatMemoryProvider.builder().sessions(sessions).conversationScoped("acme", "jordan").build();
+var store = memory.chatMemoryStore();
+var capture = ConversationCaptureListener.builder().chatMemory(memory).build();
+AiServices.builder(Assistant.class)
+    .chatModel(model)
+    .chatMemoryProvider(id -> MessageWindowChatMemory.builder().id(id).maxMessages(20).chatMemoryStore(store).build())
+    .registerListeners(capture.listeners())
+    .build();
+```
+
+LangChain4j's chat memory saves the user's message through the store on the invocation's thread
+before the model is called (the same add the table above cites, followed by
+`ChatMemoryStore.updateMessages`). Each save hands its new turns to the provider in the step that
+stores them, under the session's lock (`WorkingMemorySessions.replaceMessages` with a
+`beforeWrite` hook): a user message saved on an invocation's thread is that invocation's question,
+the other turns it saves there are its own, and the listener marks them failed when the model call
+fails, by identity, exactly as for `MemoryChatMemory`. Nothing is inferred from text; the store
+pairing explored in #351 to #358 inferred ownership from text and was never released. The window
+the store hands back leaves failed turns out, and a save keeps them in the transcript. What is not
+covered below applies to the store too: a save off the invocation's thread (an asynchronous or
+reactive service, or the store's `*Async` methods) belongs to no invocation.
+`StoreFailedQuestionTest` drives this through a real `AiServices` proxy and
+`MessageWindowChatMemory` on every line of the matrix.
+
+Each save is applied as a change to the read its window was computed from. Every message object a
+read through the store handed out is known by identity (held weakly, so nothing is kept alive), on
+whichever thread the read and the save run: a window's messages from a read are those stored turns,
+that read's turns the window leaves out were evicted by this save, and a message no read handed out
+is a new turn. LangChain4j's `MessageWindowChatMemory` reads, adds and saves its whole window, so
+invocations sharing one conversation save windows computed from stale reads, and its `addAsync`
+(1.20.0+) reads and saves on the provider's executor, possibly on different pooled threads.
+Applied as changes, those saves neither drop another invocation's turns nor bring one back as new,
+and each new turn is attributed only to the invocation that added it (`StoreConcurrentSavesTest`,
+400 invocations over 8 conversations on virtual threads and on a fixed pool, plus a deterministic
+three-invocation interleaving; `StoreReadAcrossThreadsTest`, a save on a thread whose last read was
+another call's, and `addAsync` on a round-robin pool). A window none of whose messages a read handed
+out is new turns only after an empty read on the saving thread (the first exchange); otherwise, and
+when its messages come from more than one read, it is saved as a replacement, matched by role and
+words. Failed and hidden turns are never matched to a window's message, so a question asked again
+after a failure is a new turn.
+
+A store built with its constructors has no provider. It persists the window where extraction and
+promotion see it, with no failure semantics, and must not be paired with a capture listener on the
+same session.
 
 ### What is not covered
 
