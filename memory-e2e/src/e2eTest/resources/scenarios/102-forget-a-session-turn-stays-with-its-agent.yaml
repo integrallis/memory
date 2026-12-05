@@ -59,3 +59,32 @@ steps:
   - recall: {userId: dana, agentId: planner, query: "What is the vault code?", limit: 5}
     expect:
       contains: ["9902"]
+  - note: "owner decision 2026-12-05 (also caller's own): in a session the user opened, the planner forgetting its own turn retires its own fact, and forgetting the coder's turn reaches nothing of the coder's"
+    request: {method: POST, path: /api/v1/sessions/s3/messages, body: {userId: dana, role: user, content: "Kickoff notes for the audit."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/s3/messages, body: {userId: dana, agentId: coder, role: user, content: "Coder note: the audit build is green."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/s3/promote?userId=dana&agentId=coder"}
+    expect:
+      fields: {data.promoted: "2"}
+  - request: {method: POST, path: /api/v1/sessions/s3/messages, body: {userId: dana, agentId: planner, role: user, content: "Planner note: the audit starts on Tuesday."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/s3/promote?userId=dana&agentId=planner"}
+    expect:
+      fields: {data.promoted: "1"}
+  - request: {method: GET, path: "/api/v1/sessions/s3?userId=dana&agentId=planner"}
+    save: {coderTurn: data.messages.1.id, plannerTurn: data.messages.2.id}
+  - request: {method: DELETE, path: "/api/v1/sessions/s3/messages/${coderTurn}?userId=dana&agentId=planner"}
+    expect:
+      status: 200
+      count: {data.retired: 0, data.flagged: 0, data.untouched: 0}
+  - recall: {userId: dana, agentId: coder, query: "Is the audit build green?", limit: 5}
+    expect:
+      contains: ["audit build is green"]
+  - request: {method: DELETE, path: "/api/v1/sessions/s3/messages/${plannerTurn}?userId=dana&agentId=planner"}
+    expect:
+      status: 200
+      count: {data.retired: 1, data.flagged: 0, data.untouched: 0}
+  - recall: {userId: dana, agentId: planner, query: "When does the audit start?", limit: 5}
+    expect:
+      excludes: ["Tuesday"]

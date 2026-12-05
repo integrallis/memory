@@ -451,4 +451,20 @@ class ForgetTurnTest {
     assertThat(result.downstreamRetired()).containsExactly("only-lisbon");
     assertThat(result.downstreamFlagged()).containsExactly("both");
   }
+
+  /**
+   * Owner decision 2026-12-05 ("also caller's own"): a session no agent opened, a fact the planner
+   * promoted from it, and the planner forgetting the turn retires it.
+   */
+  @Test
+  void theCallersOwnPromotionFromAUserOpenedSessionIsReached() {
+    longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
+    sessions.extractAndStage(SESSION.withAgent("planner"), new TurnExtractor(), T1);
+    promote();
+
+    var result = sessions.forgetTurn(SESSION.withAgent("planner"), turnId(0), T2);
+
+    assertThat(result.retired()).containsExactly(fact("user: I moved to Lisbon.").id());
+  }
 }

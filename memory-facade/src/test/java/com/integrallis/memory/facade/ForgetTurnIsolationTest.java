@@ -179,4 +179,60 @@ class ForgetTurnIsolationTest {
       assertThat(result.downstreamFlagged()).doesNotContain("planner-note");
     }
   }
+
+  /**
+   * Owner decision 2026-12-05 ("also caller's own"): in a session the user opened, an agent that
+   * forgets a turn reaches the facts it promoted itself from that turn, and never another agent's.
+   * The caller's agent is the principal's, whatever agent the scope names.
+   */
+  @Test
+  void anAgentForgettingInAUserOpenedSessionReachesItsOwnFactAndNoOtherAgents() {
+    try (var memory =
+        Memory.builder().embedder(EMBEDDER).clock(Clock.fixed(T1, ZoneOffset.UTC)).build()) {
+      memory.engine().derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+      memory.secured().isolation(new IsolationPolicy(false, false, true, List.of()));
+      var shared = JORDAN.withSession("s4");
+      memory.append(Principal.user("jordan", "acme"), shared, MemoryMessage.user("Kickoff.", T0));
+      var coderSession = JORDAN.withAgent("coder").withSession("s4");
+      var plannerSession = JORDAN.withAgent("planner").withSession("s4");
+      memory.append(CODER, coderSession, MemoryMessage.user("Coder note: the build is green.", T0));
+      memory.extract(CODER, coderSession, new TurnExtractor());
+      memory.promote(CODER, coderSession);
+      memory.append(
+          PLANNER, plannerSession, MemoryMessage.user("Planner note: launch on Tuesday.", T1));
+      memory.extract(PLANNER, plannerSession, new TurnExtractor());
+      memory.promote(PLANNER, plannerSession);
+      var coderFact = factContaining(memory, "build is green");
+      var plannerFact = factContaining(memory, "launch on Tuesday");
+      var turns = memory.session(PLANNER, plannerSession).orElseThrow().messages();
+      var coderTurn = turnContaining(turns, "build is green");
+      var plannerTurn = turnContaining(turns, "launch on Tuesday");
+
+      var spoofed = memory.forgetTurn(PLANNER, coderSession, coderTurn);
+      var own = memory.forgetTurn(PLANNER, plannerSession, plannerTurn);
+
+      assertThat(spoofed.retired()).isEmpty();
+      assertThat(spoofed.flagged()).isEmpty();
+      assertThat(spoofed.untouched()).isEmpty();
+      assertThat(memory.engine().get(JORDAN, coderFact).orElseThrow().validity().isValidAt(T1))
+          .isTrue();
+      assertThat(own.retired()).containsExactly(plannerFact);
+    }
+  }
+
+  private static String factContaining(Memory memory, String text) {
+    return memory.engine().records(JORDAN).stream()
+        .filter(r -> r.content().contains(text))
+        .findFirst()
+        .orElseThrow()
+        .id();
+  }
+
+  private static String turnContaining(List<MemoryMessage> turns, String text) {
+    return turns.stream()
+        .filter(m -> m.content().contains(text))
+        .findFirst()
+        .orElseThrow()
+        .turnId();
+  }
 }
