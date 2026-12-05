@@ -184,7 +184,7 @@ unless every count the two runs share is equal. Output:
 | locomo10 | fine | session-facts:off | 48 | 0 | 0 | 0 | 419 |
 
 frozen rule: FAIL
-amended rule (2026-12-05): PASS
+amended rule (2026-12-05): PASS (collateral loss measured only on: locomo10/server, locomo10/fine)
 collateral population 0 (no data, not zero): longmemeval-s/server, longmemeval-s/fine
 
 **Both verdicts.**

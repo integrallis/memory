@@ -24,6 +24,7 @@ print("| dataset | tier | arm | leakAllExclusive | evidenceCollateralLossAll (fr
 print("|---|---|---|---|---|---|---|---|")
 frozen, amended = True, True
 no_data = []
+measured = []
 for name, row in recorded["datasets"].items():
     for tier, arms in row["cells"].items():
         for arm, cell in arms.items():
@@ -42,13 +43,17 @@ for name, row in recorded["datasets"].items():
                   f"{cell['evidenceCollateralPopulation']} |")
             if arm == "session-facts:retire-exclusive":
                 frozen &= cell["leakAllExclusive"] == 0 and cell["evidenceCollateralLossAll"] == 0
-                amended &= cell["leakAllExclusive"] == 0 and kept == 0
+                amended &= cell["leakAllExclusive"] == 0
                 if cell["evidenceCollateralPopulation"] == 0:
                     no_data.append(f"{name}/{tier}")
+                else:
+                    measured.append(f"{name}/{tier}")
+                    amended &= kept == 0
             if arm == "session-facts:off":
                 frozen &= cell["leakAllExclusive"] > 0
                 amended &= cell["leakAllExclusive"] > 0
 print()
 print("frozen rule:", "PASS" if frozen else "FAIL")
-print("amended rule (2026-12-05):", "PASS" if amended else "FAIL")
+print("amended rule (2026-12-05):", "PASS" if amended else "FAIL",
+      "(collateral loss measured only on:", ", ".join(measured) + ")")
 print("collateral population 0 (no data, not zero):", ", ".join(no_data) if no_data else "none")
