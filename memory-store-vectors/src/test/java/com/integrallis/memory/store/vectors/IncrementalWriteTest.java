@@ -285,6 +285,122 @@ class IncrementalWriteTest {
     assertThat(state(root, other, dimension)).isEqualTo(afterState);
   }
 
+  @org.junit.jupiter.params.ParameterizedTest(name = "first {0} bytes of the frame zero")
+  @org.junit.jupiter.params.provider.ValueSource(ints = {8, 512, 4096})
+  @DisplayName("a torn commit whose first page never reached disk, later pages present, is dropped")
+  void aTornCommitWithItsFirstPageLostIsDropped(int lost, @TempDir Path dir) throws IOException {
+    var root = dir.resolve("vectors");
+    var dimension = 16;
+    var random = new Random(5);
+    try (var index = VectorCollectionIndex.persistentIn(root, dimension)) {
+      index.upsert(record("a"), vector(random, dimension));
+      index.commit(); // folds
+      index.upsert(record("b"), vector(random, dimension));
+      index.commit(); // logged
+    }
+    var log = root.resolve(LOG);
+    var before = (int) Files.size(log);
+    try (var index = VectorCollectionIndex.persistentIn(root, dimension)) {
+      // One commit of several pages: never acknowledged once its first page is lost.
+      for (var i = 0; i < 80; i++) {
+        index.upsert(
+            MemoryRecord.create(
+                "n" + i, SCOPE, MemoryType.SEMANTIC, "x", Map.of("pad", "p".repeat(40)), T0),
+            vector(random, dimension));
+      }
+      index.delete(SCOPE, "a");
+      index.commit();
+    }
+    var bytes = Files.readAllBytes(log);
+    assertThat(bytes.length - before).isGreaterThan(2 * 4096);
+    java.util.Arrays.fill(bytes, before, before + lost, (byte) 0);
+    Files.write(log, bytes);
+
+    try (var reopened = VectorCollectionIndex.persistentIn(root, dimension)) {
+      assertThat(reopened.size()).isEqualTo(2);
+      assertThat(reopened.contains(SCOPE, "a")).isTrue();
+      assertThat(reopened.contains(SCOPE, "n0")).isFalse();
+    }
+  }
+
+  /** Three logged commits after a fold; returns the log's length after each. */
+  private static List<Integer> threeLoggedCommits(Path root) throws IOException {
+    var lengths = new java.util.ArrayList<Integer>();
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(record("a"), new float[] {1, 0, 0});
+      index.commit(); // folds
+      for (var c = 0; c < 3; c++) {
+        index.upsert(record("c" + c), new float[] {0, 1, c});
+        index.delete(SCOPE, c == 0 ? "a" : "c" + (c - 1));
+        index.commit();
+        lengths.add((int) Files.size(root.resolve(LOG)));
+      }
+    }
+    return lengths;
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest(name = "bit {0} of the length's high byte")
+  @org.junit.jupiter.params.provider.ValueSource(ints = {0, 3, 7})
+  @DisplayName("a middle frame whose length field is damaged, a valid frame after it, is refused")
+  void aDamagedLengthInAMiddleFrameIsRefused(int bit, @TempDir Path dir) throws IOException {
+    var root = dir.resolve("vectors");
+    var ends = threeLoggedCommits(root);
+    var log = root.resolve(LOG);
+    var bytes = Files.readAllBytes(log);
+    // The second commit's frame starts where the first ended; its first byte is the length's high
+    // byte. Read as torn, the commits after it (fsynced, acknowledged) would silently vanish.
+    bytes[ends.get(0)] ^= (byte) (1 << bit);
+    Files.write(log, bytes);
+
+    assertThatThrownBy(() -> VectorCollectionIndex.persistentIn(root, 3))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("Nothing was deleted");
+    assertThat(Files.readAllBytes(log)).isEqualTo(bytes);
+  }
+
+  @Test
+  @DisplayName("garbage over a middle frame, a valid frame after it, is refused")
+  void garbageOverAMiddleFrameIsRefused(@TempDir Path dir) throws IOException {
+    var root = dir.resolve("vectors");
+    var ends = threeLoggedCommits(root);
+    var log = root.resolve(LOG);
+    var bytes = Files.readAllBytes(log);
+    var random = new Random(7);
+    for (var i = ends.get(0); i < ends.get(1); i++) {
+      bytes[i] = (byte) random.nextInt(256);
+    }
+    Files.write(log, bytes);
+
+    assertThatThrownBy(() -> VectorCollectionIndex.persistentIn(root, 3))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("Nothing was deleted");
+  }
+
+  @Test
+  @DisplayName(
+      "a log whose header never reached disk (all zero) is absent; with frames after it, refused")
+  void aZeroHeaderIsAbsentUnlessFramesFollow(@TempDir Path dir) throws IOException {
+    var root = dir.resolve("vectors");
+    threeLoggedCommits(root);
+    var log = root.resolve(LOG);
+    var full = Files.readAllBytes(log);
+
+    // A crash while creating the log: the header is synced before any frame is written.
+    Files.write(log, new byte[12]);
+    try (var reopened = VectorCollectionIndex.persistentIn(root, 3)) {
+      assertThat(reopened.contains(SCOPE, "a")).isTrue();
+      assertThat(reopened.contains(SCOPE, "c0")).isFalse();
+    }
+
+    // Frames after a lost header were fsynced after it: that is damage, not a creation crash.
+    var damaged = full.clone();
+    java.util.Arrays.fill(damaged, 0, 12, (byte) 0);
+    Files.write(log, damaged);
+    assertThatThrownBy(() -> VectorCollectionIndex.persistentIn(root, 3))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("Nothing was deleted");
+  }
+
   /** What a reopened index holds of the torn-commit test's records. */
   private static List<Object> state(Path root, MemoryScope other, int dimension) {
     try (var index = VectorCollectionIndex.persistentIn(root, dimension)) {

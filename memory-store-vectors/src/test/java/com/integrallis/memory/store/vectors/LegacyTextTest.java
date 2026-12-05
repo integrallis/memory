@@ -86,6 +86,91 @@ class LegacyTextTest {
     }
   }
 
+  /** A collection as a build before #379 wrote it: {@code n} documents carrying their text. */
+  private static void legacy(Path root, int n) {
+    try (var old =
+        VectorCollection.builder()
+            .dimension(3)
+            .metric(SimilarityFunction.COSINE)
+            .storagePath(root)
+            .build()) {
+      for (var i = 0; i < n; i++) {
+        var record = legacyRecord(i);
+        old.upsert(
+            new Document(
+                VectorCollectionIndex.documentId(SCOPE.segmentKey(), record.id()),
+                new float[] {1, i, 0},
+                record.content(),
+                MemoryFilters.metadataOf(record)));
+      }
+      old.commit();
+    }
+  }
+
+  private static MemoryRecord legacyRecord(int i) {
+    return MemoryRecord.create("a" + i, SCOPE, MemoryType.SEMANTIC, TEXT + " " + i, Map.of(), T0);
+  }
+
+  private static long generation(Path root) throws Exception {
+    return com.integrallis.vectors.db.storage.GenerationDirectory.readCurrent(root);
+  }
+
+  @Test
+  void aCompactionThatFailsAfterItsWorkIsNotRepeatedAtEveryCommit(@TempDir Path dir)
+      throws Exception {
+    var root = dir.resolve("vectors");
+    legacy(root, 5);
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      // The compaction does its work, then its wait for the pruner fails at once.
+      index.pruneWait(java.time.Duration.ZERO);
+      for (var i = 0; i < 5; i++) {
+        index.upsertRecord(legacyRecord(i));
+      }
+      index.commit();
+      for (var c = 0; c < 3; c++) {
+        index.upsert(
+            MemoryRecord.create("w" + c, SCOPE, MemoryType.SEMANTIC, "x", Map.of(), T0),
+            new float[] {0, 0, 1});
+        var before = generation(root);
+        index.commit();
+        assertThat(generation(root))
+            .as("plain commit %d after the failed compaction: logged, no generation written", c)
+            .isEqualTo(before);
+      }
+    }
+  }
+
+  @Test
+  void aCompactionThatFailedBeforeARestartRunsAtTheFirstCommitAfterIt(@TempDir Path dir)
+      throws Exception {
+    var root = dir.resolve("vectors");
+    legacy(root, 5);
+    // A discard staging area that cannot be deleted refuses the compaction before it starts.
+    var staging = root.resolveSibling("vectors-damage").resolve("discarding");
+    var stuck = staging.resolve("sub");
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      Files.createDirectories(stuck);
+      Files.writeString(stuck.resolve("f"), "x");
+      assertThat(stuck.toFile().setWritable(false)).isTrue();
+      for (var i = 0; i < 5; i++) {
+        index.upsertRecord(legacyRecord(i));
+      }
+      index.commit();
+      assertThat(filesHolding(root)).as("the text, while the compaction cannot run").isTrue();
+    } finally {
+      stuck.toFile().setWritable(true);
+    }
+    try (var index = VectorCollectionIndex.persistentIn(root, 3)) {
+      index.upsert(
+          MemoryRecord.create("w", SCOPE, MemoryType.SEMANTIC, "x", Map.of(), T0),
+          new float[] {0, 0, 1});
+      index.commit();
+      assertThat(filesHolding(root))
+          .as("the text after the first commit following the restart")
+          .isFalse();
+    }
+  }
+
   private static boolean filesHolding(Path root) throws Exception {
     try (var walk = Files.walk(root)) {
       for (var file : walk.filter(Files::isRegularFile).toList()) {
