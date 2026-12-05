@@ -16,8 +16,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
     `DELETE /api/v1/sessions/{id}/messages/{turnId}` forget one turn and cascade to what was
     promoted from it through `wm.sourceTurns`, under the derived-source policy. Session responses
     carry each turn's `id`.
-  - The cascade reaches only what this incarnation of the session promoted, for the agent that
-    owns the session. A turn id is a time and the session key names no agent, so a session id
+  - The cascade reaches only what this incarnation of the session promoted, by the agent that
+    owns the session or by the caller's own agent (the principal's, whatever agent the scope
+    names; owner decision 2026-12-05), never by another agent. In a session the user opened, an
+    agent forgetting a turn retires its own fact. A turn id is a time and the session key names no agent, so a session id
     cleared and opened again (by the same agent or another) would otherwise reach facts an earlier
     incarnation promoted. A session now carries an engine-kept incarnation id in its data
     (`wm.incarnation`), and promotion stamps it on each fact (`wm.sourceSession`, a new reserved
@@ -39,7 +41,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - New: `WorkingMemoryListener.Discard.FORGOTTEN_TURN`, `Discards.stagedForgottenTurn`, and the
     `/api/v1/config` counter `sessionStagedForgottenTurn`.
   - `DerivedLeakSweep` gains the `session-facts:<policy>` arms (C12,
-    `benchmark-results/2026-12-04-c12-session-facts/`).
+    `benchmark-results/2026-12-04-c12-session-facts/`), with a per-loss breakdown. C12 fails its
+    frozen rule on one LoCoMo-10 question (`conv-26/qa12`) and passes the owner's amendment of
+    2026-12-05, re-scored from the recorded artifacts (`rescore_amended.py`); LongMemEval-S's
+    collateral population is 0 (no data), so #278 stays open for a sample that can measure it.
 - Trust follow-ups from the #515 re-review (#529):
   - `PUT /api/v1/memories/{type}/{id}` no longer releases a record held below REPORTED: new text
     over an UNTRUSTED record keeps the lower of its trust and what the request's credential earns

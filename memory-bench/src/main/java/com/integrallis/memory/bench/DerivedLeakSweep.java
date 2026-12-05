@@ -559,7 +559,7 @@ public final class DerivedLeakSweep {
           counts.merge("turnsNotFound", 1, Integer::sum);
           continue;
         }
-        var result = sessions.forgetTurn(session, turnId, forgetAt);
+        var result = sessions.forgetTurn(session, turnId, session.agentId(), forgetAt);
         if (!result.found()) {
           counts.merge("turnsNotFound", 1, Integer::sum);
           continue;

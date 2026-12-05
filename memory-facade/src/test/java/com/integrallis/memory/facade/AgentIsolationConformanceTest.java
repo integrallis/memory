@@ -981,7 +981,6 @@ class AgentIsolationConformanceTest {
           "Memory.append(MemoryScope,MemoryMessage)",
           "Memory.session(MemoryScope)",
           "Memory.clearSession(MemoryScope)",
-          "Memory.forgetTurn(MemoryScope,String)",
           "Memory.compactSession(MemoryScope,Summarizer,int)",
           "Memory.extract(MemoryScope,MemoryExtractor)",
           "Memory.deduplicate(MemoryScope,double)",

@@ -82,6 +82,11 @@ class ForgetTurnTest {
     return sessions.get(SESSION, T2).orElseThrow().messages().get(index).turnId();
   }
 
+  /** Forgets a turn as the agent the scope names, the way the facade passes a caller's agent. */
+  private WorkingMemorySessions.TurnForgotten forget(MemoryScope scope, String turnId, Instant at) {
+    return sessions.forgetTurn(scope, turnId, scope.agentId(), at);
+  }
+
   private void promote() {
     sessions.promote(
         SESSION,
@@ -167,7 +172,7 @@ class ForgetTurnTest {
     twoTurnsExtractedAndPromoted();
     var forgotten = turnId(0);
 
-    var result = sessions.forgetTurn(SESSION, forgotten, T2);
+    var result = forget(SESSION, forgotten, T2);
 
     assertThat(result.found()).isTrue();
     assertThat(result.retired()).containsExactly(fact("user: I moved to Lisbon.").id());
@@ -187,7 +192,7 @@ class ForgetTurnTest {
     twoTurnsExtractedAndPromoted();
     var forgotten = turnId(0);
 
-    var result = sessions.forgetTurn(SESSION, forgotten, T2);
+    var result = forget(SESSION, forgotten, T2);
 
     assertThat(result.flagged()).containsExactly(fact("user: I moved to Lisbon.").id());
     assertThat(current("user: I moved to Lisbon.")).isTrue();
@@ -200,7 +205,7 @@ class ForgetTurnTest {
     longTerm.derivedSourcePolicy(DerivedSourcePolicy.OFF);
     twoTurnsExtractedAndPromoted();
 
-    var result = sessions.forgetTurn(SESSION, turnId(0), T2);
+    var result = forget(SESSION, turnId(0), T2);
 
     assertThat(result.found()).isTrue();
     assertThat(result.untouched()).containsExactly(fact("user: I moved to Lisbon.").id());
@@ -221,11 +226,11 @@ class ForgetTurnTest {
     var first = turnId(0);
     var second = turnId(1);
 
-    var once = sessions.forgetTurn(SESSION, first, T2);
+    var once = forget(SESSION, first, T2);
     assertThat(once.flagged()).containsExactly(fact("Jordan lives in Lisbon.").id());
     assertThat(current("Jordan lives in Lisbon.")).isTrue();
 
-    var twice = sessions.forgetTurn(SESSION, second, T2.plusSeconds(1));
+    var twice = forget(SESSION, second, T2.plusSeconds(1));
     assertThat(twice.retired()).containsExactly(fact("Jordan lives in Lisbon.").id());
     assertThat(fact("Jordan lives in Lisbon.").validity().isValidAt(T2.plusSeconds(2))).isFalse();
   }
@@ -237,7 +242,7 @@ class ForgetTurnTest {
     sessions.append(SESSION, MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)), T0);
     sessions.extractAndStage(SESSION, new TurnExtractor(), T1);
 
-    var result = sessions.forgetTurn(SESSION, turnId(0), T2);
+    var result = forget(SESSION, turnId(0), T2);
 
     assertThat(result.stagedDropped()).isEqualTo(1);
     assertThat(sessions.get(SESSION, T2).orElseThrow().staged())
@@ -249,7 +254,7 @@ class ForgetTurnTest {
   void aTurnTheSessionDoesNotHoldIsNotFound() {
     sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
 
-    var result = sessions.forgetTurn(SESSION, "no-such-turn", T2);
+    var result = forget(SESSION, "no-such-turn", T2);
 
     assertThat(result.found()).isFalse();
     assertThat(sessions.get(SESSION, T2).orElseThrow().messages()).hasSize(1);
@@ -271,7 +276,7 @@ class ForgetTurnTest {
             T1),
         EMBEDDER.embed("A caller's own note."));
 
-    sessions.forgetTurn(SESSION, turn, T2);
+    forget(SESSION, turn, T2);
 
     assertThat(longTerm.get(SESSION, "stated").map(r -> r.validity().isValidAt(T2)))
         .isEqualTo(Optional.of(true));
@@ -296,7 +301,7 @@ class ForgetTurnTest {
     var again = turnId(0);
     assertThat(again).isEqualTo(earlier);
 
-    var result = sessions.forgetTurn(SESSION, again, T2);
+    var result = forget(SESSION, again, T2);
 
     assertThat(result.retired()).isEmpty();
     assertThat(current("user: I moved to Lisbon.")).isTrue();
@@ -334,7 +339,7 @@ class ForgetTurnTest {
             .findFirst()
             .orElseThrow();
 
-    var once = sessions.forgetTurn(SESSION, lisbon, T2.plusSeconds(1));
+    var once = forget(SESSION, lisbon, T2.plusSeconds(1));
     assertThat(once.flagged()).contains(summary.id());
     assertThat(
             longTerm
@@ -344,7 +349,7 @@ class ForgetTurnTest {
                 .isValidAt(T2.plusSeconds(2)))
         .isTrue();
 
-    var twice = sessions.forgetTurn(SESSION, bike, T2.plusSeconds(3));
+    var twice = forget(SESSION, bike, T2.plusSeconds(3));
     assertThat(twice.retired()).contains(summary.id());
     assertThat(
             longTerm
@@ -370,7 +375,7 @@ class ForgetTurnTest {
     assertThat(folded).isEqualTo(2);
     assertThat(sessions.get(SESSION, T2).orElseThrow().turn(lisbon)).isEmpty();
 
-    var result = sessions.forgetTurn(SESSION, lisbon, T2.plusSeconds(1));
+    var result = forget(SESSION, lisbon, T2.plusSeconds(1));
 
     assertThat(result.found()).isTrue();
     assertThat(result.retired()).containsExactly(fact("user: I moved to Lisbon.").id());
@@ -386,10 +391,10 @@ class ForgetTurnTest {
     longTerm.derivedSourcePolicy(DerivedSourcePolicy.OFF);
     twoTurnsExtractedAndPromoted();
     var lisbon = turnId(0);
-    assertThat(sessions.forgetTurn(SESSION, lisbon, T2).untouched()).hasSize(1);
+    assertThat(forget(SESSION, lisbon, T2).untouched()).hasSize(1);
 
     longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
-    var again = sessions.forgetTurn(SESSION, lisbon, T2.plusSeconds(1));
+    var again = forget(SESSION, lisbon, T2.plusSeconds(1));
 
     assertThat(again.found()).isTrue();
     assertThat(again.retired()).containsExactly(fact("user: I moved to Lisbon.").id());
@@ -407,7 +412,7 @@ class ForgetTurnTest {
     promote();
     assertThat(fact("user: I moved to Lisbon.").scope().agentId()).contains("coder");
 
-    var result = sessions.forgetTurn(SESSION, turnId(0), T2);
+    var result = forget(SESSION, turnId(0), T2);
 
     assertThat(result.found()).isTrue();
     assertThat(result.retired()).isEmpty();
@@ -445,7 +450,7 @@ class ForgetTurnTest {
             T1),
         EMBEDDER.embed("Jordan rides a red bike in Lisbon."));
 
-    var result = sessions.forgetTurn(SESSION, turnId(0), T2);
+    var result = forget(SESSION, turnId(0), T2);
 
     assertThat(result.retired()).containsExactly(lisbon);
     assertThat(result.downstreamRetired()).containsExactly("only-lisbon");
@@ -463,7 +468,7 @@ class ForgetTurnTest {
     sessions.extractAndStage(SESSION.withAgent("planner"), new TurnExtractor(), T1);
     promote();
 
-    var result = sessions.forgetTurn(SESSION.withAgent("planner"), turnId(0), T2);
+    var result = forget(SESSION.withAgent("planner"), turnId(0), T2);
 
     assertThat(result.retired()).containsExactly(fact("user: I moved to Lisbon.").id());
   }

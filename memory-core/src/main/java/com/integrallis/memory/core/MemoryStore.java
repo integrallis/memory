@@ -1915,11 +1915,13 @@ public final class MemoryStore implements AutoCloseable {
    * @param incarnation the session's incarnation ({@code WorkingMemorySessions.INCARNATION_KEY});
    *     null for a session that has none, which reaches nothing
    */
-  public boolean sessionTurnNamed(MemoryScope owner, String incarnation, String turnId) {
+  public boolean sessionTurnNamed(
+      MemoryScope owner, Optional<String> callerAgent, String incarnation, String turnId) {
     Objects.requireNonNull(owner, "owner");
+    Objects.requireNonNull(callerAgent, "callerAgent");
     Objects.requireNonNull(turnId, "turnId");
     for (var record : segmentRecords(owner)) {
-      if (promotedFromSession(record, owner, incarnation)
+      if (promotedFromSession(record, owner, callerAgent, incarnation)
           && sessionTurnsOf(record).contains(turnId)) {
         return true;
       }
@@ -1931,8 +1933,9 @@ public final class MemoryStore implements AutoCloseable {
    * The derived-source cascade (#267) for a forgotten session turn (#278).
    *
    * <p>Reached: every memory of the segment promoted from {@code turnId} of this incarnation of the
-   * session, by the session owner's agent. Both come from engine provenance a caller cannot state:
-   * the turn ids ({@code WorkingMemorySessions.SOURCE_TURNS}) and the session incarnation ({@code
+   * session, by the session owner's agent or by the caller's own agent (owner decision 2026-12-05),
+   * never by another agent. Both come from engine provenance a caller cannot state: the turn ids
+   * ({@code WorkingMemorySessions.SOURCE_TURNS}) and the session incarnation ({@code
    * WorkingMemorySessions.SOURCE_SESSION}). A turn id is a time and the session key names no agent,
    * so without both a session id used again, by the same agent or another, would reach what an
    * earlier incarnation promoted. A memory promoted before incarnations were stamped is not
@@ -1952,17 +1955,21 @@ public final class MemoryStore implements AutoCloseable {
    * reported apart.
    *
    * @param owner the session's scope as it was opened, naming its owning agent if any
+   * @param callerAgent the agent of the principal forgetting the turn, empty for none: what it
+   *     promoted from the turn is reached too, as in a session the user opened
    * @param incarnation the session's incarnation; null reaches nothing
    * @param liveTurn whether a turn of this incarnation still supports what names it: every turn not
    *     forgotten, including one compaction folded out of the transcript
    */
   public TurnCascade sessionTurnForgotten(
       MemoryScope owner,
+      Optional<String> callerAgent,
       String incarnation,
       String turnId,
       java.util.function.Predicate<String> liveTurn,
       Instant at) {
     Objects.requireNonNull(owner, "owner");
+    Objects.requireNonNull(callerAgent, "callerAgent");
     Objects.requireNonNull(turnId, "turnId");
     Objects.requireNonNull(liveTurn, "liveTurn");
     Objects.requireNonNull(at, "at");
@@ -1980,7 +1987,7 @@ public final class MemoryStore implements AutoCloseable {
                 var reached = new java.util.LinkedHashMap<String, MemoryRecord>();
                 var folded = new java.util.ArrayDeque<MemoryRecord>();
                 for (var record : segmentRecords(owner)) {
-                  if (!promotedFromSession(record, owner, incarnation)
+                  if (!promotedFromSession(record, owner, callerAgent, incarnation)
                       || !sessionTurnsOf(record).contains(turnId)) {
                     continue;
                   }
@@ -2016,7 +2023,12 @@ public final class MemoryStore implements AutoCloseable {
                   if (policy
                           == com.integrallis.memory.api.model.DerivedSourcePolicy.RETIRE_EXCLUSIVE
                       && supportGone(
-                          record, owner, incarnation, liveTurn, new java.util.HashSet<>())) {
+                          record,
+                          owner,
+                          callerAgent,
+                          incarnation,
+                          liveTurn,
+                          new java.util.HashSet<>())) {
                     var refusal =
                         retirementRefusal(
                             Optional.of(
@@ -2062,14 +2074,15 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * Whether {@code record} was promoted from {@code owner}'s session in the incarnation {@code
-   * incarnation}, by the owning agent (none when the session has none), read from engine
-   * provenance.
+   * incarnation}, by the owning agent (none when the session has none) or by {@code callerAgent},
+   * read from engine provenance.
    */
   private static boolean promotedFromSession(
-      MemoryRecord record, MemoryScope owner, String incarnation) {
+      MemoryRecord record, MemoryScope owner, Optional<String> callerAgent, String incarnation) {
+    var agent = record.scope().agentId();
     return incarnation != null
         && owner.sessionId().equals(record.scope().sessionId())
-        && owner.agentId().equals(record.scope().agentId())
+        && (owner.agentId().equals(agent) || callerAgent.equals(agent))
         && incarnation.equals(record.metadata().get(WorkingMemorySessions.SOURCE_SESSION));
   }
 
@@ -2112,6 +2125,7 @@ public final class MemoryStore implements AutoCloseable {
   private boolean supportGone(
       MemoryRecord record,
       MemoryScope owner,
+      Optional<String> callerAgent,
       String incarnation,
       java.util.function.Predicate<String> liveTurn,
       java.util.Set<String> visited) {
@@ -2120,7 +2134,8 @@ public final class MemoryStore implements AutoCloseable {
     }
     var turns = sessionTurnsOf(record);
     if (!turns.isEmpty()) {
-      return promotedFromSession(record, owner, incarnation) && turns.stream().noneMatch(liveTurn);
+      return promotedFromSession(record, owner, callerAgent, incarnation)
+          && turns.stream().noneMatch(liveTurn);
     }
     var sources = com.integrallis.memory.api.model.Derivation.sourceIdsOf(record);
     if (sources.isEmpty()) {
@@ -2135,7 +2150,7 @@ public final class MemoryStore implements AutoCloseable {
         return false;
       }
       if (foldedInto(source, record)
-          && !supportGone(source, owner, incarnation, liveTurn, visited)) {
+          && !supportGone(source, owner, callerAgent, incarnation, liveTurn, visited)) {
         return false;
       }
     }

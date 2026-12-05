@@ -916,13 +916,13 @@ public final class WorkingMemorySessions {
    * handed to the derived-source cascade (#267, {@link MemoryStore#sessionTurnForgotten}).
    *
    * <p>Reached: what this incarnation of the session promoted from the turn ({@link
-   * #SOURCE_SESSION}), by the agent that owns the session, named by the engine's {@link
-   * #SOURCE_TURNS} (never {@code derivedFrom}, which a caller may state), and a summary that folded
-   * any of it. Under {@code retire-exclusive} a memory left with no supporting turn is retired
-   * ({@code SOURCE_RETIRED}); one with support left, and every one under {@code flag}, is marked
-   * {@code staleSource}; under {@code off} they are left as they are and listed as untouched. A
-   * turn not forgotten supports what names it, in the transcript or folded out of it by compaction.
-   * A session-path fact names its own turn ({@link
+   * #SOURCE_SESSION}), by the agent that owns the session or the caller's own agent, named by the
+   * engine's {@link #SOURCE_TURNS} (never {@code derivedFrom}, which a caller may state), and a
+   * summary that folded any of it. Under {@code retire-exclusive} a memory left with no supporting
+   * turn is retired ({@code SOURCE_RETIRED}); one with support left, and every one under {@code
+   * flag}, is marked {@code staleSource}; under {@code off} they are left as they are and listed as
+   * untouched. A turn not forgotten supports what names it, in the transcript or folded out of it
+   * by compaction. A session-path fact names its own turn ({@link
    * com.integrallis.memory.api.extraction.ExtractedMemory#sourceTurnIds()}), so its case is exact.
    *
    * <p>A turn compaction folded out of the transcript is found through what was promoted from it. A
@@ -934,10 +934,18 @@ public final class WorkingMemorySessions {
    * cascade runs. If the cascade fails, forgetting the same turn again finds it by the mark and
    * runs the cascade again; so does forgetting it again after the policy changed.
    *
+   * <p>Besides what the session owner's agent promoted from the turn, what the caller's own agent
+   * ({@code callerAgent}, empty for none, whatever agent {@code session} names) promoted from it is
+   * reached (owner decision 2026-12-05, "also caller's own"), so an agent forgetting a turn of a
+   * session the user opened retires its own fact. Another agent's facts are never reached.
+   *
    * @param turnId the turn's id ({@link MemoryMessage#turnId()})
+   * @param callerAgent the agent of the principal forgetting the turn, empty for none
    */
-  public TurnForgotten forgetTurn(MemoryScope session, String turnId, Instant now) {
+  public TurnForgotten forgetTurn(
+      MemoryScope session, String turnId, Optional<String> callerAgent, Instant now) {
     Objects.requireNonNull(turnId, "turnId");
+    Objects.requireNonNull(callerAgent, "callerAgent");
     return serialized(
         session,
         () -> {
@@ -967,7 +975,7 @@ public final class WorkingMemorySessions {
               inTranscript.isPresent()
                   || forgotten.contains(turnId)
                   || !dropped.isEmpty()
-                  || longTerm.sessionTurnNamed(owner, incarnation, turnId);
+                  || longTerm.sessionTurnNamed(owner, callerAgent, incarnation, turnId);
           if (!found) {
             return notFound;
           }
@@ -987,7 +995,7 @@ public final class WorkingMemorySessions {
           discard(session, Discard.FORGOTTEN_TURN, dropped, "extracted from a forgotten turn", now);
           var cascade =
               longTerm.sessionTurnForgotten(
-                  owner, incarnation, turnId, id -> !forgotten.contains(id), now);
+                  owner, callerAgent, incarnation, turnId, id -> !forgotten.contains(id), now);
           return new TurnForgotten(
               true,
               dropped.size(),
