@@ -559,6 +559,24 @@ class AgentIsolationConformanceTest {
                             java.time.Duration.ofDays(3650),
                             1000,
                             (texts, i) -> "sum"))));
+    // #488: retires the segment summaries restating agents and re-derives them per owner; refused
+    // as consolidation is. Past the access check it answers that agent privacy is off, when it is.
+    f.add(
+        userCell(
+            "Memory.rebuildLegacySummaries(Principal,MemoryScope,Function)",
+            (x, who) ->
+                unlessDenied(
+                    () -> {
+                      try {
+                        x.memory.rebuildLegacySummaries(
+                            who,
+                            JORDAN,
+                            owner ->
+                                x.memory.consolidation(who, JORDAN, (texts, i) -> "sum", 8, 6));
+                      } catch (IllegalStateException privacyOff) {
+                        // the caller passed the access check
+                      }
+                    })));
     // #267: retires every trunk of the segment and compacts it again.
     f.add(
         userCell(

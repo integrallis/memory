@@ -353,6 +353,9 @@ class AdmissionIsolationConformanceTest {
           "Memory.consolidation(Principal,MemoryScope,Summarizer,int,int)",
           "Memory.deduplicate(Principal,MemoryScope,double)",
           "Memory.dream(Principal,MemoryScope)",
+          // #488: retires legacy segment summaries and has the owners' tiers re-derive them, as
+          // consolidation does; refused for an agent by a cell in AgentIsolationConformanceTest.
+          "Memory.rebuildLegacySummaries(Principal,MemoryScope,Function)",
           "Memory.erase(Principal,MemoryScope,String)",
           "Memory.erase(Principal,MemoryScope,String,Consumer)",
           "Memory.expireSessions(Principal,MemoryScope)",
