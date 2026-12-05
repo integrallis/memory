@@ -58,6 +58,20 @@ graalvmNative {
             buildArgs.add("--enable-native-access=ALL-UNNAMED")
             // The embedder loads a native library through JNI; GraalVM needs to see those classes.
             buildArgs.add("-H:+ReportExceptionStackTraces")
+            // The embedder's resources (#509, found by the smoke's embedded remember): ModelJars
+            // reads the model marker's META-INF/modeljars/*, and Models its native kernel under
+            // META-INF/models/native/<os-arch>/; the image held neither ("No ModelJars RAG
+            // qualification resources found", then "no Models native-kernel artifact").
+            buildArgs.add("-H:IncludeResources=META-INF/modeljars/.*")
+            buildArgs.add("-H:IncludeResources=META-INF/models/.*")
+            // The weights are fetched over https on first use; native-image enables only http and
+            // file by default ("Accessing a URL protocol that was not enabled").
+            buildArgs.add("--enable-url-protocols=https")
+            // Not enough yet: the embedder then needs Arena.ofShared, which native-image refuses
+            // without -H:+SharedArenaSupport, and that option fails the image build on GraalVM 25
+            // ("After inserting all session checks ... AbstractSpecies.makeDummyVector was not
+            // inlined and could access a session"). The embedded write path does not run in the
+            // native image; the smoke's remember step fails on it (#509).
             // JLine terminal + reader modules are pure Java; the fat jar's bundled JNI/JNA/FFM
             // providers are excluded. If JLine's auto-discovery still fires, force dumb.
             buildArgs.add("-Djline.terminal.type=dumb")
