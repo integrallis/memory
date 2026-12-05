@@ -89,6 +89,11 @@ final class SchemaCommand extends SubCommand {
         variable(
             EmbeddedBackend.ERASURE_CREDENTIAL,
             "erase: the credential shown to the erasure authority (remote: X-Erasure-Credential)"));
+    environment.add(
+        variable(
+            RemoteBackend.TRUST_CREDENTIAL,
+            "remote remember, update and import: the trust credential, sent as"
+                + " X-Trust-Credential"));
     EmbeddedBackend.POLICY_VARIABLES.forEach((name, sets) -> environment.add(variable(name, sets)));
     fields.put("environment", environment);
     var commands = new ArrayList<Map<String, Object>>();

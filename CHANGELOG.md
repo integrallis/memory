@@ -39,6 +39,25 @@ Records what has changed in the codebase. Entries are factual and added as work 
     count as `trustCredentials`. The shape is credential identity's binding (`sources`,
     capabilities) for this one question, so S1 (#458) can absorb it.
   - `Principal.service(id, tenant, subject)`: a credentialed service acting for one subject.
+  - `PUT /api/v1/memories/{type}/{id}` and the embedded CLI's `update` no longer copy the old
+    version's `trust` and `verified` onto new text (#515 review): new text is recorded at the trust
+    its own credential earns and unverified; the same text keeps both. Before, a plain writer could
+    put its own words at a source's AUTHORITATIVE trust, or under an auditor's verification of
+    other words. A projection write-back no longer carries `verified` either.
+    `EngineProvenance.forNewVersion` is the one way adapters copy metadata onto a new version, and
+    `TrustWritePathConformanceTest` (memory-server) and `UpdateCarriesNoTrustTest` (memory-cli)
+    fail on any adapter that sets or copies trust or verifications without it or
+    `TrustCredentials`.
+  - Every record raised above REPORTED names what raised it in `trustRaisedBy` (the source
+    credential, the verifier, or `okf-import`). **Records raised before this change keep their
+    trust**: the server counts the current ones it holds at start above REPORTED with no
+    `trustRaisedBy` (derived records excepted) and reports the number on `/api/v1/config` as
+    `trust.raisedWithoutCredentialAtStart`, logging it at start when it is not 0.
+  - An `X-Trust-Credential` that matches nothing, or is bound to another tenant, is 403 on any
+    write that carries it. Two entries may not share a digest.
+  - The CLI in remote mode sends `MEMORY_TRUST_CREDENTIAL` (environment only, never a flag) as
+    `X-Trust-Credential` on `remember`, `update` and `import`, under the token's transport rule.
+    The Spring AI and LangChain4j adapters run in process and take no trust credential.
 - Index entries are keyed by segment and id (#500, #501, #502):
   - **Breaking (SPI):** `VectorIndex.delete`, `contains` and `vectorOf`, and `TextIndex.delete`
     and `contains`, take the segment (`MemoryScope`) beside the id, and `MemoryStore#vectorOf`

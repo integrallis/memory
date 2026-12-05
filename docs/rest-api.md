@@ -29,7 +29,14 @@ parameter and status code.
   `memory.server.trust.authoritative` or `corroborated` names writes only with its own
   `X-Trust-Credential` (`memory.server.trust.credentials`), and a request naming it without one is
   403 with nothing written. Naming a source listed as `untrusted` is allowed, since it only lowers
-  trust. `/api/v1/config` reports how many credentials are configured as `trustCredentials`.
+  trust. An `X-Trust-Credential` that matches no configured credential, or one bound to another
+  tenant, is 403 on any write that carries it, a plain one included, so a mistyped credential is
+  never silently treated as none. Each record raised above `REPORTED` names what raised it in
+  `metadata.trustRaisedBy` (the source credential, the verifier, or `okf-import`). `/api/v1/config`
+  reports how many credentials are configured as `trustCredentials`, and how many current records
+  the store held at start above `REPORTED` with no `trustRaisedBy` (raised before this rule, when
+  any token holder could raise trust; they keep their trust) as
+  `trust.raisedWithoutCredentialAtStart`.
 - **Two timelines.** Reads take `validAt` (what was true at that instant) and `knownAt` (what the
   store had recorded by that instant), as ISO-8601 instants.
 
@@ -41,7 +48,7 @@ parameter and status code.
 |---|---|
 | `POST /api/v1/memories` | Remember. `text`, `memoryType`, `userId`, `authority`; optional `namespace`, `sessionId`, `agentId`, `topics`, `entities`, `pinned`, `occurredAt` or `validFrom`, and a stated claim (`subject`, `predicate`, `object`). The `Memory-Decision` header names the admission decision: `ADMITTED`, `EXACT_DUPLICATE`, `NEAR_DUPLICATE`, `CONTRADICTS`, `CONTRADICTS_UNTRUSTED` or `SUPERSESSION_DENIED`. The trust it is recorded at comes from the `X-Trust-Credential` presented, or else from `source` (default `userId`) only when that source is trusted at or below `REPORTED`; naming a source trusted above `REPORTED` without its credential is 403. |
 | `POST /api/v1/memories/search` | Hybrid recall (meaning and keywords). `query`, `userId`, `limit`, `offset`; optional `memoryType`, `topics`, `entities`, `validAt`, `knownAt`, and `touch` (false makes the read record nothing). Records of type `source` (the text facts were extracted from, #266) are returned only when `memoryType` is `source`. |
-| `GET`, `PUT`, `DELETE /api/v1/memories/{type}/{id}` | Read one memory; supersede it (the old version is closed and the update admitted as a new record); retract it (closed, history kept). Never erasure. With consolidation on, both reach the consolidation tier, which re-derives the summaries that condensed the old version (#276, #267). A `DELETE` also re-derives every trunk that cited the retracted claim (#267, E128): the trunk is retired and written again under the same anchor from its remaining claims, so no current trunk cites or narrates the claim and the claims beside it stay covered. A `PUT` does not: the old version is history, which a trunk narrates. |
+| `GET`, `PUT`, `DELETE /api/v1/memories/{type}/{id}` | Read one memory; supersede it (the old version is closed and the update admitted as a new record); retract it (closed, history kept). Never erasure. With consolidation on, both reach the consolidation tier, which re-derives the summaries that condensed the old version (#276, #267). A `DELETE` also re-derives every trunk that cited the retracted claim (#267, E128): the trunk is retired and written again under the same anchor from its remaining claims, so no current trunk cites or narrates the claim and the claims beside it stay covered. A `PUT` does not: the old version is history, which a trunk narrates. A `PUT` with new text carries neither the old version's trust nor its verifications: the text is recorded at the trust its own `X-Trust-Credential` earns, as a create is, and unverified; the same text re-stored keeps both (#515 review). |
 | `GET /api/v1/memories/types` | The registered memory types. |
 | `POST /api/v1/memories/walk` | Walk the claim graph of the caller's segment and answer with paths and the memories behind them. |
 | `POST /api/v1/memories/maintenance` | Run the segment's lifecycle (expiry, forgetting), remove its expired working-memory sessions (#294), and curation (deduplication, consolidation when a summarizer is configured). |

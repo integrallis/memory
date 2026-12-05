@@ -65,6 +65,14 @@ public enum Trust {
   public static final String TRUST_KEY = "trust";
 
   /**
+   * Metadata key naming what raised a memory above {@link #REPORTED} (#515 review): the
+   * credentialed source that wrote it, the verifier whose verification raised it, or {@code
+   * okf-import}. A memory above REPORTED without it was raised before raised trust was bound to a
+   * credential, or by code that set trust directly.
+   */
+  public static final String RAISED_BY_KEY = "trustRaisedBy";
+
+  /**
    * The trust a memory's metadata declares.
    *
    * @return the declared level, or {@link #REPORTED} when absent or unrecognised — an unreadable

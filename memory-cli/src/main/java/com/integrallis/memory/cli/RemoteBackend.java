@@ -74,6 +74,14 @@ final class RemoteBackend implements Backend {
   private final boolean insecureToken;
   private final HttpClient http;
   private final String erasureCredential;
+  private final String trustCredential;
+
+  /**
+   * The trust credential a remote remember, update or import presents as {@code X-Trust-Credential}
+   * (#515 review): read from the environment, never from the command line, so it stays out of shell
+   * history and process listings.
+   */
+  static final String TRUST_CREDENTIAL = "MEMORY_TRUST_CREDENTIAL";
 
   RemoteBackend(Settings settings, CliEnvironment env, boolean insecureToken) {
     this.settings = Objects.requireNonNull(settings, "settings");
@@ -81,6 +89,7 @@ final class RemoteBackend implements Backend {
     this.token = ServerToken.resolve(env);
     this.insecureToken = insecureToken;
     this.erasureCredential = env.variables().get(EmbeddedBackend.ERASURE_CREDENTIAL);
+    this.trustCredential = env.variables().get(TRUST_CREDENTIAL);
     // NEVER is the client's default too; it is stated because the token's scope depends on it: a
     // followed redirect would carry the Authorization header to whatever origin the server named.
     this.http =
@@ -160,7 +169,7 @@ final class RemoteBackend implements Backend {
     request.validFrom().ifPresent(at -> body.put("validFrom", at.toString()));
     request.subject().ifPresent(subject -> body.put("subject", subject));
     request.predicate().ifPresent(predicate -> body.put("predicate", predicate));
-    return written(send("POST", "/api/v1/memories", body, Map.of()));
+    return written(send("POST", "/api/v1/memories", body, trustHeaders(Map.of())));
   }
 
   @Override
@@ -228,7 +237,7 @@ final class RemoteBackend implements Backend {
             "PUT",
             "/api/v1/memories/" + encode(existing.type()) + "/" + encode(id),
             body,
-            ifMatchHeader(ifMatch)));
+            trustHeaders(ifMatchHeader(ifMatch))));
   }
 
   /** {@code DELETE /api/v1/memories/{type}/{id}}: a RETRACTED claim, history kept. */
@@ -289,7 +298,7 @@ final class RemoteBackend implements Backend {
     }
     var body = principalBody();
     body.put("files", com.integrallis.memory.core.okf.OkfBundle.files(bundle));
-    return fields(send("POST", "/api/v1/okf/import", body, Map.of()).data());
+    return fields(send("POST", "/api/v1/okf/import", body, trustHeaders(Map.of())).data());
   }
 
   // ------------------------------------------------------------------ scoped forget (#85)
@@ -400,6 +409,37 @@ final class RemoteBackend implements Backend {
       return tree != null && tree.isObject() && tree.has("success");
     } catch (JacksonException notJson) {
       return false;
+    }
+  }
+
+  /**
+   * {@code headers} with the trust credential added as X-Trust-Credential when {@value
+   * #TRUST_CREDENTIAL} is set, under the API token's transport rule (#515 review).
+   */
+  private Map<String, String> trustHeaders(Map<String, String> headers) {
+    var credential = trustCredential;
+    if (credential == null || credential.isBlank()) {
+      return headers;
+    }
+    requireSafeTransport("the trust credential");
+    var out = new LinkedHashMap<String, String>(headers);
+    out.put("X-Trust-Credential", credential);
+    return out;
+  }
+
+  /** Refuses to send {@code what} over plain http to a host that is not loopback. */
+  private void requireSafeTransport(String what) {
+    var target = URI.create(server + "/api/v1/");
+    var scheme = target.getScheme() == null ? "" : target.getScheme();
+    if (!ServerToken.isLoopback(target) && !scheme.equalsIgnoreCase("https") && !insecureToken) {
+      throw new CliException(
+          ExitCode.INSECURE_TRANSPORT,
+          "not sending "
+              + what
+              + " to "
+              + server
+              + ": it is plain http to a host that is not loopback. Use the server's https URL,"
+              + " or pass --insecure-token to send it anyway. Nothing was sent");
     }
   }
 

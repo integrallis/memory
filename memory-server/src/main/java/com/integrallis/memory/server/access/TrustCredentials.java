@@ -47,10 +47,12 @@ import java.util.Set;
  * </ul>
  *
  * <p>Format of {@code memory.server.trust.credentials}: comma-separated entries {@code
- * id[@tenant]:sha256hex:role[|role...]}. The digest is the lowercase hex SHA-256 of the secret; the
- * secret itself is never configured or logged. With {@code @tenant} the credential is refused in
- * any other tenant (#458's binding of a credential to a tenant). This shape is S1's binding ({@code
- * sources}, capabilities, tenants) for the one question it answers now, so S1 can absorb it.
+ * sha256hex:role[|role...]:tenant:id}, the id last so it may hold {@code :} ({@code slack:priya}).
+ * The digest is the lowercase hex SHA-256 of the secret; the secret itself is never configured or
+ * logged, and two entries may not share a digest. A tenant other than {@code *} binds the
+ * credential to it, and it is refused in any other tenant (#458's binding of a credential to a
+ * tenant). This shape is S1's binding ({@code sources}, capabilities, tenants) for the one question
+ * it answers now, so S1 can absorb it.
  */
 public final class TrustCredentials {
 
@@ -129,6 +131,7 @@ public final class TrustCredentials {
     }
     var entries = new ArrayList<Entry>();
     var ids = new java.util.HashSet<String>();
+    var digests = new java.util.HashSet<String>();
     for (var raw : spec.split(",")) {
       if (raw.isBlank()) {
         continue;
@@ -153,6 +156,10 @@ public final class TrustCredentials {
       }
       if (!ids.add(tenantPart + "/" + id)) {
         throw new IllegalArgumentException("trust credential '" + id + "' is configured twice");
+      }
+      if (!digests.add(hex)) {
+        throw new IllegalArgumentException(
+            "trust credential '" + id + "' shares its digest with another entry");
       }
       entries.add(new Entry(new Binding(id, tenant, roles), HexFormat.of().parseHex(hex)));
     }
@@ -187,6 +194,22 @@ public final class TrustCredentials {
   }
 
   /**
+   * What a write earns: its trust, and the credential that raised it above {@link
+   * com.integrallis.memory.api.provenance.Trust#REPORTED}, if one did.
+   */
+  public record Grant(
+      com.integrallis.memory.api.provenance.Trust trust, Optional<String> raisedBy) {
+
+    /** Writes the grant into {@code metadata}: the trust, and what raised it when anything did. */
+    public void putInto(java.util.Map<String, String> metadata) {
+      metadata.put(com.integrallis.memory.api.provenance.Trust.TRUST_KEY, trust.declared());
+      metadata.remove(com.integrallis.memory.api.provenance.Trust.RAISED_BY_KEY);
+      raisedBy.ifPresent(
+          id -> metadata.put(com.integrallis.memory.api.provenance.Trust.RAISED_BY_KEY, id));
+    }
+  }
+
+  /**
    * The trust a write earns, and the check that it was not borrowed.
    *
    * <p>With a source credential for this tenant, the write is that source's and takes the trust
@@ -202,7 +225,7 @@ public final class TrustCredentials {
    * @param presented the {@value #HEADER} value, or null
    * @throws Refused when the write would raise trust without the credential that may
    */
-  public com.integrallis.memory.api.provenance.Trust trustFor(
+  public Grant trustFor(
       com.integrallis.memory.api.provenance.TrustPolicy policy,
       String tenant,
       Optional<String> namedSource,
@@ -217,7 +240,12 @@ public final class TrustCredentials {
                 + id
                 + "', not as the source the request names");
       }
-      return policy.trustFor(tenant, id);
+      var level = policy.trustFor(tenant, id);
+      return new Grant(
+          level,
+          level.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) > 0
+              ? Optional.of(id)
+              : Optional.empty());
     }
     var source = namedSource.orElse(fallbackSource);
     var level = policy.trustFor(tenant, source);
@@ -228,7 +256,7 @@ public final class TrustCredentials {
               + "' is trusted by this deployment; writing as it needs its "
               + HEADER);
     }
-    return level;
+    return new Grant(level, Optional.empty());
   }
 
   /**

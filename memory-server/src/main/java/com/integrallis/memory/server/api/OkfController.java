@@ -152,12 +152,14 @@ public class OkfController {
     // credential presented (#504 review): when the import source is trusted above REPORTED, only
     // its own X-Trust-Credential may import, and anyone else is refused before anything is read.
     var trust =
-        trustCredentials.trustFor(
-            trustPolicy,
-            tenant,
-            java.util.Optional.of(IMPORT_SOURCE),
-            IMPORT_SOURCE,
-            trustCredential);
+        trustCredentials
+            .trustFor(
+                trustPolicy,
+                tenant,
+                java.util.Optional.of(IMPORT_SOURCE),
+                IMPORT_SOURCE,
+                trustCredential)
+            .trust();
     var who = principalOf(command.userId(), tenant, command.agentId());
     var scope = MemoryScope.of(tenant, command.userId());
     if (command.agentId() != null && !command.agentId().isBlank()) {

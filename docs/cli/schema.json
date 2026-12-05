@@ -73,6 +73,9 @@
     "name" : "MEMORY_ERASURE_CREDENTIAL",
     "sets" : "erase: the credential shown to the erasure authority (remote: X-Erasure-Credential)"
   }, {
+    "name" : "MEMORY_TRUST_CREDENTIAL",
+    "sets" : "remote remember, update and import: the trust credential, sent as X-Trust-Credential"
+  }, {
     "name" : "MEMORY_ADMISSION_MAY_ADMIT",
     "sets" : "embedded write policy: who may admit"
   }, {
