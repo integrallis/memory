@@ -860,6 +860,113 @@ public final class WorkingMemorySessions {
   public static final String FORGOTTEN_TURNS_KEY = "wm.forgottenTurns";
 
   /**
+   * Session data: the provenance of each staged memory moved here from another session ({@link
+   * #moveStaged}, #531), resolved against the session it was extracted in when it moved: that
+   * session's incarnation, the ids of the turns it came from and their turn ids. Promotion stamps
+   * these rather than matching the memory's turn keys against this session's turns, whose ids (a
+   * turn's time) can be the same. One line per staged memory, fields URL-encoded and separated by
+   * tabs; an entry goes when its memory leaves the staging area. Only {@link #moveStaged} sets it;
+   * a caller's save cannot set or change it.
+   */
+  public static final String MOVED_PROVENANCE_KEY = "wm.movedProvenance";
+
+  /**
+   * A moved staged memory's provenance ({@link #MOVED_PROVENANCE_KEY}).
+   *
+   * @param incarnation the source session's incarnation, null when it had none
+   * @param sourceTurns the session's ids for the turns it came from
+   * @param sourceIds their turn ids, as {@code derivedFrom} names them
+   */
+  private record MovedProvenance(
+      String incarnation, List<String> sourceTurns, List<String> sourceIds) {}
+
+  private static String encodeField(String value) {
+    return value == null
+        ? ""
+        : java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  private static String decodeField(String value) {
+    return java.net.URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  private static java.util.Map<String, MovedProvenance> movedProvenance(WorkingMemory memory) {
+    var out = new java.util.LinkedHashMap<String, MovedProvenance>();
+    var value = memory.data().get(MOVED_PROVENANCE_KEY);
+    if (value == null || value.isEmpty()) {
+      return out;
+    }
+    for (var line : value.split("\n")) {
+      var fields = line.split("\t", -1);
+      if (fields.length != 4) {
+        continue;
+      }
+      var incarnation = decodeField(fields[1]);
+      out.put(
+          decodeField(fields[0]),
+          new MovedProvenance(
+              incarnation.isEmpty() ? null : incarnation,
+              fields[2].isEmpty()
+                  ? List.of()
+                  : java.util.Arrays.stream(fields[2].split(","))
+                      .map(WorkingMemorySessions::decodeField)
+                      .toList(),
+              fields[3].isEmpty()
+                  ? List.of()
+                  : java.util.Arrays.stream(fields[3].split(","))
+                      .map(WorkingMemorySessions::decodeField)
+                      .toList()));
+    }
+    return out;
+  }
+
+  private static String encodeMoved(java.util.Map<String, MovedProvenance> moved) {
+    var lines = new ArrayList<String>();
+    moved.forEach(
+        (id, provenance) ->
+            lines.add(
+                encodeField(id)
+                    + "\t"
+                    + encodeField(provenance.incarnation())
+                    + "\t"
+                    + String.join(
+                        ",",
+                        provenance.sourceTurns().stream()
+                            .map(WorkingMemorySessions::encodeField)
+                            .toList())
+                    + "\t"
+                    + String.join(
+                        ",",
+                        provenance.sourceIds().stream()
+                            .map(WorkingMemorySessions::encodeField)
+                            .toList())));
+    return String.join("\n", lines);
+  }
+
+  /**
+   * Where {@code staged}, staged in {@code memory}, came from: its moved provenance when it was
+   * moved here, else this session's turns its keys name and this session's incarnation.
+   */
+  private static MovedProvenance provenanceOf(WorkingMemory memory, MemoryRecord staged) {
+    var moved = movedProvenance(memory).get(staged.id());
+    if (moved != null) {
+      return moved;
+    }
+    var from = extractedFrom(staged);
+    var sourceIds = new ArrayList<String>();
+    var sourceTurns = new ArrayList<String>();
+    for (var message : memory.messages()) {
+      if (names(from, message)) {
+        sourceIds.add(message.turnId());
+        if (message.id() != null) {
+          sourceTurns.add(message.id());
+        }
+      }
+    }
+    return new MovedProvenance(memory.data().get(INCARNATION_KEY), sourceTurns, sourceIds);
+  }
+
+  /**
    * What forgetting one session turn did (#278).
    *
    * @param found whether the session held the turn, in its transcript, folded out of it by
@@ -1738,10 +1845,14 @@ public final class WorkingMemorySessions {
                           new IllegalStateException(
                               "no live session " + to.sessionId().orElse("?") + " to move into"));
           var updated = target;
+          // Resolved against the session it was extracted in, now, before that session goes
+          // (#531): the target's turns may carry the same ids.
+          var moved = movedProvenance(target);
           for (var record : source.staged()) {
             updated = updated.stage(record);
+            moved.put(record.id(), provenanceOf(source, record));
           }
-          write(updated.touched(now));
+          write(updated.touched(now), java.util.Map.of(), null, encodeMoved(moved));
           remove(keyOf(from));
           return source.staged().size();
         });
@@ -2167,6 +2278,15 @@ public final class WorkingMemorySessions {
    */
   private void write(
       WorkingMemory memory, java.util.Map<String, Long> newStaged, String forgotten) {
+    write(memory, newStaged, forgotten, null);
+  }
+
+  /**
+   * As {@link #write(WorkingMemory, java.util.Map, String)}, with {@code moved}, when not null, as
+   * the session's new {@link #MOVED_PROVENANCE_KEY}.
+   */
+  private void write(
+      WorkingMemory memory, java.util.Map<String, Long> newStaged, String forgotten, String moved) {
     var key = keyOf(memory.scope());
     requireLocked(key);
     var current = longTerm.erasureEpoch(memory.scope());
@@ -2178,7 +2298,7 @@ public final class WorkingMemorySessions {
             // a new session, not a continuation of the erased one.
             .filter(stamped -> stamped.session() >= current)
             .orElse(null);
-    memory = withEngineData(memory, previous == null ? null : previous.memory(), forgotten);
+    memory = withEngineData(memory, previous == null ? null : previous.memory(), forgotten, moved);
     var messageStamps = new HashMap<String, Long>();
     var stagedStamps = new HashMap<String, Long>();
     if (previous != null) {
@@ -2210,8 +2330,9 @@ public final class WorkingMemorySessions {
 
   /** {@code memory} with the engine's session data as {@link #write} keeps it (#278). */
   private static WorkingMemory withEngineData(
-      WorkingMemory memory, WorkingMemory previous, String forgotten) {
+      WorkingMemory memory, WorkingMemory previous, String forgotten, String moved) {
     var prior = previous == null ? Map.<String, String>of() : previous.data();
+    var movedValue = moved != null ? moved : prior.get(MOVED_PROVENANCE_KEY);
     var incarnation = prior.get(INCARNATION_KEY);
     var marked = forgotten != null ? forgotten : prior.get(FORGOTTEN_TURNS_KEY);
     var data = new java.util.LinkedHashMap<>(memory.data());
@@ -2222,6 +2343,17 @@ public final class WorkingMemorySessions {
       data.remove(FORGOTTEN_TURNS_KEY);
     } else {
       data.put(FORGOTTEN_TURNS_KEY, marked);
+    }
+    // Moved provenance only for what is still staged here.
+    data.remove(MOVED_PROVENANCE_KEY);
+    if (movedValue != null && !movedValue.isEmpty()) {
+      var staged = new java.util.HashSet<String>();
+      memory.staged().forEach(record -> staged.add(record.id()));
+      var kept = movedProvenance(withData(memory, Map.of(MOVED_PROVENANCE_KEY, movedValue)));
+      kept.keySet().retainAll(staged);
+      if (!kept.isEmpty()) {
+        data.put(MOVED_PROVENANCE_KEY, encodeMoved(kept));
+      }
     }
     return data.equals(memory.data()) ? memory : withData(memory, data);
   }
@@ -2477,17 +2609,11 @@ public final class WorkingMemorySessions {
         refused++;
         continue;
       }
-      var from = extractedFrom(staged);
-      var sourceIds = new ArrayList<String>();
-      var sourceTurns = new ArrayList<String>();
-      for (var message : memory.messages()) {
-        if (names(from, message)) {
-          sourceIds.add(message.turnId());
-          if (message.id() != null) {
-            sourceTurns.add(message.id());
-          }
-        }
-      }
+      // Its own session's turns and incarnation, or, for a memory moved here, the session it was
+      // extracted in (#531).
+      var provenance = provenanceOf(memory, staged);
+      var sourceIds = provenance.sourceIds();
+      var sourceTurns = provenance.sourceTurns();
       var promoted = categorize(staged.withoutMetadata(EXTRACTED_FROM));
       if (!sourceIds.isEmpty()) {
         promoted =
@@ -2499,7 +2625,7 @@ public final class WorkingMemorySessions {
         // Engine provenance (EngineProvenance): the session's own ids for the turns this memory
         // came from, which a caller's write may not state, unlike derivedFrom.
         promoted = promoted.withMetadata(SOURCE_TURNS, String.join(",", sourceTurns));
-        var incarnation = memory.data().get(INCARNATION_KEY);
+        var incarnation = provenance.incarnation();
         if (incarnation != null) {
           // Which incarnation of the session those ids belong to (#512 review): a turn id is a
           // time, and a session id used again gives its turns the same ids.

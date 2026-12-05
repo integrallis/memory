@@ -141,10 +141,11 @@ public final class DreamStages {
   /**
    * When {@code record} was stated: the earliest of the session turns it was promoted from, when
    * promotion stamped them ({@code wm.sourceTurns}, engine provenance a caller cannot state) and
-   * they are still in that session's transcript under the ids the session gave them; otherwise when
-   * it was recorded. An extracted fact is recorded when extraction runs, which can be after the
-   * user took it back in the same session; dated at its source turn, the retraction still reaches
-   * it. {@code derivedFrom} is never read here: a caller may state it.
+   * they are still in that session's transcript, in the incarnation promotion stamped ({@code
+   * wm.sourceSession}, #527), under the ids the session gave them; otherwise when it was recorded.
+   * An extracted fact is recorded when extraction runs, which can be after the user took it back in
+   * the same session; dated at its source turn, the retraction still reaches it. {@code
+   * derivedFrom} is never read here: a caller may state it.
    */
   static java.time.Instant statedAt(MemoryRecord record, List<Transcript> transcripts) {
     var recorded = record.validity().recordedAt();
@@ -155,9 +156,17 @@ public final class DreamStages {
       return recorded;
     }
     var turns = Set.copyOf(java.util.Arrays.asList(from.split(",")));
+    // The incarnation promotion stamped (#527): only that incarnation's turns are the fact's. A
+    // fact promoted before incarnations were stamped names none and matches by session id alone.
+    var incarnation =
+        java.util.Optional.ofNullable(
+            record
+                .metadata()
+                .get(com.integrallis.memory.core.WorkingMemorySessions.SOURCE_SESSION));
     java.time.Instant earliest = null;
     for (var transcript : transcripts) {
-      if (!transcript.sessionId().equals(session.get())) {
+      if (!transcript.sessionId().equals(session.get())
+          || (incarnation.isPresent() && !incarnation.equals(transcript.incarnation()))) {
         continue;
       }
       for (var message : transcript.messages()) {

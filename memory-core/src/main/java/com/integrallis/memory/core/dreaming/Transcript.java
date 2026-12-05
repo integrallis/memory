@@ -31,17 +31,30 @@ import java.util.Objects;
  * @param agentId the agent whose session it is, or empty for the user's own; a stage acts on a
  *     record from these turns only when the record is this owner's ({@link DreamStages})
  * @param messages the turns, in order; copied
+ * @param incarnation the session's incarnation ({@code WorkingMemorySessions.INCARNATION_KEY},
+ *     #527), or empty when it has none: a session id used again is a new incarnation whose turns
+ *     can carry an earlier one's turn ids, so a fact is dated only at a turn of its own
  */
 public record Transcript(
-    String sessionId, java.util.Optional<String> agentId, List<MemoryMessage> messages) {
+    String sessionId,
+    java.util.Optional<String> agentId,
+    List<MemoryMessage> messages,
+    java.util.Optional<String> incarnation) {
 
   public Transcript {
     Objects.requireNonNull(sessionId, "sessionId");
     Objects.requireNonNull(agentId, "agentId");
+    Objects.requireNonNull(incarnation, "incarnation");
     if (sessionId.isBlank()) {
       throw new IllegalArgumentException("sessionId must not be blank");
     }
     messages = List.copyOf(messages);
+  }
+
+  /** A transcript of a session with no incarnation: the shape every transcript had before #527. */
+  public Transcript(
+      String sessionId, java.util.Optional<String> agentId, List<MemoryMessage> messages) {
+    this(sessionId, agentId, messages, java.util.Optional.empty());
   }
 
   /**

@@ -4,6 +4,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Session provenance follow-ups to #512 (#527, #531, #528):
+  - Dreaming dates a promoted fact only at a turn of the session incarnation promotion stamped
+    (`wm.sourceSession`): `Transcript` carries the session's incarnation, and `DreamStages.statedAt`
+    skips another incarnation's turns, so a reused session id whose turn carries the same id no
+    longer dates the fact (and lets a retraction made before it was said reach it). A fact promoted
+    before incarnations were stamped matches by session id as before (#527).
+  - `moveStaged` (a child task's notes joining its parent's) resolves each moved memory's source
+    turns against the session it was extracted in, and keeps them with its incarnation in the
+    target's engine-only session data (`wm.movedProvenance`), so promotion stamps the true origin
+    instead of the target's turns with the same ids and the target's incarnation (#531).
+  - A compaction fold names its summary's id on the claim that retires each folded source, and
+    the cascade's folded-into check (`cascadeFrom` and the forget-turn walk) matches that id, so a
+    later change to the summary's metadata (a pin, a mark) no longer hides the fold; folds written
+    before match by content hash as before (#528).
 - A task revert no longer strands what the task's write closed (#535, #491):
   - A copy retired in favour of the task's write by a dreamed duplicate merge, or by compaction when
     the survivor's valid-from is no later than the copy's, is closed as of the pass, not at the
