@@ -480,6 +480,20 @@ class MemoryApiControllerTest {
         .andExpect(jsonPath("$.error", containsString("episodic")));
   }
 
+  /** #511 review: a consolidateType that is not a string is a 400, never a ClassCastException. */
+  @Test
+  void aConsolidateTypeThatIsNotAStringIsA400() throws Exception {
+    mvc.perform(
+            post("/api/v1/memories/maintenance")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Authored.body(Map.of("userId", "maint4", "consolidateType", 7)))))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.error", containsString("consolidateType")));
+  }
+
   @Test
   void unknownMemoryTypeIsA400NotA500() throws Exception {
     mvc.perform(

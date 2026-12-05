@@ -264,7 +264,12 @@ class CompactionTest {
         .asString()
         .contains("episodes")
         .doesNotContain("stated preference")
-        .doesNotContain("factual summary");
+        .doesNotContain("factual summary")
+        // #511 review: names, dates and numbers kept exactly; a fact stated inside an episode is
+        // recounted as what was said, not dropped (the episode is retired once folded).
+        .contains("number")
+        .contains("exactly")
+        .contains("said");
   }
 
   /**
@@ -303,7 +308,10 @@ class CompactionTest {
         .containsExactly("c0");
     var summary =
         store.records(SCOPE).stream()
-            .filter(r -> r.id().startsWith("consolidated-"))
+            .filter(
+                r ->
+                    r.metadata()
+                        .containsKey(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY))
             .findFirst()
             .orElseThrow();
     assertThat(
