@@ -70,12 +70,14 @@ import java.util.concurrent.Executor;
  * ConversationScope}; the default parses {@code "tenant/subject/session"} and otherwise treats the
  * id as a session under a configured tenant and subject.
  *
- * <p>{@code updateMessages} replaces the stored transcript, because that is the contract
- * LangChain4j defines — it hands back the whole window after eviction. Replacement is the honest
- * implementation: appending would silently accumulate what the framework already decided to drop.
+ * <p>{@code updateMessages} replaces the stored transcript when the window is a change to a read
+ * this store recognises, because that is the contract LangChain4j defines — it hands back the whole
+ * window after eviction, and appending would accumulate what the framework already decided to drop.
  * Only the transcript is replaced ({@link WorkingMemorySessions#replaceMessages}): memories staged
  * from turns that have since left the window stay staged until they are promoted, the session is
- * cleared ({@code deleteMessages}), or it expires.
+ * cleared ({@code deleteMessages}), or it expires. A store bound to a provider never replaces on a
+ * window in which it recognises no read: such a window is appended instead (see {@link
+ * #updateMessages}), so a concurrent writer's turns are never lost.
  *
  * <p>LangChain4j 1.20.0 added asynchronous counterparts ({@code getMessagesAsync}, {@code
  * updateMessagesAsync}, {@code deleteMessagesAsync}) whose defaults fail, and its asynchronous and
@@ -193,8 +195,8 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    * stored turns without continuing them, for instance a window of new objects that slid past the
    * front of the conversation. So a {@code MessageWindowChatMemory.set} with new objects on a
    * conversation that already holds turns adds to them; to replace a conversation, clear it first
-   * ({@link #deleteMessages}). When a window's messages come from more than one read, it is saved
-   * as a replacement, matched by role and words.
+   * ({@link #deleteMessages}), which also discards the session's staged memories. When a window's
+   * messages come from more than one read, it is saved as a replacement, matched by role and words.
    */
   @Override
   public void updateMessages(Object memoryId, List<ChatMessage> messages) {
