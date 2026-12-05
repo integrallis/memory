@@ -105,6 +105,78 @@ class GenerationRetentionTest {
   }
 
   @Test
+  @DisplayName("#329: a configured retention is what a writer leaves on disk when it closes")
+  void aConfiguredRetentionIsKept(@TempDir Path dir) {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 2, 4)) {
+      index.foldMinimumBytes(0); // a generation per commit (#339's log would hold these writes)
+      for (var i = 0; i < 10; i++) {
+        index.upsert(record("m" + i), new float[] {1, i});
+        index.commit();
+      }
+      assertThat(index.diagnostics()).containsEntry("retainGenerations", "4");
+    }
+    assertThat(generations(root)).isEqualTo(4);
+    // An opener that names no retention (the CLI) keeps the one the store records, so it never
+    // prunes a store the server keeps at four down to two (review of #525).
+    try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
+      index.foldMinimumBytes(0);
+      assertThat(index.diagnostics()).containsEntry("retainGenerations", "4");
+      index.upsert(record("m10"), new float[] {1, 10});
+      index.commit();
+    }
+    assertThat(generations(root)).isEqualTo(4);
+    // An opener that names one records it.
+    try (var index = VectorCollectionIndex.persistentIn(root, 2, 2)) {
+      index.foldMinimumBytes(0);
+      index.upsert(record("m11"), new float[] {1, 11});
+      index.commit();
+    }
+    assertThat(generations(root)).isEqualTo(VectorCollectionIndex.RETAINED_GENERATIONS);
+    try (var index = VectorCollectionIndex.persistentIn(root, 2)) {
+      assertThat(index.diagnostics()).containsEntry("retainGenerations", "2");
+    }
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> VectorCollectionIndex.persistentIn(root, 2, 0))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("at least 1");
+  }
+
+  /** Threads alive now that were not in {@code before}. */
+  private static java.util.Set<Thread> startedSince(java.util.Set<Thread> before)
+      throws InterruptedException {
+    Thread.sleep(200);
+    var now = new java.util.HashSet<>(Thread.getAllStackTraces().keySet());
+    now.removeAll(before);
+    now.removeIf(t -> !t.isAlive());
+    return now;
+  }
+
+  @Test
+  @DisplayName(
+      "a corrupt retention record refuses every opener, says how to fix it, and leaks nothing")
+  void aCorruptRetentionRecordRefusesWithoutLeaking(@TempDir Path dir) throws Exception {
+    var root = dir.resolve("vectors");
+    try (var index = VectorCollectionIndex.persistentIn(root, 2, 4)) {
+      index.upsert(record("m0"), new float[] {1, 0});
+      index.commit();
+    }
+    Files.writeString(root.resolve(VectorCollectionIndex.RETENTION_FILE), "four");
+    var before = new java.util.HashSet<>(Thread.getAllStackTraces().keySet());
+
+    for (var opener :
+        List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+            () -> VectorCollectionIndex.persistentIn(root, 2, 3),
+            () -> VectorCollectionIndex.persistentIn(root, 2))) {
+      org.assertj.core.api.Assertions.assertThatThrownBy(opener)
+          .hasMessageContaining(VectorCollectionIndex.RETENTION_FILE)
+          .hasMessageContaining("1 to 16")
+          .hasMessageContaining("delete");
+    }
+    assertThat(startedSince(before)).as("threads a refused open left running").isEmpty();
+  }
+
+  @Test
   @DisplayName("generations left by a store that never pruned are reclaimed when it is reopened")
   void leftoversAreReclaimedOnReopen(@TempDir Path dir) throws InterruptedException {
     var root = dir.resolve("vectors");
@@ -559,7 +631,9 @@ class GenerationRetentionTest {
     assertRefusedAndUntouched(dir, root, before);
     // The adoption was undone: CURRENT names what it named before the open.
     assertThat(GenerationDirectory.readCurrent(root)).isEqualTo(newest - 1);
-    try (var rebuilt = VectorCollectionIndex.rebuildIn(root, RECIPE)) {
+    try (var rebuilt =
+        VectorCollectionIndex.rebuildIn(
+            root, RECIPE, VectorCollectionIndex.DEFAULT_RETAIN_GENERATIONS)) {
       assertThat(rebuilt.size()).isZero();
     }
   }
@@ -578,7 +652,9 @@ class GenerationRetentionTest {
 
     assertRefusedAndUntouched(dir, root, before);
     assertRefusedAndUntouched(dir, root, before);
-    try (var rebuilt = VectorCollectionIndex.rebuildIn(root, RECIPE)) {
+    try (var rebuilt =
+        VectorCollectionIndex.rebuildIn(
+            root, RECIPE, VectorCollectionIndex.DEFAULT_RETAIN_GENERATIONS)) {
       rebuilt.upsert(record("n0"), new float[] {1, 0});
       rebuilt.commit();
     }

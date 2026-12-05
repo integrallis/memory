@@ -61,6 +61,11 @@ import java.util.regex.Pattern;
  * for files a command writes or reads, and {@code ${okfFixtures}} the directory of OKF bundles
  * under {@code src/e2eTest/resources/okf}.
  *
+ * <p>A step with {@code retry: {within: PT90S}} is run again every half second until its
+ * expectations hold or the duration runs out, and fails with its last failure then: for a read that
+ * waits on background work, such as an erasure's status reaching {@code PURGED} in the background
+ * purge pass. Never for a write, which it would repeat.
+ *
  * <p>{@code restart} takes {@code append} (text appended to data-directory files while stopped, a
  * torn write) and {@code wipe: true} (the data directory emptied while stopped, a lost disk: the
  * object-store floor's restore, #61).
@@ -89,7 +94,7 @@ final class ScenarioRunner {
   private static final Pattern VARIABLE = Pattern.compile("\\$\\{([A-Za-z0-9_.-]+)}");
   private static final String ABSENT = "<absent>";
   private static final String PRESENT = "<present>";
-  private static final Set<String> RESERVED = Set.of("expect", "save", "note");
+  private static final Set<String> RESERVED = Set.of("expect", "save", "note", "retry");
 
   private final Scenario scenario;
   private final RunningServer server;
@@ -151,10 +156,66 @@ final class ScenarioRunner {
     if (kind.equals("parallel")) {
       throw new IllegalArgumentException("a parallel step cannot nest another parallel step");
     }
+    var within = retryWithin(step);
+    if (within.isPresent()) {
+      var last = new java.util.concurrent.atomic.AtomicReference<ServerClient.Response>();
+      retrying(
+          within.get(),
+          RETRY_EVERY,
+          () -> {
+            var response = execute(kind, substitute(step.path(kind)));
+            if (response != null) {
+              check(kind, substitute(step.path("expect")), response);
+            }
+            last.set(response);
+          });
+      if (last.get() != null) {
+        save(step.path("save"), last.get());
+      }
+      return;
+    }
     var response = execute(kind, substitute(step.path(kind)));
     if (response != null) {
       check(kind, substitute(step.path("expect")), response);
       save(step.path("save"), response);
+    }
+  }
+
+  /** How often a {@code retry} step is run again. */
+  private static final java.time.Duration RETRY_EVERY = java.time.Duration.ofMillis(500);
+
+  /**
+   * A step's {@code retry: {within: <ISO-8601 duration>}}, if it has one: for a read whose
+   * expectations wait on background work (an erasure's purge pass), never for a write.
+   */
+  static java.util.Optional<java.time.Duration> retryWithin(JsonNode step) {
+    var within = step.path("retry").path("within");
+    return within.isMissingNode() || within.isNull()
+        ? java.util.Optional.empty()
+        : java.util.Optional.of(java.time.Duration.parse(within.asText()));
+  }
+
+  /**
+   * Runs {@code attempt} until it completes without an {@link AssertionError}, every {@code every},
+   * for at most {@code within}; then rethrows the last failure.
+   */
+  static void retrying(java.time.Duration within, java.time.Duration every, Runnable attempt) {
+    var deadline = System.nanoTime() + within.toNanos();
+    while (true) {
+      try {
+        attempt.run();
+        return;
+      } catch (AssertionError failed) {
+        if (System.nanoTime() >= deadline) {
+          throw failed;
+        }
+        try {
+          Thread.sleep(every.toMillis());
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw failed;
+        }
+      }
     }
   }
 

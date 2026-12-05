@@ -1,0 +1,79 @@
+name: vectors-retain-generations
+source: "#329; memory.server.vectors.retain-generations (MEMORY_VECTORS_RETAIN_GENERATIONS, application.yml), VectorCollectionIndex.compact"
+story: >-
+  An operator who wants more crash fallbacks for the vector collection raises the number of
+  generations it keeps. With four, once an erasure is purged exactly four generation directories
+  are left, all written after the compacted one, and /api/v1/config says so; switched back to the
+  default, the next purged erasure leaves two.
+# Synthetic functional fixture, not a benchmark. POST /api/v1/admin/erasure answers while the purge
+# is PENDING; the compaction runs in the background purge pass (purge-batch 1 starts it at once).
+# So each count is read only after the erasure's status reads PURGED: the compaction then committed
+# until every older generation left the window and waited for vectors' pruner, so the count is
+# exact however the ordinary writes before it reached disk.
+server:
+  env:
+    MEMORY_VECTORS_RETAIN_GENERATIONS: "4"
+    MEMORY_SERVER_ERASURE_ENABLED: "true"
+    MEMORY_SERVER_ERASURE_SHARED_SECRET: e2e-erasure-secret
+    MEMORY_SERVER_ERASURE_PURGE_BATCH: "1"
+  config:
+    embedder: gemma
+    index: VectorCollectionIndex
+    erasure: enabled
+steps:
+  - remember: {userId: rita, authority: HUMAN, text: "Rita's train leaves at 07:40."}
+  - remember: {userId: rita, authority: HUMAN, text: "Rita parks on level three."}
+  - remember: {userId: kade, authority: HUMAN, text: "Kade's locker code is 5521."}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor's desk is by the east window."}
+  - note: erase kade with four generations kept
+    request:
+      method: POST
+      path: /api/v1/admin/erasure
+      headers: {X-Erasure-Credential: e2e-erasure-secret}
+      body: {tenantId: default, subjectId: kade, requestId: dsar-329-a, issuedBy: privacy-operator, confirmSegment: default/kade, dryRun: false}
+    expect:
+      status: 200
+  - note: the background purge pass finishes the erasure
+    request:
+      method: GET
+      path: /api/v1/admin/erasure/dsar-329-a?tenantId=default&subjectId=kade
+      headers: {X-Erasure-Credential: e2e-erasure-secret}
+    retry: {within: PT90S}
+    expect:
+      status: 200
+      fields: {data.purgeStatus: PURGED, data.purgedAt: "<present>"}
+  - note: four generations kept after the purge, and reported
+    request: {method: GET, path: "/api/v1/config"}
+    expect:
+      contains: ['"vectors.retainGenerations":"4"', '"vectors.generationsOnDisk":"4"']
+  - records: {userId: kade}
+    expect:
+      count: {data: 0}
+  - recall: {userId: kade, query: "What is Kade's locker code?", limit: 3}
+    expect:
+      excludes: ["5521"]
+  - restart: {env: {MEMORY_VECTORS_RETAIN_GENERATIONS: "2"}}
+  - note: erase noor at the default retention
+    request:
+      method: POST
+      path: /api/v1/admin/erasure
+      headers: {X-Erasure-Credential: e2e-erasure-secret}
+      body: {tenantId: default, subjectId: noor, requestId: dsar-329-b, issuedBy: privacy-operator, confirmSegment: default/noor, dryRun: false}
+    expect:
+      status: 200
+  - note: the background purge pass finishes the second erasure
+    request:
+      method: GET
+      path: /api/v1/admin/erasure/dsar-329-b?tenantId=default&subjectId=noor
+      headers: {X-Erasure-Credential: e2e-erasure-secret}
+    retry: {within: PT90S}
+    expect:
+      status: 200
+      fields: {data.purgeStatus: PURGED, data.purgedAt: "<present>"}
+  - note: back at the default, the purged erasure left two
+    request: {method: GET, path: "/api/v1/config"}
+    expect:
+      contains: ['"vectors.retainGenerations":"2"', '"vectors.generationsOnDisk":"2"']
+  - recall: {userId: rita, query: "When does Rita's train leave?", limit: 3}
+    expect:
+      top: {k: 1, text: "07:40"}

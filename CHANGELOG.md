@@ -21,8 +21,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   before the next begins: a frame that fails its checks is dropped as a torn tail only when no valid
   frame starts after it (a zero-filled tail, or a commit whose first page never reached the device,
   is dropped), and refuses the open with nothing deleted when one does (a damaged length or garbage
-  in a middle frame). A frame's header carries its own checksum. A log whose header is all zero is
-  read as no log. The erasure compaction folds and deletes the log before it compacts, so an erased
+  in a middle frame). A frame's header carries its own checksum, over the log's random salt (drawn
+  when the log is created) and the frame's file offset as well, so a frame a caller writes into a
+  record's metadata, or a frame's bytes at another offset, never validate. The scan after a bad
+  frame starts at the end of the span its header states when that header's checksum holds, and
+  otherwise costs one header checksum per remaining byte of the log. A log whose header is all zero
+  is read as no log. The log format is version 4; a data directory a development build left with a
+  version 2 or 3 write log (`vectors/memory-writes.log`) is refused at open and needs a rebuild
+  after upgrading (`memory.server.vectors.rebuild=true` once, or moving the CLI store's `vectors/`
+  aside); no release wrote one. The erasure compaction folds and deletes the log before it compacts, so an erased
   record's bytes leave the log within the same pass. Measured by test (bytes written, not time):
   2,500 writes into 2,500 records of 64 dimensions (one record is 487 bytes in a generation) wrote
   1,828,941 bytes per write on average before (4,572,351,490 in all; the first write 1,218,496) and
@@ -36,7 +43,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   leaves every generation on disk, the retained predecessor included. The pending compaction is
   recorded in `vectors/memory-legacy-text.pending` until one completes, so it survives a restart;
   one that fails before rewriting the collection is retried at the next commit, and one that fails
-  after it runs again at the first commit after the next open.
+  after it runs again at the first commit after the next open. The marker is written before any
+  change is applied, so a marker that cannot be written refuses the write or delete whole, and a
+  compaction clears it only when no such rewrite landed while it ran (review of #516). Each commit
+  that rewrites such documents compacts once; the store's reindex rewrites them all and commits
+  once.
 - **Breaking (#277, owner decision "episodic only + prompt"):** `Compaction.consolidateOlderThan`
   and `Memory.consolidate` fold episodic memories only; any other type is refused with an
   `IllegalArgumentException`, and `POST /api/v1/memories/maintenance` answers 400 for a
@@ -81,15 +92,42 @@ Records what has changed in the codebase. Entries are factual and added as work 
   generation is clean); the bound the class documents was not met. It now waits until the oldest
   generation on disk is inside the retention window of the generation its last commit wrote.
   `ErasureCompactionTest.theRetentionBoundHoldsWhenThePrunerTicksBetweenTheExtraCommits` puts the
-  tick there deterministically.
+  tick there deterministically. Follow-up: the pass certifies the erasure once no generation older
+  than the compacted one is left, as before, and only its failure to get there fails the pass
+  (with the message that deleted documents may remain); a lag in reaching the retention bound
+  after that is logged, not failed, since the compacted generation holds no deleted document.
+- The vector collection's retention is configurable (#329): `memory.server.vectors.retain-generations`
+  (`MEMORY_VECTORS_RETAIN_GENERATIONS`, default 2: the current generation and one predecessor).
+  vectors' pruner, the prune a writer runs as it closes, and the erasure compaction keep that
+  many. The erasure compaction writes as many extra generations as the retention (never fewer than
+  two), so exactly the R newest generations are left, all written after the compacted one, for
+  every R, odd or even; its extra commits run under the pass's deadline, and a pass out of time
+  stops writing and fails, so the erasure stays pending. Values from 1 to 16
+  (`VectorCollectionIndex.MAX_RETAIN_GENERATIONS`) are accepted; anything else refuses the start,
+  whatever the index. The store records the retention an opener names (`vectors/memory-retention`),
+  and an opener that names none, the CLI's embedded backend among them, keeps it rather than
+  pruning to the default. `/api/v1/config` reports `vectors.retainGenerations` and
+  `vectors.generationsOnDisk`. Refused at start with an object-store floor, whose bucket retention
+  is `memory.server.storage.retain-generations`. In code: `VectorCollectionIndex.persistentIn(path,
+  dimension|recipe, retainGenerations)` and `rebuildIn(path, recipe, retainGenerations)`;
+  **breaking (unreleased API):** `rebuildIn(path, recipe)` is removed, since no surface reached it
+  once the server passes the retention; pass `DEFAULT_RETAIN_GENERATIONS` for its behaviour. Other
+  values than 2 are unmeasured.
 - Compaction's consolidated summaries get unique ids (#508). They were named
   `consolidated-<type>-<epoch millis>`, so two segments consolidating the same type within one
   millisecond minted the same id, and one segment consolidating twice within one millisecond wrote
   its second summary over its first, leaving the first summary's sources retired in favour of a
   record that no longer held their summary. Summaries are now minted as every other write path
   mints an id, `mem-<UUID>`; the type is the record's own type and the sources stay in
-  `derivedFrom`. Anything that recognised a summary by the `consolidated-` prefix should read its
-  `authority` metadata (`CONSOLIDATION`) instead.
+  `derivedFrom`. A summary carries the `compactionSummary` metadata marker, whose value is the
+  type it folded (`Compaction.SUMMARY_KEY`); anything that recognised a summary by the
+  `consolidated-` prefix should read that marker. `authority=CONSOLIDATION` alone does not
+  identify a summary: claim trunks carry it too. Only summaries written from this change on carry
+  the marker; earlier `consolidated-*` summaries, and `mem-` summaries written between #513 and
+  this change, do not. The marker is engine provenance (`EngineProvenance.COMPACTION_SUMMARY`, one
+  of `RESERVED_KEYS`): every caller write path refuses it, and a caller's update of a summary does
+  not carry it into the new version.
+
 - **Breaking:** raised trust is bound to a credential, never to the request (owner decision
   "restrict first" on the #504 review). The server token proves only API access, which every writer
   holds, so before this any writer could raise trust:

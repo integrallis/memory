@@ -39,6 +39,7 @@ import java.util.Set;
  *   <li>{@code proposal} names the dreaming proposal whose acceptance wrote a record.
  *   <li>{@code wm.sourceTurns} names the session turns a promoted memory was extracted from;
  *       dreaming dates a fact at them.
+ *   <li>{@code compactionSummary} marks a compaction summary and names the type it folded.
  *   <li>Every key under {@code dreaming.} (a pattern note's source, {@code dreaming.patternOf}).
  * </ul>
  *
@@ -57,9 +58,23 @@ public final class EngineProvenance {
    */
   public static final String RESTATES_AGENTS = "restatesAgents";
 
+  /**
+   * On a compaction summary, and on nothing else: the type of the memories it folded (#508, review
+   * of #525). A summary's id says nothing about it ({@code mem-<UUID>}) and {@code
+   * authority=CONSOLIDATION} is shared with claim trunks, so this marks a summary; only the engine
+   * may state it, or a caller's text would pass for one.
+   */
+  public static final String COMPACTION_SUMMARY = "compactionSummary";
+
   /** The metadata keys only the engine writes. */
   public static final Set<String> RESERVED_KEYS =
-      Set.of("supersededBy", "supersedes", "proposal", "wm.sourceTurns", RESTATES_AGENTS);
+      Set.of(
+          "supersededBy",
+          "supersedes",
+          "proposal",
+          "wm.sourceTurns",
+          RESTATES_AGENTS,
+          COMPACTION_SUMMARY);
 
   /** The metadata key prefixes only the engine writes. */
   public static final Set<String> RESERVED_PREFIXES = Set.of("dreaming.");

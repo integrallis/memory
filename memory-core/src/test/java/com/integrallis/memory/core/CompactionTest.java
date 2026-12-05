@@ -192,13 +192,7 @@ class CompactionTest {
 
     var summary =
         store.records(SCOPE).stream()
-            .filter(
-                record ->
-                    "CONSOLIDATION"
-                        .equals(
-                            record
-                                .metadata()
-                                .get(com.integrallis.memory.api.provenance.WriteAuthority.KEY)))
+            .filter(record -> record.metadata().containsKey(Compaction.SUMMARY_KEY))
             .findFirst()
             .orElseThrow();
     // The derivation trail is what makes the summarization's detail loss recoverable.
