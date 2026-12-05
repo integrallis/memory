@@ -39,6 +39,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -1603,21 +1604,28 @@ public final class WorkingMemorySessions {
   }
 
   /**
-   * Saves a window that was not computed from a read of the current transcript (#524): each message
-   * equal in role and words to a stored turn, matched one for one in order, is that turn and stays
-   * as it is; every other message is appended as a new turn (a system message is put first), handed
-   * to {@code beforeWrite} as stored and announced as {@link #append} announces a turn. No stored
-   * turn leaves: the window was computed from no read of the turns it leaves out, so it cannot have
-   * evicted them. A failed or hidden turn is never matched, as {@link #replaceMessages} never
-   * matches one.
+   * Saves a window computed from an empty read of the conversation, when other writers may have
+   * stored turns since (#524). When the transcript's conversation turns (system messages, failed
+   * and hidden turns aside) are, position by position, the first turns of the window's and the
+   * window has more, the window is taken as their continuation: they stay as stored, the window's
+   * system messages already in the transcript are those, and only its remaining messages are
+   * appended as new turns. Otherwise every message of the window is appended as a new turn. A
+   * system message is put first. New turns are handed to {@code beforeWrite} as stored and
+   * announced as {@link #append} announces a turn. No stored turn leaves: the window was computed
+   * from no read of them.
    *
-   * <p>For a framework adapter whose last read of the conversation was empty and that is handed a
-   * window holding turns another writer stored since: saving it as all new would store those turns
-   * twice, and replacing the transcript with it would drop the turns it does not carry.
+   * <p>Turns are matched by position, never collapsed by words alone (#539 review): a window equal
+   * to what another writer stored, or sharing some of its words elsewhere, is a second writer's own
+   * exchange (two {@code MessageWindowChatMemory.set} or {@code addAsync(List)} calls after empty
+   * reads, with the same words), and collapsing it would lose that exchange. Only a window that
+   * carries the whole stored conversation, in order, and goes beyond it is a continuation. That
+   * stays ambiguous in one shape: another writer's exchange that is exactly the start of this
+   * window (it stored {@code [hello]}, this window is {@code [hello, hi]}) is taken for this
+   * window's own.
    *
    * @return the session as stored
    */
-  public WorkingMemory mergeWindow(
+  public WorkingMemory extendWindow(
       MemoryScope scope,
       List<MemoryMessage> messages,
       Instant now,
@@ -1628,30 +1636,50 @@ public final class WorkingMemorySessions {
         now,
         beforeWrite,
         (current, transcript) -> {
-          var stored = new HashMap<String, ArrayDeque<MemoryMessage>>();
-          for (var message : transcript) {
-            if (!message.isFailed() && !current.isHidden(message)) {
-              stored.computeIfAbsent(identityOf(message), k -> new ArrayDeque<>()).add(message);
+          var stored =
+              transcript.stream()
+                  .filter(message -> !message.isFailed() && !current.isHidden(message))
+                  .toList();
+          var storedTurns = conversationTurns(stored);
+          var windowTurns = conversationTurns(incoming);
+          var continued = storedTurns.size() < windowTurns.size();
+          for (var i = 0; continued && i < storedTurns.size(); i++) {
+            continued = identityOf(storedTurns.get(i)).equals(identityOf(windowTurns.get(i)));
+          }
+          var fresh = new ArrayList<MemoryMessage>();
+          if (continued) {
+            var storedSystems = new HashSet<String>();
+            for (var message : stored) {
+              if (message.role() == MemoryMessage.Role.SYSTEM) {
+                storedSystems.add(identityOf(message));
+              }
             }
+            for (var message : incoming) {
+              if (message.role() == MemoryMessage.Role.SYSTEM
+                  && !storedSystems.contains(identityOf(message))) {
+                fresh.add(message);
+              }
+            }
+            fresh.addAll(windowTurns.subList(storedTurns.size(), windowTurns.size()));
+          } else {
+            fresh.addAll(incoming);
           }
           var next = new ArrayList<MemoryMessage>(transcript);
-          var fresh = new ArrayList<MemoryMessage>();
           var systems = 0;
-          for (var message : incoming) {
-            var same = stored.get(identityOf(message));
-            if (same != null && !same.isEmpty()) {
-              same.poll();
-              continue;
-            }
-            fresh.add(message);
+          for (var message : fresh) {
             if (message.role() == MemoryMessage.Role.SYSTEM) {
               next.add(systems++, message);
             } else {
               next.add(message);
             }
           }
-          return new WindowPlan(next, List.of(), fresh);
+          return new WindowPlan(next, List.of(), List.copyOf(fresh));
         });
+  }
+
+  /** {@code messages} without their system messages, in order. */
+  private static List<MemoryMessage> conversationTurns(List<MemoryMessage> messages) {
+    return messages.stream().filter(m -> m.role() != MemoryMessage.Role.SYSTEM).toList();
   }
 
   /** A save's outcome: the transcript, the turns it retires and the new turns among it. */

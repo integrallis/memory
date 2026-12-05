@@ -390,38 +390,65 @@ class WorkingMemorySessionsTest {
   }
 
   /**
-   * #524: a window merged onto the transcript keeps the stored turns it matches by role and words
-   * as stored, appends the rest as new and evicts nothing; a failed turn is never matched.
+   * #524: a window that continues the stored conversation (its turns, failed ones and system
+   * messages aside, are position by position the window's first turns, and the window has more)
+   * appends only the rest; a window equal to the stored conversation, or sharing some of its words
+   * elsewhere, is appended whole (#539 review). Nothing is evicted, and a failed turn is never
+   * taken for a window message.
    */
   @Test
-  void aMergedWindowKeepsMatchedTurnsAppendsTheRestAndEvictsNothing() {
+  void anExtendedWindowAppendsOnlyWhatContinuesTheStoredConversation() {
     sessions.replaceMessages(
         SESSION,
         java.util.List.of(
+            MemoryMessage.of(MemoryMessage.Role.SYSTEM, "be brief", T0),
             MemoryMessage.user("q0", T0),
             MemoryMessage.user("q1", T0),
             MemoryMessage.assistant("a1", T0)),
         T0);
-    var q0 = sessions.get(SESSION, T0).orElseThrow().messages().getFirst();
+    var q0 = sessions.get(SESSION, T0).orElseThrow().messages().get(1);
     sessions.markTurnFailed(SESSION, q0, T0);
     var before = sessions.get(SESSION, T0).orElseThrow().messages();
 
     var handed = new java.util.ArrayList<MemoryMessage>();
-    sessions.mergeWindow(
+    sessions.extendWindow(
         SESSION,
         java.util.List.of(
+            MemoryMessage.of(MemoryMessage.Role.SYSTEM, "be brief", T1),
+            MemoryMessage.user("q1", T1),
             MemoryMessage.assistant("a1", T1),
-            MemoryMessage.user("q0", T1),
             MemoryMessage.user("q2", T1)),
         T1,
         handed::addAll);
-
-    var after = sessions.get(SESSION, T1).orElseThrow().messages();
-    assertThat(after)
+    var extended = sessions.get(SESSION, T1).orElseThrow().messages();
+    assertThat(extended)
         .extracting(m -> m.content() + (m.isFailed() ? " [failed]" : ""))
-        .containsExactly("q0 [failed]", "q1", "a1", "q0", "q2");
-    assertThat(after.subList(0, 3)).isEqualTo(before);
-    assertThat(handed).extracting(MemoryMessage::content).containsExactly("q0", "q2");
+        .containsExactly("be brief", "q0 [failed]", "q1", "a1", "q2");
+    assertThat(extended.subList(0, 4)).isEqualTo(before);
+    assertThat(handed).extracting(MemoryMessage::content).containsExactly("q2");
+
+    // The same words again: not a continuation of [q1, a1, q2], so a second exchange.
+    sessions.extendWindow(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.user("q1", T1),
+            MemoryMessage.assistant("a1", T1),
+            MemoryMessage.user("q2", T1)),
+        T1,
+        fresh -> {});
+    assertThat(sessions.get(SESSION, T1).orElseThrow().messages())
+        .extracting(MemoryMessage::content)
+        .containsExactly("be brief", "q0", "q1", "a1", "q2", "q1", "a1", "q2");
+
+    // Words shared out of position are not matched either.
+    sessions.extendWindow(
+        SESSION,
+        java.util.List.of(MemoryMessage.assistant("a1", T1), MemoryMessage.user("q3", T1)),
+        T1,
+        fresh -> {});
+    assertThat(sessions.get(SESSION, T1).orElseThrow().messages())
+        .extracting(MemoryMessage::content)
+        .endsWith("q2", "a1", "q3");
   }
 
   /** #278: a promoted record carries the turn ids it was extracted from, so provenance survives. */

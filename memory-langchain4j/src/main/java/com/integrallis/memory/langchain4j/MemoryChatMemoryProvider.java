@@ -423,28 +423,70 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
   private final StoreReads storeReads = new StoreReads();
 
   /**
-   * The conversations whose last read through such a store on this thread was empty: a window of
-   * only new messages saved on this thread is then the first exchange, not a replacement.
+   * The empty reads through such a store not yet followed by a save, per conversation, counted per
+   * reading thread (#539 review B). A window of only new messages saved after one is the
+   * continuation of an empty read, not a replacement.
+   *
+   * <p>Keyed to the conversation, not to a thread-local flag: an asynchronous memory reads and
+   * saves on different pooled threads, and a flag left on a pooled thread by a read long ago
+   * decided how a later, unrelated save on that thread was stored. It cannot be keyed to the read
+   * itself, as {@link StoreReads} keys a non-empty read by the message objects it handed out: an
+   * empty read hands out no message object, and LangChain4j copies the list a read returns into its
+   * own window ({@code MessageWindowChatMemory.messages()} builds a new {@code LinkedList} from it
+   * on 1.6.0 and later lines), so nothing in a saved window identifies the empty read it was
+   * computed from. The reading thread is kept so a save takes its own thread's empty read first,
+   * and a single-thread executor that makes two asynchronous memories' reads before either saves
+   * leaves one for each.
    */
-  private final ThreadLocal<java.util.Set<MemoryScope>> emptyReads =
-      ThreadLocal.withInitial(java.util.HashSet::new);
+  private final java.util.Map<MemoryScope, java.util.LinkedHashMap<Long, Integer>> emptyReads =
+      new java.util.HashMap<>();
 
   StoreReads storeReads() {
     return storeReads;
   }
 
-  /** This thread's read of {@code scope} through a store was {@code empty}, or not. */
+  /**
+   * This thread's read of {@code scope} through a store was {@code empty}, or not: an empty read is
+   * outstanding until a save takes it, and a later non-empty read on the same thread withdraws
+   * every empty read that thread made of the conversation (it now knows turns are stored).
+   */
   void emptyRead(MemoryScope scope, boolean empty) {
-    if (empty) {
-      emptyReads.get().add(scope);
-    } else {
-      emptyReads.get().remove(scope);
+    var thread = Thread.currentThread().threadId();
+    synchronized (emptyReads) {
+      if (empty) {
+        emptyReads
+            .computeIfAbsent(scope, k -> new java.util.LinkedHashMap<>())
+            .merge(thread, 1, Integer::sum);
+      } else {
+        var threads = emptyReads.get(scope);
+        if (threads != null && threads.remove(thread) != null && threads.isEmpty()) {
+          emptyReads.remove(scope);
+        }
+      }
     }
   }
 
-  /** Whether this thread's last read of {@code scope} was empty, taken by its save. */
+  /**
+   * Takes an outstanding empty read of {@code scope} for a save no read is recognised in: this
+   * thread's own if it made one, else the oldest (an asynchronous memory saves on another thread
+   * than it read on). Whether one was outstanding.
+   */
   boolean takeEmptyRead(MemoryScope scope) {
-    return emptyReads.get().remove(scope);
+    var thread = Thread.currentThread().threadId();
+    synchronized (emptyReads) {
+      var threads = emptyReads.get(scope);
+      if (threads == null) {
+        return false;
+      }
+      var taker = threads.containsKey(thread) ? thread : threads.keySet().iterator().next();
+      if (threads.merge(taker, -1, Integer::sum) == 0) {
+        threads.remove(taker);
+      }
+      if (threads.isEmpty()) {
+        emptyReads.remove(scope);
+      }
+      return true;
+    }
   }
 
   /**
@@ -552,6 +594,9 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
   void forget(MemoryScope scope) {
     synchronized (views) {
       views.remove(scope);
+    }
+    synchronized (emptyReads) {
+      emptyReads.remove(scope);
     }
   }
 
