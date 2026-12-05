@@ -44,10 +44,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: set up JDK 25 (GraalVM)
-        uses: actions/setup-java@v4
+      # Oracle GraalVM 25 innovation release 25.6 (JDK 25.0.5), pinned. The 25.0.x line (25.0.4,
+      # what setup-java's "25" resolved to) fails the image build with -H:+SharedArenaSupport:
+      # "After inserting all session checks call ...AbstractLayout.varHandleInternal was not
+      # inlined and could access a session" in the Vector API's lanewise (#509). GraalVM fixed that
+      # verification in oracle/graal#13334 (issue #13321, GR-74846); the fix ships in the 25.x
+      # innovation releases from 25.1.3 and is not in 25.0.4.
+      - name: set up GraalVM 25.6 (JDK 25)
+        uses: graalvm/setup-graalvm@v1.6.11
         with:
-          java-version: "25"
+          version: "25.6"
           distribution: "graalvm"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
