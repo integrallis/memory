@@ -244,6 +244,65 @@ class StoreFailedQuestionTest {
             "ASSISTANT Thursday at ten.");
   }
 
+  /**
+   * #510: with a fixed clock every turn has one {@code createdAt}. When the application then saves
+   * a window it built itself (new message objects, so the store takes its replacement path), the
+   * failed question was put after the question and answer that followed it. It keeps its place in
+   * the transcript.
+   */
+  @ParameterizedTest
+  @MethodSource("modes")
+  void aFailedQuestionKeepsItsPlaceUnderAFixedClock(Mode mode) {
+    var fixed = Clock.fixed(T0, ZoneOffset.UTC);
+    var fixedProvider =
+        MemoryChatMemoryProvider.builder()
+            .sessions(sessions)
+            .conversationScoped("acme", "jordan")
+            .clock(fixed)
+            .build();
+    var fixedStore = fixedProvider.chatMemoryStore();
+    var capture =
+        ConversationCaptureListener.builder()
+            .chatMemory(fixedProvider)
+            .clock(fixed)
+            .mode(mode)
+            .build();
+    var model =
+        new ScriptedModel()
+            .fail(new IllegalStateException("model unavailable"))
+            .answer("Thursday at ten.");
+    var assistant =
+        AiServices.builder(Assistant.class)
+            .chatModel(model)
+            .chatMemoryProvider(
+                id ->
+                    MessageWindowChatMemory.builder()
+                        .id(id)
+                        .maxMessages(20)
+                        .chatMemoryStore(fixedStore)
+                        .build())
+            .registerListeners(capture.listeners())
+            .build();
+
+    assertThatThrownBy(() -> assistant.chat("s1", "Where do I keep the spare key?"));
+    assertThat(assistant.chat("s1", "When is the partner call?")).isEqualTo("Thursday at ten.");
+    assertThat(fixedStore.getMessages("s1")).hasSize(2);
+    fixedStore.updateMessages(
+        "s1",
+        List.of(
+            UserMessage.from("When is the partner call?"),
+            AiMessage.from("Thursday at ten."),
+            UserMessage.from("And the venue?")));
+
+    assertThat(sessions.get(SESSION, T0).map(s -> s.messages()).orElse(List.of()))
+        .extracting(m -> m.role() + " " + m.content() + (m.isFailed() ? " [failed]" : ""))
+        .containsExactly(
+            "USER Where do I keep the spare key? [failed]",
+            "USER When is the partner call?",
+            "ASSISTANT Thursday at ten.",
+            "USER And the venue?");
+  }
+
   @ParameterizedTest
   @MethodSource("modes")
   void anAnsweredQuestionIsConversation(Mode mode) {

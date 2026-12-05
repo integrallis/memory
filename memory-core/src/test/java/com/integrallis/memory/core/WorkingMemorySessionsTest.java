@@ -317,6 +317,78 @@ class WorkingMemorySessionsTest {
     assertThat(handed).extracting(MemoryMessage::isFailed).containsExactly(false);
   }
 
+  /**
+   * #510: a failed turn keeps its place in the transcript when a saved window carries turns with
+   * the same {@code createdAt} after it (a fixed clock, or two saves in one instant). It was put
+   * after them, because it was placed by a strict time comparison rather than by position.
+   */
+  @Test
+  void aFailedTurnKeepsItsPlaceAmongTurnsWithTheSameCreatedAt() {
+    var question = MemoryMessage.user("Where do I keep the spare key?", T0);
+    sessions.replaceMessages(SESSION, java.util.List.of(question), T0);
+    var stored = sessions.get(SESSION, T0).orElseThrow().messages().getFirst();
+    sessions.markTurnFailed(SESSION, stored, T0);
+
+    sessions.replaceMessages(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.user("When is the partner call?", T0),
+            MemoryMessage.assistant("Thursday at ten.", T0)),
+        T0);
+    // A later save of the same window must not move it either.
+    sessions.replaceMessages(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.user("When is the partner call?", T0),
+            MemoryMessage.assistant("Thursday at ten.", T0),
+            MemoryMessage.user("And the venue?", T0)),
+        T0);
+
+    assertThat(sessions.get(SESSION, T0).orElseThrow().messages())
+        .extracting(m -> m.role() + " " + m.content() + (m.isFailed() ? " [failed]" : ""))
+        .containsExactly(
+            "USER Where do I keep the spare key? [failed]",
+            "USER When is the partner call?",
+            "ASSISTANT Thursday at ten.",
+            "USER And the venue?");
+  }
+
+  /**
+   * #510: a failed turn between two stored turns stays between them when a window with equal {@code
+   * createdAt} values is saved again, and stays after its predecessor once the turn before that
+   * predecessor leaves the window.
+   */
+  @Test
+  void aFailedTurnStaysAfterTheTurnItFollowed() {
+    sessions.replaceMessages(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.user("First question?", T0), MemoryMessage.assistant("First.", T0)),
+        T0);
+    sessions.replaceMessages(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.user("First question?", T0),
+            MemoryMessage.assistant("First.", T0),
+            MemoryMessage.user("Second question?", T0)),
+        T0);
+    var second = sessions.get(SESSION, T0).orElseThrow().messages().get(2);
+    sessions.markTurnFailed(SESSION, second, T0);
+
+    // The window slides: the first question leaves, a third question and answer arrive.
+    sessions.replaceMessages(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.assistant("First.", T0),
+            MemoryMessage.user("Third question?", T0),
+            MemoryMessage.assistant("Third.", T0)),
+        T0);
+
+    assertThat(sessions.get(SESSION, T0).orElseThrow().messages())
+        .extracting(m -> m.content() + (m.isFailed() ? " [failed]" : ""))
+        .containsExactly("First.", "Second question? [failed]", "Third question?", "Third.");
+  }
+
   /** #278: a promoted record carries the turn ids it was extracted from, so provenance survives. */
   @Test
   void promotionPreservesSourceTurnIdsAsDerivedFrom() {
