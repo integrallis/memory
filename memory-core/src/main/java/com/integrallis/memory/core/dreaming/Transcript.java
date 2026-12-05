@@ -51,12 +51,6 @@ public record Transcript(
     messages = List.copyOf(messages);
   }
 
-  /** A transcript of a session with no incarnation: the shape every transcript had before #527. */
-  public Transcript(
-      String sessionId, java.util.Optional<String> agentId, List<MemoryMessage> messages) {
-    this(sessionId, agentId, messages, java.util.Optional.empty());
-  }
-
   /**
    * A SHA-256 over what was said: each message's role, time and text, in order.
    *

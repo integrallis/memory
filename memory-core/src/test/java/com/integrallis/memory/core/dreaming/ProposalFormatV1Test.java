@@ -196,7 +196,8 @@ class ProposalFormatV1Test {
             List.of(
                 MemoryMessage.user("I left Initech last month.", T1),
                 MemoryMessage.assistant("Noted. Where are you now?", T1.plusSeconds(5)),
-                MemoryMessage.user("Phone me, email is dead to me.", T1.plusSeconds(30))));
+                MemoryMessage.user("Phone me, email is dead to me.", T1.plusSeconds(30))),
+            java.util.Optional.empty());
     var m1Input = new Citation.RecordInput("m1", m1.contentHash());
     var m2Input = new Citation.RecordInput("m2", m2.contentHash());
     var stage =
