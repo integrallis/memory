@@ -161,7 +161,6 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     }
     if (provider != null) {
       provider.storeReads().read(scope, handed);
-      provider.emptyRead(scope, handed.isEmpty());
       var entry = provider.turns().innermost(scope);
       if (entry != null) {
         // A streaming invocation's model request is built from this read; the rest of it runs on
@@ -185,26 +184,20 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    * threads). So a window's messages that a read handed out are those stored turns, and that read's
    * turns the window leaves out were evicted by this save; a message no read handed out is new.
    * Turns other invocations stored meanwhile are untouched, and a turn another save already dropped
-   * is never brought back as new. A window none of whose messages a read handed out is taken for
-   * the continuation of an empty read when this thread made one of the conversation that is still
-   * outstanding, or, for {@link #updateMessagesAsync}, any thread did ({@link
-   * MemoryChatMemoryProvider#takeEmptyRead}): it is appended, and turns other writers stored since
-   * are kept; when it carries all of those turns and more (an application's own window, #524), only
-   * the rest is appended ({@link WorkingMemorySessions#extendWindow}). A window equal to what
-   * another writer stored is a second exchange with the same words and is appended whole (#539
-   * review). Otherwise, and when its messages come from more than one read, it is saved as a
-   * replacement, matched by role and words.
+   * is never brought back as new. A window none of whose messages a read handed out (computed from
+   * an empty read, from a read whose objects are gone, or from none, which cannot be told apart) is
+   * never saved as a replacement, which would delete turns other writers stored and this window was
+   * never computed from (#539 reviews): it is appended, or, when it carries all of what is stored
+   * and more (an application's own window, #524), only the rest is appended ({@link
+   * WorkingMemorySessions#extendWindow}). The cost is a turn stored twice where the window repeats
+   * stored turns without continuing them, for instance a window of new objects that slid past the
+   * front of the conversation. So a {@code MessageWindowChatMemory.set} with new objects on a
+   * conversation that already holds turns adds to them; to replace a conversation, clear it first
+   * ({@link #deleteMessages}). When a window's messages come from more than one read, it is saved
+   * as a replacement, matched by role and words.
    */
   @Override
   public void updateMessages(Object memoryId, List<ChatMessage> messages) {
-    updateMessages(memoryId, messages, false);
-  }
-
-  /**
-   * {@link #updateMessages(Object, List)}; {@code asynchronous} when called for {@link
-   * #updateMessagesAsync}, whose save may take an empty read another thread made (#539 re-review).
-   */
-  private void updateMessages(Object memoryId, List<ChatMessage> messages, boolean asynchronous) {
     Objects.requireNonNull(messages, "messages");
     var now = clock.instant();
     // The transcript only (#294): the staging area, summary and data stay, so a window slide does
@@ -247,17 +240,16 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
         added.add(ChatMessages.toTurn(message, now));
       }
     }
-    // Taken only by a save no read is recognised in, so a save from a read never uses up another
-    // caller's empty read.
-    var afterEmptyRead = from.isEmpty() && provider.takeEmptyRead(scope, asynchronous);
-    if (from.size() > 1 || (from.isEmpty() && !afterEmptyRead)) {
+    if (from.size() > 1) {
       sessions.replaceMessages(scope, turnsOf(messages, now), now, attribute);
       return;
     }
     if (from.isEmpty()) {
-      // A window computed from an empty read (#524, #539 review): the turns other writers stored
-      // since are kept; the window is appended whole, or, when it continues all of them, only its
-      // remaining messages.
+      // No read is recognised in the window (#524, #539 reviews): it was computed from an empty
+      // read, from a read whose objects are gone, or from no read at all, and those cannot be told
+      // apart. Whatever other writers stored is kept; the window is appended, or, when it continues
+      // all of what is stored, only its remaining messages. At worst a turn is stored twice; a
+      // replacement would delete turns this window was never computed from.
       sessions.extendWindow(scope, turnsOf(messages, now), now, attribute);
       return;
     }
@@ -318,7 +310,7 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    */
   public CompletableFuture<Void> updateMessagesAsync(Object memoryId, List<ChatMessage> messages) {
     var window = List.copyOf(Objects.requireNonNull(messages, "messages"));
-    return CompletableFuture.runAsync(() -> updateMessages(memoryId, window, true), executor);
+    return CompletableFuture.runAsync(() -> updateMessages(memoryId, window), executor);
   }
 
   /** {@link #deleteMessages(Object)} on this store's executor (LangChain4j 1.20.0 async seam). */

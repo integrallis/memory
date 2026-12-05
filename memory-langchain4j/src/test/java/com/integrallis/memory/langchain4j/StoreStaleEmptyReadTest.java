@@ -438,42 +438,40 @@ class StoreStaleEmptyReadTest {
   }
 
   /**
-   * #539 review B: whether a save is taken for the continuation of an empty read does not depend on
-   * which pooled thread saves it. A thread whose last read of a conversation, long ago, was empty
-   * saves the same window to it as a thread with no read at all saves to another: both are stored
-   * the same way. "Long ago" is past the time an empty read stays outstanding.
+   * #539 review B: how a save is stored does not depend on which pooled thread saves it. A thread
+   * whose last read of a conversation, long ago, was empty saves the same window to it as a thread
+   * with no read at all saves to another: both are stored the same way, and neither deletes what is
+   * stored (#539 third review: a window no read is recognised in is never a replacement).
    */
   @Test
   void aSaveDoesNotDependOnTheSavingThreadsReadHistory() throws Exception {
-    var clock = new MovableClock();
-    var clocked = clockedStore(clock);
     var readEarlier = Executors.newSingleThreadExecutor();
     var neverRead = Executors.newSingleThreadExecutor();
     try {
       for (var id : List.of("k1", "k2")) {
         if (id.equals("k1")) {
-          readEarlier.submit(() -> clocked.getMessages(id)).get(10, TimeUnit.SECONDS);
+          readEarlier.submit(() -> store.getMessages(id)).get(10, TimeUnit.SECONDS);
         }
         // The application fills each conversation from its own window, after any read.
-        clocked.updateMessages(
+        store.updateMessages(
             id,
             List.of(
                 UserMessage.from("old q"), AiMessage.from("old a"), UserMessage.from("old q2")));
       }
-      clock.advance(java.time.Duration.ofMinutes(5));
       var window =
           List.<dev.langchain4j.data.message.ChatMessage>of(
               UserMessage.from("new q"), AiMessage.from("new a"));
-      readEarlier.submit(() -> clocked.updateMessages("k1", window)).get(10, TimeUnit.SECONDS);
-      neverRead.submit(() -> clocked.updateMessages("k2", window)).get(10, TimeUnit.SECONDS);
+      readEarlier.submit(() -> store.updateMessages("k1", window)).get(10, TimeUnit.SECONDS);
+      neverRead.submit(() -> store.updateMessages("k2", window)).get(10, TimeUnit.SECONDS);
     } finally {
       readEarlier.shutdownNow();
       neverRead.shutdownNow();
     }
 
-    assertThat(transcriptOf("k1", clock.instant())).isEqualTo(transcriptOf("k2", clock.instant()));
-    assertThat(transcriptOf("k1", clock.instant()))
-        .containsExactly("USER new q", "ASSISTANT new a");
+    assertThat(transcriptOf("k1", Instant.now())).isEqualTo(transcriptOf("k2", Instant.now()));
+    assertThat(transcriptOf("k1", Instant.now()))
+        .containsExactly(
+            "USER old q", "ASSISTANT old a", "USER old q2", "USER new q", "ASSISTANT new a");
   }
 
   /**
@@ -560,40 +558,12 @@ class StoreStaleEmptyReadTest {
   }
 
   /**
-   * #539 re-review: empty reads that no save follows (a conversation read and never written, a
-   * failed first exchange) do not accumulate without bound, per conversation or in all.
+   * #539 third review: a window of new objects saved from a pooled thread whose only read of the
+   * conversation, long ago, was empty, after another invocation stored {@code q1}, keeps {@code
+   * q1}: a window no read is recognised in is never a replacement.
    */
   @Test
-  void emptyReadsThatNoSaveFollowsStayBounded() throws Exception {
-    try (var readers = Executors.newVirtualThreadPerTaskExecutor()) {
-      for (var i = 0; i < 5000; i++) {
-        var id = "never-written-" + i;
-        readers.submit(() -> store.getMessages(id));
-      }
-    }
-    try (var readers = Executors.newVirtualThreadPerTaskExecutor()) {
-      for (var i = 0; i < 2000; i++) {
-        readers.submit(() -> store.getMessages("read-often"));
-      }
-    }
-
-    // The documented caps: 64 per conversation, 4096 in all.
-    assertThat(
-            provider.outstandingEmptyReads(
-                MemoryScope.of("acme", "jordan").withSession("read-often")))
-        .isLessThanOrEqualTo(64);
-    assertThat(provider.outstandingEmptyReads()).isLessThanOrEqualTo(4096);
-  }
-
-  /**
-   * #539 re-review: an empty read that no save followed stops counting after a while. A pooled
-   * thread read the conversation empty and never saved; another invocation then stored {@code
-   * [q1]}; much later the pooled thread saves an application window of new objects. That save is
-   * not the continuation of the old read, and replaces the transcript as a save with no read does.
-   * The leftover read made it an append.
-   */
-  @Test
-  void anEmptyReadThatNoSaveFollowedExpires() throws Exception {
+  void aWindowNoReadIsRecognisedInKeepsWhatIsStored() throws Exception {
     var clock = new MovableClock();
     var clocked = clockedStore(clock);
     var pooled = Executors.newSingleThreadExecutor();
@@ -617,7 +587,7 @@ class StoreStaleEmptyReadTest {
       pooled.shutdownNow();
     }
 
-    assertThat(transcriptOf("ez", clock.instant())).containsExactly("USER only this");
+    assertThat(transcriptOf("ez", clock.instant())).containsExactly("USER q1", "USER only this");
   }
 
   /**

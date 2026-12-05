@@ -1604,17 +1604,19 @@ public final class WorkingMemorySessions {
   }
 
   /**
-   * Saves a window computed from an empty read of the conversation, when other writers may have
-   * stored turns since (#524). When the transcript's conversation turns (system messages, failed
-   * and hidden turns aside) are, position by position, the first turns of the window's and the
-   * window has more, the window is taken as their continuation: they stay as stored and only its
-   * remaining messages are appended as new turns. Otherwise every conversation turn of the window
-   * is appended as a new turn. System messages follow LangChain4j's own rule ({@code
-   * MessageWindowChatMemory} adds one only when it differs from the one stored, in its place): one
-   * equal to a stored system message is that one; another is put first, and in a continuation it
-   * retires the stored system messages the window does not carry. New turns are handed to {@code
-   * beforeWrite} as stored and announced as {@link #append} announces a turn. No stored
-   * conversation turn leaves: the window was computed from no read of them.
+   * Saves a window computed from no read of the stored transcript (an empty read, or none), when
+   * other writers may have stored turns since (#524). When the transcript's conversation turns
+   * (system messages, failed and hidden turns aside) are, position by position, the first turns of
+   * the window's and the window has more, the window is taken as their continuation: they stay as
+   * stored and only its remaining messages are appended as new turns. Otherwise every conversation
+   * turn of the window is appended as a new turn. System messages follow LangChain4j's own rule
+   * ({@code MessageWindowChatMemory} adds one only when it differs from the one stored, in its
+   * place): one equal to a stored system message is that one; another is put first, and in a
+   * continuation it retires the stored system messages the window does not carry, as LangChain4j
+   * keeps a single system message, even one another writer stored (stored {@code [sysA]}, window
+   * {@code [sysB, qB]} keeps only {@code sysB}). New turns are handed to {@code beforeWrite} as
+   * stored and announced as {@link #append} announces a turn. No stored conversation turn leaves:
+   * the window was computed from no read of them.
    *
    * <p>Turns are matched by position, never collapsed by words alone (#539 review): a window equal
    * to what another writer stored, or sharing some of its words elsewhere, is a second writer's own
