@@ -1432,7 +1432,7 @@ public final class WorkingMemorySessions {
               transcript.stream()
                   .filter(message -> !kept.contains(message) && !failed.contains(message))
                   .toList();
-          return new WindowPlan(withFailedTurns(next, failed), dropped, fresh);
+          return new WindowPlan(withFailedTurns(transcript, next, failed, kept), dropped, fresh);
         });
   }
 
@@ -1530,25 +1530,52 @@ public final class WorkingMemorySessions {
   }
 
   /**
-   * {@code window} with the stored failed turns (#296) it does not carry put back in time order. A
-   * framework's history window never holds them, because the adapters hand only {@link
-   * WorkingMemory#contextMessages()} back to it; saving that window must not erase them.
+   * {@code window} with the stored failed turns (#296) and hidden turns (#349) it does not carry
+   * put back by position (#510). A framework's history window never holds them, because the
+   * adapters hand only {@link WorkingMemory#contextMessages()} back to it; saving that window must
+   * not erase them.
+   *
+   * <p>Each one goes right after the stored turn it followed in the transcript, the nearest earlier
+   * turn the window keeps ({@code kept}); one that no kept turn preceded goes first, after any
+   * leading system message. Several anchored to one turn keep their stored order. It was placed by
+   * a strict {@code createdAt} comparison before, which put a failed turn after every later turn
+   * sharing its instant (a fixed clock, two saves in one millisecond), so the transcript misstated
+   * the order of the conversation.
    */
   private static List<MemoryMessage> withFailedTurns(
-      List<MemoryMessage> window, List<MemoryMessage> failed) {
+      List<MemoryMessage> transcript,
+      List<MemoryMessage> window,
+      List<MemoryMessage> failed,
+      java.util.Set<MemoryMessage> kept) {
     if (failed.isEmpty()) {
       return window;
     }
-    var merged = new ArrayList<MemoryMessage>(window.size() + failed.size());
-    var f = 0;
-    for (var message : window) {
-      while (f < failed.size() && failed.get(f).createdAt().isBefore(message.createdAt())) {
-        merged.add(failed.get(f++));
+    var isFailed = Collections.newSetFromMap(new IdentityHashMap<MemoryMessage, Boolean>());
+    isFailed.addAll(failed);
+    // The failed turns following each kept stored turn, in stored order; key null = before any.
+    var after = new IdentityHashMap<MemoryMessage, List<MemoryMessage>>();
+    var leading = new ArrayList<MemoryMessage>();
+    MemoryMessage anchor = null;
+    for (var message : transcript) {
+      if (isFailed.contains(message)) {
+        (anchor == null ? leading : after.computeIfAbsent(anchor, k -> new ArrayList<>()))
+            .add(message);
+      } else if (kept.contains(message)) {
+        anchor = message;
       }
-      merged.add(message);
     }
-    while (f < failed.size()) {
-      merged.add(failed.get(f++));
+    var merged = new ArrayList<MemoryMessage>(window.size() + failed.size());
+    var i = 0;
+    while (i < window.size() && window.get(i).role() == MemoryMessage.Role.SYSTEM) {
+      var message = window.get(i++);
+      merged.add(message);
+      merged.addAll(after.getOrDefault(message, List.of()));
+    }
+    merged.addAll(leading);
+    for (; i < window.size(); i++) {
+      var message = window.get(i);
+      merged.add(message);
+      merged.addAll(after.getOrDefault(message, List.of()));
     }
     return merged;
   }

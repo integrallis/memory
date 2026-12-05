@@ -4,6 +4,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A failed (#296) or hidden (#349) turn keeps its place in the transcript when a framework's
+  window is saved (#510). `WorkingMemorySessions.replaceMessages` put such a turn back by a strict
+  `createdAt` comparison, so one that shared its instant with the turns after it (a fixed clock,
+  two saves in one millisecond) was moved after them. It now goes right after the stored turn it
+  followed, the nearest earlier turn the window keeps (first, after any leading system message,
+  when none did). Reached through LangChain4j's `MemoryChatMemoryStore` when a save takes the
+  replacement path. `WorkingMemorySessionsTest` (`aFailedTurnKeepsItsPlaceAmongTurnsWithTheSameCreatedAt`,
+  `aFailedTurnStaysAfterTheTurnItFollowed`) and `StoreFailedQuestionTest`
+  (`aFailedQuestionKeepsItsPlaceUnderAFixedClock`).
 - **Breaking:** accepting a review item's candidate over a more trusted incumbent needs a reviewer
   (#518). `POST /api/v1/review/{id}/resolve` took the resolver and its write authority from the
   body, so a writer holding only the server token could accept its own challenge over the
