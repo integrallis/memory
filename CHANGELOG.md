@@ -206,6 +206,27 @@ Records what has changed in the codebase. Entries are factual and added as work 
     frozen rule on one LoCoMo-10 question (`conv-26/qa12`) and passes the owner's amendment of
     2026-12-05, re-scored from the recorded artifacts (`rescore_amended.py`); LongMemEval-S's
     collateral population is 0 (no data), so #278 stays open for a sample that can measure it.
+- LangChain4j bound store: a window saved after this thread's last read came back empty no longer
+  duplicates turns another thread stored since that read (#524). `MemoryChatMemoryStore` (from
+  `MemoryChatMemoryProvider.chatMemoryStore()`) saved every message of such a window as new, so an
+  application's own `[q1, a1, q2]` after another thread wrote `[q1, a1]` was stored as
+  `[q1, a1, q1, a1, q2]`. A window of more than one turn (system messages aside) after an empty
+  read is now saved through the new `WorkingMemorySessions.mergeWindow`: messages equal in role and
+  words to stored turns are those turns, the rest are new, and nothing stored is evicted.
+  LangChain4j's own first exchange (one message saved after an empty read) is appended as before,
+  so a question another invocation stored meanwhile with the same words is not taken for it.
+  `StoreStaleEmptyReadTest`, on 1.6.0, 1.17.2 and 1.23.0.
+- #517 (answered questions marked failed on LangChain4j 1.6.0 under virtual-thread load) does not
+  reproduce as a misattribution. `ConcurrentVirtualThreadAttributionTest` compares each question's
+  mark with whether its own `chat` call threw, over 400 virtual-thread invocations on 8
+  conversations, on both provider routes and every matrix line: no question is marked wrongly. The
+  review probe's model failed a call when the request's last user message said FAIL, and on 1.6.0
+  that message is often another invocation's question, because 1.6.0 adds the question and then
+  reads the memory back as the request (`DefaultAiServices.java:310-312`); the probe then compared
+  the marks with the question text rather than the call's outcome. The test keeps that model as a
+  second case, and `docs/framework-compatibility.md` records the 1.6.0 request behaviour and
+  recommends 1.17.2 or later for concurrent invocations sharing a conversation.
+
 - Trust follow-ups from the #515 re-review (#529):
   - `PUT /api/v1/memories/{type}/{id}` no longer releases a record held below REPORTED: new text
     over an UNTRUSTED record keeps the lower of its trust and what the request's credential earns

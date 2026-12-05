@@ -389,6 +389,41 @@ class WorkingMemorySessionsTest {
         .containsExactly("First.", "Second question? [failed]", "Third question?", "Third.");
   }
 
+  /**
+   * #524: a window merged onto the transcript keeps the stored turns it matches by role and words
+   * as stored, appends the rest as new and evicts nothing; a failed turn is never matched.
+   */
+  @Test
+  void aMergedWindowKeepsMatchedTurnsAppendsTheRestAndEvictsNothing() {
+    sessions.replaceMessages(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.user("q0", T0),
+            MemoryMessage.user("q1", T0),
+            MemoryMessage.assistant("a1", T0)),
+        T0);
+    var q0 = sessions.get(SESSION, T0).orElseThrow().messages().getFirst();
+    sessions.markTurnFailed(SESSION, q0, T0);
+    var before = sessions.get(SESSION, T0).orElseThrow().messages();
+
+    var handed = new java.util.ArrayList<MemoryMessage>();
+    sessions.mergeWindow(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.assistant("a1", T1),
+            MemoryMessage.user("q0", T1),
+            MemoryMessage.user("q2", T1)),
+        T1,
+        handed::addAll);
+
+    var after = sessions.get(SESSION, T1).orElseThrow().messages();
+    assertThat(after)
+        .extracting(m -> m.content() + (m.isFailed() ? " [failed]" : ""))
+        .containsExactly("q0 [failed]", "q1", "a1", "q0", "q2");
+    assertThat(after.subList(0, 3)).isEqualTo(before);
+    assertThat(handed).extracting(MemoryMessage::content).containsExactly("q0", "q2");
+  }
+
   /** #278: a promoted record carries the turn ids it was extracted from, so provenance survives. */
   @Test
   void promotionPreservesSourceTurnIdsAsDerivedFrom() {
