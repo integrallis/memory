@@ -114,17 +114,374 @@ class StoreStaleEmptyReadTest {
   }
 
   /**
-   * After an empty read, a window matched only in part keeps the turns written meanwhile that it
-   * does not carry: nothing is evicted on a save no read of those turns was computed from.
+   * #539 review: after an empty read, a window that shares only some words with the turns written
+   * meanwhile ({@code [a1, q2]} over {@code [q1, a1]}) does not continue them, so nothing in it is
+   * taken for a stored turn: it is appended whole, and nothing stored is evicted. Matching it by
+   * words (this PR's first fix) stored {@code [q1, a1, q2]}, and would equally have taken another
+   * writer's {@code a1} for this window's own.
    */
   @Test
-  void aPartlyMatchingWindowAfterAStaleEmptyReadKeepsTheOtherTurns() throws Exception {
+  void aWindowSharingOnlySomeWordsAfterAStaleEmptyReadIsAppendedWhole() throws Exception {
     assertThat(window().messages()).isEmpty();
     otherThreadAdds("q1", "a1");
 
     store.updateMessages("ez", List.of(AiMessage.from("a1"), UserMessage.from("q2")));
 
-    assertThat(transcript()).containsExactly("USER q1", "ASSISTANT a1", "USER q2");
+    assertThat(transcript()).containsExactly("USER q1", "ASSISTANT a1", "ASSISTANT a1", "USER q2");
+  }
+
+  /**
+   * #539 review: two writers each read the conversation empty, then each saves the same window. The
+   * second window does not extend what the first stored, so it cannot be the application's
+   * continuation of it: both exchanges are kept, as on main. Merging by words kept one.
+   */
+  @Test
+  void twoWritersSavingTheSameWindowAfterEmptyReadsKeepBothExchanges() throws Exception {
+    var barrier = new java.util.concurrent.CyclicBarrier(2);
+    var pool = Executors.newFixedThreadPool(2);
+    try {
+      var saves = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+      for (var k = 0; k < 2; k++) {
+        saves.add(
+            pool.submit(
+                () -> {
+                  // LangChain4j's own read; the application then saves its window.
+                  window().messages();
+                  barrier.await(10, TimeUnit.SECONDS);
+                  synchronized (this) {
+                    store.updateMessages(
+                        "ez", List.of(UserMessage.from("hello"), AiMessage.from("hi")));
+                  }
+                  return null;
+                }));
+      }
+      for (var save : saves) {
+        save.get(20, TimeUnit.SECONDS);
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+
+    assertThat(transcript())
+        .containsExactly("USER hello", "ASSISTANT hi", "USER hello", "ASSISTANT hi");
+  }
+
+  /**
+   * #539 review: LangChain4j's own {@code MessageWindowChatMemory.set} (1.17.2 on) saves several
+   * messages after one read. Two memories that each read the conversation empty and each set the
+   * same exchange keep both exchanges.
+   */
+  @Test
+  void twoMessageWindowSetsAfterEmptyReadsKeepBothExchanges() throws Exception {
+    java.lang.reflect.Method set;
+    try {
+      set = MessageWindowChatMemory.class.getMethod("set", Iterable.class);
+    } catch (NoSuchMethodException absent) {
+      org.junit.jupiter.api.Assumptions.abort("MessageWindowChatMemory.set arrived in 1.17");
+      return;
+    }
+    var barrier = new java.util.concurrent.CyclicBarrier(2);
+    var pool = Executors.newFixedThreadPool(2);
+    try {
+      var saves = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+      for (var k = 0; k < 2; k++) {
+        saves.add(
+            pool.submit(
+                () -> {
+                  var memory = window();
+                  memory.messages();
+                  barrier.await(10, TimeUnit.SECONDS);
+                  synchronized (this) {
+                    set.invoke(memory, List.of(UserMessage.from("hello"), AiMessage.from("hi")));
+                  }
+                  return null;
+                }));
+      }
+      for (var save : saves) {
+        save.get(20, TimeUnit.SECONDS);
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+
+    assertThat(transcript())
+        .containsExactly("USER hello", "ASSISTANT hi", "USER hello", "ASSISTANT hi");
+  }
+
+  /**
+   * #539 review: {@code MessageWindowChatMemory.addAsync(List)} (1.20.0 on) reads once and saves
+   * the whole list once. Two of them that each read the conversation empty keep both exchanges. The
+   * store's asynchronous calls run on the caller's thread here, and both reads complete before
+   * either save.
+   */
+  @Test
+  void twoAddAsyncListsAfterEmptyReadsKeepBothExchanges() throws Exception {
+    java.lang.reflect.Method addAsync;
+    try {
+      addAsync = MessageWindowChatMemory.class.getMethod("addAsync", List.class);
+    } catch (NoSuchMethodException absent) {
+      org.junit.jupiter.api.Assumptions.abort("ChatMemory.addAsync arrived in 1.20");
+      return;
+    }
+    var direct =
+        MemoryChatMemoryProvider.builder()
+            .sessions(sessions)
+            .conversationScoped("acme", "jordan")
+            .executor(Runnable::run)
+            .build()
+            .chatMemoryStore();
+    var barrier = new java.util.concurrent.CyclicBarrier(2);
+    var gated = new BarrierAfterRead(direct, barrier);
+    var callers = Executors.newFixedThreadPool(2);
+    try {
+      var adds = new java.util.ArrayList<java.util.concurrent.CompletableFuture<?>>();
+      for (var k = 0; k < 2; k++) {
+        var memory =
+            MessageWindowChatMemory.builder()
+                .id("ez")
+                .maxMessages(20)
+                .chatMemoryStore(gated)
+                .build();
+        adds.add(
+            java.util.concurrent.CompletableFuture.supplyAsync(
+                    () -> {
+                      try {
+                        return (java.util.concurrent.CompletableFuture<?>)
+                            addAsync.invoke(
+                                memory, List.of(UserMessage.from("hello"), AiMessage.from("hi")));
+                      } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException(e);
+                      }
+                    },
+                    callers)
+                .thenCompose(f -> f));
+      }
+      java.util.concurrent.CompletableFuture.allOf(
+              adds.toArray(java.util.concurrent.CompletableFuture[]::new))
+          .get(20, TimeUnit.SECONDS);
+    } finally {
+      callers.shutdownNow();
+    }
+
+    assertThat(transcript())
+        .containsExactly("USER hello", "ASSISTANT hi", "USER hello", "ASSISTANT hi");
+  }
+
+  /**
+   * #539 review: with a single-thread executor for the store's asynchronous calls, two {@code
+   * addAsync(List)} calls may make both their (empty) reads on that one thread before either saves.
+   * Each read is outstanding until a save takes it, so both exchanges are kept.
+   */
+  @Test
+  void twoAddAsyncListsOnOneStoreThreadKeepBothExchanges() throws Exception {
+    java.lang.reflect.Method addAsync;
+    try {
+      addAsync = MessageWindowChatMemory.class.getMethod("addAsync", List.class);
+    } catch (NoSuchMethodException absent) {
+      org.junit.jupiter.api.Assumptions.abort("ChatMemory.addAsync arrived in 1.20");
+      return;
+    }
+    var storeThread = Executors.newSingleThreadExecutor();
+    var bound =
+        MemoryChatMemoryProvider.builder()
+            .sessions(sessions)
+            .conversationScoped("acme", "jordan")
+            .executor(storeThread)
+            .build()
+            .chatMemoryStore();
+    // Both reads are queued on the store thread before either save: hold the thread until both
+    // addAsync calls have been made.
+    var hold = new java.util.concurrent.CountDownLatch(1);
+    storeThread.submit(
+        () -> {
+          hold.await(10, TimeUnit.SECONDS);
+          return null;
+        });
+    try {
+      var adds = new java.util.ArrayList<java.util.concurrent.CompletableFuture<?>>();
+      for (var k = 0; k < 2; k++) {
+        var memory =
+            MessageWindowChatMemory.builder()
+                .id("ez")
+                .maxMessages(20)
+                .chatMemoryStore(bound)
+                .build();
+        adds.add(
+            (java.util.concurrent.CompletableFuture<?>)
+                addAsync.invoke(
+                    memory, List.of(UserMessage.from("hello " + k), AiMessage.from("hi " + k))));
+      }
+      hold.countDown();
+      java.util.concurrent.CompletableFuture.allOf(
+              adds.toArray(java.util.concurrent.CompletableFuture[]::new))
+          .get(20, TimeUnit.SECONDS);
+    } finally {
+      storeThread.shutdownNow();
+    }
+
+    assertThat(transcript())
+        .containsExactlyInAnyOrder(
+            "USER hello 0", "ASSISTANT hi 0", "USER hello 1", "ASSISTANT hi 1");
+  }
+
+  /**
+   * #539 review B: an asynchronous memory reads on one pooled thread and saves on another. Two
+   * {@code addAsync(List)} calls with different exchanges, on an executor that runs each task on a
+   * thread of its own, both read the conversation empty: each save is the continuation of an empty
+   * read, so both exchanges are kept. A flag on the reading thread was never seen by the saving
+   * one, so the second save replaced the first exchange.
+   */
+  @Test
+  void twoAddAsyncListsReadAndSavedOnDifferentThreadsKeepBothExchanges() throws Exception {
+    java.lang.reflect.Method addAsync;
+    try {
+      addAsync = MessageWindowChatMemory.class.getMethod("addAsync", List.class);
+    } catch (NoSuchMethodException absent) {
+      org.junit.jupiter.api.Assumptions.abort("ChatMemory.addAsync arrived in 1.20");
+      return;
+    }
+    var bound =
+        MemoryChatMemoryProvider.builder()
+            .sessions(sessions)
+            .conversationScoped("acme", "jordan")
+            .executor(task -> Thread.ofPlatform().start(task))
+            .build()
+            .chatMemoryStore();
+    var gated = new BarrierAfterRead(bound, new java.util.concurrent.CyclicBarrier(2));
+    // Each call is made from a caller thread of its own: when a read completes before the barrier
+    // is attached, the barrier waits on the caller's thread.
+    var callers = Executors.newFixedThreadPool(2);
+    try {
+      var adds = new java.util.ArrayList<java.util.concurrent.CompletableFuture<?>>();
+      for (var k = 0; k < 2; k++) {
+        var memory =
+            MessageWindowChatMemory.builder()
+                .id("ez")
+                .maxMessages(20)
+                .chatMemoryStore(gated)
+                .build();
+        var exchange = List.of(UserMessage.from("hello " + k), AiMessage.from("hi " + k));
+        adds.add(
+            java.util.concurrent.CompletableFuture.supplyAsync(
+                    () -> {
+                      try {
+                        return (java.util.concurrent.CompletableFuture<?>)
+                            addAsync.invoke(memory, exchange);
+                      } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException(e);
+                      }
+                    },
+                    callers)
+                .thenCompose(f -> f));
+      }
+      java.util.concurrent.CompletableFuture.allOf(
+              adds.toArray(java.util.concurrent.CompletableFuture[]::new))
+          .get(20, TimeUnit.SECONDS);
+    } finally {
+      callers.shutdownNow();
+    }
+
+    assertThat(transcript())
+        .containsExactlyInAnyOrder(
+            "USER hello 0", "ASSISTANT hi 0", "USER hello 1", "ASSISTANT hi 1");
+  }
+
+  /**
+   * #539 review B: whether a save is taken for the continuation of an empty read does not depend on
+   * which pooled thread saves it. A thread whose last read of a conversation, long ago, was empty
+   * saves the same window to it as a thread with no read at all saves to another: both are stored
+   * the same way.
+   */
+  @Test
+  void aSaveDoesNotDependOnTheSavingThreadsReadHistory() throws Exception {
+    var readEarlier = Executors.newSingleThreadExecutor();
+    var neverRead = Executors.newSingleThreadExecutor();
+    try {
+      for (var id : List.of("k1", "k2")) {
+        if (id.equals("k1")) {
+          readEarlier.submit(() -> store.getMessages(id)).get(10, TimeUnit.SECONDS);
+        }
+        // The application fills each conversation from its own window, after any read.
+        store.updateMessages(
+            id,
+            List.of(
+                UserMessage.from("old q"), AiMessage.from("old a"), UserMessage.from("old q2")));
+      }
+      var window =
+          List.<dev.langchain4j.data.message.ChatMessage>of(
+              UserMessage.from("new q"), AiMessage.from("new a"));
+      readEarlier.submit(() -> store.updateMessages("k1", window)).get(10, TimeUnit.SECONDS);
+      neverRead.submit(() -> store.updateMessages("k2", window)).get(10, TimeUnit.SECONDS);
+    } finally {
+      readEarlier.shutdownNow();
+      neverRead.shutdownNow();
+    }
+
+    assertThat(transcriptOf("k1")).isEqualTo(transcriptOf("k2"));
+  }
+
+  private List<String> transcriptOf(String conversation) {
+    return sessions
+        .get(MemoryScope.of("acme", "jordan").withSession(conversation), Instant.now())
+        .map(s -> s.messages())
+        .orElse(List.of())
+        .stream()
+        .map(m -> m.role() + " " + m.content())
+        .toList();
+  }
+
+  /** A store whose reads wait for each other, so concurrent readers all find the same state. */
+  private static final class BarrierAfterRead
+      implements dev.langchain4j.store.memory.chat.ChatMemoryStore {
+    private final MemoryChatMemoryStore delegate;
+    private final java.util.concurrent.CyclicBarrier barrier;
+
+    BarrierAfterRead(MemoryChatMemoryStore delegate, java.util.concurrent.CyclicBarrier barrier) {
+      this.delegate = delegate;
+      this.barrier = barrier;
+    }
+
+    private void await() {
+      try {
+        barrier.await(10, TimeUnit.SECONDS);
+      } catch (Exception e) {
+        throw new IllegalStateException(e);
+      }
+    }
+
+    @Override
+    public List<dev.langchain4j.data.message.ChatMessage> getMessages(Object id) {
+      var read = delegate.getMessages(id);
+      await();
+      return read;
+    }
+
+    @Override
+    public void updateMessages(Object id, List<dev.langchain4j.data.message.ChatMessage> m) {
+      delegate.updateMessages(id, m);
+    }
+
+    @Override
+    public void deleteMessages(Object id) {
+      delegate.deleteMessages(id);
+    }
+
+    // The 1.20.0+ asynchronous seam, an ordinary method on older lines.
+    public java.util.concurrent.CompletableFuture<List<dev.langchain4j.data.message.ChatMessage>>
+        getMessagesAsync(Object id) {
+      return delegate
+          .getMessagesAsync(id)
+          .thenApply(
+              read -> {
+                await();
+                return read;
+              });
+    }
+
+    public java.util.concurrent.CompletableFuture<Void> updateMessagesAsync(
+        Object id, List<dev.langchain4j.data.message.ChatMessage> m) {
+      return delegate.updateMessagesAsync(id, m);
+    }
   }
 
   /**
