@@ -26,7 +26,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   record's metadata, or a frame's bytes at another offset, never validate. The scan after a bad
   frame starts at the end of the span its header states when that header's checksum holds, and
   otherwise costs one header checksum per remaining byte of the log. A log whose header is all zero
-  is read as no log. The erasure compaction folds and deletes the log before it compacts, so an erased
+  is read as no log. The log format is version 4; a data directory a development build left with a
+  version 2 or 3 write log (`vectors/memory-writes.log`) is refused at open and needs a rebuild
+  after upgrading (`memory.server.vectors.rebuild=true` once, or moving the CLI store's `vectors/`
+  aside); no release wrote one. The erasure compaction folds and deletes the log before it compacts, so an erased
   record's bytes leave the log within the same pass. Measured by test (bytes written, not time):
   2,500 writes into 2,500 records of 64 dimensions (one record is 487 bytes in a generation) wrote
   1,828,941 bytes per write on average before (4,572,351,490 in all; the first write 1,218,496) and

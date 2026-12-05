@@ -378,9 +378,11 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   public static VectorCollectionIndex persistentIn(
       Path storageRoot, int dimension, int retainGenerations) {
-    var index = openAt(storageRoot, dimension, null, requireRetention(retainGenerations));
-    recordRetention(storageRoot, retainGenerations);
-    return index;
+    requireRetention(retainGenerations);
+    // The record is read before anything opens (review of #525): a corrupt one refuses here,
+    // leaving no collection, pruner thread or mapping behind.
+    recordedRetention(storageRoot);
+    return recorded(openAt(storageRoot, dimension, null, retainGenerations), retainGenerations);
   }
 
   private static int requireRetention(int retainGenerations) {
@@ -408,19 +410,56 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   static final String RETENTION_FILE = "memory-retention";
 
+  /**
+   * Records {@code retain} for {@code index}'s store, closing the index if that fails, so a failed
+   * open leaves nothing running.
+   */
+  private static VectorCollectionIndex recorded(VectorCollectionIndex index, int retain) {
+    try {
+      recordRetention(index.collection.config().storageRoot(), retain);
+      return index;
+    } catch (RuntimeException failed) {
+      try {
+        index.close();
+      } catch (RuntimeException closing) {
+        failed.addSuppressed(closing);
+      }
+      throw failed;
+    }
+  }
+
   /** The retention {@link #RETENTION_FILE} records, or the default when there is none. */
   static int recordedRetention(Path storageRoot) {
     var file = storageRoot.resolve(RETENTION_FILE);
     if (!Files.isRegularFile(file)) {
       return RETAINED_GENERATIONS;
     }
+    String text;
     try {
-      return requireRetention(Integer.parseInt(Files.readString(file).strip()));
+      text = Files.readString(file).strip();
     } catch (IOException e) {
       throw new UncheckedIOException("cannot read " + file, e);
-    } catch (NumberFormatException e) {
-      throw new IllegalStateException(file + " does not hold a retention: " + e.getMessage(), e);
     }
+    try {
+      var retain = Integer.parseInt(text);
+      if (retain >= 1 && retain <= MAX_RETAIN_GENERATIONS) {
+        return retain;
+      }
+    } catch (NumberFormatException notANumber) {
+      // reported below, with what to do
+    }
+    throw new IllegalStateException(
+        file
+            + " records the collection's retention, and holds \""
+            + text
+            + "\", which is not a whole number from 1 to "
+            + MAX_RETAIN_GENERATIONS
+            + ". Nothing was opened or changed. Write the retention into it (1 to "
+            + MAX_RETAIN_GENERATIONS
+            + "), or delete it: the next opener that names a retention records its own, and one"
+            + " that names none keeps "
+            + RETAINED_GENERATIONS
+            + ".");
   }
 
   /**
@@ -512,9 +551,9 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   public static VectorCollectionIndex persistentIn(
       Path storageRoot, EmbeddingRecipe recipe, int retainGenerations) {
-    var index = openAt(storageRoot, recipe, null, requireRetention(retainGenerations));
-    recordRetention(storageRoot, retainGenerations);
-    return index;
+    requireRetention(retainGenerations);
+    recordedRetention(storageRoot);
+    return recorded(openAt(storageRoot, recipe, null, retainGenerations), retainGenerations);
   }
 
   private static VectorCollectionIndex openAt(
@@ -601,9 +640,8 @@ public final class VectorCollectionIndex implements VectorIndex {
       }
       deleteRecursively(storageRoot);
     }
-    var index = adopt(storageRoot, recipe, OpenReport.NOTHING, null, retainGenerations);
-    recordRetention(storageRoot, retainGenerations);
-    return index;
+    return recorded(
+        adopt(storageRoot, recipe, OpenReport.NOTHING, null, retainGenerations), retainGenerations);
   }
 
   /**

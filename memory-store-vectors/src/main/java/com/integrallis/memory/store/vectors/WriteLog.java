@@ -72,13 +72,14 @@ import java.util.zip.CRC32;
  * not a frame in constant time. A false match needs both checksums and the decode to pass on bytes
  * that are not a frame, and costs a refusal, never a lost commit; the salt and the offset in the
  * header checksum keep a frame a caller wrote into a record's metadata, or a frame's bytes at
- * another offset, from passing (review of #516). The scan starts after a bad frame whose header
- * checksum holds, at the end of the span that header states, and otherwise costs one header
- * checksum per byte of the remaining file: linear, up to the log's size (at most about a quarter of
- * the generation's bytes before a fold). A log header of zeros (a crash while creating it, before
- * any frame) reads as no log; a zero header with bytes after it is refused, since the header is
- * synced before any frame is written. A dropped tail is cut off only when the next commit appends,
- * so an opener that only reads changes nothing.
+ * another offset, from passing (review of #516), short of a 32-bit CRC collision or a writer who
+ * can read the file's salt. The scan starts after a bad frame whose header checksum holds, at the
+ * end of the span that header states, and otherwise costs one header checksum per byte of the
+ * remaining file: linear, up to the log's size (at most about a quarter of the generation's bytes
+ * before a fold). A log header of zeros (a crash while creating it, before any frame) reads as no
+ * log; a zero header with bytes after it is refused, since the header is synced before any frame is
+ * written. A dropped tail is cut off only when the next commit appends, so an opener that only
+ * reads changes nothing.
  *
  * <p><b>Directory.</b> The log's directory is synced after the log is created and after it is
  * unlinked, so neither the file's existence nor its removal is lost to a power cut that the file's
@@ -213,10 +214,11 @@ final class WriteLog implements AutoCloseable {
       // so only the last append can be torn: this is a torn tail only if no valid frame starts
       // anywhere after it (review of #516). Each offset is tested with the same checks, so no
       // commit that reached the device after this point is dropped. A header whose checksum holds
-      // states its length truly (the checksum covers the salt and the offset, so these bytes were
-      // written here as this frame's header): no later frame can start inside that span, so the
-      // scan starts where it ends, and a frame that runs past the end of the file is torn with
-      // nothing to scan. Otherwise the scan costs one 32-byte checksum per remaining byte.
+      // is taken to state its length truly: the checksum covers the salt and the offset, so short
+      // of a 32-bit CRC collision (about 2^-32), or a writer with access to the file and its salt,
+      // these bytes were written here as this frame's header. No later frame can start inside that
+      // span, so the scan starts where it ends, and a frame that runs past the end of the file is
+      // torn with nothing to scan. Otherwise the scan costs one header checksum per remaining byte.
       var from = claimed >= 0 ? position + FRAME_HEADER_BYTES + claimed : position + 1;
       for (var later = from; later + FRAME_HEADER_BYTES <= bytes.length; later++) {
         var header = headerLength(bytes, later, salt);

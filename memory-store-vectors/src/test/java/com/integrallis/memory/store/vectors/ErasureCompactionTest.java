@@ -449,7 +449,9 @@ class ErasureCompactionTest {
             .storagePath(root)
             .build();
     try (var index = VectorCollectionIndex.over(collection, 3)) {
-      index.pruneWait(Duration.ofMillis(500));
+      // Long enough for the two extra commits, which now run under the same deadline (review of
+      // #525), on a loaded machine; the pruner never runs here, so the wait for it then times out.
+      index.pruneWait(Duration.ofSeconds(5));
       index.upsert(record("erased", "Quillfeather7Z9"), new float[] {1, 0, 0});
       index.upsert(record("kept", "Brightwater22"), new float[] {0, 1, 0});
       index.commit();
