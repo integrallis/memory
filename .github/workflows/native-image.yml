@@ -4,10 +4,25 @@ on:
   push:
     branches: [main]
     tags: ["v*.*.*"]
+  # Every module the native image is built from, so a change that breaks the image is caught on
+  # its PR rather than after it merges (#509), and the build and this workflow's own files.
   pull_request:
     paths:
       - "memory-cli/**"
+      - "memory-facade/**"
+      - "memory-api/**"
+      - "memory-core/**"
+      - "memory-security/**"
+      - "memory-store-embedded/**"
+      - "memory-store-vectors/**"
+      - "memory-inference/**"
+      - "packaging/native/**"
       - "install.sh"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradle/**"
+      - ".github/workflows/native-image.yml"
   workflow_dispatch:
 
 permissions:
@@ -42,24 +57,36 @@ jobs:
       - name: build native image
         run: ./gradlew :memory-cli:nativeCompile --parallel
 
-      - name: smoke test
+      - name: executable check
         run: |
-          # The image must be an executable that runs (#409). A shared library, a missing binary or
-          # a binary that fails to start fails the job: nothing here is tolerated as a known issue.
-          DIR=memory-cli/build/native/nativeCompile
-          ls -la "$DIR"
-          EXE="$DIR/memory"
+          # The image must be an executable (#409). The check reads the file's own header (ELF type
+          # and PT_INTERP, or the Mach-O file type), not the text `file` prints, which differs between
+          # versions (#509). It is first shown to tell the JDK's own executable from its shared
+          # library, so a check that cannot fail does not pass the image.
+          CHECK=packaging/native/check-executable.py
+          case "$RUNNER_OS" in
+            Linux) LIB="$JAVA_HOME/lib/libjava.so" ;;
+            macOS) LIB="$JAVA_HOME/lib/libjava.dylib" ;;
+          esac
+          python3 "$CHECK" "$JAVA_HOME/bin/java"
+          if python3 "$CHECK" "$LIB"; then
+            echo "::error::the executable check passed a shared library ($LIB)"
+            exit 1
+          fi
+          EXE=memory-cli/build/native/nativeCompile/memory
+          ls -la memory-cli/build/native/nativeCompile
           if [ ! -f "$EXE" ] || [ ! -x "$EXE" ]; then
             echo "::error::no executable at $EXE (a shared library is not the CLI)"
             exit 1
           fi
-          file "$EXE"
-          if file "$EXE" | grep -Eqi "shared (library|object)|dynamically linked shared|dylib"; then
-            echo "::error::$EXE is a shared library, not an executable"
-            exit 1
-          fi
-          "$EXE" --version
-          "$EXE" --help | grep -q "remember"
+          python3 "$CHECK" "$EXE"
+
+      - name: smoke test
+        run: |
+          # Real commands, not only --version (#509): --help on every command, the schema against
+          # docs/cli/schema.json, profiles in a temporary MEMORY_HOME, and an embedded remember and
+          # recall with the shipped embedder, fetched on first use.
+          bash packaging/native/smoke.sh memory-cli/build/native/nativeCompile/memory docs/cli/schema.json
           echo "Smoke test passed for ${{ matrix.label }}"
 
       - name: upload artifact

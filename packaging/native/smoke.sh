@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Copyright 2026 Integrallis Software, LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# Smoke test of a built `memory` command (#509): runs real commands, not only --version.
+#
+#   packaging/native/smoke.sh EXE SCHEMA_JSON
+#
+# EXE is the native image (or, to check this script, the JVM launcher from installDist); SCHEMA_JSON
+# is docs/cli/schema.json. Every step must pass; the first failure stops the script with exit 1.
+#
+#   1. --version and --help.
+#   2. --help on every command path the published schema lists.
+#   3. `schema -o json`, byte for byte against SCHEMA_JSON.
+#   4. `profile create` and `profile list` in a temporary MEMORY_HOME.
+#   5. An embedded write and recall over a temporary store, with the shipped default embedder
+#      (fetched and verified on first use): memory-store-vectors, memory-inference and the model
+#      marker's resources all have to work in the image.
+set -euo pipefail
+
+EXE=$1
+SCHEMA=$2
+WORK=$(mktemp -d)
+# Keep the exit status: bash 3.2 (macOS) otherwise exits with the trap's own status.
+trap 'status=$?; rm -rf "$WORK"; exit $status' EXIT
+export MEMORY_HOME="$WORK/home"
+export MEMORY_USER=smoke
+unset MEMORY_STORE MEMORY_SERVER MEMORY_PROFILE MEMORY_OUTPUT MEMORY_TENANT MEMORY_AGENT
+
+fail() {
+  echo "::error::$*"
+  exit 1
+}
+
+step() {
+  echo "== $*"
+}
+
+step "--version and --help"
+"$EXE" --version
+"$EXE" --help >"$WORK/help.txt" || fail "--help exited $?"
+grep -q "remember" "$WORK/help.txt" || fail "--help does not list remember"
+
+step "--help on every command in $SCHEMA"
+python3 -I -c '
+import json, sys
+for command in json.load(open(sys.argv[1]))["commands"]:
+    print(command["path"])
+' "$SCHEMA" >"$WORK/paths.txt"
+count=0
+while IFS= read -r path; do
+  # "memory task begin" -> task begin
+  read -r -a words <<<"$path"
+  args=("${words[@]:1}")
+  # ${args[@]+...}: an empty array is unbound under set -u in bash 3.2.
+  if ! "$EXE" ${args[@]+"${args[@]}"} --help >"$WORK/sub.txt" 2>"$WORK/sub.err"; then
+    cat "$WORK/sub.err"
+    fail "'$path --help' failed"
+  fi
+  grep -q "^Usage: $path" "$WORK/sub.txt" || {
+    cat "$WORK/sub.txt"
+    fail "'$path --help' printed no usage line for $path"
+  }
+  count=$((count + 1))
+done <"$WORK/paths.txt"
+[ "$count" -gt 1 ] || fail "the schema lists $count commands"
+echo "help ok for $count commands"
+
+step "schema -o json against $SCHEMA"
+"$EXE" schema -o json >"$WORK/schema.json"
+diff -u "$SCHEMA" "$WORK/schema.json" || fail "schema -o json differs from $SCHEMA"
+
+step "profile create and list in MEMORY_HOME=$MEMORY_HOME"
+"$EXE" profile create smoke -o json >"$WORK/profile.json"
+grep -q '"kind" : "profile"' "$WORK/profile.json" || fail "profile create: $(cat "$WORK/profile.json")"
+"$EXE" profile list -o json >"$WORK/profiles.json"
+grep -q '"name" : "smoke"' "$WORK/profiles.json" || fail "profile list: $(cat "$WORK/profiles.json")"
+[ -f "$MEMORY_HOME/profiles/smoke.json" ] || fail "no profile file under $MEMORY_HOME/profiles"
+
+step "embedded remember and recall"
+STORE="$WORK/store"
+"$EXE" --store "$STORE" remember "The spare key is under the blue flowerpot." -o json \
+  >"$WORK/remembered.json"
+cat "$WORK/remembered.json"
+grep -q '"decision" : "ADMITTED"' "$WORK/remembered.json" || fail "remember was not admitted"
+ID=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["memory"]["id"])' \
+  "$WORK/remembered.json")
+"$EXE" --store "$STORE" recall "where is the spare key" -o json >"$WORK/recall.json"
+cat "$WORK/recall.json"
+python3 -I -c '
+import json, sys
+items = json.load(open(sys.argv[1]))["items"]
+assert items and items[0]["id"] == sys.argv[2], "recall did not rank the remembered memory first"
+' "$WORK/recall.json" "$ID" || fail "recall did not return $ID first"
+
+echo "smoke passed: $EXE"
