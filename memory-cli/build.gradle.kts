@@ -56,6 +56,10 @@ graalvmNative {
             sharedLibrary.set(false)
             buildArgs.add("--add-modules=jdk.incubator.vector")
             buildArgs.add("--enable-native-access=ALL-UNNAMED")
+            // The embedded store maps its files through shared FFM arenas (Arena.ofShared); the
+            // image refuses them at run time without this (smoke test: "Support for Arena.ofShared
+            // is not active").
+            buildArgs.add("-H:+SharedArenaSupport")
             // The embedder loads a native library through JNI; GraalVM needs to see those classes.
             buildArgs.add("-H:+ReportExceptionStackTraces")
             // The embedder's resources (#509, found by the smoke's embedded remember): ModelJars
