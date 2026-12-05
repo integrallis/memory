@@ -1602,6 +1602,58 @@ public final class WorkingMemorySessions {
         });
   }
 
+  /**
+   * Saves a window that was not computed from a read of the current transcript (#524): each message
+   * equal in role and words to a stored turn, matched one for one in order, is that turn and stays
+   * as it is; every other message is appended as a new turn (a system message is put first), handed
+   * to {@code beforeWrite} as stored and announced as {@link #append} announces a turn. No stored
+   * turn leaves: the window was computed from no read of the turns it leaves out, so it cannot have
+   * evicted them. A failed or hidden turn is never matched, as {@link #replaceMessages} never
+   * matches one.
+   *
+   * <p>For a framework adapter whose last read of the conversation was empty and that is handed a
+   * window holding turns another writer stored since: saving it as all new would store those turns
+   * twice, and replacing the transcript with it would drop the turns it does not carry.
+   *
+   * @return the session as stored
+   */
+  public WorkingMemory mergeWindow(
+      MemoryScope scope,
+      List<MemoryMessage> messages,
+      Instant now,
+      java.util.function.Consumer<List<MemoryMessage>> beforeWrite) {
+    var incoming = List.copyOf(Objects.requireNonNull(messages, "messages"));
+    return saveWindow(
+        scope,
+        now,
+        beforeWrite,
+        (current, transcript) -> {
+          var stored = new HashMap<String, ArrayDeque<MemoryMessage>>();
+          for (var message : transcript) {
+            if (!message.isFailed() && !current.isHidden(message)) {
+              stored.computeIfAbsent(identityOf(message), k -> new ArrayDeque<>()).add(message);
+            }
+          }
+          var next = new ArrayList<MemoryMessage>(transcript);
+          var fresh = new ArrayList<MemoryMessage>();
+          var systems = 0;
+          for (var message : incoming) {
+            var same = stored.get(identityOf(message));
+            if (same != null && !same.isEmpty()) {
+              same.poll();
+              continue;
+            }
+            fresh.add(message);
+            if (message.role() == MemoryMessage.Role.SYSTEM) {
+              next.add(systems++, message);
+            } else {
+              next.add(message);
+            }
+          }
+          return new WindowPlan(next, List.of(), fresh);
+        });
+  }
+
   /** A save's outcome: the transcript, the turns it retires and the new turns among it. */
   private record WindowPlan(
       List<MemoryMessage> next, List<MemoryMessage> dropped, List<MemoryMessage> fresh) {}

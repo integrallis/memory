@@ -186,9 +186,13 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    * turns the window leaves out were evicted by this save; a message no read handed out is new.
    * Turns other invocations stored meanwhile are untouched, and a turn another save already dropped
    * is never brought back as new. A window none of whose messages a read handed out is new only
-   * when this thread's last read of the conversation was empty (the first exchange); otherwise, and
-   * when its messages come from more than one read, it is saved as a replacement, matched by role
-   * and words.
+   * when this thread's last read of the conversation was empty and it holds one turn besides system
+   * messages (the first exchange, as LangChain4j's chat memory saves it); otherwise, and when its
+   * messages come from more than one read, it is saved as a replacement, matched by role and words.
+   * A window of several turns after an empty read was built by the application, and turns another
+   * thread stored since that read may be among it (#524): its messages equal in role and words to
+   * stored turns are those turns, the rest are new, and nothing is evicted ({@link
+   * WorkingMemorySessions#mergeWindow}).
    */
   @Override
   public void updateMessages(Object memoryId, List<ChatMessage> messages) {
@@ -239,6 +243,16 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
       sessions.replaceMessages(scope, turnsOf(messages, now), now, attribute);
       return;
     }
+    if (from.isEmpty() && conversationTurns(messages) > 1) {
+      // After an empty read, LangChain4j's chat memory saves the one message it added (its
+      // MessageWindowChatMemory.add saves once per message, and an AI Service adds its system
+      // message and its question in separate calls), so a window with more than one turn was not
+      // computed from that read: an application built it, and turns another thread stored since
+      // the read may be among it (#524). Those are matched by role and words and kept as stored;
+      // the rest are new, and nothing stored is evicted.
+      sessions.mergeWindow(scope, turnsOf(messages, now), now, attribute);
+      return;
+    }
     var read = from.isEmpty() ? null : from.iterator().next();
     // The new turns come back from the save with any system message first, as it stores them.
     var inStoredOrder = new ArrayList<ChatMessage>(addedMessages.size());
@@ -264,6 +278,13 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
             }
           }
         });
+  }
+
+  /** How many of {@code messages} are not system messages. */
+  private static long conversationTurns(List<ChatMessage> messages) {
+    return messages.stream()
+        .filter(m -> ChatMessages.roleOf(m) != MemoryMessage.Role.SYSTEM)
+        .count();
   }
 
   private static List<MemoryMessage> turnsOf(List<ChatMessage> messages, java.time.Instant now) {
