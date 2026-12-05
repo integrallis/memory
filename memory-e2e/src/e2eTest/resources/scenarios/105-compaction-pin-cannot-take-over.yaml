@@ -1,0 +1,62 @@
+name: compaction-pin-cannot-take-over
+source: "#526 review, owner decision: a pin no longer elects the duplicate survivor (MemoryStore.duplicateSurvivor), so POST /api/v1/memories/maintenance never retires a copy in favour of a plain writer's pinned near-duplicate; trust still elects, and raising it needs an X-Trust-Credential (#515)"
+story: >-
+  Pia's badge number is on file. A writer holding only the server token posts its own restatement
+  and pins it, hoping maintenance retires the original in its favour and leaves only its copy. Maintenance keeps
+  both: the pin is never retired, and it does not outrank the copy that was there first. The CRM,
+  writing with its own credential, does replace Cal's earlier note when maintenance runs, because
+  its copy is trusted higher.
+# Synthetic functional fixture, not a benchmark. No generation model is involved. The digest is
+# SHA-256 of "e2e-crm-secret".
+server:
+  env:
+    MEMORY_TRUST_AUTHORITATIVE: crm-export
+    MEMORY_TRUST_CREDENTIALS: "0ce768ded7437e984cabe3079e40e0e81936f479421bf26670cb40fc1a8d5627:source:*:crm-export"
+  config:
+    facts: "false"
+steps:
+  - remember: {userId: pia, authority: HUMAN, text: "Pia's badge number is 4417."}
+    save: {legit: data.id}
+    expect:
+      status: 201
+  - note: a plain writer's pinned near-duplicate
+    remember: {userId: pia, authority: HUMAN, pinned: true, text: "Pia's badge number is 4417, or so I heard."}
+    save: {poison: data.id}
+    expect:
+      status: 201
+      fields: {data.metadata.trust: REPORTED}
+  - request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: pia, similarity: "0.8"}}
+    expect:
+      status: 200
+  - note: the copy that was there first is still current
+    get: {id: "${legit}", userId: pia}
+    expect:
+      status: 200
+      fields: {data.validTo: "<absent>"}
+  - note: and the pin is never retired
+    get: {id: "${poison}", userId: pia}
+    expect:
+      status: 200
+      fields: {data.validTo: "<absent>"}
+  - remember: {userId: cal, authority: HUMAN, text: "Cal's badge number is 5120."}
+    save: {note: data.id}
+    expect:
+      status: 201
+  - note: the CRM's own credential writes a higher-trust copy
+    remember: {userId: cal, authority: HUMAN, text: "Cal's badge number is 5120, per HR.", headers: {X-Trust-Credential: e2e-crm-secret}}
+    save: {crm: data.id}
+    expect:
+      status: 201
+      fields: {data.metadata.trust: AUTHORITATIVE}
+  - request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: cal, similarity: "0.8"}}
+    expect:
+      status: 200
+  - note: trust elects, so the earlier REPORTED note is retired in favour of the CRM's
+    get: {id: "${note}", userId: cal}
+    expect:
+      status: 200
+      fields: {data.validTo: "<present>", data.metadata.supersededBy: "${crm}"}
+  - get: {id: "${crm}", userId: cal}
+    expect:
+      status: 200
+      fields: {data.validTo: "<absent>"}

@@ -4806,18 +4806,17 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * The survivor of a group of duplicate copies: the copy of highest {@link
-   * com.integrallis.memory.api.provenance.Trust}, a pinned copy before an unpinned one of the same
-   * trust, then the earliest {@code recordedAt}, then the smallest id so the choice never depends
-   * on the order the copies were listed in. The dreamed duplicate merge and its regrouping, when a
-   * proposal invalidates the survivor, both elect by it (#498, #499 review). A copy {@link
-   * #compactionKeeps} would keep against the survivor is then left current, so a pinned copy is
-   * never retired.
+   * com.integrallis.memory.api.provenance.Trust}, then the earliest {@code recordedAt}, then the
+   * smallest id so the choice never depends on the order the copies were listed in. The dreamed
+   * duplicate merge, its regrouping when a proposal invalidates the survivor, and {@code
+   * Compaction.deduplicate} all elect by it (#498, #499 review; owner decision "highest trust
+   * everywhere"), so every path keeps the same copy.
    *
-   * <p>{@code Compaction.deduplicate} does not elect by this yet: it keeps the earliest copy and
-   * never retires one recorded earlier than the copy it compares from. The two agree whenever the
-   * elected survivor is the earliest copy. They disagree only when it is not (a later copy of
-   * higher trust, or a later pinned copy of equal trust): then {@code deduplicate} keeps both the
-   * earliest copy and that survivor.
+   * <p>A pin does not elect (owner decision after the #526 review): any writer may post {@code
+   * pinned: true}, so a pin that broke ties let a plain writer's near-duplicate retire the copy it
+   * restated. Trust may elect because raising it needs a credential (#515). A copy {@link
+   * #compactionKeeps} would keep against the survivor is left current, so a pinned copy is never
+   * retired; it is kept beside the survivor.
    *
    * @throws java.util.NoSuchElementException if {@code copies} is empty
    */
@@ -4825,12 +4824,13 @@ public final class MemoryStore implements AutoCloseable {
     return copies.stream().min(SURVIVOR_FIRST).orElseThrow();
   }
 
-  /** {@link #duplicateSurvivor}'s order: the survivor sorts first. */
-  private static final java.util.Comparator<MemoryRecord> SURVIVOR_FIRST =
+  /**
+   * {@link #duplicateSurvivor}'s order: the survivor sorts first. {@code Compaction} walks by it.
+   */
+  static final java.util.Comparator<MemoryRecord> SURVIVOR_FIRST =
       java.util.Comparator.comparing(
               (MemoryRecord r) -> com.integrallis.memory.api.provenance.Trust.of(r.metadata()),
               java.util.Comparator.reverseOrder())
-          .thenComparing((MemoryRecord r) -> !LifecycleMaintenance.isPinned(r))
           .thenComparing((MemoryRecord r) -> r.validity().recordedAt())
           .thenComparing(MemoryRecord::id);
 
@@ -4866,6 +4866,25 @@ public final class MemoryStore implements AutoCloseable {
       InvalidationClaim claim,
       com.integrallis.memory.api.provenance.Trust replacementTrust,
       String replacementId) {
+    return retireByCompaction(scope, id, claim, replacementTrust, replacementId, false);
+  }
+
+  /**
+   * As {@link #retireByCompaction(MemoryScope, String, InvalidationClaim,
+   * com.integrallis.memory.api.provenance.Trust, String)}; with {@code namesReplacement}, a retired
+   * record also names {@code replacementId} under {@link #SUPERSEDED_BY_KEY}, as a dreamed merge's
+   * retirement does ({@link #retireInFavourOf}). Deduplication passes it (#526 review): the
+   * survivor holds the same fact, and a task revert follows {@code supersededBy} to bring the
+   * retired copy back when it retires the survivor; without the link the revert left no copy
+   * current.
+   */
+  public CompactionRetirement retireByCompaction(
+      MemoryScope scope,
+      String id,
+      InvalidationClaim claim,
+      com.integrallis.memory.api.provenance.Trust replacementTrust,
+      String replacementId,
+      boolean namesReplacement) {
     Objects.requireNonNull(claim, "claim");
     Objects.requireNonNull(replacementTrust, "replacementTrust");
     synchronized (writeLock) {
@@ -4877,7 +4896,12 @@ public final class MemoryStore implements AutoCloseable {
       }
       var kept = compactionKeeps(record, replacementTrust);
       if (kept == null) {
-        invalidate(scope, id, claim);
+        if (namesReplacement) {
+          Objects.requireNonNull(replacementId, "replacementId");
+          retireNaming(record, replacementId, claim);
+        } else {
+          invalidate(scope, id, claim);
+        }
         return CompactionRetirement.RETIRED;
       }
       var reason =
@@ -4896,6 +4920,31 @@ public final class MemoryStore implements AutoCloseable {
           claim.recordedAt());
       return kept;
     }
+  }
+
+  /**
+   * Closes {@code record} by {@code claim} and names {@code replacementId} under {@link
+   * #SUPERSEDED_BY_KEY}, journalling the RETIRED line {@link #invalidate(MemoryScope, String,
+   * InvalidationClaim)} writes with the replacement as the other record. Under the write lock.
+   */
+  private void retireNaming(MemoryRecord record, String replacementId, InvalidationClaim claim) {
+    var closed =
+        record
+            .withValidity(record.validity().invalidate(claim))
+            .withMetadata(SUPERSEDED_BY_KEY, replacementId);
+    writeWithExistingEmbedding(closed);
+    commitIndexes();
+    var journalling = journal;
+    if (journalling != null) {
+      journalling.record(
+          entryFor(
+              record,
+              AdmissionJournal.Outcome.RETIRED,
+              replacementId,
+              "retired by " + claim.reason() + " (writer " + claim.writerId() + ")",
+              claim.recordedAt()));
+    }
+    cascadeRetiredSources();
   }
 
   /**

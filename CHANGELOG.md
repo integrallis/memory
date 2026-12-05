@@ -109,6 +109,36 @@ Records what has changed in the codebase. Entries are factual and added as work 
   neither drop nor re-claim each other's turns; failed and hidden turns are matched to no window
   message in `replaceMessages` (a failed question asked again is a new turn); and the store's read
   takes a streaming invocation off the caller's thread on 1.6.0.
+- `Compaction.deduplicate` keeps the copy `MemoryStore.duplicateSurvivor` elects, as the dreamed
+  duplicate merge does: the highest trust, then the earliest `recordedAt`, then the smallest id
+  (owner decision "highest trust everywhere"). It kept the earliest copy and never retired one
+  recorded earlier than the copy it compared from, so a later copy of higher trust left both
+  copies current, and the two paths disagreed. Now a REPORTED copy is retired in favour of a later
+  AUTHORITATIVE one, whether they were recorded at one instant or apart. Trust can come first
+  because raising it needs a credential (#515), so a writer cannot win by it.
+  Review fixes (owner decisions):
+  - **Behaviour change: a pin no longer elects the survivor**, on any path (compaction, the
+    dreamed merge, its regrouping). Any writer may post `pinned: true`, so with a pin breaking
+    ties at equal trust a plain writer's pinned near-duplicate made maintenance retire the copy it
+    restated. A pinned copy is still never retired: a later pinned copy of equal trust is now kept
+    beside the earlier survivor, and both stay current (#498's pinned-survivor rule is withdrawn).
+  - **Behaviour change: `deduplicate` compares copies of one scope (tenant, user, agent, session)
+    and one access policy only**, as the dreamed merge does. It compared every copy in the
+    segment, so one agent's memory, or one under an access policy its owner could read, was
+    retired in favour of another agent's copy or a copy under another policy, including at equal
+    trust (the earlier copy won). Such copies now all stay current.
+  - A deduplicate retirement names its survivor under `supersededBy`, as a dreamed merge's does,
+    and its RETIRED journal line names it as the other record. A task revert follows that link:
+    reverting the task that wrote the survivor left no copy of the fact current, because the
+    revert plan could not see the retired copy; it now brings it back. For that, a copy retired in
+    favour of a survivor that began later is closed at the survivor's valid-from, as a supersession
+    closes its incumbent at the replacement's; a copy that restates an earlier survivor is closed at
+    the pass, as before.
+  - The trust gate inside `retireByCompaction` stays: a verification that lands between the pass
+    reading a candidate and retiring it raises the candidate above the survivor, and it is kept.
+  `CompactionSurvivorTest`, `CompactionTrustTest` (memory-core), `DreamMergeSurvivorTest`,
+  `DreamRegroupSurvivorTest`, `CompactionRevertTest` (memory-facade), `CompactionPinTakeoverHttpTest`
+  (memory-server) and e2e `105-compaction-pin-cannot-take-over`.
 - The vectors index's erasure compaction returns only once the retention bound holds (#481). It
   waited until every generation older than the compacted one was gone, so a pruner tick that fell
   between its two extra commits let it return with the compacted generation still on disk beside
@@ -262,13 +292,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
     `ErasureLedger` is checked as a store, so `erasureLedger().entries()` (every tenant's
     certificates) on a route is a finding. The report's existing reads are each allowlisted by call
     site with the reason they are safe.
-  - The dreamed duplicate merge keeps the highest-trust copy, a pinned copy before an unpinned one
-    of the same trust, and the earliest among equals (#498). It always kept the earliest, so a later
-    copy of higher trust was never merged. `deduplicate` does not use this rule yet: it keeps the
-    earliest copy and never retires one recorded earlier than the copy it compares from. The two
-    disagree only when the elected survivor is not the earliest copy (a later copy of higher trust,
-    or a later pinned copy of equal trust); then `deduplicate` keeps both the earliest copy and
-    that survivor.
+  - The dreamed duplicate merge keeps the highest-trust copy, and the earliest among equals (#498;
+    a pinned copy no longer wins at equal trust, see the `Compaction.deduplicate` entry above). It always kept the earliest, so a later
+    copy of higher trust was never merged. `deduplicate` now elects by the same rule (see the
+    entry above).
   - When one proposal invalidates a duplicate group's survivor, the group is regrouped around a
     survivor elected by the same rule (`MemoryStore.duplicateSurvivor`, shared by the stage and
     the regrouping) over every open copy of the group, a pinned one included, not around the

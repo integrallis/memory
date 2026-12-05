@@ -179,8 +179,7 @@ public final class DreamStages {
    *
    * <p>The survivor of a group is elected by {@link
    * com.integrallis.memory.core.MemoryStore#duplicateSurvivor} (#498, #499 review): the copy of
-   * highest {@link com.integrallis.memory.api.provenance.Trust}, a pinned copy before an unpinned
-   * one of the same trust, then the earliest {@link
+   * highest {@link com.integrallis.memory.api.provenance.Trust}, then the earliest {@link
    * com.integrallis.memory.api.temporal.TemporalValidity#recordedAt()}, then the smallest id. Only
    * records of the same type are compared, and each other restatement is closed in favour of the
    * survivor ({@link Change#supersedeBy}) rather than replaced by a new copy of it, so after
@@ -266,10 +265,6 @@ public final class DreamStages {
               com.integrallis.memory.api.provenance.Trust.of(duplicate.metadata()))
           > 0) {
         return "survivor trusted higher (" + survivorTrust.declared() + ")";
-      }
-      if (com.integrallis.memory.core.LifecycleMaintenance.isPinned(survivor)
-          && !com.integrallis.memory.core.LifecycleMaintenance.isPinned(duplicate)) {
-        return "survivor pinned";
       }
       return "survivor earlier";
     }

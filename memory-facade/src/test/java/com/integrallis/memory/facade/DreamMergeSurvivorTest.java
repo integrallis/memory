@@ -35,16 +35,17 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The dreamed duplicate merge chooses its survivor the way compaction does (#498): the
- * highest-trust copy, a pinned one before an unpinned one of the same trust, and the earliest among
- * equals. It always kept the earliest, and since it skips a restatement compaction would keep, a
- * later copy of higher trust left the group unmerged on every run while {@code deduplicate} kept
- * the higher-trust copy and retired the other.
+ * highest-trust copy, and the earliest among equals. A pin does not elect (owner decision after the
+ * #526 review); a pinned copy is only never retired. It always kept the earliest, and since it
+ * skips a restatement compaction would keep, a later copy of higher trust left the group unmerged
+ * on every run while {@code deduplicate} kept the higher-trust copy and retired the other.
  *
  * <p>Each copy is recorded a second after the one before it, so "later" is a later {@code
- * recordedAt}, not an order of listing. The comparison with {@code deduplicate} records both copies
- * at one instant: compaction retires a neighbour only when it is not earlier than the record it
- * compares from, so with distinct instants it keeps both copies (the case the issue probed used one
- * instant).
+ * recordedAt}, not an order of listing. {@code deduplicate} elects by the same rule ({@code
+ * MemoryStore.duplicateSurvivor}, owner decision "highest trust everywhere"), so the two paths keep
+ * the same copy whether the copies are recorded at one instant or a second apart. Before,
+ * compaction never retired a copy recorded earlier than the one it compared from, so a second apart
+ * it kept both a REPORTED copy and a later AUTHORITATIVE one.
  */
 class DreamMergeSurvivorTest {
 
@@ -197,6 +198,91 @@ class DreamMergeSurvivorTest {
     }
   }
 
+  /**
+   * The copies left current by the dreamed merge and by {@code deduplicate}, each over its own
+   * store holding {@code copies}, recorded {@code apart} seconds apart in the order given.
+   */
+  private static List<List<String>> bothPaths(long apart, MemoryRecord... copies) {
+    var dreamedClock = new SteppedClock();
+    var compactedClock = new SteppedClock();
+    try (var dreamed = memory(dreamedClock);
+        var compacted = memory(compactedClock)) {
+      for (var record : copies) {
+        for (var pair :
+            List.of(Map.entry(dreamed, dreamedClock), Map.entry(compacted, compactedClock))) {
+          pair.getValue().now = pair.getValue().now.plusSeconds(apart);
+          pair.getKey()
+              .remember(
+                  SELF,
+                  MemoryRecord.create(
+                      record.id(),
+                      record.scope(),
+                      record.typeId(),
+                      record.content(),
+                      record.metadata(),
+                      pair.getValue().instant()));
+        }
+      }
+      dreamedClock.step();
+      compactedClock.step();
+      dreamAndAccept(dreamed);
+      compacted.deduplicate(JORDAN, 1.0);
+      var ids = java.util.Arrays.stream(copies).map(MemoryRecord::id).toArray(String[]::new);
+      return List.of(current(dreamed, ids), current(compacted, ids));
+    }
+  }
+
+  @Test
+  void bothPathsKeepALaterAuthoritativeCopyOneSecondAfterAReportedOne() {
+    assertThat(
+            bothPaths(
+                1,
+                copy("m1-reported", trust("REPORTED")),
+                copy("m2-authoritative", trust("AUTHORITATIVE"))))
+        .containsExactly(List.of("m2-authoritative"), List.of("m2-authoritative"));
+  }
+
+  @Test
+  void bothPathsKeepAnEarlierAuthoritativeCopy() {
+    for (var apart : List.of(0L, 1L)) {
+      assertThat(
+              bothPaths(
+                  apart,
+                  copy("m1-authoritative", trust("AUTHORITATIVE")),
+                  copy("m2-reported", trust("REPORTED"))))
+          .as(apart + " s apart")
+          .containsExactly(List.of("m1-authoritative"), List.of("m1-authoritative"));
+    }
+  }
+
+  /**
+   * A pin does not elect the survivor (owner decision, #526 review): any writer may pin, so a later
+   * pinned copy of equal trust no longer wins. Both stay current on both paths: the earlier copy
+   * survives and the pinned one is kept, as a pin always is.
+   */
+  @Test
+  void bothPathsKeepBothCopiesWhenTheLaterOneIsPinnedAtEqualTrust() {
+    assertThat(
+            bothPaths(
+                1,
+                copy("m1-early", trust("REPORTED")),
+                copy(
+                    "m2-pinned",
+                    Map.of(Trust.TRUST_KEY, "REPORTED", LifecycleMaintenance.PINNED_KEY, "true"))))
+        .containsExactly(List.of("m1-early", "m2-pinned"), List.of("m1-early", "m2-pinned"));
+  }
+
+  @Test
+  void bothPathsKeepTheHighestTrustOfThreeCopies() {
+    assertThat(
+            bothPaths(
+                1,
+                copy("m1-reported", trust("REPORTED")),
+                copy("m2-corroborated", trust("CORROBORATED")),
+                copy("m3-authoritative", trust("AUTHORITATIVE"))))
+        .containsExactly(List.of("m3-authoritative"), List.of("m3-authoritative"));
+  }
+
   @Test
   void threeCopiesMergeIntoTheHighestTrustOne() {
     try (var memory = memory()) {
@@ -216,17 +302,20 @@ class DreamMergeSurvivorTest {
     }
   }
 
+  /**
+   * A later pinned copy of the same trust does not take over an earlier unpinned one (#526 review):
+   * the earlier one survives, the pinned one is never proposed, and nothing merges.
+   */
   @Test
-  void aPinnedCopySurvivesAnUnpinnedOneOfTheSameTrust() {
+  void aPinnedCopyDoesNotRetireAnEarlierUnpinnedOneOfTheSameTrust() {
     try (var memory = memory()) {
       rememberInTurn(
           memory,
           copy("m1", Map.of()),
           copy("m2-pinned", Map.of(LifecycleMaintenance.PINNED_KEY, "true")));
 
-      assertThat(dreamAndAccept(memory)).containsExactly(Map.entry("m1", "m2-pinned"));
-      assertThat(current(memory, "m1", "m2-pinned")).containsExactly("m2-pinned");
-      assertThat(dreamAndAccept(memory)).as("re-dreaming proposes nothing new").isEmpty();
+      assertThat(dreamAndAccept(memory)).isEmpty();
+      assertThat(current(memory, "m1", "m2-pinned")).containsExactly("m1", "m2-pinned");
     }
   }
 

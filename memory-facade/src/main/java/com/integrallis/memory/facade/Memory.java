@@ -1032,8 +1032,11 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * Retires restatements in favour of the memory they restate — post-hoc curation, expressed as
-   * claims. The earlier memory survives; nothing is deleted.
+   * Retires restatements in favour of the copy {@link
+   * com.integrallis.memory.core.MemoryStore#duplicateSurvivor} elects — post-hoc curation,
+   * expressed as claims. The highest-trust copy survives, the earliest among equals; a pinned copy
+   * is never retired, and copies of different scopes or access policies are never compared. A
+   * retired copy names its survivor; nothing is deleted.
    */
   public Compaction.CompactionStats deduplicate(MemoryScope scope, double similarity) {
     return curation.deduplicate(engine, scope, similarity, clock.instant());
