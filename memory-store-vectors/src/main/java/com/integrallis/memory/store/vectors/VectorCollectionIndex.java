@@ -1590,11 +1590,6 @@ public final class VectorCollectionIndex implements VectorIndex {
     this.foldMinimumBytes = bytes;
   }
 
-  /** Bytes the write log holds, header included; 0 with no log; for tests. */
-  long writeLogBytes() {
-    return log == null ? 0L : log.length();
-  }
-
   @Override
   public boolean contains(MemoryScope segment, String id) {
     return resolve(segment, id) != null;

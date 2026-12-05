@@ -108,7 +108,6 @@ final class WriteLog implements AutoCloseable {
   private final int dimension;
   private long validLength;
   private FileChannel channel;
-  private long appended;
 
   private WriteLog(Path file, int dimension, long validLength) {
     this.file = file;
@@ -215,7 +214,6 @@ final class WriteLog implements AutoCloseable {
       }
       target.force(false);
       validLength = target.position();
-      appended += out.size();
     } catch (IOException e) {
       throw new UncheckedIOException("cannot append to the vectors write log " + file, e);
     }
@@ -248,16 +246,6 @@ final class WriteLog implements AutoCloseable {
   /** Bytes of the log that hold valid frames, the header included; 0 when there is no log. */
   long length() {
     return validLength;
-  }
-
-  /** Bytes this log appended since it was opened; for tests. */
-  long appended() {
-    return appended;
-  }
-
-  /** Whether the log holds any frame. */
-  boolean isEmpty() {
-    return validLength <= HEADER_BYTES;
   }
 
   /**
