@@ -83,6 +83,19 @@ public final class Compaction {
       com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY;
 
   /**
+   * Metadata key present on every summary {@link #consolidateOlderThan} writes from #508 on, and on
+   * nothing else; its value is the type of the memories the summary folded. The id no longer says
+   * what a record is (summaries are {@code mem-<UUID>}), and {@code authority=CONSOLIDATION} is
+   * shared with claim trunks ({@code ClaimTrunk.toRecord}), so this is how a compaction summary is
+   * recognised. Nothing else carries it because only the engine may state it: it is one of {@link
+   * com.integrallis.memory.api.provenance.EngineProvenance#RESERVED_KEYS}, so every caller write
+   * path refuses it and a caller's update of a summary does not inherit it. Summaries written
+   * before #508 ({@code consolidated-*}) and by #513 before it do not carry it.
+   */
+  public static final String SUMMARY_KEY =
+      com.integrallis.memory.api.provenance.EngineProvenance.COMPACTION_SUMMARY;
+
+  /**
    * What a compaction pass did.
    *
    * @param examined memories considered
@@ -373,6 +386,7 @@ public final class Compaction {
           DERIVED_FROM_KEY, String.join(",", chunk.stream().map(MemoryRecord::id).toList()));
       metadata.put(Trust.TRUST_KEY, replacementTrust.declared());
       metadata.put(WriteAuthority.KEY, WriteAuthority.CONSOLIDATION.name());
+      metadata.put(SUMMARY_KEY, typeId);
       // Minted as every other write path mints an id (#508): the type and the millisecond named
       // nothing unique, so two segments, or one segment twice, consolidating a type within one
       // millisecond wrote the same id, and the second summary replaced the first. The type is the

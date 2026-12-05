@@ -67,7 +67,7 @@ memory.server.vectors.rebuild=true
 ```
 
 (for example `-Dmemory.server.vectors.rebuild=true`). At boot `MemoryServerConfig.vectorsIndex`
-calls `VectorCollectionIndex.rebuildIn(<data-dir>/vectors, recipe)`, which:
+calls `VectorCollectionIndex.rebuildIn(<data-dir>/vectors, recipe, retainGenerations)`, which:
 
 1. refuses if `<data-dir>/vectors` exists, is not empty, and has no `gen-*` generation directory.
    This guards against deleting the wrong directory;
@@ -90,7 +90,8 @@ If the process dies partway through a rebuild, the collection is bound to the ne
 holds a subset of records, all embedded by the new model. The next boot opens it normally, and
 `reindexAll` embeds the records it is missing. The space is never mixed.
 
-**Library.** Call `VectorCollectionIndex.rebuildIn(root, EmbeddingRecipes.of(identity, dim))`,
+**Library.** Call `VectorCollectionIndex.rebuildIn(root, EmbeddingRecipes.of(identity, dim),
+VectorCollectionIndex.DEFAULT_RETAIN_GENERATIONS)`,
 hand the index to `Memory.builder().vectorIndex(...)`, then call `memory.reindexAll()`.
 `EmbeddingRecipeRebuildTest` (memory-server) runs this sequence through `vectorsIndex` and the
 facade.

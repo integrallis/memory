@@ -184,6 +184,13 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   static final String LEGACY_TEXT_MARKER = "memory-legacy-text.pending";
 
+  /**
+   * Writes and deletes that replaced a document carrying text: a compaction clears {@link
+   * #LEGACY_TEXT_MARKER} only when this did not move while it ran.
+   */
+  private final java.util.concurrent.atomic.AtomicLong legacyTextWrites =
+      new java.util.concurrent.atomic.AtomicLong();
+
   /** Compactions whose rewrite of the collection completed, failed waits after it included. */
   private final java.util.concurrent.atomic.AtomicLong compactionsDone =
       new java.util.concurrent.atomic.AtomicLong();
@@ -208,12 +215,23 @@ public final class VectorCollectionIndex implements VectorIndex {
    */
   static final long FOLD_MINIMUM_BYTES = 1L << 20;
 
+  /**
+   * Generation directories this index keeps on disk, the current one included (#329): vectors'
+   * pruner, {@link #pruneClosed} and the erasure compaction all keep this many.
+   */
+  private final int retainedGenerations;
+
   private VectorCollectionIndex(VectorCollection collection, int dimension, OpenReport opened) {
-    this(collection, dimension, opened, false);
+    this(collection, dimension, opened, false, RETAINED_GENERATIONS);
   }
 
   private VectorCollectionIndex(
-      VectorCollection collection, int dimension, OpenReport opened, boolean writeLog) {
+      VectorCollection collection,
+      int dimension,
+      OpenReport opened,
+      boolean writeLog,
+      int retainedGenerations) {
+    this.retainedGenerations = retainedGenerations;
     this.collection = Objects.requireNonNull(collection, "collection");
     this.dimension = dimension;
     this.opened = opened;
@@ -342,15 +360,102 @@ public final class VectorCollectionIndex implements VectorIndex {
    * this opener — unable to say which model it is — would then write its vectors into that model's
    * space. Use {@link #persistentIn(Path, EmbeddingRecipe)} with the embedder's recipe instead.
    *
+   * <p>Keeps the retention the store records ({@link #RETENTION_FILE}, written by an opener that
+   * names one), or {@link #DEFAULT_RETAIN_GENERATIONS} when it records none, and writes nothing.
+   *
    * @throws EmbeddingSpaceMismatchException if the collection records a recipe
    */
   public static VectorCollectionIndex persistentIn(Path storageRoot, int dimension) {
-    return openAt(storageRoot, dimension, null);
+    Objects.requireNonNull(storageRoot, "storageRoot");
+    return openAt(storageRoot, dimension, null, recordedRetention(storageRoot));
   }
 
-  private static VectorCollectionIndex openAt(Path storageRoot, int dimension, Shipping shipping) {
+  /**
+   * {@link #persistentIn(Path, int)}, keeping {@code retainGenerations} generation directories on
+   * disk instead of {@link #RETAINED_GENERATIONS} (#329).
+   *
+   * @throws IllegalArgumentException if {@code retainGenerations} is below 1
+   */
+  public static VectorCollectionIndex persistentIn(
+      Path storageRoot, int dimension, int retainGenerations) {
+    var index = openAt(storageRoot, dimension, null, requireRetention(retainGenerations));
+    recordRetention(storageRoot, retainGenerations);
+    return index;
+  }
+
+  private static int requireRetention(int retainGenerations) {
+    if (retainGenerations < 1 || retainGenerations > MAX_RETAIN_GENERATIONS) {
+      throw new IllegalArgumentException(
+          "retainGenerations must be at least 1 (the current generation) and at most "
+              + MAX_RETAIN_GENERATIONS
+              + ": "
+              + retainGenerations);
+    }
+    return retainGenerations;
+  }
+
+  /**
+   * The most generations a collection may keep (review of #525): every erasure compaction writes
+   * one generation, a whole copy of the collection, per retained generation, so the setting is
+   * bounded. Sixteen is a bound on cost, not a measured optimum.
+   */
+  public static final int MAX_RETAIN_GENERATIONS = 16;
+
+  /**
+   * File under the storage root recording the retention the last opener that named one asked for
+   * (review of #525): an opener that names none (the CLI) keeps it, so it never prunes a store the
+   * server keeps at four down to the default.
+   */
+  static final String RETENTION_FILE = "memory-retention";
+
+  /** The retention {@link #RETENTION_FILE} records, or the default when there is none. */
+  static int recordedRetention(Path storageRoot) {
+    var file = storageRoot.resolve(RETENTION_FILE);
+    if (!Files.isRegularFile(file)) {
+      return RETAINED_GENERATIONS;
+    }
+    try {
+      return requireRetention(Integer.parseInt(Files.readString(file).strip()));
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot read " + file, e);
+    } catch (NumberFormatException e) {
+      throw new IllegalStateException(file + " does not hold a retention: " + e.getMessage(), e);
+    }
+  }
+
+  /**
+   * Records {@code retain} as the store's retention, durably, when it differs from what is
+   * recorded; the default with nothing recorded writes nothing, so an opener on the default changes
+   * no file.
+   */
+  private static void recordRetention(Path storageRoot, int retain) {
+    var file = storageRoot.resolve(RETENTION_FILE);
+    if (recordedRetention(storageRoot) == retain
+        && (retain == RETAINED_GENERATIONS || Files.isRegularFile(file))) {
+      return;
+    }
+    try {
+      var staged = storageRoot.resolve(RETENTION_FILE + ".tmp");
+      Files.writeString(staged, String.valueOf(retain));
+      try (var channel =
+          java.nio.channels.FileChannel.open(staged, java.nio.file.StandardOpenOption.WRITE)) {
+        channel.force(true);
+      }
+      Files.move(
+          staged,
+          file,
+          java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+          java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+      forceDirectory(storageRoot);
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot record the retention in " + file, e);
+    }
+  }
+
+  private static VectorCollectionIndex openAt(
+      Path storageRoot, int dimension, Shipping shipping, int retain) {
     Objects.requireNonNull(storageRoot, "storageRoot");
-    var opening = openPersistent(storageRoot, dimension, null, shipping);
+    var opening = openPersistent(storageRoot, dimension, null, shipping, retain);
     var collection = opening.collection();
     var stored = collection.config().recipe();
     if (stored.isPresent()) {
@@ -366,7 +471,8 @@ public final class VectorCollectionIndex implements VectorIndex {
           stored.get(),
           null);
     }
-    return new VectorCollectionIndex(collection, dimension, opening.report(), shipping == null);
+    return new VectorCollectionIndex(
+        collection, dimension, opening.report(), shipping == null, retain);
   }
 
   /**
@@ -387,27 +493,45 @@ public final class VectorCollectionIndex implements VectorIndex {
    * <p>The way to change models is {@link #rebuildIn}, which replaces the whole collection; there
    * is no partial re-embed into an existing one.
    *
+   * <p>Keeps the retention the store records ({@link #RETENTION_FILE}, written by an opener that
+   * names one), or {@link #DEFAULT_RETAIN_GENERATIONS} when it records none, and writes nothing.
+   *
    * @throws EmbeddingSpaceMismatchException if the collection records another recipe, or holds
    *     vectors and records none
    */
   public static VectorCollectionIndex persistentIn(Path storageRoot, EmbeddingRecipe recipe) {
-    return openAt(storageRoot, recipe, null);
+    Objects.requireNonNull(storageRoot, "storageRoot");
+    return openAt(storageRoot, recipe, null, recordedRetention(storageRoot));
+  }
+
+  /**
+   * {@link #persistentIn(Path, EmbeddingRecipe)}, keeping {@code retainGenerations} generation
+   * directories on disk instead of {@link #RETAINED_GENERATIONS} (#329).
+   *
+   * @throws IllegalArgumentException if {@code retainGenerations} is below 1
+   */
+  public static VectorCollectionIndex persistentIn(
+      Path storageRoot, EmbeddingRecipe recipe, int retainGenerations) {
+    var index = openAt(storageRoot, recipe, null, requireRetention(retainGenerations));
+    recordRetention(storageRoot, retainGenerations);
+    return index;
   }
 
   private static VectorCollectionIndex openAt(
-      Path storageRoot, EmbeddingRecipe recipe, Shipping shipping) {
+      Path storageRoot, EmbeddingRecipe recipe, Shipping shipping, int retain) {
     Objects.requireNonNull(storageRoot, "storageRoot");
     Objects.requireNonNull(recipe, "recipe");
     var dimension = recipe.dimension();
     // Opened WITHOUT the recipe first, so the comparison and the refusal are ours rather than a
     // message to be pattern-matched: vectors keeps a stored recipe when none is requested, which is
     // exactly the read this needs.
-    var opening = openPersistent(storageRoot, dimension, null, shipping);
+    var opening = openPersistent(storageRoot, dimension, null, shipping, retain);
     var probe = opening.collection();
     var stored = probe.config().recipe();
     if (stored.isPresent()) {
       if (stored.get().recipeHash().equals(recipe.recipeHash())) {
-        return new VectorCollectionIndex(probe, dimension, opening.report(), shipping == null);
+        return new VectorCollectionIndex(
+            probe, dimension, opening.report(), shipping == null, retain);
       }
       probe.close();
       throw new EmbeddingSpaceMismatchException(
@@ -438,7 +562,7 @@ public final class VectorCollectionIndex implements VectorIndex {
           null,
           recipe);
     }
-    return adopt(storageRoot, recipe, opening.report(), shipping);
+    return adopt(storageRoot, recipe, opening.report(), shipping, retain);
   }
 
   /**
@@ -455,10 +579,16 @@ public final class VectorCollectionIndex implements VectorIndex {
    * <p>Only the vector index is touched. Memory's records live in its document store, which this
    * does not know about and does not change.
    *
-   * @throws IllegalArgumentException if {@code storageRoot} exists, is not empty and does not look
-   *     like a vectors collection — a guard against deleting the wrong directory
+   * <p>The new collection keeps {@code retainGenerations} generation directories on disk, the
+   * current one included ({@link #DEFAULT_RETAIN_GENERATIONS} is vectors' own walk-back, #329).
+   *
+   * @throws IllegalArgumentException if {@code retainGenerations} is below 1, or if {@code
+   *     storageRoot} exists, is not empty and does not look like a vectors collection — a guard
+   *     against deleting the wrong directory
    */
-  public static VectorCollectionIndex rebuildIn(Path storageRoot, EmbeddingRecipe recipe) {
+  public static VectorCollectionIndex rebuildIn(
+      Path storageRoot, EmbeddingRecipe recipe, int retainGenerations) {
+    requireRetention(retainGenerations);
     Objects.requireNonNull(storageRoot, "storageRoot");
     Objects.requireNonNull(recipe, "recipe");
     if (Files.exists(storageRoot)) {
@@ -471,7 +601,9 @@ public final class VectorCollectionIndex implements VectorIndex {
       }
       deleteRecursively(storageRoot);
     }
-    return adopt(storageRoot, recipe, OpenReport.NOTHING, null);
+    var index = adopt(storageRoot, recipe, OpenReport.NOTHING, null, retainGenerations);
+    recordRetention(storageRoot, retainGenerations);
+    return index;
   }
 
   /**
@@ -508,7 +640,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     var shipping = Shipping.of(backend, keyPrefix);
     Objects.requireNonNull(localCache, "localCache");
     shipping.hydrate(localCache, generation);
-    return openAt(localCache, dimension, shipping);
+    return openAt(localCache, dimension, shipping, RETAINED_GENERATIONS);
   }
 
   /** Hydrate at the generation the bucket's {@code CURRENT} names. */
@@ -538,7 +670,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     Objects.requireNonNull(localCache, "localCache");
     Objects.requireNonNull(recipe, "recipe");
     shipping.hydrate(localCache, generation);
-    var index = openAt(localCache, recipe, shipping);
+    var index = openAt(localCache, recipe, shipping, RETAINED_GENERATIONS);
     try {
       shipping.putRecipe(localCache);
     } catch (IOException e) {
@@ -662,7 +794,7 @@ public final class VectorCollectionIndex implements VectorIndex {
    * even if the build then fails; after the build it is exactly the file the anchor names.
    */
   private static VectorCollectionIndex adopt(
-      Path storageRoot, EmbeddingRecipe recipe, OpenReport earlier, Shipping shipping) {
+      Path storageRoot, EmbeddingRecipe recipe, OpenReport earlier, Shipping shipping, int retain) {
     try {
       Files.createDirectories(storageRoot);
       RecipeStore.write(storageRoot, recipe);
@@ -674,9 +806,13 @@ public final class VectorCollectionIndex implements VectorIndex {
     } catch (IOException e) {
       throw new UncheckedIOException("cannot write the embedding recipe under " + storageRoot, e);
     }
-    var opening = openPersistent(storageRoot, recipe.dimension(), recipe, shipping);
+    var opening = openPersistent(storageRoot, recipe.dimension(), recipe, shipping, retain);
     return new VectorCollectionIndex(
-        opening.collection(), recipe.dimension(), earlier.then(opening.report()), shipping == null);
+        opening.collection(),
+        recipe.dimension(),
+        earlier.then(opening.report()),
+        shipping == null,
+        retain);
   }
 
   /**
@@ -689,6 +825,14 @@ public final class VectorCollectionIndex implements VectorIndex {
    * nothing deleted ({@link #refusal}).
    */
   static final int RETAINED_GENERATIONS = 2;
+
+  /**
+   * The generation directories kept on disk unless an opener or the store says otherwise: the
+   * current one and one predecessor, vectors' crash walk-back (#329). Raising it keeps more
+   * fallbacks and costs an erasure compaction one extra generation per retained generation (never
+   * fewer than two); 1 keeps no fallback; at most {@link #MAX_RETAIN_GENERATIONS}.
+   */
+  public static final int DEFAULT_RETAIN_GENERATIONS = RETAINED_GENERATIONS;
 
   /**
    * How often vectors' pruner deletes generation directories older than the retention window.
@@ -743,14 +887,14 @@ public final class VectorCollectionIndex implements VectorIndex {
   private record Opening(VectorCollection collection, OpenReport report) {}
 
   private static VectorCollection build(
-      Path storageRoot, int dimension, EmbeddingRecipe recipe, Shipping shipping) {
+      Path storageRoot, int dimension, EmbeddingRecipe recipe, Shipping shipping, int retain) {
     var builder =
         VectorCollection.builder()
             .dimension(dimension)
             .metric(METRIC)
             .storagePath(storageRoot)
             .backgroundCompaction(PRUNE_INTERVAL)
-            .retainGenerations(RETAINED_GENERATIONS);
+            .retainGenerations(retain);
     if (recipe != null) {
       builder.embeddingRecipe(recipe);
     }
@@ -798,7 +942,7 @@ public final class VectorCollectionIndex implements VectorIndex {
    * </ul>
    */
   private static Opening openPersistent(
-      Path storageRoot, int dimension, EmbeddingRecipe recipe, Shipping shipping) {
+      Path storageRoot, int dimension, EmbeddingRecipe recipe, Shipping shipping, int retain) {
     finishInterruptedDiscard(storageRoot);
     var onDisk = generationsOnDisk(storageRoot).stream().sorted().toList();
     if (!onDisk.isEmpty()
@@ -807,11 +951,11 @@ public final class VectorCollectionIndex implements VectorIndex {
             .allMatch(n -> readable(generationDirectory(storageRoot, n), n) != null)) {
       var report = discard(storageRoot, -1, onDisk);
       warnDiscarded(storageRoot, onDisk, report);
-      return new Opening(build(storageRoot, dimension, recipe, shipping), report);
+      return new Opening(build(storageRoot, dimension, recipe, shipping, retain), report);
     }
     VectorCollection collection;
     try {
-      collection = build(storageRoot, dimension, recipe, shipping);
+      collection = build(storageRoot, dimension, recipe, shipping, retain);
     } catch (RuntimeException failure) {
       throw refusal(storageRoot, "vectors could not open it (" + describe(failure) + ")", failure);
     }
@@ -838,7 +982,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     var newest = above.getLast();
     writeCurrent(storageRoot, newest);
     try {
-      var adopted = build(storageRoot, dimension, recipe, shipping);
+      var adopted = build(storageRoot, dimension, recipe, shipping, retain);
       LOG.log(
           System.Logger.Level.INFO,
           "vectors collection at "
@@ -885,7 +1029,7 @@ public final class VectorCollectionIndex implements VectorIndex {
             + " again. To discard the collection instead and rebuild it from the document store:"
             + " on memory-server, restart once with memory.server.vectors.rebuild=true (it needs an"
             + " embedder that declares its identity); in code, open it with"
-            + " VectorCollectionIndex.rebuildIn(path, recipe); with the CLI, move the store's"
+            + " VectorCollectionIndex.rebuildIn(path, recipe, retainGenerations); with the CLI, move the store's"
             + " vectors directory aside, and the next command that searches or admits re-embeds"
             + " the records it needs.",
         failure);
@@ -1259,11 +1403,11 @@ public final class VectorCollectionIndex implements VectorIndex {
    *
    * @return how many directories were deleted
    */
-  static int pruneClosed(Path storageRoot, long current) {
+  static int pruneClosed(Path storageRoot, long current, int retain) {
     if (current < 0) {
       return 0;
     }
-    var threshold = current - RETAINED_GENERATIONS;
+    var threshold = current - retain;
     var pruned = 0;
     for (var number : generationsOnDisk(storageRoot)) {
       if (number > threshold) {
@@ -1398,6 +1542,12 @@ public final class VectorCollectionIndex implements VectorIndex {
       return Map.of();
     }
     var out = new LinkedHashMap<String, String>(opened == null ? Map.of() : opened.asMap());
+    var root = collection.config().storageRoot();
+    if (opened != null && root != null) {
+      // The retention this index keeps, and what is on disk now (#329).
+      out.put("retainGenerations", String.valueOf(retainedGenerations));
+      out.put("generationsOnDisk", String.valueOf(generationsOnDisk(root).size()));
+    }
     // Documents whose _claims a known-time read could not parse, and so read as holding fewer
     // claims (#502); the store's reindex rewrites them from their records.
     out.put("malformedClaims", String.valueOf(malformed));
@@ -1431,8 +1581,14 @@ public final class VectorCollectionIndex implements VectorIndex {
     var documentId = documentId(segmentKey, record.id());
     var document =
         Document.withHash(documentId, unit, record.contentHash(), MemoryFilters.metadataOf(record));
+    var legacy = holdsLegacy(segmentKey, record.id());
     synchronized (commitLock) {
+      // Before anything changes (review of #516): a marker that cannot be written refuses the
+      // write whole, the bare-id document it would drop included.
       noteLegacyText(documentId);
+      if (legacy) {
+        noteLegacyText(record.id());
+      }
       collection.upsert(document);
       if (log != null) {
         unlogged.add(new WriteLog.Upsert(document));
@@ -1443,7 +1599,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     malformedClaims.remove(documentId);
     vectors.put(documentId, unit);
     addMember(documentId, segmentKey, record.scope().agentId().orElse(""));
-    if (holdsLegacy(segmentKey, record.id())) {
+    if (legacy) {
       dropDocument(record.id());
     }
   }
@@ -1522,11 +1678,15 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   private boolean dropDocument(String documentId) {
+    synchronized (commitLock) {
+      // Before anything changes (review of #516): a marker that cannot be written refuses the
+      // delete whole.
+      noteLegacyText(documentId);
+    }
     vectors.remove(documentId);
     removeMember(documentId);
     malformedClaims.remove(documentId);
     synchronized (commitLock) {
-      noteLegacyText(documentId);
       stagedDeletes.add(documentId);
       if (log != null) {
         unlogged.add(new WriteLog.Delete(documentId));
@@ -1541,19 +1701,26 @@ public final class VectorCollectionIndex implements VectorIndex {
    * write log never holds text, so only a document in the collection's generation can.
    */
   private void noteLegacyText(String documentId) {
-    if (legacyTextReplaced
-        || logged.containsKey(documentId)
+    if (logged.containsKey(documentId)
         || stagedDeletes.contains(documentId)
         || !collection.contains(documentId)) {
       return;
     }
     var replaced = collection.get(documentId);
     if (replaced != null && replaced.text() != null) {
-      legacyTextReplaced = true;
-      var root = collection.config().storageRoot();
-      if (opened != null && root != null) {
-        writeLegacyTextMarker(root);
+      if (!legacyTextReplaced) {
+        var root = collection.config().storageRoot();
+        if (opened != null && root != null) {
+          // The marker first, the flag only once it is on disk (review of #516): a flag set
+          // without its marker would skip the marker at every later write and lose it at a
+          // restart.
+          writeLegacyTextMarker(root);
+        }
+        legacyTextReplaced = true;
       }
+      // Counted every time, so a compaction clears the marker only when no such write landed
+      // after it began (review of #516).
+      legacyTextWrites.incrementAndGet();
     }
   }
 
@@ -1569,6 +1736,19 @@ public final class VectorCollectionIndex implements VectorIndex {
       forceDirectory(root);
     } catch (IOException e) {
       throw new UncheckedIOException("cannot write " + marker, e);
+    }
+  }
+
+  /**
+   * Clears {@link #LEGACY_TEXT_MARKER} and {@link #legacyTextReplaced} after a compaction, only if
+   * no write replaced a document carrying text since it began ({@code covered}).
+   */
+  private void clearLegacyTextIfCovered(Path root, long covered) {
+    synchronized (commitLock) {
+      if (legacyTextWrites.get() == covered) {
+        clearLegacyTextMarker(root);
+        legacyTextReplaced = false;
+      }
     }
   }
 
@@ -2175,15 +2355,15 @@ public final class VectorCollectionIndex implements VectorIndex {
       // not reported as a failed commit. One that failed before rewriting the collection is
       // retried at the next commit; one that rewrote it and then failed waiting for the pruner is
       // not repeated at every commit (review of #516): its marker stays on disk, so it runs again
-      // at the first commit after the next open.
-      legacyTextReplaced = false;
+      // at the first commit after the next open. Each commit that rewrites such documents runs
+      // one compaction; the store's reindex rewrites them all and commits once.
       var before = compactionsDone.get();
       try {
         compact();
       } catch (RuntimeException failed) {
         var rewrote = compactionsDone.get() > before;
-        if (!rewrote) {
-          legacyTextReplaced = true;
+        if (rewrote) {
+          legacyTextReplaced = false;
         }
         LOG.log(
             System.Logger.Level.WARNING,
@@ -2234,35 +2414,43 @@ public final class VectorCollectionIndex implements VectorIndex {
    * <p>A deleted document is a tombstone in the current generation until the collection compacts,
    * and every document carries the record's text as well as its vector. Compacting writes a new
    * generation of the live documents only, durably (vectors fsyncs each file, renames the
-   * generation directory into place and swaps {@code CURRENT}). But vectors keeps {@link
-   * #RETAINED_GENERATIONS} generations for its crash walk-back, so the predecessor of the compacted
-   * generation, which still holds the deleted rows, stays on disk.
+   * generation directory into place and swaps {@code CURRENT}). But vectors keeps the retention's
+   * generations ({@link #DEFAULT_RETAIN_GENERATIONS} unless the opener set it, #329) for its crash
+   * walk-back, so the predecessor of the compacted generation, which still holds the deleted rows,
+   * stays on disk.
    *
    * <p>The erasure compaction deletes no generation directory inline: vectors' own pruner does, and
    * it is the one that is safe against a concurrent commit and a reader holding a generation. (This
    * index does delete generations elsewhere: {@link #pruneClosed} when a writer closes, and {@link
    * #discard} on proven corruption, staged through {@code <root>-damage/discarding/}.) So after
-   * compacting it makes one more commit, which pushes every generation older than the compacted one
-   * out of the retention window, and then waits, polling the generation directories and never
-   * sleeping blind, until the pruner has deleted all of them. Only then does it return, so the
-   * erasure purge certifies {@code PURGED} only over a collection whose every generation is clean.
-   * If they are not gone within {@link #pruneWait(java.time.Duration) the wait} (30 seconds unless
-   * set), it throws: the purge pass then records nothing purged, and retries.
+   * compacting it commits until every generation older than the compacted one is out of the
+   * retention window, and then waits, polling the generation directories and never sleeping blind,
+   * until the pruner has deleted all of them. Only then is the erasure done, so the erasure purge
+   * certifies {@code PURGED} only over a collection whose every generation is clean. If they are
+   * not gone within {@link #pruneWait(java.time.Duration) the wait} (30 seconds unless set), it
+   * throws: the purge pass then records nothing purged, and retries. It then waits, within the same
+   * time, for the retention bound itself (#481), the compacted generation pruned once the window
+   * has moved past it; a lag there is logged, not thrown, since the compacted generation holds no
+   * deleted document.
    *
    * <p>The discard staging area is erasure surface too: generations a crash left in {@code
    * <root>-damage/discarding/} mid-{@link #discard} hold record text. The open that follows a crash
    * deletes it before vectors opens; this deletes it again and throws if it cannot, so {@code
    * PURGED} is never certified while it holds anything.
    *
-   * <p>Cost: one extra generation written per pass, and the wait for the pruner (one tick, about a
-   * second). The crash walk-back of {@link #RETAINED_GENERATIONS} generations is kept. A collection
-   * given to {@link #over} without vectors' pruner is not pruned by this method, so its {@code
-   * compact} waits the full time and throws: purge it by other means. An object-store backend's
-   * copies are not reached here; {@link ObjectStoreFloor#purgeHistory()} removes them (#61).
+   * <p>Cost: as many extra generations per pass as the retention keeps, never fewer than two, all
+   * under the pass's deadline, and the wait for the pruner (one tick, about a second). The crash
+   * walk-back of the retained generations is kept. A collection given to {@link #over} without
+   * vectors' pruner is not pruned by this method, so its {@code compact} waits the full time and
+   * throws: purge it by other means. An object-store backend's copies are not reached here; {@link
+   * ObjectStoreFloor#purgeHistory()} removes them (#61).
    */
   @Override
   public void compact() {
     requireNoDiscardStaging();
+    // A write that replaces a document carrying text after this point is not covered by this pass.
+    var legacyWritesCovered = legacyTextWrites.get();
+    var deadline = System.nanoTime() + pruneWait.toNanos();
     commitCollection();
     collection.compact();
     compactionsDone.incrementAndGet();
@@ -2273,22 +2461,18 @@ public final class VectorCollectionIndex implements VectorIndex {
     try {
       var clean = GenerationDirectory.readCurrent(root);
       if (clean < 0) {
-        clearLegacyTextMarker(root);
-        legacyTextReplaced = false;
+        clearLegacyTextIfCovered(root, legacyWritesCovered);
         return;
       }
-      pushOutOfRetention();
-      // Wait for the retention bound itself, not only for the generations older than the compacted
-      // one (#481). A pruner tick between the extra commits deletes exactly those while the
-      // compacted generation is still inside the window of that moment; waiting for them alone
-      // then returned at once over the compacted generation and both its successors.
-      var bound = Math.max(clean, GenerationDirectory.readCurrent(root) - RETAINED_GENERATIONS + 1);
-      var deadline = System.nanoTime() + pruneWait.toNanos();
-      while (oldestGeneration(root) < bound) {
+      pushOutOfRetention(deadline);
+      // The erasure guarantee: every generation older than the compacted one, the only ones that
+      // can hold a deleted document, is gone. Failing it fails the pass, and the erasure stays
+      // pending.
+      while (oldestGeneration(root) < clean) {
         if (System.nanoTime() >= deadline) {
           throw new IllegalStateException(
               "vectors' pruner did not delete the generations older than "
-                  + bound
+                  + clean
                   + " under "
                   + root
                   + " within "
@@ -2297,9 +2481,32 @@ public final class VectorCollectionIndex implements VectorIndex {
         }
         Thread.sleep(PRUNE_POLL.toMillis());
       }
-      // Every generation is clean now, so no document's text is left on disk either (#330).
-      clearLegacyTextMarker(root);
-      legacyTextReplaced = false;
+      // Every generation older than the compacted one is gone, so no document's text is left on
+      // disk either (#330), unless a write replaced one after this pass began.
+      clearLegacyTextIfCovered(root, legacyWritesCovered);
+      // Then the retention bound (#481): a pruner tick between the extra commits deletes exactly
+      // the generations older than the compacted one while the compacted one is still inside the
+      // window of that moment, so it can stay on disk beside its successors. It holds no deleted
+      // document, so a lag here is logged, not failed.
+      var bound = GenerationDirectory.readCurrent(root) - retainedGenerations + 1;
+      while (oldestGeneration(root) < bound) {
+        if (System.nanoTime() >= deadline) {
+          LOG.log(
+              System.Logger.Level.WARNING,
+              "vectors collection at "
+                  + root
+                  + ": the erasure compaction is complete (no generation older than the compacted "
+                  + clean
+                  + " is left), but generations older than "
+                  + bound
+                  + " were not yet pruned to the retention of "
+                  + retainedGenerations
+                  + " within "
+                  + pruneWait);
+          break;
+        }
+        Thread.sleep(PRUNE_POLL.toMillis());
+      }
     } catch (IOException e) {
       throw new UncheckedIOException("cannot list the generations of the collection at " + root, e);
     } catch (InterruptedException e) {
@@ -2309,9 +2516,11 @@ public final class VectorCollectionIndex implements VectorIndex {
   }
 
   /**
-   * Commits one more generation, so the generation before the compacted one leaves the retention
-   * window: a placeholder carrying no record data is written and committed, then deleted and
-   * committed.
+   * Commits the generations that push every one older than the compacted one out of the retention
+   * window: a placeholder carrying no record data is written and committed, as many times as the
+   * retention keeps less one (never fewer than once), then deleted and committed. Exactly the R
+   * generations written after the compacted one are then inside a window of R. Stops at {@code
+   * deadline}, taking the placeholder out, and throws.
    *
    * <p>It never writes a record's document again. A re-upsert of a document read from the
    * collection would race an erasure or a forget landing mid-pass (they take no lock this method
@@ -2320,14 +2529,46 @@ public final class VectorCollectionIndex implements VectorIndex {
    * placeholder is the smallest write that produces a generation. It is never returned by {@link
    * #search}.
    */
-  private void pushOutOfRetention() {
+  private void pushOutOfRetention(long deadline) {
+    // As many commits as the retention keeps, never fewer than two (the placeholder is written,
+    // then deleted): with a retention of R, exactly the R generations written after the compacted
+    // one are left inside the window, for every R, odd or even (review of #525). Each commit but
+    // the last writes the placeholder (a different vector each time, so each one is a change),
+    // the last deletes it.
+    var commits = Math.max(2, retainedGenerations);
     var placeholder = new float[dimension];
     placeholder[0] = 1;
-    collection.upsert(new Document(PLACEHOLDER_ID, placeholder, "", Map.of()));
-    afterCompaction.run();
-    commitCollection();
-    collection.delete(PLACEHOLDER_ID);
-    commitCollection();
+    var staged = false;
+    for (var i = 1; i <= commits; i++) {
+      if (System.nanoTime() >= deadline) {
+        // Out of the pass's time (review of #525): stop writing generations, take the placeholder
+        // out, and fail, so the erasure stays pending.
+        if (staged) {
+          collection.delete(PLACEHOLDER_ID);
+          commitCollection();
+        }
+        throw new IllegalStateException(
+            "the erasure compaction ran out of time after "
+                + (i - 1)
+                + " of its "
+                + commits
+                + " extra commits; the erasure stays pending");
+      }
+      if (i < commits) {
+        if (dimension > 1) {
+          placeholder[1] = i;
+        }
+        collection.upsert(new Document(PLACEHOLDER_ID, placeholder.clone(), "", Map.of()));
+        staged = true;
+        if (i == 1) {
+          afterCompaction.run();
+        }
+      } else {
+        collection.delete(PLACEHOLDER_ID);
+        staged = false;
+      }
+      commitCollection();
+    }
   }
 
   /** Refuses a memory with the placeholder's id, which the purge would delete. */
@@ -2409,7 +2650,7 @@ public final class VectorCollectionIndex implements VectorIndex {
     // Only collections this class opened from disk (opened != null), and only when this index
     // published a generation: see pruneClosed.
     if (opened != null && root != null && current > generationAtOpen) {
-      pruneClosed(root, current);
+      pruneClosed(root, current, retainedGenerations);
     }
   }
 }

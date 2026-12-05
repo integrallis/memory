@@ -731,6 +731,7 @@ public class MemoryServerConfig {
       MemoryDirectory directoryOwner,
       @Value("${memory.server.index:vectors}") String indexKind,
       @Value("${memory.server.vectors.rebuild:false}") boolean rebuildVectors,
+      @Value("${memory.server.vectors.retain-generations:2}") int vectorsRetainGenerations,
       @Value("${memory.server.admission.last-write-wins:false}") boolean lastWriteWins,
       @Value("${memory.server.retrieval.deepening:16}") int recallDeepening,
       @Value("${memory.server.admission.source-layer:false}") boolean sourceLayer,
@@ -773,6 +774,9 @@ public class MemoryServerConfig {
               com.integrallis.memory.api.admission.TypedDecisionGate>
           decisionGates,
       org.springframework.beans.factory.ObjectProvider<ObjectStorage.Settings> objectStorages) {
+    // Refused on every index, so the setting means the same thing wherever it is read: one that
+    // only the vectors index checked would boot silently with index=brute (review of #525).
+    requireVectorsRetention(vectorsRetainGenerations);
     var dataDir = directoryOwner.configured();
     // Off when no ObjectStorage configuration is in the context (a sliced test context).
     var objectStorage = objectStorages.getIfAvailable(ObjectStorage.Settings::none);
@@ -897,9 +901,10 @@ public class MemoryServerConfig {
     // grows an order of magnitude, where the recall loss and the speed gain move in opposite
     // directions.
     if (floor != null) {
-      installFloorIndex(builder, floor, indexKind, embedder, rebuildVectors);
+      installFloorIndex(
+          builder, floor, indexKind, embedder, rebuildVectors, vectorsRetainGenerations);
     } else {
-      installIndex(builder, indexKind, embedder, dataDir, rebuildVectors);
+      installIndex(builder, indexKind, embedder, dataDir, rebuildVectors, vectorsRetainGenerations);
     }
     var rerankModel = models.rerank().configured();
     if (rerank) {
@@ -1070,7 +1075,17 @@ public class MemoryServerConfig {
       com.integrallis.memory.store.vectors.ObjectStoreFloor floor,
       String indexKind,
       Embedder embedder,
-      boolean rebuildVectors) {
+      boolean rebuildVectors,
+      int retainGenerations) {
+    if (retainGenerations
+            != com.integrallis.memory.store.vectors.VectorCollectionIndex.DEFAULT_RETAIN_GENERATIONS
+        && "vectors".equals(indexKind)) {
+      // The floor's collection is opened by ObjectStoreFloor, which keeps the default; a setting
+      // that silently did nothing there would read as "retention does not matter" (#329).
+      throw new IllegalStateException(
+          "memory.server.vectors.retain-generations is not supported with an object-store floor"
+              + " yet; the bucket's retention is memory.server.storage.retain-generations");
+    }
     if (rebuildVectors) {
       throw new IllegalStateException(
           "memory.server.vectors.rebuild=true is not supported with an object-store floor yet:"
@@ -1103,17 +1118,54 @@ public class MemoryServerConfig {
    *
    * @throws IllegalArgumentException if {@code indexKind} is not one of {@link #INDEXES}
    */
+  /**
+   * Refuses a {@code memory.server.vectors.retain-generations} outside 1 to {@link
+   * com.integrallis.memory.store.vectors.VectorCollectionIndex#MAX_RETAIN_GENERATIONS}, whatever
+   * the index (review of #525).
+   */
+  static void requireVectorsRetention(int retain) {
+    var max = com.integrallis.memory.store.vectors.VectorCollectionIndex.MAX_RETAIN_GENERATIONS;
+    if (retain < 1 || retain > max) {
+      throw new IllegalStateException(
+          "memory.server.vectors.retain-generations must be between 1 and "
+              + max
+              + " (the current generation included): "
+              + retain);
+    }
+  }
+
   static void installIndex(
       Memory.Builder builder,
       String indexKind,
       Embedder embedder,
       String dataDir,
       boolean rebuildVectors) {
+    installIndex(
+        builder,
+        indexKind,
+        embedder,
+        dataDir,
+        rebuildVectors,
+        com.integrallis.memory.store.vectors.VectorCollectionIndex.DEFAULT_RETAIN_GENERATIONS);
+  }
+
+  /**
+   * {@link #installIndex(Memory.Builder, String, Embedder, String, boolean)}, keeping {@code
+   * retainGenerations} vectors generations on disk ({@code
+   * memory.server.vectors.retain-generations}, #329).
+   */
+  static void installIndex(
+      Memory.Builder builder,
+      String indexKind,
+      Embedder embedder,
+      String dataDir,
+      boolean rebuildVectors,
+      int retainGenerations) {
     switch (indexKind) {
       case "brute" -> System.out.println("[memory-server] index: brute (exact scan, in-memory)");
       case "vectors" -> {
         var dimension = embedder.dimension();
-        var index = vectorsIndex(embedder, dimension, dataDir, rebuildVectors);
+        var index = vectorsIndex(embedder, dimension, dataDir, rebuildVectors, retainGenerations);
         builder.vectorIndex(index);
         var space = index.embeddingSpace();
         System.out.println(
@@ -1145,6 +1197,20 @@ public class MemoryServerConfig {
    */
   static com.integrallis.memory.store.vectors.VectorCollectionIndex vectorsIndex(
       Embedder embedder, int dimension, String dataDir, boolean rebuild) {
+    return vectorsIndex(
+        embedder,
+        dimension,
+        dataDir,
+        rebuild,
+        com.integrallis.memory.store.vectors.VectorCollectionIndex.DEFAULT_RETAIN_GENERATIONS);
+  }
+
+  /**
+   * {@link #vectorsIndex(Embedder, int, String, boolean)} keeping {@code retainGenerations}
+   * generation directories on disk (#329); it has no effect on an in-memory index.
+   */
+  static com.integrallis.memory.store.vectors.VectorCollectionIndex vectorsIndex(
+      Embedder embedder, int dimension, String dataDir, boolean rebuild, int retainGenerations) {
     var recipe =
         embedder
             .identity()
@@ -1177,16 +1243,19 @@ public class MemoryServerConfig {
               + " "
               + target.modelVersion()
               + ". Remove memory.server.vectors.rebuild once this boot completes.");
-      return com.integrallis.memory.store.vectors.VectorCollectionIndex.rebuildIn(root, target);
+      return com.integrallis.memory.store.vectors.VectorCollectionIndex.rebuildIn(
+          root, target, retainGenerations);
     }
     try {
       return recipe
           .map(
-              r -> com.integrallis.memory.store.vectors.VectorCollectionIndex.persistentIn(root, r))
+              r ->
+                  com.integrallis.memory.store.vectors.VectorCollectionIndex.persistentIn(
+                      root, r, retainGenerations))
           .orElseGet(
               () ->
                   com.integrallis.memory.store.vectors.VectorCollectionIndex.persistentIn(
-                      root, dimension));
+                      root, dimension, retainGenerations));
     } catch (com.integrallis.memory.store.vectors.EmbeddingSpaceMismatchException refused) {
       throw new IllegalStateException(
           refused.getMessage()

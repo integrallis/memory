@@ -70,6 +70,17 @@ memory:
       # local logs than this; empty = five commit intervals. /api/v1/config reports the lag as
       # storage.lagMillis and storage.lagBytes, and every failing commit logs a WARN with it.
       max-lag: ${MEMORY_STORAGE_MAX_LAG:}
+    vectors:
+      # Generation directories the vector collection (index=vectors with a data-dir) keeps on disk,
+      # the current one included (#329): 2 keeps one predecessor for vectors' crash walk-back. More
+      # keeps more fallbacks, at the cost of disk and of one extra generation (a whole copy of the
+      # collection) per retained generation in each erasure compaction; 1 keeps no fallback. 1 to
+      # 16, refused otherwise whatever the index. The collection records it, and the CLI keeps what
+      # it records. 2 is the default because it is the walk-back
+      # vectors itself defaults to; other values are unmeasured. Not supported with an object-store
+      # floor (refused at start). /api/v1/config reports vectors.retainGenerations and
+      # vectors.generationsOnDisk.
+      retain-generations: ${MEMORY_VECTORS_RETAIN_GENERATIONS:2}
     embedder: ${MEMORY_EMBEDDER:gemma} # gemma | minilm
     audit:
       # Newline-delimited JSON of every admission decision -- admitted, duplicate, superseded,

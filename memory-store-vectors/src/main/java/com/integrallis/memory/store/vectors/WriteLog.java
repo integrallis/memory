@@ -47,8 +47,9 @@ import java.util.zip.CRC32;
  * generation once it reaches a fraction of the generation's size, so the folds cost a bounded
  * number of records per write however large the collection grows.
  *
- * <p><b>Format.</b> A 12-byte header (magic, version, dimension), then one frame per commit: a
- * big-endian payload length, the CRC-32 of the payload, the CRC-32 of those eight bytes, and the
+ * <p><b>Format.</b> A 20-byte header (magic, version, dimension, and a random 8-byte salt drawn
+ * when the log is created), then one frame per commit: a big-endian payload length, the CRC-32 of
+ * the payload, the CRC-32 of the salt, the frame's file offset and those eight bytes, and the
  * payload: the number of operations, then each operation's length and bytes, an upsert (document
  * id, content hash, vector, metadata) or a delete (document id). Never a document's text: memory
  * does not store it in the index (#330), and a document carrying text is refused here.
@@ -69,10 +70,15 @@ import java.util.zip.CRC32;
  * undoing their deletions. The scan tests each offset with the same checks the reader applies, so a
  * committed frame after the bad one is always found; the header checksum rejects an offset that is
  * not a frame in constant time. A false match needs both checksums and the decode to pass on bytes
- * that are not a frame, and costs a refusal, never a lost commit. A log header of zeros (a crash
- * while creating it, before any frame) reads as no log; a zero header with bytes after it is
- * refused, since the header is synced before any frame is written. A dropped tail is cut off only
- * when the next commit appends, so an opener that only reads changes nothing.
+ * that are not a frame, and costs a refusal, never a lost commit; the salt and the offset in the
+ * header checksum keep a frame a caller wrote into a record's metadata, or a frame's bytes at
+ * another offset, from passing (review of #516). The scan starts after a bad frame whose header
+ * checksum holds, at the end of the span that header states, and otherwise costs one header
+ * checksum per byte of the remaining file: linear, up to the log's size (at most about a quarter of
+ * the generation's bytes before a fold). A log header of zeros (a crash while creating it, before
+ * any frame) reads as no log; a zero header with bytes after it is refused, since the header is
+ * synced before any frame is written. A dropped tail is cut off only when the next commit appends,
+ * so an opener that only reads changes nothing.
  *
  * <p><b>Directory.</b> The log's directory is synced after the log is created and after it is
  * unlinked, so neither the file's existence nor its removal is lost to a power cut that the file's
@@ -84,8 +90,12 @@ final class WriteLog implements AutoCloseable {
   static final String FILE = "memory-writes.log";
 
   private static final int MAGIC = 0x4D574C31; // "MWL1"
-  private static final int VERSION = 3;
-  static final int HEADER_BYTES = 12;
+  private static final int VERSION = 4;
+
+  /** Magic, version, dimension, and the log's salt (8 bytes, random, drawn when it is created). */
+  static final int HEADER_BYTES = 20;
+
+  private static final java.security.SecureRandom SALTS = new java.security.SecureRandom();
   private static final int FRAME_HEADER_BYTES = 12;
 
   /**
@@ -135,6 +145,14 @@ final class WriteLog implements AutoCloseable {
   /** How many times the log's directory was synced: a counter for tests (review of #516). */
   private int directorySyncs;
 
+  /** Folded into every frame's header checksum; read from the header, or drawn at creation. */
+  private long salt;
+
+  private WriteLog(Path file, int dimension, long validLength, long salt) {
+    this(file, dimension, validLength);
+    this.salt = salt;
+  }
+
   private WriteLog(Path file, int dimension, long validLength) {
     this.file = file;
     this.dimension = dimension;
@@ -177,10 +195,12 @@ final class WriteLog implements AutoCloseable {
       throw new Damaged(
           file + " holds " + buffer.getInt(8) + "-dimensional vectors; the index has " + dimension);
     }
+    var salt = buffer.getLong(12);
     var ops = new ArrayList<Op>();
     var position = HEADER_BYTES;
     while (position < bytes.length) {
-      var length = checkedLength(bytes, position);
+      var claimed = headerLength(bytes, position, salt);
+      var length = claimed >= 0 ? payloadChecked(bytes, position, claimed) : -1;
       if (length >= 0) {
         // Header and payload checksums hold: a commit as this class wrote it. One that does not
         // decode was written by something else.
@@ -192,9 +212,15 @@ final class WriteLog implements AutoCloseable {
       // Not a valid frame. Every commit before the last was synced before the next append began,
       // so only the last append can be torn: this is a torn tail only if no valid frame starts
       // anywhere after it (review of #516). Each offset is tested with the same checks, so no
-      // commit that reached the device after this point is dropped.
-      for (var later = position + 1; later + FRAME_HEADER_BYTES <= bytes.length; later++) {
-        var found = checkedLength(bytes, later);
+      // commit that reached the device after this point is dropped. A header whose checksum holds
+      // states its length truly (the checksum covers the salt and the offset, so these bytes were
+      // written here as this frame's header): no later frame can start inside that span, so the
+      // scan starts where it ends, and a frame that runs past the end of the file is torn with
+      // nothing to scan. Otherwise the scan costs one 32-byte checksum per remaining byte.
+      var from = claimed >= 0 ? position + FRAME_HEADER_BYTES + claimed : position + 1;
+      for (var later = from; later + FRAME_HEADER_BYTES <= bytes.length; later++) {
+        var header = headerLength(bytes, later, salt);
+        var found = header >= 0 ? payloadChecked(bytes, later, header) : -1;
         if (found >= 0 && decodes(bytes, later, found, dimension)) {
           throw new Damaged(
               file
@@ -207,7 +233,7 @@ final class WriteLog implements AutoCloseable {
       }
       break; // torn: the last append never all reached the device
     }
-    return new Opened(new WriteLog(file, dimension, position), List.copyOf(ops));
+    return new Opened(new WriteLog(file, dimension, position, salt), List.copyOf(ops));
   }
 
   /** Whether every byte of {@code bytes} from {@code from} on is zero; true when none is left. */
@@ -226,28 +252,47 @@ final class WriteLog implements AutoCloseable {
   }
 
   /**
-   * The payload length of the frame at {@code at} if its header checksum and its payload checksum
-   * both hold, or -1. The header checksum covers the length and the payload checksum, so a damaged
-   * length is caught here rather than read as a frame that runs past the end of the file, and an
-   * offset that is not a frame is rejected without reading a payload.
+   * The payload length the frame header at {@code at} states, if its checksum holds and the length
+   * is one a commit can have, or -1. The checksum covers the log's salt and the frame's own offset
+   * as well as the length and the payload checksum (review of #516): a damaged length is caught
+   * here, an offset that is not a frame is rejected without reading a payload, and a frame copied
+   * to another offset, or written by a caller as a record's metadata (it cannot know the salt), is
+   * not a frame.
    */
-  private static int checkedLength(byte[] bytes, int at) {
+  private static int headerLength(byte[] bytes, int at, long salt) {
     if (bytes.length - at < FRAME_HEADER_BYTES) {
       return -1;
     }
-    var header = new CRC32();
-    header.update(bytes, at, 8);
     var buffer = ByteBuffer.wrap(bytes);
-    if ((int) header.getValue() != buffer.getInt(at + 8)) {
+    var length = buffer.getInt(at);
+    if (length < MIN_COMMIT_BYTES
+        || headerChecksum(salt, at, length, buffer.getInt(at + 4)) != buffer.getInt(at + 8)) {
       return -1;
     }
-    var length = buffer.getInt(at);
-    if (length < MIN_COMMIT_BYTES || length > bytes.length - at - FRAME_HEADER_BYTES) {
+    return length;
+  }
+
+  /** {@code length} if the frame at {@code at} holds all its payload and its checksum, or -1. */
+  private static int payloadChecked(byte[] bytes, int at, int length) {
+    if (length > bytes.length - at - FRAME_HEADER_BYTES) {
       return -1;
     }
     var payload = new CRC32();
     payload.update(bytes, at + FRAME_HEADER_BYTES, length);
-    return (int) payload.getValue() == buffer.getInt(at + 4) ? length : -1;
+    return (int) payload.getValue() == ByteBuffer.wrap(bytes).getInt(at + 4) ? length : -1;
+  }
+
+  /** The checksum of a frame header: over the salt, the offset, the length and the payload's. */
+  private static int headerChecksum(long salt, long offset, int length, int payloadCrc) {
+    var crc = new CRC32();
+    crc.update(
+        ByteBuffer.allocate(24)
+            .putLong(salt)
+            .putLong(offset)
+            .putInt(length)
+            .putInt(payloadCrc)
+            .array());
+    return (int) crc.getValue();
   }
 
   /** Whether the checked frame at {@code at} decodes as a commit. */
@@ -320,17 +365,15 @@ final class WriteLog implements AutoCloseable {
       var payload = commit.toByteArray();
       var crc = new CRC32();
       crc.update(payload);
-      var head = ByteBuffer.allocate(8).putInt(payload.length).putInt((int) crc.getValue());
-      var headCrc = new CRC32();
-      headCrc.update(head.array());
+      var target = channel();
       var out = new ByteArrayOutputStream(payload.length + FRAME_HEADER_BYTES);
       var data = new DataOutputStream(out);
-      data.write(head.array());
-      data.writeInt((int) headCrc.getValue());
+      data.writeInt(payload.length);
+      data.writeInt((int) crc.getValue());
+      data.writeInt(headerChecksum(salt, validLength, payload.length, (int) crc.getValue()));
       data.write(payload);
       data.flush();
       var frames = ByteBuffer.wrap(out.toByteArray());
-      var target = channel();
       target.position(validLength);
       while (frames.hasRemaining()) {
         target.write(frames);
@@ -352,8 +395,9 @@ final class WriteLog implements AutoCloseable {
             file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.READ);
     if (fresh) {
       channel.truncate(0);
+      salt = SALTS.nextLong();
       var header = ByteBuffer.allocate(HEADER_BYTES);
-      header.putInt(MAGIC).putInt(VERSION).putInt(dimension).flip();
+      header.putInt(MAGIC).putInt(VERSION).putInt(dimension).putLong(salt).flip();
       while (header.hasRemaining()) {
         channel.write(header, HEADER_BYTES - header.remaining());
       }
