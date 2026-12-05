@@ -1,0 +1,45 @@
+name: forget-a-session-turn-reaches-its-fact
+source: "#278 owner decision (full): session-path facts name their own turn (ExtractedMemory.sourceTurnIds, TurnExtractor), and DELETE /api/v1/sessions/{id}/messages/{turnId} forgets the turn and cascades to the facts derived from it through wm.sourceTurns, under memory.server.derived.on-source-retired"
+story: >-
+  Quill tells the assistant two things in one session, and both are promoted into long-term memory.
+  Quill then asks for the first message to be forgotten. Under retire-exclusive, the fact derived
+  only from that message is retired with it; the other fact stays current and recallable.
+# Synthetic functional fixture, not a benchmark. The session path's own extractor (TurnExtractor),
+# no model.
+server:
+  env:
+    MEMORY_DERIVED_ON_SOURCE_RETIRED: retire-exclusive
+  config:
+    embedder: gemma
+    facts: "false"
+    derivedOnSourceRetired: retire-exclusive
+steps:
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: quill, role: user, content: "I moved to Lisbon last spring."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: quill, role: user, content: "I bought a red bike for commuting."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/s1/promote?userId=quill"}
+    expect:
+      fields: {data.promoted: "2"}
+  - request: {method: GET, path: "/api/v1/sessions/s1?userId=quill"}
+    save: {lisbonTurn: data.messages.0.id}
+  - recall: {userId: quill, query: "Where did Quill move?", limit: 5}
+    expect:
+      contains: ["Lisbon"]
+  - request: {method: DELETE, path: "/api/v1/sessions/s1/messages/${lisbonTurn}?userId=quill"}
+    expect:
+      count: {data.retired: 1, data.flagged: 0, data.untouched: 0}
+      fields: {data.turnId: "${lisbonTurn}", data.policy: retire-exclusive}
+  - request: {method: GET, path: "/api/v1/sessions/s1?userId=quill"}
+    expect:
+      excludes: ["Lisbon"]
+      contains: ["red bike"]
+  - recall: {userId: quill, query: "Where did Quill move?", limit: 5}
+    expect:
+      excludes: ["Lisbon"]
+  - recall: {userId: quill, query: "What did Quill buy for commuting?", limit: 5}
+    expect:
+      contains: ["red bike"]
+  - note: a turn the session does not hold is not found
+    request: {method: DELETE, path: "/api/v1/sessions/s1/messages/no-such-turn?userId=quill"}
+    expect: {status: 404}

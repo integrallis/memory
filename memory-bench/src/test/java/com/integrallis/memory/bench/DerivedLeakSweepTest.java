@@ -275,4 +275,82 @@ class DerivedLeakSweepTest {
       System.clearProperty("leak.removal");
     }
   }
+
+  /**
+   * #278's measurement mode: the session path with facts on. The segment's turns go through a
+   * working-memory session, a scripted extractor states one fact per turn naming that turn, the
+   * facts are promoted, and the sampled gold turns are forgotten through the session ({@code
+   * WorkingMemorySessions.forgetTurn}). Under retire-exclusive the fact from the forgotten turn is
+   * retired (no exclusive leak) and nothing a live turn supports is lost.
+   */
+  @Test
+  void theSessionFactsArmLeaksNothingExclusiveAndLosesNoCollateral() {
+    var cell = cell(DerivedLeakSweep.SESSION_FACTS + "retire-exclusive");
+    assertThat(cell)
+        .containsEntry("storePolicy", "retire-exclusive")
+        .containsEntry("sampled", 1)
+        .containsEntry("leakAllExclusive", 0)
+        .containsEntry("evidenceCollateralLossAll", 0)
+        .containsEntry("turnsForgotten", 1)
+        .containsEntry("factsRetired", 1);
+  }
+
+  /** The control: with the cascade off, the same forget leaves the fact, and the arm sees it. */
+  @Test
+  void theSessionFactsArmSeesTheLeakWhenTheCascadeIsOff() {
+    var cell = cell(DerivedLeakSweep.SESSION_FACTS + "off");
+    assertThat(cell)
+        .containsEntry("storePolicy", "off")
+        .containsEntry("leakAllExclusive", 1)
+        .containsEntry("factsRetired", 0);
+  }
+
+  /**
+   * #512 review: each collateral loss of the session-facts arm says where its answer lived. q4's
+   * gold is t1 (forgotten, stating the answer) and t2 (live, not stating it); the answer's only
+   * carrier was t1's fact, retired with it. That is a loss of the containment metric, not a fact a
+   * live turn supported.
+   */
+  @Test
+  void theSessionFactsArmBreaksEachCollateralLossDown() {
+    var base = dataset();
+    var segment = base.segments().getFirst();
+    var mixed = new DerivedLeakSweep.Question("q4", "Dog's name?", "rexford", List.of("t1", "t2"));
+    var withMixed =
+        new DerivedLeakSweep.Segment(
+            segment.id(),
+            segment.texts(),
+            segment.times(),
+            segment.questions(),
+            List.of(segment.others().get(0), mixed),
+            segment.askedAt());
+    var cell =
+        DerivedLeakSweep.measure(
+            new DerivedLeakSweep.Dataset("fixture", List.of(withMixed), Map.of()),
+            TIER,
+            DerivedLeakSweep.SESSION_FACTS + "retire-exclusive");
+
+    assertThat(cell).containsEntry("evidenceCollateralLossAll", 1);
+    assertThat(cell.get("evidenceCollateralLosses"))
+        .isEqualTo(
+            List.of(
+                Map.of(
+                    "question",
+                    "q4",
+                    "answer",
+                    "rexford",
+                    "gold",
+                    List.of(
+                        Map.of("turn", "t1", "forgotten", true, "statesAnswer", true),
+                        Map.of("turn", "t2", "forgotten", false, "statesAnswer", false)),
+                    "carriersBefore",
+                    List.of(
+                        Map.of(
+                            "sourceTurns",
+                            List.of("t1"),
+                            "currentAfter",
+                            false,
+                            "retiredBy",
+                            List.of("SOURCE_RETIRED"))))));
+  }
 }

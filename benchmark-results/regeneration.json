@@ -137,6 +137,13 @@
     },
     "2026-12-03-226-blend-normalisation": {
       "steps": [{"run": ["python3", "summarize.py"], "stdout": "results.md"}]
+    },
+    "2026-12-04-c12-session-facts": {
+      "steps": [
+        {"run": ["python3", "summarize.py"], "stdout_in": "README.md"},
+        {"run": ["python3", "summarize_diagnostic.py"], "stdout_in": "README.md"},
+        {"run": ["python3", "rescore_amended.py"], "stdout_in": "README.md"}
+      ]
     }
   }
 }

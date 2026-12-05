@@ -1253,6 +1253,30 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * Forgets one turn of a session as the caller, refused as {@link #append(Principal, MemoryScope,
+   * MemoryMessage)} is (#278). The cascade reaches what the session owner's agent promoted from the
+   * turn and what the caller's own agent promoted from it, never another agent's (owner decision
+   * 2026-12-05). The answer names only memories the caller may read (#512 review): what the usual
+   * cascade then retires may be another agent's.
+   */
+  public WorkingMemorySessions.TurnForgotten forgetTurn(
+      Principal who, MemoryScope session, String turnId) {
+    requireWritable(who, session, "forget a turn");
+    var segment = session.segment();
+    // The caller's own agent is the principal's, never the one the scope names (owner decision
+    // 2026-12-05: the owner's facts and the caller's own, never another agent's).
+    var callerAgent =
+        who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT
+            ? Optional.of(who.id())
+            : Optional.<String>empty();
+    return sessions
+        .forgetTurn(session, turnId, callerAgent, clock.instant())
+        .readableOnly(
+            id ->
+                engine.get(segment, id).filter(record -> secured.mayRead(who, record)).isPresent());
+  }
+
+  /**
    * Discards a session's working memory as the caller, refused as {@link #append(Principal,
    * MemoryScope, MemoryMessage)} is.
    */

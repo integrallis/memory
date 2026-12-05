@@ -292,6 +292,23 @@ public record WorkingMemory(
         scope, messages, summary, next, data, maxTokens, ttl, createdAt, lastAccessedAt);
   }
 
+  /**
+   * The turn with id {@code turnId} ({@link MemoryMessage#turnId()}), failed and hidden turns
+   * included (#278): a turn is forgotten by id whatever its marks.
+   */
+  public Optional<MemoryMessage> turn(String turnId) {
+    Objects.requireNonNull(turnId, "turnId");
+    return messages.stream().filter(message -> message.turnId().equals(turnId)).findFirst();
+  }
+
+  /** The same session without the turn whose id is {@code turnId}; unchanged when none (#278). */
+  public WorkingMemory withoutTurn(String turnId) {
+    Objects.requireNonNull(turnId, "turnId");
+    var next = messages.stream().filter(message -> !message.turnId().equals(turnId)).toList();
+    return new WorkingMemory(
+        scope, next, summary, staged, data, maxTokens, ttl, createdAt, lastAccessedAt);
+  }
+
   /** Every currently-unconsumed message marked as consumed by extraction at {@code at}. */
   public WorkingMemory withMessagesPersisted(Instant at) {
     var next =

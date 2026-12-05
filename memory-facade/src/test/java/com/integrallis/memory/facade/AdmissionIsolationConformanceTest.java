@@ -345,6 +345,9 @@ class AdmissionIsolationConformanceTest {
           "Memory.knownPredicates(Principal,MemoryScope,int)",
           "SecuredMemoryStore.knownPredicates(Principal,MemoryScope,int)",
           "Memory.clearSession(Principal,MemoryScope)",
+          // #278: forgets a session turn and retires or flags what was promoted from it; refused
+          // as clearSession is (a direct cell in AgentIsolationConformanceTest).
+          "Memory.forgetTurn(Principal,MemoryScope,String)",
           "Memory.compactSession(Principal,MemoryScope,Summarizer,int)",
           "Memory.consolidate(Principal,MemoryScope,String,Duration,int,Summarizer)",
           "Memory.consolidation(Principal,MemoryScope,Summarizer,int,int)",

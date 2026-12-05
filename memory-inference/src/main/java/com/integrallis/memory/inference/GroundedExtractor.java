@@ -45,6 +45,11 @@ import java.util.function.Function;
  *
  * <p>Takes any {@code Function<String, String>} from prompt to completion, so a {@code
  * TextGenerationModel}, a routed remote model, or a test script plug in identically.
+ *
+ * <p>It does not name source turns ({@code ExtractedMemory#sourceTurnIds()} is empty, #278): the
+ * line contract carries no turn reference. A memory it extracts therefore names every turn its pass
+ * was offered, and forgetting one of those turns marks the promoted fact {@code staleSource} under
+ * {@code retire-exclusive}, retiring it only once every one of them is forgotten.
  */
 public final class GroundedExtractor implements MemoryExtractor {
 

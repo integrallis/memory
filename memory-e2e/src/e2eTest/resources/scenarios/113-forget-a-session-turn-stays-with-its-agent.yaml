@@ -1,0 +1,90 @@
+name: forget-a-session-turn-stays-with-its-agent
+source: "#512 review of #278: turn ids are times and the session key names no agent, so DELETE /api/v1/sessions/{id}/messages/{turnId} must reach only what the session's own incarnation promoted, for the session owner's agent, and name nothing the caller cannot read"
+story: >-
+  With agent memories private, the planner tells a session a secret, promotes it and clears the
+  session. The coder later opens a session with the same id and says something at the same instant,
+  so its turn has the same id as the planner's. Forgetting the coder's turn retires nothing of the
+  planner's and names nothing of it. Then, in a session the user opened (which every agent of the
+  user may write), the coder forgets the planner's turn: the turn leaves the transcript, but the
+  planner's private fact is neither retired nor named.
+# Synthetic functional fixture, not a benchmark. The session path's own extractor (TurnExtractor),
+# no model.
+server:
+  env:
+    MEMORY_DERIVED_ON_SOURCE_RETIRED: retire-exclusive
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+  config:
+    embedder: gemma
+    facts: "false"
+    derivedOnSourceRetired: retire-exclusive
+    profile.isolation.agent-private: "true"
+steps:
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: dana, agentId: planner, role: user, content: "Planner secret: the launch code is 4471.", occurredAt: "2026-03-01T00:00:00Z"}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/s1/promote?userId=dana&agentId=planner"}
+    expect:
+      fields: {data.promoted: "1"}
+  - request: {method: DELETE, path: "/api/v1/sessions/s1?userId=dana&agentId=planner"}
+    expect: {status: 200}
+  - note: the coder reopens s1 and speaks at the same instant, so its turn takes the same id
+    request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: dana, agentId: coder, role: user, content: "Coder: the build is green.", occurredAt: "2026-03-01T00:00:00Z"}}
+    expect: {status: 201}
+  - request: {method: GET, path: "/api/v1/sessions/s1?userId=dana&agentId=coder"}
+    save: {coderTurn: data.messages.0.id}
+  - request: {method: DELETE, path: "/api/v1/sessions/s1/messages/${coderTurn}?userId=dana&agentId=coder"}
+    expect:
+      status: 200
+      count: {data.retired: 0, data.flagged: 0, data.untouched: 0}
+  - recall: {userId: dana, agentId: planner, query: "What is the launch code?", limit: 5}
+    expect:
+      contains: ["4471"]
+  - note: a session the user opened, which every agent of the user may write
+    request: {method: POST, path: /api/v1/sessions/s2/messages, body: {userId: dana, role: user, content: "Kickoff notes for the release."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/s2/messages, body: {userId: dana, agentId: planner, role: user, content: "Planner secret: the vault code is 9902."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/s2/promote?userId=dana&agentId=planner"}
+    expect:
+      fields: {data.promoted: "2"}
+  - request: {method: GET, path: "/api/v1/sessions/s2?userId=dana&agentId=coder"}
+    save: {plannerTurn: data.messages.1.id}
+  - request: {method: DELETE, path: "/api/v1/sessions/s2/messages/${plannerTurn}?userId=dana&agentId=coder"}
+    expect:
+      status: 200
+      count: {data.retired: 0, data.flagged: 0, data.untouched: 0}
+  - request: {method: GET, path: "/api/v1/sessions/s2?userId=dana"}
+    expect:
+      excludes: ["9902"]
+      contains: ["Kickoff notes"]
+  - recall: {userId: dana, agentId: planner, query: "What is the vault code?", limit: 5}
+    expect:
+      contains: ["9902"]
+  - note: "owner decision 2026-12-05 (also caller's own): in a session the user opened, the planner forgetting its own turn retires its own fact, and forgetting the coder's turn reaches nothing of the coder's"
+    request: {method: POST, path: /api/v1/sessions/s3/messages, body: {userId: dana, role: user, content: "Kickoff notes for the audit."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/s3/messages, body: {userId: dana, agentId: coder, role: user, content: "Coder note: the audit build is green."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/s3/promote?userId=dana&agentId=coder"}
+    expect:
+      fields: {data.promoted: "2"}
+  - request: {method: POST, path: /api/v1/sessions/s3/messages, body: {userId: dana, agentId: planner, role: user, content: "Planner note: the audit starts on Tuesday."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/s3/promote?userId=dana&agentId=planner"}
+    expect:
+      fields: {data.promoted: "1"}
+  - request: {method: GET, path: "/api/v1/sessions/s3?userId=dana&agentId=planner"}
+    save: {coderTurn: data.messages.1.id, plannerTurn: data.messages.2.id}
+  - request: {method: DELETE, path: "/api/v1/sessions/s3/messages/${coderTurn}?userId=dana&agentId=planner"}
+    expect:
+      status: 200
+      count: {data.retired: 0, data.flagged: 0, data.untouched: 0}
+  - recall: {userId: dana, agentId: coder, query: "Is the audit build green?", limit: 5}
+    expect:
+      contains: ["audit build is green"]
+  - request: {method: DELETE, path: "/api/v1/sessions/s3/messages/${plannerTurn}?userId=dana&agentId=planner"}
+    expect:
+      status: 200
+      count: {data.retired: 1, data.flagged: 0, data.untouched: 0}
+  - recall: {userId: dana, agentId: planner, query: "When does the audit start?", limit: 5}
+    expect:
+      excludes: ["Tuesday"]

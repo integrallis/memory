@@ -1880,6 +1880,310 @@ public final class MemoryStore implements AutoCloseable {
     return true;
   }
 
+  /**
+   * What forgetting one session turn did to the long-term memories promoted from it (#278).
+   *
+   * @param retired retired under {@code retire-exclusive}: promoted from the turn, or a summary
+   *     that folded what was, with no supporting turn left
+   * @param flagged marked {@code staleSource}
+   * @param untouched left as they are under {@code off}
+   * @param downstreamRetired what the usual cascade (#267) then retired because it was derived from
+   *     a memory retired here
+   * @param downstreamFlagged what the usual cascade then marked {@code staleSource}
+   */
+  public record TurnCascade(
+      List<String> retired,
+      List<String> flagged,
+      List<String> untouched,
+      List<String> downstreamRetired,
+      List<String> downstreamFlagged) {
+    public TurnCascade {
+      retired = List.copyOf(retired);
+      flagged = List.copyOf(flagged);
+      untouched = List.copyOf(untouched);
+      downstreamRetired = List.copyOf(downstreamRetired);
+      downstreamFlagged = List.copyOf(downstreamFlagged);
+    }
+  }
+
+  /**
+   * Whether any memory of {@code owner}'s segment, in any state, was promoted from the turn {@code
+   * turnId} of this incarnation of the session (#278): what lets a turn compaction already folded
+   * out of the transcript still be forgotten.
+   *
+   * @param owner the session's scope as it was opened, naming its owning agent if any
+   * @param incarnation the session's incarnation ({@code WorkingMemorySessions.INCARNATION_KEY});
+   *     null for a session that has none, which reaches nothing
+   */
+  public boolean sessionTurnNamed(
+      MemoryScope owner, Optional<String> callerAgent, String incarnation, String turnId) {
+    Objects.requireNonNull(owner, "owner");
+    Objects.requireNonNull(callerAgent, "callerAgent");
+    Objects.requireNonNull(turnId, "turnId");
+    for (var record : segmentRecords(owner)) {
+      if (promotedFromSession(record, owner, callerAgent, incarnation)
+          && sessionTurnsOf(record).contains(turnId)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * The derived-source cascade (#267) for a forgotten session turn (#278).
+   *
+   * <p>Reached: every memory of the segment promoted from {@code turnId} of this incarnation of the
+   * session, by the session owner's agent or by the caller's own agent (owner decision 2026-12-05),
+   * never by another agent. Both come from engine provenance a caller cannot state: the turn ids
+   * ({@code WorkingMemorySessions.SOURCE_TURNS}) and the session incarnation ({@code
+   * WorkingMemorySessions.SOURCE_SESSION}). A turn id is a time and the session key names no agent,
+   * so without both a session id used again, by the same agent or another, would reach what an
+   * earlier incarnation promoted. A memory promoted before incarnations were stamped is not
+   * reached.
+   *
+   * <p>A reached memory consolidation already folded (retired into a summary) is walked through to
+   * the summary, and on through any fold above it, so a summary of forgotten turns is reached too.
+   *
+   * <p>Under {@code retire-exclusive} a reached memory with no supporting turn left is retired with
+   * reason {@code SOURCE_RETIRED}: for a promoted memory, none of its source turns is {@code
+   * liveTurn}; for a summary, every source is retired, and every source folded into it has no
+   * supporting turn left. A source promoted from another session or incarnation, or not from a
+   * session at all, counts as supporting. One with support left, and every one under {@code flag},
+   * is marked {@code staleSource} naming the turn; under {@code off} they are listed untouched. A
+   * retirement refused by the write policy is journalled and flagged, as for a retired record's
+   * derivations. What was derived from a retired memory in turn follows the usual cascade, and is
+   * reported apart.
+   *
+   * @param owner the session's scope as it was opened, naming its owning agent if any
+   * @param callerAgent the agent of the principal forgetting the turn, empty for none: what it
+   *     promoted from the turn is reached too, as in a session the user opened
+   * @param incarnation the session's incarnation; null reaches nothing
+   * @param liveTurn whether a turn of this incarnation still supports what names it: every turn not
+   *     forgotten, including one compaction folded out of the transcript
+   */
+  public TurnCascade sessionTurnForgotten(
+      MemoryScope owner,
+      Optional<String> callerAgent,
+      String incarnation,
+      String turnId,
+      java.util.function.Predicate<String> liveTurn,
+      Instant at) {
+    Objects.requireNonNull(owner, "owner");
+    Objects.requireNonNull(callerAgent, "callerAgent");
+    Objects.requireNonNull(turnId, "turnId");
+    Objects.requireNonNull(liveTurn, "liveTurn");
+    Objects.requireNonNull(at, "at");
+    owner
+        .sessionId()
+        .orElseThrow(() -> new IllegalArgumentException("a session scope names its session"));
+    var policy = derivedSourcePolicy;
+    var retired = new ArrayList<String>();
+    var flagged = new ArrayList<String>();
+    var untouched = new ArrayList<String>();
+    var cascaded =
+        collectingDerived(
+            () -> {
+              synchronized (writeLock) {
+                var reached = new java.util.LinkedHashMap<String, MemoryRecord>();
+                var folded = new java.util.ArrayDeque<MemoryRecord>();
+                for (var record : segmentRecords(owner)) {
+                  if (!promotedFromSession(record, owner, callerAgent, incarnation)
+                      || !sessionTurnsOf(record).contains(turnId)) {
+                    continue;
+                  }
+                  if (isCurrent(record)) {
+                    reached.put(record.id(), record);
+                  } else {
+                    folded.add(record);
+                  }
+                }
+                // Through what consolidation folded, to the summary that restates it now.
+                var walked = new java.util.HashSet<String>();
+                MemoryRecord next;
+                while ((next = folded.poll()) != null) {
+                  if (!walked.add(next.id())) {
+                    continue;
+                  }
+                  for (var derived : derivedOf(next.scope(), next.id())) {
+                    if (!foldedInto(next, derived)) {
+                      continue;
+                    }
+                    if (isCurrent(derived)) {
+                      reached.putIfAbsent(derived.id(), derived);
+                    } else {
+                      folded.add(derived);
+                    }
+                  }
+                }
+                for (var record : reached.values()) {
+                  if (policy == com.integrallis.memory.api.model.DerivedSourcePolicy.OFF) {
+                    untouched.add(record.id());
+                    continue;
+                  }
+                  if (policy
+                          == com.integrallis.memory.api.model.DerivedSourcePolicy.RETIRE_EXCLUSIVE
+                      && supportGone(
+                          record,
+                          owner,
+                          callerAgent,
+                          incarnation,
+                          liveTurn,
+                          new java.util.HashSet<>())) {
+                    var refusal =
+                        retirementRefusal(
+                            Optional.of(
+                                com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION),
+                            writePolicies.forScope(record.scope()),
+                            "retire derived memories");
+                    if (refusal == null) {
+                      retireForgottenTurn(record, turnId, at);
+                      retired.add(record.id());
+                      continue;
+                    }
+                    journalConsolidation(
+                        record,
+                        AdmissionJournal.Outcome.REFUSED,
+                        turnId,
+                        "memory kept current although no supporting turn is left: " + refusal,
+                        com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+                        at);
+                  }
+                  flagDerived(record, turnId, "FORGOTTEN", at, new java.util.HashSet<>());
+                  flagged.add(record.id());
+                }
+              }
+              return null;
+            });
+    var direct = new java.util.HashSet<String>(retired);
+    direct.addAll(flagged);
+    direct.addAll(untouched);
+    var downstreamRetired = new ArrayList<String>();
+    var downstreamFlagged = new ArrayList<String>();
+    for (var id : cascaded.derived()) {
+      if (direct.contains(id)) {
+        continue;
+      }
+      var record = get(owner, id).orElse(null);
+      if (record == null) {
+        continue;
+      }
+      (isCurrent(record) ? downstreamFlagged : downstreamRetired).add(id);
+    }
+    return new TurnCascade(retired, flagged, untouched, downstreamRetired, downstreamFlagged);
+  }
+
+  /**
+   * Whether {@code record} was promoted from {@code owner}'s session in the incarnation {@code
+   * incarnation}, by the owning agent (none when the session has none) or by {@code callerAgent},
+   * read from engine provenance.
+   */
+  private static boolean promotedFromSession(
+      MemoryRecord record, MemoryScope owner, Optional<String> callerAgent, String incarnation) {
+    var agent = record.scope().agentId();
+    return incarnation != null
+        && owner.sessionId().equals(record.scope().sessionId())
+        && (owner.agentId().equals(agent) || callerAgent.equals(agent))
+        && incarnation.equals(record.metadata().get(WorkingMemorySessions.SOURCE_SESSION));
+  }
+
+  private static List<String> sessionTurnsOf(MemoryRecord record) {
+    return com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+        record.metadata().get(WorkingMemorySessions.SOURCE_TURNS));
+  }
+
+  /**
+   * Whether consolidation folded {@code source} into {@code summary}: every retirement of it that
+   * the cascade reacts to names the summary as its cause, by the summary's content hash as it was
+   * written. A {@code staleSource} mark the cascade added since changes that hash, so the summary
+   * is also matched without it.
+   */
+  private static boolean foldedInto(MemoryRecord source, MemoryRecord summary) {
+    var claims =
+        source.validity().invalidations().stream()
+            .filter(claim -> CASCADING_REASONS.contains(claim.reason()))
+            .toList();
+    if (claims.isEmpty()) {
+      return false;
+    }
+    var hashes =
+        new java.util.HashSet<>(
+            List.of(
+                summary.contentHash(),
+                summary
+                    .withoutMetadata(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY)
+                    .contentHash()));
+    return claims.stream()
+        .allMatch(claim -> claim.causeContentHash().map(hashes::contains).orElse(false));
+  }
+
+  /**
+   * Whether nothing supports {@code record} any more once a session turn is forgotten (#278): a
+   * memory promoted from this incarnation of the session when none of its source turns is live; one
+   * promoted from another session or incarnation never; a summary when every source is retired and
+   * every source folded into it has no support left either.
+   */
+  private boolean supportGone(
+      MemoryRecord record,
+      MemoryScope owner,
+      Optional<String> callerAgent,
+      String incarnation,
+      java.util.function.Predicate<String> liveTurn,
+      java.util.Set<String> visited) {
+    if (!visited.add(record.id())) {
+      return false;
+    }
+    var turns = sessionTurnsOf(record);
+    if (!turns.isEmpty()) {
+      return promotedFromSession(record, owner, callerAgent, incarnation)
+          && turns.stream().noneMatch(liveTurn);
+    }
+    var sources = com.integrallis.memory.api.model.Derivation.sourceIdsOf(record);
+    if (sources.isEmpty()) {
+      return false;
+    }
+    for (var sourceId : sources) {
+      var source = get(record.scope(), sourceId).orElse(null);
+      if (source == null) {
+        continue;
+      }
+      if (isCurrent(source)) {
+        return false;
+      }
+      if (foldedInto(source, record)
+          && !supportGone(source, owner, callerAgent, incarnation, liveTurn, visited)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Closes a memory with no supporting session turn left, journalled RETIRED naming the turn. */
+  private void retireForgottenTurn(MemoryRecord derived, String turnId, Instant at) {
+    var from = derived.validity().validFrom();
+    var claim =
+        InvalidationClaim.of(
+                at.isBefore(from) ? from : at,
+                InvalidationReason.SOURCE_RETIRED,
+                DERIVATION_WRITER,
+                at)
+            .withProvenance(turnId);
+    writeWithExistingEmbedding(derived.withValidity(derived.validity().invalidate(claim)));
+    commitIndexes();
+    journalConsolidation(
+        derived,
+        AdmissionJournal.Outcome.RETIRED,
+        turnId,
+        "retired by SOURCE_RETIRED: no supporting session turn of "
+            + derived.id()
+            + " is left (last forgotten "
+            + turnId
+            + ")",
+        com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+        at);
+    closeStaleItems(derived, "no supporting session turn left; retired by SOURCE_RETIRED", at);
+    noteCascaded(derived.id());
+  }
+
   /** Closes a derived record whose sources are all retired, journalled RETIRED naming the last. */
   private void retireDerived(
       MemoryRecord derived, MemoryRecord source, String reasons, Instant at) {

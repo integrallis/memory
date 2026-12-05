@@ -331,6 +331,9 @@ public class ConfigController {
     config.put("sessionStagedFailedTurn", String.valueOf(discards.stagedFailedTurn()));
     // Staged memories extracted from a turn a framework then hid (#349).
     config.put("sessionStagedHiddenTurn", String.valueOf(discards.stagedHiddenTurn()));
+    // Staged memories extracted from a session turn forgotten through
+    // DELETE /api/v1/sessions/{id}/messages/{turnId} (#278).
+    config.put("sessionStagedForgottenTurn", String.valueOf(discards.stagedForgottenTurn()));
     // The embedder's window is handled, not relayed as a refusal (#65): the policy's name and how
     // often it has been hit, so an arm can report what fraction of its texts were pooled.
     var longTexts = memory.longTexts();

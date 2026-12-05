@@ -1,0 +1,27 @@
+name: forget-a-session-turn-policy-off
+source: "#278: with memory.server.derived.on-source-retired at its default (off), forgetting a session turn removes the turn and reports the facts derived from it as untouched, so the effect is visible"
+story: >-
+  The same two messages and the same forget on a server that leaves derived records alone. The turn
+  leaves the session, and the response names the fact derived from it as untouched, which stays
+  recallable.
+# Synthetic functional fixture, not a benchmark.
+server:
+  config:
+    embedder: gemma
+    facts: "false"
+    derivedOnSourceRetired: "off"
+steps:
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: quill, role: user, content: "I moved to Lisbon last spring."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/s1/promote?userId=quill"}
+    expect:
+      fields: {data.promoted: "1"}
+  - request: {method: GET, path: "/api/v1/sessions/s1?userId=quill"}
+    save: {lisbonTurn: data.messages.0.id}
+  - request: {method: DELETE, path: "/api/v1/sessions/s1/messages/${lisbonTurn}?userId=quill"}
+    expect:
+      count: {data.retired: 0, data.flagged: 0, data.untouched: 1}
+      fields: {data.policy: "off"}
+  - recall: {userId: quill, query: "Where did Quill move?", limit: 5}
+    expect:
+      contains: ["Lisbon"]

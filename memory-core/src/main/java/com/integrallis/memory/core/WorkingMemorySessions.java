@@ -150,6 +150,7 @@ public final class WorkingMemorySessions {
   private final AtomicLong stagedErased = new AtomicLong();
   private final AtomicLong stagedFailedTurn = new AtomicLong();
   private final AtomicLong stagedHiddenTurn = new AtomicLong();
+  private final AtomicLong stagedForgottenTurn = new AtomicLong();
 
   /**
    * Prefixes of session-data keys that hold something about one turn, followed by its turn id
@@ -202,7 +203,8 @@ public final class WorkingMemorySessions {
       long stagedUnverified,
       long stagedErased,
       long stagedFailedTurn,
-      long stagedHiddenTurn) {}
+      long stagedHiddenTurn,
+      long stagedForgottenTurn) {}
 
   /**
    * What one {@link #expireIdle} pass removed.
@@ -833,6 +835,190 @@ public final class WorkingMemorySessions {
   public static final String SOURCE_TURNS = "wm.sourceTurns";
 
   /**
+   * Metadata a promoted memory carries naming the incarnation of the session it was promoted from
+   * ({@link #INCARNATION_KEY}), beside {@link #SOURCE_TURNS} (#278, #512 review). A turn id is a
+   * time and the session key names no agent, so a session id cleared and opened again, by the same
+   * agent or another, gives its turns the ids an earlier incarnation's turns had; forgetting a turn
+   * reaches only what this incarnation promoted. Only the engine stamps it ({@code
+   * EngineProvenance}).
+   */
+  public static final String SOURCE_SESSION = "wm.sourceSession";
+
+  /**
+   * Session data: this incarnation of the session, a random id the engine gives a session when it
+   * is first written and keeps until it is cleared, expires or is erased (#278). A caller's save
+   * cannot set or change it.
+   */
+  public static final String INCARNATION_KEY = "wm.incarnation";
+
+  /**
+   * Session data: the ids of the turns forgotten in this incarnation of the session, separated by
+   * commas (#278). A turn not listed still supports what was promoted from it, whether it is in the
+   * transcript or compaction folded it out; a turn listed can be forgotten again, which runs the
+   * cascade again. Only {@link #forgetTurn} adds to it; a caller's save cannot set or change it.
+   */
+  public static final String FORGOTTEN_TURNS_KEY = "wm.forgottenTurns";
+
+  /**
+   * What forgetting one session turn did (#278).
+   *
+   * @param found whether the session held the turn, in its transcript, folded out of it by
+   *     compaction (found through what was promoted from it), or forgotten before; nothing changed
+   *     when it did not
+   * @param stagedDropped staged memories extracted from the turn, dropped unpromoted
+   * @param retired long-term memories derived from the turn that the cascade retired
+   * @param flagged long-term memories derived from it that the cascade marked {@code staleSource}
+   * @param untouched long-term memories derived from it that the policy in force left as they are
+   * @param downstreamRetired what the usual cascade (#267) then retired, derived from a memory
+   *     retired here
+   * @param downstreamFlagged what the usual cascade then marked {@code staleSource}
+   * @param policy the derived-source policy the cascade ran under
+   */
+  public record TurnForgotten(
+      boolean found,
+      int stagedDropped,
+      List<String> retired,
+      List<String> flagged,
+      List<String> untouched,
+      List<String> downstreamRetired,
+      List<String> downstreamFlagged,
+      String policy) {
+    public TurnForgotten {
+      retired = List.copyOf(retired);
+      flagged = List.copyOf(flagged);
+      untouched = List.copyOf(untouched);
+      downstreamRetired = List.copyOf(downstreamRetired);
+      downstreamFlagged = List.copyOf(downstreamFlagged);
+    }
+
+    /**
+     * The same result naming only the memories {@code readable} accepts (#512 review): a caller is
+     * never told the id of a memory it may not read, whatever the cascade did to it.
+     */
+    public TurnForgotten readableOnly(java.util.function.Predicate<String> readable) {
+      Objects.requireNonNull(readable, "readable");
+      return new TurnForgotten(
+          found,
+          stagedDropped,
+          retired.stream().filter(readable).toList(),
+          flagged.stream().filter(readable).toList(),
+          untouched.stream().filter(readable).toList(),
+          downstreamRetired.stream().filter(readable).toList(),
+          downstreamFlagged.stream().filter(readable).toList(),
+          policy);
+    }
+  }
+
+  /**
+   * Forgets one turn of a session (#278): the turn leaves the transcript, a memory staged from it
+   * is dropped ({@link Discard#FORGOTTEN_TURN}), the turn is recorded as forgotten in this
+   * incarnation ({@link #FORGOTTEN_TURNS_KEY}), and the long-term memories promoted from it are
+   * handed to the derived-source cascade (#267, {@link MemoryStore#sessionTurnForgotten}).
+   *
+   * <p>Reached: what this incarnation of the session promoted from the turn ({@link
+   * #SOURCE_SESSION}), by the agent that owns the session or the caller's own agent, named by the
+   * engine's {@link #SOURCE_TURNS} (never {@code derivedFrom}, which a caller may state), and a
+   * summary that folded any of it. Under {@code retire-exclusive} a memory left with no supporting
+   * turn is retired ({@code SOURCE_RETIRED}); one with support left, and every one under {@code
+   * flag}, is marked {@code staleSource}; under {@code off} they are left as they are and listed as
+   * untouched. A turn not forgotten supports what names it, in the transcript or folded out of it
+   * by compaction. A session-path fact names its own turn ({@link
+   * com.integrallis.memory.api.extraction.ExtractedMemory#sourceTurnIds()}), so its case is exact.
+   *
+   * <p>A turn compaction folded out of the transcript is found through what was promoted from it. A
+   * turn of a session that was cleared, expired or erased is not found: that incarnation is gone,
+   * and what it promoted is forgotten by id. Forgetting is retirement, not erasure: a retired
+   * memory stays in history and the journal; erasure deletes.
+   *
+   * <p>The transcript and the forgotten mark are written first, under the session's lock, then the
+   * cascade runs. If the cascade fails, forgetting the same turn again finds it by the mark and
+   * runs the cascade again; so does forgetting it again after the policy changed.
+   *
+   * <p>Besides what the session owner's agent promoted from the turn, what the caller's own agent
+   * ({@code callerAgent}, empty for none, whatever agent {@code session} names) promoted from it is
+   * reached (owner decision 2026-12-05, "also caller's own"), so an agent forgetting a turn of a
+   * session the user opened retires its own fact. Another agent's facts are never reached.
+   *
+   * @param turnId the turn's id ({@link MemoryMessage#turnId()})
+   * @param callerAgent the agent of the principal forgetting the turn, empty for none
+   */
+  public TurnForgotten forgetTurn(
+      MemoryScope session, String turnId, Optional<String> callerAgent, Instant now) {
+    Objects.requireNonNull(turnId, "turnId");
+    Objects.requireNonNull(callerAgent, "callerAgent");
+    return serialized(
+        session,
+        () -> {
+          var current = get(session, now).orElse(null);
+          var policy = longTerm.derivedSourcePolicy().configName();
+          var notFound =
+              new TurnForgotten(
+                  false, 0, List.of(), List.of(), List.of(), List.of(), List.of(), policy);
+          if (current == null || turnId.isEmpty() || turnId.contains(",")) {
+            return notFound;
+          }
+          var owner = current.scope();
+          var incarnation = current.data().get(INCARNATION_KEY);
+          var forgotten = forgottenTurns(current);
+          var inTranscript = current.turn(turnId);
+          var key = turnKey(turnId);
+          var dropped =
+              current.staged().stream()
+                  .filter(
+                      record -> {
+                        var from = extractedFrom(record);
+                        return from.contains(key)
+                            || inTranscript.map(turn -> names(from, turn)).orElse(false);
+                      })
+                  .toList();
+          var found =
+              inTranscript.isPresent()
+                  || forgotten.contains(turnId)
+                  || !dropped.isEmpty()
+                  || longTerm.sessionTurnNamed(owner, callerAgent, incarnation, turnId);
+          if (!found) {
+            return notFound;
+          }
+          var updated = current;
+          if (inTranscript.isPresent()) {
+            updated = updated.retiring(List.of(inTranscript.get())).withoutTurn(turnId);
+          }
+          if (!dropped.isEmpty()) {
+            var ids = new java.util.HashSet<String>();
+            dropped.forEach(record -> ids.add(record.id()));
+            updated = updated.withoutStaged(ids);
+          }
+          forgotten.add(turnId);
+          var marked = String.join(",", forgotten);
+          // Written before the cascade runs: a failed cascade leaves the turn findable by its mark.
+          write(updated.touched(now), java.util.Map.of(), marked);
+          discard(session, Discard.FORGOTTEN_TURN, dropped, "extracted from a forgotten turn", now);
+          var cascade =
+              longTerm.sessionTurnForgotten(
+                  owner, callerAgent, incarnation, turnId, id -> !forgotten.contains(id), now);
+          return new TurnForgotten(
+              true,
+              dropped.size(),
+              cascade.retired(),
+              cascade.flagged(),
+              cascade.untouched(),
+              cascade.downstreamRetired(),
+              cascade.downstreamFlagged(),
+              policy);
+        });
+  }
+
+  /** The turns forgotten in this incarnation of {@code memory} ({@link #FORGOTTEN_TURNS_KEY}). */
+  private static java.util.LinkedHashSet<String> forgottenTurns(WorkingMemory memory) {
+    var out = new java.util.LinkedHashSet<String>();
+    var value = memory.data().get(FORGOTTEN_TURNS_KEY);
+    if (value != null && !value.isEmpty()) {
+      out.addAll(java.util.Arrays.asList(value.split(",")));
+    }
+    return out;
+  }
+
+  /**
    * Marks a user turn whose model call failed (#296), under the session's lock. The turn stays in
    * the transcript, marked {@link MemoryMessage#isFailed()}, and from then on is left out of
    * extraction, compaction's summary, dreaming and every surface that hands earlier turns to a
@@ -960,7 +1146,11 @@ public final class WorkingMemorySessions {
    * sharing a time, role and words are still two.
    */
   private static String turnKey(MemoryMessage message) {
-    return digest("id" + SEP + message.turnId());
+    return turnKey(message.turnId());
+  }
+
+  private static String turnKey(String turnId) {
+    return digest("id" + SEP + turnId);
   }
 
   /** How {@link #EXTRACTED_FROM} named a turn before turns had ids: its role, time and words. */
@@ -1746,7 +1936,8 @@ public final class WorkingMemorySessions {
         stagedUnverified.get(),
         stagedErased.get(),
         stagedFailedTurn.get(),
-        stagedHiddenTurn.get());
+        stagedHiddenTurn.get(),
+        stagedForgottenTurn.get());
   }
 
   private Sweep sweep(String prefix, Instant now) {
@@ -1800,7 +1991,8 @@ public final class WorkingMemorySessions {
       MemoryScope session, Discard reason, List<MemoryRecord> dropped, String why, Instant now) {
     if (reason != Discard.OVERWRITTEN
         && reason != Discard.FAILED_TURN
-        && reason != Discard.HIDDEN_TURN) {
+        && reason != Discard.HIDDEN_TURN
+        && reason != Discard.FORGOTTEN_TURN) {
       // The session itself is gone (cleared, expired, erased, or a task's scope ended): so are its
       // attachments.
       deleteAttachments(attachmentPrefix(session), stored -> true);
@@ -1835,6 +2027,7 @@ public final class WorkingMemorySessions {
           case ERASED -> stagedErased;
           case FAILED_TURN -> stagedFailedTurn;
           case HIDDEN_TURN -> stagedHiddenTurn;
+          case FORGOTTEN_TURN -> stagedForgottenTurn;
         };
     counter.addAndGet(dropped.size());
     var announced = List.copyOf(dropped);
@@ -1935,6 +2128,18 @@ public final class WorkingMemorySessions {
    * extracted from turns takes theirs.
    */
   private void write(WorkingMemory memory, java.util.Map<String, Long> newStaged) {
+    write(memory, newStaged, null);
+  }
+
+  /**
+   * As {@link #write(WorkingMemory, java.util.Map)}, with {@code forgotten}, when not null, as the
+   * session's new {@link #FORGOTTEN_TURNS_KEY}. The engine's own session data is never taken from
+   * {@code memory}: {@link #INCARNATION_KEY} is the stored session's, or a new one for a new
+   * session, and {@link #FORGOTTEN_TURNS_KEY} the stored session's unless {@code forgotten}
+   * replaces it, so a caller's save can neither join another incarnation nor mark a turn forgotten.
+   */
+  private void write(
+      WorkingMemory memory, java.util.Map<String, Long> newStaged, String forgotten) {
     var key = keyOf(memory.scope());
     requireLocked(key);
     var current = longTerm.erasureEpoch(memory.scope());
@@ -1946,6 +2151,7 @@ public final class WorkingMemorySessions {
             // a new session, not a continuation of the erased one.
             .filter(stamped -> stamped.session() >= current)
             .orElse(null);
+    memory = withEngineData(memory, previous == null ? null : previous.memory(), forgotten);
     var messageStamps = new HashMap<String, Long>();
     var stagedStamps = new HashMap<String, Long>();
     if (previous != null) {
@@ -1973,6 +2179,24 @@ public final class WorkingMemorySessions {
         encodeStamped(
             new Stamped(
                 previous == null ? current : previous.session(), memory, messages, staged)));
+  }
+
+  /** {@code memory} with the engine's session data as {@link #write} keeps it (#278). */
+  private static WorkingMemory withEngineData(
+      WorkingMemory memory, WorkingMemory previous, String forgotten) {
+    var prior = previous == null ? Map.<String, String>of() : previous.data();
+    var incarnation = prior.get(INCARNATION_KEY);
+    var marked = forgotten != null ? forgotten : prior.get(FORGOTTEN_TURNS_KEY);
+    var data = new java.util.LinkedHashMap<>(memory.data());
+    data.put(
+        INCARNATION_KEY,
+        incarnation != null ? incarnation : java.util.UUID.randomUUID().toString());
+    if (marked == null || marked.isEmpty()) {
+      data.remove(FORGOTTEN_TURNS_KEY);
+    } else {
+      data.put(FORGOTTEN_TURNS_KEY, marked);
+    }
+    return data.equals(memory.data()) ? memory : withData(memory, data);
   }
 
   /** Marks the per-element stamps that follow a session's own stamp (#317). */
@@ -2248,6 +2472,12 @@ public final class WorkingMemorySessions {
         // Engine provenance (EngineProvenance): the session's own ids for the turns this memory
         // came from, which a caller's write may not state, unlike derivedFrom.
         promoted = promoted.withMetadata(SOURCE_TURNS, String.join(",", sourceTurns));
+        var incarnation = memory.data().get(INCARNATION_KEY);
+        if (incarnation != null) {
+          // Which incarnation of the session those ids belong to (#512 review): a turn id is a
+          // time, and a session id used again gives its turns the same ids.
+          promoted = promoted.withMetadata(SOURCE_SESSION, incarnation);
+        }
       }
       if (promoted.metadata().get(com.integrallis.memory.api.provenance.WriteAuthority.KEY)
           == null) {
@@ -2381,7 +2611,7 @@ public final class WorkingMemorySessions {
         String.join(",", unconsumed.stream().map(WorkingMemorySessions::turnKey).toList());
     for (var extracted : extractor.extract(unconsumed, now)) {
       var metadata = new HashMap<String, String>();
-      metadata.put(EXTRACTED_FROM, offeredKeys);
+      metadata.put(EXTRACTED_FROM, extractedFromKeys(extracted, unconsumed, offeredKeys));
       if (!extracted.topics().isEmpty()) {
         metadata.put("topics", String.join(",", extracted.topics()));
       }
@@ -2458,6 +2688,28 @@ public final class WorkingMemorySessions {
           write(updated.touched(now), stamps);
           return List.copyOf(staged);
         });
+  }
+
+  /**
+   * What a staged memory names as its source turns (#278): the offered turns the extractor named
+   * ({@link com.integrallis.memory.api.extraction.ExtractedMemory#sourceTurnIds()}), so a
+   * session-path fact is single-source and the cascade's exclusive case is exact; every offered
+   * turn when it named none of them.
+   */
+  private static String extractedFromKeys(
+      com.integrallis.memory.api.extraction.ExtractedMemory extracted,
+      List<MemoryMessage> offered,
+      String allOffered) {
+    if (extracted.sourceTurnIds().isEmpty()) {
+      return allOffered;
+    }
+    var named = java.util.Set.copyOf(extracted.sourceTurnIds());
+    var keys =
+        offered.stream()
+            .filter(message -> named.contains(message.turnId()))
+            .map(WorkingMemorySessions::turnKey)
+            .toList();
+    return keys.isEmpty() ? allOffered : String.join(",", keys);
   }
 
   /** The same grounded text under the same type in the same segment is the same memory. */

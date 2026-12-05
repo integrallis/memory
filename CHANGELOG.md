@@ -4,6 +4,47 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Session turns (#278, owner decision "full"):
+  - `ExtractedMemory` gains `sourceTurnIds`: the turns a memory came from. The five-argument
+    constructor keeps its meaning (no sources named); the canonical constructor names them.
+    **Source-incompatible for record deconstruction patterns** over `ExtractedMemory`, which now
+    has six components.
+  - `TurnExtractor` (the session path's extractor) names each memory's own turn, so a promoted
+    session-path fact's `derivedFrom` and `wm.sourceTurns` name one turn rather than every turn of
+    the extraction pass. An extractor that names none keeps the old behaviour (every offered turn).
+  - `WorkingMemorySessions.forgetTurn`, `Memory.forgetTurn` and
+    `DELETE /api/v1/sessions/{id}/messages/{turnId}` forget one turn and cascade to what was
+    promoted from it through `wm.sourceTurns`, under the derived-source policy. Session responses
+    carry each turn's `id`.
+  - The cascade reaches only what this incarnation of the session promoted, by the agent that
+    owns the session or by the caller's own agent (the principal's, whatever agent the scope
+    names; owner decision 2026-12-05), never by another agent. In a session the user opened, an
+    agent forgetting a turn retires its own fact. A turn id is a time and the session key names no agent, so a session id
+    cleared and opened again (by the same agent or another) would otherwise reach facts an earlier
+    incarnation promoted. A session now carries an engine-kept incarnation id in its data
+    (`wm.incarnation`), and promotion stamps it on each fact (`wm.sourceSession`, a new reserved
+    engine-provenance key a caller cannot state). Facts promoted before this change carry no
+    incarnation and are not reached by forgetting a turn; forget them by id.
+  - A summary consolidation folded the episodes into is reached through them: retired when none of
+    its sources has a supporting turn left, flagged otherwise.
+  - A turn compaction folded out of the transcript can still be forgotten (found through what was
+    promoted from it), and counts as live until it is forgotten. A turn of a session that was
+    cleared, expired or erased answers 404; what that session promoted is forgotten by id.
+  - The forgotten turn is recorded in the session (`wm.forgottenTurns`) before the cascade runs, so
+    forgetting it again, after a failed cascade or a policy change, runs the cascade again.
+  - The answer adds `downstreamRetired` and `downstreamFlagged` (what the usual cascade then did)
+    and names only memories the caller may read.
+  - Forgetting a turn retires; it does not erase. Retired facts stay in history and the journal, and
+    under the default `off` policy nothing long-term changes (the facts are listed as `untouched`).
+  - `GroundedExtractor` does not name source turns, so a fact it extracts names every turn its pass
+    was offered, and forgetting one of them flags rather than retires it until all are forgotten.
+  - New: `WorkingMemoryListener.Discard.FORGOTTEN_TURN`, `Discards.stagedForgottenTurn`, and the
+    `/api/v1/config` counter `sessionStagedForgottenTurn`.
+  - `DerivedLeakSweep` gains the `session-facts:<policy>` arms (C12,
+    `benchmark-results/2026-12-04-c12-session-facts/`), with a per-loss breakdown. C12 fails its
+    frozen rule on one LoCoMo-10 question (`conv-26/qa12`) and passes the owner's amendment of
+    2026-12-05, re-scored from the recorded artifacts (`rescore_amended.py`); LongMemEval-S's
+    collateral population is 0 (no data), so #278 stays open for a sample that can measure it.
 - Trust follow-ups from the #515 re-review (#529):
   - `PUT /api/v1/memories/{type}/{id}` no longer releases a record held below REPORTED: new text
     over an UNTRUSTED record keeps the lower of its trust and what the request's credential earns

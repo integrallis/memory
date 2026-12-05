@@ -210,6 +210,38 @@ public class SessionController {
     return ResponseEntity.ok(ApiResponse.success(toResponse(sessionId, userId, caller, folded, 0)));
   }
 
+  /**
+   * Forgets one turn of the session (#278): it leaves the transcript, a memory staged from it is
+   * dropped, and what was promoted from it is handed to the derived-source cascade under {@code
+   * memory.server.derived.on-source-retired}. Answers what the cascade did, naming only memories
+   * the caller may read; 404 when the session holds no such turn.
+   */
+  @DeleteMapping("/{sessionId}/messages/{turnId}")
+  public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> forgetTurn(
+      @PathVariable String sessionId,
+      @PathVariable String turnId,
+      @RequestParam String userId,
+      @RequestParam(required = false) String namespace,
+      @RequestParam(required = false) String agentId) {
+    var caller = callerOf(userId, namespace, agentId, sessionId);
+    var result = memory.forgetTurn(caller.who(), caller.scope(), turnId);
+    if (!result.found()) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND)
+          .body(ApiResponse.error("No turn " + turnId + " in session " + sessionId));
+    }
+    var body = new java.util.LinkedHashMap<String, Object>();
+    body.put("sessionId", sessionId);
+    body.put("turnId", turnId);
+    body.put("policy", result.policy());
+    body.put("stagedDropped", result.stagedDropped());
+    body.put("retired", result.retired());
+    body.put("flagged", result.flagged());
+    body.put("untouched", result.untouched());
+    body.put("downstreamRetired", result.downstreamRetired());
+    body.put("downstreamFlagged", result.downstreamFlagged());
+    return ResponseEntity.ok(ApiResponse.success(body));
+  }
+
   @DeleteMapping("/{sessionId}")
   public ResponseEntity<ApiResponse<Void>> delete(
       @PathVariable String sessionId,
@@ -266,6 +298,7 @@ public class SessionController {
             .map(
                 m ->
                     new SessionResponse.Turn(
+                        m.turnId(),
                         m.role().name().toLowerCase(Locale.ROOT),
                         m.content(),
                         m.createdAt(),
