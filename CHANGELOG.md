@@ -102,9 +102,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
     reading a candidate and retiring it raises the candidate above the survivor, and it is kept.
   `CompactionSurvivorTest`, `CompactionTrustTest` (memory-core), `DreamMergeSurvivorTest`,
   `DreamRegroupSurvivorTest`, `CompactionRevertTest` (memory-facade), `CompactionPinTakeoverHttpTest`
-  (memory-server) and e2e `105-compaction-pin-cannot-take-over`. The e2e scenarios
-  `98-trust-verify-needs-a-verifier` and `99-trust-source-needs-its-credential` are renumbered 103
-  and 104: their numbers collided with existing scenarios, which fails the suite.
+  (memory-server) and e2e `105-compaction-pin-cannot-take-over`.
 - The vectors index's erasure compaction returns only once the retention bound holds (#481). It
   waited until every generation older than the compacted one was gone, so a pruner tick that fell
   between its two extra commits let it return with the compacted generation still on disk beside
