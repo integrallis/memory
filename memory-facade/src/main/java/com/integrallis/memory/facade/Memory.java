@@ -1262,12 +1262,18 @@ public final class Memory implements AutoCloseable {
 
   /**
    * Forgets one turn of a session as the caller, refused as {@link #append(Principal, MemoryScope,
-   * MemoryMessage)} is (#278).
+   * MemoryMessage)} is (#278). The answer names only memories the caller may read (#512 review):
+   * the cascade reaches what the session owner's agent promoted, and what the usual cascade then
+   * retires may be another agent's.
    */
   public WorkingMemorySessions.TurnForgotten forgetTurn(
       Principal who, MemoryScope session, String turnId) {
     requireWritable(who, session, "forget a turn");
-    return forgetTurn(session, turnId);
+    var segment = session.segment();
+    return forgetTurn(session, turnId)
+        .readableOnly(
+            id ->
+                engine.get(segment, id).filter(record -> secured.mayRead(who, record)).isPresent());
   }
 
   /**
