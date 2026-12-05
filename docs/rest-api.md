@@ -34,9 +34,12 @@ parameter and status code.
   never silently treated as none. Each record raised above `REPORTED` names what raised it in
   `metadata.trustRaisedBy` (the source credential, the verifier, or `okf-import`). `/api/v1/config`
   reports how many credentials are configured as `trustCredentials`, and how many current records
-  the store held at start above `REPORTED` with no `trustRaisedBy` (raised before this rule, when
-  any token holder could raise trust; they keep their trust) as
-  `trust.raisedWithoutCredentialAtStart`.
+  the store holds above `REPORTED` with no `trustRaisedBy` (raised before this rule, when any token
+  holder could raise trust; they keep their trust) as `trust.raisedWithoutCredentialAtStart`. That
+  count is taken once per server run, on its own thread after the server is ready and already
+  accepting writes, and is not refreshed: `pending` until it is done, `failed` if it could not be
+  taken (the store closed, the count threw, or its thread did not start), never a number it did not
+  count.
 - **Two timelines.** Reads take `validAt` (what was true at that instant) and `knownAt` (what the
   store had recorded by that instant), as ISO-8601 instants.
 

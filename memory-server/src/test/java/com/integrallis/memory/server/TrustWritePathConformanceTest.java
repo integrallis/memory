@@ -181,12 +181,7 @@ class TrustWritePathConformanceTest {
   private static Set<String> findings(List<String> prefixes, boolean fixture) {
     var names = classNames(prefixes, fixture);
     var scanned = new java.util.HashSet<>(names);
-    var flow = new MetadataFlow(scanned::contains);
-    var out = new TreeSet<String>();
-    for (var name : names) {
-      out.addAll(flow.findings(name));
-    }
-    return out;
+    return new MetadataFlow(scanned::contains).findings(names);
   }
 
   private static List<String> classNames(List<String> prefixes, boolean fixture) {

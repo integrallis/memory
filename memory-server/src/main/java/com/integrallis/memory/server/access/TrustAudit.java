@@ -21,12 +21,20 @@ import com.integrallis.memory.api.provenance.Trust;
 import com.integrallis.memory.core.MemoryStore;
 
 /**
- * How many current records the store held at start above {@link Trust#REPORTED} with nothing
- * recorded as having raised them (#515 review): raised before raised trust was bound to a
- * credential, when any writer holding the server token could raise trust through {@code source},
- * {@code /audit/verify} or an import, or by code that set trust directly. Those records keep their
- * trust; this count is how an operator learns they exist. {@code /api/v1/config} reports it as
- * {@code trust.raisedWithoutCredentialAtStart}, a number naming no record or segment.
+ * How many current records the store holds above {@link Trust#REPORTED} with nothing recorded as
+ * having raised them (#515 review): raised before raised trust was bound to a credential, when any
+ * writer holding the server token could raise trust through {@code source}, {@code /audit/verify}
+ * or an import, or by code that set trust directly. Those records keep their trust; this count is
+ * how an operator learns they exist. {@code /api/v1/config} reports it as {@code
+ * trust.raisedWithoutCredentialAtStart}, a number naming no record or segment.
+ *
+ * <p>What the name's "at start" means (#537): the count is taken once per server run, on its own
+ * thread, after the application is ready, so it reads the store as it stands then, while writes are
+ * already accepted, not a snapshot from before the first request. No route the server serves raises
+ * trust without stamping {@link Trust#RAISED_BY_KEY}, so writes during the count cannot add to it;
+ * code in the same process that sets trust directly can, and a record superseded while the count
+ * runs may or may not be counted. It is not refreshed afterwards. A closed store, a count that
+ * throws, or a thread that cannot start is reported {@value #FAILED}, never a number.
  *
  * <p>A derived record (a summary, a trunk) takes its sources' weakest trust and follows them when
  * they are re-derived, so it is not counted.
@@ -53,10 +61,18 @@ public final class TrustAudit {
     this.task = task;
   }
 
-  /** Counts {@code store}'s current records raised without a recorded cause, now. */
+  /**
+   * Counts {@code store}'s current records raised without a recorded cause, now; a count that fails
+   * (a closed store included) is {@value #FAILED}.
+   */
   public static TrustAudit of(MemoryStore store) {
-    return new TrustAudit(
-        java.util.concurrent.CompletableFuture.completedFuture(countIn(store)), () -> {});
+    var count = new java.util.concurrent.CompletableFuture<Long>();
+    try {
+      count.complete(countIn(store));
+    } catch (RuntimeException e) {
+      count.completeExceptionally(e);
+    }
+    return new TrustAudit(count, () -> {});
   }
 
   /**
@@ -71,19 +87,39 @@ public final class TrustAudit {
     var started = new java.util.concurrent.atomic.AtomicBoolean();
     Runnable run =
         () -> {
+          long counted;
           try {
-            var counted = countIn(store);
-            count.complete(counted);
-            onCounted.accept(counted);
+            counted = countIn(store);
           } catch (RuntimeException | Error e) {
             count.completeExceptionally(e);
             System.err.println("[memory-server] trust audit failed: " + e);
+            return;
+          }
+          count.complete(counted);
+          try {
+            onCounted.accept(counted);
+          } catch (RuntimeException e) {
+            // The count stands; only reporting it failed (#537).
+            System.err.println("[memory-server] trust audit: reporting the count failed: " + e);
           }
         };
     Runnable start =
         () -> {
           if (started.compareAndSet(false, true)) {
-            threads.newThread(run).start();
+            // A thread that cannot be created or started (a null from the factory, the JVM out of
+            // native threads) fails the audit, so /config says failed instead of pending for ever,
+            // and never escapes to the caller: the server's ready listener (#537).
+            try {
+              var thread = threads.newThread(run);
+              if (thread == null) {
+                throw new IllegalStateException("the trust audit's thread factory made no thread");
+              }
+              thread.start();
+            } catch (RuntimeException | Error e) {
+              count.completeExceptionally(e);
+              System.err.println(
+                  "[memory-server] trust audit failed: its thread did not start: " + e);
+            }
           }
         };
     return new TrustAudit(count, start);
@@ -95,6 +131,7 @@ public final class TrustAudit {
   }
 
   private static long countIn(MemoryStore store) {
+    requireOpen(store);
     var count = 0L;
     for (var segment : store.segments()) {
       for (var record : store.records(segment)) {
@@ -103,7 +140,15 @@ public final class TrustAudit {
         }
       }
     }
+    // Closed while counting: what was read may be partial, so it is not a count.
+    requireOpen(store);
     return count;
+  }
+
+  private static void requireOpen(MemoryStore store) {
+    if (store.isClosed()) {
+      throw new IllegalStateException("the store is closed");
+    }
   }
 
   /**

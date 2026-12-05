@@ -4,6 +4,35 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Trust follow-ups from the #533 review (#537, #536, #490):
+  - The trust audit's thread failing to be created or started (a factory returning null, the JVM
+    out of native threads) now leaves `trust.raisedWithoutCredentialAtStart` at `failed` instead of
+    `pending` for ever, and no longer escapes the `ApplicationReadyEvent` listener, which could
+    close the context. A count over a closed store is `failed`, not `0`. "trust audit failed" is
+    printed only when the count fails; a failure reporting a taken count keeps the count. The
+    counter keeps its name; its javadoc and `docs/rest-api.md` now say what it counts: one count
+    per server run, taken after the server is ready and already accepting writes, never refreshed.
+  - `MetadataFlow`, behind `TrustWritePathConformanceTest`, now finds the six shapes the #533
+    review got past it: a metadata map stored in a field (fields a tainted value is stored into
+    are tainted, settled to a fixpoint), a builder holding it in a field (found where the field is
+    read back), `Method.invoke`, `Constructor.newInstance` and `MethodHandle.invoke` /
+    `invokeExact` / `invokeWithArguments` with a tainted argument, an instance helper outside
+    `com/integrallis` handed a record, and an anonymous or inner class's method (a call on an
+    object the method created resolves to its class). All fifteen of the reviewer's probes are in
+    the negative-control fixture `EvasionFixture2` and each is found; production code still has no
+    finding. The remaining limits are written in `MetadataFlow`'s javadoc.
+  - Editing a projected file of a record held below REPORTED keeps the lower trust
+    (`ProjectionWriteBack`), as PUT does; it was lifted to REPORTED.
+  - The embedded CLI `memory update` keeps the lower trust when the record is below REPORTED
+    (#536); an UNTRUSTED record came back REPORTED.
+  - A deleted projected file retires its record only through the gates every other retire path
+    applies (#490): the scope's write policy for the editor's authority, then the pin and the
+    trust gate against the editor's REPORTED trust (`MemoryStore.retireAsCaller`). A refusal is
+    journalled REFUSED, nothing is retired and the file is restored on re-render.
+    `RetirePathConformanceTest` no longer lists it as an exception. `ProjectionWriteBack` still
+    has no surface (#448).
+  `TrustAuditTest`, `TrustAuditThreadFailureHttpTest`, `TrustWritePathConformanceTest`,
+  `ProjectionWriteBackTest`, `RetirePathConformanceTest`, `UpdateKeepsUntrustedTest`.
 - Session provenance follow-ups to #512 (#527, #531, #528):
   - Dreaming dates a promoted fact only at a turn of the session incarnation promotion stamped
     (`wm.sourceSession`): `Transcript` carries the session's incarnation (a fourth component;

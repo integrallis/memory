@@ -55,7 +55,9 @@ import java.util.stream.Stream;
  *   <li>an edited record body or {@code memory.metadata} supersedes the record, never overwrites
  *       it: the old reading moves to {@code history/} on the next render;
  *   <li>an edit that changes nothing the content hash covers is a no-op;
- *   <li>a deleted record file retires the record as {@code RETRACTED}; nothing is hard-deleted;
+ *   <li>a deleted record file retires the record as {@code RETRACTED}, where the write policy lets
+ *       the editor retire and the record is neither pinned nor above REPORTED trust (#490); nothing
+ *       is hard-deleted;
  *   <li>malformed front matter, a changed store-owned key, an edit under {@code history/}, and a
  *       file the store does not know are refused with a message naming the cause, and the file is
  *       left exactly as the editor left it;
@@ -127,7 +129,8 @@ public final class ProjectionWriteBack {
 
   /**
    * Metadata a new reading does not inherit: links the store maintains, and trust conferred by
-   * verifying the old reading's content, which the edit replaced.
+   * verifying the old reading's content, which the edit replaced. Trust below REPORTED is put back
+   * by {@code edit}: a held record stays held (#537).
    */
   private static final Set<String> NOT_INHERITED =
       Set.of(
@@ -425,14 +428,23 @@ public final class ProjectionWriteBack {
       return new Change(path, record.id(), Kind.REFUSED, "history/ is read-only; restored");
     }
     try {
-      store.invalidate(
-          scope,
-          record.id(),
-          record.contentHash(),
-          InvalidationReason.RETRACTED,
-          writerOf(authority, path),
-          now,
-          view);
+      // Through the gates every other retire path applies (#490): the write policy for the
+      // editor's authority, then the pin and the trust gate. An editor holds no credential, so it
+      // retires at REPORTED, the trust a file edit's new reading takes.
+      var refusal =
+          store.retireAsCaller(
+              scope,
+              record.id(),
+              record.contentHash(),
+              InvalidationReason.RETRACTED,
+              authority,
+              Trust.REPORTED,
+              writerOf(authority, path),
+              now,
+              view);
+      if (refusal != null) {
+        return new Change(path, record.id(), Kind.REFUSED, refusal + "; restored");
+      }
       return new Change(path, record.id(), Kind.RETRACTED, "retired as RETRACTED");
     } catch (StaleWriteException e) {
       return new Change(path, record.id(), Kind.CONFLICT, e.getMessage());
@@ -506,6 +518,13 @@ public final class ProjectionWriteBack {
       return new Change(path, record.id(), Kind.REFUSED, "'memory.metadata' must be a mapping");
     }
     metadata.put(WriteAuthority.KEY, authority.name());
+    // A record held below REPORTED (an UNTRUSTED source's, kept for review) is not released by
+    // editing its file (#537): the new reading keeps the lower trust, as PUT and the embedded CLI
+    // update do (TrustCredentials.Grant.over). Nothing is recorded as raising it.
+    var previousTrust = Trust.of(record.metadata());
+    if (previousTrust.compareTo(Trust.REPORTED) < 0) {
+      metadata.put(Trust.TRUST_KEY, previousTrust.declared());
+    }
     var trailer = trailerProblem(edited.body());
     if (trailer != null) {
       return new Change(path, record.id(), Kind.REFUSED, trailer);
@@ -537,6 +556,7 @@ public final class ProjectionWriteBack {
     unchanged.remove(com.integrallis.memory.api.provenance.Verification.VERIFIED_KEY);
     var probe = new LinkedHashMap<>(metadata);
     probe.remove(WriteAuthority.KEY);
+    probe.remove(Trust.TRUST_KEY);
     if (content.equals(record.content()) && probe.equals(unchanged)) {
       return new Change(
           path, record.id(), Kind.UNCHANGED, "only derived or store-owned text changed");

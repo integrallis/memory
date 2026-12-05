@@ -4929,12 +4929,79 @@ public final class MemoryStore implements AutoCloseable {
       String writerId,
       Instant now,
       CandidateAccess access) {
+    // Ungated: the caller has checked the principal (SecuredMemoryStore's invalidate).
+    return retireAsCaller(scope, id, expectedHash, reason, null, null, writerId, now, access)
+        == null;
+  }
+
+  /**
+   * Retires a memory a caller asked to retract, conditionally on its current content hash, through
+   * the gates every other retire path applies (#490): the scope's write policy for {@code
+   * authority} ({@code retirementRefusal}, the check supersession, a scoped forget and compaction
+   * make), then the pin and the trust gate ({@link #compactionKeeps}) against {@code retirerTrust},
+   * the trust the caller holds. A refusal is journalled REFUSED naming the reason and retires
+   * nothing.
+   *
+   * <p>With {@code authority} and {@code retirerTrust} both null the retirement is ungated: what
+   * {@link #invalidate(MemoryScope, String, String, InvalidationReason, String, Instant,
+   * CandidateAccess)} does for a caller that checked the principal itself.
+   *
+   * @param authority the caller's write authority, or null (with {@code retirerTrust}) for none
+   * @param retirerTrust the most trust the caller may retire: {@link
+   *     com.integrallis.memory.api.provenance.Trust#REPORTED} for a caller nothing authenticated
+   * @return null once retired, or why it was not
+   * @throws StaleWriteException if the hash is stale or the memory is no longer current
+   * @throws java.util.NoSuchElementException if no memory has that id in the scope
+   */
+  public String retireAsCaller(
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      InvalidationReason reason,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      com.integrallis.memory.api.provenance.Trust retirerTrust,
+      String writerId,
+      Instant now,
+      CandidateAccess access) {
     Objects.requireNonNull(expectedHash, "expectedHash");
     Objects.requireNonNull(access, "access");
+    if ((authority == null) != (retirerTrust == null)) {
+      throw new IllegalArgumentException("a gated retirement names both authority and trust");
+    }
     synchronized (writeLock) {
       // A stale hash is reported along versions the writer may see only (#469 review).
-      requireCurrent(scope, id, expectedHash, null, now, access);
-      return invalidate(scope, id, InvalidationClaim.of(now, reason, writerId, now));
+      var current = requireCurrent(scope, id, expectedHash, null, now, access);
+      if (authority == null) {
+        invalidate(scope, id, InvalidationClaim.of(now, reason, writerId, now));
+        return null;
+      }
+      var refusal =
+          retirementRefusal(
+              java.util.Optional.of(authority), writePolicies.forScope(scope), "retire memories");
+      if (refusal == null) {
+        var kept = compactionKeeps(current, retirerTrust);
+        if (kept == CompactionRetirement.KEPT_PINNED) {
+          refusal = "the memory is pinned; unpin it before retiring it";
+        } else if (kept == CompactionRetirement.KEPT_BY_TRUST) {
+          refusal =
+              "its trust "
+                  + com.integrallis.memory.api.provenance.Trust.of(current.metadata())
+                  + " is above the retirer's "
+                  + retirerTrust;
+        }
+      }
+      if (refusal != null) {
+        journalConsolidation(
+            current,
+            AdmissionJournal.Outcome.REFUSED,
+            null,
+            reason + " by " + writerId + " refused: " + refusal,
+            authority,
+            now);
+        return refusal;
+      }
+      invalidate(scope, id, InvalidationClaim.of(now, reason, writerId, now));
+      return null;
     }
   }
 
@@ -7824,10 +7891,22 @@ public final class MemoryStore implements AutoCloseable {
 
   @Override
   public void close() {
+    closed = true;
     index.close();
     textIndex.ifPresent(TextIndex::close);
     documents.close();
   }
+
+  /**
+   * Whether {@link #close} has been called. A closed store may answer reads with nothing rather
+   * than fail, so a count taken over it (the server's trust audit, #537) asks this instead of
+   * reading 0 as a result.
+   */
+  public boolean isClosed() {
+    return closed;
+  }
+
+  private volatile boolean closed;
 
   /**
    * Refuses a record write made without {@link #writeLock} (#338). Erasure deletes a segment under

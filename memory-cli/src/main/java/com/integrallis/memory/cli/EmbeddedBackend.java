@@ -348,7 +348,8 @@ final class EmbeddedBackend implements Backend {
   /**
    * As memory-server's {@code PUT /api/v1/memories/{type}/{id}}: a new version under a new id, in
    * the old version's scope and type, carrying the old metadata with the writer's authority, never
-   * pinned, and without an attestation the old text carried when the text changed.
+   * pinned, and without an attestation the old text carried when the text changed. New text earns
+   * REPORTED, except over a record held below it, whose lower trust it keeps (#536).
    */
   @Override
   public Written update(
@@ -365,6 +366,15 @@ final class EmbeddedBackend implements Backend {
         com.integrallis.memory.api.provenance.EngineProvenance.forNewVersion(
             old.metadata(), old.content(), text);
     metadata.put(WriteAuthority.KEY, authority.name());
+    // A record held below REPORTED (an UNTRUSTED source's, kept for review) is not released by
+    // rewriting it (#536): the new version keeps the lower trust, with nothing recorded as raising
+    // it, as memory-server's PUT does (TrustCredentials.Grant.over). The embedded CLI holds no
+    // credential, so its own grant is REPORTED.
+    var previousTrust = com.integrallis.memory.api.provenance.Trust.of(old.metadata());
+    if (previousTrust.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0) {
+      metadata.put(com.integrallis.memory.api.provenance.Trust.TRUST_KEY, previousTrust.declared());
+      metadata.remove(com.integrallis.memory.api.provenance.Trust.RAISED_BY_KEY);
+    }
     metadata.remove(LifecycleMaintenance.PINNED_KEY);
     if (!text.equals(old.content())) {
       Attestation.strip(metadata);

@@ -351,7 +351,12 @@ public class MemoryServerConfig {
         });
   }
 
-  /** Starts the trust audit once the application is ready (#529), off the start-up path. */
+  /**
+   * Starts the trust audit once the application is ready (#529), off the start-up path. {@link
+   * com.integrallis.memory.server.access.TrustAudit#start} never throws: a thread that cannot start
+   * fails the audit ({@code /api/v1/config} says {@code failed}) and the server keeps serving
+   * (#537).
+   */
   @Bean
   public org.springframework.context.ApplicationListener<
           org.springframework.boot.context.event.ApplicationReadyEvent>
