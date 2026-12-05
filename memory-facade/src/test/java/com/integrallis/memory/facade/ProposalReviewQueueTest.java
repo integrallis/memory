@@ -202,6 +202,7 @@ class ProposalReviewQueueTest {
         itemId,
         ReviewResolution.Action.valueOf(action),
         WriteAuthority.HUMAN,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         "reviewed");
   }
 
@@ -384,6 +385,7 @@ class ProposalReviewQueueTest {
                         item.id(),
                         ReviewResolution.Action.valueOf(action),
                         WriteAuthority.AGENT,
+                        com.integrallis.memory.api.provenance.Trust.REPORTED,
                         "as the agent"))
             .withMessageContaining("AGENT may not write");
       }
@@ -555,6 +557,7 @@ class ProposalReviewQueueTest {
                           ReviewResolution.Action.ACCEPT_CANDIDATE,
                           "jordan",
                           WriteAuthority.HUMAN,
+                          com.integrallis.memory.api.provenance.Trust.REPORTED,
                           "",
                           T1))
           .withMessageContaining("ProposalReview");

@@ -638,19 +638,6 @@ class AgentIsolationConformanceTest {
                     .isEmpty()));
     f.add(
         cell(
-            "Memory.resolve(Principal,MemoryScope,String,Action,WriteAuthority,String)",
-            (x, who) ->
-                unlessDenied(
-                    () ->
-                        x.memory.resolve(
-                            who,
-                            JORDAN,
-                            x.reviewItemId,
-                            ReviewResolution.Action.KEEP_BOTH,
-                            WriteAuthority.AGENT,
-                            "both stand"))));
-    f.add(
-        cell(
             "Memory.resolve(Principal,MemoryScope,String,Action,WriteAuthority,Trust,String)",
             (x, who) ->
                 unlessDenied(

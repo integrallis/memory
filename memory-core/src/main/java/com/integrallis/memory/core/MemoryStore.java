@@ -5839,41 +5839,6 @@ public final class MemoryStore implements AutoCloseable {
    * incumbent or dismissing retires the candidate, never deleting it (RETIRED); keeping both
    * releases the candidate to recall (ADMITTED).
    *
-   * @return the resolved item
-   *     <p>An inferred item (no incumbent) accepted or kept is released (ADMITTED); dismissed,
-   *     retired.
-   * @throws java.util.NoSuchElementException if there is no open item with that id
-   * @throws IllegalArgumentException if the action is KEEP_INCUMBENT on an inferred item, or the
-   *     item is a PROPOSAL, which only {@code ProposalReview} settles
-   * @throws com.integrallis.memory.api.review.ResolutionRefusedException if the scope's write
-   *     policy refuses the resolver's authority for this action, or the resolver vouches for less
-   *     trust than accepting the candidate would retire (journalled REFUSED; the item stays open)
-   */
-  public com.integrallis.memory.api.review.ReviewItem resolve(
-      MemoryScope scope,
-      String itemId,
-      com.integrallis.memory.api.review.ReviewResolution.Action action,
-      String by,
-      com.integrallis.memory.api.provenance.WriteAuthority authority,
-      String reason,
-      Instant now) {
-    return resolve(
-        scope,
-        itemId,
-        action,
-        by,
-        authority,
-        com.integrallis.memory.api.provenance.Trust.REPORTED,
-        reason,
-        now);
-  }
-
-  /**
-   * Settles an open review item as {@link #resolve(MemoryScope, String,
-   * com.integrallis.memory.api.review.ReviewResolution.Action, String,
-   * com.integrallis.memory.api.provenance.WriteAuthority, String, Instant)} does, with the trust
-   * the resolver vouches at (#518).
-   *
    * <p>Accepting a conflict's candidate retires the incumbent, and the trust gate that queued the
    * conflict refused exactly that to the candidate. So the acceptance is held to the same rule as
    * admission ({@code trustAllowsRetiring}): what retires the incumbent is the candidate's trust or
@@ -5886,6 +5851,15 @@ public final class MemoryStore implements AutoCloseable {
    * believed, so they need no vouching.
    *
    * @param vouched the most trust the resolver may vouch for
+   * @return the resolved item
+   *     <p>An inferred item (no incumbent) accepted or kept is released (ADMITTED); dismissed,
+   *     retired.
+   * @throws java.util.NoSuchElementException if there is no open item with that id
+   * @throws IllegalArgumentException if the action is KEEP_INCUMBENT on an inferred item, or the
+   *     item is a PROPOSAL, which only {@code ProposalReview} settles
+   * @throws com.integrallis.memory.api.review.ResolutionRefusedException if the scope's write
+   *     policy refuses the resolver's authority for this action, or the resolver vouches for less
+   *     trust than accepting the candidate would retire (journalled REFUSED; the item stays open)
    */
   public com.integrallis.memory.api.review.ReviewItem resolve(
       MemoryScope scope,

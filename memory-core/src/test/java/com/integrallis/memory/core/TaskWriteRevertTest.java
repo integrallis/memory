@@ -389,6 +389,7 @@ class TaskWriteRevertTest {
                     com.integrallis.memory.api.review.ReviewResolution.Action.ACCEPT_CANDIDATE,
                     "jordan",
                     WriteAuthority.HUMAN,
+                    com.integrallis.memory.api.provenance.Trust.REPORTED,
                     "accept it anyway",
                     T2.plusSeconds(60)))
         .hasMessageContaining(item.id())

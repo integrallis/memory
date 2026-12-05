@@ -1819,40 +1819,11 @@ public final class Memory implements AutoCloseable {
    * KEEP_INCUMBENT and DISMISS reject it, KEEP_BOTH is refused; see {@link ProposalReview}. A stale
    * or refused acceptance throws as {@link #acceptProposal} does and leaves the item open.
    *
-   * <p>The caller vouches for no trust beyond a plain write ({@link
-   * com.integrallis.memory.api.provenance.Trust#REPORTED}), so it cannot accept a conflict's
-   * candidate over an incumbent more trusted than that candidate (#518); see {@link
-   * #resolve(Principal, MemoryScope, String,
-   * com.integrallis.memory.api.review.ReviewResolution.Action,
-   * com.integrallis.memory.api.provenance.WriteAuthority,
-   * com.integrallis.memory.api.provenance.Trust, String)}.
-   */
-  public com.integrallis.memory.api.review.ReviewItem resolve(
-      Principal who,
-      MemoryScope scope,
-      String itemId,
-      com.integrallis.memory.api.review.ReviewResolution.Action action,
-      com.integrallis.memory.api.provenance.WriteAuthority authority,
-      String reason) {
-    return resolve(
-        who,
-        scope,
-        itemId,
-        action,
-        authority,
-        com.integrallis.memory.api.provenance.Trust.REPORTED,
-        reason);
-  }
-
-  /**
-   * Settles a review item as {@link #resolve(Principal, MemoryScope, String,
-   * com.integrallis.memory.api.review.ReviewResolution.Action,
-   * com.integrallis.memory.api.provenance.WriteAuthority, String)} does, with the trust the caller
-   * vouches at (#518): accepting a conflict's candidate over an incumbent more trusted than both
-   * the candidate and {@code vouched} is refused ({@link
+   * <p>Accepting a conflict's candidate over an incumbent more trusted than both the candidate and
+   * {@code vouched} is refused ({@link
    * com.integrallis.memory.api.review.ResolutionRefusedException}, journalled REFUSED, the item
-   * stays open). Pass more than {@link com.integrallis.memory.api.provenance.Trust#REPORTED} only
-   * for a resolver the calling surface authenticated, never for a level a request names.
+   * stays open; #518). Pass more than {@link com.integrallis.memory.api.provenance.Trust#REPORTED}
+   * only for a resolver the calling surface authenticated, never for a level a request names.
    *
    * @param vouched the most trust the resolver may vouch for
    */

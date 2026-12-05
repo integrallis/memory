@@ -381,7 +381,6 @@ class AdmissionIsolationConformanceTest {
           "Memory.rejectProposal(Principal,MemoryScope,String)",
           // A check only: refuses a caller who may not curate the segment, and writes nothing.
           "Memory.requireMayConsolidate(Principal,MemoryScope)",
-          "Memory.resolve(Principal,MemoryScope,String,Action,WriteAuthority,String)",
           "Memory.resolve(Principal,MemoryScope,String,Action,WriteAuthority,Trust,String)",
           "Memory.reviewItems(Principal,MemoryScope,Status)",
           "Memory.reviewItems(Principal,MemoryScope,Status,Duration)",
