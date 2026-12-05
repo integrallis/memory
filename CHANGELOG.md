@@ -61,6 +61,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
     has no surface (#448).
   `TrustAuditTest`, `TrustAuditThreadFailureHttpTest`, `TrustWritePathConformanceTest`,
   `ProjectionWriteBackTest`, `RetirePathConformanceTest`, `UpdateKeepsUntrustedTest`.
+
+- The native-image workflow smokes real commands and reads the executable's header (#509).
+  `packaging/native/smoke.sh` runs `--help` on every command `docs/cli/schema.json` lists, diffs
+  `schema -o json` against that file, creates and lists a profile in a temporary `MEMORY_HOME`, and
+  remembers and recalls one memory over a temporary embedded store with the shipped embedder
+  (fetched on first use). `packaging/native/check-executable.py` replaces the `file` text match:
+  it reads the ELF type and `PT_INTERP` (or `DF_1_PIE`), or the Mach-O file type, and is first
+  shown to pass the JDK's `java` and refuse its `libjava` shared library. The workflow now runs on
+  pull requests that touch the facade, api, core, security, embedded store, vectors store or
+  inference modules, the build files, `packaging/native` or the workflow, not only `memory-cli` and
+  `install.sh`. Not done here: a Windows job, release assets named as `install.sh`, Homebrew and
+  Scoop expect, and the cold-start measurement (#183), which needs a dedicated host.
+
 - Session provenance follow-ups to #512 (#527, #531, #528):
   - Dreaming dates a promoted fact only at a turn of the session incarnation promotion stamped
     (`wm.sourceSession`): `Transcript` carries the session's incarnation (a fourth component;
