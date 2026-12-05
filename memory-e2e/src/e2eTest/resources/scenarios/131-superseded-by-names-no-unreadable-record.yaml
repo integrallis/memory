@@ -1,0 +1,71 @@
+name: superseded-by-names-no-unreadable-record
+source: "#493: under agent privacy a record another agent may read carried supersededBy (or supersedes) naming a private record, so that agent learned the private record existed and its id; an unreadable record is answered as a missing one since #469, and its id is part of that. SecuredMemoryStore.shownTo drops such ids on every read, the journal withholds them, and a conditional write still matches the hash the caller was shown"
+story: >-
+  Dana tells the assistant the release train departs on Tuesday. Her planner agent privately
+  notes that it departs on Thursday, which supersedes her note. Her coder agent, which has no
+  grant to read the planner's memories, can still read Dana's note, but nothing it reads names the
+  planner's note: not the note itself, the segment's records, its versions, the journal or the
+  projection. Then Dana states the Monday departure over a private planner note, and the coder
+  reads her current note without the planner's id and updates it with the hash it was shown.
+# Synthetic functional fixture, not a benchmark. No generation model is involved.
+server:
+  env:
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+    MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
+  config:
+    facts: "false"
+    profile.isolation.agent-private: "true"
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "The release train departs on Tuesday.", subject: release train, predicate: departs on, object: Tuesday}
+    save: {u: data.id}
+  - remember: {userId: dana, agentId: planner, authority: AGENT, text: "The release train departs on Thursday.", subject: release train, predicate: departs on, object: Thursday}
+    save: {p: data.id}
+  - note: Dana, the user, sees which version superseded hers
+    get: {id: "${u}", userId: dana}
+    expect:
+      fields: {data.metadata.supersededBy: "${p}"}
+  - note: the coder may read Dana's note, and it names no superseding version it cannot read
+    get: {id: "${u}", userId: dana, agentId: coder}
+    expect:
+      status: 200
+      fields: {data.metadata.supersededBy: <absent>}
+      excludes: ["${p}"]
+  - note: nor do the segment's records, the note's versions, the journal or the projection's history
+    records: {userId: dana, agentId: coder}
+    expect:
+      contains: ["${u}"]
+      excludes: ["${p}"]
+  - request: {method: GET, path: "/api/v1/records/${u}/versions?userId=dana&agentId=coder"}
+    expect:
+      status: 200
+      excludes: ["${p}"]
+  - request: {method: GET, path: "/api/v1/journal?userId=dana&agentId=coder"}
+    expect:
+      status: 200
+      contains: ["${u}"]
+      excludes: ["${p}"]
+  - projection.read: {path: "history/${u}.md", userId: dana, agentId: coder}
+    expect:
+      status: 200
+      excludes: ["${p}"]
+  - note: a current note of Dana's that supersedes another private planner note
+    remember: {userId: dana, agentId: planner, authority: AGENT, text: "The standup is at nine.", subject: standup, predicate: starts at, object: nine}
+    save: {p1: data.id}
+  - remember: {userId: dana, authority: HUMAN, text: "The standup is at ten.", subject: standup, predicate: starts at, object: ten}
+    save: {u2: data.id}
+  - get: {id: "${u2}", userId: dana}
+    expect:
+      fields: {data.metadata.supersedes: "${p1}"}
+  - get: {id: "${u2}", userId: dana, agentId: coder}
+    expect:
+      fields: {data.metadata.supersedes: <absent>}
+      excludes: ["${p1}"]
+    save: {shown: data.contentHash}
+  - note: an update conditional on the hash the coder was shown still matches
+    request:
+      method: PUT
+      path: "/api/v1/memories/semantic/${u2}"
+      headers: {If-Match: "\"${shown}\""}
+      body: {userId: dana, agentId: coder, memoryType: semantic, authority: AGENT, text: "The standup is at ten fifteen."}
+    expect:
+      status: 200
