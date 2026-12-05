@@ -451,6 +451,62 @@ class WorkingMemorySessionsTest {
         .endsWith("q2", "a1", "q3");
   }
 
+  /**
+   * #539 re-review: system messages in a window saved after an empty read follow LangChain4j's own
+   * rule ({@code MessageWindowChatMemory} adds a system message only when it differs from the one
+   * stored, and then in its place). A system message equal to a stored one is that one, never
+   * stored twice; a window that continues the stored conversation with another system message
+   * replaces the stored one; and a window that does not continue it leaves the stored one where it
+   * is.
+   */
+  @Test
+  void anExtendedWindowsSystemMessageFollowsTheFrameworksRule() {
+    var sys1 = MemoryMessage.of(MemoryMessage.Role.SYSTEM, "sys1", T0);
+    sessions.extendWindow(SESSION, java.util.List.of(sys1), T0, fresh -> {});
+    sessions.extendWindow(
+        SESSION,
+        java.util.List.of(MemoryMessage.of(MemoryMessage.Role.SYSTEM, "sys1", T1)),
+        T1,
+        fresh -> {});
+    assertThat(sessions.get(SESSION, T1).orElseThrow().messages())
+        .extracting(MemoryMessage::content)
+        .containsExactly("sys1");
+
+    sessions.extendWindow(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.of(MemoryMessage.Role.SYSTEM, "sys1", T1),
+            MemoryMessage.user("q1", T1),
+            MemoryMessage.assistant("a1", T1)),
+        T1,
+        fresh -> {});
+    var handed = new java.util.ArrayList<MemoryMessage>();
+    sessions.extendWindow(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.of(MemoryMessage.Role.SYSTEM, "sys2", T1),
+            MemoryMessage.user("q1", T1),
+            MemoryMessage.assistant("a1", T1),
+            MemoryMessage.user("q2", T1)),
+        T1,
+        handed::addAll);
+    assertThat(sessions.get(SESSION, T1).orElseThrow().messages())
+        .extracting(MemoryMessage::content)
+        .containsExactly("sys2", "q1", "a1", "q2");
+    assertThat(handed).extracting(MemoryMessage::content).containsExactly("sys2", "q2");
+
+    sessions.extendWindow(
+        SESSION,
+        java.util.List.of(
+            MemoryMessage.of(MemoryMessage.Role.SYSTEM, "sys3", T1),
+            MemoryMessage.user("other", T1)),
+        T1,
+        fresh -> {});
+    assertThat(sessions.get(SESSION, T1).orElseThrow().messages())
+        .extracting(MemoryMessage::content)
+        .containsExactly("sys3", "sys2", "q1", "a1", "q2", "other");
+  }
+
   /** #278: a promoted record carries the turn ids it was extracted from, so provenance survives. */
   @Test
   void promotionPreservesSourceTurnIdsAsDerivedFrom() {

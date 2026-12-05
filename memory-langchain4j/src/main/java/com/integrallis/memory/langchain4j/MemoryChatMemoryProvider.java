@@ -423,23 +423,50 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
   private final StoreReads storeReads = new StoreReads();
 
   /**
-   * The empty reads through such a store not yet followed by a save, per conversation, counted per
-   * reading thread (#539 review B). A window of only new messages saved after one is the
-   * continuation of an empty read, not a replacement.
+   * The empty reads through such a store not yet followed by a save, per conversation, oldest
+   * first, each with its reading thread and when it was made (#539 review B). A window of only new
+   * messages saved after one is the continuation of an empty read, not a replacement.
    *
    * <p>Keyed to the conversation, not to a thread-local flag: an asynchronous memory reads and
-   * saves on different pooled threads, and a flag left on a pooled thread by a read long ago
-   * decided how a later, unrelated save on that thread was stored. It cannot be keyed to the read
-   * itself, as {@link StoreReads} keys a non-empty read by the message objects it handed out: an
-   * empty read hands out no message object, and LangChain4j copies the list a read returns into its
-   * own window ({@code MessageWindowChatMemory.messages()} builds a new {@code LinkedList} from it
-   * on 1.6.0 and later lines), so nothing in a saved window identifies the empty read it was
-   * computed from. The reading thread is kept so a save takes its own thread's empty read first,
-   * and a single-thread executor that makes two asynchronous memories' reads before either saves
-   * leaves one for each.
+   * saves on different pooled threads. It cannot be keyed to the read itself, as {@link StoreReads}
+   * keys a non-empty read by the message objects it handed out: an empty read hands out no message
+   * object, and LangChain4j copies the list a read returns into its own window ({@code
+   * MessageWindowChatMemory.messages()} builds a new {@code LinkedList} from it on 1.6.0 and later
+   * lines), so nothing in a saved window identifies the empty read it was computed from.
+   *
+   * <p>A synchronous save takes only its own thread's empty read; only an asynchronous save ({@link
+   * MemoryChatMemoryStore#updateMessagesAsync}, which reads and saves on the executor's threads)
+   * may take another thread's, the oldest (#539 re-review: a save with no read of its own took
+   * another invocation's, whose own save then replaced what the first had stored).
+   *
+   * <p>Bounded, because a read no save follows (a conversation read and never written, a failed
+   * first exchange) leaves one behind: an empty read stops counting {@link #EMPTY_READ_TTL} after
+   * it was made, by this provider's clock, and at most {@link #MAX_EMPTY_READS_PER_CONVERSATION}
+   * per conversation and {@link #MAX_EMPTY_READS} in all are kept, the oldest dropped first. A save
+   * whose empty read was dropped is stored as a save with no read: a replacement.
    */
-  private final java.util.Map<MemoryScope, java.util.LinkedHashMap<Long, Integer>> emptyReads =
+  private final java.util.Map<MemoryScope, java.util.ArrayDeque<EmptyRead>> emptyReads =
       new java.util.HashMap<>();
+
+  /** How many empty reads are kept now, in all; guarded by {@link #emptyReads}. */
+  private int emptyReadCount;
+
+  /**
+   * How long an empty read stays outstanding. Longer than LangChain4j's chat memory takes between
+   * its read and its save (no model call lies between them), and short enough that one left behind
+   * on a pooled thread does not decide how that thread's much later save is stored. Chosen, not
+   * measured.
+   */
+  static final java.time.Duration EMPTY_READ_TTL = java.time.Duration.ofSeconds(30);
+
+  /** The most empty reads kept per conversation. */
+  static final int MAX_EMPTY_READS_PER_CONVERSATION = 64;
+
+  /** The most empty reads kept in all. */
+  static final int MAX_EMPTY_READS = 4096;
+
+  /** One empty read: the thread that made it and when, in epoch milliseconds. */
+  private record EmptyRead(long thread, long at) {}
 
   StoreReads storeReads() {
     return storeReads;
@@ -447,62 +474,134 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
 
   /**
    * This thread's read of {@code scope} through a store was {@code empty}, or not: an empty read is
-   * outstanding until a save takes it, and a later non-empty read on the same thread withdraws
-   * every empty read that thread made of the conversation (it now knows turns are stored).
+   * outstanding until a save takes it, it expires or it is dropped for the caps, and a later
+   * non-empty read on the same thread withdraws every empty read that thread made of the
+   * conversation (it now knows turns are stored).
    */
   void emptyRead(MemoryScope scope, boolean empty) {
     var thread = Thread.currentThread().threadId();
+    var now = clock.millis();
     synchronized (emptyReads) {
-      if (empty) {
-        emptyReads
-            .computeIfAbsent(scope, k -> new java.util.LinkedHashMap<>())
-            .merge(thread, 1, Integer::sum);
-      } else {
-        var threads = emptyReads.get(scope);
-        if (threads != null && threads.remove(thread) != null && threads.isEmpty()) {
-          emptyReads.remove(scope);
+      var reads = emptyReads.get(scope);
+      if (!empty) {
+        if (reads != null) {
+          var before = reads.size();
+          reads.removeIf(read -> read.thread() == thread);
+          forgetEmptyReads(scope, reads, before);
         }
+        return;
       }
-    }
-  }
-
-  /** How many empty reads are outstanding, in all; for tests. */
-  int outstandingEmptyReads() {
-    synchronized (emptyReads) {
-      return emptyReads.values().stream()
-          .mapToInt(t -> t.values().stream().mapToInt(Integer::intValue).sum())
-          .sum();
-    }
-  }
-
-  /** How many empty reads of {@code scope} are outstanding; for tests. */
-  int outstandingEmptyReads(MemoryScope scope) {
-    synchronized (emptyReads) {
-      var threads = emptyReads.get(scope);
-      return threads == null ? 0 : threads.values().stream().mapToInt(Integer::intValue).sum();
+      if (reads == null) {
+        reads = new java.util.ArrayDeque<>();
+        emptyReads.put(scope, reads);
+      }
+      var before = reads.size();
+      expire(reads, now);
+      while (reads.size() >= MAX_EMPTY_READS_PER_CONVERSATION) {
+        reads.pollFirst();
+      }
+      reads.addLast(new EmptyRead(thread, now));
+      emptyReadCount += reads.size() - before;
+      if (emptyReadCount > MAX_EMPTY_READS) {
+        trimEmptyReads(now);
+      }
     }
   }
 
   /**
    * Takes an outstanding empty read of {@code scope} for a save no read is recognised in: this
-   * thread's own if it made one, else the oldest (an asynchronous memory saves on another thread
-   * than it read on). Whether one was outstanding.
+   * thread's own, oldest first, or, for an asynchronous save ({@code anyThread}), else the oldest
+   * of any thread. Whether one was taken.
    */
-  boolean takeEmptyRead(MemoryScope scope) {
+  boolean takeEmptyRead(MemoryScope scope, boolean anyThread) {
     var thread = Thread.currentThread().threadId();
     synchronized (emptyReads) {
-      var threads = emptyReads.get(scope);
-      if (threads == null) {
+      var reads = emptyReads.get(scope);
+      if (reads == null) {
         return false;
       }
-      var taker = threads.containsKey(thread) ? thread : threads.keySet().iterator().next();
-      if (threads.merge(taker, -1, Integer::sum) == 0) {
-        threads.remove(taker);
+      var before = reads.size();
+      expire(reads, clock.millis());
+      var taken = false;
+      for (var it = reads.iterator(); it.hasNext(); ) {
+        if (it.next().thread() == thread) {
+          it.remove();
+          taken = true;
+          break;
+        }
       }
-      if (threads.isEmpty()) {
-        emptyReads.remove(scope);
+      if (!taken && anyThread && !reads.isEmpty()) {
+        reads.pollFirst();
+        taken = true;
       }
-      return true;
+      forgetEmptyReads(scope, reads, before);
+      return taken;
+    }
+  }
+
+  /** Drops the empty reads of {@code reads} older than {@link #EMPTY_READ_TTL}. */
+  private static void expire(java.util.ArrayDeque<EmptyRead> reads, long now) {
+    var oldest = now - EMPTY_READ_TTL.toMillis();
+    while (!reads.isEmpty() && reads.peekFirst().at() < oldest) {
+      reads.pollFirst();
+    }
+  }
+
+  /** Accounts for {@code reads} having shrunk from {@code before}, dropping it when empty. */
+  private void forgetEmptyReads(
+      MemoryScope scope, java.util.ArrayDeque<EmptyRead> reads, int before) {
+    emptyReadCount -= before - reads.size();
+    if (reads.isEmpty()) {
+      emptyReads.remove(scope, reads);
+    }
+  }
+
+  /**
+   * Over {@link #MAX_EMPTY_READS}: drops every expired empty read, then the oldest until a quarter
+   * of the cap is free, so a burst of reads trims once per quarter of the cap rather than per read.
+   */
+  private void trimEmptyReads(long now) {
+    for (var it = emptyReads.values().iterator(); it.hasNext(); ) {
+      var reads = it.next();
+      var before = reads.size();
+      expire(reads, now);
+      emptyReadCount -= before - reads.size();
+      if (reads.isEmpty()) {
+        it.remove();
+      }
+    }
+    var target = MAX_EMPTY_READS - MAX_EMPTY_READS / 4;
+    if (emptyReadCount <= target) {
+      return;
+    }
+    var all = new java.util.ArrayList<EmptyRead>(emptyReadCount);
+    emptyReads.values().forEach(all::addAll);
+    all.sort(java.util.Comparator.comparingLong(EmptyRead::at));
+    var cutoff = all.get(emptyReadCount - target - 1).at();
+    for (var it = emptyReads.values().iterator(); it.hasNext() && emptyReadCount > target; ) {
+      var reads = it.next();
+      while (!reads.isEmpty() && reads.peekFirst().at() <= cutoff && emptyReadCount > target) {
+        reads.pollFirst();
+        emptyReadCount--;
+      }
+      if (reads.isEmpty()) {
+        it.remove();
+      }
+    }
+  }
+
+  /** How many empty reads are kept now, in all; for tests. */
+  int outstandingEmptyReads() {
+    synchronized (emptyReads) {
+      return emptyReadCount;
+    }
+  }
+
+  /** How many empty reads of {@code scope} are kept now; for tests. */
+  int outstandingEmptyReads(MemoryScope scope) {
+    synchronized (emptyReads) {
+      var reads = emptyReads.get(scope);
+      return reads == null ? 0 : reads.size();
     }
   }
 
@@ -613,7 +712,10 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
       views.remove(scope);
     }
     synchronized (emptyReads) {
-      emptyReads.remove(scope);
+      var reads = emptyReads.remove(scope);
+      if (reads != null) {
+        emptyReadCount -= reads.size();
+      }
     }
   }
 

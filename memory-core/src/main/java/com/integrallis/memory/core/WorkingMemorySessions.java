@@ -1607,21 +1607,26 @@ public final class WorkingMemorySessions {
    * Saves a window computed from an empty read of the conversation, when other writers may have
    * stored turns since (#524). When the transcript's conversation turns (system messages, failed
    * and hidden turns aside) are, position by position, the first turns of the window's and the
-   * window has more, the window is taken as their continuation: they stay as stored, the window's
-   * system messages already in the transcript are those, and only its remaining messages are
-   * appended as new turns. Otherwise every message of the window is appended as a new turn. A
-   * system message is put first. New turns are handed to {@code beforeWrite} as stored and
-   * announced as {@link #append} announces a turn. No stored turn leaves: the window was computed
-   * from no read of them.
+   * window has more, the window is taken as their continuation: they stay as stored and only its
+   * remaining messages are appended as new turns. Otherwise every conversation turn of the window
+   * is appended as a new turn. System messages follow LangChain4j's own rule ({@code
+   * MessageWindowChatMemory} adds one only when it differs from the one stored, in its place): one
+   * equal to a stored system message is that one; another is put first, and in a continuation it
+   * retires the stored system messages the window does not carry. New turns are handed to {@code
+   * beforeWrite} as stored and announced as {@link #append} announces a turn. No stored
+   * conversation turn leaves: the window was computed from no read of them.
    *
    * <p>Turns are matched by position, never collapsed by words alone (#539 review): a window equal
    * to what another writer stored, or sharing some of its words elsewhere, is a second writer's own
    * exchange (two {@code MessageWindowChatMemory.set} or {@code addAsync(List)} calls after empty
    * reads, with the same words), and collapsing it would lose that exchange. Only a window that
-   * carries the whole stored conversation, in order, and goes beyond it is a continuation. That
-   * stays ambiguous in one shape: another writer's exchange that is exactly the start of this
-   * window (it stored {@code [hello]}, this window is {@code [hello, hi]}) is taken for this
-   * window's own.
+   * carries the whole stored conversation, in order, and goes beyond it is a continuation. Two
+   * shapes stay unresolved: another writer's exchange that is exactly the start of this window (it
+   * stored {@code [hello]}, this window is {@code [hello, hi]}) is taken for this window's own; and
+   * a window that starts before what is stored, because another writer's window slid past the front
+   * of the conversation (stored {@code [a1, q2]} after {@code q1} was evicted, this window {@code
+   * [q1, a1, q2, q3]}), does not continue it and is appended whole, so {@code a1, q2} are stored
+   * twice, as they were before this method.
    *
    * @return the session as stored
    */
@@ -1646,25 +1651,40 @@ public final class WorkingMemorySessions {
           for (var i = 0; continued && i < storedTurns.size(); i++) {
             continued = identityOf(storedTurns.get(i)).equals(identityOf(windowTurns.get(i)));
           }
-          var fresh = new ArrayList<MemoryMessage>();
-          if (continued) {
-            var storedSystems = new HashSet<String>();
-            for (var message : stored) {
-              if (message.role() == MemoryMessage.Role.SYSTEM) {
-                storedSystems.add(identityOf(message));
-              }
+          var storedSystems = new HashSet<String>();
+          for (var message : stored) {
+            if (message.role() == MemoryMessage.Role.SYSTEM) {
+              storedSystems.add(identityOf(message));
             }
-            for (var message : incoming) {
-              if (message.role() == MemoryMessage.Role.SYSTEM
-                  && !storedSystems.contains(identityOf(message))) {
+          }
+          // System messages follow LangChain4j's own rule: one equal to a stored system message is
+          // that one; a continuation's other system message takes the stored ones' place.
+          var fresh = new ArrayList<MemoryMessage>();
+          var windowSystems = new HashSet<String>();
+          for (var message : incoming) {
+            if (message.role() == MemoryMessage.Role.SYSTEM) {
+              windowSystems.add(identityOf(message));
+              if (!storedSystems.contains(identityOf(message))) {
                 fresh.add(message);
               }
             }
-            fresh.addAll(windowTurns.subList(storedTurns.size(), windowTurns.size()));
-          } else {
-            fresh.addAll(incoming);
           }
+          var replacesSystem = continued && !fresh.isEmpty();
+          fresh.addAll(
+              continued
+                  ? windowTurns.subList(storedTurns.size(), windowTurns.size())
+                  : windowTurns);
           var next = new ArrayList<MemoryMessage>(transcript);
+          var dropped = new ArrayList<MemoryMessage>();
+          if (replacesSystem) {
+            for (var message : stored) {
+              if (message.role() == MemoryMessage.Role.SYSTEM
+                  && !windowSystems.contains(identityOf(message))) {
+                dropped.add(message);
+              }
+            }
+            next.removeAll(dropped);
+          }
           var systems = 0;
           for (var message : fresh) {
             if (message.role() == MemoryMessage.Role.SYSTEM) {
@@ -1673,7 +1693,7 @@ public final class WorkingMemorySessions {
               next.add(message);
             }
           }
-          return new WindowPlan(next, List.of(), List.copyOf(fresh));
+          return new WindowPlan(next, dropped, List.copyOf(fresh));
         });
   }
 

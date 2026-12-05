@@ -207,7 +207,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
     2026-12-05, re-scored from the recorded artifacts (`rescore_amended.py`); LongMemEval-S's
     collateral population is 0 (no data), so #278 stays open for a sample that can measure it.
 - LangChain4j bound store: a window saved after an empty read no longer duplicates turns another
-  writer stored since that read (#524). `MemoryChatMemoryStore` (from
+  writer stored since that read (#524, #546). `MemoryChatMemoryStore` (from
   `MemoryChatMemoryProvider.chatMemoryStore()`) saved every message of such a window as new, so an
   application's own `[q1, a1, q2]` after another thread wrote `[q1, a1]` was stored as
   `[q1, a1, q1, a1, q2]`. Such a window is now saved through the new
@@ -216,17 +216,27 @@ Records what has changed in the codebase. Entries are factual and added as work 
   the window is appended whole. Turns are never collapsed by words alone, so two writers that each
   read the conversation empty and each save the same exchange (`[hello, hi]` through
   `MessageWindowChatMemory.set` on 1.17.2 and later, `addAsync(List)` on 1.23.0, or an
-  application's own save on any line) keep both exchanges, as before. Nothing stored is evicted.
-  The empty reads are now kept per conversation (counted per reading thread) instead of in a
-  thread-local flag: a save no read is recognised in takes one of its own thread's, else the
-  oldest. So an asynchronous memory that reads and saves on different pooled threads is recognised
-  (two `addAsync(List)` calls on an executor with a thread per task kept only the second exchange),
-  and a flag left on a pooled thread by an old read no longer decides how that thread's next,
-  unrelated save is stored. An empty read cannot be keyed to the read itself: it hands out no
-  message object, and LangChain4j copies what a read returns into its own window. Remaining: an
-  empty read that no save follows stays outstanding until a save of that conversation takes it,
-  or the conversation is deleted; and another writer's exchange that is exactly the start of the
-  window (it stored `[hello]`, the window is `[hello, hi]`) is taken for the window's own.
+  application's own save on any line) keep both exchanges, as before. No stored conversation turn
+  is evicted. System messages follow LangChain4j's own rule: one equal to a stored system message
+  is that one, and a continuing window's other system message takes the stored one's place.
+  The empty reads are now kept per conversation, with the thread that made each, instead of in a
+  thread-local flag. A synchronous save takes only its own thread's; a save through
+  `updateMessagesAsync`, which reads and saves on the executor's threads, may take another
+  thread's, the oldest. So an asynchronous memory that reads and saves on different pooled threads
+  is recognised (two `addAsync(List)` calls with different words kept only one exchange, on an
+  executor with a thread per task and on the default executor, #546), and a save with no read of
+  its own no longer takes another invocation's empty read, which turned that invocation's save
+  into a replacement and lost what the first save stored. The empty reads are bounded: one stops
+  counting 30 seconds after it was made (by the provider's clock), and at most 64 per conversation
+  and 4096 in all are kept, oldest dropped first, so reads no save follows (conversations read and
+  never written, failed first exchanges) neither accumulate nor decide how a much later save is
+  stored. A save whose empty read expired or was dropped is stored as a save with no read, a
+  replacement. An empty read cannot be keyed to the read itself: it hands out no message object,
+  and LangChain4j copies what a read returns into its own window. Unresolved, as on main: another
+  writer's exchange that is exactly the start of the window (it stored `[hello]`, the window is
+  `[hello, hi]`) is taken for the window's own; and a window that starts before what is stored,
+  because another writer's window slid past the front (stored `[a1, q2]`, window
+  `[q1, a1, q2, q3]`), is appended whole, storing `a1, q2` twice.
   `StoreStaleEmptyReadTest`, on 1.6.0, 1.17.2 and 1.23.0, and `WorkingMemorySessionsTest`.
 - #517 (answered questions marked failed on LangChain4j 1.6.0 under virtual-thread load) does not
   reproduce as a misattribution. `ConcurrentVirtualThreadAttributionTest` compares each question's

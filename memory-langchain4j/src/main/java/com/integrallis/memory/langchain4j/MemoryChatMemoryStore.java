@@ -186,7 +186,8 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    * turns the window leaves out were evicted by this save; a message no read handed out is new.
    * Turns other invocations stored meanwhile are untouched, and a turn another save already dropped
    * is never brought back as new. A window none of whose messages a read handed out is taken for
-   * the continuation of an empty read when one of the conversation is outstanding ({@link
+   * the continuation of an empty read when this thread made one of the conversation that is still
+   * outstanding, or, for {@link #updateMessagesAsync}, any thread did ({@link
    * MemoryChatMemoryProvider#takeEmptyRead}): it is appended, and turns other writers stored since
    * are kept; when it carries all of those turns and more (an application's own window, #524), only
    * the rest is appended ({@link WorkingMemorySessions#extendWindow}). A window equal to what
@@ -196,6 +197,14 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    */
   @Override
   public void updateMessages(Object memoryId, List<ChatMessage> messages) {
+    updateMessages(memoryId, messages, false);
+  }
+
+  /**
+   * {@link #updateMessages(Object, List)}; {@code asynchronous} when called for {@link
+   * #updateMessagesAsync}, whose save may take an empty read another thread made (#539 re-review).
+   */
+  private void updateMessages(Object memoryId, List<ChatMessage> messages, boolean asynchronous) {
     Objects.requireNonNull(messages, "messages");
     var now = clock.instant();
     // The transcript only (#294): the staging area, summary and data stay, so a window slide does
@@ -240,7 +249,7 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     }
     // Taken only by a save no read is recognised in, so a save from a read never uses up another
     // caller's empty read.
-    var afterEmptyRead = from.isEmpty() && provider.takeEmptyRead(scope);
+    var afterEmptyRead = from.isEmpty() && provider.takeEmptyRead(scope, asynchronous);
     if (from.size() > 1 || (from.isEmpty() && !afterEmptyRead)) {
       sessions.replaceMessages(scope, turnsOf(messages, now), now, attribute);
       return;
@@ -309,7 +318,7 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    */
   public CompletableFuture<Void> updateMessagesAsync(Object memoryId, List<ChatMessage> messages) {
     var window = List.copyOf(Objects.requireNonNull(messages, "messages"));
-    return CompletableFuture.runAsync(() -> updateMessages(memoryId, window), executor);
+    return CompletableFuture.runAsync(() -> updateMessages(memoryId, window, true), executor);
   }
 
   /** {@link #deleteMessages(Object)} on this store's executor (LangChain4j 1.20.0 async seam). */
