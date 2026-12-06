@@ -2351,7 +2351,12 @@ public final class Memory implements AutoCloseable {
     records.forEach(record -> readable.add(record.id()));
     var journal =
         engine.journalEntries(scope).map(entries -> visibleLines(who, scope, entries, readable));
-    return com.integrallis.memory.core.projection.Projection.renderTree(records, journal);
+    // With the scope's construction (#55), so this served index equals the one render writes.
+    return com.integrallis.memory.core.projection.Projection.renderTree(
+        records,
+        journal,
+        com.integrallis.memory.core.projection.ProjectionPolicy.unlimited(),
+        engine.constructionOf(scope));
   }
 
   /**

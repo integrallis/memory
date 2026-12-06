@@ -89,8 +89,10 @@ records `status: no-server`. `check_construction.py` is the self-check.
 ## In the projection
 
 A rendered projection's root `index.md` names the construction its scope was last built under, in
-its front matter: `memory.construction` (the fingerprint, or `none`), `memory.construction.revision`
-(`0` with `none`) and `memory.construction.since`. The keys are in `docs/projection-format.md`.
+its front matter: `memory.construction.fingerprint` (the fingerprint, or `"none"`),
+`memory.construction.revision` (`0` with `"none"`) and `memory.construction.since`. The projection a
+server serves (REST and MCP) carries the same keys as the one rendered to disk. The keys are in
+`docs/projection-format.md`.
 When a journal is installed, the `CONSTRUCTED` lines also reach `log.md` like any other journal line.
 
 ## Not covered

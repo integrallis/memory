@@ -138,9 +138,12 @@ class ConstructionProvenanceTest {
       com.integrallis.memory.core.projection.Projection.render(second, SECOND, secondDir);
       var firstIndex = java.nio.file.Files.readString(firstDir.resolve("index.md"));
       var secondIndex = java.nio.file.Files.readString(secondDir.resolve("index.md"));
-      assertThat(firstIndex).contains("memory.construction: " + A.fingerprint());
-      assertThat(secondIndex).contains("memory.construction: " + B.fingerprint());
+      assertThat(firstIndex)
+          .contains("memory.construction.fingerprint: \"" + A.fingerprint() + "\"");
+      assertThat(secondIndex)
+          .contains("memory.construction.fingerprint: \"" + B.fingerprint() + "\"");
       assertThat(firstIndex).contains("memory.construction.revision: 1");
+      assertThat(firstIndex).contains("memory.construction.since: \"" + T0 + "\"");
     }
   }
 
@@ -152,7 +155,7 @@ class ConstructionProvenanceTest {
       var dir = directory.resolve("projection-none");
       com.integrallis.memory.core.projection.Projection.render(store, FIRST, dir);
       assertThat(java.nio.file.Files.readString(dir.resolve("index.md")))
-          .contains("memory.construction: none");
+          .contains("memory.construction.fingerprint: \"none\"");
     }
   }
 
