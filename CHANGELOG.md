@@ -11,8 +11,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
     projection files served it (#553). `Memory.forgetTurn` now hands each tier the un-folded
     summaries, the episodes folded into them and the reinstated versions
     (`Consolidation.onUnfolded`, `TurnForgotten.unfolded`): a tier that condensed any of them
-    re-derives without the forgotten turn and condenses the reinstated versions again. A tier that
-    held none of them is not offered the reinstated versions. `UnfoldReachesTierFacadeTest`.
+    re-derives without the forgotten turn. A tier is offered a reinstated version only when it
+    condensed, or held pending, the folded version that version reinstates or a summary that
+    version was folded into; a tier that held just the forgotten turn's episode is offered none.
+    `UnfoldReachesTierFacadeTest`.
   - An un-fold is all or nothing (#554). The episodes are reinstated before the summary is
     retired, and the write policy (retiring the summary, closing each folded version, admitting
     its new version as `CONSOLIDATION`, each in its own scope) and every folded version's stored
@@ -21,11 +23,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
     folded in a retired summary. A version an earlier attempt reinstated is not written again, so
     forgetting the turn again finishes an un-fold that failed partway.
   - A summary the caller edited (`PUT /api/v1/memories/{type}/{id}`) is un-folded like the version
-    it replaced: the fold follows the `supersededBy` chain (#554). Before, the edited summary kept
-    the forgotten text and the forget reported nothing.
-  - Only a record carrying the engine's `compactionSummary` mark (on it or on a version it was
-    edited from) is un-folded; another record that folded the episodes is flagged or retired as any
-    record derived from the turn (#554).
+    it replaced: the fold follows the `supersededBy` chain (#554), and the `reinstates` link of a
+    version a task revert wrote, so a summary a revert brought back is un-folded too. Before, the
+    edited or restored summary kept the forgotten text and the forget reported nothing.
+  - Only a compaction summary is un-folded (#554): a record carrying the engine's
+    `compactionSummary` mark, on it or on a version it was edited from, or a summary compaction
+    wrote before that mark (#508) that carries the `CONSOLIDATION` authority and whose every source
+    is closed by a claim naming it by id, as compaction's fold does. Another record that folded the
+    episodes is flagged or retired as any record derived from the turn.
   - Reinstated versions take a fresh `mem-<UUID>` id, with `unfoldedFrom` naming the folded version
     they reinstate; the id used to grow by about 41 characters with every un-fold cycle, which
     pushed projection filenames past 255 bytes after about six (#554).
@@ -38,6 +43,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - `/api/v1/config`'s `derivedCascade` names the policy in force and describes only what it does:
     `policy=off triggers=none erasure=deletes-derived-under-every-policy` under `off` (#554). It used
     to describe every reaction under every policy. Scenario 160.
+  - `taskRevert` and `reinstates` are engine provenance (review of #558): every caller write path
+    refuses them (`EngineProvenance.RESERVED_KEYS`), as it refuses `supersededBy`. A caller stating
+    `taskRevert` made a write immune to a later task revert (also on main), and stating both on a
+    copy of a retired record kept what was derived from it current under the believed rule above.
+    An update of a version a revert wrote is still admitted and does not inherit them.
+    `RevertStampsAreEngineProvenanceTest`, `EngineProvenanceConformanceTest`.
   - `UnfoldFollowUpsTest`, `ForgetFoldedTurnHttpTest`, `ConfigEndpointTest`.
 - **Behaviour change under `memory.server.derived.on-source-retired=flag` and `retire-exclusive`:**
   duplicate merges and forgotten folded turns (#532, #530). Under `off` the cascade is unchanged;

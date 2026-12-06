@@ -2422,10 +2422,12 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * {@code summary} and the versions it was edited from (#554), {@code summary} first: each earlier
-   * version is closed and names the later one under {@link #SUPERSEDED_BY_KEY}, which only the
-   * engine writes (an update, {@link #supersede}); a copy a duplicate merge retired ({@link
-   * #MERGED_INTO_KEY}) is not an edit. Read from the successor index.
+   * {@code summary} and the versions it was edited from (#554), {@code summary} first. An earlier
+   * version is one that is closed and names the later one under {@link #SUPERSEDED_BY_KEY} (an
+   * update, {@link #supersede}), or the belief a task revert restored as the later one ({@link
+   * TaskRevertPlan#REINSTATES_KEY}, review of #558); a copy a duplicate merge retired ({@link
+   * #MERGED_INTO_KEY}) is not an edit. Every key followed is engine provenance. Read from the
+   * successor index and the record itself.
    */
   private List<MemoryRecord> editChainOf(MemoryRecord summary) {
     var chain = new ArrayList<MemoryRecord>();
@@ -2434,15 +2436,20 @@ public final class MemoryStore implements AutoCloseable {
     var frontier = new java.util.ArrayDeque<MemoryRecord>(List.of(summary));
     while (!frontier.isEmpty()) {
       var later = frontier.poll();
+      var earlierIds = new java.util.TreeSet<String>();
       var ids = idsBySuccessor.get(later.scope().segmentKey() + KEY_SEPARATOR + later.id());
-      if (ids == null) {
-        continue;
+      if (ids != null) {
+        earlierIds.addAll(ids);
       }
-      for (var id : new java.util.TreeSet<>(ids)) {
+      var restored = revertOriginIdOf(later);
+      if (restored != null) {
+        earlierIds.add(restored);
+      }
+      for (var id : earlierIds) {
         var earlier = get(later.scope(), id).orElse(null);
         if (earlier != null
             && !isCurrent(earlier)
-            && later.id().equals(earlier.metadata().get(SUPERSEDED_BY_KEY))
+            && (later.id().equals(earlier.metadata().get(SUPERSEDED_BY_KEY)) || id.equals(restored))
             && !earlier.metadata().containsKey(MERGED_INTO_KEY)
             && seen.add(id)) {
           chain.add(earlier);
@@ -2454,38 +2461,80 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * The current version {@code closed} was edited into (#554), following {@link
-   * #SUPERSEDED_BY_KEY}; null when it was not edited, was merged away ({@link #MERGED_INTO_KEY}),
-   * or no version it leads to is current.
+   * The current version {@code closed} was edited into (#554), following {@link #SUPERSEDED_BY_KEY}
+   * and the versions a task revert wrote to restore a version on the way (review of #558); null
+   * when it was not edited, was merged away ({@link #MERGED_INTO_KEY}), or no version it leads to
+   * is current.
    */
   private MemoryRecord editedHeadOf(MemoryRecord closed) {
-    var cursor = closed;
     var seen = new java.util.HashSet<String>(List.of(closed.id()));
-    String nextId;
-    while ((nextId = cursor.metadata().get(SUPERSEDED_BY_KEY)) != null && seen.add(nextId)) {
+    var frontier = new java.util.ArrayDeque<MemoryRecord>(List.of(closed));
+    while (!frontier.isEmpty()) {
+      var cursor = frontier.poll();
       if (cursor.metadata().containsKey(MERGED_INTO_KEY)) {
-        return null;
+        continue;
       }
-      var next = get(cursor.scope(), nextId).orElse(null);
-      if (next == null) {
-        return null;
+      var next = new ArrayList<>(revertReinstatementsOf(cursor));
+      var successorId = cursor.metadata().get(SUPERSEDED_BY_KEY);
+      if (successorId != null) {
+        get(cursor.scope(), successorId).ifPresent(next::add);
       }
-      if (isCurrent(next)) {
-        return next;
+      for (var version : next) {
+        if (!seen.add(version.id())) {
+          continue;
+        }
+        if (isCurrent(version)) {
+          return version;
+        }
+        frontier.add(version);
       }
-      cursor = next;
     }
     return null;
   }
 
   /**
-   * Whether {@code summary}, or a version it was edited from, carries {@link
-   * Compaction#SUMMARY_KEY}: the engine's own mark of a compaction summary, which an edit does not
-   * inherit (#554).
+   * Whether {@code summary} is a compaction summary: it, or a version it was edited from, carries
+   * {@link Compaction#SUMMARY_KEY}, the engine's own mark, which an edit does not inherit (#554);
+   * or, for a summary compaction wrote before that mark (#508, review of #558), a version carries
+   * the {@code CONSOLIDATION} authority, which no caller may state, and every memory it was derived
+   * from is closed by a claim that names that version by id, as compaction's fold does (#528).
    */
   private boolean isCompactionSummary(MemoryRecord summary) {
-    return editChainOf(summary).stream()
-        .anyMatch(version -> version.metadata().containsKey(Compaction.SUMMARY_KEY));
+    for (var version : editChainOf(summary)) {
+      if (version.metadata().containsKey(Compaction.SUMMARY_KEY) || foldedByCompaction(version)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Whether {@code version} carries the {@code CONSOLIDATION} authority and every memory it names
+   * under {@code derivedFrom} is stored, closed, and closed by a claim naming {@code version} by
+   * id.
+   */
+  private boolean foldedByCompaction(MemoryRecord version) {
+    if (authorityOf(version).orElse(null)
+        != com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION) {
+      return false;
+    }
+    var sources = com.integrallis.memory.api.model.Derivation.sourceIdsOf(version);
+    if (sources.isEmpty()) {
+      return false;
+    }
+    for (var sourceId : sources) {
+      var source = get(version.scope(), sourceId).orElse(null);
+      if (source == null
+          || isCurrent(source)
+          || source.validity().invalidations().stream()
+              .noneMatch(
+                  claim ->
+                      CASCADING_REASONS.contains(claim.reason())
+                          && claim.provenanceRef().filter(version.id()::equals).isPresent())) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /** The source ids of {@code summary} and of every version it was edited from, in order (#554). */

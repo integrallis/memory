@@ -90,10 +90,12 @@ public record TaskRevertPlan(
    * Metadata stamped on every record a revert retires or writes, with the revert's id: neither is a
    * task write a later revert could select.
    */
-  public static final String TASK_REVERT_KEY = "taskRevert";
+  public static final String TASK_REVERT_KEY =
+      com.integrallis.memory.api.provenance.EngineProvenance.TASK_REVERT;
 
   /** Metadata on a version a revert wrote: the id of the earlier belief it restores. */
-  public static final String REINSTATES_KEY = "reinstates";
+  public static final String REINSTATES_KEY =
+      com.integrallis.memory.api.provenance.EngineProvenance.REINSTATES;
 
   /**
    * An earlier belief to restore.
