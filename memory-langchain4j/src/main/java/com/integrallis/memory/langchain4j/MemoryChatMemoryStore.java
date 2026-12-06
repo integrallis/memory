@@ -347,7 +347,13 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    * turn stored at the moment it runs, including turns other writers or invocations stored after
    * the caller last read the conversation, is replaced by {@code messages}. Call it when the
    * application means to discard the conversation's current turns, not to save a window computed
-   * from an earlier read; {@link #updateMessages} keeps other writers' turns.
+   * from an earlier read; {@link #updateMessages} keeps other writers' turns. An invocation running
+   * across a replacement may append its answer to the new window: its question was replaced, but
+   * its answer is saved after the replacement and lands after the new turns (#577 review: {@code
+   * [U:replaced q, A:replaced a, A:answer B]}).
+   *
+   * <p>The memory id resolves through this store's {@link ConversationScope}, as on every method: a
+   * store bound to a tenant and subject refuses an id naming another ({@link #defaultScopes}).
    *
    * <p>A message equal in role and words to a stored turn keeps that turn, with its timestamp and
    * its extraction mark ({@link WorkingMemorySessions#replaceMessages}); every other message is a
