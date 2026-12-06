@@ -1,0 +1,49 @@
+name: hidden-id-collision-keeps-the-private-record
+source: "#613: under agent privacy, a write under the id of a record the writer cannot read destroyed that record; a promoted turn's id named the segment and the text, never the agent"
+story: >-
+  With agent memories private, the planner says "Ship on Friday." in its session and promotes it.
+  The coder later says the same words in a session of its own and promotes them. The planner's
+  private record is still there, still the planner's and still current, and the coder's words are
+  stored as a record of the coder's own: the coder's promotion is neither refused (which would tell
+  it another agent said the same thing) nor written over the planner's record.
+# Synthetic functional fixture, not a benchmark. The session path's own extractor (TurnExtractor),
+# no model.
+server:
+  env:
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+  config:
+    facts: "false"
+    profile.isolation.agent-private: "true"
+steps:
+  - request: {method: POST, path: /api/v1/sessions/plan/messages, body: {userId: dana, agentId: planner, role: user, content: "Ship on Friday."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/plan/promote?userId=dana&agentId=planner"}
+    expect:
+      fields: {data.promoted: "1"}
+  - records: {userId: dana, agentId: planner}
+    expect:
+      count: {data: 1}
+      fields: {data.0.text: "user: Ship on Friday."}
+    save: {plannerRecord: data.0.id, plannerType: data.0.memoryType}
+  - note: the coder says the same words in its own session; the promoted text, and so the id derived from it, is the same
+    request: {method: POST, path: /api/v1/sessions/code/messages, body: {userId: dana, agentId: coder, role: user, content: "Ship on Friday."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/code/promote?userId=dana&agentId=coder"}
+    expect:
+      status: 200
+      fields: {data.promoted: "1"}
+  - note: the planner's record is intact, current, and still the planner's
+    get: {type: "${plannerType}", id: "${plannerRecord}", userId: dana, agentId: planner}
+    expect:
+      status: 200
+      fields: {data.text: "user: Ship on Friday.", data.validTo: "<absent>"}
+  - records: {userId: dana, agentId: planner}
+    expect:
+      count: {data: 1}
+      fields: {data.0.id: "${plannerRecord}", data.0.validTo: "<absent>"}
+  - note: the coder's words are a record of its own, under another id
+    records: {userId: dana, agentId: coder}
+    expect:
+      count: {data: 1}
+      fields: {data.0.text: "user: Ship on Friday."}
+      excludes: ["${plannerRecord}"]
