@@ -145,7 +145,8 @@ class CredentialIdentityHttpTest {
           "multiKey0001",
           "mo",
           "user",
-          Map.of("tenants", List.of("acme", "globex"), "authorities", List.of("HUMAN")));
+          Map.of(
+              "tenants", List.of("acme", "globex"), "authorities", List.of("HUMAN", "AGENT_TOOL")));
   static final Entry CAROL =
       entry(
           "carolKey0001",
@@ -603,6 +604,19 @@ class CredentialIdentityHttpTest {
             ALICE.token());
     assertThat(foreignAgent.statusCode()).isEqualTo(403);
     assertThat(foreignAgent.body()).contains("agent");
+  }
+
+  @Test
+  void theToolCatalogRefusesACredentialOfSeveralTenantsNoneTheServers() throws Exception {
+    // Mo holds acme and globex; the server's memory.server.tenant is the default, "default".
+    var answer =
+        send(
+            "POST",
+            "/api/v1/memories/tools/memory_search",
+            Map.of("userId", "mo", "query", "anything"),
+            MULTI.token());
+    assertThat(answer.statusCode()).as(answer.body()).isEqualTo(400);
+    assertThat(answer.body()).contains("several tenants");
   }
 
   @Test
