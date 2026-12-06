@@ -395,30 +395,72 @@ class InstallScriptTest {
   // ------------------------------------------------------------------ --sudo, never run
 
   @Test
-  void sudoPlansTheSystemDirectory() throws Exception {
+  void sudoWithoutAPrefixPlansTheSystemPrefix() throws Exception {
     assumeTrue(!root(), "as root the plan carries no sudo");
 
+    // The default ~/.local never needs sudo, so --sudo alone means the system prefix /usr/local.
     var exited = run(linuxX8664(), "--sudo", "--dry-run", "--version", VERSION);
 
     assertThat(exited.status()).as(exited.err()).isZero();
     assertThat(exited.out()).contains("to /usr/local/bin/memory with sudo");
   }
 
-  @Test
-  void anUnwritableInstallDirectoryFallsBackToTheSystemDirectory() throws Exception {
-    assumeTrue(!root(), "root can write any directory");
+  /** A prefix whose bin directory the test user cannot write; {@link #unlock} restores it. */
+  private Path lockedPrefix() throws IOException {
     var prefix = Files.createDirectories(home.resolve("locked"));
     var bin = Files.createDirectories(prefix.resolve("bin"));
     Files.setPosixFilePermissions(bin, PosixFilePermissions.fromString("r-xr-xr-x"));
+    return prefix;
+  }
+
+  private static void unlock(Path prefix) throws IOException {
+    Files.setPosixFilePermissions(
+        prefix.resolve("bin"), PosixFilePermissions.fromString("rwxr-xr-x"));
+  }
+
+  // Replaces anUnwritableInstallDirectoryFallsBackToTheSystemDirectory (owner decision
+  // 2026-12-06): an unwritable directory never switches to /usr/local/bin.
+  @Test
+  void anUnwritableInstallDirectoryExitsThreeAndInstallsNothing() throws Exception {
+    assumeTrue(!root(), "root can write any directory");
+    goodRelease();
+    var prefix = lockedPrefix();
+    try {
+      var exited = run(linuxX8664(), "--prefix", prefix.toString(), "--version", VERSION);
+
+      assertThat(exited.status()).as(exited.err()).isEqualTo(3);
+      assertThat(exited.err())
+          .contains(prefix.resolve("bin") + " is not writable")
+          .contains("--sudo")
+          .doesNotContain("/usr/local/bin");
+      assertThat(exited.out()).doesNotContain("Installed");
+      assertThat(prefix.resolve("bin/memory")).doesNotExist();
+    } finally {
+      unlock(prefix);
+    }
+  }
+
+  @Test
+  void sudoInstallsIntoTheChosenPrefix() throws Exception {
+    assumeTrue(!root(), "as root the plan carries no sudo");
+    var prefix = lockedPrefix();
     try {
       var exited =
-          run(linuxX8664(), "--prefix", prefix.toString(), "--dry-run", "--version", VERSION);
+          run(
+              linuxX8664(),
+              "--sudo",
+              "--prefix",
+              prefix.toString(),
+              "--dry-run",
+              "--version",
+              VERSION);
 
       assertThat(exited.status()).as(exited.err()).isZero();
-      assertThat(exited.err()).contains(bin + " is not writable");
-      assertThat(exited.out()).contains("to /usr/local/bin/memory with sudo");
+      assertThat(exited.out())
+          .contains("to " + prefix.resolve("bin/memory") + " with sudo")
+          .doesNotContain("/usr/local/bin");
     } finally {
-      Files.setPosixFilePermissions(bin, PosixFilePermissions.fromString("rwxr-xr-x"));
+      unlock(prefix);
     }
   }
 
