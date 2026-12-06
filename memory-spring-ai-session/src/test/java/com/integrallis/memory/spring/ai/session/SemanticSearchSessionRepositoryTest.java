@@ -268,4 +268,29 @@ class SemanticSearchSessionRepositoryTest {
     wrapped.delete("chat-9");
     assertThat(store.findById("chat-9")).isNull();
   }
+
+  @Test
+  void embeddingsOfARemovedSessionAreEvictedHoweverItWasRemoved() {
+    // Second review: an embedding is derived from the words; it must not outlive the session,
+    // whether it was deleted, expired or removed by an erasure straight from the repository.
+    conversation("chat-del");
+    conversation("chat-exp");
+    conversation("chat-erased");
+    for (var id : List.of("chat-del", "chat-exp", "chat-erased")) {
+      repository.searchEvents(id, EventQuery.keyword("invoice"));
+    }
+    assertThat(repository.cachedEmbeddings()).isPositive();
+
+    repository.delete("chat-del");
+    repository.save(
+        Session.builder()
+            .id("chat-exp")
+            .expiresAt(Instant.parse("2020-01-01T00:00:00Z"))
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "jordan")
+            .build());
+    repository.deleteExpiredSessions(Instant.now());
+    store.delete("chat-erased"); // as an erasure does, past the wrapper
+
+    assertThat(repository.cachedEmbeddings()).isZero();
+  }
 }
