@@ -158,6 +158,35 @@ class SessionCaptureSecondReviewTest {
     }
   }
 
+  @Test
+  void anErasureDropsTheErasedTurnsFromWhatTheHandOffRemembers() {
+    // Third review: the hand-off keeps a captured turn's text in memory; an erasure that removes
+    // the session must take it too.
+    var repository =
+        MemorySessionRepository.builder()
+            .documents(new InMemoryDocumentStore())
+            .tenant("acme")
+            .build();
+    var builder = Memory.builder().embedder(SessionFixtures.wordEmbedder());
+    SessionErasure.register(builder, repository, "anonymous");
+    try (var memory = builder.build()) {
+      var capture = new SessionEventCapture(memory, repository, "anonymous", Clock.systemUTC());
+      var service =
+          capture.decorate(DefaultSessionService.builder().sessionRepository(repository).build());
+      service.create(
+          CreateSessionRequest.builder()
+              .id("chat-1")
+              .metadata(SessionAttributes.PRINCIPAL_NAME, "jordan")
+              .build());
+      service.appendMessage("chat-1", new UserMessage("My SSN is 123-45-6789."));
+      assertThat(capture.remembered()).isPositive();
+
+      memory.erase(JORDAN, SEGMENT, "req-1");
+
+      assertThat(capture.remembered()).isZero();
+    }
+  }
+
   @Configuration
   static class WithEmbedder {
     @Bean
