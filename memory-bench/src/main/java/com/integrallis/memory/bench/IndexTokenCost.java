@@ -77,7 +77,11 @@ public final class IndexTokenCost {
                 new float[] {1});
           }
           var index =
-              Projection.renderTree(store.records(scope), store.journalEntries(scope))
+              Projection.renderTree(
+                      store.records(scope),
+                      store.journalEntries(scope),
+                      com.integrallis.memory.core.projection.ProjectionPolicy.unlimited(),
+                      store.constructionOf(scope))
                   .get("MEMORY.md");
           Files.writeString(out.resolve("MEMORY-" + size + ".md"), index, StandardCharsets.UTF_8);
           var lines = index.split("\n", -1);

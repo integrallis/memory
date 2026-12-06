@@ -95,9 +95,12 @@ class ProjectionRenderTest {
                         "maintenance",
                         Instant.parse("2026-06-02T00:00:00Z"))));
 
-    var open = Projection.renderTree(List.of(draft), Optional.empty()).get("runbook-draft.md");
+    var open =
+        Projection.renderTree(List.of(draft), Optional.empty(), ProjectionPolicy.unlimited())
+            .get("runbook-draft.md");
     var stale =
-        Projection.renderTree(List.of(closed), Optional.empty()).get("history/runbook-draft.md");
+        Projection.renderTree(List.of(closed), Optional.empty(), ProjectionPolicy.unlimited())
+            .get("history/runbook-draft.md");
 
     assertThat(open).contains("\nstatus: \"draft\"\n");
     assertThat(stale).contains("\nstatus: \"deprecated\"\n").contains("reason: \"STALE\"");
@@ -197,7 +200,7 @@ class ProjectionRenderTest {
 
   @Test
   void anUnreadableJournalIsSaidInTheLogNotRenderedAsSilence() {
-    var tree = Projection.renderTree(List.of(), Optional.empty());
+    var tree = Projection.renderTree(List.of(), Optional.empty(), ProjectionPolicy.unlimited());
 
     assertThat(tree.get("log.md"))
         .isEqualTo("# Journal\n\nNo journal was readable when this projection was rendered.\n");
@@ -241,7 +244,9 @@ class ProjectionRenderTest {
             "x",
             Map.of(),
             Instant.EPOCH);
-    var tree = Projection.renderTree(List.of(record), Optional.of(List.of()));
+    var tree =
+        Projection.renderTree(
+            List.of(record), Optional.of(List.of()), ProjectionPolicy.unlimited());
     assertThat(tree.keySet()).noneMatch(path -> path.contains(".."));
     assertThat(tree).containsKey(Projection.fileStem("../escape") + ".md");
   }
