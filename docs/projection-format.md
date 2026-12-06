@@ -211,13 +211,17 @@ empty log would read as "nothing happened", which is a different claim.
 
 `Projection.render(store, scope, dir)` writes the tree for the scope's whole segment: every agent
 and session, current and closed. A file is rewritten only when its bytes change (written to a
-hidden `.<name>.md.tmp` and moved into place), and the files of a previous render that the new
+hidden temporary file, `.<name>.~memory-<16 hex digits>.tmp`, created fresh under a random name,
+and moved into place; a replaced file keeps its mode, a new one takes the mode the umask gives any
+new file), and the files of a previous render that the new
 tree lacks are deleted. A second render of an unchanged store writes nothing.
 
 It refuses, without touching anything, a directory that is not empty and has no `index.md`
 carrying `memory.projection`, or that holds anything other than `.md` files at the root and in
 `history/`. A render deletes files, and it must not delete files it did not write because a caller
-gave it the wrong path. Leftover `.<name>.md.tmp` files from an interrupted render are removed.
+gave it the wrong path. A render's own temporary files left by an interrupted render (that exact
+name pattern, and older than 60 seconds, so another sync's in-flight file is not touched) are
+removed without being opened or followed; any other hidden file is left alone.
 
 ## Writing back
 
@@ -261,8 +265,10 @@ projection file with more than one name (`unix:nlink` above 1, where the file sy
 shares its contents with a file elsewhere, so it is a `REFUSED` change, never read or replaced.
 Every file is read once, without following a link, and everything later parses that text. The
 re-render writes each file to a new temporary file created under a random name beside it (never an
-existing file, link or FIFO) and moves it into place; anything already at a `.<name>.md…tmp` name
-that is not a directory is removed without being opened or followed.
+existing file, link or FIFO) and moves it into place, so nothing planted at a hidden name can
+redirect a write. A file is read only if, once opened, it is still the regular file that was
+checked (the same file key); a FIFO swapped in between the check and the open does not hang the
+read.
 
 The re-render replaces or deletes a file only while it still holds what the sync read, so a file
 edited, added or removed while a sync runs is left for the next one. That check and the replace are
@@ -394,11 +400,16 @@ prepares it, and `memory sync .memory` renders it and admits its edits:
 - the projection directory, `.memory/` by default, left empty: the first sync renders into it, and
   a sync of a directory that is not yet a projection renders rather than reading every memory's
   file as deleted;
-- one `.gitignore` line, `.memory/**/.*.md.tmp`, so a render's temporary files are never committed;
+- one `.gitignore` line, `.memory/**/.*.~memory-*.tmp`, so a render's temporary files are never
+  committed;
   everything else, index, topics, `history/` and `log.md`, is meant to be committed, so memory
   changes review as diffs;
 - a block in `AGENTS.md` between `<!-- memory:begin … -->` and `<!-- memory:end -->`, replaced on
   every init and never touching text outside the markers.
+
+Init never writes through a link: an `AGENTS.md` or `.gitignore` that is a symbolic link, a hard
+link, or not a regular file is refused, naming it, before anything is written (`memory init` exits
+4). Both are written as a temporary file moved into place, keeping their mode.
 
 The block is generated from the projection's own constants and rules, so it cannot describe a
 different format from the one the write path enforces. For `.memory/` it reads, verbatim (a test

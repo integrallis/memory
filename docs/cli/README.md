@@ -409,7 +409,9 @@ keeps a render's temporary files out of commits, and the block in `AGENTS.md` th
 agent where its memory lives and how its edits are admitted, generated from the projection's rules.
 The repository is `--repo` DIR, default the current directory. A second run replaces the block and
 changes nothing else. It writes only files in the repository and needs no store or server; `memory
-sync` then renders the memory into the directory. The document is kind `initialized`, with
+sync` then renders the memory into the directory. An `AGENTS.md` or `.gitignore` that is a symbolic
+or hard link (a committed link could point anywhere) is refused with exit 4, naming it, before
+anything is written. The document is kind `initialized`, with
 `repository`, `directory`, `created`, `updated`, `unchanged` and `gitignore`.
 
 ### `memory erase`

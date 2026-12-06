@@ -772,12 +772,16 @@ public final class Projection {
             var inHistory = rel.startsWith(HISTORY) && rel.indexOf('/', HISTORY.length()) < 0;
             if (name.startsWith(".")) {
               if ((inRoot || inHistory)
-                  && name.endsWith(".tmp")
-                  && name.contains(".md")
-                  && !attributes.isDirectory()) {
-                // A render's temporary file left by one that died before moving it into place, or
-                // something planted at such a name (a link, a FIFO; review round 2): removed, never
-                // followed or opened. Renders create theirs fresh, under a random name.
+                  && TEMPORARY.matcher(name).matches()
+                  && !attributes.isDirectory()
+                  && attributes
+                      .lastModifiedTime()
+                      .toInstant()
+                      .isBefore(java.time.Instant.now().minus(TEMPORARY_GRACE))) {
+                // Only a render's own temporary file (review round 3: its exact name pattern),
+                // and only once it is too old to belong to a sync still running: one a render
+                // left when it died before moving it into place. Removed, never opened or
+                // followed. Any other hidden file, a user's or a planted one, is left alone.
                 Files.deleteIfExists(path);
               }
               return java.nio.file.FileVisitResult.CONTINUE;
@@ -845,27 +849,115 @@ public final class Projection {
     return !Objects.equals(readRegular(dir.resolve(path)), seen.get(path));
   }
 
+  /** A render's temporary file: {@code .<file name>.~memory-<16 hex>.tmp}. */
+  private static final Pattern TEMPORARY = Pattern.compile("^\\..+\\.~memory-[0-9a-f]{16}\\.tmp$");
+
+  /** How old a render's temporary file must be before a scan treats it as left behind. */
+  private static final java.time.Duration TEMPORARY_GRACE = java.time.Duration.ofSeconds(60);
+
+  private static final java.security.SecureRandom TOKENS = new java.security.SecureRandom();
+
+  /** The name of a render's temporary file for {@code fileName}, with the random {@code token}. */
+  static String temporaryName(String fileName, String token) {
+    return "." + fileName + ".~memory-" + token + ".tmp";
+  }
+
   /**
-   * The text of {@code file} if it is a regular file, read without following a link (the open
-   * itself refuses one); null when it is absent or anything else.
+   * The text of {@code file} if it is a regular file, read without following a link; null when it
+   * is absent or anything else.
    */
   static String readRegular(Path file) throws IOException {
-    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+    return readRegular(file, () -> {});
+  }
+
+  /**
+   * As {@link #readRegular(Path)}, running {@code afterCheck} between the type check and the open
+   * (a test seam for a file swapped in between). The file read must be the one checked: the same
+   * file key after opening, still regular. Opening a FIFO blocks until it has a writer, and Java
+   * opens nothing non-blocking, so the open runs on its own virtual thread; if it has not returned
+   * after a moment and the path is no longer a regular file, the open is released by opening the
+   * FIFO for writing and closing it at once, and the read answers null (review round 3).
+   */
+  static String readRegular(Path file, Runnable afterCheck) throws IOException {
+    java.nio.file.attribute.BasicFileAttributes before;
+    try {
+      before =
+          Files.readAttributes(
+              file, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    } catch (java.nio.file.NoSuchFileException gone) {
       return null;
     }
-    try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-    } catch (java.nio.file.FileSystemException gone) {
-      // Removed, or swapped for a link, between the check and the open.
+    if (!before.isRegularFile()) {
+      return null;
+    }
+    afterCheck.run();
+    var opening =
+        java.util.concurrent.CompletableFuture.supplyAsync(
+            () -> {
+              try {
+                return java.nio.channels.FileChannel.open(
+                    file, java.nio.file.StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
+              } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+              }
+            },
+            command -> Thread.ofVirtual().start(command));
+    java.nio.channels.FileChannel channel;
+    try {
+      channel = opening.get(2, java.util.concurrent.TimeUnit.SECONDS);
+    } catch (java.util.concurrent.TimeoutException blocked) {
       if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-        throw gone;
+        throw new IOException("opening " + file + " did not return", blocked);
       }
+      try {
+        // Pairs with the blocked open, which then returns; nothing is written.
+        java.nio.channels.FileChannel.open(
+                file, java.nio.file.StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)
+            .close();
+      } catch (IOException ignored) {
+        // Not a FIFO after all, or gone: the open fails or returns on its own.
+      }
+      try {
+        opening.get(10, java.util.concurrent.TimeUnit.SECONDS).close();
+      } catch (java.util.concurrent.ExecutionException
+          | java.util.concurrent.TimeoutException notOpened) {
+        // Nothing to close.
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      return null;
+    } catch (java.util.concurrent.ExecutionException failed) {
+      if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+          && failed.getCause() instanceof java.io.UncheckedIOException io) {
+        throw io.getCause();
+      }
+      // Removed, or swapped for a link (the open refuses it), between the check and the open.
+      return null;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new java.io.InterruptedIOException("interrupted opening " + file);
+    }
+    try (channel) {
+      var after =
+          Files.readAttributes(
+              file, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      if (!after.isRegularFile() || !Objects.equals(after.fileKey(), before.fileKey())) {
+        return null;
+      }
+      var bytes = new java.io.ByteArrayOutputStream();
+      var buffer = java.nio.ByteBuffer.allocate(8192);
+      while (channel.read(buffer) >= 0) {
+        bytes.write(buffer.array(), 0, buffer.position());
+        buffer.clear();
+      }
+      return bytes.toString(StandardCharsets.UTF_8);
+    } catch (java.nio.file.NoSuchFileException gone) {
       return null;
     }
   }
 
   /** How many names the file has; 1 where the file system does not say. */
-  private static int linkCount(Path file) throws IOException {
+  static int linkCount(Path file) throws IOException {
     try {
       return ((Number) Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS))
           .intValue();
@@ -878,15 +970,21 @@ public final class Projection {
    * Replaces {@code target} with {@code bytes}: written to a new temporary file beside it, created
    * fresh under a random name (never an existing file, link or FIFO), then moved over it. The move
    * replaces the directory entry, so a link at {@code target} would be replaced, not followed; the
-   * callers skip one anyway.
+   * callers skip one anyway. A file that was there keeps its mode; a new one takes the mode the
+   * umask gives any new file (review round 3).
    */
-  private static void replace(Path target, String key, byte[] bytes) throws IOException {
+  static void replace(Path target, String key, byte[] bytes) throws IOException {
     var parent = target.toAbsolutePath().getParent();
     if (parent == null) {
       throw new IllegalStateException("no directory to write " + key + " into");
     }
     var name = key.substring(key.lastIndexOf('/') + 1);
-    var temp = newTemporaryFile(parent, "." + name + ".");
+    java.util.Set<java.nio.file.attribute.PosixFilePermission> mode = null;
+    if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
+        && parent.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+      mode = Files.getPosixFilePermissions(target, LinkOption.NOFOLLOW_LINKS);
+    }
+    var temp = newTemporaryFile(parent, name);
     try {
       try (var out =
           Files.newOutputStream(
@@ -896,23 +994,37 @@ public final class Projection {
               LinkOption.NOFOLLOW_LINKS)) {
         out.write(bytes);
       }
+      if (mode != null) {
+        Files.setPosixFilePermissions(temp, mode);
+      }
       Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     } finally {
       Files.deleteIfExists(temp);
     }
   }
 
-  /** A new, empty, uniquely named file in {@code parent}, readable as a projection file is. */
-  private static Path newTemporaryFile(Path parent, String prefix) throws IOException {
-    if (parent.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-      return Files.createTempFile(
-          parent,
-          prefix,
-          ".tmp",
-          java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
-              java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--")));
+  /**
+   * A new, empty file in {@code parent} under a random {@link #temporaryName}: created exclusively
+   * (an existing file, link or FIFO at that name fails it) with no explicit mode, so the umask
+   * decides, as for any new file.
+   */
+  private static Path newTemporaryFile(Path parent, String fileName) throws IOException {
+    for (var attempt = 0; ; attempt++) {
+      var token = HexFormat.of().formatHex(token());
+      try {
+        return Files.createFile(parent.resolve(temporaryName(fileName, token)));
+      } catch (java.nio.file.FileAlreadyExistsException taken) {
+        if (attempt > 16) {
+          throw taken;
+        }
+      }
     }
-    return Files.createTempFile(parent, prefix, ".tmp");
+  }
+
+  private static byte[] token() {
+    var bytes = new byte[8];
+    TOKENS.nextBytes(bytes);
+    return bytes;
   }
 
   private static String relativeTo(Path dir, Path path) {

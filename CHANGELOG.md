@@ -31,7 +31,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unopened, so a committed link there can no longer redirect a write; files are read once without
   following links and parsed from that text; hard links are refused; the watcher reports I/O
   errors and keeps running; the remote write-back moves a temporary file into place after
-  re-checking the target.
+  re-checking the target. Review round 3: `memory init` refuses an `AGENTS.md` or `.gitignore`
+  that is a symbolic or hard link (exit 4) and writes both through a temporary file; a replaced
+  projection file keeps its mode and a new one follows the umask; only the render's own temporary
+  files (`.<name>.~memory-<hex>.tmp`, older than 60 s) are cleaned up, and the generated
+  `.gitignore` line names that pattern; a FIFO swapped in during a read no longer hangs it.
   `MemoryStore.editRefusal`.
 - An authored `stale_after` can take effect at read time (#58, owner decision "read-time + one
   setting"). `memory.server.retrieval.exclude-stale` (`MEMORY_RETRIEVAL_EXCLUDE_STALE`, off by

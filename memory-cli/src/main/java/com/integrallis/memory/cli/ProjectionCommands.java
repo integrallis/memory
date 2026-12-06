@@ -228,6 +228,9 @@ final class ProjectionCommands {
         report = RepositoryMode.init(root, dir);
       } catch (IllegalArgumentException invalid) {
         throw CliException.usage(invalid.getMessage());
+      } catch (IllegalStateException linked) {
+        // AGENTS.md or .gitignore is a link (review round 3 of #606): nothing was written.
+        throw new CliException(ExitCode.CONFLICT, linked.getMessage(), linked);
       } catch (IOException e) {
         throw new UncheckedIOException("cannot prepare " + root, e);
       }
