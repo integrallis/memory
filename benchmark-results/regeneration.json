@@ -160,9 +160,7 @@
       "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-12-06-458-s1-resolution-cost": {
-      "status": "not run yet: protocol committed before the box run",
-      "steps": [],
-      "not_run": {"summarize.py": "raw/ does not exist until the box run"}
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-12-04-c12-session-facts": {
       "steps": [

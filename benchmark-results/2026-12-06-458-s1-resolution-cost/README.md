@@ -92,3 +92,65 @@ Load generator: `wrk` 4.x from the box's Ubuntu packages, 4 threads, 32 connecti
 - `run.sh <host>` refuses a dirty tree. It records the commit, rsyncs the worktree to the box, runs
   `bench.sh` there and copies `raw/` back.
 - `summarize.py` derives every number below from `raw/`.
+
+## Result (added after the run, 2026-12-06)
+
+**A null.** On both workloads and all three metrics, the principals arm is within the A/A spread of
+the token arm. No per-request cost of S1's resolution is resolvable at this noise.
+
+- whoami: principals / token is 0.993 on requests/s and 1.005 on p50, against an A/A spread of
+  4.2 % and 4.6 %.
+- records: 1.010 on requests/s and 0.993 on p50, against 5.5 % and 5.7 %.
+- p99 is the noisiest metric. The records spread is 13.0 %, from one token fork (f5).
+
+This record therefore does not show that S1 costs nothing. It shows that whatever S1 costs is
+smaller than this box's run-to-run spread, at about 44,000-59,000 requests/s.
+
+**The run.** The commit was `d9dc7e48`; the protocol commit `2c5b65d7` preceded it. The only change
+between them is in the harness: `wrk --version` exits 1, which stopped the first attempt under
+`set -e` before the build. Nothing above was changed.
+- One ccx33 in fsn1, server id 179274117. Created 16:25:44Z, deleted 17:01:22Z after `raw/` was
+  copied back. The firewall was deleted too, and the re-audit was empty.
+- All 10 forks ran, with no socket errors and no non-2xx responses.
+- Before the full run, a 2 s / 3 s smoke of the harness ran on the same box. Its `raw/` was deleted
+  and is not part of this record.
+
+`summarize.py` prints:
+
+```
+machine: Linux 6.8.0-155-generic x86_64 | CPU(s):                                  8 | Model name:                              AMD EPYC-Milan Processor
+bootJar sha256: 0a4d8b216a1ed8c54f3cf96a916e0079f0a81bcacf826465190085e7840d3b0f
+commit: d9dc7e48c52404a572e2b00bee89800959d6d701
+
+| workload | fork | arm | requests/s | p50 ms | p99 ms | requests |
+|---|---|---|---|---|---|---|
+| whoami | aa1 | token | 57092.0 | 0.538 | 1.290 | 3431224 |
+| whoami | aa2 | token | 59554.0 | 0.515 | 1.280 | 3579162 |
+| whoami | f1 | token | 58958.1 | 0.522 | 1.310 | 3543373 |
+| whoami | f2 | principals | 59896.2 | 0.505 | 1.340 | 3599726 |
+| whoami | f3 | token | 58203.9 | 0.525 | 1.310 | 3498053 |
+| whoami | f4 | principals | 58081.5 | 0.530 | 1.310 | 3490676 |
+| whoami | f5 | token | 59556.9 | 0.514 | 1.280 | 3573433 |
+| whoami | f6 | principals | 58024.1 | 0.529 | 1.300 | 3487240 |
+| whoami | f7 | token | 59212.6 | 0.518 | 1.250 | 3558681 |
+| whoami | f8 | principals | 59281.4 | 0.516 | 1.290 | 3562769 |
+| records | aa1 | token | 44427.2 | 0.690 | 1.460 | 2670066 |
+| records | aa2 | token | 44450.8 | 0.692 | 1.450 | 2671457 |
+| records | f1 | token | 45080.8 | 0.679 | 1.470 | 2709328 |
+| records | f2 | principals | 45561.9 | 0.674 | 1.450 | 2738267 |
+| records | f3 | token | 44404.8 | 0.689 | 1.470 | 2668725 |
+| records | f4 | principals | 44624.6 | 0.689 | 1.420 | 2681925 |
+| records | f5 | token | 42631.1 | 0.718 | 1.630 | 2562115 |
+| records | f6 | principals | 43954.4 | 0.699 | 1.480 | 2641657 |
+| records | f7 | token | 44723.3 | 0.686 | 1.440 | 2687864 |
+| records | f8 | principals | 45137.8 | 0.680 | 1.420 | 2712783 |
+
+| workload | metric | token median | principals median | principals / token | A/A spread (token forks) | verdict |
+|---|---|---|---|---|---|---|
+| whoami | rps | 59085.4 | 58681.5 | 0.993 | 4.2 % | no cost resolvable at this noise |
+| whoami | p50 | 0.520 | 0.522 | 1.005 | 4.6 % | no cost resolvable at this noise |
+| whoami | p99 | 1.285 | 1.305 | 1.016 | 4.7 % | no cost resolvable at this noise |
+| records | rps | 44439.0 | 44881.2 | 1.010 | 5.5 % | no cost resolvable at this noise |
+| records | p50 | 0.690 | 0.685 | 0.993 | 5.7 % | no cost resolvable at this noise |
+| records | p99 | 1.465 | 1.435 | 0.980 | 13.0 % | no cost resolvable at this noise |
+```

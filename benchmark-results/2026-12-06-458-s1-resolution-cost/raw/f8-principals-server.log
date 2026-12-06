@@ -1,0 +1,48 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+[memory-server] local context bound: -Dmodels.purejava.maxContextLength=8192 (server-default (models#357))
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.0)
+
+2026-12-06T16:57:39.767Z  INFO 4235 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : Starting MemoryServerApplication v0.0.1-SNAPSHOT using Java 25.0.5.1 with PID 4235 (/root/memory/memory-server/build/libs/memory-server-0.0.1-SNAPSHOT.jar started by root in /root)
+2026-12-06T16:57:39.772Z  INFO 4235 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-06T16:57:41.142Z  INFO 4235 --- [memory-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 18080 (http)
+2026-12-06T16:57:41.157Z  INFO 4235 --- [memory-server] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-06T16:57:41.157Z  INFO 4235 --- [memory-server] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.22]
+2026-12-06T16:57:41.184Z  INFO 4235 --- [memory-server] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 1333 ms
+[memory-server] models: facts=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) summarizer=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars) rerank=modeljars:org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2 (modeljars) decisionGate=modeljars:org.modeljars.huggingface:unsloth.qwen3.5-4b-gguf.q4_k_m:3.5.0-q4_k_m.2 (modeljars)
+[memory-server] embedder tier: gemma (org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0:3.0.0-q8_0.1)
+2026-12-06T16:57:41.488Z  INFO 4235 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Verifying cached model ggml_org_embeddinggemma_300m_gguf_q8_0 (318.1 MiB) at /root/.modeljars/cache/sha256/b5/b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63/model.gguf
+2026-12-06T16:57:41.762Z  INFO 4235 --- [memory-server] [           main] org.modeljars.ModelJarInstaller          : Model cache verified: ggml_org_embeddinggemma_300m_gguf_q8_0
+2026-12-06T16:57:41.830Z  INFO 4235 --- [memory-server] [           main] c.i.v.c.PanamaVectorUtilSupportProvider  : vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+2026-12-06T16:57:41.835Z  INFO 4235 --- [memory-server] [           main] c.i.vectors.core.VectorizationProvider   : vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=4 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+[memory-server] retrieval: hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off
+[memory-server] dreaming triggers: none
+[memory-server] dreaming stages: none
+[memory-server] persistence: OFF (in-memory; restarts lose everything)
+[memory-server] index: vectors dim=768 storage=in-memory recipe=org.modeljars.huggingface:ggml-org.embeddinggemma-300m-gguf.q8_0 3.0.0-q8_0.1 adf2689efdf71029134a659474c09ebba6f456d12707f9f184ac6d1ef1e26b0d
+[memory-server] CONFIG hybrid floor=0.00 overFetch=4 rrfK=1 recency=w=0.80 diversity=off rerank=off persistence=off index=vectors
+[memory-server] write policy: default: admit=ALL supersede=ALL (0 segment overrides)
+[memory-server] isolation: requireAgent=false requireSession=false agentPrivate=false grants=none
+[memory-server] review queue: off
+[memory-server] validator: none
+[memory-server] trust: uniform (everything REPORTED)
+[memory-server] trust credentials: 0
+[memory-server] erasure: endpoint=disabled, authority=none (deny)
+[memory-server] trunks: strategy=fixed maxHops=3
+[memory-server] construction 46096d2ca1ac extractor=none index=VectorCollectionIndex commit=unknown
+2026-12-06T16:57:43.021Z  INFO 4235 --- [memory-server] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+[memory-server] erasures: window=PT24H restored-and-re-erased=0 purged-late=0 pending=0
+2026-12-06T16:57:43.089Z  INFO 4235 --- [memory-server] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 18080 (http) with context path '/'
+2026-12-06T16:57:43.097Z  INFO 4235 --- [memory-server] [           main] c.i.m.server.MemoryServerApplication     : Started MemoryServerApplication in 3.896 seconds (process running for 4.453)
+2026-12-06T16:57:43.283Z  INFO 4235 --- [memory-server] [.1-18080-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-06T16:57:43.284Z  INFO 4235 --- [memory-server] [.1-18080-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-06T16:57:43.285Z  INFO 4235 --- [memory-server] [.1-18080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
+2026-12-06T17:00:43.828Z  INFO 4235 --- [memory-server] [ionShutdownHook] o.s.boot.tomcat.GracefulShutdown         : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-06T17:00:43.834Z  INFO 4235 --- [memory-server] [tomcat-shutdown] o.s.boot.tomcat.GracefulShutdown         : Graceful shutdown complete
