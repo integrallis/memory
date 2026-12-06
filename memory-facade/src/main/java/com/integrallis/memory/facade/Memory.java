@@ -620,8 +620,8 @@ public final class Memory implements AutoCloseable {
                             .ACCESS_DENIED)
         .filter(
             entry ->
-                stored.test(entry.recordId()) && !refusedIdInUse(entry)
-                    ? readable.test(entry.recordId())
+                stored.test(entry.recordId())
+                    ? readable.test(entry.recordId()) || ownRefusedIdInUse(who, agent, entry)
                     : !isolatedAgent || entry.agent().filter(who.id()::equals).isPresent())
         .filter(entry -> clearedFor(who, entry))
         .map(entry -> withoutUnreadableOther(entry, stored, readable))
@@ -629,16 +629,21 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * Whether {@code entry} is the refusal of a candidate whose id the segment already held (#613).
-   * It names that id, but it is about the refused candidate, which was never stored, not about the
-   * record holding the id: read as a line about that record, the writer would not be shown its own
-   * refusal when the record is one it may not read, and would be shown it when it may, so the
-   * journal would tell the writer what the refusal does not. It follows the rule for lines naming
-   * no stored memory, as every other refused candidate's line does.
+   * Whether {@code entry} is {@code who}'s own refusal of a candidate whose id the segment already
+   * held (#613). The line names that id, so it follows the record holding it and is shown to those
+   * who may read the record (review of #617: shown to every principal of the segment, it told one
+   * that may not read the record that the id exists). It is also shown to the agent that wrote the
+   * candidate, which the line names, so an agent sees its own refusal whether it may read the
+   * record or not. A line written for a user or a service names no writer, so only the record's
+   * readers see it; the writer's own answer already said the id was taken.
    */
-  private static boolean refusedIdInUse(
+  private static boolean ownRefusedIdInUse(
+      Principal who,
+      boolean agent,
       com.integrallis.memory.api.admission.AdmissionJournal.Entry entry) {
-    return entry.outcome() == com.integrallis.memory.api.admission.AdmissionJournal.Outcome.REFUSED
+    return agent
+        && entry.agent().filter(who.id()::equals).isPresent()
+        && entry.outcome() == com.integrallis.memory.api.admission.AdmissionJournal.Outcome.REFUSED
         && entry.otherId().isEmpty()
         && entry
             .detail()

@@ -2980,14 +2980,30 @@ public final class WorkingMemorySessions {
     return keys.isEmpty() ? allOffered : String.join(",", keys);
   }
 
-  /** The same grounded text under the same type, segment and agent is the same memory. */
-  private static String deterministicId(MemoryScope scope, String typeId, String text) {
-    // The store keys a record by its segment and id, so an id naming only the segment and the text
-    // gave two agents saying the same words one id, and the second promotion replaced the first
-    // agent's record (#613). An agent's staged memory mixes the agent in; one with no agent keeps
-    // the id it always had.
-    var named =
-        scope.agentId().map(agent -> scope.segmentKey() + SEP + agent).orElse(scope.segmentKey());
+  /**
+   * The same grounded text under the same type, segment and agent is the same memory. The store
+   * keys a record by its segment and id, so an id naming only the segment and the text gave two
+   * agents saying the same words one id, and the second promotion replaced the first agent's record
+   * (#613): an agent's staged memory mixes the agent in, and one with no agent keeps the id it
+   * always had. A store written before that holds an agent's memory under the id that named no
+   * agent; when that id names a record of the same agent, it is reused (review of #617), so the
+   * same words promoted again are not stored twice. One of another agent's, or of none, is left
+   * alone and the agent's own id is used.
+   */
+  private String deterministicId(MemoryScope scope, String typeId, String text) {
+    var legacy = digestId(scope.segmentKey(), typeId, text);
+    if (scope.agentId().isEmpty()) {
+      return legacy;
+    }
+    var agent = scope.agentId().get();
+    var held = longTerm.get(scope.segment(), legacy);
+    if (held.isPresent() && held.get().scope().agentId().filter(agent::equals).isPresent()) {
+      return legacy;
+    }
+    return digestId(scope.segmentKey() + SEP + agent, typeId, text);
+  }
+
+  private static String digestId(String named, String typeId, String text) {
     try {
       var digest =
           java.security.MessageDigest.getInstance("SHA-256")
