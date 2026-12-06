@@ -1045,6 +1045,27 @@ public final class SecuredMemoryStore {
       MemoryFilter filter,
       Instant now,
       boolean touch) {
+    return recall(principal, scope, queryText, query, k, filter, now, touch, null);
+  }
+
+  /**
+   * As {@link #recall(Principal, MemoryScope, String, float[], int, MemoryFilter, Instant,
+   * boolean)}, recording in {@code trace} (#519) why each candidate not served was left out: by the
+   * store's stages, and here a record isolation or the evaluator withholds is counted as unreadable
+   * and one the validator refutes is a {@code CONFLICT}. Records served are marked so.
+   *
+   * @param trace where the manifest's exclusions are recorded, or null for none
+   */
+  public List<MemoryRecord> recall(
+      Principal principal,
+      MemoryScope scope,
+      String queryText,
+      float[] query,
+      int k,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch,
+      com.integrallis.memory.core.RecallTrace trace) {
     requireTenant(principal, scope);
     // What the caller may be served, enforced inside recall (PR #451 reviews): a record it may not
     // read takes no part in ranking, the reranker, the gate or the claim walk, and a granted
@@ -1107,6 +1128,11 @@ public final class SecuredMemoryStore {
           public void walked(MemoryRecord record) {
             walked.putIfAbsent(record.id(), record);
           }
+
+          @Override
+          public com.integrallis.memory.core.RecallTrace trace() {
+            return trace;
+          }
         };
     var recalled =
         new java.util.ArrayList<>(
@@ -1129,7 +1155,26 @@ public final class SecuredMemoryStore {
       }
       narrated.merge(owner, 1, Integer::sum);
     }
-    return shownTo(principal, validate(isolate(principal, scope, found, now, narrated), now));
+    var isolated = isolate(principal, scope, found, now, narrated);
+    var validated = validate(isolated, now);
+    if (trace != null) {
+      var kept = new java.util.HashSet<String>();
+      isolated.forEach(record -> kept.add(record.id()));
+      var valid = new java.util.HashSet<String>();
+      validated.forEach(record -> valid.add(record.id()));
+      for (var record : recalled) {
+        if (!kept.contains(record.id())) {
+          trace.unreadable(record.id());
+        } else if (!valid.contains(record.id())) {
+          trace.exclude(
+              record.id(),
+              com.integrallis.memory.api.query.RecallManifest.Rule.CONFLICT,
+              "refuted on read by validator " + validator().map(v -> v.id()).orElse("(removed)"));
+        }
+      }
+      valid.forEach(trace::served);
+    }
+    return shownTo(principal, validated);
   }
 
   /**
