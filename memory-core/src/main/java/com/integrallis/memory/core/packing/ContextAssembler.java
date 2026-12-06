@@ -38,12 +38,13 @@ import java.util.Set;
  * PackingStrategy#INDEX}, {@link #INDEX_GUIDE}) and the profile, then for entries in ranked order:
  * for {@link PackingStrategy#GREEDY} an entry is a memory's content, for {@link
  * PackingStrategy#INDEX} its index line ({@code [id] (type) first line}). The {@link ContextPacker}
- * (by default {@link GreedyContextPacker}) chooses the entries; the assembler then re-checks its
- * choice against the same estimator, keeping entries in the packer's order while they fit and
- * dropping the rest, so not even a custom packer can exceed the ceiling. When the overhead alone
- * leaves no room, nothing is injected. Separators and the footer are not counted. Every ranked
- * memory the context does not carry is listed in {@link PackedContext#dropped()}, and a budgeted
- * context ends with a footer stating what it used; truncation is never silent.
+ * (by default {@link GreedyContextPacker}) chooses the entries against the budget less that
+ * overhead. The budget is then enforced exactly (owner decision 2026-12-06): the whole rendered
+ * context, separators and footer included, is measured by the same estimator, and while it exceeds
+ * the budget the last chosen entry is dropped, so not even a custom packer can exceed the ceiling.
+ * When nothing fits, nothing is injected. {@link PackedContext#tokensUsed()} is the measured cost
+ * of the text, and the footer states it. Every ranked memory the context does not carry is listed
+ * in {@link PackedContext#dropped()}; truncation is never silent.
  *
  * <p>A budget of 0 sets no ceiling: every ranked memory is packed and there is no footer.
  *
@@ -67,6 +68,9 @@ public final class ContextAssembler {
 
   /** The longest first line an index entry carries, in characters, before it is cut. */
   static final int INDEX_TITLE_CHARS = 80;
+
+  /** How many times the footer's own number may be re-measured before the fit is refused. */
+  private static final int FOOTER_SETTLE_STEPS = 8;
 
   private final PackingStrategy strategy;
   private final int budgetTokens;
@@ -115,19 +119,16 @@ public final class ContextAssembler {
         estimator.estimateTokens(header) + (index ? estimator.estimateTokens(INDEX_GUIDE) : 0);
     var overhead = headerCost + profileCost;
 
+    // The packer chooses, against the budget less the overhead, entry by entry.
     List<MemoryRecord> packed;
-    var entryCost = 0;
     if (budgetTokens == 0) {
       packed = entries;
-      for (var entry : entries) {
-        entryCost += estimator.estimateTokens(entry.content());
-      }
     } else {
       var room = Math.max(0, budgetTokens - overhead);
       packed = new ArrayList<>();
       if (room > 0) {
-        // The packer chooses; the ceiling is re-checked here so it holds whatever the packer is.
         var chosen = new HashSet<String>();
+        var entryCost = 0;
         for (var answered : packer.pack(entries, estimator, room).records()) {
           var entry = entryOf.get(answered.id());
           if (entry == null || !chosen.add(answered.id())) {
@@ -144,18 +145,40 @@ public final class ContextAssembler {
       }
     }
 
-    var included = new ArrayList<MemoryRecord>(packed.size());
+    // The exact check: the rendered text, separators and footer included, is measured whole by
+    // the same estimator; while it exceeds the budget the last chosen entry is dropped.
+    var keep = packed.size();
+    String text = "";
+    var used = 0;
+    while (keep > 0) {
+      var body = render(packed.subList(0, keep), profile, index);
+      if (budgetTokens == 0) {
+        text = body;
+        used = estimator.estimateTokens(body);
+        break;
+      }
+      var fitted = withFooter(body, keep, ranked.size(), index);
+      if (fitted != null) {
+        text = fitted;
+        used = estimator.estimateTokens(fitted);
+        break;
+      }
+      keep--;
+    }
+
+    var included = new ArrayList<MemoryRecord>(keep);
     Set<String> kept = new HashSet<>();
-    for (var entry : packed) {
+    for (var entry : packed.subList(0, keep)) {
       if (kept.add(entry.id())) {
         included.add(memoryOf.get(entry.id()));
       }
     }
     var dropped = ranked.stream().filter(memory -> !kept.contains(memory.id())).toList();
-    if (included.isEmpty()) {
-      return new PackedContext("", strategy, budgetTokens, 0, List.of(), dropped);
-    }
-    var used = overhead + entryCost;
+    return new PackedContext(text, strategy, budgetTokens, used, included, dropped);
+  }
+
+  /** The context without its footer: profile, header (and guide), one line per entry. */
+  private String render(List<MemoryRecord> entries, String profile, boolean index) {
     var text = new StringBuilder();
     if (!profile.isEmpty()) {
       text.append(profileHeader).append("\n").append(profile).append("\n\n");
@@ -164,7 +187,7 @@ public final class ContextAssembler {
     if (index) {
       text.append("\n").append(INDEX_GUIDE);
     }
-    for (var entry : packed) {
+    for (var entry : entries) {
       text.append("\n- ").append(entry.content());
       if (!index) {
         // A computed value is marked as one (#59), so the model can weigh a figure a computation
@@ -177,28 +200,40 @@ public final class ContextAssembler {
                         .append(']'));
       }
     }
-    if (budgetTokens > 0) {
-      if (index) {
-        text.append("\n[index: ")
-            .append(used)
-            .append("/")
-            .append(budgetTokens)
-            .append(" tokens, ")
-            .append(included.size())
-            .append(" of ")
-            .append(ranked.size())
-            .append(" memories listed]");
-      } else {
-        text.append("\n[context: ")
-            .append(used)
-            .append("/")
-            .append(budgetTokens)
-            .append(" tokens, ")
-            .append(included.size())
-            .append(" memories]");
+    return text.toString();
+  }
+
+  /**
+   * The body with a footer that states the measured cost of the whole, footer included, or null
+   * when that does not fit the budget. The footer's number is part of what it measures, so the
+   * number is settled by iteration: it can only grow with its own digits, and settles in a few
+   * steps; one that has not settled after {@link #FOOTER_SETTLE_STEPS} is treated as not fitting.
+   */
+  private String withFooter(String body, int listed, int ranked, boolean index) {
+    var reported = estimator.estimateTokens(body);
+    for (var step = 0; step < FOOTER_SETTLE_STEPS; step++) {
+      var text = body + footer(reported, listed, ranked, index);
+      var measured = estimator.estimateTokens(text);
+      if (measured == reported) {
+        return measured <= budgetTokens ? text : null;
       }
+      reported = measured;
     }
-    return new PackedContext(text.toString(), strategy, budgetTokens, used, included, dropped);
+    return null;
+  }
+
+  private String footer(int used, int listed, int ranked, boolean index) {
+    return index
+        ? "\n[index: "
+            + used
+            + "/"
+            + budgetTokens
+            + " tokens, "
+            + listed
+            + " of "
+            + ranked
+            + " memories listed]"
+        : "\n[context: " + used + "/" + budgetTokens + " tokens, " + listed + " memories]";
   }
 
   /** A memory as one index line: {@code [id] (type) first line}, the line cut to a bound. */

@@ -549,7 +549,9 @@ class AblationTest {
                     + " Monday of each month and is posted on the kitchen whiteboard.",
                 Map.of(),
                 T0));
-    var budget = 80;
+    // At 85 tokens (measured exactly, footer included) greedy fits the checklist alone (two
+    // memories cost 91) and the index lists all three (84).
+    var budget = 85;
     var greedy =
         com.integrallis.memory.core.packing.ContextAssembler.builder()
             .header("Recalled:")

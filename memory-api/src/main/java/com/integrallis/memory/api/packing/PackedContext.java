@@ -27,9 +27,8 @@ import java.util.Objects;
  * @param text the context to inject; empty when nothing fit (or nothing was recalled)
  * @param strategy how the memories were packed
  * @param budgetTokens the ceiling; 0 means none was set
- * @param tokensUsed what the packed context costs by the estimator that enforced the ceiling: the
- *     header, the profile and each packed entry (separators and the footer are not counted); 0 when
- *     nothing was injected
+ * @param tokensUsed the estimator's count of {@code text} as rendered, separators and footer
+ *     included; never above a non-zero budget; 0 when nothing was injected
  * @param included the memories the context carries, best first, as stored (for {@link
  *     PackingStrategy#INDEX}, the memories whose index lines were packed)
  * @param dropped the ranked memories left out, in ranked order
