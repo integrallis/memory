@@ -461,6 +461,7 @@ class AdmissionIsolationConformanceTest {
           "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,Instant)",
           "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,Instant,boolean)",
           "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,Instant,boolean,RecallTrace)",
+          "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,Instant,boolean,RecallTrace,Instant,boolean)",
           "SecuredMemoryStore.recall(Principal,MemoryScope,float[],int,MemoryFilter,Instant)",
           "SecuredMemoryStore.requireNotIsolatedAgent(Principal,MemoryScope,String)",
           "SecuredMemoryStore.requireOwnsOrShared(Principal,MemoryScope,String)",

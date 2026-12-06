@@ -967,6 +967,31 @@ class AgentIsolationConformanceTest {
             }));
     f.add(
         cell(
+            "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,"
+                + "Instant,boolean,RecallTrace,Instant,boolean)",
+            (x, who) -> {
+              var trace = new com.integrallis.memory.core.RecallTrace();
+              var served =
+                  x.memory
+                      .secured()
+                      .recall(
+                          who,
+                          JORDAN,
+                          "release",
+                          EMBEDDER.embed(SECRET),
+                          20,
+                          MemoryFilter.any(),
+                          later(),
+                          false,
+                          trace,
+                          later(),
+                          false);
+              return mentionsPlanner(served)
+                  || trace.excluded().stream()
+                      .anyMatch(e -> e.id().startsWith("p") || e.id().startsWith("r-"));
+            }));
+    f.add(
+        cell(
             "SecuredMemoryStore.history(Principal,MemoryScope,String,String)",
             (x, who) ->
                 mentionsPlanner(x.memory.secured().history(who, JORDAN, "release", "date"))));
