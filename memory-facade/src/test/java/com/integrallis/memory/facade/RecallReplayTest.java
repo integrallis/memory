@@ -519,4 +519,68 @@ class RecallReplayTest {
       assertThat(differences.get("gone").cause()).isEqualTo(RecallReplay.Cause.ERASED);
     }
   }
+
+  /** Refutes "a" against its source of truth; confirms everything else. */
+  static final com.integrallis.memory.api.provenance.Validator REFUTES_A =
+      new com.integrallis.memory.api.provenance.Validator() {
+        @Override
+        public String id() {
+          return "factcheck";
+        }
+
+        @Override
+        public com.integrallis.memory.api.provenance.Validation validate(
+            MemoryRecord record, Instant now) {
+          return new com.integrallis.memory.api.provenance.Validation(
+              record.id().equals("a")
+                  ? com.integrallis.memory.api.provenance.Validation.Outcome.REFUTED
+                  : com.integrallis.memory.api.provenance.Validation.Outcome.CONFIRMED,
+              "probe");
+        }
+      };
+
+  /**
+   * Review of #596, round 2: a replay withholds what the validator refutes, exactly as recall does,
+   * without recording a verification. Serving it would hand out a refuted memory and show a
+   * difference the recorded recall never had.
+   */
+  @Test
+  void aReplayWithholdsWhatTheValidatorRefutesAndRecordsNoVerification() {
+    var clock = new Moving();
+    try (var memory = Memory.builder().embedder(EMBEDDER).clock(clock).build()) {
+      memory.remember(USER, note("a", "The release ships Friday.", T0));
+      memory.remember(USER, note("b", "The release notes are drafted.", T0));
+      memory.secured().validator(REFUTES_A);
+      clock.now = T0.plusSeconds(60);
+      var recorded =
+          memory.recallWithManifest(USER, JORDAN, QUERY, 5, MemoryFilter.any(), false, "");
+      assertThat(recorded.records()).extracting(MemoryRecord::id).containsExactly("b");
+      var before =
+          java.util.List.of(verifications(memory, JORDAN, "a"), verifications(memory, JORDAN, "b"));
+
+      clock.now = T0.plusSeconds(120);
+      var replayed =
+          memory.replayRecall(USER, JORDAN, QUERY, 5, MemoryFilter.any(), "", recorded.manifest());
+
+      assertThat(replayed.records()).extracting(MemoryRecord::id).containsExactly("b");
+      assertThat(replayed.manifest().excluded())
+          .anySatisfy(
+              e -> {
+                assertThat(e.id()).isEqualTo("a");
+                assertThat(e.rule())
+                    .isEqualTo(com.integrallis.memory.api.query.RecallManifest.Rule.CONFLICT);
+              });
+      assertThat(
+              memory
+                  .compareReplay(USER, JORDAN, recorded.manifest(), replayed.manifest())
+                  .differences())
+          .extracting(RecallReplay.Difference::id)
+          .doesNotContain("a");
+      assertThat(
+              java.util.List.of(
+                  verifications(memory, JORDAN, "a"), verifications(memory, JORDAN, "b")))
+          .as("the replay's check records no verification")
+          .isEqualTo(before);
+    }
+  }
 }
