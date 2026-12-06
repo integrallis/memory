@@ -6520,10 +6520,13 @@ public final class MemoryStore implements AutoCloseable {
    * name the same {@code replacementId}: a run that re-derived other sections says something new. A
    * run that re-derived nothing says nothing new about a memory it keeps.
    *
-   * <p>One hold of the write lock and one read of the journal for the whole batch, however many
-   * memories it keeps (#581): every state-changing line is written under that lock, so the read
-   * cannot go stale while the batch runs. Ordered by journal sequence, never by timestamps from two
-   * clocks; reads and access denials change nothing and are skipped.
+   * <p>One hold of the write lock, and one read of the journal for a batch that retires nothing,
+   * however many memories it keeps (#581) — the case of a pass run again and again. A retirement
+   * can write other memories of the batch (a cascade flags what derives from it), so the journal is
+   * read again after each one; a write since a memory's last refusal always re-arms it. The read
+   * can still miss a refusal of a candidate journalled outside the lock (an admission refused for
+   * policy or quota); the next run then writes the line. Ordered by journal sequence, never by
+   * timestamps from two clocks; reads and access denials change nothing and are skipped.
    *
    * @param replacementTrust the trust each memory would be replaced with, by id; an id it lacks is
    *     not retired
@@ -6559,6 +6562,8 @@ public final class MemoryStore implements AutoCloseable {
         if (kept == null) {
           invalidate(scope, id, claim);
           outcomes.put(id, CompactionRetirement.RETIRED);
+          // The retirement's cascade may have written later memories of this batch: read again.
+          latest = latestStateChanges(scope, new java.util.HashSet<>(ids));
           continue;
         }
         var detail = "compaction kept this memory: " + keptReason(kept, record, trust);
