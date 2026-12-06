@@ -393,10 +393,16 @@ appended, or, when it carries everything stored and more, only the rest is appen
 (`WorkingMemorySessions.extendWindow`). Turns are matched by position, never collapsed by words, so
 two writers saving the same exchange keep both; the cost is a turn stored twice where a window of new
 objects repeats stored turns without continuing them. A `MessageWindowChatMemory.set` with new
-objects therefore adds to a conversation that holds turns; clear it first to replace it (clearing also discards the session's staged memories)
-(`StoreStaleEmptyReadTest`). A window whose messages come from more than one read is saved as a
-change to all of them: the turns any of those reads handed out and the window left out are evicted,
-and a turn another writer stored after them stays (#555, `StoreMixedReadWindowTest`). Failed and hidden turns are never matched to a window's message, so a question asked again
+objects therefore adds to a conversation that holds turns. To replace a conversation and keep its
+staged memories, call `MemoryChatMemoryStore.replaceMessages(memoryId, messages)` (#555,
+`StoreReplaceMessagesTest`); it is an explicit replacement, so it also replaces turns other writers
+stored since the caller's last read. Clearing first (`deleteMessages`) replaces it too, and discards
+the session's staged memories (`StoreStaleEmptyReadTest`). A window whose messages come from more
+than one read is saved as a change to all of them: the turns any of those reads handed out and the
+window left out are evicted. A turn another writer stored after the newest of those reads stays; one
+stored between two of them is evicted when a later read handed it out and the window left it out
+(#555, `StoreMixedReadWindowTest`). Failed and hidden turns are never matched to a window's message,
+so a question asked again
 after a failure is a new turn.
 
 A store built with its constructors has no provider. It persists the window where extraction and
