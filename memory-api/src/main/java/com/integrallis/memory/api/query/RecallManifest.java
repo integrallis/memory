@@ -33,8 +33,10 @@ import java.util.Objects;
  * returned is not a candidate and is not listed: in particular, a record retired before {@code
  * validAt} (superseded, expired, retracted) is excluded inside the index by the time filter, which
  * {@link #validAt} and {@link #knownAt} record. A record the caller may not read is never named:
- * {@link #unreadable} counts the distinct ones that were candidates. A candidate the store no
- * longer holds (erased, or removed between the index and the read) is neither named nor counted.
+ * {@link #unreadable} counts the distinct ones that were candidates, and is reported to users and
+ * operators only: for an agent it is empty, so an agent cannot probe whether other agents hold
+ * matching memories (owner decision 2026-12-06). A candidate the store no longer holds (erased, or
+ * removed between the index and the read) is neither named nor counted.
  *
  * <p>The manifest carries no content, only ids, versions and sizes. Nothing stores it: it is
  * computed per recall and handed to the caller, so it holds nothing an erasure would have to reach.
@@ -51,7 +53,8 @@ import java.util.Objects;
  * @param erasureEpoch the segment's erasure epoch when it ran
  * @param admitted what was served, in served order
  * @param excluded each readable candidate not served, with the rule that left it out
- * @param unreadable how many distinct candidates the caller may not read
+ * @param unreadable how many distinct candidates the caller may not read; empty when the caller is
+ *     an agent, which is not told
  */
 public record RecallManifest(
     String requestHash,
@@ -63,7 +66,7 @@ public record RecallManifest(
     long erasureEpoch,
     List<Admitted> admitted,
     List<Excluded> excluded,
-    int unreadable) {
+    java.util.OptionalInt unreadable) {
 
   /** Why a readable candidate was not served. */
   public enum Rule {
@@ -128,7 +131,8 @@ public record RecallManifest(
     Objects.requireNonNull(knownAt, "knownAt");
     admitted = List.copyOf(Objects.requireNonNull(admitted, "admitted"));
     excluded = List.copyOf(Objects.requireNonNull(excluded, "excluded"));
-    if (unreadable < 0) {
+    unreadable = unreadable == null ? java.util.OptionalInt.empty() : unreadable;
+    if (unreadable.isPresent() && unreadable.getAsInt() < 0) {
       throw new IllegalArgumentException("unreadable must not be negative: " + unreadable);
     }
   }

@@ -873,8 +873,41 @@ public class MemoryApiController {
    * @param results what the search returned, as {@code /search} returns it
    * @param manifest what the recall served and why each other candidate was left out
    */
-  public record Explained(
-      List<MemoryResponse> results, com.integrallis.memory.api.query.RecallManifest manifest) {}
+  public record Explained(List<MemoryResponse> results, ManifestView manifest) {}
+
+  /**
+   * A recall manifest as JSON (#519): {@code unreadable} is absent, not 0, when the manifest has no
+   * count for the caller (an agent, owner decision 2026-12-06).
+   */
+  public record ManifestView(
+      String requestHash,
+      String policyVersion,
+      int budget,
+      java.time.Instant evaluatedAt,
+      java.time.Instant validAt,
+      java.time.Instant knownAt,
+      long erasureEpoch,
+      List<com.integrallis.memory.api.query.RecallManifest.Admitted> admitted,
+      List<com.integrallis.memory.api.query.RecallManifest.Excluded> excluded,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          Integer unreadable) {
+
+    /** The view of {@code manifest}. */
+    public static ManifestView of(com.integrallis.memory.api.query.RecallManifest manifest) {
+      return new ManifestView(
+          manifest.requestHash(),
+          manifest.policyVersion(),
+          manifest.budget(),
+          manifest.evaluatedAt(),
+          manifest.validAt(),
+          manifest.knownAt(),
+          manifest.erasureEpoch(),
+          manifest.admitted(),
+          manifest.excluded(),
+          manifest.unreadable().isPresent() ? manifest.unreadable().getAsInt() : null);
+    }
+  }
 
   /**
    * The search {@code /search} runs, answered with its results and the recall's manifest (#519):
@@ -891,7 +924,7 @@ public class MemoryApiController {
     var page = searched.page().stream().map(this::toResponse).toList();
     return ResponseEntity.ok()
         .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
-        .body(ApiResponse.success(new Explained(page, searched.manifest())));
+        .body(ApiResponse.success(new Explained(page, ManifestView.of(searched.manifest()))));
   }
 
   /** A search's page, its scope, and its manifest when one was asked for. */

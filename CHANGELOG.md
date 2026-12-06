@@ -12,7 +12,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   held for review, or not current at the instants read; `CONFLICT`: refuted by the validator on
   read; `BUDGET`: below the cut to the budget, over a grant's cap or the trust quota, or outside the
   requested page; `FILTER`: dropped by the topic or entity filter); how many candidates the caller
-  may not read, never which; and the request hash (principal, scope, query, budget, filter, page
+  may not read, never which, told to users and operators only (for an agent the field is absent,
+  so it cannot probe whether other agents hold matching memories; owner decision 2026-12-06); and the request hash (principal, scope, query, budget, filter, page
   and filters), the recall policy version, the evaluation, valid-time and known-at instants, and
   the segment's erasure epoch. `/api/v1/config` reports `recallPolicyVersion`, the policy a
   manifest taken now would record. Java: `Memory.recallWithManifest`, `RecallManifest`.
