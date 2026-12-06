@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jline.keymap.KeyMap;
@@ -85,8 +86,14 @@ class ShellCommandTest {
    * Runs {@code memory shell} with {@code typed} as the keystrokes; the input ends after them,
    * which the shell reads as Ctrl-D.
    */
-  @SuppressWarnings("deprecation") // setTerminalOverride: JLine's hook for a nested application
   private Session shell(EmbedderSource embedders, String typed) throws IOException {
+    return shell(embedders, typed, new String[0]);
+  }
+
+  /** As {@link #shell(EmbedderSource, String)}, with global options before {@code shell}. */
+  @SuppressWarnings("deprecation") // setTerminalOverride: JLine's hook for a nested application
+  private Session shell(EmbedderSource embedders, String typed, String... globalOptions)
+      throws IOException {
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
     var screen = new ByteArrayOutputStream();
@@ -100,7 +107,9 @@ class ShellCommandTest {
             StandardCharsets.UTF_8)) {
       TerminalBuilder.setTerminalOverride(terminal);
       try {
-        code = MemoryCli.run(env(out, err, embedders), "shell");
+        var args = new java.util.ArrayList<String>(List.of(globalOptions));
+        args.add("shell");
+        code = MemoryCli.run(env(out, err, embedders), args.toArray(String[]::new));
       } finally {
         TerminalBuilder.setTerminalOverride(null);
       }
@@ -114,6 +123,15 @@ class ShellCommandTest {
 
   private Session shell(String typed) throws IOException {
     return shell(STUB_EMBEDDER, typed);
+  }
+
+  /** A single-shot command in the same home, as a second terminal would run it. */
+  private Session once(String... args) {
+    var out = new ByteArrayOutputStream();
+    var err = new ByteArrayOutputStream();
+    int code = MemoryCli.run(env(out, err), args);
+    return new Session(
+        code, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8), "");
   }
 
   @Test
@@ -136,6 +154,8 @@ class ShellCommandTest {
     var text = out.toString(StandardCharsets.UTF_8);
     assertThat(text).contains("interactive");
     assertThat(text).contains("exit");
+    // Backslash is the line parser's escape character: a Windows path needs quoting or doubling.
+    assertThat(text).contains("backslash");
   }
 
   @Test
@@ -196,6 +216,89 @@ class ShellCommandTest {
         .doesNotContain("Exception");
     assertThat(other).doesNotExist();
     assertThat(session.out()).contains("alpha").doesNotContain("beta");
+    // A refused line fails the session: the shell exits with the usage code, not 0.
+    assertThat(session.code()).isEqualTo(ExitCode.USAGE.code());
+  }
+
+  @Test
+  void aShellStartedWithStoreRunsEveryLineOnThatStore() throws IOException {
+    var custom = home.resolve("custom-store");
+
+    var session =
+        shell(STUB_EMBEDDER, "remember alpha\nrecall alpha\n", "--store", custom.toString());
+
+    assertThat(session.err()).isEmpty();
+    assertThat(session.code()).isZero();
+    assertThat(session.out()).contains("current  semantic  alpha");
+    assertThat(once("--store", custom.toString(), "list").out()).contains("alpha");
+    assertThat(once("list").out()).doesNotContain("alpha");
+  }
+
+  @Test
+  void aShellStartedWithUserRunsEveryLineAsThatUser() throws IOException {
+    var session = shell(STUB_EMBEDDER, "remember alpha\nrecall alpha\n", "--user", "jordan");
+
+    assertThat(session.err()).isEmpty();
+    assertThat(session.code()).isZero();
+    assertThat(session.out()).contains("current  semantic  alpha");
+    assertThat(once("--user", "jordan", "list").out()).contains("alpha");
+    assertThat(once("list").out()).doesNotContain("alpha");
+  }
+
+  @Test
+  void aShellStartedWithServerHoldsTheRemoteBackend() throws IOException {
+    var paths = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    var server =
+        com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/api/v1/",
+        exchange -> {
+          paths.add(exchange.getRequestURI().getRawPath());
+          var bytes =
+              "{\"success\":true,\"data\":{\"build\":\"0.0.1-shell\",\"persistence\":\"off\"}}"
+                  .getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "application/json");
+          exchange.sendResponseHeaders(200, bytes.length);
+          try (var body = exchange.getResponseBody()) {
+            body.write(bytes);
+          }
+        });
+    server.start();
+    try {
+      var url = "http://127.0.0.1:" + server.getAddress().getPort();
+
+      var session = shell(STUB_EMBEDDER, "config -o json\n", "--server", url);
+
+      assertThat(session.err()).isEmpty();
+      assertThat(session.code()).isZero();
+      assertThat(session.out()).contains("\"mode\":\"remote\"").contains("0.0.1-shell");
+      assertThat(paths).contains("/api/v1/config");
+      // Nothing was opened embedded.
+      assertThat(home.resolve("store")).doesNotExist();
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void anEmptyQuotedArgumentReachesTheCommandAsInASingleShot() throws IOException {
+    var single = once("remember", "--subject", "", "--predicate", "likes", "tea");
+
+    var session = shell("remember --subject \"\" --predicate likes tea\n");
+
+    // The shell hands the command the same arguments, so it answers as the single shot did.
+    assertThat(session.err()).isEqualTo(single.err());
+    assertThat(session.err()).doesNotContain("Missing required");
+  }
+
+  @Test
+  void anUnclosedQuoteIsAnErrorAndStoresNothing() throws IOException {
+    var session = shell("remember \"unclosed text\nremember closed\n");
+
+    assertThat(session.err()).contains("missing closing quote");
+    assertThat(session.code()).isNotZero();
+    var listed = once("list").out();
+    assertThat(listed).contains("closed").doesNotContain("unclosed");
   }
 
   @Test
