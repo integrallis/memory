@@ -55,15 +55,30 @@ public final class MemoryTools {
   private final Memory memory;
   private final String tenant;
   private final Clock clock;
+  private final boolean touch;
 
   public MemoryTools(Memory memory, String tenant) {
     this(memory, tenant, Clock.systemUTC());
   }
 
   public MemoryTools(Memory memory, String tenant, Clock clock) {
+    this(memory, tenant, clock, true);
+  }
+
+  private MemoryTools(Memory memory, String tenant, Clock clock, boolean touch) {
     this.memory = Objects.requireNonNull(memory, "memory");
     this.tenant = requireText(tenant, "tenant");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.touch = touch;
+  }
+
+  /**
+   * These tools with searches that record no read (#46 review): {@code memory_search} and {@code
+   * memory_source_search} recall with {@code touch} false, so a read-only host writes nothing to
+   * the store, not even the access-time write-back that recall otherwise makes.
+   */
+  public MemoryTools withoutReadWriteBack() {
+    return new MemoryTools(memory, tenant, clock, false);
   }
 
   /**
@@ -420,7 +435,8 @@ public final class MemoryTools {
                   MemoryScope.of(tenant, userId),
                   text(args, "query", null),
                   limit,
-                  filter);
+                  filter,
+                  touch);
           if (results.isEmpty()) {
             return "No sources found.";
           }
@@ -463,14 +479,15 @@ public final class MemoryTools {
                       MemoryScope.of(tenant, userId),
                       text(args, "query", null),
                       Math.max(1, limit),
-                      filter)
+                      filter,
+                      touch)
                   : memory.recall(
                       principal(args),
                       MemoryScope.of(tenant, userId),
                       text(args, "query", null),
                       Math.max(1, limit),
                       filter,
-                      true,
+                      touch,
                       trace);
           if (results.isEmpty()) {
             return "No memories found.";

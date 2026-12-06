@@ -158,7 +158,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `MemoryStore.editRefusal`.
 - `memory mcp` serves the embedded store over MCP on stdio (#46): memory-mcp-server's tools,
   resources and guards on the store the command line opens (`--store`; refused against
-  `--server`), acting for `--user`, with `--read-only`. memory-cli now depends on
+  `--server`), acting for `--user`, with `--read-only`. Read-only now means write-free in
+  memory-mcp-server too: every tool outside the read set (`McpMemoryServer.READ_TOOLS`) is refused
+  before it runs, whatever principal or `agentId` the call names (an `agentId` call used to bypass
+  the user's read-only attachment), and searches recall with `touch` false, so `memories.log` does
+  not grow. memory-cli now depends on
   memory-mcp-server and the MCP Java SDK (MIT). The e2e `mcp` step takes `via: cli` to launch it.
 - An authored `stale_after` can take effect at read time (#58, owner decision "read-time + one
   setting"). `memory.server.retrieval.exclude-stale` (`MEMORY_RETRIEVAL_EXCLUDE_STALE`, off by

@@ -70,13 +70,29 @@ public final class McpMemoryServer implements AutoCloseable {
   private static final String CANNOT = "Cannot do that: ";
   private static final String MIME = "text/markdown";
 
+  /**
+   * The tools a read-only server answers (#46 review): they read and write nothing. Every other
+   * tool, catalog or host-bound, is refused before it runs, whatever principal or agentId the call
+   * names: read-only means write-free, and a list of what may run cannot miss a new writing tool.
+   */
+  static final java.util.Set<String> READ_TOOLS =
+      java.util.Set.of(
+          "memory_search",
+          "memory_source_search",
+          "memory_get",
+          "working_memory_get",
+          "task_status",
+          "memory_types_list");
+
   private final MemoryResources resources;
   private final String user;
+  private final boolean readOnly;
   private final McpSyncServer server;
   private final Map<String, McpSchema.Resource> published = new ConcurrentHashMap<>();
 
   private McpMemoryServer(Builder builder, McpServerTransportProvider transport) {
     this.user = builder.user;
+    this.readOnly = builder.readOnly;
     this.resources = new MemoryResources(builder.memory, builder.tenant);
     if (builder.readOnly) {
       builder.memory.attach(
@@ -85,7 +101,8 @@ public final class McpMemoryServer implements AutoCloseable {
           AccessMode.READ_ONLY);
     }
     var tools = new ArrayList<McpServerFeatures.SyncToolSpecification>();
-    for (var spec : new MemoryTools(builder.memory, builder.tenant).specs()) {
+    var catalog = new MemoryTools(builder.memory, builder.tenant);
+    for (var spec : (builder.readOnly ? catalog.withoutReadWriteBack() : catalog).specs()) {
       tools.add(bind(spec));
     }
     for (var spec : builder.extraTools) {
@@ -186,6 +203,9 @@ public final class McpMemoryServer implements AutoCloseable {
     var named = arguments.get("userId");
     if (named != null && !user.equals(String.valueOf(named))) {
       answer = NOT_PERMITTED + "this server acts for user " + user + ", not " + named;
+      error = true;
+    } else if (readOnly && !READ_TOOLS.contains(spec.name())) {
+      answer = NOT_PERMITTED + "this server is read-only, and " + spec.name() + " writes";
       error = true;
     } else {
       try {

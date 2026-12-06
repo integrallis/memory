@@ -252,7 +252,8 @@ memory-mcp-server/build/install/memory-mcp-server/bin/memory-mcp-server --tenant
 An MCP client launches that command and speaks JSON-RPC on its stdin and stdout. The server offers
 `memory_store`, `memory_search`, `memory_get`, `memory_delete`, `memory_types_list` and the
 working-memory tools, plus the scope's projection as resources; `--read-only` attaches the user
-to their scope read-only, so every write is refused.
+to their scope read-only, so every write tool is refused, whatever `agentId` a call names, and reads
+write nothing (searches record no access time).
 
 The command line serves the same tools on an embedded store: `memory --store DIR --user jordan mcp`
 ([CLI](docs/cli/README.md#memory-mcp)).
