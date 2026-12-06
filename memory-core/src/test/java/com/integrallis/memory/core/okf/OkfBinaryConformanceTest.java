@@ -157,9 +157,80 @@ class OkfBinaryConformanceTest {
     assertThat(target).isExecutable();
   }
 
+  /**
+   * The default build stays offline (AGENTS.md): a binary that is not cached and cannot be fetched
+   * skips the conformance tests, with the reason, unless {@value PinnedOkfBinary#REQUIRED_ENV}=1
+   * (CI) requires it, where the same absence fails.
+   */
+  @Test
+  void anUnavailableBinarySkipsUnlessItIsRequired() throws IOException {
+    var target = dir.resolve("cache/okf");
+    var closed = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress());
+    var port = closed.getLocalPort();
+    closed.close();
+    var unreachable = URI.create("http://127.0.0.1:" + port + "/okf");
+
+    for (var source : java.util.List.of(unreachable, local("/missing"))) {
+      java.util.function.Supplier<java.nio.file.Path> fetch =
+          () -> PinnedOkfBinary.fetch(source, pinnedDigest(), target);
+      assertThatThrownBy(() -> PinnedOkfBinary.available(fetch, false))
+          .as("not required: %s skips", source)
+          .isInstanceOf(org.opentest4j.TestAbortedException.class)
+          .hasMessageContaining("okf");
+      assertThatThrownBy(() -> PinnedOkfBinary.available(fetch, true))
+          .as("required: %s fails", source)
+          .isInstanceOf(AssertionError.class)
+          .hasMessageContaining(PinnedOkfBinary.REQUIRED_ENV);
+    }
+  }
+
+  /** A binary that is there but is not the pinned one fails, required or not: never a skip. */
+  @Test
+  void aDigestMismatchFailsEvenWhenTheBinaryIsNotRequired() throws IOException {
+    var fetched = dir.resolve("fetched/okf");
+    assertThatThrownBy(
+            () ->
+                PinnedOkfBinary.available(
+                    () -> PinnedOkfBinary.fetch(local("/okf"), pinnedDigest(), fetched), false))
+        .isInstanceOf(PinnedOkfBinary.FetchRefused.class)
+        .isNotInstanceOf(PinnedOkfBinary.Unavailable.class)
+        .hasMessageContaining("checksum mismatch");
+
+    var cached = dir.resolve("cached/okf");
+    Files.createDirectories(cached.getParent());
+    Files.write(cached, NOT_THE_BINARY);
+    assertThatThrownBy(
+            () ->
+                PinnedOkfBinary.available(
+                    () -> PinnedOkfBinary.fetch(local("/missing"), pinnedDigest(), cached), false))
+        .isInstanceOf(PinnedOkfBinary.FetchRefused.class)
+        .isNotInstanceOf(PinnedOkfBinary.Unavailable.class)
+        .hasMessageContaining("checksum mismatch");
+  }
+
+  /** A child that never exits is stopped, not waited on forever; its stderr stays out of the JSON. */
+  @Test
+  void aHungChildIsStoppedAndStderrStaysOutOfTheReport() throws IOException {
+    var script = dir.resolve("fake-okf");
+    Files.writeString(script, "#!/bin/sh\necho '{}'\necho noise >&2\nexec sleep 600\n");
+    script.toFile().setExecutable(true);
+
+    assertThatThrownBy(() -> PinnedOkfBinary.run(script, java.time.Duration.ofSeconds(2), "validate"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("did not finish");
+
+    var quick = dir.resolve("quick-okf");
+    Files.writeString(quick, "#!/bin/sh\necho '{\"errors\": []}'\necho noise >&2\n");
+    quick.toFile().setExecutable(true);
+    var run = PinnedOkfBinary.run(quick, java.time.Duration.ofSeconds(30), "validate");
+    assertThat(run.json()).doesNotContain("noise");
+    assertThat(run.stderr()).contains("noise");
+    assertThat(run.report()).containsKey("errors");
+  }
+
   @Test
   void theBinaryUnderTestIsThePinnedReleaseAndLivesInTheBuildDirectory() throws IOException {
-    var binary = PinnedOkfBinary.binary();
+    var binary = PinnedOkfBinary.binaryOrSkip();
 
     assertThat(PinnedOkfBinary.sha256(binary))
         .isEqualTo(PinnedOkfBinary.SHA256.get(PinnedOkfBinary.assetForHost()));
