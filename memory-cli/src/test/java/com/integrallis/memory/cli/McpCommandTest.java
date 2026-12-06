@@ -125,6 +125,86 @@ class McpCommandTest {
     }
   }
 
+  /**
+   * Review of #46: read-only means write-free. A call naming an agent is a principal the user's
+   * read-only attachment does not cover, so every write tool is refused at the binding layer
+   * whatever agentId it names.
+   */
+  @Test
+  void readOnlyRefusesEveryWriteToolWhateverAgentItNames() {
+    try (var client = connect("--read-only")) {
+      var calls =
+          List.of(
+              List.of("memory_store", "text", "Nope.", "userId", "jordan", "agentId", "bot"),
+              List.of("memory_delete", "memoryId", "m-1", "userId", "jordan", "agentId", "bot"),
+              List.of(
+                  "working_memory_add",
+                  "sessionId",
+                  "s1",
+                  "userId",
+                  "jordan",
+                  "content",
+                  "x",
+                  "agentId",
+                  "bot"),
+              List.of(
+                  "working_memory_clear", "sessionId", "s1", "userId", "jordan", "agentId", "bot"),
+              List.of("task_begin", "goal", "g", "userId", "jordan", "agentId", "bot"),
+              List.of(
+                  "task_note", "taskId", "t-1", "text", "n", "userId", "jordan", "agentId", "bot"),
+              List.of(
+                  "task_end",
+                  "taskId",
+                  "t-1",
+                  "outcome",
+                  "SUCCESS",
+                  "userId",
+                  "jordan",
+                  "agentId",
+                  "bot"));
+      for (var each : calls) {
+        var result =
+            call(client, each.getFirst(), each.subList(1, each.size()).toArray(String[]::new));
+        assertThat(result.isError()).as(each.getFirst()).isTrue();
+        assertThat(text(result))
+            .as(each.getFirst())
+            .startsWith("Not permitted")
+            .contains("read-only");
+      }
+    }
+  }
+
+  /** Review of #46: in read-only mode searches record no read, so the store's log does not grow. */
+  @Test
+  void readOnlySearchesWriteNothing() throws Exception {
+    try (var client = connect()) {
+      call(client, "memory_store", "text", "Jordan drinks tea.", "userId", "jordan");
+    }
+    var log = home.resolve("store").resolve("memories.log");
+    awaitFree();
+    var before = java.nio.file.Files.readAllBytes(log);
+    try (var client = connect("--read-only")) {
+      for (var i = 0; i < 3; i++) {
+        var found =
+            call(client, "memory_search", "query", "What does Jordan drink?", "userId", "jordan");
+        assertThat(text(found)).contains("Jordan drinks tea.");
+      }
+      call(client, "memory_source_search", "query", "tea", "userId", "jordan");
+    }
+    awaitFree();
+    var after = java.nio.file.Files.readAllBytes(log);
+    assertThat(after.length)
+        .as("memories.log bytes after read-only searches")
+        .isEqualTo(before.length);
+    assertThat(java.util.Arrays.equals(after, before)).as("memories.log unchanged").isTrue();
+  }
+
+  private void awaitFree() {
+    for (var waited = 0; list().exit() == ExitCode.BUSY.code() && waited < 300; waited++) {
+      sleep();
+    }
+  }
+
   @Test
   void againstAServerItIsAUsageError() {
     var run = CliRun.in(home, "--server", "http://127.0.0.1:9", "mcp");
