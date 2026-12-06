@@ -763,17 +763,24 @@ public final class Consolidation {
 
   private List<String> onSourceStoredLocked(String memoryId, Instant now) {
     // Already pending: the record whose offer built this tier is in the store, so the rebuild
-    // found it pending before the offer arrived. Adding it again condensed it twice.
-    if (pendingSources.contains(memoryId)) {
+    // found it pending before the offer arrived. Adding it again condensed it twice. It still
+    // counts toward the section (#561): a host that offers after the write, such as the server
+    // after a promotion admitted several records, builds the tier over all of them, and a section
+    // the rebuild filled was otherwise derived only at some later, unrelated offer. For the same
+    // reason a source a section already condenses is offered again after that section was derived
+    // from it, and is not condensed a second time.
+    if (sectionOfSource.containsKey(memoryId)) {
       return List.of();
     }
-    // A source the backend cannot read (absent, or outside the reading principal's reach, which
-    // the backend answers as absent) is not pending (#469 review): a summary over it would carry
-    // nothing of it but its id, naming a memory the principal may not know exists.
-    if (backend.get(memoryId).isEmpty()) {
-      return List.of();
+    if (!pendingSources.contains(memoryId)) {
+      // A source the backend cannot read (absent, or outside the reading principal's reach, which
+      // the backend answers as absent) is not pending (#469 review): a summary over it would carry
+      // nothing of it but its id, naming a memory the principal may not know exists.
+      if (backend.get(memoryId).isEmpty()) {
+        return List.of();
+      }
+      pendingSources.add(memoryId);
     }
-    pendingSources.add(memoryId);
     if (pendingSources.size() < sectionSize) {
       return List.of();
     }

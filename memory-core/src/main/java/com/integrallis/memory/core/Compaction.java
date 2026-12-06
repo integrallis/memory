@@ -333,6 +333,37 @@ public final class Compaction {
       Function<String, float[]> embed,
       Instant now,
       int maxFanIn) {
+    return consolidateOlderThan(
+        store,
+        scope,
+        typeId,
+        olderThan,
+        minimumToFold,
+        summarizer,
+        embed,
+        now,
+        maxFanIn,
+        summary -> {});
+  }
+
+  /**
+   * As above, telling {@code onWritten} of each summary once it is stored and the sources it folds
+   * are retired (#561): a compaction summary is written directly, past admission, so this is how a
+   * host hands it to what observes admissions, such as a consolidation tier that condenses it.
+   * {@code onWritten} runs on the calling thread, holding no lock of the store.
+   */
+  public CompactionStats consolidateOlderThan(
+      MemoryStore store,
+      MemoryScope scope,
+      String typeId,
+      Duration olderThan,
+      int minimumToFold,
+      Summarizer summarizer,
+      Function<String, float[]> embed,
+      Instant now,
+      int maxFanIn,
+      java.util.function.Consumer<MemoryRecord> onWritten) {
+    Objects.requireNonNull(onWritten, "onWritten");
     Objects.requireNonNull(typeId, "typeId");
     requireEpisodic(typeId);
     if (maxFanIn < 0) {
@@ -444,6 +475,7 @@ public final class Compaction {
           folded++;
         }
       }
+      onWritten.accept(consolidated);
     }
     if (written.isEmpty()) {
       return new CompactionStats(old.size(), 0, 0, 0, false, keptPinned, keptByTrust);

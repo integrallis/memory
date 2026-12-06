@@ -162,6 +162,7 @@ com.integrallis.memory.api.types.MemoryTypeSpec#withForgetting  debt-2026-12-02 
 com.integrallis.memory.api.types.MemoryTypeSpec#withTtl  debt-2026-12-02 #448
 com.integrallis.memory.api.types.TtlPolicy#of  debt-2026-12-02 #448
 com.integrallis.memory.core.Compaction$CompactionStats#changedAnything  debt-2026-12-02 #448
+com.integrallis.memory.core.Compaction#consolidateOlderThan  library-only: the overloads without the onWritten callback (#561), the bench harnesses' entry (PoisoningSweep, SummarySurvivalSweep); the facade calls the callback form
 com.integrallis.memory.core.LifecycleMaintenance$MaintenanceStats#forType  debt-2026-12-02 #448
 com.integrallis.memory.core.LifecycleMaintenance$MaintenanceStats#totalExpired  debt-2026-12-02 #448
 com.integrallis.memory.core.consolidation.Consolidation#globalSummaryId  debt-2026-12-02 #448
@@ -249,7 +250,6 @@ com.integrallis.memory.facade.Memory#session  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#accessEvaluator  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#clock  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#dreamTicker  debt-2026-12-02 #448
-com.integrallis.memory.facade.Memory$Builder#governor  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#piiHandling  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#piiProtector  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#sessionListener  debt-2026-12-02 #448

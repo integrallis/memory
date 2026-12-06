@@ -39,6 +39,20 @@ import org.springframework.stereotype.Component;
  * the same admission path as everything else, as a consolidation agent principal. Summary and
  * governance types are never re-consolidated — a tier that summarized its own summaries would
  * recurse into mush.
+ *
+ * <p><b>One feed (#561).</b> This service is the engine's admission governor ({@link #governor()},
+ * installed on the facade by {@code MemoryServerConfig}), so every record the engine admits reaches
+ * the tiers whichever route admitted it: a {@code POST} or {@code PUT}, a session promotion, a
+ * compaction summary ({@code Memory.consolidate} reports it), an accepted dream proposal, a task
+ * commit. No controller hands a decision over itself. Removals reach the tiers the facade
+ * registered ({@code Memory.forgetTurn}, {@code invalidate}, {@code forgetApply}), which are these.
+ *
+ * <p><b>Never inside an engine write.</b> The governor hears a decision after the store's lock is
+ * released, but a promotion still holds its session's lock between admissions, and a tier may call
+ * the summarizer. On a request thread ({@link #deferring}) the tier's work is therefore queued and
+ * run when the handler has returned, before the response is written ({@link #drain}), so the
+ * request still answers with the tier up to date and no admission waits for a summary. Off a
+ * request thread it runs at once. Either way a failure is contained ({@link #failures()}).
  */
 @Component
 public class ConsolidationService {
@@ -112,14 +126,69 @@ public class ConsolidationService {
   }
 
   /**
+   * The tier work queued on this request thread, or null when the thread is not deferring. Work
+   * queued while the queue drains (a tier's own derivations reach the governor too) runs in the
+   * same drain.
+   */
+  private final ThreadLocal<java.util.ArrayDeque<Runnable>> deferred = new ThreadLocal<>();
+
+  /**
+   * The engine's admission governor: every decision the engine reports, from every route, goes to
+   * {@link #onAdmission(MemoryScope, AdmissionDecision, Instant)} in the candidate's scope (#561).
+   */
+  public com.integrallis.memory.api.admission.MemoryGovernor governor() {
+    return decision -> onAdmission(decision.candidate().scope(), decision, Instant.now());
+  }
+
+  /**
    * Hands an admission decision to its segment's tier, which decides what it offers ({@link
-   * Consolidation#onAdmission}). Summary and governance types are skipped.
+   * Consolidation#onAdmission}). Summary and governance types are skipped. On a deferring thread
+   * the tier's work waits for {@link #drain}.
    */
   public void onAdmission(MemoryScope scope, AdmissionDecision decision, Instant now) {
     if (!enabled || !consolidates(decision.candidate().typeId())) {
       return;
     }
-    contained(() -> tier(scope).onAdmission(decision, now), scope);
+    Runnable step = () -> contained(() -> tier(scope).onAdmission(decision, now), scope);
+    var queue = deferred.get();
+    if (queue != null) {
+      queue.add(step);
+    } else {
+      step.run();
+    }
+  }
+
+  /**
+   * Starts deferring this thread's tier work until {@link #drain}: called as a request begins, so
+   * no tier call runs inside an engine write the request makes. Work left from an earlier request
+   * on the thread is run first, never dropped.
+   */
+  public void deferring() {
+    drain();
+    deferred.set(new java.util.ArrayDeque<>());
+  }
+
+  /**
+   * Runs the tier work this thread queued, in the order it was queued, including work queued while
+   * it runs. Each step is contained, so one failure stops neither the rest nor the response.
+   */
+  public void drain() {
+    var queue = deferred.get();
+    if (queue == null) {
+      return;
+    }
+    for (var step = queue.poll(); step != null; step = queue.poll()) {
+      step.run();
+    }
+  }
+
+  /** Drains and stops deferring this thread's tier work: called as a request ends. */
+  public void stopDeferring() {
+    try {
+      drain();
+    } finally {
+      deferred.remove();
+    }
   }
 
   /**

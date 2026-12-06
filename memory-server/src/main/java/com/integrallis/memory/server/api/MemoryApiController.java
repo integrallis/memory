@@ -315,9 +315,8 @@ public class MemoryApiController {
           case AdmissionDecision.PossibleUpdate pu -> pu.candidate();
         };
 
-    // Hand the decision to the segment's consolidation tier (no-op when disabled), which decides
-    // what reaches it (Consolidation.onAdmission).
-    consolidation.onAdmission(scope, decision, Instant.now());
+    // The decision reached the segment's consolidation tier through the engine's governor
+    // (ConsolidationService, #561), as every admission does, whichever route made it.
 
     // The message distinguishes "we believe this now" from "we recorded this but did not believe
     // it over what we had". A caller told only "created" would reasonably assume the former.
@@ -648,7 +647,6 @@ public class MemoryApiController {
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
               ? memory.get(who, scope, duplicate.existingId()).orElse(record)
               : record;
-      consolidation.onAdmission(scope, decision, Instant.now());
       // A fact that contradicted something it was not trusted to overturn is written and does not
       // take effect. Reporting the batch as an ordinary store would let an ingestion believe it
       // had corrected the record -- and this is the path real ingestion uses, so it matters more
@@ -810,12 +808,12 @@ public class MemoryApiController {
       return ResponseEntity.status(refusalStatus(refused))
           .body(ApiResponse.error("Not updated: " + refused.reason()));
     }
-    // An update changes what is current (#276): the tier drops the version it replaced, and is
-    // offered the replacement like any other admission. Unchanged text closes nothing, and the
-    // tier ignores a memory that is still current.
-    var now = Instant.now();
-    consolidation.onRetired(old.scope(), old.typeId(), old.id(), now);
-    consolidation.onAdmission(old.scope(), decision, now);
+    // An update changes what is current (#276): the tier drops the version it replaced. The
+    // replacement is offered like any other admission, through the engine's governor (#561), and
+    // on a request thread only after this retirement, before the response is written
+    // (ConsolidationRequestBoundary). Unchanged text closes nothing, and the tier ignores a memory
+    // that is still current.
+    consolidation.onRetired(old.scope(), old.typeId(), old.id(), Instant.now());
     return ResponseEntity.ok()
         .eTag(etagOf(stored.contentHash()))
         .header(DECISION_HEADER, decisionName(decision))
