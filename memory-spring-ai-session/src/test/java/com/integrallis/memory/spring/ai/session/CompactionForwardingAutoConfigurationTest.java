@@ -57,7 +57,10 @@ class CompactionForwardingAutoConfigurationTest {
                   MemorySessionAutoConfiguration.class,
                   SessionServiceAutoConfiguration.class))
           .withUserConfiguration(WithEmbedder.class)
-          .withPropertyValues("integrallis.memory.tenant=acme", "integrallis.memory.subject=guest");
+          .withPropertyValues(
+              "integrallis.memory.session.enabled=true",
+              "integrallis.memory.tenant=acme",
+              "integrallis.memory.subject=guest");
 
   @Test
   void theForwardingBeanWrapsAStrategySoCompactionReachesTheMemoryBeansWorkingMemory() {
