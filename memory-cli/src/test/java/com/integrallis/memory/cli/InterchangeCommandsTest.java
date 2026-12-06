@@ -263,6 +263,44 @@ class InterchangeCommandsTest {
     assertThat(get.json().get("current").asBoolean()).isFalse();
   }
 
+  /** #85: the query selector from the command line, still a dry run first. */
+  @Test
+  void forgetByQueryListsRecallsTopAnswerAndNeedsTheReviewedState() {
+    var store = home.resolve("store");
+    var vpn =
+        memory(store, "remember", "On Tuesday the VPN failed.", "-o", "json")
+            .json()
+            .get("memory")
+            .get("id")
+            .asString();
+    memory(store, "remember", "The office is in Leeds.");
+
+    var preview =
+        memory(store, "forget", "--query", "VPN failed", "--limit", "1", "-o", "json");
+    assertThat(preview.exit()).as(preview.err()).isZero();
+    assertThat(preview.json().get("ids")).hasSize(1);
+    assertThat(preview.json().get("ids").get(0).asString()).isEqualTo(vpn);
+    assertThat(preview.json().get("selector").asString())
+        .isEqualTo("query=\"VPN failed\" limit=1");
+
+    var applied =
+        memory(
+            store,
+            "forget",
+            "--query",
+            "VPN failed",
+            "--limit",
+            "1",
+            "--apply",
+            "--expect-state",
+            preview.json().get("state").asString(),
+            "-o",
+            "json");
+    assertThat(applied.exit()).as(applied.err()).isZero();
+    assertThat(applied.json().get("certificate").get("forgotten").toString()).contains(vpn);
+    assertThat(memory(store, "forget", "--limit", "1").exit()).isEqualTo(ExitCode.USAGE.code());
+  }
+
   @Test
   void forgetApplyAgainstAStateTheSegmentHasLeftExits4AndForgetsNothing() {
     var store = home.resolve("store");
