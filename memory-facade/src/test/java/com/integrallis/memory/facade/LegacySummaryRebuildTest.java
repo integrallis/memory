@@ -318,6 +318,33 @@ class LegacySummaryRebuildTest {
   }
 
   @Test
+  void aKeptSummaryChangedInPlaceForTheSameReasonIsJournalledAgain() {
+    consolidateWithPrivacyOff();
+    var pinned = mixed().getFirst();
+    memory
+        .engine()
+        .remember(
+            pinned.withMetadata(LifecycleMaintenance.PINNED_KEY, "true"),
+            EMBEDDER.embed(pinned.content()));
+    privacyOn();
+    memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+    memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+
+    // Same id, same recordedAt, still pinned: only its metadata changes (#568 review).
+    var current = memory.engine().get(TEAM, pinned.id()).orElseThrow();
+    memory
+        .engine()
+        .remember(current.withMetadata("note", "edited"), EMBEDDER.embed(current.content()));
+    memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+
+    assertThat(lines)
+        .as("a change since the last refusal re-arms it, whatever the clocks say")
+        .filteredOn(line -> line.outcome() == AdmissionJournal.Outcome.REFUSED)
+        .filteredOn(line -> line.recordId().equals(pinned.id()))
+        .hasSize(2);
+  }
+
+  @Test
   void withAgentPrivacyOffThereIsNothingToRebuildAndAnAgentMayNotAsk() {
     consolidateWithPrivacyOff();
     assertThatThrownBy(() -> memory.rebuildLegacySummaries(USER, TEAM, this::tier))

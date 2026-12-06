@@ -6059,9 +6059,9 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * As {@link #retireByCompaction(MemoryScope, String, InvalidationClaim,
    * com.integrallis.memory.api.provenance.Trust, String, boolean)}; with {@code refuseOnce}, a kept
-   * memory whose journal already holds the same REFUSED line since the memory last changed is
-   * reported kept without another line (#551). A pass that is run again and again, such as the
-   * legacy summary rebuild, would otherwise journal the same refusal on every run.
+   * memory whose latest state-changing journal line is that same REFUSED line is reported kept
+   * without another line (#551). A pass that is run again and again, such as the legacy summary
+   * rebuild, would otherwise journal the same refusal on every run.
    */
   public CompactionRetirement retireByCompaction(
       MemoryScope scope,
@@ -6113,23 +6113,28 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Whether the journal already holds a REFUSED line for {@code record} with exactly {@code
-   * detail}, written at or after the record's current version was recorded (#551): the same refusal
-   * of the same version, so writing it again says nothing new. False when no journal is installed
-   * or it cannot be read back.
+   * Whether {@code record}'s latest state-changing journal line is a REFUSED line with exactly
+   * {@code detail} (#551, #568 review): the same refusal of the version as it stands, so writing it
+   * again says nothing new. Ordered by journal sequence, never by comparing timestamps from two
+   * clocks; any write of the record since (an ADMITTED or SUPERSEDED line, for instance) re-arms
+   * the refusal. Reads and access denials change nothing and are skipped. False when no journal is
+   * installed or it cannot be read back.
    */
   private boolean alreadyRefused(MemoryScope scope, MemoryRecord record, String detail) {
-    var since = record.validity().recordedAt();
     return journalHistory(scope, record.id())
-        .map(
+        .flatMap(
             entries ->
                 entries.stream()
-                    .anyMatch(
+                    .filter(entry -> entry.recordId().equals(record.id()))
+                    .filter(
                         entry ->
-                            entry.outcome() == AdmissionJournal.Outcome.REFUSED
-                                && entry.recordId().equals(record.id())
-                                && entry.detail().equals(detail)
-                                && !entry.at().isBefore(since)))
+                            entry.outcome() != AdmissionJournal.Outcome.ACCESS_DENIED
+                                && entry.outcome() != AdmissionJournal.Outcome.GRANT_USED
+                                && entry.outcome() != AdmissionJournal.Outcome.EVENT_NO_MATCH)
+                    .max(java.util.Comparator.comparingLong(AdmissionJournal.Entry::sequence)))
+        .map(
+            last ->
+                last.outcome() == AdmissionJournal.Outcome.REFUSED && last.detail().equals(detail))
         .orElse(false);
   }
 
