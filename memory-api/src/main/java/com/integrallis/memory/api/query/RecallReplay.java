@@ -44,6 +44,13 @@ import java.util.Objects;
  *       told apart, so a replay cannot reveal which records exist.
  * </ul>
  *
+ * <p>A replay writes nothing but journal lines, each dated when the replay ran, never at the
+ * manifest's instants (review of #596): it never touches, and it runs no validator, which would
+ * record a verification on read, so its records carry no validation status and one recorded under a
+ * validator reads as {@link Cause#WRITTEN_IN_PLACE} (its verification was written into it). A
+ * manifest whose {@code evaluatedAt} is in the future, or which holds more than {@link
+ * #MAX_ENTRIES} admitted or excluded entries, is refused.
+ *
  * @param recorded the manifest the caller recorded
  * @param replayed the replay's own manifest, carrying the recorded request hash and instants
  * @param differences each record whose place, presence or version differs, in recorded order then
@@ -51,6 +58,14 @@ import java.util.Objects;
  */
 public record RecallReplay(
     RecallManifest recorded, RecallManifest replayed, List<Difference> differences) {
+
+  /**
+   * The most entries a replayed manifest may carry in {@code admitted}, and separately in {@code
+   * excluded} (review of #596). A recall's own manifest holds at most its budget admitted and its
+   * retrievers' candidates excluded, far below this; a larger one was not recorded by a recall and
+   * is refused before anything is compared.
+   */
+  public static final int MAX_ENTRIES = 10_000;
 
   /** How a record differs between the recorded recall and its replay. */
   public enum Kind {

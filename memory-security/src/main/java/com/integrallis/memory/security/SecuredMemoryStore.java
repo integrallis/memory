@@ -1079,6 +1079,34 @@ public final class SecuredMemoryStore {
       Instant now,
       boolean touch,
       com.integrallis.memory.core.RecallTrace trace) {
+    return recall(principal, scope, queryText, query, k, filter, now, touch, trace, now, true);
+  }
+
+  /**
+   * As {@link #recall(Principal, MemoryScope, String, float[], int, MemoryFilter, Instant, boolean,
+   * RecallTrace)}, scored at {@code now} but writing every journal line at {@code journalAt}, and
+   * consulting the validator only when {@code validate} is set (review of #596). A replay of a
+   * recorded recall scores at the recorded instant, dates what it journals when it actually ran,
+   * and runs no validator, which would write a verification on read: with {@code touch} false and
+   * {@code validate} false, a recall writes nothing but journal lines dated {@code journalAt}.
+   *
+   * @param journalAt the instant every journal line this recall writes is dated
+   * @param validate whether the installed validator checks, and records a verification on, each
+   *     record served
+   */
+  public List<MemoryRecord> recall(
+      Principal principal,
+      MemoryScope scope,
+      String queryText,
+      float[] query,
+      int k,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch,
+      com.integrallis.memory.core.RecallTrace trace,
+      Instant journalAt,
+      boolean validate) {
+    Objects.requireNonNull(journalAt, "journalAt");
     requireTenant(principal, scope);
     // What the caller may be served, enforced inside recall (PR #451 reviews): a record it may not
     // read takes no part in ranking, the reranker, the gate or the claim walk, and a granted
@@ -1151,7 +1179,7 @@ public final class SecuredMemoryStore {
         new java.util.ArrayList<>(
             store.recall(scope, queryText, query, k, filter, now, touch, access));
     recalled.addAll(withheldByClearance.values());
-    var found = new java.util.ArrayList<>(readable(principal, scope, recalled, now));
+    var found = new java.util.ArrayList<>(readable(principal, scope, recalled, journalAt));
     found.addAll(withheld.values());
     // Walked claims served inside a narration rather than as themselves: count the granted ones
     // toward GRANT_USED. One served as itself (narration off) is in `found` and counted there.
@@ -1168,8 +1196,8 @@ public final class SecuredMemoryStore {
       }
       narrated.merge(owner, 1, Integer::sum);
     }
-    var isolated = isolate(principal, scope, found, now, narrated);
-    var validated = validate(isolated, now);
+    var isolated = isolate(principal, scope, found, journalAt, narrated);
+    var validated = validate ? validate(isolated, now) : isolated;
     if (trace != null) {
       var kept = new java.util.HashSet<String>();
       isolated.forEach(record -> kept.add(record.id()));

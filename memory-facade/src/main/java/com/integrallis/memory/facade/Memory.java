@@ -481,6 +481,16 @@ public final class Memory implements AutoCloseable {
               + recorded.requestHash()
               + ": a replay sends the request the manifest was recorded for");
     }
+    requireReplayable(recorded);
+    var ranAt = clock.instant();
+    if (recorded.evaluatedAt().isAfter(ranAt)) {
+      throw new IllegalArgumentException(
+          "the manifest's evaluatedAt "
+              + recorded.evaluatedAt()
+              + " is in the future (now "
+              + ranAt
+              + "): no recall was evaluated then, so there is nothing to replay");
+    }
     var pinned = filter.validAt(recorded.validAt()).knownAt(recorded.knownAt());
     return recallWithManifestAt(
         who,
@@ -491,7 +501,25 @@ public final class Memory implements AutoCloseable {
         false,
         hash,
         recorded.evaluatedAt(),
+        ranAt,
+        false,
         new com.integrallis.memory.core.RecallTrace());
+  }
+
+  /** Refuses a manifest larger than a recall writes (review of #596), before anything reads it. */
+  private static void requireReplayable(com.integrallis.memory.api.query.RecallManifest manifest) {
+    var cap = com.integrallis.memory.api.query.RecallReplay.MAX_ENTRIES;
+    if (manifest.admitted().size() > cap || manifest.excluded().size() > cap) {
+      throw new IllegalArgumentException(
+          "a replayed manifest holds at most "
+              + cap
+              + " admitted and "
+              + cap
+              + " excluded entries; this one holds "
+              + manifest.admitted().size()
+              + " and "
+              + manifest.excluded().size());
+    }
   }
 
   /**
@@ -506,21 +534,35 @@ public final class Memory implements AutoCloseable {
       MemoryScope scope,
       com.integrallis.memory.api.query.RecallManifest recorded,
       com.integrallis.memory.api.query.RecallManifest replayed) {
+    requireReplayable(recorded);
+    requireReplayable(replayed);
     var erased = replayed.erasureEpoch() > recorded.erasureEpoch();
     var policy = !replayed.policyVersion().equals(recorded.policyVersion());
     var then = recorded.admitted().stream().map(each -> each.id()).toList();
     var now = replayed.admitted().stream().map(each -> each.id()).toList();
+    // Positions by id, so the comparison is linear in the manifests' sizes (review of #596).
+    var thenAt = new java.util.HashMap<String, Integer>();
+    for (var i = 0; i < then.size(); i++) {
+      thenAt.putIfAbsent(then.get(i), i);
+    }
+    var nowAt = new java.util.HashMap<String, Integer>();
+    for (var j = 0; j < now.size(); j++) {
+      nowAt.putIfAbsent(now.get(j), j);
+    }
     var differences =
         new java.util.ArrayList<com.integrallis.memory.api.query.RecallReplay.Difference>();
     for (var i = 0; i < then.size(); i++) {
       var was = recorded.admitted().get(i);
-      var at = now.indexOf(was.id());
+      var at = nowAt.getOrDefault(was.id(), -1);
       if (at < 0) {
         com.integrallis.memory.api.query.RecallReplay.Cause cause;
-        if (erased) {
-          cause = com.integrallis.memory.api.query.RecallReplay.Cause.ERASED;
-        } else if (secured.get(who, scope, was.id()).isEmpty()) {
-          cause = com.integrallis.memory.api.query.RecallReplay.Cause.GONE;
+        // Erased only if it is actually absent: a record still stored after the epoch moved
+        // ranked out (review of #596).
+        if (secured.get(who, scope, was.id()).isEmpty()) {
+          cause =
+              erased
+                  ? com.integrallis.memory.api.query.RecallReplay.Cause.ERASED
+                  : com.integrallis.memory.api.query.RecallReplay.Cause.GONE;
         } else {
           cause =
               policy
@@ -569,7 +611,7 @@ public final class Memory implements AutoCloseable {
       }
     }
     for (var j = 0; j < now.size(); j++) {
-      if (!then.contains(now.get(j))) {
+      if (!thenAt.containsKey(now.get(j))) {
         differences.add(
             new com.integrallis.memory.api.query.RecallReplay.Difference(
                 now.get(j),
@@ -593,8 +635,39 @@ public final class Memory implements AutoCloseable {
       String requestHash,
       Instant now,
       com.integrallis.memory.core.RecallTrace trace) {
+    return recallWithManifestAt(
+        who, scope, query, k, filter, touch, requestHash, now, now, true, trace);
+  }
+
+  /**
+   * The manifested recall, scored at {@code now}, journalling at {@code journalAt}, and validating
+   * on read only when {@code validate} is set (a replay does neither, review of #596).
+   */
+  private Recalled recallWithManifestAt(
+      Principal who,
+      MemoryScope scope,
+      String query,
+      int k,
+      MemoryFilter filter,
+      boolean touch,
+      String requestHash,
+      Instant now,
+      Instant journalAt,
+      boolean validate,
+      com.integrallis.memory.core.RecallTrace trace) {
     var records =
-        secured.recall(who, scope, query, embedder.embed(query), k, filter, now, touch, trace);
+        secured.recall(
+            who,
+            scope,
+            query,
+            embedder.embed(query),
+            k,
+            filter,
+            now,
+            touch,
+            trace,
+            journalAt,
+            validate);
     var estimator = new com.integrallis.memory.api.text.CharactersPerTokenEstimator();
     var admitted =
         records.stream()
