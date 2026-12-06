@@ -528,4 +528,43 @@ class ConsolidationCorrectionTest {
                     .doesNotContain("Initech")
                     .contains("Lisbon", "Porto"));
   }
+
+  private AdmissionDecision episode(String id, String content, Instant at) {
+    return admit(
+        MemoryRecord.create(id, SCOPE, MemoryType.EPISODIC, content, Map.of(), at),
+        EMBEDDER.embed(content),
+        at);
+  }
+
+  /**
+   * #567, under the duplicate-merge stand-in rule (#532): a copy deduplication retires leaves the
+   * tier, and its survivor, which the tier did not hold, is offered in its place, so the content
+   * the copy carried is still condensed, once. Here the survivor reached the store without being
+   * offered to the tier, as a record written by a path the tier does not hear would.
+   */
+  @Test
+  void aMergedCopysSurvivorTheTierNeverHeldStandsInForIt() {
+    episode("e1", "I moved to Lisbon last spring.", at(1));
+    var copy = episode("e2", "I moved to Lisbon, last spring!", at(2));
+    assertThat(copy).isInstanceOf(AdmissionDecision.NearDuplicate.class);
+    tier.onAdmission(copy, at(2));
+    tier.onAdmission(episode("e3", "I bought a red bike for commuting.", at(3)), at(3));
+    var retired = new java.util.ArrayList<String>();
+    new com.integrallis.memory.core.Compaction("curation")
+        .deduplicate(store, SCOPE, 0.95, at(4), retired::add);
+    assertThat(retired).containsExactly("e2");
+
+    tier.onSourcesRetired(retired, at(5));
+    tier.onAdmission(episode("e4", "I play chess on Fridays.", at(6)), at(6));
+
+    var condensed =
+        currentSummaries().stream()
+            .filter(r -> r.typeId().equals(Consolidation.SECTION_TYPE))
+            .flatMap(
+                r -> List.of(r.metadata().get(Consolidation.DERIVED_FROM_KEY).split(",")).stream())
+            .toList();
+    assertThat(condensed)
+        .as("sources of the current sections")
+        .containsExactlyInAnyOrder("e1", "e3", "e4");
+  }
 }

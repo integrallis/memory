@@ -2062,9 +2062,10 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * The survivor a duplicate merge retired {@code record} in favour of, or null: the record is
    * closed, carries {@link #MERGED_INTO_KEY}, and its {@link #SUPERSEDED_BY_KEY} names the same
-   * survivor.
+   * survivor. Read by a consolidation tier (#567) as the derived-source cascade reads it: a merged
+   * copy whose survivor is current changes nothing derived.
    */
-  private static String mergeSurvivorOf(MemoryRecord record) {
+  public static String mergeSurvivorOf(MemoryRecord record) {
     var survivor = record.metadata().get(MERGED_INTO_KEY);
     return survivor != null
             && !isCurrent(record)

@@ -92,9 +92,23 @@ public final class LifecycleMaintenance {
   }
 
   public MaintenanceStats maintain(MemoryStore store, MemoryScope scope, Instant now) {
+    return maintain(store, scope, now, id -> {});
+  }
+
+  /**
+   * The whole pass, naming each memory it retires to {@code retired} as it retires it, so what was
+   * derived from it, such as a consolidation tier's sections, can follow (#567).
+   */
+  public MaintenanceStats maintain(
+      MemoryStore store,
+      MemoryScope scope,
+      Instant now,
+      java.util.function.Consumer<String> retired) {
+    Objects.requireNonNull(retired, "retired");
     var byType = new LinkedHashMap<String, TypeStats>();
     var records = store.records(scope);
     var stale = applyStaleness(store, records, now);
+    stale.forEach(retired);
 
     for (var spec : registry.all()) {
       var ofType =
@@ -108,6 +122,7 @@ public final class LifecycleMaintenance {
       }
 
       var expired = applyTtl(store, spec, ofType, now);
+      expired.forEach(retired);
       // Pinning exempts a memory from the whole lifecycle, not only TTL: a pin is a person's
       // judgment that this matters, and the machine's decay arithmetic does not outrank it. The
       // read-time validity fix surfaced this — a pinned memory was surviving expiry only to be
@@ -117,7 +132,7 @@ public final class LifecycleMaintenance {
               .filter(record -> !expired.contains(record.id()))
               .filter(record -> !isPinned(spec, record))
               .toList();
-      var forgotten = applyForgetting(store, spec, survivors, now);
+      var forgotten = applyForgetting(store, spec, survivors, now, retired);
 
       byType.put(
           spec.typeId(),
@@ -231,7 +246,11 @@ public final class LifecycleMaintenance {
   private record Forgotten(int evicted, int belowThreshold) {}
 
   private Forgotten applyForgetting(
-      MemoryStore store, MemoryTypeSpec spec, List<MemoryRecord> records, Instant now) {
+      MemoryStore store,
+      MemoryTypeSpec spec,
+      List<MemoryRecord> records,
+      Instant now,
+      java.util.function.Consumer<String> retired) {
     var policy = spec.forgetting();
     if (!policy.enabled() || records.isEmpty()) {
       return new Forgotten(0, 0);
@@ -242,6 +261,7 @@ public final class LifecycleMaintenance {
     for (var record : records) {
       if (policy.minImportance() > 0 && score(policy, record, now) < policy.minImportance()) {
         retire(store, record, now);
+        retired.accept(record.id());
         belowThreshold++;
       } else {
         alive.add(record);
@@ -254,6 +274,7 @@ public final class LifecycleMaintenance {
       var victims = alive.stream().sorted(victimOrder(policy, now)).limit(overflow).toList();
       for (var victim : victims) {
         retire(store, victim, now);
+        retired.accept(victim.id());
         evicted++;
       }
     }

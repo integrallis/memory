@@ -45,7 +45,10 @@ import org.springframework.stereotype.Component;
  * the tiers whichever route admitted it: a {@code POST} or {@code PUT}, a session promotion, a
  * compaction summary ({@code Memory.consolidate} reports it), an accepted dream proposal, a task
  * commit. No controller hands a decision over itself. Removals reach the tiers the facade
- * registered ({@code Memory.forgetTurn}, {@code invalidate}, {@code forgetApply}), which are these.
+ * registered ({@code Memory.forgetTurn}, {@code invalidate}, {@code forgetApply}, {@code
+ * deduplicate}, {@code maintain}), which are these, and the facade has this service build a
+ * segment's tier before a removal reaches it ({@link #buildTier}, #566), so a removal after a
+ * restart reaches a tier no write has built yet.
  *
  * <p><b>Never inside an engine write.</b> The governor hears a decision after the store's lock is
  * released, but a promotion still holds its session's lock between admissions, and a tier may call
@@ -138,6 +141,20 @@ public class ConsolidationService {
    */
   public com.integrallis.memory.api.admission.MemoryGovernor governor() {
     return decision -> onAdmission(decision.candidate().scope(), decision, Instant.now());
+  }
+
+  /**
+   * Builds the tier a removal in {@code scope} must reach, if it is not built yet (#566): installed
+   * on the facade as its tier builder ({@code Memory.Builder#tierBuilder}), which calls it before a
+   * deletion, a forget, a compaction fold, a deduplication or a maintenance retirement reaches the
+   * tiers. Tiers are otherwise built by a segment's first admission, so after a restart a removal
+   * arriving before any write found no tier, and the section that condensed what it removed kept
+   * serving it. A no-op while consolidation is off.
+   */
+  public void buildTier(MemoryScope scope) {
+    if (enabled) {
+      tier(scope);
+    }
   }
 
   /**
