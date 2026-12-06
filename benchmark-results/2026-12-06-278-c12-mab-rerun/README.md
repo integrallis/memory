@@ -53,9 +53,18 @@ contexts (ar17, ar18, ar19, ar20); ar21 has none. That is fewer than the 5 the r
 rule is applied as written. ar19 carries one sampled question, ar17 four; how a segment's cost grows
 with its sampled questions is not measured.
 
-For comparison only: the stopped record spent roughly 3300 s on about six MemoryAgentBench
-segment-arms, an inference from two wall-clock totals that record itself flags as unmeasured. The
-pilot's 40 to 56 s per segment-arm differs from that by about ten times. Why is not measured here.
+For comparison only: the stopped record's log shows five MemoryAgentBench segment-arms finished
+(the four `retire-exclusive` segments, then `off` on ar17) before it stopped. Its 3833 s wall minus
+C12's 501 s for the two smaller datasets (an earlier run, so this is an inference from two
+wall-clock totals, as that record says) leaves about 3332 s, roughly 660 s per segment-arm. That is
+roughly 12 to 17 times the pilot's 40 to 56 s per segment-arm. Why is not measured here.
+
+**Prior knowledge (disclosed after review, 2026-12-06).** The stopped record's committed log
+(`2026-12-05-c12-mab-collateral/raw/session-facts-mab.log`) already printed the full
+`mab-ar-lme server session-facts:retire-exclusive` cell before this protocol was frozen. That record
+reported it as no result, under its stop rule. The decision rule here is #595's, unchanged and not
+chosen after seeing it, but the outcome of this record's main arm was visible beforehand. The `off`
+control's MemoryAgentBench cell had not been printed.
 
 ## Hypothesis
 
@@ -161,6 +170,13 @@ frozen rule (reference): PASS
 decision rule (C12 as amended 2026-12-05): PASS
 ```
 
+- **Disclosure.** The `retire-exclusive` row above matches, field for field, the cell the stopped
+  record's log printed before this protocol was frozen ("Prior knowledge", above).
+- `leakAll` is 9 under `retire-exclusive`: for 9 of the 10 sampled questions, some current fact
+  still contains the answer after the forget. Each such fact has a live (not forgotten) source turn
+  that also states the answer, because no current fact sourced only from forgotten turns carries it
+  (`leakAllExclusive` = 0). The rule permits these non-exclusive leaks: forgetting a turn is not
+  meant to remove what another live turn says.
 - `session-facts:retire-exclusive` left no fact carrying a forgotten turn's answer exclusively, and
   lost no collateral evidence on a population of questions carried before the forget; the `off`
   control leaked on every sampled question. No forget missed its turn.
@@ -177,3 +193,11 @@ runs recorded are kept at durable refs (`git fetch origin 'refs/records/*:refs/r
 |---|---|---|
 | main run | `9a81855d` (`raw/main.commit`) | `refs/records/2026-12-06-278-c12-mab-rerun` |
 | pilot | `be87f564` (`raw/pilot/pilot.commit`) | `refs/records/2026-12-06-278-c12-mab-rerun-pilot` |
+
+## Erratum (2026-12-06, after review; wording only, no number re-scored)
+
+- In "Pilot result", the comparison with the stopped record said "about six" segment-arms and
+  "about ten times". The log shows five segment-arms, and the arithmetic, now spelled out, gives
+  roughly 12 to 17 times. The budget rule and the budget are unchanged: neither used that comparison.
+- Added the "Prior knowledge" disclosure in "Pilot result", the matching line in "Result", and the
+  explanation of `leakAll` there.
