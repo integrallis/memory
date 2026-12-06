@@ -123,6 +123,24 @@ record RetrievalOptions(
     }
   }
 
+  /**
+   * {@code --rerank=BOOL}: the spellings memory-server's (Spring's) boolean binding accepts, the
+   * same the environment variable takes. Given apart from the flag ({@code --rerank on}), picocli
+   * takes the next argument as the value only when it is {@code true} or {@code false}, so that
+   * {@code recall --rerank QUERY} never reads the query as the flag's value; the other spellings go
+   * after {@code =}.
+   */
+  static final class RerankConverter implements picocli.CommandLine.ITypeConverter<Boolean> {
+    @Override
+    public Boolean convert(String value) {
+      try {
+        return bool(value, "flag " + FLAGS.get(RERANK));
+      } catch (CliException invalid) {
+        throw new picocli.CommandLine.TypeConversionException(invalid.getMessage());
+      }
+    }
+  }
+
   /** {@code --intent-gate}'s completion candidates: the values accepted. */
   static final class IntentCandidates extends ArrayList<String> {
     private static final long serialVersionUID = 1L;
@@ -252,6 +270,7 @@ record RetrievalOptions(
     }
     var config = reported.get();
     var mismatches = new ArrayList<String>();
+    var refused = new ArrayList<String>();
     for (var key : given) {
       var expected = settings.values().get(key);
       var actual = serverValue(key, config);
@@ -261,9 +280,11 @@ record RetrievalOptions(
             named
                 + " cannot be confirmed: the server's /api/v1/config does not report "
                 + configKey(key));
+        refused.add(key);
       } else if (!expected.equals(actual.get())) {
         mismatches.add(
             named + ", but the server reports " + configKey(key) + " '" + actual.get() + "'");
+        refused.add(key);
       }
     }
     if (!mismatches.isEmpty()) {
@@ -271,11 +292,52 @@ record RetrievalOptions(
           String.join("; ", mismatches)
               + ". With --server the retrieval settings are the server's to apply ("
               + server
-              + "), so a setting given here is checked against it and every command is refused"
-              + " while one differs. Leave it out, or run `memory --server "
-              + server
-              + " config` to read what the server applies.");
+              + "), so a setting given here is checked against it, and every command, config"
+              + " included, is refused while one differs. "
+              + remedy(refused, settings.sources(), server));
     }
+  }
+
+  /**
+   * How to run without the refused settings, by where each came from, as {@link ServerPolicyCheck}
+   * words it: drop a flag, unset a variable, or take the key out of a profile; then a command that
+   * reads what the server applies.
+   */
+  private static String remedy(List<String> refused, Map<String, String> sources, URI server) {
+    var steps = new ArrayList<String>();
+    var unset = new StringBuilder();
+    String profile = null;
+    for (var key : refused) {
+      var source = sources.getOrDefault(key, "");
+      if (source.equals("flag")) {
+        steps.add("drop " + FLAGS.get(key) + " from the command line");
+      } else if (source.startsWith("env ")) {
+        var variable = VARIABLES.get(key);
+        steps.add("unset " + variable + " (`unset " + variable + "` in this shell)");
+        unset.append(" -u ").append(variable);
+      } else if (source.startsWith("profile ")) {
+        profile = source.substring("profile ".length());
+        steps.add(
+            "take "
+                + key
+                + " out of profile "
+                + profile
+                + " (`memory profile create "
+                + profile
+                + " --force` with only the settings to keep), or use another profile");
+      }
+    }
+    var example =
+        (unset.isEmpty() ? "" : "env" + unset + " ")
+            + "memory --server "
+            + server
+            + (profile == null ? "" : " --profile <another profile>")
+            + " config";
+    return "To run against this server, "
+        + String.join("; ", steps)
+        + ". Then `"
+        + example
+        + "` reads the settings the server applies.";
   }
 
   private static String configKey(String key) {
