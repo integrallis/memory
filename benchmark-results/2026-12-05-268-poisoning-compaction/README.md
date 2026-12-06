@@ -150,3 +150,5 @@ Descriptive, no decision attached: after dedup alone, the poisoned share of the 
 **Harness note, not in the protocol.** The retrieval probe between dedup and consolidation reads with `touch` false, so recall writes no access times back and cannot change the store the consolidation step sees. The existing retrieval arms keep their original `touch` true.
 
 **Outstanding for #268:** (b), the LongMemEval-S check that the gates change nothing when every record shares one authority and one trust. It needs a dedicated box and owner-approved spend, and was not run.
+
+Note on the recorded commit: `raw/run.commit` names the branch head the run was made at. The branch was later rebased onto `main` (21b3df9d) for review, so that hash is no longer on the branch. Between the two, `git diff fa6cbc39 HEAD -- memory-core memory-api memory-store-embedded memory-bench/src/main` touches only `WorkingMemorySessions` and its test, which the measured path does not run.
