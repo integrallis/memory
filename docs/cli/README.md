@@ -601,7 +601,8 @@ tools and `memory_types_list`, and the scope's projection files as resources, ac
 and it runs until the host closes stdin. The store is opened as every embedded command opens it
 (the same write policy and isolation variables, the persisted vector index, the writer lock, held
 while it serves). `--read-only` attaches the user read-only to their scope, so every write tool is
-refused in the tool's channel. `--agent` is refused: an agent names itself in each tool call.
+refused in the tool's channel, whatever principal or `agentId` a call names, and reads write
+nothing: searches record no access time, so the store's files do not change. `--agent` is refused: an agent names itself in each tool call.
 Stdout carries only the protocol, so no document is written; diagnostics and errors go to stderr.
 
 ### `memory shell`

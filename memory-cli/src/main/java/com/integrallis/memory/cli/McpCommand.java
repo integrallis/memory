@@ -55,7 +55,7 @@ final class McpCommand implements Callable<Integer> {
 
   @Option(
       names = "--read-only",
-      description = "Attach the user read-only to their scope: every write tool is refused.")
+      description = "Serve read-only: every write tool is refused, and reads write nothing.")
   boolean readOnly;
 
   @Override

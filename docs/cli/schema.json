@@ -1130,7 +1130,7 @@
       "names" : [ "--read-only" ],
       "global" : false,
       "takesValue" : false,
-      "description" : "Attach the user read-only to their scope: every write tool is refused."
+      "description" : "Serve read-only: every write tool is refused, and reads write nothing."
     }, {
       "names" : [ "-h", "--help" ],
       "global" : false,
