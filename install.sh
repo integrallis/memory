@@ -81,6 +81,10 @@ case "$MACHINE" in
   arm64|aarch64) ARCH="aarch64" ;;
   *) fail 2 "unsupported architecture: $MACHINE (supported: x86_64, aarch64); build from source instead: https://github.com/$REPO#readme" ;;
 esac
+# No GraalVM 25 release builds for Intel macOS, so there is no darwin-x86_64 image (#509).
+if [ "$OS" = "darwin" ] && [ "$ARCH" = "x86_64" ]; then
+  fail 2 "Intel Macs are not supported: the native build is Apple Silicon only on macOS; build from source instead: https://github.com/$REPO#readme"
+fi
 
 # Where to install: PREFIX/bin. Without --sudo, the nearest directory that exists on the way to
 # it (or the directory itself) must be writable, or the install stops before downloading.

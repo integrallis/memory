@@ -40,11 +40,9 @@ jobs:
           - os: macos-latest
             arch: aarch64
             label: darwin-aarch64
-          # Intel macOS: the Homebrew formula names a darwin-x86_64 asset (#509). macos-13 was retired
-          # and its jobs queue forever; macos-15-intel is the Intel image GitHub still provides.
-          - os: macos-15-intel
-            arch: x86_64
-            label: darwin-x86_64
+          # No Intel macOS cell: no GraalVM 25 release (Oracle or Community) builds darwin-x86_64,
+          # and the 25.0.x line fails the image build (see the GraalVM step below). Owner decision 2026-12-06: the
+          # native CLI is Apple Silicon only on macOS (#509).
           # Windows: the Scoop manifest names memory-${VERSION}-windows-x86_64.exe (#509). The models
           # kernels ship windows-x86_64/jmodels_kernels.dll, so the embedded smoke step runs here too.
           - os: windows-latest
@@ -154,7 +152,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir assets
-          for label in linux-x86_64 darwin-aarch64 darwin-x86_64 windows-x86_64; do
+          for label in linux-x86_64 darwin-aarch64 windows-x86_64; do
             ext=""; [ "$label" = windows-x86_64 ] && ext=".exe"
             src="built/memory-$label/memory$ext"
             [ -f "$src" ] || { echo "::error::no image for $label at $src"; exit 1; }

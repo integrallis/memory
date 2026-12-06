@@ -56,7 +56,8 @@ sh install.sh --dry-run
 ## What it does
 
 1. Detects the OS (`uname -s`: Linux, macOS, Windows through MSYS or Cygwin; WSL reports Linux)
-   and the architecture (`uname -m`: x86_64 or aarch64).
+   and the architecture (`uname -m`: x86_64 or aarch64). On macOS only Apple Silicon is
+   supported: no GraalVM 25 release builds Intel macOS, so an Intel Mac exits 2.
 2. Downloads `checksums.txt` and the release's native image for that platform,
    `memory-TAG-OS-ARCH`. When the release has no native image for the platform, it downloads the
    JVM jar `memory-cli-TAG.jar` instead. The jar is copied as `memory` without a launcher, so it
