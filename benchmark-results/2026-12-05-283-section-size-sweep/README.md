@@ -191,3 +191,11 @@ more than one question. `section16` advances to the survival leg and `fine` and 
 Per the rule, nothing changes the 8/6 default here. Before any survival run is bought for
 `section16`, its advance should be read with the k=10 caveat above. Forget-safety at k=all is flat
 across the range, and that is the finding for C16's forget-safety half.
+
+## Run commit (added 2026-12-06)
+
+The project merges by rebase, so a branch commit's sha does not survive the merge. The commit that
+ran, `c2249fc0` (`raw/run.commit`), is kept at the durable ref
+`refs/records/2026-12-05-283-section-size-sweep` (`git fetch origin 'refs/records/*:refs/records/*'`).
+On main it becomes the rebased commit "C16 (#283): the record's runner and summariser; registered
+for regeneration", with the same subject and change; main's commits underneath it differ.
