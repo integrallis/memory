@@ -152,7 +152,7 @@ class MemoryAutoConfigurationPackingTest {
   void theIndexStrategyListsIdsAndFirstLinesInsteadOfBodies() {
     runner
         .withPropertyValues(
-            "integrallis.memory.recall.budget-tokens=120",
+            "integrallis.memory.recall.budget-tokens=150",
             "integrallis.memory.recall.packing=index")
         .run(
             context -> {

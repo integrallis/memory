@@ -52,41 +52,40 @@ class ContextAssemblerTest {
 
   @Test
   void overBudgetDropsTheTailAndNamesWhatItDropped() {
-    // Every text costs 10 tokens, the header included: a budget of 30 leaves 20 for records.
-    TokenEstimator tenEach = text -> 10;
+    // One token per character, so the arithmetic is exact: two memories with the header,
+    // separators and footer measure 95; a third would add 32.
+    TokenEstimator perChar = String::length;
     var assembler =
-        ContextAssembler.builder().header("Recalled:").estimator(tenEach).budgetTokens(30).build();
+        ContextAssembler.builder().header("Recalled:").estimator(perChar).budgetTokens(100).build();
 
     var packed = assembler.assemble(RANKED, "");
 
     assertThat(packed.strategy()).isEqualTo(PackingStrategy.GREEDY);
-    assertThat(packed.budgetTokens()).isEqualTo(30);
-    assertThat(packed.tokensUsed()).isEqualTo(30);
+    assertThat(packed.budgetTokens()).isEqualTo(100);
+    assertThat(packed.tokensUsed()).isEqualTo(95);
     assertThat(packed.included().stream().map(MemoryRecord::id)).containsExactly("m1", "m2");
     assertThat(packed.dropped().stream().map(MemoryRecord::id)).containsExactly("m3");
     assertThat(packed.truncated()).isTrue();
     assertThat(packed.text())
         .isEqualTo(
             "Recalled:\n- Jordan likes jazz.\n- Jordan lives in Portland."
-                + "\n[context: 30/30 tokens, 2 memories]");
+                + "\n[context: 95/100 tokens, 2 memories]")
+        .hasSize(95);
   }
 
   @Test
   void theCeilingHoldsUnderTheDefaultEstimatorAndIsDeterministic() {
     var estimator = new CharactersPerTokenEstimator();
-    var assembler = ContextAssembler.builder().header("Recalled:").budgetTokens(12).build();
+    var assembler = ContextAssembler.builder().header("Recalled:").budgetTokens(20).build();
 
     var first = assembler.assemble(RANKED, "");
     var second = assembler.assemble(RANKED, "");
 
     assertThat(first).isEqualTo(second);
-    assertThat(first.tokensUsed()).isLessThanOrEqualTo(12);
-    // The header (3) + "Jordan likes jazz." (5) = 8; the next memory (7) would make 15 > 12.
+    // The header, the first memory and the footer measure 17 tokens; the second memory makes 24.
     assertThat(first.included().stream().map(MemoryRecord::id)).containsExactly("m1");
     assertThat(first.dropped().stream().map(MemoryRecord::id)).containsExactly("m2", "m3");
-    assertThat(first.tokensUsed())
-        .isEqualTo(
-            estimator.estimateTokens("Recalled:") + estimator.estimateTokens("Jordan likes jazz."));
+    assertThat(first.tokensUsed()).isEqualTo(estimator.estimateTokens(first.text())).isEqualTo(17);
   }
 
   @Test
@@ -120,23 +119,23 @@ class ContextAssemblerTest {
 
   @Test
   void theProfileCountsAgainstTheSameBudget() {
-    TokenEstimator tenEach = text -> 10;
+    TokenEstimator perChar = String::length;
     var assembler =
         ContextAssembler.builder()
             .header("Recalled:")
             .profileHeader("Profile:")
-            .estimator(tenEach)
-            .budgetTokens(30)
+            .estimator(perChar)
+            .budgetTokens(100)
             .build();
 
     var packed = assembler.assemble(RANKED, "Jordan is a drummer.");
 
-    // Header 10 + profile 10 leaves 10: room for one memory.
+    // Without the profile two memories fit in 100 (95, above); with it, one (98).
     assertThat(packed.included().stream().map(MemoryRecord::id)).containsExactly("m1");
     assertThat(packed.text())
         .isEqualTo(
             "Profile:\nJordan is a drummer.\n\nRecalled:\n- Jordan likes jazz."
-                + "\n[context: 30/30 tokens, 1 memories]");
+                + "\n[context: 98/100 tokens, 1 memories]");
   }
 
   /**
