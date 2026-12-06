@@ -100,8 +100,7 @@ class MemorySessionAutoConfigurationTest {
               assertThat(context).hasSingleBean(Memory.class);
               assertThat(context.getBean(SessionRepository.class))
                   .isInstanceOf(MemorySessionRepository.class);
-              assertThat(context.getBean(MemorySessionRepository.class).tenant())
-                  .isEqualTo("acme");
+              assertThat(context.getBean(MemorySessionRepository.class).tenant()).isEqualTo("acme");
               var service = context.getBean(SessionService.class);
               var session =
                   service.create(
@@ -141,16 +140,23 @@ class MemorySessionAutoConfigurationTest {
   }
 
   @Test
+  void addingTheModuleRegistersTheAutoConfiguration() {
+    var registered =
+        org.springframework.boot.context.annotation.ImportCandidates.load(
+            org.springframework.boot.autoconfigure.AutoConfiguration.class,
+            getClass().getClassLoader());
+    assertThat(registered).contains(MemorySessionAutoConfiguration.class.getName());
+  }
+
+  @Test
   void withoutADataDirectoryTheRepositoryIsInMemory() {
     runner.run(
         context -> {
           assertThat(context).hasNotFailed();
           var service = context.getBean(SessionService.class);
           service.create(CreateSessionRequest.builder().id("chat-1").build());
-          assertThat(context.getBean(MemorySessionRepository.class).findById("chat-1"))
-              .isNotNull();
-          assertThat(context.getBean(MemorySessionRepository.class).tenant())
-              .isEqualTo("default");
+          assertThat(context.getBean(MemorySessionRepository.class).findById("chat-1")).isNotNull();
+          assertThat(context.getBean(MemorySessionRepository.class).tenant()).isEqualTo("default");
         });
   }
 

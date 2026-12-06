@@ -154,6 +154,7 @@ memory-langchain4j
 memory-mcp
 memory-security
 memory-spring-ai
+memory-spring-ai-session
 memory-store-embedded
 memory-store-vectors
 ```

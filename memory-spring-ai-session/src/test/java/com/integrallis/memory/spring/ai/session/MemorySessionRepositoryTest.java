@@ -144,7 +144,8 @@ class MemorySessionRepositoryTest {
         MemorySessionRepository.builder().persistentIn(directory).tenant("acme").build()) {
       assertThat(repository.tenant()).isEqualTo("acme");
       assertThatThrownBy(
-              () -> MemorySessionRepository.builder().persistentIn(directory).tenant("acme").build())
+              () ->
+                  MemorySessionRepository.builder().persistentIn(directory).tenant("acme").build())
           .isInstanceOf(StoreDirectoryLock.BusyException.class);
     }
     // Released on close.

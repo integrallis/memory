@@ -1,0 +1,78 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.spring.ai.session;
+
+import com.integrallis.memory.spring.ai.MemoryProperties;
+import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
+import java.nio.file.Path;
+import org.springframework.ai.session.SessionRepository;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+
+/**
+ * Registers a {@link MemorySessionRepository} as the application's Spring AI {@link
+ * SessionRepository} (#444), so that Spring AI 2.1's own {@code SessionServiceAutoConfiguration}
+ * builds its {@code SessionService}, with the time to live {@code spring.ai.session.time-to-live}
+ * names, on memory's store.
+ *
+ * <p>With {@code integrallis.memory.data-dir} set, the sessions are kept in the {@value #DIRECTORY}
+ * directory inside it, in memory-store-embedded's append-only log, beside the memories the {@code
+ * Memory} facade keeps there; without it they are kept in memory for the life of the application,
+ * as the facade's are. The repository serves {@code integrallis.memory.tenant}.
+ *
+ * <p>Ordered before Spring AI's session service and its JDBC repository, and backing off when the
+ * application declares a {@code SessionRepository} of its own. {@code
+ * integrallis.memory.session.enabled=false} turns it off; {@code integrallis.memory.enabled=false}
+ * turns off the whole memory configuration, this included. Spring AI deletes expired sessions only
+ * when {@code SessionService.deleteExpiredSessions} is called; this module does not schedule it.
+ */
+@AutoConfiguration(
+    beforeName = {
+      "org.springframework.ai.model.session.autoconfigure.SessionServiceAutoConfiguration",
+      "org.springframework.ai.model.session.jdbc.autoconfigure.JdbcSessionRepositoryAutoConfiguration"
+    })
+@ConditionalOnClass(SessionRepository.class)
+@ConditionalOnProperty(
+    name = "integrallis.memory.enabled",
+    havingValue = "true",
+    matchIfMissing = true)
+@ConditionalOnProperty(
+    name = "integrallis.memory.session.enabled",
+    havingValue = "true",
+    matchIfMissing = true)
+@EnableConfigurationProperties(MemoryProperties.class)
+public class MemorySessionAutoConfiguration {
+
+  /** The directory, inside {@code integrallis.memory.data-dir}, that holds the sessions. */
+  public static final String DIRECTORY = "spring-ai-session";
+
+  /** The repository, persistent under the memory data directory when one is set. */
+  @Bean(destroyMethod = "close")
+  @ConditionalOnMissingBean(SessionRepository.class)
+  public MemorySessionRepository memorySessionRepository(MemoryProperties properties) {
+    var builder = MemorySessionRepository.builder().tenant(properties.getTenant());
+    if (properties.getDataDir().isBlank()) {
+      builder.documents(new InMemoryDocumentStore());
+    } else {
+      builder.persistentIn(Path.of(properties.getDataDir()).resolve(DIRECTORY));
+    }
+    return builder.build();
+  }
+}
