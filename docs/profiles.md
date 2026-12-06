@@ -127,8 +127,9 @@ A typo, an unknown type or an out-of-range value stops the server. Decay takes e
 maintenance runs. `/api/v1/config` reports the setting as `profile.lifecycle.decay`, and each
 type's resulting constants as `type.<id>.ttl` and `type.<id>.forgetting`.
 
-Every value is unmeasured as a default. Under the reference constants, E119 kept 36.16 % of
-episodic gold on LongMemEval-S and 5.38 % on LoCoMo, which is why every built-in type ships
+Every value is unmeasured as a default. Under the reference constants, E119 measured episodic
+and workflow gold survival below 100 % on both datasets (`benchmark-results/EVIDENCE.md`,
+`benchmark-results/2026-11-04-w3.8-gold-survival/`), which is why every built-in type ships
 timeless.
 
 ## What a profile cannot set yet
