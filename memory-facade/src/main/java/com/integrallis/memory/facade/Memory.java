@@ -430,7 +430,12 @@ public final class Memory implements AutoCloseable {
             engine.erasureEpoch(scope.segment()),
             admitted,
             trace.excluded(),
-            trace.unreadable());
+            // Users and operators are told how many candidates they may not read; an agent is
+            // not, or it could probe whether other agents hold matching memories (owner
+            // decision 2026-12-06).
+            who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT
+                ? java.util.OptionalInt.empty()
+                : java.util.OptionalInt.of(trace.unreadable()));
     return new Recalled(records, manifest);
   }
 
