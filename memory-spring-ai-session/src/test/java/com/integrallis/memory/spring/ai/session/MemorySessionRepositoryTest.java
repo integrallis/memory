@@ -201,4 +201,112 @@ class MemorySessionRepositoryTest {
       assertThat(repository.getEventVersion("chat-1")).isEqualTo(2);
     }
   }
+
+  @Test
+  void twoSessionsRacingForOneEventIdNeverBothTakeIt() throws Exception {
+    // Review probe P1: the id index was checked under the per-session lock only, so two sessions
+    // could both find an id free and both write it (294 of 300 rounds).
+    int bothTook = 0;
+    var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+    try {
+      for (int round = 0; round < 300; round++) {
+        var repository =
+            MemorySessionRepository.builder()
+                .documents(new InMemoryDocumentStore())
+                .tenant("acme")
+                .build();
+        repository.save(owned("s-a", "jordan"));
+        repository.save(owned("s-b", "jordan"));
+        var barrier = new java.util.concurrent.CyclicBarrier(2);
+        var took = new java.util.concurrent.atomic.AtomicInteger();
+        var done = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+        for (var sessionId : List.of("s-a", "s-b")) {
+          done.add(
+              pool.submit(
+                  () -> {
+                    barrier.await();
+                    try {
+                      repository.appendEvent(
+                          SessionEvent.builder()
+                              .id("dup")
+                              .sessionId(sessionId)
+                              .message(new UserMessage("x"))
+                              .build());
+                      took.incrementAndGet();
+                    } catch (IllegalStateException refused) {
+                      // the loser is refused, as the interface says
+                    }
+                    return null;
+                  }));
+        }
+        for (var future : done) {
+          future.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        if (took.get() != 1) {
+          bothTook++;
+        }
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+    assertThat(bothTook).isZero();
+  }
+
+  @Test
+  void deletingOneSessionKeepsTheIdIndexOfASessionWhoseIdEndsTheSame() {
+    // Review probe P2: the index cleanup matched "<seq> <session>" by suffix, so deleting "b"
+    // removed the index entry of an event of "a b", and replaying it then appended it twice.
+    var repository =
+        MemorySessionRepository.builder()
+            .documents(new InMemoryDocumentStore())
+            .tenant("acme")
+            .build();
+    repository.save(owned("a b", "jordan"));
+    repository.save(owned("b", "jordan"));
+    var e1 =
+        SessionEvent.builder().id("e1").sessionId("a b").message(new UserMessage("hello")).build();
+    repository.appendEvent(e1);
+    repository.appendEvent(said("b", "x"));
+
+    repository.delete("b");
+    repository.appendEvent(e1);
+
+    assertThat(repository.findEvents("a b", EventFilter.all())).hasSize(1);
+    assertThat(repository.getEventVersion("a b")).isEqualTo(1);
+  }
+
+  @Test
+  void aDeletedSessionsWordsAreGoneFromTheFileOnDisk(@TempDir Path directory) throws Exception {
+    try (var repository =
+        MemorySessionRepository.builder().persistentIn(directory).tenant("acme").build()) {
+      repository.save(owned("chat-1", "jordan"));
+      repository.appendEvent(said("chat-1", "my passport number is X1234567"));
+      repository.save(owned("chat-2", "jordan"));
+      repository.appendEvent(said("chat-2", "kept"));
+
+      repository.delete("chat-1");
+
+      var log = java.nio.file.Files.readString(directory.resolve("sessions.log"));
+      assertThat(log).doesNotContain("X1234567").contains("kept");
+    }
+  }
+
+  @Test
+  void anExpiredSessionsWordsAreGoneFromTheFileOnDisk(@TempDir Path directory) throws Exception {
+    try (var repository =
+        MemorySessionRepository.builder().persistentIn(directory).tenant("acme").build()) {
+      repository.save(
+          Session.builder()
+              .id("chat-1")
+              .expiresAt(Instant.parse("2020-01-01T00:00:00Z"))
+              .metadata(SessionAttributes.PRINCIPAL_NAME, "jordan")
+              .build());
+      repository.appendEvent(said("chat-1", "my passport number is X1234567"));
+
+      assertThat(repository.deleteExpiredSessions(Instant.now())).isEqualTo(1);
+
+      var log = java.nio.file.Files.readString(directory.resolve("sessions.log"));
+      assertThat(log).doesNotContain("X1234567");
+    }
+  }
 }

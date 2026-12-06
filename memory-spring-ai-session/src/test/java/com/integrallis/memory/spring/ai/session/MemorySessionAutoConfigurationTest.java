@@ -73,7 +73,8 @@ class MemorySessionAutoConfigurationTest {
     }
   }
 
-  private final ApplicationContextRunner runner =
+  /** The module as an application that has not opted in has it: on the classpath, nothing set. */
+  private final ApplicationContextRunner notOptedIn =
       new ApplicationContextRunner()
           .withConfiguration(
               AutoConfigurations.of(
@@ -81,6 +82,10 @@ class MemorySessionAutoConfigurationTest {
                   MemorySessionAutoConfiguration.class,
                   SessionServiceAutoConfiguration.class))
           .withUserConfiguration(WithEmbedder.class);
+
+  /** The module opted into (owner decision 2026-12-06: opt-in only). */
+  private final ApplicationContextRunner runner =
+      notOptedIn.withPropertyValues("integrallis.memory.session.enabled=true");
 
   @Test
   void theSessionServiceRunsOnMemorysStoreInTheDataDirectoryAndHonorsTheTimeToLive(
@@ -174,8 +179,27 @@ class MemorySessionAutoConfigurationTest {
   }
 
   @Test
+  void withoutOptingInNothingIsRegisteredAndAnApplicationsRepositoryIsUntouched() {
+    notOptedIn.run(
+        context -> {
+          assertThat(context).hasNotFailed();
+          assertThat(context).doesNotHaveBean(MemorySessionRepository.class);
+          assertThat(context).doesNotHaveBean(SessionRepository.class);
+        });
+    notOptedIn
+        .withUserConfiguration(WithOwnRepository.class)
+        .run(
+            context -> {
+              assertThat(context).doesNotHaveBean(MemorySessionRepository.class);
+              assertThat(context.getBean(SessionRepository.class))
+                  .isInstanceOf(InMemorySessionRepository.class);
+              assertThat(context.getBean(SessionService.class)).isNotNull();
+            });
+  }
+
+  @Test
   void theRepositoryCanBeSwitchedOff() {
-    runner
+    notOptedIn
         .withPropertyValues("integrallis.memory.session.enabled=false")
         .run(
             context -> {
