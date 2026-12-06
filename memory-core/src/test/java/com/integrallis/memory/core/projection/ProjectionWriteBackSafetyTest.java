@@ -210,7 +210,8 @@ class ProjectionWriteBackSafetyTest {
               }
               return new ProjectionWriteBack.Snapshot(
                   store.records(ProjectionScenario.SCOPE),
-                  store.journalEntries(ProjectionScenario.SCOPE));
+                  store.journalEntries(ProjectionScenario.SCOPE),
+                  store.constructionOf(ProjectionScenario.SCOPE));
             });
 
     apply(caller);

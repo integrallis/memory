@@ -109,7 +109,8 @@ class ProjectionWriteBackCallerTest {
             () ->
                 new ProjectionWriteBack.Snapshot(
                     store.records(ProjectionScenario.SCOPE),
-                    store.journalEntries(ProjectionScenario.SCOPE)));
+                    store.journalEntries(ProjectionScenario.SCOPE),
+                    store.constructionOf(ProjectionScenario.SCOPE)));
     Files.delete(dir.resolve("parking-rule.md"));
 
     var report =
@@ -161,7 +162,8 @@ class ProjectionWriteBackCallerTest {
                     store.records(ProjectionScenario.SCOPE).stream()
                         .filter(record -> !record.id().equals(hidden))
                         .toList(),
-                    java.util.Optional.empty()));
+                    java.util.Optional.empty(),
+                    store.constructionOf(ProjectionScenario.SCOPE)));
     var first =
         ProjectionWriteBack.apply(
             store,
