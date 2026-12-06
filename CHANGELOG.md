@@ -4,6 +4,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A caller's retraction citing a derived record is no longer taken for a compaction fold (#562).
+  `Memory.invalidate(who, scope, id, reason, provenanceRef)` lets a caller name any record id;
+  a retraction citing a tier section made the section pass for a compaction summary (it carries
+  the `CONSOLIDATION` authority), and forgetting a turn then un-folded it, dropped the caller's
+  `RETRACTED` claim and brought the retracted memory back as current. Under `retire-exclusive` the
+  same citation kept the section current after every source was retracted. Only a claim a fold
+  wrote now counts (`MemoryStore.isFoldClaim`): reason `SUPERSEDED`, caused by a memory named by
+  content hash, naming a version of the summary by id or hash; a provenance reference alone never
+  does. Un-folding drops only such claims, and a consolidation tier follows only fold claims when
+  deciding whether it held what an un-fold reinstated. `ProjectionWriteBack.apply` refuses a
+  system authority (`CONSOLIDATION`). Java facade API only: REST `DELETE`, MCP `delete` and the CLI
+  `retract` pass no provenance reference. `FoldClaimFacadeTest`, `ProjectionWriteBackTest`.
 - Un-fold and stand-in follow-ups (#553, #554), under `memory.server.derived.on-source-retired=flag`
   and `retire-exclusive`; under `off` nothing changes but the `/config` description.
   - A consolidation tier that condensed promoted episodes directly, before compaction folded them,
