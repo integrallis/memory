@@ -596,6 +596,7 @@ public final class SummarySurvivalSweep {
     var summaries = 0;
     var byGroup = new TreeMap<String, int[]>();
     for (var c : cases) {
+      checkDeadline();
       var outcome = run(arm, c, summarizer, wmTokens);
       var scored = score(c, outcome.rawText(), outcome.aliveText());
       var kept = scored.survived();
@@ -630,6 +631,25 @@ public final class SummarySurvivalSweep {
   }
 
   // --- C11 (#277): claims beside the episodes ------------------------------------
+
+  /**
+   * The run's wall-time stop rule ({@code memory.bench.survival.wallSeconds}): checked before every
+   * case, so a run past its limit stops between cases and writes no result. Unset, no limit.
+   */
+  static volatile long deadlineNanos = Long.MAX_VALUE;
+
+  /** Thrown when the stop rule ends a run; the run writes no result. */
+  static final class StopRuleReached extends RuntimeException {
+    StopRuleReached(String message) {
+      super(message);
+    }
+  }
+
+  static void checkDeadline() {
+    if (System.nanoTime() - deadlineNanos > 0) {
+      throw new StopRuleReached("wall-time stop rule reached; no result written");
+    }
+  }
 
   /** How many hits the claims probe reads: a claim is retrievable when its id is among them. */
   static final int CLAIMS_PROBE_K = 10;
@@ -677,6 +697,7 @@ public final class SummarySurvivalSweep {
     var t0 = System.nanoTime();
     var sum = new int[8];
     for (var c : cases) {
+      checkDeadline();
       var o = runClaims(arm, c);
       sum[0] += o.claims();
       sum[1] += o.current();
@@ -853,12 +874,17 @@ public final class SummarySurvivalSweep {
    * default the server's local summariser default), {@code .wmTokens} (default 1500), {@code
    * .caseIds} (comma list of ids to run, in that order) or {@code .sample} ({@code n:seed}, a
    * deterministic stratified sample by question type; the chosen ids are written to the result),
-   * {@code .protocol} (the record the result names). The arms {@code claims}, {@code
+   * {@code .protocol} (the record the result names), {@code .wallSeconds} (a stop rule: past it the
+   * run stops between cases, exits non-zero and writes no result). The arms {@code claims}, {@code
    * claims:spo-episodic} and {@code claims:bare-episodic} (C11, #277) measure the dataset's claims
    * instead of its answers and are written under {@code claimCells}; a run of only those arms uses
    * the verbatim summariser and loads no model.
    */
   public static void main(String[] args) throws IOException {
+    var wallSeconds = Long.getLong("memory.bench.survival.wallSeconds", 0L);
+    if (wallSeconds > 0) {
+      deadlineNanos = System.nanoTime() + wallSeconds * 1_000_000_000L;
+    }
     var datasetsDir = Path.of(args[0]);
     var out = Path.of(args[1]);
     var arms =
