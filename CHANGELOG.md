@@ -8,11 +8,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `memory.server.consolidation.order` = `arrival` (default, unchanged), `event-time` (the tier holds
   a window of section-size x arc-size sources and cuts the earliest by `occurredAt` first) or
   `session` (as event-time, and a section never crosses a session, read from the record's scope or
-  its `sessionId` metadata). `Consolidation.order(Order)`; reported as `consolidationOrder` on
-  `/api/v1/config`. Measured only by the deterministic leg
+  its `sessionId` metadata); `rebuildPending` (#488) cuts the same way under both. An unknown
+  value stops the server, naming the property. `Consolidation.order(Order)`; reported as
+  `consolidationOrder` on `/api/v1/config`. Measured only by the deterministic leg
   (`benchmark-results/2026-12-05-282-event-time-sections`); the judged leg is not run.
-  `ConsolidationOrderTest`, `AblationTest`, `ConsolidationOrderHttpTest`, e2e
-  `171-consolidation-event-time-order`.
+  `ConsolidationOrderTest`, `AblationTest`, `ConsolidationOrderHttpTest`,
+  `ConsolidationOrderSessionHttpTest`, `ConsolidationOrderStartupTest`, e2e
+  `171-consolidation-event-time-order` (arrival, event-time and session).
 - A consolidation tier offered an instant earlier than its current global's no longer throws when
   it supersedes that global (#279, #282): the revision is written at the later instant.
   `ConsolidationTest.aGlobalRefreshAtAnEarlierInstantSupersedesWithoutThrowing`.
