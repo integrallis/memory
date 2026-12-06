@@ -51,16 +51,24 @@ final class ProjectionFiles {
    * @param files the projection's files, relative path to text
    * @param links symbolic links, relative paths
    * @param strays entries a projection does not write, relative paths
+   * @param hardLinks projection files with more than one name, relative paths
+   * @param unreadable projection files that could not be read, relative paths with the reason
    */
   private record Listing(
-      SortedMap<String, String> files, List<String> links, List<String> strays) {}
+      SortedMap<String, String> files,
+      List<String> links,
+      List<String> strays,
+      List<String> hardLinks,
+      List<String> unreadable) {}
 
   private static Listing list(Path dir) {
     var files = new TreeMap<String, String>();
     var links = new ArrayList<String>();
     var strays = new ArrayList<String>();
+    var hardLinks = new ArrayList<String>();
+    var unreadable = new ArrayList<String>();
     if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
-      return new Listing(files, links, strays);
+      return new Listing(files, links, strays, hardLinks, unreadable);
     }
     try {
       var real = dir.toRealPath();
@@ -98,8 +106,26 @@ final class ProjectionFiles {
                 links.add(rel);
               } else if (!attributes.isRegularFile() || !inFormat(rel)) {
                 strays.add(rel);
+              } else if (linkCount(path) > 1) {
+                hardLinks.add(rel);
               } else {
-                files.put(rel, Files.readString(path, StandardCharsets.UTF_8));
+                try (var in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+                  files.put(rel, new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                } catch (java.nio.file.NoSuchFileException vanished) {
+                  // Removed while the directory was walked (an editor's write probe): not there.
+                } catch (IOException cannotRead) {
+                  unreadable.add(rel + " (" + cannotRead.getClass().getSimpleName() + ")");
+                }
+              }
+              return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path path, IOException failed) {
+              // A file removed mid-walk is simply not there; anything else is reported, and the
+              // walk goes on (review round 2 of #606: the watcher must not die on it).
+              if (!(failed instanceof java.nio.file.NoSuchFileException)) {
+                unreadable.add(rel(real, path) + " (" + failed.getClass().getSimpleName() + ")");
               }
               return FileVisitResult.CONTINUE;
             }
@@ -107,7 +133,17 @@ final class ProjectionFiles {
     } catch (IOException e) {
       throw new UncheckedIOException("cannot read the projection at " + dir, e);
     }
-    return new Listing(files, links, strays);
+    return new Listing(files, links, strays, hardLinks, unreadable);
+  }
+
+  /** How many names the file has; 1 where the file system does not say. */
+  private static int linkCount(Path file) {
+    try {
+      return ((Number) Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS))
+          .intValue();
+    } catch (UnsupportedOperationException | IllegalArgumentException | IOException unknown) {
+      return 1;
+    }
   }
 
   /**
@@ -124,6 +160,18 @@ final class ProjectionFiles {
           dir
               + " holds a symbolic link, which a projection never reads or follows: "
               + String.join(", ", listing.links()));
+    }
+    if (!listing.hardLinks().isEmpty()) {
+      throw new CliException(
+          ExitCode.CONFLICT,
+          dir
+              + " holds a hard link, whose contents are shared with another file: "
+              + String.join(", ", listing.hardLinks()));
+    }
+    if (!listing.unreadable().isEmpty()) {
+      throw new CliException(
+          ExitCode.CONFLICT,
+          dir + " holds files that cannot be read: " + String.join(", ", listing.unreadable()));
     }
     if (!listing.strays().isEmpty()) {
       throw new CliException(
@@ -183,10 +231,70 @@ final class ProjectionFiles {
         if (file.getValue().equals(now)) {
           continue;
         }
-        Files.writeString(target, file.getValue(), StandardCharsets.UTF_8);
+        replace(target, key, file.getValue(), sent.get(key));
       }
     } catch (IOException e) {
       throw new UncheckedIOException("cannot write the projection at " + dir, e);
+    }
+  }
+
+  /**
+   * Writes {@code text} to a new temporary file beside {@code target} (created fresh under a random
+   * name, never an existing file, link or FIFO) and moves it over {@code target}, after checking
+   * once more that {@code target} is not a link and still holds {@code expected}. The check and the
+   * move are not atomic together: a change landing between them, a window of a few system calls, is
+   * overwritten.
+   */
+  private static void replace(Path target, String key, String text, String expected)
+      throws IOException {
+    var parent = target.getParent();
+    if (parent == null) {
+      throw new CliException(ExitCode.ERROR, "no directory to write " + key + " into");
+    }
+    var name = key.substring(key.lastIndexOf('/') + 1);
+    Path temp;
+    if (parent.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+      temp =
+          Files.createTempFile(
+              parent,
+              "." + name + ".",
+              ".tmp",
+              java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                  java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--")));
+    } else {
+      temp = Files.createTempFile(parent, "." + name + ".", ".tmp");
+    }
+    try {
+      try (var out =
+          Files.newOutputStream(
+              temp,
+              java.nio.file.StandardOpenOption.WRITE,
+              java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
+              LinkOption.NOFOLLOW_LINKS)) {
+        out.write(text.getBytes(StandardCharsets.UTF_8));
+      }
+      if (Files.isSymbolicLink(target) || !Objects.equals(current(target), expected)) {
+        return;
+      }
+      Files.move(
+          temp,
+          target,
+          java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+          java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+    } finally {
+      Files.deleteIfExists(temp);
+    }
+  }
+
+  /** The text of a regular file, read without following a link; null otherwise. */
+  private static String current(Path file) throws IOException {
+    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+      return null;
+    }
+    try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    } catch (java.nio.file.FileSystemException gone) {
+      return null;
     }
   }
 
@@ -209,6 +317,12 @@ final class ProjectionFiles {
       }
       for (var stray : listing.strays()) {
         update(digest, "s " + stray);
+      }
+      for (var hard : listing.hardLinks()) {
+        update(digest, "h " + hard);
+      }
+      for (var unread : listing.unreadable()) {
+        update(digest, "u " + unread);
       }
       return HexFormat.of().formatHex(digest.digest());
     } catch (NoSuchAlgorithmException e) {

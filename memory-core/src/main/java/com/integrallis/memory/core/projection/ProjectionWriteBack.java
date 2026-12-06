@@ -318,11 +318,19 @@ public final class ProjectionWriteBack {
     var listing = Projection.scan(dir);
     var onDisk = new HashSet<>(listing.files());
     var links = new HashSet<>(listing.links());
+    var hardLinks = new HashSet<>(listing.hardLinks());
     // What each file held when it was read: the re-render replaces or deletes a file only while it
     // still holds this, so an edit made while the sync runs is left for the next one.
     var seen = new java.util.HashMap<String, String>();
     for (var file : onDisk) {
-      seen.put(file, Files.readString(dir.resolve(file), StandardCharsets.UTF_8));
+      // Never through a link (review round 2): a file swapped for one since the scan is refused
+      // here, before anything is admitted, and every later parse reads this text, not the file.
+      var text = Projection.readRegular(dir.resolve(file));
+      if (text == null) {
+        throw new IllegalStateException(
+            dir + " changed while it was read: " + file + " is no longer a regular file");
+      }
+      seen.put(file, text);
     }
     var records = snapshot.records();
     var expected =
@@ -341,6 +349,7 @@ public final class ProjectionWriteBack {
     expected.keySet().forEach(p -> paths.put(p, Boolean.TRUE));
     onDisk.forEach(p -> paths.put(p, Boolean.TRUE));
     links.forEach(p -> paths.put(p, Boolean.TRUE));
+    hardLinks.forEach(p -> paths.put(p, Boolean.TRUE));
     // A current record's file that is missing from its own path but present, intact, under
     // another name was renamed (an agent's MemoryRename), not deleted: the record is read from
     // the new name and the canonical name is restored on re-render.
@@ -349,7 +358,7 @@ public final class ProjectionWriteBack {
       if (expected.containsKey(path) || NAVIGATION.contains(path)) {
         continue;
       }
-      var id = idOf(dir, path);
+      var id = idOf(seen, path);
       for (var record : records) {
         var canonical = Projection.pathOf(record);
         if (record.id().equals(id)
@@ -361,6 +370,18 @@ public final class ProjectionWriteBack {
       }
     }
     for (var path : paths.keySet()) {
+      if (hardLinks.contains(path)) {
+        // Its contents are shared with a file outside the projection (review round 2): reading it
+        // could admit that file, and replacing it would be invisible to the other name.
+        changes.add(
+            new Change(
+                path,
+                byPath.containsKey(path) ? byPath.get(path).id() : "",
+                Kind.REFUSED,
+                "a hard link: its contents are shared with another file; left as it is"));
+        keep.add(path);
+        continue;
+      }
       if (links.contains(path)) {
         // Never read, written through or deleted (review of #606): a link could point anywhere,
         // and reading it would admit whatever it points at.
@@ -381,7 +402,7 @@ public final class ProjectionWriteBack {
       var present = onDisk.contains(source);
       if (record == null) {
         var change =
-            unknown(caller, store, scope, dir, path, records, embedder, settings, now, authority);
+            unknown(caller, store, scope, seen, path, records, embedder, settings, now, authority);
         changes.add(change);
         if (change.kind() != Kind.CREATED && change.kind() != Kind.UNCHANGED) {
           keep.add(path);
@@ -478,7 +499,7 @@ public final class ProjectionWriteBack {
       Caller caller,
       MemoryStore store,
       MemoryScope scope,
-      Path dir,
+      java.util.Map<String, String> seen,
       String path,
       List<MemoryRecord> records,
       Embedder embedder,
@@ -487,7 +508,7 @@ public final class ProjectionWriteBack {
       WriteAuthority authority)
       throws IOException {
     try {
-      var parsed = FrontMatter.parse(Files.readString(dir.resolve(path), StandardCharsets.UTF_8));
+      var parsed = FrontMatter.parse(seen.get(path));
       if (parsed.values().get("memory.id") instanceof String id) {
         for (var record : records) {
           if (record.id().equals(id)) {
@@ -506,7 +527,7 @@ public final class ProjectionWriteBack {
     } catch (FrontMatter.Malformed ignored) {
       // Not a file the renderer wrote, so not a record's stale copy either.
     }
-    return create(caller, store, scope, dir, path, records, embedder, settings, now, authority);
+    return create(caller, store, scope, seen, path, records, embedder, settings, now, authority);
   }
 
   /**
@@ -518,7 +539,7 @@ public final class ProjectionWriteBack {
       Caller caller,
       MemoryStore store,
       MemoryScope scope,
-      Path dir,
+      java.util.Map<String, String> seen,
       String path,
       List<MemoryRecord> records,
       Embedder embedder,
@@ -547,7 +568,7 @@ public final class ProjectionWriteBack {
     }
     AgentHeader.Parsed header;
     try {
-      header = AgentHeader.parse(Files.readString(dir.resolve(path), StandardCharsets.UTF_8));
+      header = AgentHeader.parse(seen.get(path));
     } catch (FrontMatter.Malformed e) {
       return new Change(path, "", Kind.REFUSED, "malformed front matter: " + e.getMessage());
     }
@@ -584,9 +605,9 @@ public final class ProjectionWriteBack {
   }
 
   /** The {@code memory.id} a file declares, or null when it declares none or cannot be read. */
-  private static String idOf(Path dir, String path) throws IOException {
+  private static String idOf(java.util.Map<String, String> seen, String path) {
     try {
-      var parsed = FrontMatter.parse(Files.readString(dir.resolve(path), StandardCharsets.UTF_8));
+      var parsed = FrontMatter.parse(seen.get(path));
       return parsed.values().get("memory.id") instanceof String id ? id : null;
     } catch (FrontMatter.Malformed e) {
       return null;

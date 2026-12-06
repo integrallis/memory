@@ -97,7 +97,18 @@ final class ProjectionCommands {
           Thread.currentThread().interrupt();
           break;
         }
-        var now = ProjectionFiles.state(target);
+        String now;
+        try {
+          now = ProjectionFiles.state(target);
+        } catch (java.io.UncheckedIOException | CliException unreadable) {
+          // The directory itself cannot be read just now (review round 2): reported, not fatal.
+          CliDocument.writeError(
+              ExitCode.ERROR,
+              String.valueOf(unreadable.getMessage()),
+              invocation.outputFormat(),
+              invocation.env().err());
+          continue;
+        }
         if (now.equals(last)) {
           continue;
         }
@@ -105,6 +116,17 @@ final class ProjectionCommands {
         Map<String, Object> result;
         try {
           result = once(invocation, target);
+        } catch (java.io.UncheckedIOException ioFailure) {
+          // An I/O error during the sync (a file that cannot be read, one removed mid-read) fails
+          // this sync, not the watcher (review round 2 of #606).
+          last = now;
+          CliDocument.writeError(
+              ExitCode.ERROR,
+              ioFailure.getMessage()
+                  + (ioFailure.getCause() == null ? "" : ": " + ioFailure.getCause().getMessage()),
+              invocation.outputFormat(),
+              invocation.env().err());
+          continue;
         } catch (CliException failed) {
           // A stray file or a refusal fails this sync, not the watcher (review of #606): it is
           // reported, and the next change to the directory is synced again.
