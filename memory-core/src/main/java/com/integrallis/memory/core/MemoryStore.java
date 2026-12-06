@@ -3424,7 +3424,7 @@ public final class MemoryStore implements AutoCloseable {
         var counted =
             repetitionCounter
                 && decision instanceof AdmissionDecision.ExactDuplicate duplicate
-                && countRepetition(candidate.scope(), duplicate.existingId(), now);
+                && countRepetition(candidate.scope(), duplicate.existingId(), now, access);
         // Everything decide() wrote becomes visible before anyone hears about it. The embedded
         // stores do not need the commit; a generation-based store does, and the governor must never
         // observe a decision whose writes cannot yet be read back.
@@ -9467,13 +9467,17 @@ public final class MemoryStore implements AutoCloseable {
    *
    * @return whether a stored memory was counted
    */
-  private boolean countRepetition(MemoryScope scope, String id, Instant now) {
-    var stored = get(scope, id).orElse(null);
+  private boolean countRepetition(
+      MemoryScope scope, String id, Instant now, CandidateAccess access) {
+    // Through the access view, like every other read on the admission path: a duplicate is
+    // counted only on a memory the writer's admission could see.
+    var stored = candidate(scope, id, access).orElse(null);
     if (stored == null) {
       return false;
     }
     var count = com.integrallis.memory.api.model.Repetitions.count(stored.metadata()) + 1;
-    rewrite(
+    // Rewritten in place, embedding unchanged (it is the same memory), in every store.
+    writeWithExistingEmbedding(
         stored
             .withMetadata(com.integrallis.memory.api.model.Repetitions.KEY, String.valueOf(count))
             .withMetadata(
