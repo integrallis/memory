@@ -371,6 +371,8 @@ class AdmissionIsolationConformanceTest {
           "Memory.journal(Principal,MemoryScope)",
           "Memory.journalHistory(Principal,MemoryScope,String)",
           "Memory.maintain(Principal,MemoryScope)",
+          // Packs records the caller already recalled; reads only, writes nothing (#73).
+          "Memory.packContext(Principal,List)",
           "Memory.previewPredicateConsolidation(Principal,MemoryScope)",
           "Memory.previewTaskRevert(Principal,MemoryScope,Instant,Instant)",
           "Memory.projection(Principal,MemoryScope)",

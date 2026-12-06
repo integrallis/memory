@@ -429,6 +429,16 @@ class AgentIsolationConformanceTest {
             }));
     f.add(
         cell(
+            "Memory.packContext(Principal,List)",
+            // #73: handed the planner's own recall, packing for another agent neither restates the
+            // planner's private records nor names them as dropped.
+            (x, who) -> {
+              var packed =
+                  x.memory.packContext(who, x.memory.recall(PLANNER, JORDAN, "release", 20));
+              return mentionsPlanner(packed.included()) || mentionsPlanner(packed.dropped());
+            }));
+    f.add(
+        cell(
             "Memory.versions(Principal,MemoryScope,String)",
             (x, who) -> !x.memory.versions(who, JORDAN, "p1").isEmpty()));
     f.add(
