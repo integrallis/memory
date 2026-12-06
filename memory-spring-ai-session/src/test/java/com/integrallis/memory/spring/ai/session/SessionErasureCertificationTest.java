@@ -292,4 +292,119 @@ class SessionErasureCertificationTest {
       }
     }
   }
+
+  // ------------------------------------------------------------------ third review (J1, J2, J3b)
+
+  private static void chat(
+      MemorySessionRepository repository, String owner, String id, String said) {
+    SessionService service = DefaultSessionService.builder().sessionRepository(repository).build();
+    service.create(
+        CreateSessionRequest.builder()
+            .id(id)
+            .metadata(SessionAttributes.PRINCIPAL_NAME, owner)
+            .build());
+    service.appendMessage(id, new UserMessage(said));
+  }
+
+  @Test
+  void j1ASessionOpenedAfterTheErasureSurvivesThePurgePass() {
+    var repository =
+        MemorySessionRepository.builder()
+            .documents(new InMemoryDocumentStore())
+            .tenant("acme")
+            .build();
+    try (var memory = memoryWith(repository).build()) {
+      chat(repository, "jordan", "old", "My SSN is " + SSN + ".");
+      memory.erase(JORDAN, SEGMENT, "req-1");
+      assertThat(repository.findById("old")).isNull();
+      chat(repository, "jordan", "new", "Book a table for Friday.");
+
+      memory.purgePending();
+
+      assertThat(status(memory, "req-1")).isEqualTo(PurgeStatus.PURGED);
+      assertThat(repository.findById("new")).isNotNull();
+    }
+  }
+
+  @Test
+  void j2ASessionOpenedAfterTheErasureSurvivesARestart(@TempDir Path dir) throws Exception {
+    var memoryDir = dir.resolve("memory");
+    var log = dir.resolve("sessions.log");
+    try (var store = new FileDocumentStore(log)) {
+      var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
+      try (var memory = memoryWith(repository).persistentIn(memoryDir).build()) {
+        chat(repository, "jordan", "old", "My SSN is " + SSN + ".");
+        memory.erase(JORDAN, SEGMENT, "req-2");
+        memory.purgePending();
+        assertThat(status(memory, "req-2")).isEqualTo(PurgeStatus.PURGED);
+        chat(repository, "jordan", "new", "Book a table for Friday.");
+      }
+    }
+    try (var store = new FileDocumentStore(log)) {
+      var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
+      try (var memory = memoryWith(repository).persistentIn(memoryDir).build()) {
+        assertThat(repository.findById("new")).isNotNull();
+        assertThat(repository.findById("old")).isNull();
+      }
+    }
+  }
+
+  @Test
+  void j3bAStepThatFailsOverAnOldPurgedErasureDoesNotStopTheMemoryStarting(@TempDir Path dir) {
+    var memoryDir = dir.resolve("memory");
+    try (var memory =
+        Memory.builder()
+            .embedder(SessionFixtures.wordEmbedder())
+            .purgeScheduling(false)
+            .persistentIn(memoryDir)
+            .build()) {
+      memory.erase(JORDAN, SEGMENT, "req-old");
+      memory.purgePending();
+    }
+    var builder =
+        Memory.builder()
+            .embedder(SessionFixtures.wordEmbedder())
+            .purgeScheduling(false)
+            .persistentIn(memoryDir);
+    builder.erasureStep(
+        certificate -> {
+          throw new IllegalStateException("session store unreachable");
+        });
+
+    try (var memory = builder.build()) {
+      assertThat(status(memory, "req-old")).isEqualTo(PurgeStatus.PURGED);
+      assertThat(memory.erasurePurge().guardFailures()).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void aStepThatFailsOverABegunErasureOnStartLeavesItBegunAndTheMemoryStarts(@TempDir Path dir) {
+    var memoryDir = dir.resolve("memory");
+    var first =
+        Memory.builder()
+            .embedder(SessionFixtures.wordEmbedder())
+            .purgeScheduling(false)
+            .persistentIn(memoryDir);
+    first.erasureStep(
+        certificate -> {
+          throw new IllegalStateException("step down");
+        });
+    try (var memory = first.build()) {
+      assertThatThrownBy(() -> memory.erase(JORDAN, SEGMENT, "req-begun"));
+    }
+    var again =
+        Memory.builder()
+            .embedder(SessionFixtures.wordEmbedder())
+            .purgeScheduling(false)
+            .persistentIn(memoryDir);
+    again.erasureStep(
+        certificate -> {
+          throw new IllegalStateException("step still down");
+        });
+
+    try (var memory = again.build()) {
+      assertThat(status(memory, "req-begun")).isEqualTo(PurgeStatus.BEGUN);
+      assertThat(memory.erasurePurge().guardFailures()).isPositive();
+    }
+  }
 }

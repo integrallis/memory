@@ -372,4 +372,50 @@ class MemorySessionRepositoryTest {
       assertThat(log).doesNotContain("X1234567");
     }
   }
+
+  @Test
+  void j5ADeletedSessionsWordsLeaveTheDiskWhenTheRepositoryCloses(@TempDir Path directory)
+      throws Exception {
+    var log = directory.resolve("sessions.log");
+    try (var store = new FileDocumentStore(log)) {
+      var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
+      repository.save(owned("c", "jordan"));
+      repository.appendEvent(said("c", "my passport number is X1234567"));
+      repository.delete("c");
+
+      repository.close();
+
+      assertThat(java.nio.file.Files.readString(log)).doesNotContain("X1234567");
+    }
+  }
+
+  @Test
+  void j5TheDeleteCountOutlivesARestartSoAThresholdIsNeverMissed(@TempDir Path directory)
+      throws Exception {
+    var log = directory.resolve("sessions.log");
+    try (var store = new FileDocumentStore(log)) {
+      var repository =
+          MemorySessionRepository.builder()
+              .documents(store)
+              .tenant("acme")
+              .compactEvery(1_000, 2)
+              .build();
+      repository.save(owned("c", "jordan"));
+      repository.appendEvent(said("c", "my passport number is X1234567"));
+      repository.save(owned("d", "jordan"));
+      repository.delete("c");
+      // The process dies: the repository is never closed.
+    }
+    try (var store = new FileDocumentStore(log)) {
+      var repository =
+          MemorySessionRepository.builder()
+              .documents(store)
+              .tenant("acme")
+              .compactEvery(1_000, 2)
+              .build();
+      repository.delete("d");
+
+      assertThat(java.nio.file.Files.readString(log)).doesNotContain("X1234567");
+    }
+  }
 }
