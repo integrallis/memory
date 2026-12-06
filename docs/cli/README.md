@@ -591,6 +591,19 @@ read in code (`ObjectStoreFloor.restoreAt`); the CLI does not carry the AWS SDK.
 | `--generation` N | (list) | The generation to copy. |
 | `--target` DIR | | An empty directory to copy it into. |
 
+### `memory mcp`
+
+`memory mcp` serves the embedded store (`--store`, required: against `--server` it exits 2) over the
+Model Context Protocol on stdin and stdout (#46), with memory-mcp-server's tools, resources and
+guards: `memory_store`, `memory_search`, `memory_get`, `memory_delete`, the working-memory and task
+tools and `memory_types_list`, and the scope's projection files as resources, acting for `--user` in
+`--tenant`. An MCP host launches it, for example `memory --store ~/.memory/store --user jordan mcp`,
+and it runs until the host closes stdin. The store is opened as every embedded command opens it
+(the same write policy and isolation variables, the persisted vector index, the writer lock, held
+while it serves). `--read-only` attaches the user read-only to their scope, so every write tool is
+refused in the tool's channel. `--agent` is refused: an agent names itself in each tool call.
+Stdout carries only the protocol, so no document is written; diagnostics and errors go to stderr.
+
 ### `memory shell`
 
 An interactive REPL that keeps the backend open. The shell opens the backend once, when it starts,

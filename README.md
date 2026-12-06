@@ -254,6 +254,9 @@ An MCP client launches that command and speaks JSON-RPC on its stdin and stdout.
 working-memory tools, plus the scope's projection as resources; `--read-only` attaches the user
 to their scope read-only, so every write is refused.
 
+The command line serves the same tools on an embedded store: `memory --store DIR --user jordan mcp`
+([CLI](docs/cli/README.md#memory-mcp)).
+
 ## Benchmarks
 
 Accuracy of the same reader with this library's memory and with no memory at all (the floor), each
