@@ -44,18 +44,15 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.InMemorySessionRepository;
-import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.advisor.SessionAdvisors;
-import org.springframework.ai.session.compaction.CompactionRequest;
-import org.springframework.ai.session.compaction.CompactionResult;
-import org.springframework.ai.session.compaction.CompactionStrategy;
 
 /**
  * Issue #43: long-term memory beside Spring AI Session's event-sourced history.
  *
  * <p>Session owns the short-term conversation; our advisors own the long-term layer. This test
- * verifies that the two layers do not interfere and that a Session compaction hook can forward
- * compacted turns into working memory through the {@link CompactionStrategy} SPI.
+ * verifies that the two layers do not interfere. Forwarding compacted turns into working memory
+ * through the {@code CompactionStrategy} SPI is production code in memory-spring-ai-session since
+ * #445, tested there ({@code ForwardingCompactionStrategyTest}).
  */
 class SessionBackedMemoryTest {
 
@@ -157,54 +154,5 @@ class SessionBackedMemoryTest {
           .extracting(MemoryMessage::content)
           .containsExactly("Hello.", "Ack.", "What do I like?", "Ack.");
     }
-  }
-
-  @Test
-  void forwarderDeliversCoveredEventsAsMemoryMessages() {
-    var forwarded = new java.util.ArrayList<MemoryMessage>();
-
-    // A strategy that covers two events and emits a summary
-    CompactionStrategy stub =
-        request -> {
-          var summary = new AssistantMessage("Summary.");
-          return new CompactionResult(
-              request.events(), List.of(), List.of(), List.of(summary), 0, "test");
-        };
-
-    var forwarder = new ForwardingCompactionStrategy(stub, forwarded::addAll);
-
-    var events =
-        List.of(
-            SessionEvent.builder()
-                .sessionId("s1")
-                .type(org.springframework.ai.session.EventType.MESSAGE)
-                .message(new UserMessage("Turn 0"))
-                .build(),
-            SessionEvent.builder()
-                .sessionId("s1")
-                .type(org.springframework.ai.session.EventType.MESSAGE)
-                .message(new AssistantMessage("Answer 0"))
-                .build());
-
-    forwarder.compact(new CompactionRequest(null, events, events.size()));
-
-    assertThat(forwarded).hasSize(2);
-    assertThat(forwarded.get(0).content()).isEqualTo("Turn 0");
-    assertThat(forwarded.get(0).role()).isEqualTo(MemoryMessage.Role.USER);
-    assertThat(forwarded.get(1).content()).isEqualTo("Answer 0");
-    assertThat(forwarded.get(1).role()).isEqualTo(MemoryMessage.Role.ASSISTANT);
-  }
-
-  @Test
-  void forwarderDoesNotDeliverWhenCoveredEventsAreEmpty() {
-    var forwarded = new java.util.ArrayList<MemoryMessage>();
-
-    CompactionStrategy unchanged = request -> CompactionResult.unchanged();
-
-    var forwarder = new ForwardingCompactionStrategy(unchanged, forwarded::addAll);
-
-    forwarder.compact(new CompactionRequest(null, List.of(), 0));
-
-    assertThat(forwarded).isEmpty();
   }
 }

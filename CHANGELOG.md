@@ -4,6 +4,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Spring AI Session: compaction forwards what it drops into working memory (#445).
+  `ForwardingCompactionStrategy`, test-only since #43, is production code in
+  `memory-spring-ai-session`: it delegates to the application's `CompactionStrategy` and appends
+  every covered message event (messages, tool calls as `tool call <name> <arguments>`, tool results
+  as `tool result <name>: <data>`) to the Spring AI session's working memory, its turn id the
+  event id, so promotion records the events in `wm.sourceTurns`. Synthetic summary events are not
+  forwarded. An event is forwarded once however often the strategy decides over it.
+  `SessionScopes.principalOr` names the working-memory session: the session's principal in the
+  repository's tenant, or `integrallis.memory.subject`. The `CompactionForwarding` bean wraps a
+  strategy where the application configures compaction; nothing is wrapped on its own.
+  `ForwardingCompactionStrategyTest` drives Spring AI's `SessionAdvisors` loop: a fact said only
+  in a dropped turn is recalled by `MemoryRecallAdvisor` after consolidation with the wrapper and
+  not without it. `CompactionForwardingAutoConfigurationTest`.
+
 - Two further fusion inputs and per-signal `explain` (#68, #71), each switch off by default and
   unmeasured. `memory.server.retrieval.temporal-window` (`RetrievalSettings.withTemporalWindow`):
   `TimeWindowParser` reads a time window from the query with fixed English rules, no model

@@ -69,6 +69,13 @@
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <Match>
+        <!-- The Spring AI Session counterpart (#445): compacted events are forwarded into the same
+             shared tier, for the same reason. -->
+        <Class name="com.integrallis.memory.spring.ai.session.ForwardingCompactionStrategy$Builder"/>
+        <Method name="sessions"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
         <Class name="com.integrallis.memory.langchain4j.MemoryContentRetriever$Builder"/>
         <Method name="store"/>
         <Bug pattern="EI_EXPOSE_REP2"/>

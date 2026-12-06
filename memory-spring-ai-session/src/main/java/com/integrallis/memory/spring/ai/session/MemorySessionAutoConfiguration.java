@@ -15,11 +15,14 @@
  */
 package com.integrallis.memory.spring.ai.session;
 
+import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.spring.ai.MemoryAutoConfiguration;
 import com.integrallis.memory.spring.ai.MemoryProperties;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import java.nio.file.Path;
 import org.springframework.ai.session.SessionRepository;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -46,6 +49,7 @@ import org.springframework.context.annotation.Bean;
  * SessionService.deleteExpiredSessions} is called; this module does not schedule it.
  */
 @AutoConfiguration(
+    after = MemoryAutoConfiguration.class,
     beforeName = {
       "org.springframework.ai.model.session.autoconfigure.SessionServiceAutoConfiguration",
       "org.springframework.ai.model.session.jdbc.autoconfigure.JdbcSessionRepositoryAutoConfiguration"
@@ -73,5 +77,20 @@ public class MemorySessionAutoConfiguration {
       builder.persistentIn(Path.of(properties.getDataDir()).resolve(DIRECTORY));
     }
     return builder.build();
+  }
+
+  /**
+   * Wraps the application's compaction strategies so that what they drop is forwarded into the
+   * {@code Memory} bean's working memory (#445), under the session's principal, or {@code
+   * integrallis.memory.subject} when it names none. A bean, not an installed wrapper: the
+   * application wraps the strategy where it configures compaction.
+   */
+  @Bean
+  @ConditionalOnBean({Memory.class, MemorySessionRepository.class})
+  @ConditionalOnMissingBean
+  public CompactionForwarding compactionForwarding(
+      Memory memory, MemorySessionRepository repository, MemoryProperties properties) {
+    return new CompactionForwarding(
+        memory.sessions(), SessionScopes.principalOr(repository, properties.getSubject()));
   }
 }
