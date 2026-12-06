@@ -842,8 +842,8 @@ public final class Consolidation {
     return this;
   }
 
-  /** The order sources are cut into sections. */
-  public Order order() {
+  /** The order sources are cut into sections; hosts report the order they configured. */
+  Order order() {
     return order;
   }
 
