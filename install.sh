@@ -4,9 +4,10 @@
 #   or:  sh install.sh [--dry-run] [--prefix DIR] [--version VERSION] [--sudo]
 #
 # Detects OS and architecture, downloads the matching artifact from a GitHub Release, verifies its
-# SHA-256 against the release's checksums.txt, and installs it as DIR/bin/memory (DIR defaults to
-# ~/.local). With --sudo, or when that directory is not writable, it installs to /usr/local/bin
-# with sudo instead.
+# SHA-256 against the release's checksums.txt, and installs it as PREFIX/bin/memory (PREFIX
+# defaults to ~/.local, which never needs sudo). With --sudo it installs into that same directory
+# with sudo; --sudo without --prefix or PREFIX means the system prefix, /usr/local. A directory
+# that is not writable without --sudo stops the install (exit 3); it never switches to another.
 #
 # Verification fails closed: a release without checksums.txt, an artifact checksums.txt does not
 # list, a host without a SHA-256 tool (sha256sum, shasum or openssl) and a mismatch all stop the
@@ -22,7 +23,8 @@
 #      reached, a local file that cannot be read), the install directory, sudo
 #
 # Environment:
-#   PREFIX                    the install prefix when --prefix is not given (default ~/.local)
+#   PREFIX                    the install prefix when --prefix is not given (default ~/.local;
+#                             /usr/local with --sudo)
 #   VERSION                   the release tag when --version is not given (default: the latest)
 #   MEMORY_INSTALL_BASE_URL   where release assets are fetched from, as BASE/TAG/FILE (default
 #                             https://github.com/integrallis/memory/releases/download); a file://
@@ -31,11 +33,11 @@
 set -eu
 
 REPO="integrallis/memory"
-SYSTEM_BINDIR="/usr/local/bin"
+SYSTEM_PREFIX="/usr/local"
 
 DRY_RUN=""
 USE_SUDO=""
-PREFIX="${PREFIX:-$HOME/.local}"
+PREFIX="${PREFIX:-}"
 VERSION="${VERSION:-}"
 BASE_URL="${MEMORY_INSTALL_BASE_URL:-https://github.com/$REPO/releases/download}"
 
@@ -57,7 +59,7 @@ while [ "$#" -gt 0 ]; do
       [ "$#" -ge 2 ] || fail 2 "--version needs a release tag"
       VERSION="$2"; shift 2 ;;
     -h|--help)
-      sed -n '2,30p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true
+      sed -n '2,32p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true
       exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -80,8 +82,8 @@ case "$MACHINE" in
   *) fail 2 "unsupported architecture: $MACHINE (supported: x86_64, aarch64); build from source instead: https://github.com/$REPO#readme" ;;
 esac
 
-# Where to install. The nearest directory that exists on the way to BINDIR must be writable, or
-# BINDIR itself when it exists; otherwise the install goes to /usr/local/bin with sudo.
+# Where to install: PREFIX/bin. Without --sudo, the nearest directory that exists on the way to
+# it (or the directory itself) must be writable, or the install stops before downloading.
 writable() {
   dir="$1"
   while [ ! -d "$dir" ]; do
@@ -90,17 +92,21 @@ writable() {
   [ -w "$dir" ]
 }
 
+if [ -z "$PREFIX" ]; then
+  if [ -n "$USE_SUDO" ]; then
+    PREFIX="$SYSTEM_PREFIX"
+  else
+    PREFIX="$HOME/.local"
+  fi
+fi
 BINDIR="$PREFIX/bin"
 SUDO=""
-if [ -z "$USE_SUDO" ] && ! writable "$BINDIR"; then
-  echo "$BINDIR is not writable; installing to $SYSTEM_BINDIR with sudo instead" >&2
-  USE_SUDO="1"
-fi
 if [ -n "$USE_SUDO" ]; then
-  BINDIR="$SYSTEM_BINDIR"
   if [ "$(id -u)" != "0" ]; then
     SUDO="sudo"
   fi
+elif ! writable "$BINDIR"; then
+  fail 3 "$BINDIR is not writable; rerun with --sudo to install there with sudo, or pass --prefix DIR with a writable DIR; nothing was installed"
 fi
 
 TARGET_NAME="memory"

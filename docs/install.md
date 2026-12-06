@@ -41,6 +41,12 @@ Into `/usr/local/bin`, with `sudo`:
 curl -fsSL https://raw.githubusercontent.com/integrallis/memory/main/install.sh | sh -s -- --sudo
 ```
 
+Into another directory that needs `sudo` (the command goes to `DIR/bin/memory`):
+
+```bash
+sh install.sh --sudo --prefix /opt/memory
+```
+
 See what it would do, without downloading or writing anything:
 
 ```bash
@@ -57,9 +63,11 @@ sh install.sh --dry-run
    does not run as a command yet; the native image is the path that works.
 3. Checks the download's SHA-256 against the line `checksums.txt` lists for it, using
    `sha256sum`, `shasum -a 256` or `openssl dgst -sha256`.
-4. Installs it as `~/.local/bin/memory` (mode 755), creating the directory if needed. With
-   `--sudo`, or when that directory is not writable, it installs to `/usr/local/bin/memory` with
-   `sudo` instead.
+4. Installs it as `~/.local/bin/memory` (mode 755), creating the directory if needed, or as
+   `PREFIX/bin/memory` with `--prefix`. With `--sudo` it installs into that same directory with
+   `sudo`; `--sudo` without `--prefix` installs to `/usr/local/bin/memory`, since the default
+   `~/.local` never needs `sudo`. If the directory is not writable and `--sudo` was not given, the
+   script stops with exit 3 before downloading, and installs nothing.
 5. Runs `memory --version`, and adds the directory to `PATH` in your shell's rc file
    (`~/.bashrc`, `~/.zshrc`, ...) when that file exists and the directory is not on `PATH` already.
 
@@ -81,8 +89,8 @@ before anything is written. No flag skips the check.
 | Option | Environment | Default | |
 | --- | --- | --- | --- |
 | `--version TAG` | `VERSION` | the latest release | The release to install. |
-| `--prefix DIR` | `PREFIX` | `~/.local` | Install to `DIR/bin/memory`. |
-| `--sudo` | | off | Install to `/usr/local/bin/memory` with `sudo`. |
+| `--prefix DIR` | `PREFIX` | `~/.local` (`/usr/local` with `--sudo`) | Install to `DIR/bin/memory`. |
+| `--sudo` | | off | Install into the chosen directory with `sudo`. |
 | `--dry-run` | | off | Print the plan; download and write nothing. |
 | | `MEMORY_INSTALL_BASE_URL` | `https://github.com/integrallis/memory/releases/download` | Where release assets are fetched from, as `BASE/TAG/FILE`. A `file://` URL installs from a release copied to a local directory. |
 
