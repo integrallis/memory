@@ -353,4 +353,71 @@ class DerivedLeakSweepTest {
                             "retiredBy",
                             List.of("SOURCE_RETIRED"))))));
   }
+
+  // --- C14 (#282): the tier's section order ----------------------------------------------
+
+  /**
+   * Two sessions dated nine days apart whose turns arrive interleaved, late session first: under
+   * arrival each section mixes both sessions; under event-time the window of four is sorted and each
+   * section holds one session.
+   */
+  private static DerivedLeakSweep.Dataset interleaved() {
+    var texts = new LinkedHashMap<String, String>();
+    texts.put("A#0", "user: the launch slipped to friday");
+    texts.put("B#0", "user: my dog is called rexford");
+    texts.put("A#1", "assistant: noted the new launch date");
+    texts.put("B#1", "assistant: rexford is a fine name");
+    var late = WRITTEN.plus(java.time.Duration.ofDays(9));
+    var times = new LinkedHashMap<String, Instant>();
+    times.put("A#0", late);
+    times.put("B#0", WRITTEN);
+    times.put("A#1", late);
+    times.put("B#1", WRITTEN);
+    var sampled =
+        new DerivedLeakSweep.Question("q1", "What is my dog called?", "rexford", List.of("B#0"));
+    var segment = new DerivedLeakSweep.Segment("s", texts, times, List.of(sampled), List.of(), ASKED);
+    return new DerivedLeakSweep.Dataset("fixture", List.of(segment), Map.of());
+  }
+
+  @Test
+  void eventTimeOrderShrinksTheSectionSpanAndRemovesTheGlobalsInversions() {
+    var arrival = DerivedLeakSweep.measure(interleaved(), TIER, "off");
+    var eventTime = DerivedLeakSweep.measure(interleaved(), TIER, "off@event-time");
+    assertThat(arrival).containsEntry("tierOrder", "arrival");
+    assertThat(eventTime).containsEntry("tierOrder", "event-time");
+    assertThat(arrival).containsEntry("sections", 2).containsEntry("sectionSpanMedianDays", 9.0);
+    assertThat(arrival).containsEntry("sectionsCrossingSession", 2);
+    assertThat(eventTime).containsEntry("sections", 2).containsEntry("sectionSpanMedianDays", 0.0);
+    assertThat(eventTime).containsEntry("sectionsCrossingSession", 0);
+    // Leaves in the global's derivation order: arrival A0 B0 A1 B1 (3 of 6 pairs reversed).
+    assertThat(arrival).containsEntry("globalLeafPairs", 6L).containsEntry("globalInversions", 3L);
+    assertThat(eventTime).containsEntry("globalInversions", 0L);
+    var session = DerivedLeakSweep.measure(interleaved(), TIER, "off@session");
+    assertThat(session).containsEntry("sectionsCrossingSession", 0);
+  }
+
+  @Test
+  void anOrderedArmRunsItsBasePolicyAndAnUnknownOrderIsRefused() {
+    assertThat(DerivedLeakSweep.storePolicy("b-rederive@event-time")).isEqualTo("off");
+    assertThat(DerivedLeakSweep.storePolicy("retire-exclusive@session"))
+        .isEqualTo("retire-exclusive");
+    assertThatThrownBy(() -> DerivedLeakSweep.storePolicy("off@chronological"))
+        .isInstanceOf(IllegalArgumentException.class);
+    // The order changes the tier, not the forget: the ordered arm still stops nothing under off.
+    assertThat(DerivedLeakSweep.measure(interleaved(), TIER, "off@event-time"))
+        .containsEntry("leakAll", 1);
+  }
+
+  @Test
+  void theOrderingStopRuleEndsARunBeforeTheNextCell() {
+    var saved = DerivedLeakSweep.orderingDeadlineNanos;
+    try {
+      DerivedLeakSweep.orderingDeadlineNanos = System.nanoTime() - 1;
+      assertThatThrownBy(() -> DerivedLeakSweep.measure(interleaved(), TIER, "off@event-time"))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("stop rule");
+    } finally {
+      DerivedLeakSweep.orderingDeadlineNanos = saved;
+    }
+  }
 }
