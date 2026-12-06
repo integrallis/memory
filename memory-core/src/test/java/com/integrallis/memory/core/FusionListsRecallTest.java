@@ -24,7 +24,6 @@ import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.api.temporal.TemporalValidity;
-import com.integrallis.memory.core.retrieval.RecallTrace;
 import com.integrallis.memory.store.embedded.Bm25TextIndex;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
@@ -81,6 +80,21 @@ class FusionListsRecallTest {
     return store;
   }
 
+  /** Every record served, recording into {@code trace} (#519's trace, which #71 also writes). */
+  private static MemoryStore.RecallAccess traced(RecallTrace trace) {
+    return new MemoryStore.RecallAccess() {
+      @Override
+      public boolean readable(MemoryRecord record) {
+        return true;
+      }
+
+      @Override
+      public RecallTrace trace() {
+        return trace;
+      }
+    };
+  }
+
   private static List<String> recall(RetrievalSettings settings, String question) {
     try (var store = store(settings)) {
       return store.recall(SCOPE, question, QUERY, 3, MemoryFilter.any(), NOW, false).stream()
@@ -132,8 +146,7 @@ class FusionListsRecallTest {
                   MemoryFilter.any(),
                   NOW,
                   false,
-                  MemoryStore.RecallAccess.ALL,
-                  trace)
+                  traced(trace))
               .stream()
               .map(MemoryRecord::id)
               .toList();
@@ -167,15 +180,7 @@ class FusionListsRecallTest {
     var trace = new RecallTrace();
     try (var store = store(BASE)) {
       store.recall(
-          SCOPE,
-          "What did I cook?",
-          QUERY,
-          3,
-          MemoryFilter.any(),
-          NOW,
-          false,
-          MemoryStore.RecallAccess.ALL,
-          trace);
+          SCOPE, "What did I cook?", QUERY, 3, MemoryFilter.any(), NOW, false, traced(trace));
     }
     assertThat(trace.explain("curry").keySet()).containsExactly("semantic", "fusion");
     assertThat(trace.window()).isEmpty();
@@ -201,15 +206,7 @@ class FusionListsRecallTest {
               NOW),
           new float[] {0.9f, 0.1f, 0});
       store.recall(
-          SCOPE,
-          "What did I cook?",
-          QUERY,
-          3,
-          MemoryFilter.any(),
-          NOW,
-          false,
-          MemoryStore.RecallAccess.ALL,
-          trace);
+          SCOPE, "What did I cook?", QUERY, 3, MemoryFilter.any(), NOW, false, traced(trace));
     }
     assertThat(trace.explain("source-1").keySet()).containsExactly("source-semantic", "fusion");
   }

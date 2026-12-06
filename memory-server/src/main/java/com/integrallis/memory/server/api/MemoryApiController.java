@@ -1028,15 +1028,18 @@ public class MemoryApiController {
     ArrayList<MemoryRecord> results;
     if (explain) {
       var recalled =
-          memory.recallWithManifest(
-              who,
-              scope,
-              request.query(),
-              fetch,
-              filter,
-              request.effectiveTouch(),
-              context,
-              trace == null ? new com.integrallis.memory.core.RecallTrace() : trace);
+          trace == null
+              ? memory.recallWithManifest(
+                  who, scope, request.query(), fetch, filter, request.effectiveTouch(), context)
+              : memory.recallWithManifest(
+                  who,
+                  scope,
+                  request.query(),
+                  fetch,
+                  filter,
+                  request.effectiveTouch(),
+                  context,
+                  trace);
       results = new ArrayList<>(recalled.records());
       manifest = recalled.manifest();
     } else if (trace != null) {
