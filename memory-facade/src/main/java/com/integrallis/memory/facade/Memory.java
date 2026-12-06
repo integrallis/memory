@@ -3195,28 +3195,33 @@ public final class Memory implements AutoCloseable {
     }
     var retired = new java.util.ArrayList<String>();
     var kept = new java.util.ArrayList<String>();
+    var claim =
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+            now,
+            com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
+            "agent privacy rebuild (#488): restated agents' records in the segment's scope",
+            now);
+    var trust = new java.util.LinkedHashMap<String, com.integrallis.memory.api.provenance.Trust>();
     for (var summary : legacy) {
-      var claim =
-          com.integrallis.memory.api.temporal.InvalidationClaim.of(
-              now,
-              com.integrallis.memory.api.temporal.InvalidationReason.SUPERSEDED,
-              "agent privacy rebuild (#488): restated agents' records in the segment's scope",
-              now);
-      var outcome =
-          engine.retireByCompaction(
-              segment,
-              summary.id(),
-              claim,
-              rebuiltTrust(segment, summary),
-              derived.isEmpty() ? "(none re-derived)" : String.join(",", derived),
-              false,
-              true);
-      switch (outcome) {
-        case RETIRED -> retired.add(summary.id());
-        case KEPT_PINNED, KEPT_BY_TRUST -> kept.add(summary.id());
-        case NOT_CURRENT -> {}
-      }
+      trust.put(summary.id(), rebuiltTrust(segment, summary));
     }
+    // One batch: one write-lock hold and one journal read however many summaries it keeps (#581).
+    var outcomes =
+        engine.retireByCompactionOnce(
+            segment,
+            List.copyOf(trust.keySet()),
+            claim,
+            trust,
+            derived.isEmpty() ? "(none re-derived)" : String.join(",", derived),
+            !derived.isEmpty());
+    outcomes.forEach(
+        (id, outcome) -> {
+          switch (outcome) {
+            case RETIRED -> retired.add(id);
+            case KEPT_PINNED, KEPT_BY_TRUST -> kept.add(id);
+            case NOT_CURRENT -> {}
+          }
+        });
     return new LegacySummaryRebuild(retired, kept, derived, Optional.empty());
   }
 

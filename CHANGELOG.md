@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The legacy summary rebuild retires its summaries as one batch (#581): one hold of the write lock and
+  one read of the journal, however many summaries it keeps. Before, the refusal check read the whole
+  journal once per kept summary while holding the write lock. A kept summary's refusal is now also
+  written again when this run re-derived other sections than the last refusal named; a run that
+  re-derives nothing writes nothing new. `MemoryStore.retireByCompactionOnce` replaces the
+  `refuseOnce` overload of `retireByCompaction`.
 - Spring AI Session: semantic `conversation_search` through `searchEvents` (#443).
   `SemanticSearchSessionRepository` wraps any `SessionRepository` and overrides only
   `searchEvents`: keyword matches first, exactly Spring AI's reference answer (`EventQuery.apply`),
