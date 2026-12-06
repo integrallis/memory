@@ -92,11 +92,28 @@ class McpCommandTest {
       assertThat(stored.isError()).isFalse();
       assertThat(text(found)).contains("Jordan drinks tea.");
     }
-    // The store the server wrote is the store every other command reads.
-    var listed =
-        CliRun.in(home, "--store", home.resolve("store").toString(), "--tenant", "acme", "list");
+    // The store the server wrote is the store every other command reads, once the child has exited
+    // and released the writer lock (closing the client does not wait for that).
+    var listed = list();
+    for (var waited = 0; listed.exit() == ExitCode.BUSY.code() && waited < 300; waited++) {
+      sleep();
+      listed = list();
+    }
     assertThat(listed.exit()).as(listed.err()).isZero();
     assertThat(listed.out()).contains("Jordan drinks tea.");
+  }
+
+  private CliRun list() {
+    return CliRun.in(home, "--store", home.resolve("store").toString(), "--tenant", "acme", "list");
+  }
+
+  private static void sleep() {
+    try {
+      Thread.sleep(100);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
   }
 
   @Test
