@@ -198,6 +198,132 @@ class ProfileLoaderTest {
         .hasMessageContaining("supersede-types");
   }
 
+  /**
+   * #36: retrieval defaults, dreaming cadence and stages, and the surfaces are profile fields. A
+   * profile that sets them reports every one under {@code profile.<section>.<key>}.
+   */
+  @Test
+  void retrievalDreamingAndSurfacesAreProfileFields() throws Exception {
+    var lines = ProfileLoader.load(resource("settings-test.yml"), "settings-test.yml").describe();
+
+    assertThat(lines)
+        .containsEntry("profile.retrieval", "profile")
+        .containsEntry("profile.retrieval.mode", "lexical")
+        .containsEntry("profile.retrieval.graph-hops", "2")
+        .containsEntry("profile.retrieval.narrate-expansion", "false")
+        .containsEntry("profile.retrieval.recency", "off")
+        .containsEntry("profile.retrieval.source-channel", "false")
+        .containsEntry("profile.retrieval.fusion", "rrf")
+        .containsEntry("profile.dreaming", "profile")
+        .containsEntry("profile.dreaming.every-turns", "5")
+        .containsEntry("profile.dreaming.every-admissions", "7")
+        .containsEntry("profile.dreaming.on-session-end", "true")
+        .containsEntry("profile.dreaming.schedule", "PT12H")
+        .containsEntry("profile.dreaming.stages", "duplicate-merge,pattern-notes")
+        .containsEntry("profile.surfaces", "profile")
+        .containsEntry("profile.surfaces.tools", "false")
+        .containsEntry("profile.surfaces.projection", "false");
+  }
+
+  @Test
+  void aRoundTripWithEverySectionIsTheIdentity() throws Exception {
+    var once = ProfileLoader.load(resource("settings-test.yml"), "settings-test.yml");
+    var twice = ProfileLoader.load(once.toYaml(), "dumped");
+
+    assertThat(twice).isEqualTo(once);
+    assertThat(twice.describe()).isEqualTo(once.describe());
+    assertThat(twice.hash()).isEqualTo(once.hash());
+  }
+
+  /**
+   * The new sections are optional, so every profile file written before them still loads, means
+   * what it meant, and keeps its hash: a section the profile leaves out is reported as set by the
+   * properties, and does not enter the canonical YAML.
+   */
+  @Test
+  void aProfileWithoutTheNewSectionsLoadsUnchangedAndKeepsItsHash() throws Exception {
+    var profile = ProfileLoader.load(resource("harness-test.yml"), "harness-test.yml");
+
+    // The hash this file had before the sections existed (origin/main 4249cc77).
+    assertThat(profile.hash()).isEqualTo("437097a8d171");
+    assertThat(profile.toYaml()).doesNotContain("retrieval:", "dreaming:", "surfaces:");
+    assertThat(profile.describe())
+        .containsEntry("profile.retrieval", "properties")
+        .containsEntry("profile.dreaming", "properties")
+        .containsEntry("profile.surfaces", "properties")
+        .doesNotContainKeys(
+            "profile.retrieval.mode", "profile.dreaming.stages", "profile.surfaces.tools");
+  }
+
+  @Test
+  void eachNewSectionChangesTheHash() throws Exception {
+    var full = resource("settings-test.yml");
+    var hash = ProfileLoader.load(full, "full").hash();
+    for (var replacement :
+        java.util.List.of(
+            new String[] {"mode: lexical", "mode: semantic"},
+            new String[] {"graph-hops: 2", "graph-hops: 3"},
+            new String[] {"narrate-expansion: false", "narrate-expansion: true"},
+            new String[] {"recency: \"off\"", "recency: \"0.5\""},
+            new String[] {"every-turns: 5", "every-turns: 6"},
+            new String[] {"every-admissions: 7", "every-admissions: 8"},
+            new String[] {"on-session-end: true", "on-session-end: false"},
+            new String[] {"schedule: PT12H", "schedule: PT6H"},
+            new String[] {"stages: \"duplicate-merge,pattern-notes\"", "stages: \"pattern-notes\""},
+            new String[] {"tools: false", "tools: true"},
+            new String[] {"projection: false", "projection: true"})) {
+      var changed = full.replace(replacement[0], replacement[1]);
+      assertThat(changed).as(replacement[0]).isNotEqualTo(full);
+      assertThat(ProfileLoader.load(changed, "changed").hash())
+          .as(replacement[0] + " moves the hash")
+          .isNotEqualTo(hash);
+    }
+  }
+
+  @Test
+  void aNewSectionIsCheckedAsStrictlyAsTheOthers() throws Exception {
+    var full = resource("settings-test.yml");
+    // An unknown key in a new section, with its line.
+    assertThatThrownBy(
+            () ->
+                ProfileLoader.load(
+                    full.replace("  fusion: rrf\n", "  fusion: rrf\n  k: 60\n"), "b"))
+        .hasMessageContaining("b:")
+        .hasMessageContaining("retrieval.k")
+        .hasMessageContaining("unknown");
+    // A present section must carry every key.
+    assertThatThrownBy(() -> ProfileLoader.load(full.replace("  tools: false\n", ""), "b"))
+        .hasMessageContaining("section 'surfaces' is missing 'tools'");
+    // Out of range, each naming the key.
+    var bad =
+        java.util.Map.of(
+            "mode: lexical", "mode: fuzzy",
+            "graph-hops: 2", "graph-hops: -1",
+            "recency: \"off\"", "recency: \"1.5\"",
+            "every-turns: 5", "every-turns: -2",
+            "every-admissions: 7", "every-admissions: many",
+            "schedule: PT12H", "schedule: tomorrow",
+            "stages: \"duplicate-merge,pattern-notes\"", "stages: \"duplicate-merge,tidy-up\"",
+            "projection: false", "projection: perhaps",
+            "fusion: rrf", "fusion: magic");
+    for (var entry : bad.entrySet()) {
+      var yaml = full.replace(entry.getKey(), entry.getValue());
+      var key = entry.getKey().substring(0, entry.getKey().indexOf(':'));
+      assertThat(
+              org.assertj.core.api.Assertions.catchThrowable(
+                  () -> ProfileLoader.load(yaml, "b.yml")))
+          .as(entry.getValue())
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("b.yml")
+          .hasMessageContaining(key);
+    }
+    // A fusion other than rrf over one ranking would be reported and change nothing.
+    assertThatThrownBy(
+            () -> ProfileLoader.load(full.replace("fusion: rrf", "fusion: adaptive"), "b.yml"))
+        .hasMessageContaining("b.yml")
+        .hasMessageContaining("fuses rankings");
+  }
+
   /** A copy of the profile with one record component replaced, by name. */
   private static MemoryProfile with(MemoryProfile base, String component, Object value)
       throws Exception {
