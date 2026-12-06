@@ -138,11 +138,7 @@ public final class Projection {
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
     return render(
-        dir,
-        keep,
-        store.records(scope),
-        store.journalEntries(scope),
-        store.constructionOf(scope));
+        dir, keep, store.records(scope), store.journalEntries(scope), store.constructionOf(scope));
   }
 
   /**
@@ -166,11 +162,11 @@ public final class Projection {
   }
 
   /**
-   * Renders as {@link #render(Path, Set, List, Optional, Optional)} does, replacing or deleting a file only
-   * while it still holds what {@code seen} says it held when the caller read the directory (absent
-   * for a file that was not there): a file someone changed, added or removed since is left as it
-   * now is, for the next sync to read (review of #606). With {@code seen} null every file is
-   * rendered.
+   * Renders as {@link #render(Path, Set, List, Optional, Optional)} does, replacing or deleting a
+   * file only while it still holds what {@code seen} says it held when the caller read the
+   * directory (absent for a file that was not there): a file someone changed, added or removed
+   * since is left as it now is, for the next sync to read (review of #606). With {@code seen} null
+   * every file is rendered.
    *
    * @param seen relative path to the text read before the changes were admitted, or null
    */

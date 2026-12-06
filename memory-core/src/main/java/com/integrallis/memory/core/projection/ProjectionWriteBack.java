@@ -122,8 +122,8 @@ public final class ProjectionWriteBack {
    *
    * @param records the scope's records as the caller is shown them
    * @param journal the journal lines the caller may read, or empty when none is readable
-   * @param construction the scope's construction revision (#55), which {@code index.md} carries,
-   *     so the write path's re-render writes the same index every other render writes
+   * @param construction the scope's construction revision (#55), which {@code index.md} carries, so
+   *     the write path's re-render writes the same index every other render writes
    */
   public record Snapshot(
       List<MemoryRecord> records,
@@ -134,14 +134,6 @@ public final class ProjectionWriteBack {
       records = List.copyOf(records);
       Objects.requireNonNull(journal, "journal");
       Objects.requireNonNull(construction, "construction");
-    }
-
-    /** A snapshot of a scope with no construction recorded. */
-    public Snapshot(
-        List<MemoryRecord> records,
-        java.util.Optional<List<com.integrallis.memory.api.admission.AdmissionJournal.Entry>>
-            journal) {
-      this(records, journal, java.util.Optional.empty());
     }
   }
 
@@ -317,7 +309,8 @@ public final class ProjectionWriteBack {
       // Nothing was rendered here, or the whole projection was removed: there are no edits to
       // read, and treating every memory's file as deleted would retract the entire scope. Render.
       return new Report(
-          List.of(), Projection.render(
+          List.of(),
+          Projection.render(
               dir, Set.of(), snapshot.records(), snapshot.journal(), snapshot.construction()));
     }
     // The whole directory is read and checked before anything is admitted (review of #606): a
@@ -444,8 +437,7 @@ public final class ProjectionWriteBack {
     }
     var after = caller.snapshot().get();
     var render =
-        Projection.render(
-            dir, keep, after.records(), after.journal(), after.construction(), seen);
+        Projection.render(dir, keep, after.records(), after.journal(), after.construction(), seen);
     return new Report(changes, render);
   }
 
