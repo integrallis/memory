@@ -105,7 +105,12 @@ public class ConsolidationService {
     this.arcSize = arcSize;
     // #282: how the tier cuts sections; an unknown name stops the server rather than reading as
     // arrival.
-    this.order = com.integrallis.memory.core.consolidation.Consolidation.Order.parse(order);
+    try {
+      this.order = com.integrallis.memory.core.consolidation.Consolidation.Order.parse(order);
+    } catch (IllegalArgumentException unknown) {
+      throw new IllegalArgumentException(
+          "memory.server.consolidation.order: " + unknown.getMessage(), unknown);
+    }
     var provided = summarizer.getIfAvailable();
     this.summarizer =
         provided != null
