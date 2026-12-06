@@ -156,6 +156,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   files (`.<name>.~memory-<hex>.tmp`, older than 60 s) are cleaned up, and the generated
   `.gitignore` line names that pattern; a FIFO swapped in during a read no longer hangs it.
   `MemoryStore.editRefusal`.
+- `memory mcp` serves the embedded store over MCP on stdio (#46): memory-mcp-server's tools,
+  resources and guards on the store the command line opens (`--store`; refused against
+  `--server`), acting for `--user`, with `--read-only`. memory-cli now depends on
+  memory-mcp-server and the MCP Java SDK (MIT). The e2e `mcp` step takes `via: cli` to launch it.
 - An authored `stale_after` can take effect at read time (#58, owner decision "read-time + one
   setting"). `memory.server.retrieval.exclude-stale` (`MEMORY_RETRIEVAL_EXCLUDE_STALE`, off by
   default) makes recall leave out a memory whose `stale_after` has come by the recall's

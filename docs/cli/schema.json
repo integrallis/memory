@@ -169,7 +169,7 @@
       "description" : "Print version information and exit."
     } ],
     "parameters" : [ ],
-    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "forget", "export", "import", "erase", "sync", "init", "task", "config", "profile", "up", "down", "restore-floor", "schema", "shell", "completion" ]
+    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "forget", "export", "import", "erase", "sync", "init", "task", "config", "profile", "up", "down", "restore-floor", "schema", "mcp", "shell", "completion" ]
   }, {
     "path" : "memory remember",
     "description" : "Store a memory through admission: deduplicated, contradiction-checked, and judged by the write policy. Prints the admission decision and the memory it left in place. A refusal exits 3.",
@@ -1111,6 +1111,27 @@
     "path" : "memory schema",
     "description" : "Print the machine-readable command schema, generated from the parser. With -o human the schema is printed as JSON.",
     "options" : [ {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory mcp",
+    "description" : "Serve the store over the Model Context Protocol on stdin and stdout: the memory tools (memory_store, memory_search, ...), the task tools and the projection's files as resources, acting for --user in --tenant. An MCP host launches it, for example `memory --store DIR --user jordan mcp`, and it runs until the host closes stdin. Embedded only (--store): against --server it exits 2. Stdout carries only the protocol; diagnostics go to stderr.",
+    "options" : [ {
+      "names" : [ "--read-only" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Attach the user read-only to their scope: every write tool is refused."
+    }, {
       "names" : [ "-h", "--help" ],
       "global" : false,
       "takesValue" : false,

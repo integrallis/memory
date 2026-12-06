@@ -903,6 +903,15 @@ final class EmbeddedBackend implements Backend {
   // ------------------------------------------------------------------ assembly
 
   /**
+   * The store opened as a writer, with its vector index, for a command that serves it rather than
+   * running one operation on it ({@code memory mcp}, #46). The writer lock is held until {@link
+   * #close}.
+   */
+  Memory openForServing() {
+    return open(true, true);
+  }
+
+  /**
    * The memory over the store, opened once per invocation.
    *
    * @param write whether the command writes; a write creates the store directory, a read of a
