@@ -347,6 +347,104 @@ class UnfoldFollowUpsTest {
     assertThat(current()).extracting(MemoryRecord::content).containsExactlyInAnyOrder(BIKE, CHESS);
   }
 
+  /**
+   * #558 review: the user edits the compaction summary, a revert of that edit brings the summary
+   * back as a revert version, and then the folded turn is forgotten. The revert version is the
+   * summary's current version, so it is un-folded.
+   */
+  @Test
+  void aSummaryATaskRevertBroughtBackIsUnfolded() {
+    var summary = folded(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    var metadata = EngineProvenance.withoutReserved(summary.metadata());
+    metadata.put(WriteAuthority.KEY, WriteAuthority.HUMAN.name());
+    var edited =
+        MemoryRecord.create(
+            "edited", SESSION, summary.typeId(), "a short edit, no city", metadata, T3);
+    longTerm.supersede(
+        SESSION,
+        summary.id(),
+        null,
+        edited,
+        EMBEDDER.embed(edited.content()),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T3,
+        "jordan",
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+    var access = MemoryStore.CandidateAccess.system("test: writes the engine directly");
+    var plan = longTerm.planTaskRevert(SESSION, T3, null, access);
+    assertThat(plan.reinstate()).hasSize(1);
+    var restored =
+        longTerm
+            .applyTaskRevert(
+                SESSION,
+                T3,
+                null,
+                plan.fingerprint(),
+                "jordan",
+                WriteAuthority.HUMAN,
+                T3.plusSeconds(30),
+                access)
+            .reinstated()
+            .getFirst()
+            .restoredId();
+    assertThat(longTerm.get(SESSION, restored).orElseThrow().content()).contains("Lisbon");
+
+    var result = sessions.forgetTurn(SESSION, turns.get(0), SESSION.agentId(), T4);
+
+    assertThat(result.retired()).contains(restored);
+    assertThat(result.reinstated()).hasSize(2);
+    assertThat(current()).extracting(MemoryRecord::content).noneMatch(c -> c.contains("Lisbon"));
+    assertThat(current()).extracting(MemoryRecord::content).containsExactlyInAnyOrder(BIKE, CHESS);
+  }
+
+  /**
+   * #558 review: a summary compaction wrote before #508 carries no {@code compactionSummary} mark.
+   * It is still the engine's (authority {@code CONSOLIDATION}, which no caller may state) and every
+   * episode it folded names it by id on its fold claim, so it is un-folded as #530 un-folds a
+   * marked one.
+   */
+  @ParameterizedTest
+  @EnumSource(
+      value = DerivedSourcePolicy.class,
+      names = {"FLAG", "RETIRE_EXCLUSIVE"})
+  void aSummaryWrittenBeforeTheMarkIsUnfolded(DerivedSourcePolicy policy) {
+    longTerm.derivedSourcePolicy(policy);
+    promote(T0, "I moved to Lisbon.", "I bought a red bike.", "I play chess on Fridays.");
+    var episodes = current();
+    var text = String.join(" | ", episodes.stream().map(MemoryRecord::content).toList());
+    var legacy =
+        MemoryRecord.create(
+            "consolidated-legacy",
+            SESSION,
+            MemoryType.EPISODIC.id(),
+            text,
+            Map.of(
+                Derivation.DERIVED_FROM_KEY,
+                String.join(",", episodes.stream().map(MemoryRecord::id).toList()),
+                WriteAuthority.KEY,
+                WriteAuthority.CONSOLIDATION.name()),
+            T2);
+    longTerm.remember(legacy, EMBEDDER.embed(text));
+    var stored = longTerm.get(SESSION, legacy.id()).orElseThrow();
+    for (var episode : episodes) {
+      longTerm.retireByCompaction(
+          SESSION,
+          episode.id(),
+          InvalidationClaim.causedBy(
+                  T2, InvalidationReason.SUPERSEDED, stored.contentHash(), "test", T2)
+              .withProvenance(legacy.id()),
+          com.integrallis.memory.api.provenance.Trust.of(stored.metadata()),
+          legacy.id());
+    }
+
+    var result = sessions.forgetTurn(SESSION, turns.get(0), SESSION.agentId(), T3);
+
+    assertThat(result.retired()).contains(legacy.id());
+    assertThat(result.reinstated()).hasSize(2);
+    assertThat(current()).extracting(MemoryRecord::content).containsExactlyInAnyOrder(BIKE, CHESS);
+  }
+
   // ---------- #554 item 4: authorship ----------
 
   /**

@@ -137,6 +137,10 @@ class EngineProvenanceConformanceTest {
     // The compaction summary marker (#508): a caller stating it would pass its text off as a
     // summary.
     keys.add(com.integrallis.memory.core.Compaction.SUMMARY_KEY);
+    // A task revert's own stamps (#558 review): a caller stating them could make a write immune to
+    // a later revert, or keep what was derived from a retired record believed.
+    keys.add(com.integrallis.memory.core.TaskRevertPlan.TASK_REVERT_KEY);
+    keys.add(com.integrallis.memory.core.TaskRevertPlan.REINSTATES_KEY);
     for (var key : keys) {
       out.add(Map.of("authority", "HUMAN", key, "x"));
     }
