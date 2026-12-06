@@ -135,6 +135,29 @@ class RecallReplayHttpTest {
   }
 
   @Test
+  void anAgentsReplayDoesNotSayHowManyCandidatesItMayNotRead() throws Exception {
+    write("The release ships Friday.");
+    var request = new HashMap<String, Object>();
+    request.put("query", "release");
+    request.put("userId", "replay-http");
+    request.put("agentId", "coder");
+    request.put("limit", 2);
+    request.put("touch", false);
+    var manifest =
+        postJson("/api/v1/memories/search/explain", request, 200).path("data").path("manifest");
+    assertThat(manifest.has("unreadable")).isFalse();
+    var replay =
+        postJson(
+                "/api/v1/memories/search/replay",
+                Map.of("request", request, "manifest", manifest),
+                200)
+            .path("data");
+    // Owner decision 2026-12-06: an agent is not told the count, on a replay either.
+    assertThat(replay.path("manifest").has("unreadable")).isFalse();
+    assertThat(replay.path("identical").asBoolean()).isTrue();
+  }
+
+  @Test
   void aManifestDatedInTheFutureIsRefused() throws Exception {
     write("The release ships Friday.");
     var request = new HashMap<String, Object>();
