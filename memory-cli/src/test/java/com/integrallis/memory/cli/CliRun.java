@@ -65,6 +65,19 @@ public record CliRun(int exit, String out, String err) {
    * Runs the CLI with {@code home} as its home, the given variables, and OS user {@code jordan}.
    */
   public static CliRun in(Path home, Map<String, String> variables, String... args) {
+    return in(home, variables, STUB_EMBEDDER, RerankerSource.modelJars(), args);
+  }
+
+  /**
+   * Runs the CLI as {@link #in(Path, Map, String...)} does, embedding with {@code embedders} and
+   * reranking, when rerank is on, with {@code rerankers}.
+   */
+  public static CliRun in(
+      Path home,
+      Map<String, String> variables,
+      EmbedderSource embedders,
+      RerankerSource rerankers,
+      String... args) {
     var env = new HashMap<>(variables);
     env.putIfAbsent("MEMORY_HOME", home.toString());
     var out = new ByteArrayOutputStream();
@@ -74,7 +87,8 @@ public record CliRun(int exit, String out, String err) {
         var errStream = new PrintStream(err, true, StandardCharsets.UTF_8)) {
       exit =
           MemoryCli.run(
-              new CliEnvironment(env, home, "jordan", outStream, errStream, STUB_EMBEDDER), args);
+              new CliEnvironment(env, home, "jordan", outStream, errStream, embedders, rerankers),
+              args);
     }
     return new CliRun(
         exit, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));

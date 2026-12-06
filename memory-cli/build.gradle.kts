@@ -136,6 +136,16 @@ tasks.withType<Test>().configureEach {
     inputs.file(rootProject.layout.projectDirectory.file("install.sh")).withPropertyName("installScript")
 }
 
+// -Pcli.realReranker=true runs RealRerankerCliTest, which fetches and loads the shipped reranker
+// (#468); without it that test skips, and every other test reranks with a fixture.
+tasks.named<Test>("test") {
+    if (providers.gradleProperty("cli.realReranker").getOrElse("false").toBoolean()) {
+        systemProperty("memory.cli.realReranker", "true")
+        jvmArgs(launcherJvmArgs)
+        outputs.upToDateWhen { false }
+    }
+}
+
 // Regenerates docs/cli/schema.json from the parser. The drift test fails until this is run after
 // a change to any command or option, and the diff is then reviewed like any other.
 val writeCliSchema by tasks.registering(JavaExec::class) {
