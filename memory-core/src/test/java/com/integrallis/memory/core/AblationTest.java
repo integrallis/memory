@@ -372,6 +372,84 @@ class AblationTest {
     }
   }
 
+  /**
+   * #12: adaptive fusion weights each channel by its own score separation for this query, {@code
+   * (top - second) / (top - min)}. Here the semantic channel is nearly flat at the top (A 1.00, D
+   * 0.95) while keywords put B clearly first, so adaptive trusts keywords and ranks B first where
+   * RRF ranks A first. The switch is observable, and so is the gate: the store reports every input
+   * the weights came from (each channel's top, second, min and size), the weights, and how many
+   * fusions zeroed a channel.
+   */
+  @Test
+  void switchingAdaptiveFusionOnLetsTheSeparatedChannelDecideAndReportsItsGate() {
+    var rrf = adaptiveFixture(RetrievalSettings.defaults().withoutRecency());
+    var adaptive =
+        adaptiveFixture(
+            RetrievalSettings.defaults().withoutRecency().withFusionType(FusionType.ADAPTIVE));
+    try {
+      assertThat(firstFor(rrf)).isEqualTo("A");
+      assertThat(firstFor(adaptive)).isEqualTo("B");
+
+      assertThat(rrf.fusionGate()).containsOnly(Map.entry("gate", "off (fusion=rrf)"));
+      var gate = adaptive.fusionGate();
+      assertThat(gate)
+          .containsEntry("gate", "separation (top-second)/(top-min) per channel")
+          .containsEntry("fusions", "1")
+          .containsEntry("channelZeroed", "0")
+          .containsEntry("allFlat", "0")
+          .containsKeys(
+              "weight.semantic.mean",
+              "weight.semantic.stddev",
+              "weight.lexical.mean",
+              "weight.lexical.stddev");
+      assertThat(Double.parseDouble(gate.get("weight.lexical.mean")))
+          .isGreaterThan(Double.parseDouble(gate.get("weight.semantic.mean")));
+      assertThat(gate.get("last"))
+          .contains("semantic top=1.000 second=0.950", "lexical top=", "separation=", "weight=");
+      assertThat(RetrievalSettings.defaults().withFusionType(FusionType.ADAPTIVE).describe())
+          .contains("fusion=adaptive", "gate=separation");
+    } finally {
+      rrf.close();
+      adaptive.close();
+    }
+  }
+
+  /** A is semantic-first and long; B is keyword-first; D is semantic-second; C matches neither. */
+  private MemoryStore adaptiveFixture(RetrievalSettings settings) {
+    var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(3),
+            new Bm25TextIndex(),
+            settings);
+    store.remember(
+        MemoryRecord.create(
+            "A",
+            SCOPE,
+            MemoryType.SEMANTIC,
+            "alpha with many other words about the weather and the river",
+            Map.of(),
+            T0),
+        new float[] {1, 0, 0});
+    store.remember(
+        MemoryRecord.create("B", SCOPE, MemoryType.SEMANTIC, "alpha", Map.of(), T0),
+        new float[] {0.9f, 0.4359f, 0});
+    store.remember(
+        MemoryRecord.create("D", SCOPE, MemoryType.SEMANTIC, "kestrel", Map.of(), T0),
+        new float[] {0.95f, 0.3122f, 0});
+    store.remember(
+        MemoryRecord.create("C", SCOPE, MemoryType.SEMANTIC, "gamma delta", Map.of(), T0),
+        new float[] {0, 1, 0});
+    return store;
+  }
+
+  private static String firstFor(MemoryStore store) {
+    return store
+        .recall(SCOPE, "alpha", new float[] {1, 0, 0}, 1, MemoryFilter.any(), NOW)
+        .getFirst()
+        .id();
+  }
+
   @Test
   void fusionSmoothingDefaultsToTheMeasuredValueRatherThanTheInheritedOne() {
     // Pinned so that reverting to the literature's 60 is a deliberate act with a reason, not a
