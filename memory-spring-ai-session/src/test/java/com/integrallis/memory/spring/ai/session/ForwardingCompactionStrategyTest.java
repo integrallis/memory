@@ -82,8 +82,9 @@ class ForwardingCompactionStrategyTest {
   private ForwardingCompactionStrategy forwarding(CompactionStrategy delegate) {
     return ForwardingCompactionStrategy.builder()
         .delegate(delegate)
-        .sessions(memory.sessions())
-        .scopes(SessionScopes.principalOr(repository, "anonymous"))
+        .memory(memory)
+        .repository(repository)
+        .defaultSubject("anonymous")
         .build();
   }
 
