@@ -1,0 +1,37 @@
+name: per-type-decay-is-a-profile-setting
+source: "#85 owner decision (all three): per-type decay is a profile setting (lifecycle.decay in a profile file, memory.server.lifecycle.decay for the adhoc profile; TypeDecay); empty by default, so maintenance retires nothing; set to episodic=ttl:P1D it retires a backdated episode and keeps a fact of the same age; /api/v1/config reports profile.lifecycle.decay and the type's ttl"
+story: >-
+  On a server at its defaults, running maintenance over an old episode and an old fact retires
+  neither. After a restart with episodes given a one-day lifetime, maintenance retires the
+  episode, recall stops answering with it, and the fact stays.
+# Synthetic functional fixture, not a benchmark. No generation model. occurredAt backdates both
+# memories, so the outcome does not depend on the day the suite runs. The setting changes at the
+# restart, so /config is read by steps, not server.config (checked again at every start).
+server:
+  env:
+    MEMORY_LIFECYCLE_DECAY: ""
+  config:
+    facts: "false"
+steps:
+  - remember: {userId: kim, authority: HUMAN, memoryType: episodic, text: "Kim had zqxv lunch at the harbour.", occurredAt: "2026-01-01T00:00:00Z"}
+    save: {episode: data.id}
+  - remember: {userId: kim, authority: HUMAN, memoryType: semantic, text: "Kim works at the harbour office.", occurredAt: "2026-01-01T00:00:00Z"}
+    save: {fact: data.id}
+  - config: {}
+    expect:
+      contains: ["\"profile.lifecycle.decay\":\"\"", "\"type.episodic.ttl\":\"none\""]
+  - request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: kim, deduplicate: "false"}}
+    expect:
+      fields: {data.lifecycle.episodic.expiredByTtl: "0"}
+  - restart:
+      env: {MEMORY_LIFECYCLE_DECAY: "episodic=ttl:P1D"}
+  - config: {}
+    expect:
+      contains: ["\"profile.lifecycle.decay\":\"episodic=ttl:P1D\"", "\"type.episodic.ttl\":\"default=PT24H max=PT24H"]
+  - request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: kim, deduplicate: "false"}}
+    expect:
+      fields: {data.lifecycle.episodic.expiredByTtl: "1", data.lifecycle.semantic.expiredByTtl: "0"}
+  - recall: {userId: kim, query: "Where does Kim have lunch and work?", limit: 5}
+    expect:
+      excludes: ["zqxv", "${episode}"]
+      contains: ["${fact}"]

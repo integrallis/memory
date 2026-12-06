@@ -101,6 +101,36 @@ class ProfileLoaderTest {
         .hasMessageContaining("ROOT");
   }
 
+  /**
+   * #85, owner decision "all three": per-type decay is a profile setting, in an optional
+   * {@code lifecycle} section. Absent, the profile is what it was (no decay, the same YAML and
+   * hash); present, it round-trips, and a value the decay grammar refuses stops loading.
+   */
+  @Test
+  void anOptionalLifecycleSectionCarriesPerTypeDecay() throws Exception {
+    var without = ProfileLoader.load(resource("harness-test.yml"), "harness-test.yml");
+    assertThat(without.decay()).isEmpty();
+    assertThat(without.toYaml()).doesNotContain("lifecycle");
+
+    var with =
+        ProfileLoader.load(
+            resource("harness-test.yml") + "lifecycle:\n  decay: \"episodic=reference\"\n",
+            "decay.yml");
+    assertThat(with.decay()).isEqualTo("episodic=reference");
+    assertThat(ProfileLoader.load(with.toYaml(), "dumped")).isEqualTo(with);
+    assertThat(with.hash()).isNotEqualTo(without.hash());
+    assertThat(with.describe()).containsEntry("profile.lifecycle.decay", "episodic=reference");
+
+    assertThatThrownBy(
+            () ->
+                ProfileLoader.load(
+                    resource("harness-test.yml") + "lifecycle:\n  decay: \"episodic=forever\"\n",
+                    "bad.yml"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("bad.yml")
+        .hasMessageContaining("forever");
+  }
+
   @Test
   void describeNamesEveryField() throws Exception {
     var lines = ProfileLoader.load(resource("harness-test.yml"), "harness-test.yml").describe();
@@ -120,7 +150,8 @@ class ProfileLoaderTest {
             "profile.validation.validator",
             "profile.validation.file-root",
             "profile.events.enabled",
-            "profile.review.enabled");
+            "profile.review.enabled",
+            "profile.lifecycle.decay");
     assertThat(lines.get("profile")).isEqualTo("harness-test");
   }
 
@@ -142,7 +173,8 @@ class ProfileLoaderTest {
             "profile.isolation.agent-private", with(base, "agentPrivate", false),
             "profile.isolation.grants", with(base, "grants", "a>b:1"),
             "profile.events.enabled", with(base, "eventsEnabled", false),
-            "profile.review.enabled", with(base, "reviewQueue", false));
+            "profile.review.enabled", with(base, "reviewQueue", false),
+            "profile.lifecycle.decay", with(base, "decay", "episodic=reference"));
     for (var entry : variants.entrySet()) {
       var changed = entry.getValue().describe();
       assertThat(changed.get(entry.getKey()))

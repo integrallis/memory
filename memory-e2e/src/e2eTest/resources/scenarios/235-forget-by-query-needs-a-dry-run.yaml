@@ -1,0 +1,42 @@
+name: forget-by-query-needs-a-dry-run
+source: "#85 owner decision (all three): the scoped forget takes a query selector (ForgetController preview field query, with limit); the dry run lists what recall answers for it, read without touching, and stays mandatory: an apply without one is a 409, and the apply retires only ids from the dry run; /api/v1/config forgetSelectors describes it"
+story: >-
+  I ask the server to forget what I told it about my locker code, by saying it in words rather
+  than by id. It first shows me what that would forget, nothing else changes, and only when I
+  apply that dry run is the memory retired; recall then stops answering with it, and the
+  unrelated memory stays.
+# Synthetic functional fixture, not a benchmark. No generation model. limit 1 takes recall's top
+# hit, so the dry run names one record whatever the embedder ranks second. The code uses z, q, x
+# and v, which no id or timestamp can contain.
+server:
+  config:
+    facts: "false"
+steps:
+  - remember: {userId: gale, authority: HUMAN, text: "Gale's locker code is zqxv4471."}
+    save: {locker: data.id}
+  - remember: {userId: gale, authority: HUMAN, text: "Riley drinks oolong tea every morning."}
+    save: {tea: data.id}
+  - note: no dry run, no forget
+    request: {method: POST, path: /api/v1/memories/forget/apply, body: {userId: gale, previewId: none, authority: HUMAN}}
+    expect: {status: 409}
+  - note: the dry run lists recall's answer to the query and retires nothing
+    request: {method: POST, path: /api/v1/memories/forget/preview, body: {userId: gale, query: "What is Gale's locker code?", limit: 1}}
+    expect:
+      count: {data.ids: 1}
+      fields: {data.ids.0: "${locker}"}
+      contains: ["query=\\\"What is Gale's locker code?\\\" limit=1"]
+    save: {preview: data.previewId}
+  - recall: {userId: gale, query: "What is Gale's locker code?", limit: 5}
+    expect:
+      contains: ["zqxv4471"]
+  - request: {method: POST, path: /api/v1/memories/forget/apply, body: {userId: gale, previewId: "${preview}", authority: HUMAN, reason: "e2e: forget by query"}}
+    expect:
+      fields: {data.forgotten.0: "${locker}"}
+      count: {data.forgotten: 1}
+  - recall: {userId: gale, query: "What is Gale's locker code?", limit: 5}
+    expect:
+      excludes: ["zqxv", "${locker}"]
+      contains: ["${tea}"]
+  - config: {}
+    expect:
+      contains: ["query=recall", "dryRun=mandatory"]
