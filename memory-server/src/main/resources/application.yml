@@ -220,6 +220,15 @@ memory:
       # end with no outcome under onUnsettled=promote, is discarded as unverified and counted. Off by
       # default: whether gating improves later tasks is unmeasured. /api/v1/config reports it.
       outcome-gate: ${MEMORY_TASKS_OUTCOME_GATE:false}
+    context:
+      # Packed recall context (#73), POST /api/v1/memories/context: the /search page packed by the
+      # library under a token ceiling (four characters per token). greedy injects whole memories
+      # until the next does not fit; index injects one line per memory (id, type, first line), each
+      # opened by id through GET /api/v1/memories/{type}/{id}. Dropped ids are listed in the answer.
+      # Greedy with no ceiling (0) by default: which strategy answers better, and at what budget, is
+      # unmeasured. /api/v1/config reports contextPacking and contextBudgetTokens.
+      packing: ${MEMORY_CONTEXT_PACKING:greedy}
+      budget-tokens: ${MEMORY_CONTEXT_BUDGET_TOKENS:0}
     retrieval:
       mode: ${MEMORY_RETRIEVAL:hybrid} # hybrid | semantic | lexical
       # Expand each result along claim edges, adding the memories a walk crosses. 0 retrieves flat.

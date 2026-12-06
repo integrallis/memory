@@ -411,6 +411,25 @@ public class MemoryServerConfig {
    * <p>Announced at startup so the answer to "is erasure reachable here" is in the log rather than
    * inferred from configuration files, which is the same reason the verticals loader prints.
    */
+  /** memory.server.context.packing (#73), refused at startup unless greedy or index. */
+  static com.integrallis.memory.api.packing.PackingStrategy contextStrategy(String name) {
+    try {
+      return com.integrallis.memory.api.packing.PackingStrategy.parse(name);
+    } catch (IllegalArgumentException e) {
+      // The parse message names the accepted values; the setting is named here, as the root cause.
+      throw new IllegalArgumentException("memory.server.context.packing: " + e.getMessage());
+    }
+  }
+
+  /** memory.server.context.budget-tokens (#73): 0 sets no ceiling; a negative one is refused. */
+  static int contextBudget(int budgetTokens) {
+    if (budgetTokens < 0) {
+      throw new IllegalArgumentException(
+          "memory.server.context.budget-tokens must not be negative: " + budgetTokens);
+    }
+    return budgetTokens;
+  }
+
   /** memory.server.erasure.enabled, parsed once and strictly (#469 review). */
   @Bean
   public com.integrallis.memory.server.api.ErasureSwitch erasureSwitch(
@@ -759,6 +778,8 @@ public class MemoryServerConfig {
       @Value("${memory.server.derived.on-source-retired:off}") String derivedOnSourceRetired,
       @Value("${memory.server.audit.journal:}") String journalFile,
       @Value("${memory.server.tasks.outcome-gate:false}") boolean taskOutcomeGate,
+      @Value("${memory.server.context.packing:greedy}") String contextPacking,
+      @Value("${memory.server.context.budget-tokens:0}") int contextBudgetTokens,
       @Value("${memory.server.erasure.purge-window:PT24H}") String purgeWindow,
       @Value("${memory.server.erasure.purge-margin:PT1H}") String purgeMargin,
       @Value("${memory.server.erasure.purge-batch:100}") int purgeBatch,
@@ -813,6 +834,9 @@ public class MemoryServerConfig {
             // Task scopes (#292): promote only a verified success when on. Off by default, so the
             // scope ships as hygiene; /config reports it as taskOutcomeGate.
             .taskOutcomeGate(taskOutcomeGate)
+            // Packed recall context (#73), POST /api/v1/memories/context: greedy with no ceiling
+            // unless set; /config reports contextPacking and contextBudgetTokens.
+            .contextPacking(contextStrategy(contextPacking), contextBudget(contextBudgetTokens))
             // Erasure purges in the background, by erasedAt + the window (#317). Resumed once
             // every store has registered its purge step (erasureResume), not on build.
             .purgeWindow(java.time.Duration.parse(purgeWindow))

@@ -126,6 +126,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `aBacklogIsCondensedInSectionsOfTheSectionSize`,
   `aSectionLeavesOutAPendingSourceThatIsNoLongerCurrent`), e2e
   scenario 175 (slow: real local summariser).
+- Packed recall context with a library-enforced budget, and a second packing strategy (#73). The
+  ceiling now lives in memory-core (`ContextAssembler`): the header and profile are paid for
+  first, then entries in ranked order until the next does not fit, re-checked against the
+  estimator whatever the `ContextPacker` chose; the result (`PackedContext`) lists every recalled
+  memory it dropped. `MemoryRecallAdvisor` delegates to it, its output unchanged at its existing
+  settings. `PackingStrategy.INDEX` injects one line per memory (`[id] (type) first line`) instead
+  of the body, to be opened by id through the existing read path; `GREEDY` (whole memories) stays
+  the default, and the budget defaults to 0 (no ceiling). Reached through
+  `Memory.Builder.contextPacking` and `Memory.packContext`; the server's new
+  `POST /api/v1/memories/context` (the `/search` page, packed) under `memory.server.context.packing`
+  and `memory.server.context.budget-tokens`, reported on `/api/v1/config` as `contextPacking` and
+  `contextBudgetTokens`; and the Spring AI starter's `integrallis.memory.recall.budget-tokens` and
+  `integrallis.memory.recall.packing`. Unmeasured: the judged runs at three budgets and the W1.5
+  arm (#10) have not been run. `ContextAssemblerTest`, `AblationTest`, `ContextPackingFacadeTest`,
+  `ContextPackingHttpTest`, `MemoryAutoConfigurationPackingTest`, e2e scenarios 214 and 215.
 - A caller's retraction citing a derived record is no longer taken for a compaction fold (#562).
   `Memory.invalidate(who, scope, id, reason, provenanceRef)` lets a caller name any record id;
   a retraction citing a tier section made the section pass for a compaction summary (it carries

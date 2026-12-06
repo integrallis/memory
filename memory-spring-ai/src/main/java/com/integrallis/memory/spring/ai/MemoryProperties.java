@@ -180,6 +180,18 @@ public class MemoryProperties {
     /** How many memories to put in front of the model. */
     private int limit = 5;
 
+    /**
+     * The ceiling on the injected context, in tokens (#73); 0, the default, sets none. Enforced by
+     * the library: memories past the budget are dropped from the tail and the context says so.
+     */
+    private int budgetTokens = 0;
+
+    /**
+     * How recalled memories are packed (#73): greedy (whole memories, the default) or index (one
+     * line per memory, opened by id). Unmeasured.
+     */
+    private String packing = "greedy";
+
     public boolean isEnabled() {
       return enabled;
     }
@@ -194,6 +206,22 @@ public class MemoryProperties {
 
     public void setLimit(int limit) {
       this.limit = limit;
+    }
+
+    public int getBudgetTokens() {
+      return budgetTokens;
+    }
+
+    public void setBudgetTokens(int budgetTokens) {
+      this.budgetTokens = budgetTokens;
+    }
+
+    public String getPacking() {
+      return packing;
+    }
+
+    public void setPacking(String packing) {
+      this.packing = packing;
     }
   }
 }
