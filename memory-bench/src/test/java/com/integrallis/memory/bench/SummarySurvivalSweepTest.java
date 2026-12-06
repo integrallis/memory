@@ -319,4 +319,25 @@ class SummarySurvivalSweepTest {
       SummarySurvivalSweep.deadlineNanos = saved;
     }
   }
+
+  @Test
+  void aClaimDatedAfterTheQuestionIsNotYetValidRatherThanInvalidated() {
+    var turns =
+        List.of(
+            new SummarySurvivalSweep.Turn("t0", "user: episode zero", T0),
+            new SummarySurvivalSweep.Turn("t1", "user: episode one", T0.plusSeconds(60)));
+    var asked = T0.plus(Duration.ofDays(1));
+    var late =
+        new SummarySurvivalSweep.Claim(
+            "late", "user", "evidence", "user: I moved to Porto.", asked.plus(Duration.ofDays(3)));
+    var c = new SummarySurvivalSweep.Case("q", "g", turns, List.of("Porto"), asked, List.of(late));
+    var cell = SummarySurvivalSweep.measureClaims("t", "claims", List.of(c));
+    assertThat(cell.current()).isZero();
+    assertThat(cell.notYetValid()).isEqualTo(1);
+    assertThat(cell.invalidated()).isZero();
+    var bare =
+        SummarySurvivalSweep.measureClaims("t", "claims:bare-episodic", List.of(claimCase("q2")));
+    assertThat(bare.invalidated()).isEqualTo(2);
+    assertThat(bare.notYetValid()).isZero();
+  }
 }

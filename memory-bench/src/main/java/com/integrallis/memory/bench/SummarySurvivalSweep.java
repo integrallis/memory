@@ -667,9 +667,16 @@ public final class SummarySurvivalSweep {
       int summariesCitingClaims,
       int episodesFolded,
       int summaries,
-      double seconds) {}
+      double seconds,
+      int invalidated,
+      int notYetValid) {}
 
-  /** Per case, what {@link #runClaims} counted; summed into a {@link ClaimCell}. */
+  /**
+   * Per case, what {@link #runClaims} counted; summed into a {@link ClaimCell}. {@code invalidated}
+   * counts claims whose record carries any invalidation after the pass; {@code notYetValid} counts
+   * claims dated after the instant validity is read at (added after the C11 run as a diagnostic: a
+   * dataset can date evidence after its question).
+   */
   record ClaimOutcome(
       int claims,
       int current,
@@ -678,7 +685,9 @@ public final class SummarySurvivalSweep {
       int lostToPass,
       int summariesCitingClaims,
       int episodesFolded,
-      int summaries) {}
+      int summaries,
+      int invalidated,
+      int notYetValid) {}
 
   /**
    * The claims arms: how a claim is stored beside the segment's episodic turns. {@code claims}
@@ -695,7 +704,7 @@ public final class SummarySurvivalSweep {
       throw new IllegalArgumentException("unknown claims arm " + arm);
     }
     var t0 = System.nanoTime();
-    var sum = new int[8];
+    var sum = new int[10];
     for (var c : cases) {
       checkDeadline();
       var o = runClaims(arm, c);
@@ -707,6 +716,8 @@ public final class SummarySurvivalSweep {
       sum[5] += o.summariesCitingClaims();
       sum[6] += o.episodesFolded();
       sum[7] += o.summaries();
+      sum[8] += o.invalidated();
+      sum[9] += o.notYetValid();
     }
     return new ClaimCell(
         dataset,
@@ -720,7 +731,9 @@ public final class SummarySurvivalSweep {
         sum[5],
         sum[6],
         sum[7],
-        (System.nanoTime() - t0) / 1e9);
+        (System.nanoTime() - t0) / 1e9,
+        sum[8],
+        sum[9]);
   }
 
   /**
@@ -770,9 +783,18 @@ public final class SummarySurvivalSweep {
                   store, scope, TYPE, Duration.ZERO, 2, VERBATIM, BAG_OF_WORDS, now, 0);
       var afterHits = probe(store, scope, c.claims(), after);
       var current = 0;
+      var invalidated = 0;
+      var notYetValid = 0;
       for (var claim : c.claims()) {
-        if (store.get(scope, claim.id()).map(r -> r.validity().isValidAt(after)).orElse(false)) {
+        var record = store.get(scope, claim.id());
+        if (record.map(r -> r.validity().isValidAt(after)).orElse(false)) {
           current++;
+        }
+        if (record.map(r -> !r.validity().invalidations().isEmpty()).orElse(false)) {
+          invalidated++;
+        }
+        if (claim.at().isAfter(after)) {
+          notYetValid++;
         }
       }
       var lost = 0;
@@ -796,7 +818,9 @@ public final class SummarySurvivalSweep {
           lost,
           citing,
           stats.consolidated(),
-          stats.summariesWritten());
+          stats.summariesWritten(),
+          invalidated,
+          notYetValid);
     }
   }
 
@@ -844,12 +868,14 @@ public final class SummarySurvivalSweep {
     m.put("episodesFolded", cell.episodesFolded());
     m.put("summaries", cell.summaries());
     m.put("seconds", Math.round(cell.seconds() * 10) / 10.0);
+    m.put("invalidated", cell.invalidated());
+    m.put("notYetValid", cell.notYetValid());
     return m;
   }
 
   static String line(ClaimCell cell) {
     return String.format(
-        "%-14s %-22s cases=%d claims=%d current=%d retrievable=%d->%d lost=%d citing=%d folded=%d summaries=%d %.1fs",
+        "%-14s %-22s cases=%d claims=%d current=%d retrievable=%d->%d lost=%d citing=%d folded=%d summaries=%d invalidated=%d notYetValid=%d %.1fs",
         cell.dataset(),
         cell.arm(),
         cell.cases(),
@@ -861,6 +887,8 @@ public final class SummarySurvivalSweep {
         cell.summariesCitingClaims(),
         cell.episodesFolded(),
         cell.summaries(),
+        cell.invalidated(),
+        cell.notYetValid(),
         cell.seconds());
   }
 
