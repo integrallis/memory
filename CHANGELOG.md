@@ -16,6 +16,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
   property names it in `profile.overridden`. Unmeasured: the AR and CR arms that gate a scoped
   default have not run, so no shipped profile sets it. `ProfileLoaderTest`,
   `ScopedSupersessionHttpTest`, e2e scenario 239.
+- A deployment profile sets the retrieval defaults, the dreaming cadence and stages, and the HTTP
+  surfaces (#36). Three optional sections: `retrieval` (`mode`, `graph-hops`,
+  `narrate-expansion`, `recency`, `source-channel`, `fusion`, the `memory.server.retrieval.*`
+  properties), `dreaming` (`every-turns`, `every-admissions`, `on-session-end`, `schedule`, and
+  `stages` as a comma list of `DreamStages.NAMES`) and `surfaces` (`tools`, `projection`). A
+  section that is present must carry every key and is checked like the others, with the file and
+  line; one that is left out keeps its properties in force, so every existing profile file loads
+  unchanged and keeps its `profileHash`. A section the profile sets enters `profileHash`, wins over
+  its properties (each one it discards is named in `profile.overridden`), and is reported field by
+  field as `profile.<section>.<key>` on `/api/v1/config`, with `profile.<section>` saying
+  `profile` or `properties`. New properties `memory.server.surfaces.tools` and
+  `memory.server.surfaces.projection` (default `true`, as the routes always were): a surface
+  switched off answers every route under `/api/v1/memories/tools` or `/api/v1/projection` with a
+  404 naming its switch (`SurfaceGate`); `/config` reports `surfaces.tools` and
+  `surfaces.projection`. No default changes. `ProfileLoaderTest`, `ProfileSettingsHttpTest`,
+  e2e scenario 236.
 
 - `install.sh` verifies fail-closed, takes `--sudo`, and can be tested without a release (#404).
   A release with no `checksums.txt`, an artifact it does not list, or a host with no SHA-256 tool
