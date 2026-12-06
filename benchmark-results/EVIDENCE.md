@@ -20,6 +20,12 @@ id back before an arm runs. `gpt-4o-mini-2024-07-18` is the only snapshot of tha
 lists, so it is the snapshot the alias resolved to throughout; that is a statement about the
 vendor's catalogue, not a measurement, and it does not make the older cells comparable.
 
+**LongMemEval splits (#78).** Every LongMemEval row names the split it was measured on: S
+(`longmemeval_s`), M, or oracle (`longmemeval_oracle.json`, the evidence sessions only). An
+oracle-split number is a control and is never tabulated with or averaged with an S number.
+`memory-bench/harness/check_evidence_splits.py` checks the rule; rows written before it that name no
+split are listed there.
+
 ## Established
 
 Measured on published datasets, 1000 queries each, across three datasets that agree.

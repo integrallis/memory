@@ -259,7 +259,7 @@ def unmanifested_result_cells():
             if not os.path.isdir(d) or os.path.realpath(d) in named or not glob.glob(os.path.join(d, "results_*.json")):
                 continue
             rep = sr.summarise_replicate({"label": os.path.basename(d), "dir": os.path.basename(d)}, os.path.dirname(d))
-            cell = cell_from_replicates(rel(d), "oracle-split control (single run)", "LongMemEval-S", 1, [rep])
+            cell = cell_from_replicates(rel(d), "oracle-split control (single run)", "LongMemEval", 1, [rep])
             cell["box"] = NOT_RECORDED  # the directory name is not a recorded box type
             cells.append(cell)
     return cells
@@ -364,6 +364,17 @@ DEVIATION_NOTE = ("These arms were scored by a judge other than the benchmark's 
                   "pooled with them.")
 
 
+ORACLE_HEADING = "## Controls: LongMemEval oracle split"
+ORACLE_NOTE = ("The oracle split (`longmemeval_oracle.json`) holds the same questions with only their evidence sessions "
+               "as the haystack. A number on it says how much retrieval difficulty was removed; it is a control, never "
+               "a headline, and is never tabulated with or averaged with a LongMemEval-S result (#78).")
+
+
+def split_controls(cells):
+    """(cells on a headline split or none, oracle-split control cells), each in input order (#78)."""
+    return [c for c in cells if c.get("split") != "oracle"], [c for c in cells if c.get("split") == "oracle"]
+
+
 def split_by_protocol(cells):
     """(cells judged under the benchmark's pin, cells that deviate from it), each in input order."""
     return [c for c in cells if not c.get("deviation")], [c for c in cells if c.get("deviation")]
@@ -405,6 +416,8 @@ def evidence_page():
          "archived.",
          "- **prompt**: the harness's prompt setting; a judged arm, which reads with the benchmark's own "
          "prompt, shows the harness mode it recorded instead.",
+         "- **benchmark**: the dataset, and for LongMemEval the split it was run on; an oracle-split control "
+         "is in its own table.",
          "- **floor**: the no-memory reader-alone arm on the same benchmark, split and metric, with its source; "
          f"\"{NOT_RECORDED}\" where no floor arm has been run.",
          "- **reader**: the snapshot the vendor reported on the responses; where the run did not record it, "
@@ -425,7 +438,8 @@ def evidence_page():
                 f"{c['floor']} | {c['prompt']} | {c['reader']} | {c['jar']} | {c['box']} | {c['dates']} | "
                 f"{'**E110**' if c['e110'] else ''} | `{c['source']}` |")
 
-    protocol, deviating = split_by_protocol(cells)
+    headline, controls = split_controls(cells)
+    protocol, deviating = split_by_protocol(headline)
     L += ["## Replicate arms", "",
           "One row per replicate manifest (`replicates*.json`) under `benchmark-results/`, plus single runs a "
           "record's own `regenerate.sh` reads without a manifest.", "", head, sep]
@@ -435,6 +449,9 @@ def evidence_page():
               head.replace(" | source |", " | judge | pinned judge | source |"), "|" + "---|" * 17]
         L += [row(c).replace(f" | `{c['source']}` |", f" | {c['judge']} | {c['judge_pin']} | `{c['source']}` |")
               for c in sr.require_one_protocol(deviating, "evidence page, protocol deviations")]
+    if controls:
+        L += ["", ORACLE_HEADING, "", ORACLE_NOTE, "", head, sep]
+        L += [row(c) for c in sr.require_one_protocol(controls, "evidence page, oracle-split controls")]
     L += ["", "## The 2026-09 campaign (Conflict Resolution and Accurate Retrieval, MemoryAgentBench)", "",
           "The campaign table `RESULTS.txt`, with the provenance its result files carry. These runs recorded "
           "neither the jar's sha256 nor the box type, and none recorded a response-named reader snapshot. "

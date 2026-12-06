@@ -13,6 +13,7 @@ Cells measured before 2026-10-31 addressed the hosted reader (and, where extract
 - **mean, sd**: the primary metric over completed replicates (sd is the sample standard deviation; none at n=1). **95% t** is the Student t-interval over replicates where n ≥ 2 and the record computes one.
 - **n**: completed of requested replicates; missing and damaged replicates are named and kept out of the mean. The 2026-09 campaign recorded no requested count, so its n is the completed runs archived.
 - **prompt**: the harness's prompt setting; a judged arm, which reads with the benchmark's own prompt, shows the harness mode it recorded instead.
+- **benchmark**: the dataset, and for LongMemEval the split it was run on; an oracle-split control is in its own table.
 - **floor**: the no-memory reader-alone arm on the same benchmark, split and metric, with its source; "not recorded" where no floor arm has been run.
 - **reader**: the snapshot the vendor reported on the responses; where the run did not record it, the id that was requested.
 - **jar**: the first 12 hex digits of the deployed jar's sha256, from the replicate's `deployed.txt` or manifest. **box**: the box type the replicate manifest records.
@@ -38,7 +39,14 @@ One row per replicate manifest (`replicates*.json`) under `benchmark-results/`, 
 | cr-chunked-4096 | Conflict_Resolution | SubEM | 48.33 | 1.13 | [45.52, 51.14] | 3 of 3 | not recorded | `production-example` | `gpt-4o-mini-2024-07-18` | `206abb16c81a` | cpx62 | 2026-11-02 |  | `benchmark-results/2026-11-02-g11b-mab-chunked-axis/replicates.json` |
 | lme-mempalace-k10 | LongMemEval-S | judged acc | 70.53 | 1.15 | [67.66, 73.40] | 3 of 3 | 5.80 (`benchmark-results/2026-11-01-w1.2-longmemeval-judged/replicates-floor.json`) | `external-retrieval` | `gpt-4o-mini-2024-07-18` | `e293a8770fd3` | cpx22 | 2026-11-02 |  | `benchmark-results/2026-11-02-w1.4-leader-calibration/replicates-k10.json` |
 | lme-mempalace-k5 | LongMemEval-S | judged acc | 71.60 | 0.80 | [69.61, 73.59] | 3 of 3 | 5.80 (`benchmark-results/2026-11-01-w1.2-longmemeval-judged/replicates-floor.json`) | `external-retrieval` | `gpt-4o-mini-2024-07-18` | `e293a8770fd3` | cpx22 | 2026-11-02 |  | `benchmark-results/2026-11-02-w1.4-leader-calibration/replicates-k5.json` |
-| oracle-split control (single run) | LongMemEval-S (oracle split) | judged acc | 77.20 | — | — | 1 of 1 | not recorded | `judged-oracle` | `gpt-4o-mini-2024-07-18` | `e293a8770fd3` | not recorded | 2026-11-02 |  | `benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac` |
+
+## Controls: LongMemEval oracle split
+
+The oracle split (`longmemeval_oracle.json`) holds the same questions with only their evidence sessions as the haystack. A number on it says how much retrieval difficulty was removed; it is a control, never a headline, and is never tabulated with or averaged with a LongMemEval-S result (#78).
+
+| arm | benchmark | metric | mean | sd | 95% t | n | floor | prompt | reader | jar | box | dates | E110 | source |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| oracle-split control (single run) | LongMemEval (oracle split) | judged acc | 77.20 | — | — | 1 of 1 | not recorded | `judged-oracle` | `gpt-4o-mini-2024-07-18` | `e293a8770fd3` | not recorded | 2026-11-02 |  | `benchmark-results/2026-11-02-g12-oracle-split-control/raw/local-mac` |
 
 ## The 2026-09 campaign (Conflict Resolution and Accurate Retrieval, MemoryAgentBench)
 
