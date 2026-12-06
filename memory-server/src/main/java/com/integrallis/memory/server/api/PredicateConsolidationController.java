@@ -109,30 +109,21 @@ public class PredicateConsolidationController {
         .body(ApiResponse.success(body, "queued for review as " + item.id()));
   }
 
-  /** Reverts an applied plan (#54): the versions written, plan version id to restored id. */
+  /**
+   * Reverts an applied plan (#54): the versions written, plan version id to restored id. Only a
+   * user reverts (403 for an agent, owner decision 2026-12-06), under the user's own authority; a
+   * plan id no record in the segment carries is 404.
+   */
   @PostMapping("/consolidation/{planId}/revert")
   public ResponseEntity<ApiResponse<Map<String, Object>>> revert(
       @PathVariable String planId,
-      @com.integrallis.memory.server.api.RequestKeys({
-            "userId",
-            "namespace",
-            "agentId",
-            "authority"
-          })
+      @com.integrallis.memory.server.api.RequestKeys({"userId", "namespace", "agentId"})
           @RequestBody
           Map<String, String> request) {
     var userId = request.get("userId");
     var who = principal(userId, request.get("namespace"), request.get("agentId"));
-    var authority = request.get("authority");
-    if (authority == null || authority.isBlank()) {
-      throw new IllegalArgumentException("authority is required");
-    }
     var outcome =
-        memory.revertPredicateConsolidation(
-            who,
-            MemoryScope.of(who.tenantId(), userId),
-            planId,
-            com.integrallis.memory.api.provenance.WriteAuthority.parse(authority));
+        memory.revertPredicateConsolidation(who, MemoryScope.of(who.tenantId(), userId), planId);
     var body = new LinkedHashMap<String, Object>();
     body.put("planId", outcome.planId());
     body.put("versions", outcome.versions());
@@ -268,6 +259,12 @@ public class PredicateConsolidationController {
     // IllegalStateException: the scope's write policy does not let the authority re-key
     // (MemoryStore.revertPredicateConsolidation, journalled REFUSED).
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
+  }
+
+  /** A plan id no record in the segment carries (revert). */
+  @ExceptionHandler(java.util.NoSuchElementException.class)
+  public ResponseEntity<ApiResponse<Void>> notFound(java.util.NoSuchElementException e) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
   }
 
   /** The segment was erased since the plan was read (#317, #340): nothing queued. */

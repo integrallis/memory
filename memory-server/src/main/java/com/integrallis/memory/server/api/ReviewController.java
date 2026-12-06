@@ -142,6 +142,18 @@ public class ReviewController {
         reviewer
             .map(r -> Principal.service(r.binding().id(), tenant, userId))
             .orElseGet(() -> principalFor(userId, tenant, request.get("agentId")));
+    // A predicate consolidation plan is decided by the user or an operator (owner decision
+    // 2026-12-06): a reviewer credential carrying only the verifier role does not decide one.
+    if (reviewer.isPresent()
+        && !reviewer
+            .get()
+            .binding()
+            .roles()
+            .contains(com.integrallis.memory.server.access.TrustCredentials.Role.OPERATOR)
+        && isPredicateConsolidation(who, MemoryScope.of(tenant, userId), id)) {
+      throw new SecuredMemoryStore.AccessDeniedException(
+          who, "decide predicate consolidation " + id + " (an operator's or the user's decision)");
+    }
     var vouched =
         reviewer
             .map(com.integrallis.memory.server.access.TrustCredentials.Reviewer::trust)
@@ -156,6 +168,13 @@ public class ReviewController {
             vouched,
             request.getOrDefault("reason", ""));
     return ResponseEntity.ok(ApiResponse.success(resolved, "resolved"));
+  }
+
+  /** Whether the open item {@code id} in the segment is a predicate consolidation plan (#54). */
+  private boolean isPredicateConsolidation(Principal who, MemoryScope scope, String id) {
+    return memory.reviewItems(who, scope, ReviewItem.Status.OPEN).stream()
+        .anyMatch(
+            item -> item.id().equals(id) && item.kind() == ReviewItem.Kind.PREDICATE_CONSOLIDATION);
   }
 
   /** The user, or an agent acting for them: the same rule the memory endpoints apply. */

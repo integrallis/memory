@@ -242,6 +242,15 @@ class ErasureWindowDerivationTest {
     },
     /** Reads and writes under one hold of the write lock: it cannot straddle, only wait. */
     REVERT {
+      /**
+       * It looks the plan up by the records that carry it: once the erasure removed them, no record
+       * carries the plan and the revert answers as for an unknown plan (review of #585).
+       */
+      @Override
+      boolean lookups() {
+        return true;
+      }
+
       @Override
       void prepare(Fixture f) {
         f.plan = f.memory.engine().proposePredicateConsolidation(JORDAN, SIGNAL, "test");

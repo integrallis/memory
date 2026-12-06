@@ -1405,17 +1405,27 @@ public final class Memory implements AutoCloseable {
 
   /**
    * Reverts an applied predicate consolidation plan as the caller (#54): {@link
-   * MemoryStore#revertPredicateConsolidation}, refused as queueing one is. The scope's write policy
-   * judges {@code authority}, as on applying.
+   * MemoryStore#revertPredicateConsolidation}, refused as queueing one is and, like accepting one,
+   * refused to any agent (owner decision 2026-12-06). The authority is the principal's ({@link
+   * #consolidationAuthority}), which the scope's write policy judges as on applying.
+   *
+   * @throws java.util.NoSuchElementException when no record in the segment carries the plan
    */
   public com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.Outcome
-      revertPredicateConsolidation(
-          Principal who,
-          MemoryScope scope,
-          String planId,
-          com.integrallis.memory.api.provenance.WriteAuthority authority) {
+      revertPredicateConsolidation(Principal who, MemoryScope scope, String planId) {
     requireCurates(who, scope, "revert predicate consolidation of");
-    return engine.revertPredicateConsolidation(scope, planId, who.id(), authority, clock.instant());
+    secured.requireNotAgent(who, scope, "revert predicate consolidation of");
+    return engine.revertPredicateConsolidation(
+        scope, planId, who.id(), consolidationAuthority(), clock.instant());
+  }
+
+  /**
+   * The authority a predicate consolidation is decided under: the principal's, never a request's. A
+   * user is {@code HUMAN}; so is an operator (a service principal the deployment credentialed),
+   * which acts for a person. Agents never get here ({@link SecuredMemoryStore#requireNotAgent}).
+   */
+  private static com.integrallis.memory.api.provenance.WriteAuthority consolidationAuthority() {
+    return com.integrallis.memory.api.provenance.WriteAuthority.HUMAN;
   }
 
   /**
@@ -2222,9 +2232,20 @@ public final class Memory implements AutoCloseable {
         // Segment-wide like the dry run it came from (#54): applying re-keys claims across every
         // agent's records, so it is refused as curating the segment is.
         requireCurates(who, scope, "resolve predicate consolidation in");
+        // Only a user or an operator decides a plan (owner decision 2026-12-06), and the
+        // authority recorded is the principal's, never the one the caller names.
+        secured.requireNotAgent(who, scope, "resolve predicate consolidation in");
+        var decided = consolidationAuthority();
+        if (authority != decided) {
+          throw new IllegalArgumentException(
+              "a predicate consolidation is decided under the principal's own authority, "
+                  + decided
+                  + "; the request named "
+                  + authority);
+        }
         try {
           return engine.resolvePredicateConsolidation(
-              scope, itemId, action, who.id(), authority, reason, clock.instant());
+              scope, itemId, action, who.id(), decided, reason, clock.instant());
         } catch (IllegalStateException refused) {
           // The scope's write policy does not let this authority re-key (journalled REFUSED).
           throw new com.integrallis.memory.api.review.ResolutionRefusedException(
