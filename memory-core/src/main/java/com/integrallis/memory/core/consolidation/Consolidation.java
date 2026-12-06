@@ -510,6 +510,14 @@ public final class Consolidation {
    * here; under {@code flag} a summary marked {@code staleSource} is the one replaced here, and the
    * mark and its review item stay on the closed version.
    *
+   * <p>A copy a duplicate merge retired ({@link MemoryStore#mergeSurvivorOf}, deduplication or a
+   * dreamed merge, #567) leaves the tier the same way, so no section keeps condensing a restatement
+   * beside its survivor. Under the merge's stand-in rule (#532) the merge changes nothing derived:
+   * the survivor holds the copy's content, so when the tier held the copy and does not already hold
+   * the survivor, the survivor, when current, is offered in its place as {@link #onSourceStored}
+   * offers a source. A survivor the tier holds already is not offered again, so it stays in at most
+   * one current section.
+   *
    * <p>Costs one summariser call per re-derived section and arc, and one for the global. Returns
    * the ids of the summaries derived.
    */
@@ -520,6 +528,47 @@ public final class Consolidation {
   }
 
   private List<String> onSourcesRetiredLocked(java.util.Collection<String> memoryIds, Instant now) {
+    // Read before the retirement drops the copies from the tier: the survivors the tier must hold
+    // in their place (#532, #567).
+    var standIns = new java.util.LinkedHashSet<String>();
+    for (var id : memoryIds) {
+      if (pendingSources.contains(id) || sectionOfSource.containsKey(id)) {
+        currentSurvivorOf(id).ifPresent(standIns::add);
+      }
+    }
+    var derived = new ArrayList<>(retireSources(memoryIds, now));
+    for (var survivor : standIns) {
+      if (!memoryIds.contains(survivor)
+          && !pendingSources.contains(survivor)
+          && !sectionOfSource.containsKey(survivor)) {
+        derived.addAll(onSourceStoredLocked(survivor, now));
+      }
+    }
+    return List.copyOf(derived);
+  }
+
+  /**
+   * The current record a duplicate merge retired {@code id} in favour of, following a survivor that
+   * was merged in turn, or empty when {@code id} is not a merged copy or its survivor is no longer
+   * current.
+   */
+  private java.util.Optional<String> currentSurvivorOf(String id) {
+    var seen = new java.util.HashSet<String>();
+    var record = backend.get(id).orElse(null);
+    while (record != null && !isCurrent(record) && seen.add(record.id())) {
+      var survivor = MemoryStore.mergeSurvivorOf(record);
+      if (survivor == null) {
+        return java.util.Optional.empty();
+      }
+      record = backend.get(survivor).orElse(null);
+    }
+    return record != null && isCurrent(record) && !record.id().equals(id)
+        ? java.util.Optional.of(record.id())
+        : java.util.Optional.empty();
+  }
+
+  /** Retires sources as {@link #onSourcesRetired} describes, the stand-ins aside. */
+  private List<String> retireSources(java.util.Collection<String> memoryIds, Instant now) {
     var retired = new java.util.LinkedHashSet<>(memoryIds);
     // Only what is no longer current: a source still current is not retired by being named.
     retired.removeIf(this::isCurrent);

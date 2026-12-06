@@ -830,6 +830,15 @@ public class MemoryServerConfig {
                   if (consolidation != null) {
                     consolidation.governor().onAdmission(decision);
                   }
+                })
+            // A removal reaches a tier no write has built since a restart (#566): the facade has
+            // the service build it first. A no-op while consolidation is off.
+            .tierBuilder(
+                scope -> {
+                  var consolidation = consolidations.getIfAvailable();
+                  if (consolidation != null) {
+                    consolidation.buildTier(scope);
+                  }
                 });
     // The dreaming job (#29): a Dream bean when the application defines one, otherwise the
     // identity stage alone. /config reports which ("dreaming.dream").

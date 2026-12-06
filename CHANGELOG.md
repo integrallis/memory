@@ -4,6 +4,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Removals reach the server's consolidation tiers after a restart, and deduplication and
+  maintenance retirements reach them at all (#566, #567). Tiers are built on a segment's first
+  admission, so after a restart a `DELETE`, a forgotten turn, a forget apply or a compaction fold
+  arriving before any write found no tier, and the section that condensed what it removed kept
+  serving it. `Memory.Builder.tierBuilder` now names how a host builds the tier a removal must
+  reach; the server installs `ConsolidationService.buildTier`, so the tier of each removed record's
+  scope is built (from the derivation trail) before the removal is handed to it. `Memory.deduplicate`
+  and `Memory.maintain` now hand what they retire (merged copies; stale, expired and forgotten
+  memories) to the tiers (`Compaction.deduplicate` and `LifecycleMaintenance.maintain` take an
+  overload with a retirement callback); claim trunks are untouched, as those retirements are not
+  removals. A merged copy keeps the stand-in rule of #532: it leaves the section that condensed it,
+  and its current survivor (`MemoryStore.mergeSurvivorOf`, now public) is offered in its place only
+  when the tier does not already hold it, so the survivor's content stays in exactly one current
+  section. `RemovalAfterRestartReachesTierHttpTest`, `CurationRetirementsReachTierHttpTest`,
+  `ConsolidationCorrectionTest.aMergedCopysSurvivorTheTierNeverHeldStandsInForIt`.
 - The framework-compatibility matrix (#48) moved to a reusable workflow, `framework-compat.yml`, which both
   CI and `release.yml` call. `release.yml`'s publish job now `needs` it, so a failing Spring AI or
   LangChain4j line blocks a release. `tools/release/check_release_gates.py` (run in the harness

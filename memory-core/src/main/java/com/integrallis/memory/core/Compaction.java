@@ -194,7 +194,22 @@ public final class Compaction {
    */
   public CompactionStats deduplicate(
       MemoryStore store, MemoryScope scope, double similarity, Instant now) {
+    return deduplicate(store, scope, similarity, now, id -> {});
+  }
+
+  /**
+   * Retires restatements as {@link #deduplicate(MemoryStore, MemoryScope, double, Instant)} does,
+   * naming each copy it retires to {@code onRetired} as it retires it, so a consolidation tier that
+   * condensed the copy can follow (#567).
+   */
+  public CompactionStats deduplicate(
+      MemoryStore store,
+      MemoryScope scope,
+      double similarity,
+      Instant now,
+      java.util.function.Consumer<String> onRetired) {
     Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(onRetired, "onRetired");
     Objects.requireNonNull(scope, "scope");
     if (!(similarity > 0.0 && similarity <= 1.0)) {
       throw new IllegalArgumentException("similarity must be in (0, 1]: " + similarity);
@@ -265,6 +280,7 @@ public final class Compaction {
         switch (outcome) {
           case RETIRED -> {
             retired.add(candidate.id());
+            onRetired.accept(candidate.id());
             count++;
           }
           case KEPT_PINNED -> keptPinned++;
