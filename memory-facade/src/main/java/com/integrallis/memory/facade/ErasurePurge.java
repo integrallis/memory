@@ -402,9 +402,14 @@ public final class ErasurePurge implements AutoCloseable {
       try {
         removed = eraseBelowEpoch(entry);
       } catch (RuntimeException failure) {
-        // Counted and logged; the entry keeps its state, and a pending one is certified only by a
-        // pass, whose backstop re-runs this guard and fails rather than certify.
+        // Counted and logged; a pending entry is certified only by a pass, whose backstop re-runs
+        // the guards and fails rather than certify. A purged one is made pending again (fourth
+        // review): a store its guard could not check may hold a restored backup, and the entry
+        // must not stay certified while it might; the backstop retries the guard.
         guardFailed(entry, failure);
+        if (entry.purgeStatus() == PurgeStatus.PURGED) {
+          ledger.record(MemoryStore.pendingFrom(entry, now.plus(engine.purgeWindow())));
+        }
         continue;
       }
       if (removed.total() == 0) {
@@ -479,8 +484,21 @@ public final class ErasurePurge implements AutoCloseable {
                       var epoch = entry.segmentEpoch();
                       long removed = engine.eraseRestored(segment, epoch);
                       removed += sessions.eraseRestored(segment, epoch);
+                      RuntimeException failed = null;
                       for (var store : guards) {
-                        removed += store.eraseRestored(entry);
+                        try {
+                          removed += store.eraseRestored(entry);
+                        } catch (RuntimeException failure) {
+                          // Every guard runs; the pass then fails and certifies nothing.
+                          if (failed == null) {
+                            failed = failure;
+                          } else {
+                            failed.addSuppressed(failure);
+                          }
+                        }
+                      }
+                      if (failed != null) {
+                        throw failed;
                       }
                       return removed;
                     }));
@@ -504,8 +522,22 @@ public final class ErasurePurge implements AutoCloseable {
     var sessionCount = sessions.eraseRestored(segment, epoch);
     var journal = engine.reRedactJournal(entry);
     var others = 0;
+    // Every guard runs, even after one fails (fourth review): a guard that throws must not leave
+    // the stores registered after it unchecked. The failures are thrown together at the end.
+    RuntimeException failed = null;
     for (var store : guards) {
-      others += store.eraseRestored(entry);
+      try {
+        others += store.eraseRestored(entry);
+      } catch (RuntimeException failure) {
+        if (failed == null) {
+          failed = failure;
+        } else {
+          failed.addSuppressed(failure);
+        }
+      }
+    }
+    if (failed != null) {
+      throw failed;
     }
     return new Removed(records, sessionCount, journal, others);
   }

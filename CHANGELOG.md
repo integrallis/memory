@@ -23,13 +23,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `SessionErasure.register` puts `MemorySessionRepository.eraseSegment` (delete the erased
   principal's sessions, compact at once when any was removed) and `compactStore` there;
   memory-spring-ai's new `MemoryBuilderCustomizer` beans let the auto-configuration do it on the
-  `Memory` bean's builder. The erasure step removes only sessions the repository stored at or
-  before the erasure (its own clock, not the client's `createdAt`), so a session the principal
-  opens afterwards survives every later pass and restart. A restore guard that fails on start is
-  logged and counted (`ErasurePurge.guardFailures()`) instead of failing the build; the erasure
-  keeps its state. With the session module enabled, an application's own `Memory` bean that does
-  not call `SessionErasure.register` stops the context, naming it. A session delete compacts every
-  64 deletes (a count kept in the store) and on close rather than each time, so a plain delete is
+  `Memory` bean's builder. Each session is stamped with its owner's segment erasure epoch when
+  first stored (bound through the new `Memory.Builder.onBuilt`), and the erasure step removes only
+  sessions stamped below the erasure's epoch, whatever any clock says, so a session the principal
+  opens afterwards survives every later pass and restart (sessions stored before a memory was
+  bound fall back to the repository's clock). A restore guard that fails on start is logged and
+  counted (`ErasurePurge.guardFailures()`, reported as `erasure.guardFailures` on
+  `/api/v1/config` and in memory-server's start-up line) instead of failing the build; every
+  guard still runs, a `PURGED` erasure whose guard failed is recorded pending again so the next
+  pass retries it, and a `BEGUN` one stays `BEGUN`. With the session module enabled, every
+  `Memory` bean whose builder did not call `SessionErasure.register` stops the context, naming the
+  bean. A session delete compacts every 64 deletes (a count kept in the store) and on close rather than each time, so a plain delete is
   not a privacy delete (erasure is); only session-record writes count towards the 50,000-write
   compaction.
   `SessionScopes.principalOr` names the working-memory session: the session's principal in the
