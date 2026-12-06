@@ -827,6 +827,8 @@ class CliParityTest {
             List.of("--server", server, "--fusion", "additive", "recall", "x", "-o", "json"));
     assertThat(fusion.exit()).isEqualTo(2);
     assertThat(fusion.err()).contains("retrieval.fusion").contains("additive").contains("rrf");
+    // The remedy names what set it, never a command the same check would refuse (review of #616).
+    assertThat(fusion.err()).contains("drop --fusion").doesNotContain("--fusion additive config");
 
     var rerank =
         run(
@@ -836,6 +838,31 @@ class CliParityTest {
             Map.of("MEMORY_RERANK", "true"));
     assertThat(rerank.exit()).isEqualTo(2);
     assertThat(rerank.err()).contains("rerank.enabled").contains("MEMORY_RERANK");
+    assertThat(rerank.err())
+        .contains("`env -u MEMORY_RERANK memory --server " + server + " config`");
+    // ...and the command it suggests runs.
+    var suggested = run(remoteHome, List.of("--server", server, "config", "-o", "json"));
+    assertThat(suggested.exit()).as(suggested.err()).isZero();
+    var config =
+        run(
+            remoteHome,
+            List.of("--server", server, "config", "-o", "json"),
+            true,
+            Map.of("MEMORY_RERANK", "true"));
+    assertThat(config.exit()).as("config is refused by the same check").isEqualTo(2);
+
+    // A profile that sets one is named, with how to take the key out of it.
+    var profiled =
+        run(
+            remoteHome,
+            List.of("--server", server, "--fusion", "adaptive", "profile", "create", "adaptive"));
+    assertThat(profiled.exit()).as(profiled.err()).isZero();
+    var fromProfile =
+        run(remoteHome, List.of("--profile", "adaptive", "recall", "x", "-o", "json"));
+    assertThat(fromProfile.exit()).isEqualTo(2);
+    assertThat(fromProfile.err())
+        .contains("profile adaptive")
+        .contains("memory profile create adaptive --force");
 
     var embedded =
         run(

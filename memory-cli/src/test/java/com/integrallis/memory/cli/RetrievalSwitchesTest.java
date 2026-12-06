@@ -344,4 +344,29 @@ class RetrievalSwitchesTest {
     assertThat(Files.exists(fresh)).isFalse();
     assertThat(opens).hasValue(0);
   }
+
+  /**
+   * The flag takes the boolean spellings the environment variable and memory-server take (review of
+   * #616): on/off, yes/no, 1/0 after {@code =}; apart from the flag only true/false, so a query
+   * following {@code --rerank} is never read as its value.
+   */
+  @Test
+  void theRerankFlagTakesTheServersBooleanSpellings() {
+    var plain = recall(FALCON);
+    for (var on : List.of("--rerank=on", "--rerank=YES", "--rerank=1", "--rerank=true")) {
+      assertThat(recall(on, FALCON)).as(on).isEqualTo(plain.reversed());
+    }
+    assertThat(reranker.calls).hasValue(4);
+    for (var off : List.of("--rerank=off", "--rerank=no", "--rerank=0")) {
+      assertThat(recall(Map.of("MEMORY_RERANK", "yes"), off, FALCON)).as(off).isEqualTo(plain);
+    }
+    assertThat(reranker.calls).hasValue(4);
+    var run = memory("recall", "--rerank", "false", FALCON, "-k", "4", "-o", "json");
+    assertThat(run.exit()).as(run.err()).isZero();
+    assertThat(reranker.calls).hasValue(4);
+
+    var refused = memory("--rerank=maybe", "recall", FALCON, "-o", "json");
+    assertThat(refused.exit()).isEqualTo(2);
+    assertThat(refused.errorJson().toString()).contains("rerank.enabled").contains("--rerank");
+  }
 }

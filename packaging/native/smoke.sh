@@ -16,6 +16,9 @@
 #   5. An embedded write and recall over a temporary store, with the shipped default embedder
 #      (fetched and verified on first use): memory-store-vectors, memory-inference and the model
 #      marker's resources all have to work in the image.
+#   6. `--rerank recall` over a second store (#468): the reranker's marker is fetched and verified on
+#      first use and the cross-encoder runs in the image, and `config` reports it on, and off
+#      without --rerank.
 set -euo pipefail
 
 EXE=$1
@@ -92,5 +95,35 @@ import json, sys
 items = json.load(open(sys.argv[1]))["items"]
 assert items and items[0]["id"] == sys.argv[2], "recall did not rank the remembered memory first"
 ' "$WORK/recall.json" "$ID" || fail "recall did not return $ID first"
+
+step "embedded recall with --rerank (the cross-encoder, fetched on first use)"
+RERANKED="$WORK/reranked"
+for text in "The cafe on Main Street opens at nine in the morning." \
+  "Main Street was repaved last summer." \
+  "The library on Main Street closes at six."; do
+  "$EXE" --store "$RERANKED" remember "$text" -o json >/dev/null || fail "remember '$text' failed"
+done
+"$EXE" --store "$RERANKED" config -o json >"$WORK/config-plain.json"
+python3 -I -c '
+import json, sys
+reported = json.load(open(sys.argv[1]))["backend"]["reported"]
+assert reported["rerank"] == "false" and reported["rerankDifficultyGate"] == "", reported
+' "$WORK/config-plain.json" || fail "config without --rerank: $(cat "$WORK/config-plain.json")"
+"$EXE" --store "$RERANKED" --rerank recall "When does the cafe on Main Street open?" -k 3 -o json \
+  >"$WORK/reranked.json"
+cat "$WORK/reranked.json"
+python3 -I -c '
+import json, sys
+items = json.load(open(sys.argv[1]))["items"]
+assert len(items) == 3, "expected 3 memories, got %d" % len(items)
+assert "opens at nine" in items[0]["content"], "the cross-encoder did not rank the answer first"
+' "$WORK/reranked.json" || fail "--rerank recall did not rank the answering memory first"
+"$EXE" --store "$RERANKED" --rerank config -o json >"$WORK/config-rerank.json"
+python3 -I -c '
+import json, sys
+reported = json.load(open(sys.argv[1]))["backend"]["reported"]
+assert reported["rerank"] == "true", reported
+assert "ms-marco-minilm-l-6-v2" in reported["rerankModel"], reported
+' "$WORK/config-rerank.json" || fail "config with --rerank: $(cat "$WORK/config-rerank.json")"
 
 echo "smoke passed: $EXE"

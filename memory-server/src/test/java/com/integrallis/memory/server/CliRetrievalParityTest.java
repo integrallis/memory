@@ -79,6 +79,22 @@ class CliRetrievalParityTest {
           "MEMORY_RERANK_DIFFICULTY_GATE", "0.9",
           "MEMORY_RETRIEVAL_INTENT_GATE", "heuristic");
 
+  /**
+   * Twelve more memories, so the corpus (16) is larger than what one recall hands the reranker (k 4
+   * times the over-fetch 3, 12): a mode that over-fetched a different number would rerank a
+   * different pool, and the reversing reranker would then return different memories.
+   */
+  static final List<String> FILLERS =
+      java.util.stream.IntStream.rangeClosed(1, 12)
+          .mapToObj(i -> "Field note number " + i + " about the weather")
+          .toList();
+
+  static final int DIMENSION = 4 + 12;
+
+  static float[] padded(float... head) {
+    return java.util.Arrays.copyOf(head, DIMENSION);
+  }
+
   /** Counts the reranker's calls across both modes. */
   static final AtomicInteger CALLS = new AtomicInteger();
 
@@ -87,22 +103,22 @@ class CliRetrievalParityTest {
     /** The facade's falcon fixture (RetrievalKnobsTest): the two channels disagree on "falcon". */
     @Bean
     Embedder embedder() {
-      var vectors =
-          Map.of(
-              "falcon",
-              new float[] {1, 0, 0, 0},
-              "When did the wren arrive",
-              new float[] {0, 0.6f, 0, 0.8f},
-              "wren",
-              new float[] {0, 0.6f, 0, 0.8f},
-              A,
-              new float[] {1, 0, 0, 0},
-              X,
-              new float[] {0.8f, 0.6f, 0, 0},
-              B,
-              new float[] {0.6f, 0, 0.8f, 0},
-              Z,
-              new float[] {0.1f, 0, 0, 0.995f});
+      var vectors = new java.util.HashMap<String, float[]>();
+      vectors.put("falcon", padded(1, 0, 0, 0));
+      vectors.put("When did the wren arrive", padded(0, 0.6f, 0, 0.8f));
+      vectors.put("wren", padded(0, 0.6f, 0, 0.8f));
+      vectors.put(A, padded(1, 0, 0, 0));
+      vectors.put(X, padded(0.8f, 0.6f, 0, 0));
+      vectors.put(B, padded(0.6f, 0, 0.8f, 0));
+      vectors.put(Z, padded(0.1f, 0, 0, 0.995f));
+      // Each filler on an axis of its own, with a distinct small share of wren's: every one is a
+      // wren candidate, ranked below Z and X, and no two are near-duplicates of each other.
+      for (var i = 0; i < FILLERS.size(); i++) {
+        var vector = new float[DIMENSION];
+        vector[4 + i] = 1;
+        vector[3] = 0.05f * (i + 1);
+        vectors.put(FILLERS.get(i), vector);
+      }
       return new Embedder() {
         @Override
         public float[] embed(String text) {
@@ -110,14 +126,14 @@ class CliRetrievalParityTest {
           if (known != null) {
             return known.clone();
           }
-          var vector = new float[4];
+          var vector = new float[DIMENSION];
           vector[Math.floorMod(text.hashCode(), 4)] = 1;
           return vector;
         }
 
         @Override
         public int dimension() {
-          return 4;
+          return DIMENSION;
         }
       };
     }
@@ -201,7 +217,9 @@ class CliRetrievalParityTest {
   void bothModesRecallTheSameAndRerankOnTheSameQueries() {
     var embedded = List.of("--store", temp.resolve("store").toString(), "--user", "parity");
     for (var mode : List.of(embedded, remote())) {
-      for (var text : List.of(A, X, B, Z)) {
+      var corpus = new ArrayList<>(List.of(A, X, B, Z));
+      corpus.addAll(FILLERS);
+      for (var text : corpus) {
         var written = run(mode, "remember", text, "-o", "json");
         assertThat(written.exit()).as(written.err()).isZero();
       }
