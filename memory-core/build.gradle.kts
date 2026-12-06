@@ -22,6 +22,9 @@ dependencies {
 // transcript. Those files are not otherwise inputs to this module's tests, so without this a new
 // reader elsewhere would leave the test task up to date and the guard would never run on it.
 tasks.named<Test>("test") {
+    // #13: the pinned third-party `okf` validator (okf-agent-memory v0.7.2, MIT) is fetched by the
+    // tests into this build directory, checksum-verified, and never packaged (PinnedOkfBinary).
+    systemProperty("okf.validator.cache", layout.buildDirectory.dir("okf-validator").get().asFile.absolutePath)
     systemProperty("okf.property.cases", providers.gradleProperty("okfPropertyCases").orElse("2000").get())
     inputs.files(
         rootProject.fileTree(rootProject.projectDir) {

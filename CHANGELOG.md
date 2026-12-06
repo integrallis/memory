@@ -4,6 +4,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The projection fixture is checked against the real `okf validate` binary, not only its port
+  (#13). Tests download `okf-agent-memory` release `v0.7.2` (MIT; tag = commit `d0139dc`, the
+  commit `OkfValidator` ports), verify the asset's SHA-256 against the pinned `checksums.txt`
+  digest, and fail closed on a mismatch, a failed download or an unsupported platform
+  (`PinnedOkfBinary`, test sources only, cached under `memory-core/build/okf-validator/`; never
+  packaged). The fixture passes `okf validate --strict --drift` clean; every broken copy the port
+  must catch, the tool reports in the same list; an export of the pinned example bundles passes,
+  and an export of the edge bundle gets only the documented superseded-verification gate finding
+  the port does not raise (`docs/okf-import.md`). `ProjectionFormatTest`,
+  `OkfBinaryConformanceTest`.
 - The projection's write path is reachable (#15, #18, #26). `memory sync [DIR]` (default
   `.memory`) turns edits to a projection directory into admissions with the authority `FILE_EDIT`
   and the file's path as writer, embedded or against a server; `memory sync --watch` syncs again
