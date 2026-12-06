@@ -156,3 +156,52 @@ writes339 = all_cells(lambda c: cheaper("post-516", c) and cheaper("main", c))
 print("#339 decision rule:")
 print(f"- ranking parity pre-516 vs post-516 vs main, every cell: {'PASS' if parity339 else 'FAIL'}")
 print(f"- bytes grown per write lower than pre-516 in post-516 and main, every cell: {'PASS' if writes339 else 'FAIL'}")
+print()
+
+# Review 2026-12-06: the ratios the prose quoted, printed rather than typed.
+print("Ratios (from the tables above):")
+cut = []
+for cell in CELLS:
+    a, b = data["pre-379"][cell], data["post-379"][cell]
+    if a is not None and b is not None:
+        cut.append(1 - b["fixtureBytes"] / a["fixtureBytes"])
+if cut:
+    print(f"- #330 fixture size cut by dropping text, pre-379 to post-379: "
+          f"{min(cut) * 100:.1f} % to {max(cut) * 100:.1f} % over {len(cut)} cells")
+for scale, label in ((1000, "10^3 records"), (None, "about 10^4 records")):
+    for arm in ("post-516", "main"):
+        ratios = []
+        for cell in CELLS:
+            if (scale is None) == (cell[1] == 1000):
+                continue
+            a, b = data[arm][cell], data["pre-516"][cell]
+            if a is not None and b is not None:
+                ratios.append(per(b["bytesGrownByWrites"], b["writes"])
+                              / per(a["bytesGrownByWrites"], a["writes"]))
+        if ratios:
+            print(f"- #339 bytes grown per write, pre-516 over {arm}, {label}: "
+                  f"{min(ratios):,.0f}x to {max(ratios):,.0f}x over {len(ratios)} cells")
+print()
+
+# Review 2026-12-06: the same cells against E129's committed rankings (2026-11-09-vector-commit-cadence,
+# harness at df3fb0ae). Equal here means byte-identical rankings.tsv.
+E129 = HERE.parent / "2026-11-09-vector-commit-cadence" / "raw" / "after"
+print("Rankings against E129's recorded rankings for the same cell (E129 raw/after/<cell>/run.json):")
+print()
+print("| cell | E129 sha256 | this record, every arm | equal | positions differing (pre-379 vs E129) |")
+print("|---|---|---|---|---|")
+equal = 0
+for cell in CELLS:
+    path = E129 / cell_dir(cell) / "run.json"
+    ours = data["pre-379"][cell]
+    if not path.is_file() or ours is None:
+        print(f"| {cell_dir(cell)} | {nodata} | | | |")
+        continue
+    theirs = json.loads(path.read_text())["rankingsSha256"]
+    same = theirs == ours["rankingsSha256"]
+    equal += same
+    e129_lines = (E129 / cell_dir(cell) / "rankings.tsv").read_text().splitlines()
+    diff = sum(1 for x, y in zip(e129_lines, ours["_rankings"]) if x != y) + abs(len(e129_lines) - len(ours["_rankings"]))
+    print(f"| {cell_dir(cell)} | {theirs[:12]} | {ours['rankingsSha256'][:12]} | {'yes' if same else 'no'} | {diff} |")
+print()
+print(f"E129 agreement: {equal} of {len(CELLS)} cells byte-identical")
