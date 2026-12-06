@@ -24,7 +24,7 @@ import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.temporal.TemporalValidity;
-import com.integrallis.memory.core.retrieval.RecallTrace;
+import com.integrallis.memory.core.RecallTrace;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
