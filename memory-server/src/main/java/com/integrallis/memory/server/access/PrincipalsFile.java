@@ -71,9 +71,10 @@ import tools.jackson.databind.json.JsonMapper;
  * <ul>
  *   <li>a file that parses but is refused (its permissions are wider than {@code 0600}, the usual
  *       result of an atomic swap under the default umask) can only take away: an entry stays live
- *       only if the last file that loaded held it and the refused one holds it unchanged and live,
- *       so whatever the refused file revokes, removes or changes is denied and nothing it adds is
- *       admitted;
+ *       only if it is live now and the refused file holds it unchanged and live, so whatever the
+ *       refused file revokes, removes or changes is denied and nothing it adds is admitted. Until a
+ *       file loads the table only shrinks: a later refused file cannot restore what an earlier one
+ *       took away;
  *   <li>a file that does not parse, or is gone, may hide any revocation, so every token is refused
  *       until a file that loads is in place.
  * </ul>
@@ -158,12 +159,8 @@ public final class PrincipalsFile {
   private record Stamp(
       Object fileKey, FileTime modified, Object changed, long size, Object permissions) {}
 
-  /**
-   * The entries in force, the stamp of the file they were judged from, the entries of the last file
-   * that loaded (what a refused file is intersected with), and the refusal, if any.
-   */
-  private record Table(
-      Map<String, Entry> entries, Stamp stamp, Map<String, Entry> loaded, Optional<String> error) {}
+  /** The entries in force, the stamp of the file they were judged from, and the refusal, if any. */
+  private record Table(Map<String, Entry> entries, Stamp stamp, Optional<String> error) {}
 
   private final Path file;
   private final Clock clock;
@@ -194,7 +191,7 @@ public final class PrincipalsFile {
                               + " does not exist or is not a file"));
       requireOwnerOnly(file);
       var entries = parse(file);
-      return new PrincipalsFile(file, clock, new Table(entries, stamp, entries, Optional.empty()));
+      return new PrincipalsFile(file, clock, new Table(entries, stamp, Optional.empty()));
     } catch (IOException e) {
       throw new IllegalStateException(
           "memory.server.principals.file " + file + " cannot be read: " + e, e);
@@ -272,22 +269,23 @@ public final class PrincipalsFile {
   /** The table a changed file leaves in force; see the class description. */
   private Table judge(Table current, Optional<Stamp> stamp) {
     if (stamp.isEmpty()) {
-      return refuseAll(current, null, "the file is gone or not a regular file");
+      return refuseAll(null, "the file is gone or not a regular file");
     }
     Map<String, Entry> parsed;
     try {
       parsed = parse(file);
     } catch (IOException | RuntimeException e) {
-      return refuseAll(current, stamp.get(), e.getMessage());
+      return refuseAll(stamp.get(), e.getMessage());
     }
     try {
       requireOwnerOnly(file);
     } catch (IOException | RuntimeException e) {
-      // Parsed, but refused: it may only take away from the last file that loaded.
+      // Parsed, but refused: it may only take away from what is in force now, so until a file
+      // loads the table only shrinks.
       var kept = new HashMap<String, Entry>();
       var now = clock.instant();
       current
-          .loaded()
+          .entries()
           .forEach(
               (keyId, old) -> {
                 var proposed = parsed.get(keyId);
@@ -296,26 +294,25 @@ public final class PrincipalsFile {
                 }
               });
       log.error(
-          "principals file {} changed but is refused; {} of the {} entries it last loaded stay"
-              + " live, nothing it revokes, removes, changes or adds takes effect as a grant: {}",
+          "principals file {} changed but is refused; {} of the {} entries in force stay live,"
+              + " nothing it revokes, removes, changes or adds takes effect as a grant: {}",
           file,
           kept.size(),
-          current.loaded().size(),
+          current.entries().size(),
           e.getMessage());
-      return new Table(
-          Map.copyOf(kept), stamp.get(), current.loaded(), Optional.of(e.getMessage()));
+      return new Table(Map.copyOf(kept), stamp.get(), Optional.of(e.getMessage()));
     }
     log.info("principals file {} reloaded: {} entries", file, parsed.size());
-    return new Table(parsed, stamp.get(), parsed, Optional.empty());
+    return new Table(parsed, stamp.get(), Optional.empty());
   }
 
-  private Table refuseAll(Table current, Stamp stamp, String why) {
+  private Table refuseAll(Stamp stamp, String why) {
     log.error(
         "principals file {} changed and does not load; every token is refused until a file that"
             + " loads is in place: {}",
         file,
         why);
-    return new Table(Map.of(), stamp, current.loaded(), Optional.of(why));
+    return new Table(Map.of(), stamp, Optional.of(why));
   }
 
   /**
