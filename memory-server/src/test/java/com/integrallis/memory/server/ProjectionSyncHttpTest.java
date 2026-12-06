@@ -44,7 +44,11 @@ import tools.jackson.databind.ObjectMapper;
  * is each changed file's outcome and the directory as it now stands. {@link
  * ProjectionSyncOffHttpTest} holds the default, off.
  */
-@SpringBootTest(properties = "memory.server.projection.write-back=true")
+@SpringBootTest(
+    properties = {
+      "memory.server.projection.write-back=true",
+      "memory.server.projection.max-files=50"
+    })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class ProjectionSyncHttpTest {
@@ -171,6 +175,23 @@ class ProjectionSyncHttpTest {
   void theConfigurationReportsTheWritePathEnabled() throws Exception {
     mvc.perform(get("/api/v1/config"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data['projection.writeBack']").value("enabled"));
+        .andExpect(jsonPath("$.data['projection.writeBack']").value("enabled"))
+        .andExpect(jsonPath("$.data['projection.maxFiles']").value("50"));
+  }
+
+  /** Review of #606: a sync is bounded as an OKF import is; more files is 413, nothing written. */
+  @Test
+  void moreFilesThanTheBoundIsRefusedBeforeAnythingIsWritten() throws Exception {
+    var files = new TreeMap<String, String>();
+    for (var i = 0; i < 51; i++) {
+      files.put("note-" + i + ".md", "Note " + i + ".\n");
+    }
+
+    var answer = sync("ps-bound", files, 413);
+
+    assertThat(answer.toString()).contains("memory.server.projection.max-files");
+    mvc.perform(get("/api/v1/records").param("userId", "ps-bound"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
   }
 }
