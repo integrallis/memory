@@ -128,6 +128,27 @@ class MemoryAutoConfigurationPackingTest {
   }
 
   @Test
+  void theInjectedTextIsWithinTheBudgetExactly() {
+    // Owner decision 2026-12-06: separators and the footer count, so the injected text, measured
+    // by the advisor's own estimator (four characters per token), never exceeds the budget.
+    var estimator = new com.integrallis.memory.api.text.CharactersPerTokenEstimator();
+    for (var packing : List.of("greedy", "index")) {
+      runner
+          .withPropertyValues(
+              "integrallis.memory.recall.budget-tokens=120",
+              "integrallis.memory.recall.packing=" + packing)
+          .run(
+              context -> {
+                var text = injected(context);
+                assertThat(estimator.estimateTokens(text)).as(packing).isLessThanOrEqualTo(120);
+                assertThat(text)
+                    .as(packing)
+                    .contains(" " + estimator.estimateTokens(text) + "/120 tokens, ");
+              });
+    }
+  }
+
+  @Test
   void theIndexStrategyListsIdsAndFirstLinesInsteadOfBodies() {
     runner
         .withPropertyValues(
