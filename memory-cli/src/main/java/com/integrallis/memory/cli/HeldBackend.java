@@ -21,31 +21,54 @@ import java.util.Objects;
 
 /**
  * The backend {@code memory shell} opened once and lends to every command it runs (#402), with the
- * settings it was opened under.
+ * settings and global options it was opened under.
  *
- * <p>A command line inside the shell resolves its own settings, as a single-shot command does. It
- * runs on the held backend only when those settings name the same backend and principal: a line
- * that names another store, server, tenant, user, agent or token handling is refused rather than
- * run against the shell's backend under the wrong identity. The output format may differ per line.
+ * <p>A command line inside the shell takes the shell's global options ({@code --store}, {@code
+ * --server}, {@code --profile}, {@code --tenant}, {@code --user}, {@code --agent}, {@code
+ * --output}, {@code --insecure-token}) as its defaults; an option typed on the line overrides them.
+ * The line runs on the held backend only when its resolved settings name the same backend and
+ * principal: a line that selects another store, server, tenant, user, agent or token handling is
+ * refused rather than run against the shell's backend under the wrong identity. The output format
+ * may differ per line.
  *
  * @param backend the open backend; the shell closes it when it exits
  * @param settings the settings the shell resolved and opened it with
- * @param insecureToken whether the shell was given {@code --insecure-token}
+ * @param flags the global options the shell was started with
  */
-record HeldBackend(Backend backend, Settings settings, boolean insecureToken) {
+record HeldBackend(Backend backend, Settings settings, Settings.Flags flags) {
 
   HeldBackend {
     Objects.requireNonNull(backend, "backend");
     Objects.requireNonNull(settings, "settings");
+    Objects.requireNonNull(flags, "flags");
+  }
+
+  /**
+   * The global options a line runs with: each one typed on the line, else the shell's.
+   *
+   * @param typed the options typed on the line
+   * @return the options to resolve the line's settings from
+   */
+  Settings.Flags inherit(Settings.Flags typed) {
+    return new Settings.Flags(
+        typed.profile() != null ? typed.profile() : flags.profile(),
+        typed.store() != null ? typed.store() : flags.store(),
+        typed.server() != null ? typed.server() : flags.server(),
+        typed.tenant() != null ? typed.tenant() : flags.tenant(),
+        typed.user() != null ? typed.user() : flags.user(),
+        typed.agent() != null ? typed.agent() : flags.agent(),
+        typed.output() != null ? typed.output() : flags.output(),
+        typed.insecureToken() || flags.insecureToken());
   }
 
   /**
    * The held backend, for a command whose invocation resolved {@code lineSettings}.
    *
-   * @throws CliException usage when the line names another backend or principal than the shell's
+   * @throws CliException usage when the line selects another backend or principal than the shell's
    */
   Backend lend(Settings lineSettings, boolean lineInsecureToken) {
-    if (!identity(lineSettings).equals(identity(settings)) || lineInsecureToken != insecureToken) {
+    if (!identity(lineSettings).equals(identity(settings))
+        || lineInsecureToken != flags.insecureToken()) {
       throw CliException.usage(
           "the shell is open on "
               + backend.location()

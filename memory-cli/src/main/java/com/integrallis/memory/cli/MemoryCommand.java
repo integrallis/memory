@@ -139,12 +139,10 @@ final class MemoryCommand implements Callable<Integer> {
   /** The invocation the parsed flags describe; built once, after parsing. */
   Invocation invocation() {
     if (invocation == null) {
-      invocation =
-          new Invocation(
-              env,
-              new Settings.Flags(
-                  profile, store, server, tenant, user, agent, output, insecureToken),
-              held);
+      var typed =
+          new Settings.Flags(profile, store, server, tenant, user, agent, output, insecureToken);
+      // Inside the shell, the shell's own global options are the line's defaults.
+      invocation = new Invocation(env, held.map(h -> h.inherit(typed)).orElse(typed), held);
     }
     return invocation;
   }

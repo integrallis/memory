@@ -61,13 +61,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   then ran every line through a fresh single-shot invocation that opened (and closed) its own, so
   the embedder loaded again for every command; it now opens the backend once, runs each command on
   it and closes it on exit. Embedded, the shell creates the store directory if missing and holds the
-  store lock for the session (another `memory` process on that store exits busy, 5, meanwhile). A
-  line is split by JLine's parser, so quoted text reaches a command as one argument (it was split on
-  whitespace); tab completes each command's options and option values from the picocli parser (it
-  offered only command names and global options); a line naming another backend or principal than
-  the shell's is refused as a usage error, and so is `shell` inside the shell. `ShellCommandTest` drives the
-  real shell through a headless JLine terminal: remember and recall, completion, history across a
-  restart, one embedder open for the session. The under-2-s warm start is not measured.
+  store lock for the session (another `memory` process on that store exits busy, 7, meanwhile).
+  Each line takes the shell's global options (`--store`, `--server`, `--user`, ...) as its
+  defaults. A line is split as a POSIX shell splits it (it was split on whitespace): quotes group
+  words, `""` is an empty argument, a backslash escapes the next character, and an unclosed quote is
+  a usage error rather than text. Tab completes each command's options and option values from the
+  picocli parser (it offered only command names and global options). A line that selects another
+  backend or principal than the shell's is refused as a usage error, and so is `shell` inside the
+  shell. The shell exits 0 when every line succeeded, otherwise with the last failing line's code.
+  `ShellCommandTest` drives the real shell through a headless JLine terminal: remember and recall
+  (also under `--store`, `--user` and `--server`), completion, history across a restart, one
+  embedder open for the session. The under-2-s warm start is not measured.
 - Removals reach the server's consolidation tiers after a restart, and deduplication and
   maintenance retirements reach them at all (#566, #567). Tiers are built on a segment's first
   admission, so after a restart a `DELETE`, a forgotten turn, a forget apply or a compaction fold
