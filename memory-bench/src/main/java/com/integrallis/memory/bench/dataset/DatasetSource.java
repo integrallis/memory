@@ -83,7 +83,18 @@ public record DatasetSource(String key, String vendoredPath, String url, String 
               "locomo",
               null,
               "https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json",
-              null));
+              null),
+          // Derived, not downloaded: memory-bench/harness/admission_dataset.py build writes it from
+          // pinned published inputs (#35); see memory-bench/harness/ADMISSION-DATASET.md.
+          "admission-v1",
+          new DatasetSource(
+              "admission-v1",
+              null,
+              null,
+              "a8fd062e56a31a4d3343e4a636f153ee67c071e2bec61f980412d1fd293196b0"));
+
+  private static final String DERIVE_ADMISSION =
+      "python3 -I memory-bench/harness/admission_dataset.py build --sources <dir> --fetch --out ";
 
   public static DatasetSource named(String key) {
     var source = CATALOGUE.get(key);
@@ -120,6 +131,11 @@ public record DatasetSource(String key, String vendoredPath, String url, String 
     var cached = cacheDirectory().resolve(key + ".json");
     if (Files.isRegularFile(cached)) {
       return verified(cached);
+    }
+    if (url == null && vendoredPath == null) {
+      throw new IllegalStateException(
+          "dataset '%s' is derived, not downloaded, and is not at %s. Derive it with: %s%s"
+              .formatted(key, cached, DERIVE_ADMISSION, cached));
     }
     if (url == null) {
       throw new IllegalStateException(
