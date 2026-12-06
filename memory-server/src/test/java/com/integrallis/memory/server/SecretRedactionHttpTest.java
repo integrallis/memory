@@ -167,4 +167,51 @@ class SecretRedactionHttpTest {
         .andExpect(jsonPath("$.data.text").value(text));
     assertThat(redacted()).isEqualTo(before);
   }
+
+  /**
+   * Review of #591: a key in a structured field (subject, object, topics, entities) was served back
+   * verbatim, the subject lowercased. Every caller-supplied string is redacted before it is stored,
+   * so no read returns the key in any case.
+   */
+  @Test
+  void aKeyInAStructuredFieldIsNeverReadBack() throws Exception {
+    var user = "secrets-" + UUID.randomUUID();
+    var body = new java.util.HashMap<String, Object>();
+    body.put("userId", user);
+    body.put("memoryType", "semantic");
+    body.put("authority", "HUMAN");
+    body.put("text", "The CI pipeline signs in to the artifact bucket.");
+    body.put("subject", AWS_KEY);
+    body.put("predicate", "signs in with");
+    body.put("object", "access key " + AWS_KEY);
+    body.put("topics", java.util.List.of("ci", AWS_KEY));
+    body.put("entities", java.util.List.of(AWS_KEY, "artifact bucket"));
+    var created =
+        mvc.perform(
+                post("/api/v1/memories")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(body)))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    var id = json.readTree(created).path("data").path("id").asString();
+
+    for (var response :
+        java.util.List.of(
+            created,
+            mvc.perform(get("/api/v1/memories/semantic/" + id).param("userId", user))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(),
+            mvc.perform(get("/api/v1/records").param("userId", user))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString())) {
+      assertThat(response.toLowerCase(java.util.Locale.ROOT))
+          .doesNotContain(AWS_KEY.toLowerCase(java.util.Locale.ROOT));
+    }
+  }
 }

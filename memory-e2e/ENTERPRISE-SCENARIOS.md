@@ -488,7 +488,7 @@ Existing scenarios this builds on: 03 (review), 04 (events), 07 (user and tenant
   text from hosted model endpoints going into logs and exceptions.
 - **Gap.** No secret detection on stored content.
 - **Fixed (#463).** Owner decision: redact on write. `SecretRedactor` replaces the key with
-  `[REDACTED:openai-key]` before the memory is stored, so no read can return it.
+  `[REDACTED:stripe-key]` before the memory is stored, so no read can return it.
 
 ### ent-14 offboarding-erases-the-person-keeps-the-decisions
 
