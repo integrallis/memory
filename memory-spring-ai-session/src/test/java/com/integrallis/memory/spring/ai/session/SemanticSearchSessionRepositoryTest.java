@@ -293,4 +293,52 @@ class SemanticSearchSessionRepositoryTest {
 
     assertThat(repository.cachedEmbeddings()).isZero();
   }
+
+  @Test
+  void aRemovalLandingWhileASearchEmbedsLeavesNoEmbeddingBehind() {
+    // Third review: the search put an embedding back after the removal had evicted the session.
+    var memoryStore =
+        MemorySessionRepository.builder()
+            .documents(new InMemoryDocumentStore())
+            .tenant("acme")
+            .build();
+    var armed = new java.util.concurrent.atomic.AtomicBoolean();
+    var concepts = conceptEmbedder();
+    Embedder racing =
+        new Embedder() {
+          @Override
+          public float[] embed(String text) {
+            if (armed.getAndSet(false)) {
+              memoryStore.delete("chat-1"); // an erasure lands while the search embeds
+            }
+            return concepts.embed(text);
+          }
+
+          @Override
+          public int dimension() {
+            return concepts.dimension();
+          }
+        };
+    var searching =
+        SemanticSearchSessionRepository.builder()
+            .delegate(memoryStore)
+            .embedder(racing)
+            .minSimilarity(0.5)
+            .build();
+    searching.save(
+        Session.builder()
+            .id("chat-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "jordan")
+            .build());
+    for (var said : List.of("Where is my invoice?", "The bill for March has not arrived.")) {
+      searching.appendEvent(
+          SessionEvent.builder().sessionId("chat-1").message(new UserMessage(said)).build());
+    }
+
+    armed.set(true);
+    searching.searchEvents("chat-1", EventQuery.keyword("invoice"));
+
+    assertThat(memoryStore.findById("chat-1")).isNull();
+    assertThat(searching.cachedEmbeddings()).isZero();
+  }
 }
