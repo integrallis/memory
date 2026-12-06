@@ -1,0 +1,76 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:generateBuildInfo
+> Task :memory-server:processResources
+> Task :memory-server:classes
+> Task :memory-server:jar
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources UP-TO-DATE
+> Task :memory-bench:classes UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:summarySurvivalSweep
+WARNING: Using incubator modules: jdk.incubator.vector
+LongMemEval: skipped 21 questions with no flagged answering turn
+locomo         claims                 cases=10 claims=2541 current=2541 retrievable=2541->2541 lost=0 citing=0 folded=5882 summaries=10 223.1s
+locomo         claims:spo-episodic    cases=10 claims=2541 current=2541 retrievable=2541->2541 lost=0 citing=0 folded=5882 summaries=10 257.9s
+locomo         claims:bare-episodic   cases=10 claims=2541 current=0 retrievable=2541->0 lost=2541 citing=10 folded=8423 summaries=10 187.6s
+Exception in thread "main" com.integrallis.memory.bench.SummarySurvivalSweep$StopRuleReached: wall-time stop rule reached; no result written
+	at com.integrallis.memory.bench.SummarySurvivalSweep.checkDeadline(SummarySurvivalSweep.java:650)
+	at com.integrallis.memory.bench.SummarySurvivalSweep.measureClaims(SummarySurvivalSweep.java:700)
+	at com.integrallis.memory.bench.SummarySurvivalSweep.main(SummarySurvivalSweep.java:953)
+
+> Task :memory-bench:summarySurvivalSweep FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':memory-bench:summarySurvivalSweep'.
+> Process 'command '~/.sdkman/candidates/java/25.0.3-tem/bin/java'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 1h 1m 28s
+24 actionable tasks: 4 executed, 20 up-to-date
+exit 1 wall 3693s
