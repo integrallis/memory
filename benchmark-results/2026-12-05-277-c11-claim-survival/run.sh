@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # C11 (#277): the survival sweep's claims arms on LoCoMo-10 and LongMemEval-S, verbatim summariser.
 # MEMORY_DATASETS names the memory-datasets directory (default: beside the repository).
-# Stop rule (README): the sweep stops itself between cases at 3,600 s and writes no result; the
-# gradle client is also killed at 3,900 s as a backstop.
+# Stop rule (README): the sweep stops itself between cases at 7,200 s and writes no result; the
+# gradle client is also killed at 7,500 s (Amendment 1) as a backstop.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -15,13 +15,14 @@ git -C "$ROOT" rev-parse HEAD > "$RAW/run.commit"
 ( cd "$DATASETS/cache" && shasum -a 256 locomo10.json longmemeval-s.json ) > "$RAW/datasets.sha256"
 set +e
 start=$(date +%s)
-(cd "$ROOT" && perl -e 'alarm shift; exec @ARGV' 3900 ./gradlew :memory-bench:summarySurvivalSweep \
+(cd "$ROOT" && perl -e 'alarm shift; exec @ARGV' 7500 ./gradlew :memory-bench:summarySurvivalSweep \
     --max-workers=2 --no-daemon \
     -PmemoryDatasets="$DATASETS" \
     -Psurvival.arms=claims,claims:spo-episodic,claims:bare-episodic \
     -Psurvival.datasets=locomo,longmemeval-s \
     -Psurvival.summarizer=verbatim \
-    -Psurvival.wallSeconds=3600 \
+    -Psurvival.wallSeconds=7200 \
+    -Psurvival.sample=100:277 \
     -Psurvival.protocol=benchmark-results/2026-12-05-277-c11-claim-survival/README.md \
     -PsurvivalOut="$RAW/result.json") 2>&1 \
     | python3 "$ROOT/memory-bench/harness/home_paths.py" filter | tee "$RAW/run.log"
