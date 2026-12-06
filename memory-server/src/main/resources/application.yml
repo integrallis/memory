@@ -382,6 +382,14 @@ memory:
       # server stops. Off by default: the #289 gate arms have not run. /api/v1/config reports it as
       # rerankDifficultyGate.
       difficulty-gate: ${MEMORY_RERANK_DIFFICULTY_GATE:0}
+    consolidation:
+      # How the consolidation tier cuts sections (#282, ledger C14): arrival (a section every
+      # section-size arrivals, as always), event-time (a window of section-size x arc-size sources,
+      # the earliest by occurredAt cut first) or session (as event-time, and a section never
+      # crosses a session). Arrival by default: only the deterministic leg is measured
+      # (benchmark-results/2026-12-05-282-event-time-sections); the judged leg is unmeasured.
+      # /api/v1/config reports it as consolidationOrder.
+      order: ${MEMORY_CONSOLIDATION_ORDER:arrival}
     testing:
       # Test infrastructure, never for a deployment. enabled is the test-only switch: every setting
       # below stops the server at startup unless it is true, and /api/v1/config reports it

@@ -28,8 +28,8 @@ import org.springframework.test.context.ActiveProfiles;
 
 /**
  * #282 (C14): {@code memory.server.consolidation.order=event-time} reaches the tier the server
- * builds and is reported on {@code /api/v1/config}. Sections of two, arcs of two: the tier waits for
- * a window of four sources and cuts the two earliest by {@code occurredAt}, whatever order they
+ * builds and is reported on {@code /api/v1/config}. Sections of two, arcs of two: the tier waits
+ * for a window of four sources and cuts the two earliest by {@code occurredAt}, whatever order they
  * arrived in. {@link ConsolidationOrderDefaultHttpTest} is the arrival control.
  */
 @SpringBootTest(
