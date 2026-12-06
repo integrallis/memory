@@ -23,8 +23,8 @@ import com.integrallis.memory.api.provenance.Attestation;
 import com.integrallis.memory.api.text.CharactersPerTokenEstimator;
 import com.integrallis.memory.api.text.TokenEstimator;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -98,14 +98,17 @@ public final class ContextAssembler {
     Objects.requireNonNull(ranked, "ranked");
     Objects.requireNonNull(profile, "profile");
     var index = strategy == PackingStrategy.INDEX;
-    // What the packer sees: the memories themselves, or their index lines. Identity maps each
-    // entry back to the memory it stands for.
+    // What the packer sees: the memories themselves, or their index lines. The id maps each entry
+    // back to the memory it stands for and to the entry this assembler built, so a packer may
+    // answer with equal copies (or rebuilt records) and what is costed and rendered is still ours.
     var entries = new ArrayList<MemoryRecord>(ranked.size());
-    var memoryOf = new IdentityHashMap<MemoryRecord, MemoryRecord>();
+    var memoryOf = new HashMap<String, MemoryRecord>();
+    var entryOf = new HashMap<String, MemoryRecord>();
     for (var memory : ranked) {
       var entry = index ? memory.withContent(indexLine(memory)) : memory;
       entries.add(entry);
-      memoryOf.put(entry, memory);
+      memoryOf.putIfAbsent(memory.id(), memory);
+      entryOf.putIfAbsent(memory.id(), entry);
     }
     var profileCost = profile.isEmpty() ? 0 : estimator.estimateTokens(profileHeader + profile);
     var headerCost =
@@ -124,9 +127,15 @@ public final class ContextAssembler {
       packed = new ArrayList<>();
       if (room > 0) {
         // The packer chooses; the ceiling is re-checked here so it holds whatever the packer is.
-        for (var entry : packer.pack(entries, estimator, room).records()) {
+        var chosen = new HashSet<String>();
+        for (var answered : packer.pack(entries, estimator, room).records()) {
+          var entry = entryOf.get(answered.id());
+          if (entry == null || !chosen.add(answered.id())) {
+            // Not one it was given, or given twice: the packer's answer stops here.
+            break;
+          }
           var cost = estimator.estimateTokens(entry.content());
-          if (!memoryOf.containsKey(entry) || entryCost + cost > room) {
+          if (entryCost + cost > room) {
             break;
           }
           packed.add(entry);
@@ -136,14 +145,13 @@ public final class ContextAssembler {
     }
 
     var included = new ArrayList<MemoryRecord>(packed.size());
-    Set<MemoryRecord> kept = Collections.newSetFromMap(new IdentityHashMap<>());
+    Set<String> kept = new HashSet<>();
     for (var entry : packed) {
-      var memory = memoryOf.get(entry);
-      if (kept.add(memory)) {
-        included.add(memory);
+      if (kept.add(entry.id())) {
+        included.add(memoryOf.get(entry.id()));
       }
     }
-    var dropped = ranked.stream().filter(memory -> !kept.contains(memory)).toList();
+    var dropped = ranked.stream().filter(memory -> !kept.contains(memory.id())).toList();
     if (included.isEmpty()) {
       return new PackedContext("", strategy, budgetTokens, 0, List.of(), dropped);
     }
