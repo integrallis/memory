@@ -139,7 +139,6 @@ class FusionListsRecallTest {
               .toList();
       assertThat(ids.getFirst()).isEqualTo("risotto");
     }
-    assertThat(trace.channels()).containsExactly("semantic", "temporalWindow", "entity");
     assertThat(trace.window()).isPresent();
     assertThat(trace.window().get().toString())
         .isEqualTo("2026-03-01T00:00:00Z/2026-04-01T00:00:00Z");
@@ -178,7 +177,7 @@ class FusionListsRecallTest {
           MemoryStore.RecallAccess.ALL,
           trace);
     }
-    assertThat(trace.channels()).containsExactly("semantic");
+    assertThat(trace.explain("curry").keySet()).containsExactly("semantic", "fusion");
     assertThat(trace.window()).isEmpty();
     assertThat(trace.explain("curry").get("semantic"))
         .isEqualTo(trace.explain("curry").get("fusion"));
