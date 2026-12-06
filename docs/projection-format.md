@@ -445,9 +445,13 @@ write bypasses it.
   `okf-agent-memory` release `v0.7.2` (MIT), whose tag is commit `d0139dc`, the commit the port
   reads. `PinnedOkfBinary` (memory-core test sources) downloads the release asset for the host
   (linux or darwin, amd64 or arm64) into `memory-core/build/okf-validator/`, and checks its SHA-256
-  against the release's `checksums.txt` digest pinned in the source. It fails closed: a mismatch, a
-  failed download or an unknown platform fails the test, and a file that does not match is deleted.
-  The binary is used only by tests and is in no jar, distribution or image. What it shows:
+  against the release's `checksums.txt` digest pinned in the source. A digest mismatch, of a
+  download or of a cached file, fails the test and the file is deleted.
+  The binary is used only by tests and is in no jar, distribution or image. The check fetches the
+  binary on its first run and reuses the verified copy after that. Offline and uncached, the tests
+  skip with the reason, as the repo's real-model tests do; CI sets `MEMORY_REQUIRE_OKF_BINARY=1`,
+  so there an unavailable binary fails, and caches it keyed on the pinned digest. The owner chose
+  this pinned check on #13. What it shows:
   - The fixture passes it with no error, warning, gate finding, broken link or orphan
     (`ProjectionFormatTest.theFixturePassesTheRealOkfValidateUnderStrictAndDrift`).
   - Each broken copy above is reported by the tool in the same list as by the port

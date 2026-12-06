@@ -208,14 +208,17 @@ class OkfBinaryConformanceTest {
         .hasMessageContaining("checksum mismatch");
   }
 
-  /** A child that never exits is stopped, not waited on forever; its stderr stays out of the JSON. */
+  /**
+   * A child that never exits is stopped, not waited on forever; its stderr stays out of the JSON.
+   */
   @Test
   void aHungChildIsStoppedAndStderrStaysOutOfTheReport() throws IOException {
     var script = dir.resolve("fake-okf");
     Files.writeString(script, "#!/bin/sh\necho '{}'\necho noise >&2\nexec sleep 600\n");
     script.toFile().setExecutable(true);
 
-    assertThatThrownBy(() -> PinnedOkfBinary.run(script, java.time.Duration.ofSeconds(2), "validate"))
+    assertThatThrownBy(
+            () -> PinnedOkfBinary.run(script, java.time.Duration.ofSeconds(2), "validate"))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("did not finish");
 

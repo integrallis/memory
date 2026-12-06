@@ -7,7 +7,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - The projection fixture is checked against the real `okf validate` binary, not only its port
   (#13). Tests download `okf-agent-memory` release `v0.7.2` (MIT; tag = commit `d0139dc`, the
   commit `OkfValidator` ports), verify the asset's SHA-256 against the pinned `checksums.txt`
-  digest, and fail closed on a mismatch, a failed download or an unsupported platform
+  digest, and fail on a mismatch of a download or a cached file; offline and uncached they skip
+  with the reason, except under `MEMORY_REQUIRE_OKF_BINARY=1`, which CI sets (with a cache keyed on
+  the pinned digest)
   (`PinnedOkfBinary`, test sources only, cached under `memory-core/build/okf-validator/`; never
   packaged). The fixture passes `okf validate --strict --drift` clean; every broken copy the port
   must catch, the tool reports in the same list; an export of the pinned example bundles passes,

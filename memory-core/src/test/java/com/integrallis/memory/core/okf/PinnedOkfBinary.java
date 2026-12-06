@@ -45,9 +45,11 @@ import java.util.concurrent.TimeUnit;
  * release's {@code checksums.txt} line for that asset, and GitHub's own asset digest agrees (both
  * read 2026-12-05).
  *
- * <p>The fetch fails closed: an unknown host platform, a failed download or a digest mismatch
- * throws, and a file whose digest does not match is deleted rather than kept. A cached binary is
- * re-hashed before every use, so a file changed after download is refused too.
+ * <p>The fetch fails closed on identity: a digest mismatch, of a download or of a cached file,
+ * throws {@link FetchRefused} and the file is deleted; a cached binary is re-hashed before every
+ * use. Absence is different: with no release asset for the platform, no network or a non-200 answer
+ * ({@link Unavailable}), the tests skip with the reason, because the default build stays offline
+ * (AGENTS.md), unless {@value #REQUIRED_ENV}=1 requires the binary, as CI does.
  */
 public final class PinnedOkfBinary {
 
@@ -64,8 +66,14 @@ public final class PinnedOkfBinary {
           "okf-darwin-amd64", "40c40703ae7a248aa3341b42b3bb69e1653d4a4c6645c2e7cc25f5778213c33a",
           "okf-darwin-arm64", "5d9e3be844c47b978dfcbc3430d4c1bc8d606705d8817a6c7d695fa06f476318");
 
-  /** Thrown when the binary cannot be fetched and proven to be the pinned one. */
-  static final class FetchRefused extends IllegalStateException {
+  /**
+   * The environment variable that makes the binary required: set to {@code 1} (CI), an unavailable
+   * binary fails the tests instead of skipping them, so a skip cannot hide a regression there.
+   */
+  public static final String REQUIRED_ENV = "MEMORY_REQUIRE_OKF_BINARY";
+
+  /** Thrown when the binary cannot be proven to be the pinned one: a digest mismatch. Fails. */
+  static class FetchRefused extends IllegalStateException {
     @java.io.Serial private static final long serialVersionUID = 1L;
 
     FetchRefused(String message) {
@@ -73,6 +81,22 @@ public final class PinnedOkfBinary {
     }
 
     FetchRefused(String message, Throwable cause) {
+      super(message, cause);
+    }
+  }
+
+  /**
+   * Thrown when no binary could be had at all: no release asset for this platform, no network, a
+   * non-200 answer. Skips the tests unless {@link #REQUIRED_ENV} requires the binary.
+   */
+  static final class Unavailable extends FetchRefused {
+    @java.io.Serial private static final long serialVersionUID = 1L;
+
+    Unavailable(String message) {
+      super(message);
+    }
+
+    Unavailable(String message, Throwable cause) {
       super(message, cause);
     }
   }
@@ -92,7 +116,7 @@ public final class PinnedOkfBinary {
         };
     var asset = "okf-" + goos + "-" + goarch;
     if (goos == null || goarch == null || !SHA256.containsKey(asset)) {
-      throw new FetchRefused(
+      throw new Unavailable(
           "no pinned okf " + RELEASE + " binary for os.name=" + os + " os.arch=" + arch);
     }
     return asset;
@@ -102,6 +126,43 @@ public final class PinnedOkfBinary {
   static Path cacheDir() {
     var configured = System.getProperty("okf.validator.cache");
     return Path.of(configured != null ? configured : "build/okf-validator").resolve(RELEASE);
+  }
+
+  /**
+   * The pinned binary, or the test skipped (offline, the repo's default build) or failed (under
+   * {@link #REQUIRED_ENV}=1) when it cannot be had. A digest mismatch always fails.
+   */
+  public static Path binaryOrSkip() {
+    return available(PinnedOkfBinary::binary, "1".equals(System.getenv(REQUIRED_ENV)));
+  }
+
+  /**
+   * {@code fetch}'s binary; an {@link Unavailable} becomes a skip, or a failure when {@code
+   * required}. Any other refusal (a digest mismatch) propagates and fails.
+   */
+  static Path available(java.util.function.Supplier<Path> fetch, boolean required) {
+    try {
+      return fetch.get();
+    } catch (Unavailable e) {
+      if (required) {
+        throw new AssertionError(
+            "the pinned okf "
+                + RELEASE
+                + " binary is required ("
+                + REQUIRED_ENV
+                + "=1) and is"
+                + " unavailable: "
+                + e.getMessage(),
+            e);
+      }
+      org.junit.jupiter.api.Assumptions.abort(
+          "the pinned okf "
+              + RELEASE
+              + " binary is not cached and could not be fetched (offline?);"
+              + " skipping. "
+              + e.getMessage());
+      throw e;
+    }
   }
 
   /** The pinned binary for this host, downloaded and verified on first use. */
@@ -117,11 +178,22 @@ public final class PinnedOkfBinary {
   static Path fetch(URI from, String sha256, Path target) {
     try {
       if (Files.exists(target)) {
-        if (sha256(target).equals(sha256)) {
+        var cached = sha256(target);
+        if (cached.equals(sha256)) {
           target.toFile().setExecutable(true);
           return target;
         }
+        // A cached file that is not the pinned binary was changed after download: refused and
+        // deleted, never silently replaced, so the change is seen (the next run fetches afresh).
         Files.delete(target);
+        throw new FetchRefused(
+            "checksum mismatch for cached "
+                + target
+                + ": expected sha256 "
+                + sha256
+                + ", got "
+                + cached
+                + "; deleted");
       }
       Files.createDirectories(target.getParent());
       var partial =
@@ -137,7 +209,7 @@ public final class PinnedOkfBinary {
                 HttpRequest.newBuilder(from).timeout(Duration.ofMinutes(5)).GET().build(),
                 HttpResponse.BodyHandlers.ofFile(partial));
         if (response.statusCode() != 200) {
-          throw new FetchRefused("GET " + from + " answered HTTP " + response.statusCode());
+          throw new Unavailable("GET " + from + " answered HTTP " + response.statusCode());
         }
         var actual = sha256(partial);
         if (!actual.equals(sha256)) {
@@ -154,10 +226,10 @@ public final class PinnedOkfBinary {
       }
       return target;
     } catch (IOException e) {
-      throw new FetchRefused("cannot fetch " + from + ": " + e, e);
+      throw new Unavailable("cannot fetch " + from + ": " + e, e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw new FetchRefused("interrupted fetching " + from, e);
+      throw new Unavailable("interrupted fetching " + from, e);
     }
   }
 
@@ -175,7 +247,7 @@ public final class PinnedOkfBinary {
   }
 
   /** What {@code okf validate --json} printed and the exit status it ended with. */
-  public record Run(int exitCode, String json) {
+  public record Run(int exitCode, String json, String stderr) {
 
     /** The parsed {@code --json} report. */
     public Map<String, Object> report() {
@@ -220,24 +292,63 @@ public final class PinnedOkfBinary {
 
   /** Runs {@code okf validate <bundle> <flags...> --json} with the pinned binary. */
   public static Run validate(Path bundle, String... flags) {
-    var command =
-        new ArrayList<String>(List.of(binary().toString(), "validate", bundle.toString()));
-    command.addAll(List.of(flags));
-    command.add("--json");
+    var args = new ArrayList<String>(List.of("validate", bundle.toString()));
+    args.addAll(List.of(flags));
+    args.add("--json");
+    return run(binaryOrSkip(), Duration.ofMinutes(2), args.toArray(String[]::new));
+  }
+
+  /**
+   * Runs {@code binary args...}: stdout is read on its own thread while this one waits at most
+   * {@code timeout} for the exit, so a child that hangs with stdout open is stopped rather than
+   * waited on; stderr goes to a file of its own and never into the JSON.
+   */
+  static Run run(Path binary, Duration timeout, String... args) {
+    var command = new ArrayList<String>(List.of(binary.toString()));
+    command.addAll(List.of(args));
+    Path errFile = null;
+    Process process = null;
     try {
-      var process = new ProcessBuilder(command).redirectErrorStream(true).start();
-      // Read before waiting: a child that fills the pipe would otherwise never exit.
-      var out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-      if (!process.waitFor(2, TimeUnit.MINUTES)) {
+      errFile = Files.createTempFile("okf-stderr", ".txt");
+      process =
+          new ProcessBuilder(command)
+              .redirectError(ProcessBuilder.Redirect.to(errFile.toFile()))
+              .start();
+      var stdout = process.getInputStream();
+      var out =
+          java.util.concurrent.CompletableFuture.supplyAsync(
+              () -> {
+                try {
+                  return new String(stdout.readAllBytes(), StandardCharsets.UTF_8);
+                } catch (IOException e) {
+                  throw new java.io.UncheckedIOException(e);
+                }
+              });
+      if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+        process.descendants().forEach(ProcessHandle::destroyForcibly);
         process.destroyForcibly();
-        throw new IllegalStateException("okf validate did not finish: " + command);
+        throw new IllegalStateException("okf did not finish within " + timeout + ": " + command);
       }
-      return new Run(process.exitValue(), out);
-    } catch (IOException e) {
-      throw new IllegalStateException("cannot run " + command, e);
+      var json = out.get(30, TimeUnit.SECONDS);
+      return new Run(process.exitValue(), json, Files.readString(errFile));
+    } catch (IOException
+        | java.util.concurrent.ExecutionException
+        | java.util.concurrent.TimeoutException e) {
+      throw new IllegalStateException("cannot run " + command + ": " + e, e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException("interrupted running " + command, e);
+    } finally {
+      if (process != null && process.isAlive()) {
+        process.destroyForcibly();
+      }
+      if (errFile != null) {
+        try {
+          Files.deleteIfExists(errFile);
+        } catch (IOException ignored) {
+          // a temp file; the OS reclaims it
+        }
+      }
     }
   }
 }
