@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.packing.ContextPacker;
+import com.integrallis.memory.api.packing.PackingResult;
 import com.integrallis.memory.api.packing.PackingStrategy;
 import com.integrallis.memory.api.text.CharactersPerTokenEstimator;
 import com.integrallis.memory.api.text.TokenEstimator;
@@ -135,5 +137,40 @@ class ContextAssemblerTest {
         .isEqualTo(
             "Profile:\nJordan is a drummer.\n\nRecalled:\n- Jordan likes jazz."
                 + "\n[context: 30/30 tokens, 1 memories]");
+  }
+
+  /**
+   * A packer that answers with equal copies of what it chose, not the instances it was given: a
+   * packer may rebuild records (deserialise, re-wrap) and still mean the same memories.
+   */
+  static final class CopyingPacker implements ContextPacker {
+    @Override
+    public PackingResult pack(List<MemoryRecord> ranked, TokenEstimator estimator, int budget) {
+      var chosen = new GreedyContextPacker().pack(ranked, estimator, budget);
+      var copies = chosen.records().stream().map(r -> r.withContent(r.content())).toList();
+      return new PackingResult(copies, chosen.tokensUsed(), chosen.budgetTokens(), chosen.exact());
+    }
+  }
+
+  @Test
+  void aPackerThatAnswersWithCopiesStillHasItsChoiceInjected() {
+    TokenEstimator tenEach = text -> 10;
+    for (var strategy : PackingStrategy.values()) {
+      var packed =
+          ContextAssembler.builder()
+              .header("Recalled:")
+              .estimator(tenEach)
+              .budgetTokens(strategy == PackingStrategy.INDEX ? 40 : 30)
+              .strategy(strategy)
+              .packer(new CopyingPacker())
+              .build()
+              .assemble(RANKED, "");
+
+      assertThat(packed.included().stream().map(MemoryRecord::id))
+          .as(strategy + ": the copies' memories are injected")
+          .containsExactly("m1", "m2");
+      assertThat(packed.dropped().stream().map(MemoryRecord::id)).containsExactly("m3");
+      assertThat(packed.text()).contains("Jordan likes jazz.", "Jordan lives in Portland.");
+    }
   }
 }
