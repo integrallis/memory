@@ -76,10 +76,24 @@ its token names. The server token is not a credential in this mode, and setting
   | `actsFor`, `capabilities`, `roles`, `groups` | read and reported by `whoami`; enforced by later slices |
   | `notBefore`, `notAfter`, `revoked` | ISO-8601 instants and a flag; outside its window or revoked, the token is 401 |
 
-  An unknown field is refused, so a misspelt `revoked` cannot leave a token live. The file is read
-  again when it changes, so issuing or revoking takes effect on the next request without a restart;
-  a change that does not load (bad JSON, widened permissions) keeps the previous entries and is
-  logged.
+  An unknown field, a key given twice, and a loose type are refused: `revoked` is the JSON boolean
+  `true` or `false` (not `"true"`, `"yes"` or `1`), and `notBefore`/`notAfter` are strings in
+  ISO-8601 instant form such as `"2026-01-01T00:00:00Z"`. So a misspelt or doubled `revoked`
+  cannot leave a token live.
+
+  The server checks the file at most once a second, on a request, and reads it again when its
+  inode, modification time, change time, size or permissions change. Issuing or revoking takes
+  effect within that second without a restart, and a `chmod 600` that changes nothing else is seen
+  too. A change that does not load fails closed:
+  - A file that parses but is refused can only take away. This is the usual case after an atomic
+    swap under the default umask: permissions wider than `0600`. A token stays live only if the
+    last file that loaded holds it and the refused file holds it unchanged and live. Whatever the
+    refused file revokes, removes or changes is denied, and nothing it adds is admitted.
+  - A file that does not parse, or is gone, may hide any revocation, so every token is refused
+    until a file that loads is in place.
+
+  Each refusal is logged. `/api/v1/config` reports it as `identityReloadError` until a file loads:
+  readable by any credential the refused file leaves live, and `none` when the last change loaded.
 - **What request fields may do.** They narrow and never widen; a field that would widen is 403,
   before anything is read or written, and says nothing about what exists:
 
@@ -92,8 +106,9 @@ its token names. The server token is not a credential in this mode, and setting
   | `authority` | one of its `authorities` |
   | `author`, `writer`, `authorRoles` | refused on every route in every mode (unknown body fields are a 400) |
 
-  The tool catalog (`POST /api/v1/memories/tools/{name}`) is narrowed the same way, and writes as
-  `AGENT_TOOL`, so a credential whose `authorities` do not list `AGENT_TOOL` may not call it; an
+  The tool catalog (`POST /api/v1/memories/tools/{name}`) is narrowed the same way. It acts in the
+  credential's tenant: its only one, or `memory.server.tenant` when the credential holds several
+  and that is among them (a 400 otherwise). It writes as `AGENT_TOOL`, so a credential whose `authorities` do not list `AGENT_TOOL` may not call it; an
   OKF import admits as `IMPORT`, so one that does not list `IMPORT` may not import.
   Membership of shared partitions (#459) is not enforced yet: a credential whose `partitions`
   allow a channel reaches every record of it.
@@ -469,8 +484,8 @@ and the notes each kind of end discarded as `sessionStagedFailed`, `sessionStage
 | `POST /api/v1/okf/import` | Import a bundle sent as `files` (relative `.md` path to text) into the caller's scope (#19), with `userId`, `namespace` and an optional `agentId`. Each concept is admitted with authority `IMPORT` (dedup, contradiction, the write policy) after the secured store's checks; the answer is the import report (`declaredVersion`, `counts`, `items`, `homeless`, `timestampWarnings`). 403 with nothing read when the scope's write policy does not admit `IMPORT`; 422, with the validator's findings as `data` (`errors`, `warnings`, `gateFindings`, `brokenLinks`, `orphans`), when the OKF validator finds errors in the bundle, and nothing of it is imported; 400 for a path that is not a relative `.md` file inside the bundle, or for paths that collide (a file that is also a directory, names differing only in case); 413 for a bundle over `memory.server.okf.max-files` files or `max-bytes` bytes, before anything is written. The records and every verification the bundle carries take the trust the server's TrustPolicy gives the source `okf-import`; when that is above `REPORTED`, only the `okf-import` `X-Trust-Credential` may import, and any other request is 403 before anything is read. `/api/v1/config` reports `okf`. |
 | `POST /api/v1/attachments` | Attach a principal to another scope, `READ_ONLY` or `READ_WRITE`. A read-only attachment cannot be widened. With a data directory, attachments are kept in `attachments.log` there and survive a restart; without one they last as long as the process. `/api/v1/config` reports which (`attachmentsPersisted`) and how many attachments exist (`attachments`, a count; it names nobody). |
 | `GET /api/v1/attachments?userId=&namespace=` | **Breaking change in the #489 release:** `userId` is required (400 without it), where the route used to take nothing and list every tenant's attachments. The attachments that concern the caller: its own, and those onto its own segment. The answer to `POST` lists the same; neither names another principal's attachment to another segment. |
-| `GET /api/v1/whoami` | What the presented credential resolved to: `identity` (`asserted` or `credential`), and under a credential `principal`, `type`, `keyId`, `tenants`, `partitions`, `agents`, `actsFor`, `capabilities`, `sources`, `authorities`, `roles`, `groups` and `clearance`. Never the secret or its digest. Under the server token every list is `*` and there is no `principal`: each request names its own. |
-| `GET /api/v1/config` | Every setting that changes what a result means (including `maxRequestBytes`: every API request body over `memory.server.max-request-bytes` is answered 413 before it is parsed): index, embedder, stage models and their routes, profile, bind address, authentication mode, counters. Identity: `identity` (`asserted` or `credential`), `identityPrincipalsFile` (the file, or `none`), and the caller's own `callerPrincipal` (`asserted` under the server token), `callerKeyId` and `callerTenants`. The write policy is reported as `admissionPolicy`, the default policy only (`default: admit=... supersede=...`), and `admissionPolicyOverrides`, how many segments have their own policy; `profile.admission.scopes` is the same count for the profile. No segment is named. `profileHash` covers each override's policy but not the segment it names, so it cannot confirm a guessed segment: renaming an override's segment, or moving policies between segments, leaves the hash unchanged; changing the default policy, any other profile field, or the set of override policies changes it. Two profiles that restrict different tenants the same way therefore share a hash. The boot log likewise prints the default policy and the override count. |
+| `GET /api/v1/whoami` | What the presented credential resolved to: `identity` (`asserted` or `credential`), and under a credential `principal`, `type`, `keyId`, `tenants`, `partitions`, `agents`, `actsFor`, `capabilities`, `sources`, `authorities`, `roles`, `groups` and `clearance`. Never the secret or its digest. Under the server token there is no `principal`, since each request names its own; `tenants`, `partitions`, `agents`, `actsFor`, `capabilities`, `sources` and `authorities` are `["*"]`, `roles` and `groups` are `[]`, and `clearance` is `INTERNAL`. |
+| `GET /api/v1/config` | Every setting that changes what a result means (including `maxRequestBytes`: every API request body over `memory.server.max-request-bytes` is answered 413 before it is parsed): index, embedder, stage models and their routes, profile, bind address, authentication mode, counters. Identity: `identity` (`asserted` or `credential`), `identityPrincipalsFile` (the file, or `none`), `identityReloadError` (why the last change to that file did not load, or `none`), and the caller's own `callerPrincipal` (`asserted` under the server token), `callerKeyId` and `callerTenants`. The write policy is reported as `admissionPolicy`, the default policy only (`default: admit=... supersede=...`), and `admissionPolicyOverrides`, how many segments have their own policy; `profile.admission.scopes` is the same count for the profile. No segment is named. `profileHash` covers each override's policy but not the segment it names, so it cannot confirm a guessed segment: renaming an override's segment, or moving policies between segments, leaves the hash unchanged; changing the default policy, any other profile field, or the set of override policies changes it. Two profiles that restrict different tenants the same way therefore share a hash. The boot log likewise prints the default policy and the override count. |
 
 ### Optional structured interfaces
 

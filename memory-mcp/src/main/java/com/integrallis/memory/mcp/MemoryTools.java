@@ -93,9 +93,12 @@ public final class MemoryTools {
     return new MemoryTools(memory, tenant, clock, callers, false);
   }
 
-  /** The tenant every call of this catalog acts in. */
+  /**
+   * The tenant a call of this catalog acts in: the configured one, unless the {@link ToolCallers}
+   * bind the call to another (the server's credential resolver answers the credential's tenant).
+   */
   public String tenant() {
-    return tenant;
+    return callers.tenant(tenant);
   }
 
   /**
@@ -449,7 +452,7 @@ public final class MemoryTools {
           var results =
               memory.recall(
                   principal(args),
-                  MemoryScope.of(tenant, userId),
+                  MemoryScope.of(tenant(), userId),
                   text(args, "query", null),
                   limit,
                   filter,
@@ -493,14 +496,14 @@ public final class MemoryTools {
               trace == null
                   ? memory.recall(
                       principal(args),
-                      MemoryScope.of(tenant, userId),
+                      MemoryScope.of(tenant(), userId),
                       text(args, "query", null),
                       Math.max(1, limit),
                       filter,
                       touch)
                   : memory.recall(
                       principal(args),
-                      MemoryScope.of(tenant, userId),
+                      MemoryScope.of(tenant(), userId),
                       text(args, "query", null),
                       Math.max(1, limit),
                       filter,
@@ -534,7 +537,7 @@ public final class MemoryTools {
           var userId = text(args, "userId", null);
           var found =
               memory.get(
-                  principal(args), MemoryScope.of(tenant, userId), text(args, "memoryId", null));
+                  principal(args), MemoryScope.of(tenant(), userId), text(args, "memoryId", null));
           if (found.isEmpty()) {
             return "No such memory.";
           }
@@ -559,7 +562,7 @@ public final class MemoryTools {
           var retired =
               memory.invalidate(
                   principal(args),
-                  MemoryScope.of(tenant, userId),
+                  MemoryScope.of(tenant(), userId),
                   id,
                   InvalidationReason.RETRACTED);
           return retired
@@ -819,12 +822,12 @@ public final class MemoryTools {
    * {@link ToolCallers}' answer (#458 S1).
    */
   private Principal principal(Map<String, Object> args) {
-    return callers.principal(tenant, text(args, "userId", null), text(args, "agentId", ""));
+    return callers.principal(tenant(), text(args, "userId", null), text(args, "agentId", ""));
   }
 
   /** The user's segment, narrowed to the calling agent when the call names one (#83). */
   private MemoryScope scopeOf(Map<String, Object> args) {
-    var scope = MemoryScope.of(tenant, text(args, "userId", null));
+    var scope = MemoryScope.of(tenant(), text(args, "userId", null));
     var agentId = callers.agent(text(args, "agentId", ""));
     return agentId == null || agentId.isEmpty() ? scope : scope.withAgent(agentId);
   }

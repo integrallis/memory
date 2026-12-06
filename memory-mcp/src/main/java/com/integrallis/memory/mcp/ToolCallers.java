@@ -43,6 +43,14 @@ public interface ToolCallers {
     return agentId;
   }
 
+  /**
+   * The tenant a call acts in, given the catalog's configured one: that one, unless the caller is
+   * bound to another.
+   */
+  default String tenant(String configured) {
+    return configured;
+  }
+
   /** The call names its principal: the user, or the agent it names acting for the user (#83). */
   ToolCallers ASSERTED = new Asserted();
 

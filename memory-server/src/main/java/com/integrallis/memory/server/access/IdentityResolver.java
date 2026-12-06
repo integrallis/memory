@@ -23,7 +23,7 @@ import java.util.Optional;
  * not resolve is 401. The bootstrap token and the principals file are the two resolvers; which one
  * runs is {@code memory.server.auth}.
  */
-public interface IdentityResolver {
+public interface IdentityResolver extends AutoCloseable {
 
   /**
    * The binding an {@code Authorization} header value presents.
@@ -35,6 +35,10 @@ public interface IdentityResolver {
 
   /** {@code asserted} or {@code credential}: what a resolved binding's identity rests on. */
   String identity();
+
+  /** Releases what the resolver holds; nothing by default. */
+  @Override
+  default void close() {}
 
   /** The principals file, for {@code /api/v1/config}; empty for the bootstrap token. */
   default Optional<PrincipalsFile> principals() {
@@ -63,6 +67,8 @@ public interface IdentityResolver {
 
   /** The principals file: a live entry's token resolves to that entry's binding, nothing else. */
   static IdentityResolver principals(PrincipalsFile file) {
+    // While this resolver is in force nothing is served as asserted, in a request or outside one.
+    RequestIdentity.setRefuseOutsideRequests(true);
     return new IdentityResolver() {
       private static final String BEARER = "bearer ";
 
@@ -84,6 +90,11 @@ public interface IdentityResolver {
       @Override
       public Optional<PrincipalsFile> principals() {
         return Optional.of(file);
+      }
+
+      @Override
+      public void close() {
+        RequestIdentity.setRefuseOutsideRequests(false);
       }
     };
   }

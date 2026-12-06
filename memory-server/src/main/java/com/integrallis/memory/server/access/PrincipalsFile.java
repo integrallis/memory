@@ -61,10 +61,25 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>The key id selects the entry, so verifying a token is one lookup and one {@link
  * MessageDigest#isEqual}. The file must be readable by its owner only, as the token file is ({@link
  * ApiTokens}); at start a wider file, a missing one or one that does not parse stops the server.
- * The file is re-read whenever its modification time or size changes, checked on every
- * authentication: a revocation applies to the next request, without a restart. A change that does
- * not load (it does not parse, or its permissions widened) keeps the previous table and is logged;
- * it never falls back to admitting.
+ * The file is checked at most once per {@link #CHECK_INTERVAL}, on an authentication, with one read
+ * of its attributes, and re-read when its inode, modification time, change time, size or
+ * permissions differ from the last reading: a revocation applies within that interval, without a
+ * restart, and a {@code chmod 600} that changes nothing else is seen too.
+ *
+ * <p>A change that does not load fails closed, and never falls back to admitting:
+ *
+ * <ul>
+ *   <li>a file that parses but is refused (its permissions are wider than {@code 0600}, the usual
+ *       result of an atomic swap under the default umask) can only take away: an entry stays live
+ *       only if the last file that loaded held it and the refused one holds it unchanged and live,
+ *       so whatever the refused file revokes, removes or changes is denied and nothing it adds is
+ *       admitted;
+ *   <li>a file that does not parse, or is gone, may hide any revocation, so every token is refused
+ *       until a file that loads is in place.
+ * </ul>
+ *
+ * <p>The refusal is logged and reported by {@link #reloadError()} ({@code identityReloadError} on
+ * {@code /api/v1/config}) until a file loads.
  */
 public final class PrincipalsFile {
 
@@ -97,7 +112,19 @@ public final class PrincipalsFile {
           "notBefore",
           "notAfter",
           "revoked");
-  private static final JsonMapper JSON = JsonMapper.builder().build();
+
+  /** Duplicate keys are refused: {@code "revoked":true,"revoked":false} must not read as live. */
+  private static final JsonMapper JSON =
+      JsonMapper.builder()
+          .enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+          .build();
+
+  /**
+   * The longest a change to the file waits to be seen: the file's attributes are read at most once
+   * per interval, on an authentication, so a busy server reads them once a second, not once per
+   * request.
+   */
+  public static final java.time.Duration CHECK_INTERVAL = java.time.Duration.ofMillis(1_000);
 
   /** One entry: the binding it grants, the digest that unlocks it and when it is live. */
   record Entry(
@@ -112,19 +139,42 @@ public final class PrincipalsFile {
           && notBefore.map(t -> !now.isBefore(t)).orElse(true)
           && notAfter.map(now::isBefore).orElse(true);
     }
+
+    /** The same grant, the same digest and the same lifetime. */
+    boolean sameAs(Entry other) {
+      return binding.equals(other.binding)
+          && java.util.Arrays.equals(digest, other.digest)
+          && notBefore.equals(other.notBefore)
+          && notAfter.equals(other.notAfter)
+          && revoked == other.revoked;
+    }
   }
 
-  /** What the file held at one reading, and the stamp of that reading. */
-  private record Table(Map<String, Entry> entries, FileTime modified, long size) {}
+  /**
+   * What identifies one version of the file: its inode, modification time, change time, size and
+   * permissions. A rename changes the inode, an edit the times and size, a {@code chmod} the change
+   * time and the permissions.
+   */
+  private record Stamp(
+      Object fileKey, FileTime modified, Object changed, long size, Object permissions) {}
+
+  /**
+   * The entries in force, the stamp of the file they were judged from, the entries of the last file
+   * that loaded (what a refused file is intersected with), and the refusal, if any.
+   */
+  private record Table(
+      Map<String, Entry> entries, Stamp stamp, Map<String, Entry> loaded, Optional<String> error) {}
 
   private final Path file;
   private final Clock clock;
   private volatile Table table;
+  private volatile long nextCheck;
 
   private PrincipalsFile(Path file, Clock clock, Table table) {
     this.file = file;
     this.clock = clock;
     this.table = table;
+    this.nextCheck = System.nanoTime() + CHECK_INTERVAL.toNanos();
   }
 
   /**
@@ -134,7 +184,17 @@ public final class PrincipalsFile {
    */
   public static PrincipalsFile open(Path file, Clock clock) {
     try {
-      return new PrincipalsFile(file, clock, read(file));
+      var stamp =
+          stamp(file)
+              .orElseThrow(
+                  () ->
+                      new IllegalStateException(
+                          "memory.server.principals.file "
+                              + file
+                              + " does not exist or is not a file"));
+      requireOwnerOnly(file);
+      var entries = parse(file);
+      return new PrincipalsFile(file, clock, new Table(entries, stamp, entries, Optional.empty()));
     } catch (IOException e) {
       throw new IllegalStateException(
           "memory.server.principals.file " + file + " cannot be read: " + e, e);
@@ -149,6 +209,12 @@ public final class PrincipalsFile {
   /** How many entries the current table holds, revoked and expired ones included. */
   public int size() {
     return table.entries().size();
+  }
+
+  /** Why the last change to the file did not load, until a file loads; empty when it did. */
+  public Optional<String> reloadError() {
+    reloadIfChanged();
+    return table.error();
   }
 
   /**
@@ -178,45 +244,130 @@ public final class PrincipalsFile {
     return Optional.of(entry.binding());
   }
 
-  /** Re-reads the file when its modification time or size changed since the last reading. */
+  /** Re-reads the file when its stamp changed, at most once per {@link #CHECK_INTERVAL}. */
   private void reloadIfChanged() {
-    var current = table;
-    FileTime modified;
-    long size;
-    try {
-      modified = Files.getLastModifiedTime(file);
-      size = Files.size(file);
-    } catch (IOException e) {
-      // A file moved aside mid-replacement, or deleted: the table read last stays.
-      return;
-    }
-    if (modified.equals(current.modified()) && size == current.size()) {
+    var now = System.nanoTime();
+    if (now - nextCheck < 0) {
       return;
     }
     synchronized (this) {
-      if (table != current) {
+      if (now - nextCheck < 0) {
         return;
       }
+      nextCheck = now + CHECK_INTERVAL.toNanos();
+      var current = table;
+      Optional<Stamp> stamp;
       try {
-        table = read(file);
-        log.info("principals file {} reloaded: {} entries", file, table.entries().size());
-      } catch (IOException | RuntimeException e) {
-        // Keep the table read last, and do not try again until the file changes once more.
-        table = new Table(current.entries(), modified, size);
-        log.error(
-            "principals file {} changed but does not load; the previous {} entries stay in force: {}",
-            file,
-            current.entries().size(),
-            e.getMessage());
+        stamp = stamp(file);
+      } catch (IOException e) {
+        stamp = Optional.empty();
       }
+      if (stamp.isPresent() && stamp.get().equals(current.stamp())) {
+        return;
+      }
+      table = judge(current, stamp);
     }
   }
 
-  private static Table read(Path file) throws IOException {
-    if (!Files.isRegularFile(file)) {
-      throw new IllegalStateException(
-          "memory.server.principals.file " + file + " does not exist or is not a file");
+  /** The table a changed file leaves in force; see the class description. */
+  private Table judge(Table current, Optional<Stamp> stamp) {
+    if (stamp.isEmpty()) {
+      return refuseAll(current, null, "the file is gone or not a regular file");
     }
+    Map<String, Entry> parsed;
+    try {
+      parsed = parse(file);
+    } catch (IOException | RuntimeException e) {
+      return refuseAll(current, stamp.get(), e.getMessage());
+    }
+    try {
+      requireOwnerOnly(file);
+    } catch (IOException | RuntimeException e) {
+      // Parsed, but refused: it may only take away from the last file that loaded.
+      var kept = new HashMap<String, Entry>();
+      var now = clock.instant();
+      current
+          .loaded()
+          .forEach(
+              (keyId, old) -> {
+                var proposed = parsed.get(keyId);
+                if (proposed != null && proposed.sameAs(old) && proposed.liveAt(now)) {
+                  kept.put(keyId, old);
+                }
+              });
+      log.error(
+          "principals file {} changed but is refused; {} of the {} entries it last loaded stay"
+              + " live, nothing it revokes, removes, changes or adds takes effect as a grant: {}",
+          file,
+          kept.size(),
+          current.loaded().size(),
+          e.getMessage());
+      return new Table(
+          Map.copyOf(kept), stamp.get(), current.loaded(), Optional.of(e.getMessage()));
+    }
+    log.info("principals file {} reloaded: {} entries", file, parsed.size());
+    return new Table(parsed, stamp.get(), parsed, Optional.empty());
+  }
+
+  private Table refuseAll(Table current, Stamp stamp, String why) {
+    log.error(
+        "principals file {} changed and does not load; every token is refused until a file that"
+            + " loads is in place: {}",
+        file,
+        why);
+    return new Table(Map.of(), stamp, current.loaded(), Optional.of(why));
+  }
+
+  /**
+   * The file's stamp from one read of its attributes: the {@code unix} view, which carries the
+   * change time, where the platform has it (Linux, macOS); else the POSIX view; else the basic one.
+   */
+  private static Optional<Stamp> stamp(Path file) throws IOException {
+    try {
+      var unix =
+          Files.readAttributes(
+              file, "unix:isRegularFile,fileKey,lastModifiedTime,ctime,size,permissions");
+      if (!Boolean.TRUE.equals(unix.get("isRegularFile"))) {
+        return Optional.empty();
+      }
+      return Optional.of(
+          new Stamp(
+              unix.get("fileKey"),
+              (FileTime) unix.get("lastModifiedTime"),
+              unix.get("ctime"),
+              (Long) unix.get("size"),
+              unix.get("permissions")));
+    } catch (java.nio.file.NoSuchFileException e) {
+      return Optional.empty();
+    } catch (UnsupportedOperationException | IllegalArgumentException e) {
+      if (posix()) {
+        var attributes =
+            Files.readAttributes(file, java.nio.file.attribute.PosixFileAttributes.class);
+        return attributes.isRegularFile()
+            ? Optional.of(
+                new Stamp(
+                    attributes.fileKey(),
+                    attributes.lastModifiedTime(),
+                    null,
+                    attributes.size(),
+                    attributes.permissions()))
+            : Optional.empty();
+      }
+      var attributes =
+          Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class);
+      return attributes.isRegularFile()
+          ? Optional.of(
+              new Stamp(
+                  attributes.fileKey(),
+                  attributes.lastModifiedTime(),
+                  null,
+                  attributes.size(),
+                  null))
+          : Optional.empty();
+    }
+  }
+
+  private static void requireOwnerOnly(Path file) throws IOException {
     if (posix()) {
       var permissions = Files.getPosixFilePermissions(file);
       var open = EnumSet.copyOf(permissions);
@@ -232,8 +383,13 @@ public final class PrincipalsFile {
                 + "; it must be readable by its owner only (chmod 600)");
       }
     }
-    var modified = Files.getLastModifiedTime(file);
-    var size = Files.size(file);
+  }
+
+  private static Map<String, Entry> parse(Path file) throws IOException {
+    if (!Files.isRegularFile(file)) {
+      throw new IllegalStateException(
+          "memory.server.principals.file " + file + " does not exist or is not a file");
+    }
     JsonNode root;
     try {
       root = JSON.readTree(Files.readString(file, StandardCharsets.UTF_8));
@@ -257,7 +413,7 @@ public final class PrincipalsFile {
         throw new IllegalStateException(where + ": keyId " + keyId + " appears twice");
       }
     }
-    return new Table(Map.copyOf(entries), modified, size);
+    return Map.copyOf(entries);
   }
 
   private static Entry entry(JsonNode node, String where) {
@@ -331,7 +487,7 @@ public final class PrincipalsFile {
         HexFormat.of().parseHex(digest),
         instant(node, "notBefore", where),
         instant(node, "notAfter", where),
-        node.path("revoked").asBoolean(false));
+        revoked(node, where));
   }
 
   private static String text(JsonNode node, String field, String where) {
@@ -360,15 +516,34 @@ public final class PrincipalsFile {
     return out;
   }
 
+  /** {@code revoked}: absent is false; present, it is a JSON boolean and nothing else. */
+  private static boolean revoked(JsonNode node, String where) {
+    var value = node.get("revoked");
+    if (value == null) {
+      return false;
+    }
+    if (!value.isBoolean()) {
+      throw new IllegalStateException(
+          where + ": revoked is the JSON boolean true or false, not " + value);
+    }
+    return value.booleanValue();
+  }
+
+  /** An instant: absent is none; present, a JSON string in ISO-8601 instant form. */
   private static Optional<Instant> instant(JsonNode node, String field, String where) {
     var value = node.get(field);
-    if (value == null || value.isNull()) {
+    if (value == null) {
       return Optional.empty();
+    }
+    if (!value.isString()) {
+      throw new IllegalStateException(
+          where + ": " + field + " is an ISO-8601 instant string, not " + value);
     }
     try {
       return Optional.of(Instant.parse(value.asString()));
     } catch (java.time.format.DateTimeParseException e) {
-      throw new IllegalStateException(where + ": " + field + " is an ISO-8601 instant", e);
+      throw new IllegalStateException(
+          where + ": " + field + " is an ISO-8601 instant such as 2026-01-01T00:00:00Z", e);
     }
   }
 
