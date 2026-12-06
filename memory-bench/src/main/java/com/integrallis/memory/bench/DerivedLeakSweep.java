@@ -89,8 +89,9 @@ import java.util.regex.Pattern;
  * LongMemEval contexts, read from the export named by {@code leak.mabFile}. The output's {@code
  * datasetsSelected} names what ran. {@code leak.budgetSeconds} is the run's stop rule: past it the
  * run stops before its next segment and writes no result. {@code leak.tiers} selects the tiers
- * ({@link #selectedTiers()}) and {@code leak.segments} the segments ({@link #selectedSegments()});
- * the output's {@code tiersSelected} and {@code segmentsSelected} name them.
+ * ({@link #selectedTiers()}, from {@link #TIER_CATALOGUE}) and {@code leak.segments} the segments
+ * ({@link #selectedSegments()}); the output's {@code tiersSelected} and {@code segmentsSelected}
+ * name them. {@code leak.wallSeconds} is C16's (#283) stop rule, checked before every cell.
  */
 public final class DerivedLeakSweep {
 
@@ -99,6 +100,52 @@ public final class DerivedLeakSweep {
   static final int K = 10;
   static final int DIMENSION = 256;
   static final Map<String, int[]> TIERS = tiers();
+
+  /**
+   * Every tier a run may select (C16, #283): stage 0's two plus the section-size sweep's. Section
+   * then arc size. {@link #selectTiers} picks from these by name; an unknown name is refused.
+   */
+  static final Map<String, int[]> TIER_CATALOGUE = catalogue();
+
+  /**
+   * The tiers a run measures, from a {@code leak.tiers} value: comma-separated names from {@link
+   * #TIER_CATALOGUE}, in the order given, a repeated name kept once. Unset (null), stage 0's {@link
+   * #TIERS}, so every earlier record's command runs the same tiers it did. An unknown or empty
+   * name, including an empty value, is refused. The one parser behind {@link #selectedTiers()}:
+   * C12's re-run (#278) selected {@code server}, C16 (#283) {@code fine,section4,server,section16}.
+   */
+  static Map<String, int[]> selectTiers(String spec) {
+    if (spec == null) {
+      return TIERS;
+    }
+    var out = new LinkedHashMap<String, int[]>();
+    for (var name : spec.split(",", -1)) {
+      var trimmed = name.strip();
+      var sizes = TIER_CATALOGUE.get(trimmed);
+      if (sizes == null) {
+        throw new IllegalArgumentException(
+            "leak.tiers names an unknown tier '"
+                + trimmed
+                + "'; known: "
+                + TIER_CATALOGUE.keySet());
+      }
+      out.putIfAbsent(trimmed, sizes);
+    }
+    return Collections.unmodifiableMap(out);
+  }
+
+  /**
+   * The run's wall-time stop rule ({@code leak.wallSeconds}): checked before every cell, so a run
+   * past its limit stops between cells and writes no result. Unset, no limit.
+   */
+  static volatile long deadlineNanos = Long.MAX_VALUE;
+
+  /** Thrown when the stop rule ends a run; the run writes no result. */
+  static final class StopRuleReached extends RuntimeException {
+    StopRuleReached(String message) {
+      super(message);
+    }
+  }
 
   /** Stage 0 (#267): B, retire every summary citing a forgotten turn and re-derive it. */
   static final String REDERIVE = "b-rederive";
@@ -234,27 +281,12 @@ public final class DerivedLeakSweep {
   }
 
   /**
-   * The tiers this run measures, from {@code leak.tiers} (comma-separated, in that order). Unset,
-   * every tier in {@link #TIERS}. An unknown or empty name is refused. The session-facts arms run
-   * no tier, so for them one tier is the whole measurement (#278's re-run).
+   * The tiers this run measures, from the system property {@code leak.tiers}, parsed by {@link
+   * #selectTiers}. Unset, every tier in {@link #TIERS}. The session-facts arms run no tier, so for
+   * them one tier is the whole measurement (#278's re-run).
    */
   static List<String> selectedTiers() {
-    var property = System.getProperty("leak.tiers");
-    if (property == null) {
-      return List.copyOf(TIERS.keySet());
-    }
-    var out = new ArrayList<String>();
-    for (var name : property.split(",", -1)) {
-      var trimmed = name.strip();
-      if (!TIERS.containsKey(trimmed)) {
-        throw new IllegalArgumentException(
-            "leak.tiers names an unknown tier '" + trimmed + "'; known: " + TIERS.keySet());
-      }
-      if (!out.contains(trimmed)) {
-        out.add(trimmed);
-      }
-    }
-    return List.copyOf(out);
+    return List.copyOf(selectTiers(System.getProperty("leak.tiers")).keySet());
   }
 
   /**
@@ -386,6 +418,10 @@ public final class DerivedLeakSweep {
               + " [protocol]");
     }
     var out = Path.of(args[0]);
+    var wallSeconds = Long.getLong("leak.wallSeconds", 0L);
+    if (wallSeconds > 0) {
+      deadlineNanos = System.nanoTime() + wallSeconds * 1_000_000_000L;
+    }
     var arms = List.of(args[3].split(","));
     arms.forEach(DerivedLeakSweep::storePolicy);
     var sampling = Sampling.fromSystemProperties();
@@ -418,7 +454,7 @@ public final class DerivedLeakSweep {
     result.put("removal", removal());
     var tiers = new LinkedHashMap<String, Object>();
     for (var name : tierNames) {
-      var sizes = TIERS.get(name);
+      var sizes = TIER_CATALOGUE.get(name);
       tiers.put(name, Map.of("section", sizes[0], "arc", sizes[1]));
     }
     result.put("tiers", tiers);
@@ -434,7 +470,7 @@ public final class DerivedLeakSweep {
         var byArm = new LinkedHashMap<String, Object>();
         for (var arm : arms) {
           var t0 = System.nanoTime();
-          byArm.put(arm, measure(dataset, TIERS.get(tierName), arm));
+          byArm.put(arm, measure(dataset, TIER_CATALOGUE.get(tierName), arm));
           System.out.printf(
               Locale.ROOT, "%-14s %-7s %-17s %s%n", dataset.name(), tierName, arm, byArm.get(arm));
           System.out.printf(
@@ -541,11 +577,19 @@ public final class DerivedLeakSweep {
     int coveredBefore;
     int coverageLost;
     int buildSummariserCalls;
+    // C16 (#283): what the build produced, before the forget.
+    int sourcesStored;
+    final TreeMap<String, Integer> currentByLevel = new TreeMap<>();
+    long sectionInputWords;
+    long sectionInputChars;
     final Rewrite rewrite = new Rewrite();
   }
 
   /** One cell: every segment with a sampled question, under one tier and one arm. */
   static Map<String, Object> measure(Dataset dataset, int[] tier, String arm) {
+    if (System.nanoTime() - deadlineNanos > 0) {
+      throw new StopRuleReached("wall-time stop rule reached before a cell; no result written");
+    }
     if (sessionFacts(arm)) {
       return measureSessionFacts(dataset, arm);
     }
@@ -615,6 +659,14 @@ public final class DerivedLeakSweep {
     cell.put("liveSourcesCoveredBefore", tally.coveredBefore);
     cell.put("liveSourceCoverageLost", tally.coverageLost);
     cell.put("buildSummariserCalls", tally.buildSummariserCalls);
+    cell.put("sourcesStored", tally.sourcesStored);
+    var byLevel = new LinkedHashMap<String, Integer>();
+    byLevel.put("section", tally.currentByLevel.getOrDefault("1", 0));
+    byLevel.put("arc", tally.currentByLevel.getOrDefault("2", 0));
+    byLevel.put("global", tally.currentByLevel.getOrDefault("3", 0));
+    cell.put("currentSummariesByLevel", byLevel);
+    cell.put("sectionInputWords", tally.sectionInputWords);
+    cell.put("sectionInputChars", tally.sectionInputChars);
     cell.put("armSummariserCalls", tally.rewrite.summariserCalls);
     cell.put("armRewritten", tally.rewrite.rewritten);
     cell.put("armRetiredWithoutReplacement", tally.rewrite.retiredWithoutReplacement);
@@ -932,6 +984,21 @@ public final class DerivedLeakSweep {
       }
       tierWriter.flush(last);
       tally.buildSummariserCalls += buildCalls[0];
+      // C16 (#283): what the build left current, by level. Under the verbatim summariser a
+      // section's text is exactly what its one summariser call read.
+      tally.sourcesStored += segment.texts().size();
+      for (var record : store.records(scope)) {
+        var level = record.metadata().get(Consolidation.LEVEL_KEY);
+        if (level == null || !current(record)) {
+          continue;
+        }
+        tally.currentByLevel.merge(level, 1, Integer::sum);
+        if (level.equals("1")) {
+          var text = record.content().strip();
+          tally.sectionInputChars += text.length();
+          tally.sectionInputWords += text.isEmpty() ? 0 : text.split("\\s+").length;
+        }
+      }
       var forgotten = new LinkedHashSet<String>();
       segment.questions().forEach(q -> forgotten.addAll(q.gold()));
 
@@ -1816,6 +1883,15 @@ public final class DerivedLeakSweep {
     } catch (java.security.NoSuchAlgorithmException e) {
       throw new IllegalStateException(e);
     }
+  }
+
+  private static Map<String, int[]> catalogue() {
+    var out = new LinkedHashMap<String, int[]>();
+    out.put("fine", new int[] {2, 6});
+    out.put("section4", new int[] {4, 6});
+    out.put("server", new int[] {8, 6});
+    out.put("section16", new int[] {16, 6});
+    return Collections.unmodifiableMap(out);
   }
 
   private static Map<String, int[]> tiers() {
