@@ -192,6 +192,23 @@ public final class Memory implements AutoCloseable {
                 listener.stagedDiscarded(session, reason, discarded);
               }
             });
+    // Secret redaction on write (#463): the secured store's switch and count, applied to every
+    // turn and staged memory the sessions tier stores.
+    secured.secretRedaction(builder.secretRedaction);
+    var securedStore = this.secured;
+    sessions.turnRedactor(
+        new WorkingMemorySessions.TurnRedactor() {
+          @Override
+          public Redacted redact(String text) {
+            var redaction = securedStore.redactSecrets(text);
+            return new Redacted(redaction.text(), redaction.findings().size());
+          }
+
+          @Override
+          public void counted(int secrets) {
+            securedStore.countRedacted(secrets);
+          }
+        });
     engine.erasureLedger(
         builder.erasureLedger != null
             ? builder.erasureLedger
@@ -3447,6 +3464,7 @@ public final class Memory implements AutoCloseable {
     private MemoryAccessEvaluator evaluator = new PolicyAccessEvaluator();
     private PiiProtector pii = new RegexPiiProtector();
     private PiiHandling piiHandling = PiiHandling.ANNOTATE;
+    private boolean secretRedaction = true;
     private String maintenanceWriterId = "maintenance";
     private com.integrallis.memory.api.inference.Reranker reranker;
     private int rerankOverFetch = 3;
@@ -3561,6 +3579,16 @@ public final class Memory implements AutoCloseable {
 
     public Builder piiHandling(PiiHandling handling) {
       this.piiHandling = handling;
+      return this;
+    }
+
+    /**
+     * Secret redaction on write (#463), on by default: each secret found in a memory or a
+     * conversation turn is replaced by a typed placeholder, such as {@code [REDACTED:aws-key]},
+     * before it is stored. {@code false} stores text as written.
+     */
+    public Builder secretRedaction(boolean on) {
+      this.secretRedaction = on;
       return this;
     }
 

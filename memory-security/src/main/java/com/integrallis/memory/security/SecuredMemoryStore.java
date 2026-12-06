@@ -143,6 +143,54 @@ public final class SecuredMemoryStore {
   private final PiiProtector pii;
   private final PiiHandling piiHandling;
 
+  /** Secret detection on write (#463); on unless switched off. */
+  private final SecretRedactor secrets = new SecretRedactor();
+
+  private volatile boolean secretRedaction = true;
+
+  /** Secrets replaced by a placeholder in text written since start (#463). */
+  private final java.util.concurrent.atomic.AtomicLong secretsRedacted =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * Switches secret redaction on write (#463; owner decision: redact on write). On, the default,
+   * every secret {@link SecretRedactor} finds in a memory's content is replaced by its typed
+   * placeholder ({@code [REDACTED:aws-key]}) before the memory is admitted, embedded or stored, on
+   * every path that applies the PII policy; the facade installs the same rewrite on conversation
+   * turns ({@link #redactSecrets(String)}). Off, text is stored as written.
+   */
+  public void secretRedaction(boolean on) {
+    this.secretRedaction = on;
+  }
+
+  /** Whether secret redaction on write is on (#463). */
+  public boolean secretRedaction() {
+    return secretRedaction;
+  }
+
+  /** How many secrets were replaced in text written since start (#463). */
+  public long secretsRedacted() {
+    return secretsRedacted.get();
+  }
+
+  /**
+   * {@code text} as it will be stored: each secret replaced by its placeholder while redaction is
+   * on, unchanged while it is off. Counts nothing: the caller counts what it writes ({@link
+   * #countRedacted}).
+   */
+  public SecretRedactor.Redaction redactSecrets(String text) {
+    return secretRedaction
+        ? secrets.redact(text)
+        : new SecretRedactor.Redaction(text, java.util.List.of());
+  }
+
+  /** Counts {@code count} secrets replaced in text that was written (#463). */
+  public void countRedacted(int count) {
+    if (count > 0) {
+      secretsRedacted.addAndGet(count);
+    }
+  }
+
   public SecuredMemoryStore(
       MemoryStore store,
       MemoryAccessEvaluator evaluator,
@@ -1367,7 +1415,7 @@ public final class SecuredMemoryStore {
       Instant now,
       Long readEpoch,
       boolean engine) {
-    var prepared = admissible(principal, candidate, engine);
+    var prepared = admissible(principal, candidate, engine, true);
     var embedding = embed.apply(prepared.content());
     // Admission compares the candidate only with what this principal may write (#454 review):
     // under agent privacy one agent's claim must not close, deduplicate against or name another's.
@@ -1432,7 +1480,7 @@ public final class SecuredMemoryStore {
    *     candidate lacks
    */
   public MemoryRecord admissible(Principal principal, MemoryRecord candidate) {
-    return admissible(principal, candidate, false);
+    return admissible(principal, candidate, false, false);
   }
 
   /**
@@ -1444,10 +1492,16 @@ public final class SecuredMemoryStore {
   public MemoryRecord admissibleDerived(
       EngineToken token, Principal principal, MemoryRecord candidate) {
     requireEngine(token);
-    return admissible(principal, candidate, true);
+    return admissible(principal, candidate, true, false);
   }
 
-  private MemoryRecord admissible(Principal principal, MemoryRecord candidate, boolean engine) {
+  /**
+   * The checks and the rewrite a write applies; {@code written} counts the secrets replaced (#463),
+   * false for a preview whose record the caller may still refuse to store (an OKF import refuses a
+   * rewritten concept).
+   */
+  private MemoryRecord admissible(
+      Principal principal, MemoryRecord candidate, boolean engine, boolean written) {
     if (engine) {
       candidate = withRestatedAgents(candidate);
     }
@@ -1467,7 +1521,7 @@ public final class SecuredMemoryStore {
     }
     // An agent writes as itself (#83): a memory naming another agent would be readable as theirs.
     requireOwnsOrShared(principal, candidate.scope(), "write memory " + candidate.id());
-    return applyPiiPolicy(principal, candidate);
+    return applyPiiPolicy(principal, candidate, written);
   }
 
   /**
@@ -1650,7 +1704,7 @@ public final class SecuredMemoryStore {
     if (!evaluator.permits(principal, replacement, Permission.WRITE)) {
       throw new AccessDeniedException(principal, "write into " + replacement.scope().segmentKey());
     }
-    var prepared = applyPiiPolicy(principal, replacement);
+    var prepared = applyPiiPolicy(principal, replacement, true);
     var embedding = embed.apply(prepared.content());
     // The replacement is admitted against the segment like any write (#469 review): only what the
     // caller may write is compared with, closed or named.
@@ -1808,11 +1862,19 @@ public final class SecuredMemoryStore {
     return store.erase(scope, requestId, at, principal.id(), complete);
   }
 
-  private MemoryRecord applyPiiPolicy(Principal principal, MemoryRecord raw) {
+  private MemoryRecord applyPiiPolicy(Principal principal, MemoryRecord raw, boolean written) {
     // Recomputed on every write, never copied forward (#462): an update starts from the old
     // version's metadata, and a note about text the update removed would be false.
     var candidate =
         raw.withoutMetadata(PII_METADATA_KEY).withoutMetadata(PII_SENSITIVITY_METADATA_KEY);
+    // Secrets first (#463): replaced before PII is inspected, embedded or stored.
+    var redacted = redactSecrets(candidate.content());
+    if (!redacted.findings().isEmpty()) {
+      candidate = candidate.withContent(redacted.text());
+      if (written) {
+        countRedacted(redacted.findings().size());
+      }
+    }
     var findings = pii.inspect(candidate.content());
     if (findings.isEmpty()) {
       return candidate;

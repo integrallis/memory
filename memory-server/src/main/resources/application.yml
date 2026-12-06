@@ -237,6 +237,14 @@ memory:
       # invalidations and bounds the worst case (every claim retroactive) at a 1,793-byte _claims
       # column in the vectors index, against about 280 KB at 10,000 claims when #503 was filed.
       max-per-record: ${MEMORY_CLAIMS_MAX_PER_RECORD:64}
+    secrets:
+      # Secret redaction on write (#463; owner decision: redact on write). On: before a memory or a
+      # session turn is stored, each secret found (AWS keys, GitHub tokens, Anthropic/OpenAI-style
+      # sk- keys, private key blocks, JWTs, generic high-entropy tokens) is replaced by a typed
+      # placeholder such as [REDACTED:aws-key], so no read can return it. On by default, by owner
+      # decision: a secret served back to every reader of a segment is a leak. /api/v1/config
+      # reports secretRedaction (on/off) and secretsRedacted (since start).
+      redact: ${MEMORY_SECRETS_REDACT:true}
     isolation:
       # Agents as principals (#83). require-agent / require-session refuse a write (400) whose scope
       # lacks that component; agent-private keeps an agent's memories out of other agents' reads
