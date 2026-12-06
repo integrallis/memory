@@ -340,4 +340,73 @@ class SummarySurvivalSweepTest {
     assertThat(bare.invalidated()).isEqualTo(2);
     assertThat(bare.notYetValid()).isZero();
   }
+  // --- C11 follow-up (#277): validity read after each case's latest event ---------------------
+
+  private static SummarySurvivalSweep.Case lateEvidenceCase() {
+    var turns =
+        List.of(
+            new SummarySurvivalSweep.Turn("t0", "user: episode zero", T0),
+            new SummarySurvivalSweep.Turn("t1", "user: episode one", T0.plusSeconds(60)));
+    var asked = T0.plus(Duration.ofDays(1));
+    var early =
+        new SummarySurvivalSweep.Claim("early", "user", "evidence", "user: I live in Lisbon.", T0);
+    var late =
+        new SummarySurvivalSweep.Claim(
+            "late", "user", "evidence", "user: I moved to Porto.", asked.plus(Duration.ofDays(3)));
+    return new SummarySurvivalSweep.Case(
+        "q", "g", turns, List.of("Porto"), asked, List.of(early, late));
+  }
+
+  @Test
+  void readAtLatestEventBringsAClaimDatedAfterTheQuestionIntoScope() {
+    var question =
+        SummarySurvivalSweep.measureClaims(
+            "t", "claims", List.of(lateEvidenceCase()), SummarySurvivalSweep.ReadAt.QUESTION);
+    assertThat(question.current()).isEqualTo(1);
+    assertThat(question.notYetValid()).isEqualTo(1);
+    assertThat(question.casesReadLater()).isZero();
+    var latest =
+        SummarySurvivalSweep.measureClaims(
+            "t", "claims", List.of(lateEvidenceCase()), SummarySurvivalSweep.ReadAt.LATEST_EVENT);
+    assertThat(latest.claims()).isEqualTo(2);
+    assertThat(latest.current()).isEqualTo(2);
+    assertThat(latest.notYetValid()).isZero();
+    assertThat(latest.invalidated()).isZero();
+    assertThat(latest.casesReadLater()).isEqualTo(1);
+    // The "before" probe stays at the question time, when the late claim is not valid yet.
+    assertThat(latest.retrievableBefore()).isEqualTo(1);
+    assertThat(latest.retrievableAfter()).isEqualTo(2);
+    assertThat(latest.lostToPass()).isZero();
+  }
+
+  @Test
+  void readAtLatestEventLeavesACaseWithoutLaterEventsWhereItWas() {
+    var question =
+        SummarySurvivalSweep.measureClaims(
+            "t",
+            "claims:bare-episodic",
+            List.of(claimCase("q1")),
+            SummarySurvivalSweep.ReadAt.QUESTION);
+    var latest =
+        SummarySurvivalSweep.measureClaims(
+            "t",
+            "claims:bare-episodic",
+            List.of(claimCase("q1")),
+            SummarySurvivalSweep.ReadAt.LATEST_EVENT);
+    assertThat(latest.casesReadLater()).isZero();
+    assertThat(latest.current()).isEqualTo(question.current()).isZero();
+    assertThat(latest.lostToPass()).isEqualTo(question.lostToPass()).isEqualTo(2);
+  }
+
+  @Test
+  void theReadAtSwitchParsesItsTwoValuesAndRefusesAnyOther() {
+    assertThat(SummarySurvivalSweep.ReadAt.parse(null))
+        .isEqualTo(SummarySurvivalSweep.ReadAt.QUESTION);
+    assertThat(SummarySurvivalSweep.ReadAt.parse("question"))
+        .isEqualTo(SummarySurvivalSweep.ReadAt.QUESTION);
+    assertThat(SummarySurvivalSweep.ReadAt.parse("latest-event"))
+        .isEqualTo(SummarySurvivalSweep.ReadAt.LATEST_EVENT);
+    assertThatThrownBy(() -> SummarySurvivalSweep.ReadAt.parse("latest"))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
 }
