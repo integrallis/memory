@@ -123,7 +123,34 @@ abstract class ProfileSettingsHttpTest {
   @AutoConfigureMockMvc
   @ActiveProfiles("test")
   @Import(Toys.class)
+  @org.junit.jupiter.api.extension.ExtendWith(
+      org.springframework.boot.test.system.OutputCaptureExtension.class)
   static class FromTheProfile extends ProfileSettingsHttpTest {
+
+    /**
+     * Review of #588: the "request mode ignored" warning compares against the mode the server
+     * applies, the profile's, not memory.server.retrieval.mode (set here to semantic, discarded).
+     */
+    @Test
+    void theRequestModeWarningComparesAgainstTheProfilesMode(
+        org.springframework.boot.test.system.CapturedOutput output) throws Exception {
+      search("TEXT");
+      assertThat(output.getAll()).doesNotContain("request mode TEXT ignored");
+      search("VECTOR");
+      assertThat(output.getAll())
+          .contains("request mode VECTOR ignored")
+          .contains("currently 'lexical'");
+    }
+
+    private void search(String mode) throws Exception {
+      mvc.perform(
+              post("/api/v1/memories/search")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      json.writeValueAsString(
+                          Map.of("query", QUERY, "userId", "orchard", "limit", 3, "mode", mode))))
+          .andExpect(status().isOk());
+    }
 
     @Test
     void configReportsTheProfilesRetrievalDreamingAndSurfacesAsApplied() throws Exception {
