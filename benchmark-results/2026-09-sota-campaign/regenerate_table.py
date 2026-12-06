@@ -346,6 +346,7 @@ UNCOVERED_REASON = {
     "2026-12-05-330-339-vector-store-parity": "#330/#339: vector collection bytes per write, record text on disk and recall ranking parity across the #379 and #516 changes on LongMemEval-S and HotpotQA; not a reader-scored arm",
     "2026-12-05-277-c11-claim-survival": "#277 C11: claims current and retrievable after the episodic consolidation pass on LoCoMo-10 and LongMemEval-S (verbatim summariser); not a reader-scored arm",
     "2026-12-05-283-section-size-sweep": "#283 C16: leak, collateral, summariser calls and section input length across consolidation section sizes 2/4/8/16 (verbatim summariser); not a reader-scored arm",
+    "2026-12-06-277-c11-latest-event": "#277 C11 follow-up: claims current and retrievable after the episodic consolidation pass, validity read after each case's latest event; not a reader-scored arm",
     "2026-12-04-c12-session-facts": "#278 C12 session path with facts on: exclusive leak and collateral loss after forgetting sampled gold turns through the session; not a reader-scored arm",
     "2026-12-05-c12-mab-collateral": "#278 C12 on MemoryAgentBench's LongMemEval contexts: collateral loss with several questions per session; stopped by its time budget, no verdict; not a reader-scored arm",
     "2026-12-06-278-c12-mab-rerun": "#278 C12 re-run on MemoryAgentBench's LongMemEval contexts only, one tier, budget sized from a pilot: exclusive leak and collateral loss with several questions per session; not a reader-scored arm",
