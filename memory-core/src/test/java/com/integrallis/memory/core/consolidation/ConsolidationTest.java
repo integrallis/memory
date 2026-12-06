@@ -311,6 +311,34 @@ class ConsolidationTest {
         .containsEntry(Consolidation.DERIVED_FROM_KEY, "c1,c2");
   }
 
+  /**
+   * #279 / #282: a tier offered an instant earlier than its current global's (a haystack whose
+   * sessions arrive out of date order) used to throw when it superseded that global. The tier must
+   * accept it, and the earlier global must still be superseded, never left current beside the new
+   * one.
+   */
+  @Test
+  void aGlobalRefreshAtAnEarlierInstantSupersedesWithoutThrowing() {
+    var late = T0.plusSeconds(86_400 * 30);
+    for (var i = 1; i <= 4; i++) {
+      storeChunk("late" + i, "late" + i + " events", late);
+      tier.onSourceStored("late" + i, late);
+    }
+    var first = tier.globalSummaryId();
+    for (var i = 1; i <= 4; i++) {
+      storeChunk("early" + i, "early" + i + " events", T0);
+      tier.onSourceStored("early" + i, T0);
+    }
+    var second = tier.globalSummaryId();
+    assertThat(second).isNotEqualTo(first);
+    var globals =
+        store.records(SCOPE).stream()
+            .filter(r -> r.typeId().equals(Consolidation.GLOBAL_TYPE))
+            .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
+            .toList();
+    assertThat(globals).extracting(MemoryRecord::id).containsExactly(second);
+  }
+
   @Test
   void summaryTypesAreDiscoveredOnTheClasspath() {
     var registry = com.integrallis.memory.core.types.TypeRegistry.discover();
