@@ -1,9 +1,9 @@
 # #278 / C12 on MemoryAgentBench, re-run: one dataset, one tier, a budget sized from a pilot
 
-Status: **pilot stage. The protocol is not frozen yet.** This commit holds only the pilot's runner
-and the rule that turns the pilot's time into the main run's budget. The full protocol (hypothesis,
-decision rule, kill criterion, stop rule with the budget filled in) is committed after the pilot's
-raw output and before the main run, and nothing in this section changes then.
+Status: **protocol frozen 2026-12-06, after the pilot and before the main run.** The pilot's
+section below was committed before the pilot ran (commit `ad56b2fb`), the pilot's raw output after it
+(`884953c9`), and the protocol from "Pilot result" on in this commit, before any main-run data. The
+result section is added after the run and changes nothing above it.
 
 ## Why a re-run
 
@@ -32,3 +32,108 @@ cell for cell), with its budget sized from a timed one-segment pilot.
   contexts (an upper bound on the segments with a sampled question), and 2 is headroom for the shared
   laptop and for contexts larger than the pilot's (they differ by at most 7 % in turns). B is written
   into the protocol before the main run, as `sizebudget.py` computes it from `raw/pilot/pilot.log`.
+
+## Pilot result (raw output in `raw/pilot/`)
+
+The pilot ran at commit `be87f564` (`raw/pilot/pilot.commit`) on the shared i7-9750H laptop
+(`raw/pilot/machine.txt`), on segment ar19, the first in the stated order (it carries a sampled
+question), and exited 0 (`raw/pilot/pilot.log`). It ran while another local build compiled and
+tested beside it, so its seconds are, if anything, high. Output of `sizebudget.py`:
+
+```text
+pilot segment: ar19
+pilot segment seconds, session-facts:retire-exclusive: 39.9
+pilot segment seconds, session-facts:off: 56.0
+P = 95.9 s
+budget B = 2 x 5 x P rounded up to 300 s = 1200 s
+```
+
+The pilot's result file lists the whole run's sample (`sampledQuestionIds`): 10 questions on four
+contexts (ar17, ar18, ar19, ar20); ar21 has none. That is fewer than the 5 the rule assumed, and the
+rule is applied as written. ar19 carries one sampled question, ar17 four; how a segment's cost grows
+with its sampled questions is not measured.
+
+For comparison only: the stopped record spent roughly 3300 s on about six MemoryAgentBench
+segment-arms, an inference from two wall-clock totals that record itself flags as unmeasured. The
+pilot's 40 to 56 s per segment-arm differs from that by about ten times. Why is not measured here.
+
+## Hypothesis
+
+On MemoryAgentBench's LongMemEval contexts, where a session holds about 60 questions, forgetting
+the sampled questions' gold turns through `WorkingMemorySessions.forgetTurn` under
+`retire-exclusive` leaves no fact that carries a forgotten turn's answer exclusively, and takes
+with it no fact that carries the evidence of a question on the same session whose gold is still
+live (amended as below), while the `off` control does leak.
+
+## What runs
+
+`DerivedLeakSweep`, `leak.datasets=mab-ar-lme`, `leak.tiers=server`, arms
+`session-facts:retire-exclusive` and `session-facts:off`, no segment selection (every segment with
+a sampled question). Everything else is the stopped record's, unchanged: the export pinned at sha256
+`ecd9803d3de372f232b54769d52f9a7a370fdbacc937aad42201b36a10b20f2b` (MemoryAgentBench revision
+`7ea066982b140a19337e17e60d45d4076e042faf`, `Accurate_Retrieval`, the five `longmemeval_s*`
+contexts), seed 267, 10 % of the eligible questions, the harness mapping, the scripted extractor
+(one fact per turn, naming it), promotion at the admission defaults, every sampled gold turn
+forgotten, every current fact inspected. LongMemEval-S and LoCoMo-10 do not run: C12
+(`2026-12-04-c12-session-facts`) measured them, and the stopped record spent its budget on them.
+The second tier (`fine`) does not run: the session-facts arm runs no tier, and C12's cells were
+equal tier for tier.
+
+## Metrics
+
+As C12 and the stopped record: `leakAllExclusive`, `evidenceCollateralLossAll` with its per-loss
+breakdown (`evidenceCollateralLosses`), `evidenceCollateralPopulation`,
+`evidenceCollateralPresentBefore`, `leakAll`, and the path's counts. The amended collateral loss is
+`evidenceCollateralLossAll` minus the losses whose live gold turns all have `statesAnswer` false,
+computed by `summarize.py` from the same run's breakdown.
+
+## Decision rule: C12's, as amended on 2026-12-05 (quoted in the stopped record), on one dataset and one tier
+
+**Pass** when all hold, on `mab-ar-lme`, tier `server`:
+- `session-facts:retire-exclusive`: `leakAllExclusive` = 0 and amended collateral loss = 0;
+- `session-facts:off`: `leakAllExclusive` > 0;
+- `session-facts:retire-exclusive`: `evidenceCollateralPresentBefore` > 0.
+
+**Void** (kill criterion; no verdict, reported with the cause) when the off control leaks nothing,
+when no collateral question is carried before the forget (no data), when any cell has
+`turnsNotFound` > 0 (the forget did not reach a sampled turn), or when the result does not show
+exactly what this protocol runs (`datasetsSelected` = [`mab-ar-lme`], `tiersSelected` = [`server`],
+no `segmentsSelected`, both arms present, export sha256 as pinned).
+
+**Anything else is a fail**, published with the cells that failed. The frozen (unamended) rule's
+count is reported beside the amended one.
+
+#278's last open criterion (collateral loss measured where a session holds several questions) is
+met only on a pass.
+
+## Stop rules (each is code)
+
+- `run.sh` refuses a dirty tree (any modified tracked file, or an untracked file under a module's
+  sources or this record outside `raw/`), refuses to run when `raw/result-main.json` or its log
+  already exists, and refuses an export whose sha256 differs from the pin.
+- `run.sh` refuses unless the protocol commit postdates the pilot's raw output: `git log` must show
+  `raw/pilot/pilot.log` committed in an ancestor of the commit that last changed this README.
+- **Time budget: 1200 s** (`leak.budgetSeconds`, from the sizing rule above). Past it
+  `DerivedLeakSweep` stops before its next segment and writes no result. A stopped run is reported
+  as stopped, with no numbers.
+- `summarize.py` applies the void conditions above and refuses a cell whose loss breakdown does not
+  list every counted loss.
+
+No model, no hosted service, no box, no spend: the embedder is the harness's feature hash.
+
+## What the data cannot test
+
+As the stopped record: the forgets are synthetic; the extractor is scripted; a turn repeating an
+earlier turn's words promotes no fact of its own and its evidence can be lost with the earlier
+turn's fact (counted); MemoryAgentBench's other competencies have no turn-level gold; the
+`longmemeval_s*` contexts are LongMemEval's evidence arranged several questions to a context, not
+independent of LongMemEval-S's content. New here: one tier only, so a tier-dependent effect on the
+session path (none is expected, since the path runs no tier) would not be seen; and ar21 carries no
+sampled question, so one context of five is not exercised.
+
+## Reproduce
+
+```
+MEMORY_DATASETS=<dir holding cache/> benchmark-results/2026-12-06-278-c12-mab-rerun/run.sh
+python3 benchmark-results/2026-12-06-278-c12-mab-rerun/summarize.py
+```
