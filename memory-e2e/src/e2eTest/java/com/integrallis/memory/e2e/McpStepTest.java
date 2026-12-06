@@ -60,6 +60,26 @@ class McpStepTest {
   }
 
   @Test
+  void viaTheCommandLineItRunsMemoryMcpOnTheStore() throws Exception {
+    var args =
+        ServerClient.JSON.readTree(
+            "{\"user\": \"dana\", \"tool\": \"memory_search\", \"readOnly\": true, \"via\": \"cli\"}");
+
+    assertThat(new McpStep(Path.of("/opt/memory"), true).command(args, Path.of("/data")))
+        .containsExactly(
+            "--store", "/data", "--tenant", "default", "--user", "dana", "mcp", "--read-only");
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                new McpStep(Path.of("/opt/memory"), true)
+                    .command(
+                        ServerClient.JSON.readTree(
+                            "{\"user\": \"dana\", \"embedder\": \"org.x:e:1\"}"),
+                        Path.of("/data")))
+        .withMessageContaining("embedder");
+  }
+
+  @Test
   void aStepWithoutAUserIsRefused() throws Exception {
     assertThatIllegalArgumentException()
         .isThrownBy(

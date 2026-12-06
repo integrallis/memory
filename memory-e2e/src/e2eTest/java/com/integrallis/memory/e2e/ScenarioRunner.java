@@ -569,7 +569,11 @@ final class ScenarioRunner {
       // server is started again on the same directory and environment afterwards.
       case "mcp" -> {
         var answer = new ServerClient.Response[1];
-        server.restart(dir -> answer[0] = new McpStep(E2eSettings.mcpLauncher()).run(args, dir));
+        var step =
+            args.path("via").asText("").equals("cli")
+                ? new McpStep(E2eSettings.cliLauncher(), true)
+                : new McpStep(E2eSettings.mcpLauncher());
+        server.restart(dir -> answer[0] = step.run(args, dir));
         assertConfig();
         yield answer[0];
       }

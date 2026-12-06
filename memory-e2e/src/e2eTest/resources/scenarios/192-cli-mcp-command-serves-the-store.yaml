@@ -1,0 +1,44 @@
+name: cli-mcp-command-serves-the-store
+source: >-
+  #46 `memory mcp` (memory-cli McpCommand over McpMemoryServerMain.serve) on the server's data
+  directory, through the mcp step with via: cli (the installed `memory` launcher) and the MCP Java
+  SDK's stock client.
+story: >-
+  An MCP host launches `memory --store DIR --user dana mcp`. A memory I stored over REST is found
+  through it, a memory the agent stores through it is recalled over REST once the server is back,
+  and a call naming another user is refused in the tool's channel.
+server:
+  env:
+    # The command line's default embedder (EmbedderSource.modelJars, all-MiniLM-L6-v2): one model
+    # writes the directory either way.
+    MEMORY_EMBEDDER: minilm
+  config:
+    embedder: minilm
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "Dana's staging database is on port 5433."}
+  - mcp:
+      via: cli
+      user: dana
+      tool: memory_search
+      arguments: {query: "Which port is the staging database on?", userId: dana}
+    expect:
+      contains: ["port 5433", "memory_store", "memory_search"]
+  - mcp:
+      via: cli
+      user: dana
+      tool: memory_store
+      arguments: {text: "Dana rotates the staging credentials every Friday.", userId: dana}
+    expect:
+      fields: {isError: "false"}
+  - recall: {userId: dana, query: "When are the staging credentials rotated?", limit: 3}
+    expect:
+      top: {k: 3, text: "rotates the staging credentials every Friday"}
+  - note: the command acts for dana only
+    mcp:
+      via: cli
+      user: dana
+      tool: memory_search
+      arguments: {query: "staging", userId: mallory}
+    expect:
+      status: 1
+      fields: {isError: "true"}
