@@ -64,13 +64,15 @@ import org.springframework.web.bind.annotation.RestController;
  * memory.server.projection.write-back} (409 and nothing written otherwise). Its body names {@code
  * userId}, an optional {@code namespace} and {@code agentId}, and {@code files}: the caller's
  * projection directory as it stands, each relative path ({@code name.md} or {@code
- * history/name.md}) mapped to its text, empty for a directory not yet rendered. The files are
- * written into a fresh temporary directory, synced by {@code Memory.syncProjection} as the
- * principal the request names (every edit an admission with the authority {@code FILE_EDIT} and the
- * file's path as its writer; see that method for the checks), and the answer is each changed file's
- * outcome ({@code changes}) and the directory as it now stands ({@code files}), which the caller
- * writes back over its own: a file absent from {@code files} is one the caller removes. Any other
- * path is refused with 400 before anything is written.
+ * history/name.md}) mapped to its text, empty for a directory not yet rendered. More than {@code
+ * memory.server.projection.max-files} files is answered 413 before anything is written, and files
+ * that are not a projection (no projection {@code index.md}) 409. The files are written into a
+ * fresh temporary directory, synced by {@code Memory.syncProjection} as the principal the request
+ * names (every edit an admission with the authority {@code FILE_EDIT} and the file's path as its
+ * writer; see that method for the checks), and the answer is each changed file's outcome ({@code
+ * changes}) and the directory as it now stands ({@code files}), which the caller writes back over
+ * its own: a file absent from {@code files} is one the caller removes. Any other path is refused
+ * with 400 before anything is written.
  */
 @RestController
 @RequestMapping("/api/v1/projection")
@@ -119,6 +121,17 @@ public class ProjectionController {
     var user = requireUser(command.userId());
     var tenant = namespaceOf(command.namespace());
     var files = command.files() == null ? Map.<String, String>of() : command.files();
+    if (files.size() > writeBack.maxFiles()) {
+      return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+          .body(
+              ApiResponse.error(
+                  files.size()
+                      + " files is more than one sync takes ("
+                      + ProjectionWriteBackSwitch.MAX_FILES_PROPERTY
+                      + "="
+                      + writeBack.maxFiles()
+                      + "); nothing was written"));
+    }
     for (var path : files.keySet()) {
       if (path == null || !PROJECTION_FILE.matcher(path).matches()) {
         throw new IllegalArgumentException(
@@ -156,7 +169,9 @@ public class ProjectionController {
         report = memory.syncProjection(who, scope, dir);
       } catch (IllegalStateException notAProjection) {
         // Files that are not a projection this format wrote (no index.md): nothing was written.
-        throw new IllegalArgumentException(notAProjection.getMessage(), notAProjection);
+        // 409, as the embedded command line exits 4 for the same directory.
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ApiResponse.error(notAProjection.getMessage()));
       }
       var changes =
           report.changes().stream()

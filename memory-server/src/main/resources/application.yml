@@ -348,6 +348,11 @@ memory:
       # and its effect is unmeasured. Off, the route answers 409 and writes nothing; the read-only
       # GET routes are unchanged. /api/v1/config reports projection.writeBack.
       write-back: ${MEMORY_PROJECTION_WRITE_BACK:false}
+      # The most files one sync may send, as okf.max-files bounds an import: each is written to a
+      # temporary directory and read back, so more is answered 413 before anything is written.
+      # Generous: a 10,000-memory scope renders about that many files plus its history. Reported as
+      # projection.maxFiles.
+      max-files: ${MEMORY_PROJECTION_MAX_FILES:20000}
     okf:
       # How large one POST /api/v1/okf/import may be (#454 review): files, and bytes of text summed
       # over them. Every concept is embedded and admitted under the store's write lock, so the

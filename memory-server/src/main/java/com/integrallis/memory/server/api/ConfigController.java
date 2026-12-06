@@ -639,6 +639,7 @@ public class ConfigController {
     // The projection's write path (#15), POST /api/v1/projection/sync, from the bean the route
     // reads.
     config.put("projection.writeBack", projectionWriteBack.enabled() ? "enabled" : "disabled");
+    config.put("projection.maxFiles", String.valueOf(projectionWriteBack.maxFiles()));
     // Every API request body is capped before it is parsed (#469 review).
     config.put("maxRequestBytes", String.valueOf(requestSizeLimit.maxBytes()));
     // The gates compaction passes through (#268): the same policy, trust gate and pins.

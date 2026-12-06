@@ -18,6 +18,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   and retracted by the next sync; now only a file the last render listed in `index.md` counts as
   deleted. And an edit of a pinned memory, or of one above `REPORTED` trust, is refused and its
   file restored (#549), as its deletion already was (#490), through
+  `MemoryStore.editRefusal`. Review of #606: the directory is treated as untrusted input. Symbolic links
+  are never read, written through or followed (a link at a file's place is a refused change naming
+  it; a symlinked `history/` refuses the sync; remote `memory sync` refuses a directory holding one);
+  the whole directory is checked before anything is admitted; hidden files are ignored; a file
+  changed while a sync runs is left for the next one; `--watch` reports a failed sync and keeps
+  running; `memory.server.projection.max-files` (default 20000, `projection.maxFiles`) bounds the
+  route (413). A retraction's detail is `retracted: listed in index.md, file missing`, so a deletion
+  arriving in a commit to the shared projection is visible (owner decision 2026-12-06: the
+  projection stays committed).
   `MemoryStore.editRefusal`.
 - An authored `stale_after` can take effect at read time (#58, owner decision "read-time + one
   setting"). `memory.server.retrieval.exclude-stale` (`MEMORY_RETRIEVAL_EXCLUDE_STALE`, off by

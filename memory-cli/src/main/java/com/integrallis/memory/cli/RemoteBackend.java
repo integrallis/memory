@@ -293,11 +293,12 @@ final class RemoteBackend implements Backend {
   @Override
   public Map<String, Object> syncProjection(java.nio.file.Path dir) {
     var body = principalBody();
-    body.put("files", ProjectionFiles.read(dir));
+    var sent = ProjectionFiles.read(dir);
+    body.put("files", sent);
     var data = send("POST", "/api/v1/projection/sync", body, Map.of()).data();
     var after = new java.util.TreeMap<String, String>();
     data.get("files").properties().forEach(e -> after.put(e.getKey(), e.getValue().asString()));
-    ProjectionFiles.mirror(dir, after);
+    ProjectionFiles.mirror(dir, after, sent);
     var fields = new LinkedHashMap<String, Object>();
     fields.put("changes", JSON.treeToValue(data.get("changes"), List.class));
     return fields;
