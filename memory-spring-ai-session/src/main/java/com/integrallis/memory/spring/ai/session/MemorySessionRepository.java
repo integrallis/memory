@@ -76,7 +76,9 @@ import org.springframework.ai.session.support.SessionEventCodec;
  * <p><b>Deletion reaches the disk.</b> An erasure ({@link #eraseSegment}) compacts the store at
  * once when it removed a session, and the purge pass compacts it again ({@link #compactStore})
  * before the erasure is certified; an expiry sweep compacts once when it removed any; {@link
- * #delete} compacts every 64 deletes, so per-conversation deletes stay linear. The store is also
+ * #delete} compacts every 64 deletes (a count kept in the store, so a restart does not reset it)
+ * and on {@link #close}, so per-conversation deletes stay linear: a plain delete is not a privacy
+ * delete, its words can stay on disk until then; erasure is the privacy delete. The store is also
  * compacted every 50,000 session-record writes, as each append rewrites that record; a replayed
  * append writes nothing and does not count.
  *
@@ -114,7 +116,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
       ReentrantLock[] sessions,
       java.util.concurrent.ConcurrentHashMap<String, ReentrantLock> tenants,
       java.util.concurrent.atomic.AtomicLong rewrites,
-      java.util.concurrent.atomic.AtomicLong deletes) {}
+      Object deletes) {}
 
   private static final Map<DocumentStore, Locks> LOCKS =
       Collections.synchronizedMap(new WeakHashMap<>());
@@ -125,7 +127,10 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   private final ReentrantLock[] locks;
   private final ReentrantLock indexLock;
   private final java.util.concurrent.atomic.AtomicLong rewrites;
-  private final java.util.concurrent.atomic.AtomicLong deletes;
+
+  /** Serialises the store's persisted delete count; shared by the store's repositories. */
+  private final Object deletes;
+
   private final long compactAfterRewrites;
   private final long compactAfterDeletes;
   private final String sessionPrefix;
@@ -160,7 +165,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                   stripes,
                   new java.util.concurrent.ConcurrentHashMap<>(),
                   new java.util.concurrent.atomic.AtomicLong(),
-                  new java.util.concurrent.atomic.AtomicLong());
+                  new Object());
             });
     this.locks = shared.sessions();
     this.indexLock = shared.tenants().computeIfAbsent(tenant, t -> new ReentrantLock());
@@ -176,6 +181,18 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
 
   public static Builder builder() {
     return new Builder();
+  }
+
+  private volatile boolean erasureRegistered;
+
+  /** Marks that a memory's erasures reach this repository ({@link SessionErasure#register}). */
+  void markErasureRegistered() {
+    this.erasureRegistered = true;
+  }
+
+  /** Whether a memory's erasures reach this repository: {@link SessionErasure#register} ran. */
+  public boolean erasureRegistered() {
+    return erasureRegistered;
   }
 
   /** The memory tenant every session of this repository belongs to. */
@@ -219,7 +236,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
               var existing = readSession(session.id());
               if (existing == null) {
                 removeLeftovers(session.id());
-                var created = new Stored(session, 0, 0);
+                var created = new Stored(session, 0, 0, null);
                 writeSession(created);
                 return created.session();
               }
@@ -230,7 +247,8 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                       .expiresAt(session.expiresAt())
                       .metadata(session.metadata())
                       .build();
-              writeSession(new Stored(updated, existing.version(), existing.count()));
+              writeSession(
+                  new Stored(updated, existing.version(), existing.count(), existing.storedAt()));
               return readSession(session.id()).session();
             });
     compactIfDue();
@@ -247,7 +265,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
             return false;
           }
           removeLeftovers(session.id());
-          writeSession(new Stored(session, 0, 0));
+          writeSession(new Stored(session, 0, 0, null));
           return true;
         });
   }
@@ -294,10 +312,33 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
           return null;
         });
     // A delete leaves the disk with the next compaction, every few deletes (#445 review); an
-    // erasure compacts at once (eraseSegment).
-    if (deletes.incrementAndGet() >= compactAfterDeletes) {
-      deletes.set(0);
-      documents.compact();
+    // erasure compacts at once (eraseSegment). The count is kept in the store, so a restart never
+    // resets it (third review), and a close compacts what is pending.
+    countDeleteAndCompactWhenDue();
+  }
+
+  /** The store key holding how many deletes this store has had since its last compaction. */
+  private static final String DELETES_KEY = NAMESPACE + "/deletes-since-compaction";
+
+  private void countDeleteAndCompactWhenDue() {
+    synchronized (deletes) {
+      var pending = documents.get(DELETES_KEY).map(Long::parseLong).orElse(0L) + 1;
+      if (pending >= compactAfterDeletes) {
+        documents.delete(DELETES_KEY);
+        documents.compact();
+      } else {
+        documents.put(DELETES_KEY, Long.toString(pending));
+      }
+    }
+  }
+
+  /** Compacts the store when deletes are pending since its last compaction. */
+  private void compactPendingDeletes() {
+    synchronized (deletes) {
+      if (documents.get(DELETES_KEY).isPresent()) {
+        documents.delete(DELETES_KEY);
+        documents.compact();
+      }
     }
   }
 
@@ -359,7 +400,11 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                 }
                 writeEvent(stored.count(), event);
                 writeSession(
-                    new Stored(stored.session(), stored.version() + 1, stored.count() + 1));
+                    new Stored(
+                        stored.session(),
+                        stored.version() + 1,
+                        stored.count() + 1,
+                        stored.storedAt()));
                 return null;
               });
         });
@@ -418,7 +463,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     for (var event : events) {
       writeEvent(sequence++, event);
     }
-    writeSession(new Stored(stored.session(), stored.version() + 1, sequence));
+    writeSession(new Stored(stored.session(), stored.version() + 1, sequence, stored.storedAt()));
     return true;
   }
 
@@ -455,10 +500,19 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
         });
   }
 
-  /** Releases the store and directory lock this repository opened; nothing for a given store. */
+  /**
+   * Compacts what deletes left pending (so a plain delete's words leave the disk at the latest when
+   * the repository closes), then releases the store and directory lock this repository opened; a
+   * given store stays open.
+   */
   @Override
   public void close() {
     RuntimeException failure = null;
+    try {
+      compactPendingDeletes();
+    } catch (RuntimeException e) {
+      failure = new IllegalStateException("cannot compact the session store on close", e);
+    }
     for (var resource : owned) {
       try {
         resource.close();
@@ -477,8 +531,12 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
 
   // ---------------------------------------------------------------- storage
 
-  /** A session record: the session, its event version and the number of events committed. */
-  private record Stored(Session session, long version, long count) {}
+  /**
+   * A session record: the session, its event version, the number of events committed, and when this
+   * repository first stored it, by its own clock (null for a record not yet written: now). Erasure
+   * decides by that instant, never by the client-supplied {@code createdAt}.
+   */
+  private record Stored(Session session, long version, long count, Instant storedAt) {}
 
   private Stored readSession(String sessionId) {
     return documents.get(sessionKey(sessionId)).map(this::decodeSession).orElse(null);
@@ -494,6 +552,8 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     record.put("metadata", session.metadata());
     record.put("version", stored.version());
     record.put("count", stored.count());
+    record.put(
+        "storedAt", (stored.storedAt() == null ? Instant.now() : stored.storedAt()).toString());
     documents.put(sessionKey(session.id()), codec.toJson(record));
   }
 
@@ -509,7 +569,12 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
             .expiresAt(expiresAt == null ? null : Instant.parse(expiresAt))
             .metadata(metadata == null ? Map.of() : metadata)
             .build();
-    return new Stored(session, number(record.get("version")), number(record.get("count")));
+    var storedAt = (String) record.get("storedAt");
+    return new Stored(
+        session,
+        number(record.get("version")),
+        number(record.get("count")),
+        storedAt == null ? session.createdAt() : Instant.parse(storedAt));
   }
 
   /** Writes the event at {@code sequence} and its id's index record; the caller commits. */
@@ -587,16 +652,22 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   // ---------------------------------------------------------------- erasure and the turn ledger
 
   /**
-   * Deletes every session of this tenant that belongs to {@code segment}, and compacts the store,
-   * so their words leave a file-backed log (#445 review): a session belongs to the segment its
-   * owner names ({@link #scopeOf}), and a session that names no owner to {@code defaultSubject}'s.
-   * {@link SessionErasure} runs it inside every erasure of the memory.
+   * Deletes every session of this tenant that belongs to {@code segment} and that this repository
+   * stored at or before {@code erasedAt}, and compacts the store when it removed any, so their
+   * words leave a file-backed log (#445 review). A session belongs to the segment its owner names
+   * ({@link #scopeOf}), and a session that names no owner to {@code defaultSubject}'s. A session
+   * stored after the erasure is the principal's new conversation and is kept (third review): the
+   * same call is the erasure step and the restore guard, run again for old erasures on every pass
+   * and start, so it must remove only what predates the erasure. "Stored" is this repository's own
+   * clock at the first write, not the client-supplied {@code createdAt}. {@link SessionErasure}
+   * runs it.
    *
    * @return how many sessions were deleted
    */
-  public int eraseSegment(MemoryScope segment, String defaultSubject) {
+  public int eraseSegment(MemoryScope segment, String defaultSubject, Instant erasedAt) {
     Objects.requireNonNull(segment, "segment");
     Objects.requireNonNull(defaultSubject, "defaultSubject");
+    Objects.requireNonNull(erasedAt, "erasedAt");
     if (!tenant.equals(segment.tenantId())) {
       return 0;
     }
@@ -612,7 +683,8 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                   return false;
                 }
                 var owner = principalName(stored.session()).orElse(defaultSubject);
-                if (!MemoryScope.of(tenant, owner).segment().equals(segment.segment())) {
+                if (!MemoryScope.of(tenant, owner).segment().equals(segment.segment())
+                    || stored.storedAt().isAfter(erasedAt)) {
                   return false;
                 }
                 remove(stored);

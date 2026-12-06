@@ -24,10 +24,11 @@ import java.util.Objects;
  *
  * <ul>
  *   <li>an erasure step ({@link Memory.Builder#erasureStep}): every erasure of a segment, through
- *       any surface, deletes this repository's sessions that belong to it ({@link
- *       MemorySessionRepository#eraseSegment}) and compacts the store at once; the step is also the
- *       store's restore guard, so a purge pass, a roll-forward of an erasure whose step failed, and
- *       an erasure resumed on build re-run it;
+ *       any surface, deletes this repository's sessions that belong to it and were stored at or
+ *       before the erasure ({@link MemorySessionRepository#eraseSegment}), and compacts the store
+ *       at once; the step is also the store's restore guard, so a purge pass, a roll-forward of an
+ *       erasure whose step failed, and an erasure resumed on build re-run it, and a session the
+ *       principal opened after the erasure is never touched;
  *   <li>a purge step ({@link Memory.Builder#purgeStep}): every pass compacts the session store
  *       ({@link MemorySessionRepository#compactStore}), and the pass certifies nothing {@code
  *       PURGED} unless that succeeded.
@@ -52,8 +53,12 @@ public final class SessionErasure {
     Objects.requireNonNull(builder, "builder");
     Objects.requireNonNull(repository, "repository");
     Objects.requireNonNull(defaultSubject, "defaultSubject");
+    repository.markErasureRegistered();
     return builder
-        .erasureStep(certificate -> repository.eraseSegment(certificate.segment(), defaultSubject))
+        .erasureStep(
+            certificate ->
+                repository.eraseSegment(
+                    certificate.segment(), defaultSubject, certificate.erasedAt()))
         .purgeStep(
             "spring-ai-session log (tenant " + repository.tenant() + ")", repository::compactStore);
   }

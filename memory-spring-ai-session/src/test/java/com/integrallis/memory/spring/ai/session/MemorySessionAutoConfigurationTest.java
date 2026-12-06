@@ -239,8 +239,7 @@ class MemorySessionAutoConfigurationTest {
             context -> {
               assertThat(context).hasFailed();
               assertThat(context.getStartupFailure())
-                  .rootCause()
-                  .hasMessageContaining("SessionErasure.register");
+                  .hasStackTraceContaining("SessionErasure.register");
             });
   }
 

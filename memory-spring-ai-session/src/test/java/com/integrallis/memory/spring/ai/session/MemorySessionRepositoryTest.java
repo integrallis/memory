@@ -347,10 +347,12 @@ class MemorySessionRepositoryTest {
     var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
     repository.save(owned("chat-1", "jordan"));
 
-    assertThat(repository.eraseSegment(MemoryScope.of("acme", "casey"), "guest")).isZero();
+    assertThat(repository.eraseSegment(MemoryScope.of("acme", "casey"), "guest", Instant.now()))
+        .isZero();
     assertThat(store.compactions.get()).isZero();
 
-    assertThat(repository.eraseSegment(MemoryScope.of("acme", "jordan"), "guest")).isEqualTo(1);
+    assertThat(repository.eraseSegment(MemoryScope.of("acme", "jordan"), "guest", Instant.now()))
+        .isEqualTo(1);
     assertThat(store.compactions.get()).isEqualTo(1);
   }
 
