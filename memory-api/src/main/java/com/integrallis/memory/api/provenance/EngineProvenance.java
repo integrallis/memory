@@ -47,6 +47,8 @@ import java.util.Set;
  *   <li>{@code unfoldedFrom} marks an episode reinstated when the summary it was folded into was
  *       retired because one of that summary's turns was forgotten (#530), naming the folded version
  *       it reinstates (#554).
+ *   <li>{@code taskRevert} and {@code reinstates} mark what a task revert retired or wrote, and the
+ *       belief a revert version restores (#293, review of #558).
  *   <li>Every key under {@code dreaming.} (a pattern note's source, {@code dreaming.patternOf}).
  * </ul>
  *
@@ -89,6 +91,21 @@ public final class EngineProvenance {
    */
   public static final String UNFOLDED_FROM = "unfoldedFrom";
 
+  /**
+   * On every record a task revert retired or wrote (#293): the revert's id. A record carrying it is
+   * never a task write a later revert selects, so only the engine may state it (review of #558), or
+   * a caller could make a write immune to revert.
+   */
+  public static final String TASK_REVERT = "taskRevert";
+
+  /**
+   * On a version a task revert wrote: the id of the earlier belief it restores (#293). The
+   * derived-source cascade believes that belief again while this version is (#554), so only the
+   * engine may state it (review of #558), or a caller could keep what was derived from a retired
+   * record current.
+   */
+  public static final String REINSTATES = "reinstates";
+
   /** The metadata keys only the engine writes. */
   public static final Set<String> RESERVED_KEYS =
       Set.of(
@@ -100,7 +117,9 @@ public final class EngineProvenance {
           RESTATES_AGENTS,
           COMPACTION_SUMMARY,
           MERGED_INTO,
-          UNFOLDED_FROM);
+          UNFOLDED_FROM,
+          TASK_REVERT,
+          REINSTATES);
 
   /** The metadata key prefixes only the engine writes. */
   public static final Set<String> RESERVED_PREFIXES = Set.of("dreaming.");

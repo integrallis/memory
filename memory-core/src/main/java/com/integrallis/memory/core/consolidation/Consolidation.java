@@ -612,10 +612,11 @@ public final class Consolidation {
    * Hands the tier what forgetting a session turn did when it un-folded a compaction summary (#530,
    * #553). Everything in {@code retired} and in {@code unfolded} is retired from the tier as {@link
    * #onSourcesRetired} retires it, so a section that condensed the summary, or condensed a folded
-   * episode directly, is re-derived without it. When the tier condensed or held pending anything in
-   * {@code unfolded}, each version in {@code reinstated} is then offered as {@link #onSourceStored}
-   * offers a source, so what the un-fold kept is condensed again; a tier that held none of it is
-   * not offered episodes it never saw.
+   * episode directly, is re-derived without it. Then each version in {@code reinstated} is offered
+   * as {@link #onSourceStored} offers a source when the tier condensed, or held pending, what it
+   * reinstates: the folded version its {@code unfoldedFrom} names, or a summary that version was
+   * folded into (named by id on its fold claim, and on up through a summary folded in turn). A
+   * version whose original the tier never saw is not offered (review of #558).
    *
    * @param retired what the forget retired, the un-folded summaries among them
    * @param unfolded the un-folded summaries and every version folded into them
@@ -633,21 +634,58 @@ public final class Consolidation {
     Objects.requireNonNull(now, "now");
     return background(
         () -> {
-          var held =
-              unfolded.stream()
-                  .anyMatch(id -> pendingSources.contains(id) || sectionOfSource.containsKey(id));
+          // Read before the retirement below drops them from the tier.
+          var offered = reinstated.stream().filter(this::heldWhatItReinstates).toList();
           var all = new java.util.LinkedHashSet<String>(unfolded);
           all.addAll(retired);
           var derived = new ArrayList<>(onSourcesRetiredLocked(all, now));
-          if (held) {
-            for (var id : reinstated) {
-              if (isCurrent(id)) {
-                derived.addAll(onSourceStoredLocked(id, now));
-              }
+          for (var id : offered) {
+            if (isCurrent(id)) {
+              derived.addAll(onSourceStoredLocked(id, now));
             }
           }
           return List.copyOf(derived);
         });
+  }
+
+  /**
+   * Whether the tier condensed or holds pending the folded version {@code versionId} reinstates
+   * ({@code unfoldedFrom}), or a summary that version was folded into, followed up by the
+   * summaries' own fold claims.
+   */
+  private boolean heldWhatItReinstates(String versionId) {
+    var from =
+        backend
+            .get(versionId)
+            .map(
+                record ->
+                    record
+                        .metadata()
+                        .get(com.integrallis.memory.api.provenance.EngineProvenance.UNFOLDED_FROM))
+            .orElse(null);
+    if (from == null) {
+      return false;
+    }
+    var seen = new java.util.HashSet<String>();
+    var frontier = new java.util.ArrayDeque<String>(List.of(from));
+    while (!frontier.isEmpty()) {
+      var id = frontier.poll();
+      if (!seen.add(id)) {
+        continue;
+      }
+      if (pendingSources.contains(id) || sectionOfSource.containsKey(id)) {
+        return true;
+      }
+      backend
+          .get(id)
+          .ifPresent(
+              record ->
+                  record.validity().invalidations().stream()
+                      .map(InvalidationClaim::provenanceRef)
+                      .flatMap(java.util.Optional::stream)
+                      .forEach(frontier::add));
+    }
+    return false;
   }
 
   /**
