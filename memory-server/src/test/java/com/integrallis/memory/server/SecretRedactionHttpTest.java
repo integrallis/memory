@@ -89,7 +89,7 @@ class SecretRedactionHttpTest {
 
   private long redacted() throws Exception {
     var body = mvc.perform(get("/api/v1/config")).andReturn().getResponse().getContentAsString();
-    var value = json.readTree(body).path("data").path("secretsRedacted");
+    var value = json.readTree(body).path("data").path("credentialsRedacted");
     return value.isMissingNode() ? 0 : Long.parseLong(value.asString());
   }
 
@@ -132,8 +132,8 @@ class SecretRedactionHttpTest {
     assertThat(records).doesNotContain(OPENAI_KEY);
 
     mvc.perform(get("/api/v1/config"))
-        .andExpect(jsonPath("$.data.secretRedaction").value("on"))
-        .andExpect(jsonPath("$.data.secretsRedacted").value(String.valueOf(before + 1)));
+        .andExpect(jsonPath("$.data.credentialRedaction").value("on"))
+        .andExpect(jsonPath("$.data.credentialsRedacted").value(String.valueOf(before + 1)));
   }
 
   @Test

@@ -227,8 +227,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   REST and MCP, the Spring AI and LangChain4j adapters, and staged memories at promotion. An OKF
   import refuses a concept carrying a secret, as it refuses any concept the admission checks would
   rewrite. Switch: `memory.server.secrets.redact` (`MEMORY_SECRETS_REDACT`, default `true`) and
-  `Memory.builder().secretRedaction(boolean)`. `/api/v1/config` reports `secretRedaction`
-  (`on`/`off`) and `secretsRedacted` (since start; a turn a framework sends again in its next
+  `Memory.builder().secretRedaction(boolean)`. `/api/v1/config` reports `credentialRedaction`
+  (`on`/`off`) and `credentialsRedacted` (since start; a turn a framework sends again in its next
   window is counted once). A low-entropy password in prose is not detected. Text stored before
   this change is not rewritten. `SecretRedactionFacadeTest`, `SecretRedactionSwitchTest`,
   `SessionTurnRedactionConformanceTest`, `SecretRedactionHttpTest`, `SecretRedactionOffHttpTest`,

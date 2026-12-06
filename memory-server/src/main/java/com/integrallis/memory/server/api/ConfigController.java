@@ -414,8 +414,8 @@ public class ConfigController {
     config.put("claimsMaxPerRecord", String.valueOf(memory.engine().maxClaimsPerRecord()));
     config.put("claimLimitRefusals", String.valueOf(memory.engine().claimLimitRefusals()));
     // #463: secret redaction on write, and the secrets it replaced since start.
-    config.put("secretRedaction", memory.secured().secretRedaction() ? "on" : "off");
-    config.put("secretsRedacted", String.valueOf(memory.secured().secretsRedacted()));
+    config.put("credentialRedaction", memory.secured().secretRedaction() ? "on" : "off");
+    config.put("credentialsRedacted", String.valueOf(memory.secured().secretsRedacted()));
     config.put("facts", String.valueOf(facts));
     config.put("factsModel", pinned(models.facts()));
     // Every hosted model id above is a dated snapshot, because the stages refuse to construct on an

@@ -243,7 +243,8 @@ memory:
       # sk- keys, private key blocks, JWTs, generic high-entropy tokens) is replaced by a typed
       # placeholder such as [REDACTED:aws-key], so no read can return it. On by default, by owner
       # decision: a secret served back to every reader of a segment is a leak. /api/v1/config
-      # reports secretRedaction (on/off) and secretsRedacted (since start).
+      # reports credentialRedaction (on/off) and credentialsRedacted (since start); the keys avoid
+      # the word "secret", which no /config key may carry.
       redact: ${MEMORY_SECRETS_REDACT:true}
     isolation:
       # Agents as principals (#83). require-agent / require-session refuse a write (400) whose scope
