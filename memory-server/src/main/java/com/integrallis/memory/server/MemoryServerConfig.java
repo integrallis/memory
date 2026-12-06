@@ -794,7 +794,10 @@ public class MemoryServerConfig {
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.admission.TypedDecisionGate>
           decisionGates,
-      org.springframework.beans.factory.ObjectProvider<ObjectStorage.Settings> objectStorages) {
+      org.springframework.beans.factory.ObjectProvider<ObjectStorage.Settings> objectStorages,
+      org.springframework.beans.factory.ObjectProvider<
+              com.integrallis.memory.server.consolidation.ConsolidationService>
+          consolidations) {
     // Refused on every index, so the setting means the same thing wherever it is read: one that
     // only the vectors index checked would boot silently with index=brute (review of #525).
     requireVectorsRetention(vectorsRetainGenerations);
@@ -816,7 +819,18 @@ public class MemoryServerConfig {
             .purgeSchedule(java.time.Duration.parse(purgeMargin), purgeBatch)
             .resumeErasuresOnBuild(false)
             // The intent gate (#391): off unless memory.server.retrieval.intent-gate names one.
-            .intentClassifier(intentClassifier(intentGate, rerank));
+            .intentClassifier(intentClassifier(intentGate, rerank))
+            // Every admission, from every route, reaches the consolidation tiers through one
+            // governor (#561): promotions and compaction summaries as well as REST writes. Read
+            // when a decision arrives, since the service reads this bean back. A no-op while
+            // consolidation is off, the default.
+            .governor(
+                decision -> {
+                  var consolidation = consolidations.getIfAvailable();
+                  if (consolidation != null) {
+                    consolidation.governor().onAdmission(decision);
+                  }
+                });
     // The dreaming job (#29): a Dream bean when the application defines one, otherwise the
     // identity stage alone. /config reports which ("dreaming.dream").
     dreams.ifAvailable(builder::dream);

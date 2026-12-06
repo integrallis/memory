@@ -4,6 +4,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The server's consolidation tiers see every admission, not only REST writes (#561). With
+  `memory.server.consolidation.enabled=true` (still off by default), episodes a session promotion
+  admits and compaction summaries (`POST /api/v1/memories/maintenance`) now reach the segment's
+  tier, as does every other admission the facade reports to its governor (accepted dream proposals
+  and task commits among them; those two routes have no test of their own here); before, only
+  `POST`/`PUT /api/v1/memories` and the batch route did, so a promoted episode was never condensed and forgetting its turn could not
+  re-derive a section (#553) over REST. `ConsolidationService` is now the engine's admission
+  governor (`Memory.Builder.governor`) and no controller offers a decision itself. On a request
+  thread the tier's work runs after the handler returns and before the response is written, so no
+  admission waits for a summary and a promotion does not hold its session's lock across one; a
+  failure there is still counted (`consolidationFailures`) and never fails the write.
+  `Memory.consolidate` reports each compaction summary to the governor as `Admitted` once its
+  episodes are retired (`Compaction.consolidateOlderThan` takes an `onWritten` callback). A tier
+  built over records it is then offered completes a section at their offer instead of at some
+  later one, and does not condense again a record a section already holds.
+  `EngineWritesReachTierHttpTest`, `ConsolidationFailureHttpTest`,
+  `ConsolidationCorrectionTest.aTierBuiltOverRecordsItIsThenOfferedCondensesEachOnce`, e2e
+  scenario 175 (slow: real local summariser).
 - A caller's retraction citing a derived record is no longer taken for a compaction fold (#562).
   `Memory.invalidate(who, scope, id, reason, provenanceRef)` lets a caller name any record id;
   a retraction citing a tier section made the section pass for a compaction summary (it carries

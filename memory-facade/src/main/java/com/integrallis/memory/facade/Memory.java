@@ -1080,6 +1080,12 @@ public final class Memory implements AutoCloseable {
    * retiring the originals. Summarization loses detail by construction, so this folds episodic
    * clutter only (#277): {@code typeId} must be {@code episodic}.
    *
+   * <p>Each summary is written directly, past admission, and is then reported to the governor as
+   * {@link AdmissionDecision.Admitted} once the episodes it folds are retired (#561), as every
+   * other record this facade writes is: what observes admissions, such as a host's consolidation
+   * tier, sees it. It carries {@code CONSOLIDATION} authority, so it does not count toward the
+   * dreaming admissions trigger.
+   *
    * @throws IllegalArgumentException when {@code typeId} is not {@code episodic}
    */
   public Compaction.CompactionStats consolidate(
@@ -1096,7 +1102,9 @@ public final class Memory implements AutoCloseable {
         minimumToFold,
         summarizer,
         embedder::embed,
-        clock.instant());
+        clock.instant(),
+        0,
+        summary -> governor.onAdmission(new AdmissionDecision.Admitted(summary)));
   }
 
   /** Runs each type's lifecycle over the segment; outcomes are claims, never deletions. */
