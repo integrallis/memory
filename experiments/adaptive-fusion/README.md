@@ -1,6 +1,7 @@
 # Adaptive fusion: query-dependent channel weighting (#12)
 
 **Frozen:** 2026-11-17
+**Amended:** 2026-12-06, before any data was taken (see "Amendments")
 **Issue:** #12
 
 ## Hypothesis
@@ -53,7 +54,7 @@ retriever is noisy.
 
 Per-channel weight = `(top_score - second_score) / (top_score - min_score)`.
 - Flat distribution (all equal) → weight 0
-- Single-item list → weight 1
+- Single-item list → weight 0 (amended 2026-12-06; was "weight 1")
 - Clear rank-1 separation → weight close to 1
 
 Weights normalised to sum to 1. If all weights are 0, fallback to equal weights on
@@ -66,3 +67,18 @@ Fused score = Σᵢ (weightᵢ × normalised_scoreᵢ).
 - The weight is computed from the retriever's raw scores, not ranks.
 - Normalisation per channel is min-max to [0, 1].
 - The algorithm is stateless: a new query produces new weights from its own distributions.
+
+## Amendments
+
+### 2026-12-06: a single-item channel weighs 0
+
+- **What changed.** The Algorithm section said a single-item list gets weight 1. It now says 0.
+- **Why.** A lone hit has no score range to judge separation by. `top - min` is 0, so
+  `(top - second) / (top - min)` is undefined, and nothing in one score says whether that hit
+  stands clear of anything.
+- **What the code does.** `AdaptiveFusion` has always weighed such a channel 0. Its comment said
+  "fully discriminating", but the `range == 0.0` test runs first and assigns 0. The protocol is
+  amended to match the code; the code is not changed to match the protocol.
+- **Owner decision.** This follows the owner decision of 2026-12-06 on PR #600.
+- **No data affected.** This is amended before any arm ran, so no data was taken under either
+  reading.
