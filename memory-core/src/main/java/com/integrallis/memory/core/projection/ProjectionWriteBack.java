@@ -384,7 +384,7 @@ public final class ProjectionWriteBack {
     }
     for (var record : records) {
       if (record.id().equals(id)) {
-        return new Change(path, id, Kind.REFUSED, "the id '" + id + "' is already in use");
+        return new Change(path, id, Kind.REFUSED, MemoryStore.idInUse(id));
       }
     }
     AgentHeader.Parsed header;
