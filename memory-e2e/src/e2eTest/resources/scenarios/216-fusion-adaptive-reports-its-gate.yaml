@@ -1,11 +1,11 @@
 name: fusion-adaptive-reports-its-gate
-source: "#12; memory.server.retrieval.fusion=adaptive (AdaptiveFusion): the gate's inputs in RetrievalSettings.describe() and /api/v1/config fusion.gate.* (MemoryStore.fusionGate)"
+source: "#12; memory.server.retrieval.fusion=adaptive (AdaptiveFusion): the gate's inputs named in RetrievalSettings.describe(), its counts on /api/v1/config fusion.gate.* (MemoryStore.fusionGate)"
 story: >-
   With adaptive fusion on, each recall weighs the semantic and keyword channels by how far each
   channel's first result stands from its second, against its whole range. An operator reading
-  /config sees the rule, how many recalls were fused, the mean and spread of each channel's weight,
-  and the last recall's inputs: each channel's top, second and lowest score, its size, its
-  separation and the weight that gave. With fusion back at rrf, /config says the gate is off.
+  /config sees the rule and how many recalls were fused, weighted a channel 0, or found every
+  channel flat, and nothing of any one recall: its scores belong to whoever recalled. With fusion
+  back at rrf, /config says the gate is off.
 # Synthetic functional fixture, not a benchmark: it checks what is reported, not which order wins.
 # The query word is in two of the notes, so both channels return a ranking and are fused.
 server:
@@ -31,15 +31,16 @@ steps:
   - recall: {userId: dana, query: "marmalade", limit: 3}
     expect:
       count: {data: 3}
-  - note: after one recall, its gate inputs and weights are on /config
+  - note: after one recall it is counted, and none of its scores or weights are on /config
     config: {}
     expect:
       fields:
         data.fusion.gate.fusions: "1"
-        data.fusion.gate.weight.semantic.mean: <present>
-        data.fusion.gate.weight.lexical.mean: <present>
-        data.fusion.gate.weight.semantic.stddev: "0.000"
-      contains: ["semantic top=", "lexical top=", "second=", "min=", "separation=", "weight="]
+        data.fusion.gate.channelZeroed: <present>
+        data.fusion.gate.allFlat: <present>
+        data.fusion.gate.last: <absent>
+        data.fusion.gate.weight.semantic.mean: <absent>
+        data.fusion.gate.weight.lexical.mean: <absent>
   - restart: {env: {MEMORY_RETRIEVAL_FUSION: rrf}}
   - config: {}
     expect:

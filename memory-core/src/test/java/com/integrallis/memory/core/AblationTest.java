@@ -376,9 +376,10 @@ class AblationTest {
    * #12: adaptive fusion weights each channel by its own score separation for this query, {@code
    * (top - second) / (top - min)}. Here the semantic channel is nearly flat at the top (A 1.00, D
    * 0.95) while keywords put B clearly first, so adaptive trusts keywords and ranks B first where
-   * RRF ranks A first. The switch is observable, and so is the gate: the store reports every input
-   * the weights came from (each channel's top, second, min and size), the weights, and how many
-   * fusions zeroed a channel.
+   * RRF ranks A first. The switch is observable, and so is the gate, as counts only: the store
+   * reports the rule and how many fusions ran, zeroed a channel or found every channel flat, and no
+   * score, candidate count or weight of any recall, which belong to whoever recalled (review of
+   * #600).
    */
   @Test
   void switchingAdaptiveFusionOnLetsTheSeparatedChannelDecideAndReportsItsGate() {
@@ -391,21 +392,12 @@ class AblationTest {
       assertThat(firstFor(adaptive)).isEqualTo("B");
 
       assertThat(rrf.fusionGate()).containsOnly(Map.entry("gate", "off (fusion=rrf)"));
-      var gate = adaptive.fusionGate();
-      assertThat(gate)
-          .containsEntry("gate", "separation (top-second)/(top-min) per channel")
-          .containsEntry("fusions", "1")
-          .containsEntry("channelZeroed", "0")
-          .containsEntry("allFlat", "0")
-          .containsKeys(
-              "weight.semantic.mean",
-              "weight.semantic.stddev",
-              "weight.lexical.mean",
-              "weight.lexical.stddev");
-      assertThat(Double.parseDouble(gate.get("weight.lexical.mean")))
-          .isGreaterThan(Double.parseDouble(gate.get("weight.semantic.mean")));
-      assertThat(gate.get("last"))
-          .contains("semantic top=1.000 second=0.950", "lexical top=", "separation=", "weight=");
+      assertThat(adaptive.fusionGate())
+          .containsExactly(
+              Map.entry("gate", "separation (top-second)/(top-min) per channel"),
+              Map.entry("fusions", "1"),
+              Map.entry("channelZeroed", "0"),
+              Map.entry("allFlat", "0"));
       assertThat(RetrievalSettings.defaults().withFusionType(FusionType.ADAPTIVE).describe())
           .contains("fusion=adaptive", "gate=separation");
     } finally {

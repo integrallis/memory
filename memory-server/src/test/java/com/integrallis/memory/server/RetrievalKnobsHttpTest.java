@@ -574,8 +574,10 @@ class RetrievalKnobsHttpTest {
       assertThat(json.readTree(body).path("data").size()).isEqualTo(4);
       assertThat(body).contains("zebra crossing").contains("zebra herd");
 
-      // #12: /config reports the gate's inputs and the weights they gave. BM25's two hits tie,
-      // so the lexical channel's separation is 0 and it was weighted 0.
+      // #12: /config counts the gate. BM25's two hits tie, so the lexical channel's separation is
+      // 0 and it was weighted 0: one fusion, one zeroed channel. Nothing of the recall itself is
+      // reported (review of #600): /config is store-global, and a recall's scores, candidate count
+      // and weights belong to the principal who recalled.
       var config =
           json.readTree(
                   mvc.perform(get("/api/v1/config"))
@@ -585,16 +587,23 @@ class RetrievalKnobsHttpTest {
                       .getContentAsString())
               .path("data");
       assertThat(config.path("retrieval").asString()).contains("fusion=adaptive gate=separation");
-      assertThat(config.path("fusion.gate").asString())
-          .isEqualTo("separation (top-second)/(top-min) per channel");
-      assertThat(config.path("fusion.gate.fusions").asString()).isEqualTo("1");
-      assertThat(config.path("fusion.gate.channelZeroed").asString()).isEqualTo("1");
-      assertThat(config.path("fusion.gate.weight.lexical.mean").asString()).isEqualTo("0.000");
-      assertThat(config.path("fusion.gate.weight.semantic.mean").asString()).isEqualTo("1.000");
-      assertThat(config.path("fusion.gate.last").asString())
-          .contains("semantic top=0.900 second=0.500")
-          .contains("lexical")
-          .contains("separation=0.000 weight=0.000");
+      var gate = new java.util.TreeMap<String, String>();
+      config
+          .propertyNames()
+          .forEach(
+              name -> {
+                if (name.startsWith("fusion.gate")) {
+                  gate.put(name, config.path(name).asString());
+                }
+              });
+      assertThat(gate)
+          .containsExactlyEntriesOf(
+              new java.util.TreeMap<>(
+                  Map.of(
+                      "fusion.gate", "separation (top-second)/(top-min) per channel",
+                      "fusion.gate.fusions", "1",
+                      "fusion.gate.channelZeroed", "1",
+                      "fusion.gate.allFlat", "0")));
     }
   }
 
