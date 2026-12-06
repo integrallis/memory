@@ -82,6 +82,12 @@ import java.util.regex.Pattern;
  * (comma-separated), and optionally the protocol path recorded in the output. The system properties
  * {@code leak.seed} and {@code leak.excludeSeed} select the sample (see {@link Sampling}); with
  * neither set the sample is stage 0's.
+ *
+ * <p>{@code leak.datasets} selects the datasets (see {@link #selectedDatasets()}); unset, they are
+ * LongMemEval-S and LoCoMo-10, the recorded runs' pair. {@code mab-ar-lme} is MemoryAgentBench's
+ * LongMemEval contexts, read from the export named by {@code leak.mabFile}. The output's {@code
+ * datasetsSelected} names what ran. {@code leak.budgetSeconds} is the run's stop rule: past it the
+ * run stops before its next segment and writes no result.
  */
 public final class DerivedLeakSweep {
 
@@ -178,7 +184,81 @@ public final class DerivedLeakSweep {
         }
       };
 
+  /** LongMemEval-S: one question per segment. */
+  static final String LONGMEMEVAL_S = "longmemeval-s";
+
+  /** LoCoMo-10: one segment per conversation. */
+  static final String LOCOMO10 = "locomo10";
+
+  /**
+   * MemoryAgentBench (ai-hyz/MemoryAgentBench, Accurate_Retrieval, source {@code longmemeval_s*}):
+   * one segment per context, sixty questions each, with LongMemEval's per-turn gold. Read from the
+   * export {@code memory-bench/harness/export_mab_lme_turns.py} writes.
+   */
+  static final String MAB_AR_LME = "mab-ar-lme";
+
+  static final List<String> KNOWN_DATASETS = List.of(LONGMEMEVAL_S, LOCOMO10, MAB_AR_LME);
+
+  /** When the run's time budget ends ({@code leak.budgetSeconds}); unset, never. */
+  private static volatile long deadline = Long.MAX_VALUE;
+
+  private static volatile long budgetSeconds = -1;
+
   private DerivedLeakSweep() {}
+
+  /**
+   * The datasets this run measures, from {@code leak.datasets} (comma-separated, in that order).
+   * Unset, LongMemEval-S then LoCoMo-10, the pair every earlier record ran. An unknown or empty
+   * name is refused, so a misspelt dataset cannot silently drop out of a run.
+   */
+  static List<String> selectedDatasets() {
+    var property = System.getProperty("leak.datasets");
+    if (property == null) {
+      return List.of(LONGMEMEVAL_S, LOCOMO10);
+    }
+    var out = new ArrayList<String>();
+    for (var name : property.split(",", -1)) {
+      var trimmed = name.strip();
+      if (!KNOWN_DATASETS.contains(trimmed)) {
+        throw new IllegalArgumentException(
+            "leak.datasets names an unknown dataset '" + trimmed + "'; known: " + KNOWN_DATASETS);
+      }
+      if (!out.contains(trimmed)) {
+        out.add(trimmed);
+      }
+    }
+    return List.copyOf(out);
+  }
+
+  /** Starts the run's time budget from {@code leak.budgetSeconds}; unset, there is none. */
+  static void startBudget() {
+    var seconds = Long.getLong("leak.budgetSeconds");
+    budgetSeconds = seconds == null ? -1 : seconds;
+    deadline = seconds == null ? Long.MAX_VALUE : System.nanoTime() + seconds * 1_000_000_000L;
+  }
+
+  /** The stop rule: past the budget, the run stops here and writes nothing. */
+  static void checkBudget(String where) {
+    if (System.nanoTime() >= deadline) {
+      throw new IllegalStateException(
+          "stopped: the run passed its budget of " + budgetSeconds + " s before " + where);
+    }
+  }
+
+  private static Dataset load(String name, String[] args, Sampling sampling) {
+    return switch (name) {
+      case LONGMEMEVAL_S -> longMemEval(Path.of(args[1]), sampling);
+      case LOCOMO10 -> locomo(Path.of(args[2]), sampling);
+      case MAB_AR_LME -> {
+        var file = System.getProperty("leak.mabFile");
+        if (file == null) {
+          throw new IllegalArgumentException(MAB_AR_LME + " is selected but leak.mabFile is unset");
+        }
+        yield memoryAgentBench(Path.of(file), sampling);
+      }
+      default -> throw new IllegalArgumentException("unknown dataset " + name);
+    };
+  }
 
   /**
    * Which questions are sampled. {@code seed} shuffles the eligible list; when {@code excludeSeed}
@@ -213,6 +293,16 @@ public final class DerivedLeakSweep {
   record Dataset(String name, List<Segment> segments, Map<String, Object> notes) {}
 
   public static void main(String[] args) throws IOException {
+    try {
+      run(args);
+    } finally {
+      // The budget belongs to this run only: a caller in the same JVM starts with none.
+      deadline = Long.MAX_VALUE;
+      budgetSeconds = -1;
+    }
+  }
+
+  private static void run(String[] args) throws IOException {
     if (args.length != 4 && args.length != 5) {
       throw new IllegalArgumentException(
           "usage: DerivedLeakSweep <out.json> <longmemeval-s.json> <locomo10.json> <arms>"
@@ -222,12 +312,21 @@ public final class DerivedLeakSweep {
     var arms = List.of(args[3].split(","));
     arms.forEach(DerivedLeakSweep::storePolicy);
     var sampling = Sampling.fromSystemProperties();
-    var datasets =
-        List.of(longMemEval(Path.of(args[1]), sampling), locomo(Path.of(args[2]), sampling));
+    var selected = selectedDatasets();
+    startBudget();
+    System.out.println("datasets: " + selected);
+    var datasets = new ArrayList<Dataset>();
+    for (var name : selected) {
+      datasets.add(load(name, args, sampling));
+    }
     var result = new LinkedHashMap<String, Object>();
     result.put(
         "protocol",
         args.length == 5 ? args[4] : "benchmark-results/2026-11-07-derived-leak/README.md");
+    result.put("datasetsSelected", selected);
+    if (budgetSeconds >= 0) {
+      result.put("budgetSeconds", budgetSeconds);
+    }
     result.put("seed", sampling.seed());
     if (sampling.excludeSeed() != null) {
       result.put("excludeSeed", sampling.excludeSeed());
@@ -363,6 +462,7 @@ public final class DerivedLeakSweep {
     var tally = new Tally();
     for (var segment : dataset.segments()) {
       if (!segment.questions().isEmpty()) {
+        checkBudget(dataset.name() + " " + arm + " segment " + segment.id());
         measureSegment(segment, tier, arm, tally);
       }
     }
@@ -475,6 +575,7 @@ public final class DerivedLeakSweep {
     var losses = new ArrayList<Map<String, Object>>();
     for (var segment : dataset.segments()) {
       if (!segment.questions().isEmpty()) {
+        checkBudget(dataset.name() + " " + arm + " segment " + segment.id());
         measureSessionSegment(segment, policy, counts, losses);
       }
     }
@@ -1516,6 +1617,87 @@ public final class DerivedLeakSweep {
     notes.put("questionsWithoutAnswer", withoutAnswer);
     var sampled = sample(segments, notes, sampling);
     return new Dataset("locomo10", sampled, notes);
+  }
+
+  /**
+   * MemoryAgentBench's LongMemEval contexts, from the export {@code
+   * memory-bench/harness/export_mab_lme_turns.py} writes at the pinned revision. One segment per
+   * context: its turns in the context's order (text {@code role: content}, the time of their chat),
+   * and every question with gold, whose gold turns are LongMemEval's {@code has_answer} turns as
+   * MemoryAgentBench's metadata carries them. A question with no gold (an abstention) is counted
+   * and left out, as in {@link #longMemEval}. The segment is asked at the latest question or turn
+   * time.
+   */
+  static Dataset memoryAgentBench(Path file, Sampling sampling) {
+    JsonNode root;
+    try {
+      root = new ObjectMapper().readTree(file.toFile());
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot read the MemoryAgentBench export at " + file, e);
+    }
+    var segments = new ArrayList<Segment>();
+    var questions = 0;
+    var noGold = 0;
+    var turns = 0;
+    for (var context : root.path("contexts")) {
+      var id = context.path("id").asText();
+      var texts = new LinkedHashMap<String, String>();
+      var times = new LinkedHashMap<String, Instant>();
+      Instant last = null;
+      for (var turn : context.path("turns")) {
+        var turnId = turn.path("id").asText();
+        if (texts.put(turnId, turn.path("role").asText() + ": " + turn.path("content").asText())
+            != null) {
+          throw new IllegalStateException(id + " repeats turn id " + turnId);
+        }
+        var when = lmeTime(turn.path("time").asText());
+        times.put(turnId, when);
+        last = last == null || when.isAfter(last) ? when : last;
+        turns++;
+      }
+      var kept = new ArrayList<Question>();
+      for (var question : context.path("questions")) {
+        questions++;
+        var asked = lmeTime(question.path("date").asText());
+        last = last == null || asked.isAfter(last) ? asked : last;
+        var gold = new ArrayList<String>();
+        for (var turn : question.path("gold")) {
+          if (!texts.containsKey(turn.asText())) {
+            throw new IllegalStateException(id + " names a gold turn it lacks: " + turn.asText());
+          }
+          gold.add(turn.asText());
+        }
+        if (gold.isEmpty()) {
+          noGold++;
+          continue;
+        }
+        var answer = normalise(question.path("answer").asText());
+        if (eligible(answer, gold, texts)) {
+          kept.add(
+              new Question(
+                  id + "/" + question.path("id").asText(),
+                  question.path("question").asText(),
+                  answer,
+                  List.copyOf(gold)));
+        }
+      }
+      segments.add(new Segment(id, texts, times, kept, List.of(), last));
+    }
+    var notes = new LinkedHashMap<String, Object>();
+    notes.put("file", file.getFileName().toString());
+    notes.put("sha256", sha256(file));
+    notes.put("dataset", root.path("dataset").asText());
+    notes.put("revision", root.path("revision").asText());
+    notes.put("split", root.path("split").asText());
+    notes.put("source", root.path("source").asText());
+    notes.put("contexts", segments.size());
+    notes.put("turns", turns);
+    notes.put("questions", questions);
+    notes.put("questionsWithoutGold", noGold);
+    notes.put(
+        "metadataSessionsUnmatched", root.path("totals").path("metadataSessionsUnmatched").asInt());
+    var sampled = sample(segments, notes, sampling);
+    return new Dataset(MAB_AR_LME, sampled, notes);
   }
 
   private static Instant lmeTime(String stamp) {

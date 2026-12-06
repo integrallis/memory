@@ -414,6 +414,16 @@ tasks.register<JavaExec>("derivedLeakSweep") {
     providers.gradleProperty("leakExcludeSeed").orNull?.let { systemProperty("leak.excludeSeed", it) }
     // E127: how the sampled turns are removed, forget (unset) or delete.
     providers.gradleProperty("leakRemoval").orNull?.let { systemProperty("leak.removal", it) }
+    // #278 (C12 collateral): which datasets run (unset: longmemeval-s,locomo10, the recorded pair),
+    // the MemoryAgentBench export mab-ar-lme reads, and the run's time budget in seconds (its stop
+    // rule; unset: none).
+    providers.gradleProperty("leakDatasets").orNull?.let { systemProperty("leak.datasets", it) }
+    systemProperty(
+        "leak.mabFile",
+        providers.gradleProperty("leakMabFile").map { File(it) }
+            .getOrElse(datasets.resolve("cache/mab-ar-lme-turns.json")).absolutePath,
+    )
+    providers.gradleProperty("leakBudgetSeconds").orNull?.let { systemProperty("leak.budgetSeconds", it) }
     args(
         rootProject.layout.projectDirectory
             .file("$outDir/result-$label.json").asFile.absolutePath,
