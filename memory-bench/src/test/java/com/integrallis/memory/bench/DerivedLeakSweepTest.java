@@ -604,6 +604,7 @@ class DerivedLeakSweepTest {
     }
     assertThat(out).doesNotExist();
   }
+
   // --- C16 (#283): the section-size sweep -------------------------------------------------
 
   @Test
