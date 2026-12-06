@@ -1,0 +1,57 @@
+name: recall-manifest-review-hold-is-lifecycle
+source: "#519; the review queue #84 (MemoryStore.servable skips a candidate held for review); POST /api/v1/memories/search/explain reports it as excluded on the LIFECYCLE rule"
+story: >-
+  When an untrusted source contradicts Ivy's manager, the contradicting claim waits for review and
+  recall does not serve it. Asked why, the manifest names it as a candidate the lifecycle left out
+  while it is held for review. Once a reviewer accepts it, the same question serves it.
+# Synthetic functional fixture, not a benchmark. No generation model is involved. Trust and the
+# credentials are scenario 03's.
+server:
+  env:
+    MEMORY_REVIEW_QUEUE: "true"
+    MEMORY_TRUST_AUTHORITATIVE: "hr-system,hr-reviewer"
+    MEMORY_TRUST_UNTRUSTED: web-scrape
+    MEMORY_TRUST_CREDENTIALS: "64afa1bee444d26e4eb670da6129d9c4d927100c89352b1bd6f0d0eb0bc506e8:source:*:hr-system,3f73c1fc24ae4dc0610907c1e5fe3fbeb93c94fec62a8bed5f3abe55e945262a:verifier:*:hr-reviewer"
+  config:
+    facts: "false"
+    reviewQueue: "on"
+steps:
+  - remember: {userId: ivy, authority: HUMAN, source: hr-system, text: "Ivy's manager is Priya Raman.", subject: Ivy, predicate: manager, object: Priya Raman, headers: {X-Trust-Credential: e2e-hr-secret}}
+    save: {incumbent: data.id}
+  - remember: {userId: ivy, authority: AGENT, source: web-scrape, text: "Ivy's manager is Tom Becker.", subject: Ivy, predicate: manager, object: Tom Becker}
+    save: {candidate: data.id}
+  - review.list: {userId: ivy}
+    expect:
+      count: {data: 1}
+    save: {item: data.0.id}
+  - note: the held candidate is a candidate the lifecycle left out, by name, and not served
+    request:
+      method: POST
+      path: /api/v1/memories/search/explain
+      body: {userId: ivy, query: "Who is Ivy's manager?", limit: 5, touch: false}
+    expect:
+      status: 200
+      count: {data.manifest.admitted: 1, data.manifest.excluded: 1}
+      fields:
+        data.manifest.admitted.0.id: "${incumbent}"
+        data.manifest.excluded.0.id: "${candidate}"
+        data.manifest.excluded.0.rule: LIFECYCLE
+        data.manifest.unreadable: "0"
+      contains: ["held for review"]
+  - request:
+      method: POST
+      path: "/api/v1/review/${item}/resolve"
+      headers: {X-Trust-Credential: e2e-reviewer-secret}
+      body: {userId: ivy, action: ACCEPT_CANDIDATE, authority: HUMAN, reason: "confirmed with HR"}
+    expect:
+      fields: {data.status: RESOLVED}
+  - note: accepted, it is served, and the superseded incumbent is no longer a candidate at all
+    request:
+      method: POST
+      path: /api/v1/memories/search/explain
+      body: {userId: ivy, query: "Who is Ivy's manager?", limit: 5, touch: false}
+    expect:
+      status: 200
+      count: {data.manifest.admitted: 1}
+      fields: {data.manifest.admitted.0.id: "${candidate}"}
+      excludes: ["LIFECYCLE"]
