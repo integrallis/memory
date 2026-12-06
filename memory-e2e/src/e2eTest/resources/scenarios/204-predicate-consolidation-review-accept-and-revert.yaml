@@ -8,6 +8,12 @@ story: >-
 # Synthetic functional fixture, not a benchmark. No model is involved. The records steps read the
 # versions valid at a far-future instant: the current ones, since every closed version is closed in
 # valid time too.
+# The digest is SHA-256 of "e2e-verifier-secret": a reviewer credential with the verifier role
+# only, which decides conflicts but not a plan (owner decision 2026-12-06).
+server:
+  env:
+    MEMORY_TRUST_CORROBORATED: auditor
+    MEMORY_TRUST_CREDENTIALS: "4ca29f640853d931951ad67069b763066884f6c420839f6659d4307962ac6697:verifier:*:auditor"
 steps:
   - remember: {userId: ola, authority: HUMAN, subject: porto, predicate: location, object: Portugal, text: "Porto is in Portugal."}
     expect: {status: 201}
@@ -41,6 +47,13 @@ steps:
     expect: {status: 400}
   - note: an agent may not accept a plan, whatever authority its body names (owner decision 2026-12-06); privacy is off here
     review.resolve: {id: "${item}", userId: ola, agentId: bot, action: ACCEPT_CANDIDATE, authority: HUMAN, reason: "bot says so"}
+    expect: {status: 403}
+  - note: a reviewer credential with only the verifier role does not decide a plan either
+    request:
+      method: POST
+      path: "/api/v1/review/${item}/resolve"
+      headers: {X-Trust-Credential: e2e-verifier-secret}
+      body: {userId: ola, action: ACCEPT_CANDIDATE, authority: HUMAN, reason: "verified"}
     expect: {status: 403}
   - note: the acceptor's authority is the principal's; a body naming another is refused
     review.resolve: {id: "${item}", userId: ola, action: ACCEPT_CANDIDATE, authority: VERIFIER, reason: "claims more"}
