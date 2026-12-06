@@ -308,6 +308,15 @@ public class ConfigController {
     // #68 and #71: the further fusion inputs, each a switch.
     config.put("temporalWindow", String.valueOf(retrieval.temporalWindow()));
     config.put("entityBoost", String.valueOf(retrieval.entityBoost()));
+    // #12: adaptive fusion's gate as recalls exercised it, read from the store that fuses:
+    // fusion.gate (the rule, or off), and under adaptive the fusion count, the zeroed-channel and
+    // all-flat counts, each channel's mean and stddev weight, and the last fusion's inputs.
+    memory
+        .engine()
+        .fusionGate()
+        .forEach(
+            (key, value) ->
+                config.put(key.equals("gate") ? "fusion.gate" : "fusion.gate." + key, value));
     config.put(
         "intentGate",
         memory

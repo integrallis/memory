@@ -257,6 +257,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
   or a number in [0, 1]; this was already a startup failure (`RetrievalSettings` requires its
   recency weight in [0, 1]), and it is now refused before the settings are built, naming the key. `ProfileLoaderTest`, `ProfileSettingsHttpTest`,
   `SurfaceToolsAcrossModulesTest`, e2e scenario 236.
+- Adaptive fusion reports its gate (#12, the reporting part). `RetrievalSettings.describe()` under
+  `fusion=adaptive` now reads `fusion=adaptive gate=separation(top,second,min)`, naming the inputs
+  each channel's weight is derived from. `/api/v1/config` reports `fusion.gate` (the rule, or
+  `off (fusion=<type>)`) and, under adaptive, `fusion.gate.fusions`, `.channelZeroed`,
+  `.allFlat`, `.weight.<channel>.mean` and `.stddev`, and `.last` (each channel's top, second and
+  lowest score, its size, its separation and its weight), counted since the store opened
+  (`MemoryStore.fusionGate`, `AdaptiveGateLog`). The ranking is unchanged: `AdaptiveFusion.gate`
+  computes the weights `fuse` always used, including weight 0 for a single-candidate channel.
+  Nothing changes under the default `rrf`. Unmeasured: the LongMemEval-S and QA-set arms have not
+  run. `AblationTest`, `RetrievalKnobsHttpTest`, e2e scenario 212.
 
 - `install.sh` verifies fail-closed, takes `--sudo`, and can be tested without a release (#404).
   A release with no `checksums.txt`, an artifact it does not list, or a host with no SHA-256 tool
