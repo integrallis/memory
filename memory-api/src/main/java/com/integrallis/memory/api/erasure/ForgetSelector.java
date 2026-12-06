@@ -23,24 +23,48 @@ import java.util.Optional;
 
 /**
  * Which memories a scoped forget selects (#85): by type, by predicate, by the window in which they
- * were recorded, or any combination (all given conditions must hold). A dry run lists at most
- * {@link #CAP} of the matches; an apply retires only ids a dry run listed.
+ * were recorded, by query, or any combination (all given conditions must hold). A dry run lists at
+ * most {@link #CAP} of the matches; an apply retires only ids a dry run listed.
+ *
+ * <p>A query (owner decision on #85, "all three") selects what recall answers for it: the first
+ * {@code queryLimit} memories the deployment's own retrieval ranks for the text, read without
+ * recording an access. It is not a per-record predicate, so {@link #matches} checks only the other
+ * conditions and the forget's dry run intersects them with the recall's answer. The dry run stays
+ * mandatory, which is what makes a ranked, not exact, selection safe to apply.
  */
 public record ForgetSelector(
     Optional<String> typeId,
     Optional<String> predicate,
     Optional<Instant> recordedFrom,
-    Optional<Instant> recordedTo) {
+    Optional<Instant> recordedTo,
+    Optional<String> query,
+    int queryLimit) {
 
   /** The most ids one dry run lists, and so the most one apply can retire. */
   public static final int CAP = 100;
+
+  /** How many recall answers a query selects when no limit is given: recall's own default page. */
+  public static final int DEFAULT_QUERY_LIMIT = 10;
 
   public ForgetSelector {
     Objects.requireNonNull(typeId, "typeId");
     Objects.requireNonNull(predicate, "predicate");
     Objects.requireNonNull(recordedFrom, "recordedFrom");
     Objects.requireNonNull(recordedTo, "recordedTo");
-    if (typeId.isEmpty() && predicate.isEmpty() && recordedFrom.isEmpty() && recordedTo.isEmpty()) {
+    Objects.requireNonNull(query, "query");
+    query = query.map(String::strip);
+    if (query.isPresent() && query.get().isEmpty()) {
+      throw new IllegalArgumentException("a forget query must not be blank");
+    }
+    if (queryLimit < 1 || queryLimit > CAP) {
+      throw new IllegalArgumentException(
+          "a forget query's limit must be between 1 and " + CAP + ": " + queryLimit);
+    }
+    if (typeId.isEmpty()
+        && predicate.isEmpty()
+        && recordedFrom.isEmpty()
+        && recordedTo.isEmpty()
+        && query.isEmpty()) {
       throw new IllegalArgumentException(
           "a forget selector needs at least one condition; forgetting a whole segment is erasure");
     }
@@ -48,20 +72,49 @@ public record ForgetSelector(
 
   public static ForgetSelector ofType(String typeId) {
     return new ForgetSelector(
-        Optional.of(typeId), Optional.empty(), Optional.empty(), Optional.empty());
+        Optional.of(typeId),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        DEFAULT_QUERY_LIMIT);
   }
 
   public static ForgetSelector ofPredicate(String predicate) {
     return new ForgetSelector(
-        Optional.empty(), Optional.of(predicate), Optional.empty(), Optional.empty());
+        Optional.empty(),
+        Optional.of(predicate),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        DEFAULT_QUERY_LIMIT);
   }
 
   public static ForgetSelector recordedBetween(Instant from, Instant to) {
     return new ForgetSelector(
-        Optional.empty(), Optional.empty(), Optional.of(from), Optional.of(to));
+        Optional.empty(),
+        Optional.empty(),
+        Optional.of(from),
+        Optional.of(to),
+        Optional.empty(),
+        DEFAULT_QUERY_LIMIT);
   }
 
-  /** Whether a memory is selected. The window is inclusive at both ends. */
+  /** What recall answers for {@code query}, at most {@link #DEFAULT_QUERY_LIMIT} memories. */
+  public static ForgetSelector ofQuery(String query) {
+    return new ForgetSelector(
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.of(query),
+        DEFAULT_QUERY_LIMIT);
+  }
+
+  /**
+   * Whether a memory meets the selector's per-record conditions. The window is inclusive at both
+   * ends. A query is not checked here: it is applied by the forget's dry run, through recall.
+   */
   public boolean matches(MemoryRecord record) {
     var recorded = record.validity().recordedAt();
     return typeId.map(record.typeId()::equals).orElse(true)
@@ -70,13 +123,23 @@ public record ForgetSelector(
         && recordedTo.map(to -> !recorded.isAfter(to)).orElse(true);
   }
 
-  /** {@code type=episodic predicate=employer from=... to=...}, the terms a certificate names. */
+  /**
+   * {@code type=episodic predicate=employer from=... to=... query="..." limit=10}, the terms a
+   * certificate names; {@code limit} appears with a query only.
+   */
   public String describe() {
     var parts = new ArrayList<String>();
     typeId.ifPresent(t -> parts.add("type=" + t));
     predicate.ifPresent(p -> parts.add("predicate=" + p));
     recordedFrom.ifPresent(f -> parts.add("from=" + f));
     recordedTo.ifPresent(t -> parts.add("to=" + t));
+    query.ifPresent(
+        q -> {
+          parts.add("query=\"" + q.replace("\\", "\\\\").replace("\"", "\\\"") + "\"");
+          if (queryLimit != DEFAULT_QUERY_LIMIT) {
+            parts.add("limit=" + queryLimit);
+          }
+        });
     return String.join(" ", parts);
   }
 }

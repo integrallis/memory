@@ -157,6 +157,13 @@ memory:
       # least this cosine from the incumbent; anything else is stored beside it as a possible
       # update and sent to review. 0 = off. Unmeasured.
       update-gate: ${MEMORY_ADMISSION_UPDATE_GATE:0}
+      # "Strengthen on repetition" as an admission counter (#85, owner decision "all three"): an exact
+      # duplicate is still not a new memory, and the memory it repeats counts it (metadata
+      # memory.repetitions and memory.repeatedAt, outside the content hash, reserved to the engine).
+      # Under a decaying type (lifecycle.decay) a memory repeated n times decays with n+1 times the
+      # half-life. Off by default: unmeasured, since neither dataset records repeated statements.
+      # /api/v1/config reports it as repetitionCounter.
+      repetition-counter: ${MEMORY_ADMISSION_REPETITION_COUNTER:false}
       quota:
         # #56: the most records one writer may write into one segment, counted in memory from start
         # (a restart resets it). The writer is the user the segment belongs to: its agents share
@@ -262,6 +269,17 @@ memory:
       # a type that silently dropped a setting would behave like the server while reading as
       # configured. Empty means built-ins only, which is what every measurement was taken under.
       verticals: ${MEMORY_TYPE_VERTICALS:}
+    lifecycle:
+      # Per-type decay (#85, owner decision "all three"), the setting a profile carries as
+      # lifecycle.decay; this property is what the adhoc profile (no profile named) takes, and a
+      # named profile overrides it. Entries `type=spec` separated by `;`, a spec being `reference`
+      # (episodic and workflow only: the constants E119 measured) or a comma list of `ttl:<ISO-8601>`
+      # (a fixed lifetime), `half-life:<ISO-8601>` and `floor:<0..1>` (decayed-importance retirement).
+      # Takes effect when maintenance runs. Empty by default: under the reference decay E119 kept
+      # 36.16 % (LongMemEval-S) and 5.38 % (LoCoMo) of episodic gold, so every type ships timeless.
+      # Any other value is unmeasured. /api/v1/config reports it as
+      # profile.lifecycle.decay, and each type's constants as type.<id>.ttl and type.<id>.forgetting.
+      decay: ${MEMORY_LIFECYCLE_DECAY:}
     embedder-workers: ${MEMORY_EMBEDDER_WORKERS:0} # 0 = auto (cores/3); N model instances serve concurrent requests
     sessions:
       # Working memory over REST (W1.5, #10). The transcript budget (estimated at four characters per

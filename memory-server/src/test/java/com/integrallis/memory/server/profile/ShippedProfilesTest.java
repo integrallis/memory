@@ -192,6 +192,10 @@ class ShippedProfilesTest {
             + (surfaces.tools() ? 200 : 404)
             + " projection="
             + (surfaces.projection() ? 200 : 404));
+    out.put(
+        "decay",
+        lifecycleOf(
+            p.typeDecay().applyTo(com.integrallis.memory.core.types.TypeRegistry.discover())));
     return out;
   }
 
@@ -225,6 +229,7 @@ class ShippedProfilesTest {
               + " "
               + memory.dreaming().dreamStages().orElseThrow());
       out.put("surfaces", surfaceStatuses(p));
+      out.put("decay", lifecycleOf(memory.types()));
       return out;
     }
   }
@@ -265,6 +270,19 @@ class ShippedProfilesTest {
     } catch (Exception e) {
       throw new IllegalStateException(e);
     }
+  }
+
+  /** Each type's expiry and forgetting, as /config reports them (#85). */
+  private static String lifecycleOf(com.integrallis.memory.core.types.TypeRegistry registry) {
+    return registry.all().stream()
+        .map(
+            s ->
+                s.typeId()
+                    + " ttl="
+                    + s.ttl().describe()
+                    + " forgetting="
+                    + s.forgetting().describe())
+        .collect(java.util.stream.Collectors.joining("; "));
   }
 
   /** A memory citing the first line of a real file, recalled: the validator's outcome. */

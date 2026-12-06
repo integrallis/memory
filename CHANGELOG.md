@@ -212,6 +212,40 @@ Records what has changed in the codebase. Entries are factual and added as work 
   every type, because the date is the author's, per record. Library: `MemoryStore.excludeStale`.
   `AuthoredLifecycleTest`, `ExcludeStaleHttpTest`, `AuthoredLifecycleHttpTest`; e2e scenarios 230
   and 231.
+- The scope items of #85 the owner chose ("all three"). Each is opt-in, reported on
+  `/api/v1/config` and covered by tests through its surface.
+  - **Query selector for the scoped forget.** `POST /api/v1/memories/forget/preview` takes
+    `query`, with an optional `limit` (1 to 100, default 10). The CLI takes `memory forget --query
+    TEXT [--limit N]`, and the library `ForgetSelector.query`/`queryLimit`.
+    - It selects what recall answers the caller for the text, read without recording an access,
+      combined with any type, predicate or window.
+    - The dry run stays mandatory. An apply still takes only ids from it, and the certificate
+      names the query.
+    - `/api/v1/config` describes the selectors as `forgetSelectors`.
+    - Tests: `ScopedForgetTest`, `ForgetEndpointTest`, `InterchangeCommandsTest`; e2e 235.
+  - **Per-type decay as a profile setting.** A profile's optional `lifecycle.decay`, or
+    `memory.server.lifecycle.decay` (`MEMORY_LIFECYCLE_DECAY`) for the adhoc profile, sets named
+    types' expiry and decay (`TypeDecay`, memory-core).
+    - Values: `reference` (episodic and workflow only), or `ttl`, `half-life` and `floor`. See
+      `docs/profiles.md`.
+    - Empty by default. Nothing decays, and a profile without the section keeps its YAML and hash.
+    - `/api/v1/config` reports `profile.lifecycle.decay` and each type's `type.<id>.ttl` and
+      `type.<id>.forgetting`.
+    - Tests: `TypeDecayTest`, `ProfileLoaderTest`, `LifecycleDecayHttpTest`,
+      `LifecycleDecayDefaultHttpTest`; e2e 236.
+  - **"Strengthen on repetition" as an admission counter.** Set with
+    `memory.server.admission.repetition-counter` (`MEMORY_ADMISSION_REPETITION_COUNTER`, off by
+    default; library `MemoryStore.repetitionCounter`).
+    - An exact duplicate is still not written. The memory it repeats counts it in
+      `memory.repetitions` and `memory.repeatedAt` (`Repetitions`).
+    - Both keys are outside the content hash and reserved to the engine
+      (`EngineProvenance.RESERVED_KEYS`).
+    - Under a decaying type, a memory repeated n times decays with n+1 times the half-life, from
+      its last repetition.
+    - Unmeasured: neither dataset records repeated statements.
+    - `/api/v1/config` reports `repetitionCounter`.
+    - Tests: `RepetitionCounterTest`, `RepetitionCounterHttpTest`; e2e 237.
+
 - **Behaviour change: secrets are redacted on write, on by default** (#463; owner decision: redact
   on write, approved as a user-visible default). Before a memory or a conversation turn is stored,
   each secret `SecretRedactor` finds is replaced by a typed placeholder: `[REDACTED:aws-key]`,

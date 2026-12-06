@@ -294,10 +294,29 @@ public final class LifecycleMaintenance {
     return Comparator.comparing(MemoryRecord::lastAccessedAt);
   }
 
-  /** Importance weighted by how long the memory has gone unused, under the type's decay curve. */
+  /**
+   * Importance weighted by how long the memory has gone unused, under the type's decay curve. A
+   * memory the repetition counter (#85) counted {@code n} repetitions on decays with {@code n + 1}
+   * times the half-life, from the later of its last access and its last repetition; with no count
+   * (the counter off, the default) this is the curve as configured, from the last access.
+   */
   private static double score(ForgettingPolicy policy, MemoryRecord record, Instant now) {
+    var repetitions = com.integrallis.memory.api.model.Repetitions.count(record.metadata());
+    var since =
+        com.integrallis.memory.api.model.Repetitions.lastRepeatedAt(record.metadata())
+            .filter(at -> at.isAfter(record.lastAccessedAt()))
+            .orElse(record.lastAccessedAt());
     var decay =
-        policy.decay().map(curve -> curve.between(record.lastAccessedAt(), now)).orElse(1.0);
+        policy
+            .decay()
+            .map(
+                curve ->
+                    repetitions == 0
+                        ? curve
+                        : new com.integrallis.memory.api.temporal.HalfLifeDecay(
+                            curve.halfLife().multipliedBy(repetitions + 1)))
+            .map(curve -> curve.between(since, now))
+            .orElse(1.0);
     return record.importance() * decay;
   }
 

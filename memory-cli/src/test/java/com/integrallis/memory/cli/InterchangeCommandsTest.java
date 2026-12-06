@@ -275,13 +275,11 @@ class InterchangeCommandsTest {
             .asString();
     memory(store, "remember", "The office is in Leeds.");
 
-    var preview =
-        memory(store, "forget", "--query", "VPN failed", "--limit", "1", "-o", "json");
+    var preview = memory(store, "forget", "--query", "VPN failed", "--limit", "1", "-o", "json");
     assertThat(preview.exit()).as(preview.err()).isZero();
     assertThat(preview.json().get("ids")).hasSize(1);
     assertThat(preview.json().get("ids").get(0).asString()).isEqualTo(vpn);
-    assertThat(preview.json().get("selector").asString())
-        .isEqualTo("query=\"VPN failed\" limit=1");
+    assertThat(preview.json().get("selector").asString()).isEqualTo("query=\"VPN failed\" limit=1");
 
     var applied =
         memory(

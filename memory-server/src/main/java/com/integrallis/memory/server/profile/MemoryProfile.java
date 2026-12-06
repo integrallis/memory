@@ -60,7 +60,8 @@ public record MemoryProfile(
     String supersedeTypes,
     java.util.Optional<Retrieval> retrieval,
     java.util.Optional<Dreaming> dreaming,
-    java.util.Optional<Surfaces> surfaces) {
+    java.util.Optional<Surfaces> surfaces,
+    String decay) {
 
   /**
    * The validators a profile may name (#25, #59), in a stable order for messages: none, the file
@@ -106,12 +107,13 @@ public record MemoryProfile(
         "",
         java.util.Optional.empty(),
         java.util.Optional.empty(),
-        java.util.Optional.empty());
+        java.util.Optional.empty(),
+        "");
   }
 
   /**
    * A profile that sets the policy sections and the supersession scope (#39), with retrieval,
-   * dreaming and surfaces unset (#36): what the individual properties build.
+   * dreaming and surfaces unset (#36) and no per-type decay (#85).
    */
   public MemoryProfile(
       String name,
@@ -145,7 +147,8 @@ public record MemoryProfile(
         supersedeTypes,
         java.util.Optional.empty(),
         java.util.Optional.empty(),
-        java.util.Optional.empty());
+        java.util.Optional.empty(),
+        "");
   }
 
   public MemoryProfile {
@@ -167,6 +170,8 @@ public record MemoryProfile(
     grants = grants == null ? "" : grants.trim();
     validator = blankToDefault(validator, "none");
     fileRoot = fileRoot == null ? "" : fileRoot.trim();
+    // Per-type decay (#85), canonical so a profile dumps and hashes the same however it was spelt.
+    decay = com.integrallis.memory.core.types.TypeDecay.parse(decay).describe();
     // Parsed here so an invalid value fails at construction, wherever the profile came from.
     WritePolicies.parse(mayAdmit, maySupersede, scopes);
     IsolationPolicy.parse(requireAgent, requireSession, agentPrivate, grants);
@@ -177,6 +182,52 @@ public record MemoryProfile(
     if (validator.equals("file-citation") && fileRoot.isEmpty()) {
       throw new IllegalArgumentException("validator file-citation needs validation.file-root");
     }
+  }
+
+  /**
+   * A profile that sets the policy sections, the supersession scope (#39) and per-type decay (#85),
+   * with retrieval, dreaming and surfaces unset (#36): what the individual properties build.
+   */
+  public MemoryProfile(
+      String name,
+      boolean supersede,
+      String mayAdmit,
+      String maySupersede,
+      String scopes,
+      boolean requireAgent,
+      boolean requireSession,
+      boolean agentPrivate,
+      String grants,
+      String validator,
+      String fileRoot,
+      boolean eventsEnabled,
+      boolean reviewQueue,
+      String supersedeTypes,
+      String decay) {
+    this(
+        name,
+        supersede,
+        mayAdmit,
+        maySupersede,
+        scopes,
+        requireAgent,
+        requireSession,
+        agentPrivate,
+        grants,
+        validator,
+        fileRoot,
+        eventsEnabled,
+        reviewQueue,
+        supersedeTypes,
+        java.util.Optional.empty(),
+        java.util.Optional.empty(),
+        java.util.Optional.empty(),
+        decay);
+  }
+
+  /** The per-type decay this profile sets (#85): applied to the server's type registry. */
+  public com.integrallis.memory.core.types.TypeDecay typeDecay() {
+    return com.integrallis.memory.core.types.TypeDecay.parse(decay);
   }
 
   /** The write policy this profile sets (#22). */
@@ -257,7 +308,9 @@ public record MemoryProfile(
         + "\n"
         + retrieval.map(Retrieval::yaml).orElse("")
         + dreaming.map(Dreaming::yaml).orElse("")
-        + surfaces.map(Surfaces::yaml).orElse("");
+        + surfaces.map(Surfaces::yaml).orElse("")
+        // Only when set (#85), so a profile without decay keeps the YAML and hash it had before.
+        + (decay.isEmpty() ? "" : "lifecycle:\n  decay: " + quote(decay) + "\n");
   }
 
   /**
@@ -308,6 +361,7 @@ public record MemoryProfile(
     dreaming.ifPresent(d -> d.describe().forEach((k, v) -> out.put("profile.dreaming." + k, v)));
     out.put("profile.surfaces", surfaces.isPresent() ? "profile" : "properties");
     surfaces.ifPresent(s -> s.describe().forEach((k, v) -> out.put("profile.surfaces." + k, v)));
+    out.put("profile.lifecycle.decay", decay);
     return out;
   }
 
@@ -318,6 +372,46 @@ public record MemoryProfile(
    * the list. Values are compared, not presence, since {@code application.yml} binds every key
    * through a default and so every key is always present.
    */
+  public java.util.List<String> overriddenBy(
+      boolean supersedeProperty,
+      String mayAdmitProperty,
+      String maySupersedeProperty,
+      String scopesProperty,
+      boolean requireAgentProperty,
+      boolean requireSessionProperty,
+      boolean agentPrivateProperty,
+      String grantsProperty,
+      String validatorProperty,
+      String fileRootProperty,
+      boolean eventsEnabledProperty,
+      boolean reviewQueueProperty,
+      String supersedeTypesProperty,
+      String decayProperty) {
+    var out =
+        new java.util.ArrayList<>(
+            overriddenBy(
+                supersedeProperty,
+                mayAdmitProperty,
+                maySupersedeProperty,
+                scopesProperty,
+                requireAgentProperty,
+                requireSessionProperty,
+                agentPrivateProperty,
+                grantsProperty,
+                validatorProperty,
+                fileRootProperty,
+                eventsEnabledProperty,
+                reviewQueueProperty,
+                supersedeTypesProperty));
+    differs(
+        out,
+        "memory.server.lifecycle.decay",
+        decay,
+        com.integrallis.memory.core.types.TypeDecay.parse(decayProperty).describe());
+    return java.util.List.copyOf(out);
+  }
+
+  /** As above, for the properties that existed before per-type decay (#85). */
   public java.util.List<String> overriddenBy(
       boolean supersedeProperty,
       String mayAdmitProperty,

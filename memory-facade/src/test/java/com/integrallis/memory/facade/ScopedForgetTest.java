@@ -28,6 +28,7 @@ import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.security.AccessMode;
 import com.integrallis.memory.api.security.IsolationPolicy;
 import com.integrallis.memory.api.security.Principal;
@@ -429,8 +430,8 @@ class ScopedForgetTest {
   }
 
   /**
-   * #85, owner decision "all three": a selector by query. The dry run lists what recall answers
-   * for the query (at most CAP, read without touching), narrowed by any other condition; the apply
+   * #85, owner decision "all three": a selector by query. The dry run lists what recall answers for
+   * the query (at most CAP, read without touching), narrowed by any other condition; the apply
    * still takes ids from that dry run, and the selector the certificate names is the query.
    */
   @Test
@@ -438,38 +439,65 @@ class ScopedForgetTest {
     remember("locker", "semantic", null, "Gale's locker code is zqxv4471.");
     remember("tea", "semantic", null, "Riley drinks oolong tea every morning.");
     remember("locker-note", "episodic", null, "Gale changed the locker code on Monday.");
+    var recalled =
+        memory
+            .recall(
+                SELF,
+                JORDAN,
+                "locker code",
+                ForgetSelector.DEFAULT_QUERY_LIMIT,
+                MemoryFilter.any(),
+                false)
+            .stream()
+            .map(MemoryRecord::id)
+            .toList();
     var before = state();
 
     var preview = memory.forgetPreview(SELF, JORDAN, ForgetSelector.ofQuery("locker code"));
 
-    assertThat(preview.ids()).contains("locker", "locker-note").doesNotContain("tea");
-    assertThat(preview.selector()).contains("query=\"locker code\"");
+    // Exactly what recall answers for the query: the definition of the selector.
+    assertThat(preview.ids()).containsExactlyInAnyOrderElementsOf(recalled).contains("locker");
+    assertThat(preview.selector()).isEqualTo("query=\"locker code\"");
     // A dry run is a read: no access write-back, no state change.
     assertThat(state()).isEqualTo(before);
     assertThat(memory.get(SELF, JORDAN, "locker").orElseThrow().accessCount()).isZero();
 
+    // Narrowed by type, and to recall's first answer: the semantic memory recall ranks first.
+    var top =
+        memory
+            .recall(
+                SELF, JORDAN, "locker code", 1, MemoryFilter.any().withTypeIds("semantic"), false)
+            .getFirst()
+            .id();
     var narrowed =
         memory.forgetPreview(
             SELF,
             JORDAN,
             new ForgetSelector(
-                java.util.Optional.of("semantic"),
-                java.util.Optional.empty(),
-                java.util.Optional.empty(),
-                java.util.Optional.empty(),
-                java.util.Optional.of("locker code")));
-    assertThat(narrowed.ids()).containsExactly("locker");
+                Optional.of("semantic"),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of("locker code"),
+                1));
+    assertThat(narrowed.ids()).containsExactly(top);
+    assertThat(narrowed.selector()).isEqualTo("type=semantic query=\"locker code\" limit=1");
 
     assertThatExceptionOfType(IllegalArgumentException.class)
         .isThrownBy(
             () ->
                 memory.forgetApply(
-                    SELF, JORDAN, narrowed.previewId(), List.of("tea"), WriteAuthority.HUMAN, null));
+                    SELF,
+                    JORDAN,
+                    narrowed.previewId(),
+                    List.of("locker-note"),
+                    WriteAuthority.HUMAN,
+                    null));
     var certificate =
         memory.forgetApply(SELF, JORDAN, narrowed.previewId(), null, WriteAuthority.HUMAN, "gone");
-    assertThat(certificate.forgotten()).containsExactly("locker");
-    assertThat(certificate.selector()).contains("query=\"locker code\"").contains("type=semantic");
-    assertThat(current("locker")).isFalse();
+    assertThat(certificate.forgotten()).containsExactly(top);
+    assertThat(certificate.selector()).isEqualTo(narrowed.selector());
+    assertThat(current(top)).isFalse();
     assertThat(current("locker-note")).isTrue();
   }
 

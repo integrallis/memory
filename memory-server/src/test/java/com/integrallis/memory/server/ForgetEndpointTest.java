@@ -254,17 +254,37 @@ class ForgetEndpointTest {
             "/api/v1/memories/forget/apply",
             Map.of("userId", "fg-q", "previewId", "none", "authority", "HUMAN"))
         .andExpect(status().isConflict());
+    // The selector's definition: what POST /search answers for the same query and limit.
+    var searched =
+        json.readTree(
+                send(
+                        "/api/v1/memories/search",
+                        Map.of(
+                            "userId", "fg-q", "query", "locker code", "limit", 1, "touch", false))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString())
+            .path("data")
+            .path(0)
+            .path("id")
+            .asString();
     var preview =
         json.readTree(
             send(
                     "/api/v1/memories/forget/preview",
-                    Map.of("userId", "fg-q", "query", "locker code"))
+                    Map.of("userId", "fg-q", "query", "locker code", "limit", 1))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.ids", contains(locker)))
-                .andExpect(jsonPath("$.data.selector", is("query=\"locker code\"")))
+                .andExpect(jsonPath("$.data.ids", contains(searched)))
+                .andExpect(jsonPath("$.data.selector", is("query=\"locker code\" limit=1")))
                 .andReturn()
                 .getResponse()
                 .getContentAsString());
+    send(
+            "/api/v1/memories/forget/preview",
+            Map.of("userId", "fg-q", "type", "semantic", "limit", 1))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", containsString("limit is given with query")));
 
     send(
             "/api/v1/memories/forget/apply",
@@ -276,12 +296,15 @@ class ForgetEndpointTest {
                 "authority",
                 "HUMAN"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.selector", is("query=\"locker code\"")))
-        .andExpect(jsonPath("$.data.forgotten", contains(locker)));
-    assertThat(current("fg-q", locker)).isFalse();
-    assertThat(current("fg-q", tea)).isTrue();
+        .andExpect(jsonPath("$.data.selector", is("query=\"locker code\" limit=1")))
+        .andExpect(jsonPath("$.data.forgotten", contains(searched)));
+    var other = searched.equals(locker) ? tea : locker;
+    assertThat(current("fg-q", searched)).isFalse();
+    assertThat(current("fg-q", other)).isTrue();
 
-    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/config"))
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                "/api/v1/config"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.forgetSelectors", containsString("query=recall")))
         .andExpect(jsonPath("$.data.forgetSelectors", containsString("dryRun=mandatory")));

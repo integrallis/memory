@@ -163,6 +163,9 @@ public record MemoryRecord(
    * re-asserted with a later date (or none) is a new memory rather than a duplicate of the retired
    * one, so it reappears.
    *
+   * <p>The repetition counter's keys ({@link Repetitions}, #85) are excluded like the write
+   * authority: they count how often the content was said, which is not what it says.
+   *
    * <p>An attestation (#59), every {@code Attestation.PREFIX} key, is covered for the same reason:
    * it is the writer's statement of where the value came from, made with the value. So the same
    * text attested and asserted are two memories, neither deduplicated into the other (which would
@@ -185,6 +188,12 @@ public record MemoryRecord(
         // from a person is one memory, and the duplicate's decision still carries its own writer's
         // authority into the journal. No record held this key before it existed, so no stored
         // hash changes.
+        continue;
+      }
+      if (Repetitions.isKey(entry.getKey())) {
+        // The repetition counter's bookkeeping (#85): counting a repeat must leave the memory the
+        // same memory, or the next repeat would no longer be its exact duplicate. Only the counter
+        // writes these keys, and no record held them before it existed, so no stored hash changes.
         continue;
       }
       digest.update(separator());

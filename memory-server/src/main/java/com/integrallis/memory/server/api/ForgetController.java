@@ -40,8 +40,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Scoped, previewable forget over REST (#85), always two steps. {@code POST
  * /api/v1/memories/forget/preview} with {@code userId}, {@code namespace} and any of {@code type},
- * {@code predicate}, {@code from}, {@code to} lists what would be forgotten (at most 100 ids) with
- * the segment state hash the preview is bound to, and retires nothing. {@code POST
+ * {@code predicate}, {@code from}, {@code to}, {@code query} (with an optional {@code limit}, 1 to
+ * 100, default 10: what recall answers for the query) lists what would be forgotten (at most 100
+ * ids) with the segment state hash the preview is bound to, and retires nothing. {@code POST
  * /api/v1/memories/forget/apply} with {@code previewId}, {@code authority}, an optional {@code
  * reason} and optional {@code ids} (absent: every listed id) retires exactly those memories and
  * answers with a certificate. A forget retires by claim and never deletes; erasure removes bytes.
@@ -61,7 +62,7 @@ public class ForgetController {
    * what is previewed, and a misnamed {@code ids} on apply retires the whole preview.
    */
   private static final java.util.Set<String> PREVIEW_FIELDS =
-      java.util.Set.of("userId", "namespace", "type", "predicate", "from", "to");
+      java.util.Set.of("userId", "namespace", "type", "predicate", "from", "to", "query", "limit");
 
   private static final java.util.Set<String> APPLY_FIELDS =
       java.util.Set.of("userId", "namespace", "previewId", "authority", "ids", "reason");
@@ -84,12 +85,19 @@ public class ForgetController {
             .orElseThrow(() -> new IllegalArgumentException("userId is required"));
     var identity = com.integrallis.memory.server.access.RequestIdentity.current();
     var tenant = identity.tenant(text(request, "namespace").orElse(null));
+    var query = text(request, "query");
+    var limit = text(request, "limit");
+    if (limit.isPresent() && query.isEmpty()) {
+      throw new IllegalArgumentException("limit is given with query");
+    }
     var selector =
         new ForgetSelector(
             text(request, "type"),
             text(request, "predicate"),
             text(request, "from").map(Instant::parse),
-            text(request, "to").map(Instant::parse));
+            text(request, "to").map(Instant::parse),
+            query,
+            limit.map(ForgetController::limitOf).orElse(ForgetSelector.DEFAULT_QUERY_LIMIT));
     var preview =
         memory.forgetPreview(
             identity.principal(tenant, userId, null), MemoryScope.of(tenant, userId), selector);
@@ -150,6 +158,26 @@ public class ForgetController {
               + new java.util.TreeSet<>(fields)
               + (unknown.contains("memoryType") ? " (the type is named type here)" : ""));
     }
+  }
+
+  private static int limitOf(String value) {
+    try {
+      return Integer.parseInt(value.strip());
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException("limit must be a whole number: " + value, e);
+    }
+  }
+
+  /**
+   * The selectors a dry run takes, as {@code /api/v1/config} reports them ({@code
+   * forgetSelectors}): one string a harness can assert whole.
+   */
+  public static String describeSelectors() {
+    return "type predicate from to query=recall(limit default "
+        + ForgetSelector.DEFAULT_QUERY_LIMIT
+        + " max "
+        + ForgetSelector.CAP
+        + ",touch=false) dryRun=mandatory apply=ids-from-dry-run";
   }
 
   private static Optional<String> text(Map<String, Object> request, String key) {

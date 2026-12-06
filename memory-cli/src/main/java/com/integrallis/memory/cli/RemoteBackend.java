@@ -338,6 +338,8 @@ final class RemoteBackend implements Backend {
     query.predicate().ifPresent(predicate -> body.put("predicate", predicate));
     query.from().ifPresent(from -> body.put("from", from.toString()));
     query.to().ifPresent(to -> body.put("to", to.toString()));
+    query.query().ifPresent(text -> body.put("query", text));
+    query.limit().ifPresent(limit -> body.put("limit", limit));
     var data = send("POST", "/api/v1/memories/forget/preview", body, Map.of()).data();
     return Backend.previewFields(
         data.get("previewId").asString(),

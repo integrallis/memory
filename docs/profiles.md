@@ -101,10 +101,40 @@ with a 404 naming the switch. None of the four shipped profiles sets these secti
 `benchmark-results/` compared a value of them under a profile, so a shipped profile has no
 evidence to set one from.
 
+## Per-type decay (#85)
+
+A profile may add an optional `lifecycle` section with one key, `decay`. It sets each named type's
+expiry and decay, and every other type keeps its constants. Without the section a profile has no
+decay, and its YAML and `profileHash` are what they were before the section existed. No shipped
+profile sets it. With no profile named, `memory.server.lifecycle.decay` supplies the same value,
+and a named profile overrides that property (reported in `profile.overridden`).
+
+```yaml
+lifecycle:
+  decay: "episodic=ttl:P7D;workflow=reference"
+```
+
+Entries are `type=spec`, separated by `;`. A spec is one of:
+
+- `reference`: the reference constants, for `episodic` and `workflow` only.
+- A comma list drawn from:
+  - `ttl:<ISO-8601 duration>`: a fixed lifetime, not extended by access;
+  - `half-life:<ISO-8601 duration>`: relevance decays with this half-life;
+  - `floor:<0..1>`: maintenance retires a memory whose decayed importance falls below it. Only
+    with `half-life`.
+
+A typo, an unknown type or an out-of-range value stops the server. Decay takes effect when
+maintenance runs. `/api/v1/config` reports the setting as `profile.lifecycle.decay`, and each
+type's resulting constants as `type.<id>.ttl` and `type.<id>.forgetting`.
+
+Every value is unmeasured as a default. Under the reference constants, E119 kept 36.16 % of
+episodic gold on LongMemEval-S and 5.38 % on LoCoMo, which is why every built-in type ships
+timeless.
+
 ## What a profile cannot set yet
 
 The other §6.1 columns are not profile fields yet: the unit and the file projection layout, the
-recall budget, expiry and TTL, per-store mounts (attachments, #23), and the derived-source
+recall budget, per-store mounts (attachments, #23), and the derived-source
 policy (`memory.server.derived.on-source-retired`, #267; a server property, off by default). That
 policy decides only what the store does to a derived record whose source is retired. Under every
 value, the consolidation tier re-derives its summaries on a correction, a `PUT`, a `DELETE` or a

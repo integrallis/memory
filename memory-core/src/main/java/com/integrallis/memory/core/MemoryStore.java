@@ -527,6 +527,8 @@ public final class MemoryStore implements AutoCloseable {
   /** Claims refused because their record was at {@link #maxClaimsPerRecord} (#503). */
   private final java.util.concurrent.atomic.AtomicLong claimLimitRefusals =
       new java.util.concurrent.atomic.AtomicLong();
+  /** Whether admission counts exact repetitions on the memory they repeat (#85); off by default. */
+  private volatile boolean repetitionCounter;
 
   /** Recalls whose window was still short when the deepening reached its cap (#478). */
   private final java.util.concurrent.atomic.AtomicLong recallDeepeningCapped =
@@ -794,6 +796,25 @@ public final class MemoryStore implements AutoCloseable {
   /** Whether recall applies an authored {@code stale_after} at read time (#58). */
   public boolean excludeStale() {
     return excludeStale;
+  }
+
+  /**
+   * "Strengthen on repetition" as an admission counter (#85, owner decision "all three"). When on,
+   * an admission that is an exact duplicate of a stored memory counts the repetition on that memory
+   * ({@link com.integrallis.memory.api.model.Repetitions}: the count and when it was last repeated,
+   * both outside content identity), so the repeat is still not a new memory. Lifecycle maintenance
+   * reads the count as strength: a decaying type's half-life is multiplied by one plus the count,
+   * from the later of the last access and the last repetition. Off by default, the behaviour before
+   * the counter existed: a duplicate writes nothing. Unmeasured: neither dataset here records
+   * repeated statements with gold, so whether it helps is no data, not no effect.
+   */
+  public void repetitionCounter(boolean on) {
+    this.repetitionCounter = on;
+  }
+
+  /** Whether admission counts exact repetitions (#85). */
+  public boolean repetitionCounter() {
+    return repetitionCounter;
   }
 
   /**
@@ -3398,10 +3419,16 @@ public final class MemoryStore implements AutoCloseable {
         if (reviewQueue) {
           enqueueIfConflict(decision, now);
         }
+        // #85: under the repetition counter an exact duplicate is counted on the memory it
+        // repeats, under this same hold of the lock, and committed like any other write.
+        var counted =
+            repetitionCounter
+                && decision instanceof AdmissionDecision.ExactDuplicate duplicate
+                && countRepetition(candidate.scope(), duplicate.existingId(), now);
         // Everything decide() wrote becomes visible before anyone hears about it. The embedded
         // stores do not need the commit; a generation-based store does, and the governor must never
         // observe a decision whose writes cannot yet be read back.
-        if (!(decision instanceof AdmissionDecision.ExactDuplicate)) {
+        if (!(decision instanceof AdmissionDecision.ExactDuplicate) || counted) {
           commitIndexes();
         }
         // Journalled before the governor hears, so an observer that reads the segment (a dreaming
@@ -9430,6 +9457,28 @@ public final class MemoryStore implements AutoCloseable {
   private void commitIndexes() {
     index.commit();
     textIndex.ifPresent(TextIndex::commit);
+  }
+
+  /**
+   * Counts one repetition on the stored memory {@code id} (#85): {@link
+   * com.integrallis.memory.api.model.Repetitions#KEY} incremented, {@link
+   * com.integrallis.memory.api.model.Repetitions#REPEATED_AT_KEY} set to {@code now}. Neither key
+   * enters the content hash, so the memory keeps its identity. Under {@link #writeLock}.
+   *
+   * @return whether a stored memory was counted
+   */
+  private boolean countRepetition(MemoryScope scope, String id, Instant now) {
+    var stored = get(scope, id).orElse(null);
+    if (stored == null) {
+      return false;
+    }
+    var count = com.integrallis.memory.api.model.Repetitions.count(stored.metadata()) + 1;
+    rewrite(
+        stored
+            .withMetadata(com.integrallis.memory.api.model.Repetitions.KEY, String.valueOf(count))
+            .withMetadata(
+                com.integrallis.memory.api.model.Repetitions.REPEATED_AT_KEY, now.toString()));
+    return true;
   }
 
   /**
