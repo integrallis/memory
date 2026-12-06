@@ -424,10 +424,13 @@ tasks.register<JavaExec>("derivedLeakSweep") {
             .getOrElse(datasets.resolve("cache/mab-ar-lme-turns.json")).absolutePath,
     )
     providers.gradleProperty("leakBudgetSeconds").orNull?.let { systemProperty("leak.budgetSeconds", it) }
-    // #278 (C12 MemoryAgentBench re-run): which tiers run (unset: all) and which segments (unset: all;
-    // the sample is drawn over the whole dataset first), for a one-tier run and a timed pilot.
+    // Which tiers run (unset: server,fine; names from DerivedLeakSweep.TIER_CATALOGUE): #278 (C12
+    // MemoryAgentBench re-run) ran server, C16 (#283) fine,section4,server,section16. Which segments
+    // run (unset: all; the sample is drawn over the whole dataset first), for a timed pilot. And
+    // C16's wall-time stop rule.
     providers.gradleProperty("leakTiers").orNull?.let { systemProperty("leak.tiers", it) }
     providers.gradleProperty("leakSegments").orNull?.let { systemProperty("leak.segments", it) }
+    providers.gradleProperty("leakWallSeconds").orNull?.let { systemProperty("leak.wallSeconds", it) }
     args(
         rootProject.layout.projectDirectory
             .file("$outDir/result-$label.json").asFile.absolutePath,
