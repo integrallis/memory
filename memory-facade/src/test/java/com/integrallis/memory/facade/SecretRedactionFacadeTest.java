@@ -76,7 +76,7 @@ class SecretRedactionFacadeTest {
           + "zdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIn0"
           + "."
           + "dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
-  static final String HIGH_ENTROPY = "Zx9Qe4Lm2Rt7Vb1Nc8Kp" + "3Wd6Hs5Jf0Gy2Ua7Ti4";
+  static final String HIGH_ENTROPY = "Zx9Qe4Lm2Rt7Vb1Nc8Kp" + "3Wd6Hs5Jf0Gy2Ua7Ti4W";
   static final String PRIVATE_KEY =
       "-----BEGIN "
           + "RSA PRIVATE KEY-----\n"
@@ -105,7 +105,7 @@ class SecretRedactionFacadeTest {
         Arguments.of("github-token", GITHUB_PAT),
         Arguments.of("anthropic-key", ANTHROPIC_KEY),
         Arguments.of("openai-key", OPENAI_KEY),
-        Arguments.of("openai-key", STRIPE_STYLE_KEY),
+        Arguments.of("stripe-key", STRIPE_STYLE_KEY),
         Arguments.of("jwt", JWT),
         Arguments.of("high-entropy-token", HIGH_ENTROPY));
   }

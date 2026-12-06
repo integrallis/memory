@@ -83,4 +83,28 @@ class SecretRedactionMcpTest {
         .contains("token [REDACTED:github-token]")
         .doesNotContain(KEY);
   }
+
+  /** Review of #591: a key in memory_store's topics was stored and listed verbatim. */
+  @Test
+  void aKeyInTopicsIsNeverHandedBack() {
+    var stored =
+        call(
+            "memory_store",
+            Map.of(
+                "text", "The release checklist lives in the wiki.",
+                "userId", "jordan",
+                "topics", java.util.List.of("release", KEY)));
+    var id = stored.substring(stored.indexOf("mem-")).split("[\\s.,)]")[0];
+
+    assertThat(
+            memory
+                .get(
+                    com.integrallis.memory.api.security.Principal.user("jordan", "acme"),
+                    com.integrallis.memory.api.model.MemoryScope.of("acme", "jordan"),
+                    id)
+                .orElseThrow()
+                .metadata()
+                .values())
+        .noneMatch(value -> value.contains(KEY));
+  }
 }

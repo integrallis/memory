@@ -216,4 +216,32 @@ class SessionTurnRedactionConformanceTest {
         .containsExactly("b [REDACTED:secret]");
     assertThat(counted).hasValue(2);
   }
+
+  /**
+   * Review of #591: save redacted the session's turns only. Its summary, its data and its staged
+   * memories (their text and every metadata value) are stored too, so each is redacted.
+   */
+  @Test
+  void aSavedSessionsSummaryDataAndStagedMemoriesAreRedacted() {
+    var staged =
+        MemoryRecord.create(
+            "m1", SESSION, "semantic", "a hunter2", Map.of("topics", "ops,hunter2"), T0);
+    sessions.save(
+        WorkingMemory.create(SESSION, T0)
+            .withSummary("summary hunter2")
+            .withData("note", "data hunter2")
+            .stage(staged));
+
+    var stored = sessions.get(SESSION, T0).orElseThrow();
+    assertThat(stored.summary()).contains("summary [REDACTED:secret]");
+    assertThat(stored.data()).containsEntry("note", "data [REDACTED:secret]");
+    assertThat(stored.staged())
+        .singleElement()
+        .satisfies(
+            record -> {
+              assertThat(record.content()).isEqualTo("a [REDACTED:secret]");
+              assertThat(record.metadata()).containsEntry("topics", "ops,[REDACTED:secret]");
+            });
+    assertThat(counted).hasValue(4);
+  }
 }
