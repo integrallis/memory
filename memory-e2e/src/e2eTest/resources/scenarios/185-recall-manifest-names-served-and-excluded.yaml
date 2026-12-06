@@ -1,0 +1,68 @@
+name: recall-manifest-names-served-and-excluded
+source: "#519; POST /api/v1/memories/search/explain answers a search with its results and the recall's manifest (MemoryApiController), built by Memory.recallWithManifest from what SecuredMemoryStore and MemoryStore.recall served and left out; /api/v1/config reports recallPolicyVersion"
+story: >-
+  Dana keeps two notes about the release, and her planner agent keeps a private one that matches
+  the question best. Her coder agent asks for one answer and an explanation. The manifest names
+  the note it was served, the other note with the rule that left it out (the budget of one), and
+  counts the planner's note as unreadable without naming it. The policy version it records is the
+  one /api/v1/config reports, and the plain search answers exactly as before.
+# Synthetic functional fixture, not a benchmark. No generation model is involved. Which of Dana's
+# two notes ranks first is the embedder's call, so the steps assert the shape (one served, the
+# other excluded on BUDGET), never which one wins.
+server:
+  env:
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+  config:
+    facts: "false"
+    profile.isolation.agent-private: "true"
+steps:
+  - remember: {userId: dana, authority: HUMAN, text: "The release ships on Friday."}
+    save: {friday: data.id}
+  - remember: {userId: dana, authority: HUMAN, text: "The release notes are drafted."}
+    save: {notes: data.id}
+  - remember: {userId: dana, agentId: planner, authority: AGENT, text: "Planner: the release ships late, on Monday."}
+    save: {secret: data.id}
+  - note: the coder asks for one answer and its manifest
+    request:
+      method: POST
+      path: /api/v1/memories/search/explain
+      body: {userId: dana, agentId: coder, query: "When does the release ship?", limit: 1, touch: false}
+    expect:
+      status: 200
+      count: {data.results: 1, data.manifest.admitted: 1, data.manifest.excluded: 1}
+      fields:
+        data.manifest.unreadable: "1"
+        data.manifest.budget: "1"
+        data.manifest.excluded.0.rule: BUDGET
+        data.manifest.requestHash: <present>
+        data.manifest.policyVersion: <present>
+        data.manifest.evaluatedAt: <present>
+        data.manifest.validAt: <present>
+        data.manifest.knownAt: <present>
+        data.manifest.admitted.0.version: <present>
+        data.manifest.admitted.0.typeId: semantic
+      contains: ["${friday}", "${notes}"]
+      excludes: ["${secret}", "Monday"]
+    save: {policy: data.manifest.policyVersion, served: data.manifest.admitted.0.id, left: data.manifest.excluded.0.id}
+  - note: the served record is the one the results carry, and the excluded one is the other note
+    request:
+      method: POST
+      path: /api/v1/memories/search
+      body: {userId: dana, agentId: coder, query: "When does the release ship?", limit: 1, touch: false}
+    expect:
+      status: 200
+      count: {data: 1}
+      fields: {data.0.id: "${served}"}
+      excludes: ['"manifest"', "${left}", "${secret}"]
+  - note: Dana herself may read the planner's note, so nothing is unreadable to her
+    request:
+      method: POST
+      path: /api/v1/memories/search/explain
+      body: {userId: dana, query: "When does the release ship?", limit: 3, touch: false}
+    expect:
+      status: 200
+      fields: {data.manifest.unreadable: "0"}
+      contains: ["${secret}"]
+  - config: {}
+    expect:
+      fields: {data.recallPolicyVersion: "${policy}"}
