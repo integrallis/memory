@@ -38,6 +38,12 @@ module's tests run Spring AI's own `AbstractSessionRepositoryContractTests` (fro
 2.1.0, unmodified) over memory's in-memory and file-backed stores, and its auto-configuration through
 Spring AI's `SessionServiceAutoConfiguration`. The module is opt-in: it registers nothing unless
 `integrallis.memory.session.enabled=true`.
+
+`SemanticSearchSessionRepository` (#443, off unless the module is enabled and
+`integrallis.memory.session.semantic-search.enabled=true`) answers `searchEvents`, and so Spring
+AI's `conversation_search` tool, with the keyword matches the reference gives followed by
+embedding-similar messages above a configured floor. Its recall against keyword-only search is not
+yet measured.
 Spring AI 2.1.0-RC1 / Boot 4.2.0-RC1 also passed the session/tool suite locally before advancing
 the CI cell to RC2, and the cell moved to GA on release.
 
