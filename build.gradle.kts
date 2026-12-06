@@ -84,6 +84,7 @@ val publishedModuleNames =
         "memory-facade",
         "memory-mcp",
         "memory-spring-ai",
+        "memory-spring-ai-session",
         "memory-langchain4j",
     )
 val publishedProjects = libraryProjects.filter { it.name in publishedModuleNames }
@@ -295,6 +296,12 @@ val frameworkPins =
                 "org.springframework.ai:spring-ai-client-chat" to "springAiVersion",
                 "org.springframework.ai:spring-ai-model" to "springAiVersion",
                 "org.springframework.boot:spring-boot-autoconfigure" to "springBootVersion",
+            ),
+        "memory-spring-ai-session" to
+            mapOf(
+                "org.springframework.ai:spring-ai-session" to "springAiSessionVersion",
+                "org.springframework.ai:spring-ai-client-chat" to "springAiSessionVersion",
+                "org.springframework.boot:spring-boot-autoconfigure" to "springBootSessionVersion",
             ),
         "memory-langchain4j" to mapOf("dev.langchain4j:langchain4j-core" to "langchain4jVersion"),
     )
@@ -522,6 +529,7 @@ val reachabilitySurfaces =
         "memory-server",
         "memory-cli",
         "memory-spring-ai",
+        "memory-spring-ai-session",
         "memory-langchain4j",
     )
 val verifyReachability by tasks.registering(Exec::class) {

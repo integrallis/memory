@@ -31,6 +31,7 @@ include("memory-facade")
 include("memory-mcp")
 include("memory-mcp-server")
 include("memory-spring-ai")
+include("memory-spring-ai-session")
 include("memory-langchain4j")
 
 // --- Command line ---
