@@ -1,167 +1,220 @@
 #!/bin/sh
 # POSIX sh installer for the memory CLI (#404).
 # Usage: curl -sSL https://raw.githubusercontent.com/integrallis/memory/main/install.sh | sh
-#   or:  sh install.sh [--dry-run] [--prefix DIR] [--version VERSION]
+#   or:  sh install.sh [--dry-run] [--prefix DIR] [--version VERSION] [--sudo]
 #
-# Detects OS and architecture, downloads the matching artifact from the latest GitHub Release,
-# verifies its checksum, and installs to ~/.local/bin by default.
+# Detects OS and architecture, downloads the matching artifact from a GitHub Release, verifies its
+# SHA-256 against the release's checksums.txt, and installs it as DIR/bin/memory (DIR defaults to
+# ~/.local). With --sudo, or when that directory is not writable, it installs to /usr/local/bin
+# with sudo instead.
+#
+# Verification fails closed: a release without checksums.txt, an artifact checksums.txt does not
+# list, a host without a SHA-256 tool (sha256sum, shasum or openssl) and a mismatch all stop the
+# install before anything is written.
+#
+# Exit codes:
+#   0  installed (or, with --dry-run, the plan printed)
+#   1  the artifact could not be verified (checksum mismatch, or no way to check it)
+#   2  this OS or architecture is not supported, or the command line is wrong
+#   3  any other failure: a download, the install directory, sudo
+#
+# Environment:
+#   PREFIX                    the install prefix when --prefix is not given (default ~/.local)
+#   VERSION                   the release tag when --version is not given (default: the latest)
+#   MEMORY_INSTALL_BASE_URL   where release assets are fetched from, as BASE/TAG/FILE (default
+#                             https://github.com/integrallis/memory/releases/download); a file://
+#                             URL installs from a release copied to a local directory
 
-set -e
+set -eu
+
+REPO="integrallis/memory"
+SYSTEM_BINDIR="/usr/local/bin"
 
 DRY_RUN=""
+USE_SUDO=""
 PREFIX="${PREFIX:-$HOME/.local}"
 VERSION="${VERSION:-}"
-SUDO=""
+BASE_URL="${MEMORY_INSTALL_BASE_URL:-https://github.com/$REPO/releases/download}"
+
+fail() {
+  code="$1"
+  shift
+  echo "install.sh: $*" >&2
+  exit "$code"
+}
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN="1"; shift ;;
-    --prefix) PREFIX="$2"; shift 2 ;;
-    --version) VERSION="$2"; shift 2 ;;
+    --sudo) USE_SUDO="1"; shift ;;
+    --prefix)
+      [ "$#" -ge 2 ] || fail 2 "--prefix needs a directory"
+      PREFIX="$2"; shift 2 ;;
+    --version)
+      [ "$#" -ge 2 ] || fail 2 "--version needs a release tag"
+      VERSION="$2"; shift 2 ;;
+    -h|--help)
+      sed -n '2,27p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true
+      exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
 
-REPO="integrallis/memory"
-BINDIR="$PREFIX/bin"
-
 # Detect OS.
-OS=""
-case "$(uname -s)" in
+SYSTEM="$(uname -s)"
+case "$SYSTEM" in
   Linux*) OS="linux" ;;
   Darwin*) OS="darwin" ;;
   MINGW*|MSYS*|CYGWIN*) OS="windows" ;;
-  *) echo "Unsupported OS: $(uname -s)" >&2; exit 2 ;;
+  *) fail 2 "unsupported OS: $SYSTEM (supported: Linux, macOS, Windows through MSYS, Cygwin or WSL); build from source instead: https://github.com/$REPO#readme" ;;
 esac
 
 # Detect architecture.
-ARCH=""
-case "$(uname -m)" in
+MACHINE="$(uname -m)"
+case "$MACHINE" in
   x86_64|amd64) ARCH="x86_64" ;;
   arm64|aarch64) ARCH="aarch64" ;;
-  *) echo "Unsupported architecture: $(uname -m)" >&2; exit 2 ;;
+  *) fail 2 "unsupported architecture: $MACHINE (supported: x86_64, aarch64); build from source instead: https://github.com/$REPO#readme" ;;
 esac
+
+# Where to install. The nearest directory that exists on the way to BINDIR must be writable, or
+# BINDIR itself when it exists; otherwise the install goes to /usr/local/bin with sudo.
+writable() {
+  dir="$1"
+  while [ ! -d "$dir" ]; do
+    dir="$(dirname "$dir")"
+  done
+  [ -w "$dir" ]
+}
+
+BINDIR="$PREFIX/bin"
+SUDO=""
+if [ -z "$USE_SUDO" ] && ! writable "$BINDIR"; then
+  echo "$BINDIR is not writable; installing to $SYSTEM_BINDIR with sudo instead" >&2
+  USE_SUDO="1"
+fi
+if [ -n "$USE_SUDO" ]; then
+  BINDIR="$SYSTEM_BINDIR"
+  if [ "$(id -u)" != "0" ]; then
+    SUDO="sudo"
+  fi
+fi
+
+TARGET_NAME="memory"
+if [ "$OS" = "windows" ]; then
+  TARGET_NAME="memory.exe"
+fi
+TARGET="$BINDIR/$TARGET_NAME"
+
+fetch() {
+  # fetch URL FILE: writes the asset at URL to FILE; a nonzero status when it cannot.
+  case "$1" in
+    file://*) cp "${1#file://}" "$2" 2>/dev/null ;;
+    *)
+      if command -v curl >/dev/null 2>&1; then
+        curl -fsSL -o "$2" "$1"
+      elif command -v wget >/dev/null 2>&1; then
+        wget -qO "$2" "$1"
+      else
+        fail 3 "curl or wget is required to download $1"
+      fi ;;
+  esac
+}
 
 # Resolve version: latest release if not pinned.
 if [ -z "$VERSION" ]; then
-  if ! command -v curl >/dev/null 2>&1; then
-    echo "curl is required" >&2; exit 2
-  fi
+  command -v curl >/dev/null 2>&1 || fail 3 "curl is required to find the latest release; pass --version TAG"
   VERSION=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
-    | sed -n 's/.*"tag_name": "\([^"]*\)".*/\1/p')
-  if [ -z "$VERSION" ]; then
-    echo "Could not determine latest release" >&2; exit 2
-  fi
+    | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p') || true
+  [ -n "$VERSION" ] || fail 3 "could not determine the latest release; pass --version TAG"
 fi
 
-# Artifact names: prefer native image, fall back to JVM jar.
+# Artifact names: prefer the native image, fall back to the JVM jar.
 if [ "$OS" = "windows" ]; then
   BINARY="memory-${VERSION}-${OS}-${ARCH}.exe"
-  FALLBACK="memory-cli-${VERSION}.jar"
 else
   BINARY="memory-${VERSION}-${OS}-${ARCH}"
-  FALLBACK="memory-cli-${VERSION}.jar"
 fi
-
-CHECKSUMS="checksums.txt"
-DOWNLOAD_URL="https://github.com/$REPO/releases/download/$VERSION"
-ARTIFACT_URL="$DOWNLOAD_URL/$BINARY"
-CHECKSUM_URL="$DOWNLOAD_URL/$CHECKSUMS"
-
-mkdir -p "$BINDIR"
-
-download() {
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL "$1"
-  else
-    wget -qO- "$1"
-  fi
-}
-
-# Try the native image first, then the JVM jar.
-TMPDIR="${TMPDIR:-/tmp}"
-TMPFILE="$TMPDIR/memory-install-$$"
+FALLBACK="memory-cli-${VERSION}.jar"
+DOWNLOAD_URL="$BASE_URL/$VERSION"
 
 if [ -n "$DRY_RUN" ]; then
-  echo "[dry-run] Would install $BINARY to $BINDIR/memory"
+  if [ -n "$SUDO" ]; then
+    echo "[dry-run] Would install $BINARY from $DOWNLOAD_URL to $TARGET with sudo"
+  else
+    echo "[dry-run] Would install $BINARY from $DOWNLOAD_URL to $TARGET"
+  fi
   exit 0
 fi
 
-echo "Downloading $VERSION for $OS/$ARCH..."
+if [ -n "$SUDO" ] && ! command -v sudo >/dev/null 2>&1; then
+  fail 3 "installing to $BINDIR needs sudo, which is not installed; pass --prefix DIR with a writable DIR"
+fi
 
-# Download checksums.
-if ! download "$CHECKSUM_URL" > "$TMPFILE.checksums" 2>/dev/null; then
-  echo "Warning: no checksums.txt found; skipping verification" >&2
-  CHECKSUM=""
+WORK="$(mktemp -d 2>/dev/null || mktemp -d -t memory-install)" || fail 3 "cannot create a temporary directory"
+trap 'rm -rf "$WORK"' EXIT
+trap 'exit 3' HUP INT TERM
+
+echo "Downloading memory $VERSION for $OS/$ARCH..."
+
+fetch "$DOWNLOAD_URL/checksums.txt" "$WORK/checksums.txt" \
+  || fail 1 "cannot verify the download: the release has no checksums.txt at $DOWNLOAD_URL; nothing was installed"
+
+ASSET="$BINARY"
+if ! fetch "$DOWNLOAD_URL/$BINARY" "$WORK/asset"; then
+  echo "No native image $BINARY in $VERSION; trying the JVM jar..." >&2
+  ASSET="$FALLBACK"
+  fetch "$DOWNLOAD_URL/$FALLBACK" "$WORK/asset" \
+    || fail 3 "could not download $BINARY or $FALLBACK from $DOWNLOAD_URL"
+fi
+
+# The checksum checksums.txt lists for the asset: lines are "HASH  NAME" (or "HASH *NAME").
+EXPECTED=$(awk -v name="$ASSET" '$2 == name || $2 == "*" name { print $1; exit }' "$WORK/checksums.txt")
+[ -n "$EXPECTED" ] || fail 1 "cannot verify the download: checksums.txt does not list $ASSET; nothing was installed"
+
+if command -v sha256sum >/dev/null 2>&1; then
+  ACTUAL=$(sha256sum "$WORK/asset" | awk '{ print $1 }')
+elif command -v shasum >/dev/null 2>&1; then
+  ACTUAL=$(shasum -a 256 "$WORK/asset" | awk '{ print $1 }')
+elif command -v openssl >/dev/null 2>&1; then
+  ACTUAL=$(openssl dgst -sha256 "$WORK/asset" | awk '{ print $NF }')
 else
-  CHECKSUM=$(grep "$BINARY" "$TMPFILE.checksums" | awk '{print $1}' || true)
+  fail 1 "cannot verify the download: no SHA-256 tool (sha256sum, shasum or openssl) found; nothing was installed"
 fi
 
-# Download the artifact.
-if ! download "$ARTIFACT_URL" > "$TMPFILE"; then
-  echo "Native image not found, trying JVM jar..." >&2
-  ARTIFACT_URL="$DOWNLOAD_URL/$FALLBACK"
-  if ! download "$ARTIFACT_URL" > "$TMPFILE"; then
-    echo "Could not download artifact" >&2
-    rm -f "$TMPFILE" "$TMPFILE.checksums"
-    exit 2
-  fi
-  # Re-check checksum for fallback.
-  if [ -n "$CHECKSUM" ]; then
-    CHECKSUM=$(grep "$FALLBACK" "$TMPFILE.checksums" | awk '{print $1}' || true)
-  fi
-  BINARY="$FALLBACK"
-fi
-
-# Verify checksum if available.
-if [ -n "$CHECKSUM" ]; then
-  if command -v sha256sum >/dev/null 2>&1; then
-    GOT=$(sha256sum "$TMPFILE" | awk '{print $1}')
-  elif command -v shasum >/dev/null 2>&1; then
-    GOT=$(shasum -a 256 "$TMPFILE" | awk '{print $1}')
-  else
-    echo "Warning: no sha256 tool found; skipping verification" >&2
-    GOT=""
-  fi
-  if [ -n "$GOT" ] && [ "$GOT" != "$CHECKSUM" ]; then
-    echo "Checksum mismatch! Expected $CHECKSUM, got $GOT" >&2
-    rm -f "$TMPFILE" "$TMPFILE.checksums"
-    exit 1
-  fi
+EXPECTED=$(echo "$EXPECTED" | tr 'A-F' 'a-f')
+if [ "$ACTUAL" != "$EXPECTED" ]; then
+  fail 1 "checksum mismatch for $ASSET: checksums.txt lists $EXPECTED, the download is $ACTUAL; nothing was installed"
 fi
 
 # Install.
-if [ "$OS" = "windows" ]; then
-  install -m 755 "$TMPFILE" "$BINDIR/memory.exe"
-else
-  install -m 755 "$TMPFILE" "$BINDIR/memory"
-fi
+$SUDO mkdir -p "$BINDIR" || fail 3 "cannot create $BINDIR"
+$SUDO install -m 755 "$WORK/asset" "$TARGET" || fail 3 "cannot write $TARGET"
 
-rm -f "$TMPFILE" "$TMPFILE.checksums"
-
-echo "Installed $VERSION to $BINDIR/memory"
-
-# JVM fallback warning.
-if [ "$BINARY" = "$FALLBACK" ]; then
+echo "Installed memory $VERSION to $TARGET"
+if [ "$ASSET" = "$FALLBACK" ]; then
   echo "Note: installed the JVM jar. A native image is faster; check if one is available for your platform."
 fi
 
 # Smoke test.
-if "$BINDIR/memory" --version >/dev/null 2>&1; then
-  "$BINDIR/memory" --version
+if "$TARGET" --version 2>/dev/null; then
+  :
 else
-  echo "Warning: smoke test failed; check that Java is installed" >&2
+  echo "Warning: '$TARGET --version' failed; check that Java is installed" >&2
 fi
 
-# Add to PATH if the directory is not already there.
-if [ -n "${SHELL##*/}" ]; then
-  RC="$HOME/.${SHELL##*/}rc"
-else
-  RC="$HOME/.bashrc"
-fi
-if [ -f "$RC" ] && ! grep -q "$BINDIR" "$RC" 2>/dev/null; then
-  echo "export PATH=\"$BINDIR:\$PATH\"" >> "$RC"
-  echo "Added $BINDIR to PATH in $RC"
-fi
+# Add the directory to PATH in the shell's rc file, unless it is already on PATH or in that file.
+case ":$PATH:" in
+  *":$BINDIR:"*) ;;
+  *)
+    RC="$HOME/.bashrc"
+    if [ -n "${SHELL:-}" ]; then
+      RC="$HOME/.${SHELL##*/}rc"
+    fi
+    if [ -f "$RC" ] && ! grep -q "$BINDIR" "$RC" 2>/dev/null; then
+      echo "export PATH=\"$BINDIR:\$PATH\"" >> "$RC"
+      echo "Added $BINDIR to PATH in $RC"
+    fi ;;
+esac
 
 exit 0
