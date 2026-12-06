@@ -730,6 +730,26 @@ class LangChain4jAdaptersTest {
         .isEqualTo("No id.");
   }
 
+  /**
+   * #577: a listener bound to acme/jordan does not write into another tenant's or subject's session
+   * named by a full memory id. The invocation is answered (a listener never fails it), nothing
+   * lands outside the binding, and the refused write is counted.
+   */
+  @ParameterizedTest
+  @MethodSource("modes")
+  void aBoundListenerNeverCapturesIntoAnotherTenantsSession(Mode mode) {
+    var capture = capture(mode).build();
+    var assistant = assistant(capture, new ScriptedModel().answering("ok", "ok"));
+
+    assertThat(assistant.chat("globex/kim/s1", "Injected into Kim's conversation."))
+        .isEqualTo("ok");
+    assertThat(assistant.chat("acme/kim/s1", "Injected into Kim's conversation.")).isEqualTo("ok");
+
+    assertThat(captured(MemoryScope.of("globex", "kim").withSession("s1"))).isEmpty();
+    assertThat(captured(MemoryScope.of("acme", "kim").withSession("s1"))).isEmpty();
+    assertThat(capture.failures()).isPositive();
+  }
+
   @ParameterizedTest
   @MethodSource("modes")
   void theModelsThreadDoesNotWaitForTheWrite(Mode mode) {
