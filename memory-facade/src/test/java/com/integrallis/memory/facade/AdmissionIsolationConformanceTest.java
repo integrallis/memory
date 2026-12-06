@@ -177,6 +177,29 @@ class AdmissionIsolationConformanceTest {
                 m.importOkf(who, CODER_SCOPE, bundle("Coder: release is Tuesday."), Trust.REPORTED)
                     .fields()));
     w.put(
+        "Memory.syncProjection(Principal,MemoryScope,Path)",
+        new Probe(
+            AdmissionIsolationConformanceTest::plannerClaim,
+            (m, who) -> {
+              try {
+                var dir = Files.createTempDirectory("sync-conformance-").resolve("p");
+                m.syncProjection(who, CODER_SCOPE, dir);
+                // Whatever the coder was shown it may edit: under agent privacy the planner's claim
+                // is never rendered, so there is nothing of it to edit; with isolation off its file
+                // is there and the edit supersedes it.
+                var file = dir.resolve("p1.md");
+                if (Files.exists(file)) {
+                  Files.writeString(
+                      file,
+                      Files.readString(file).replace("Release is Friday.", "Release is Monday."));
+                }
+                Files.writeString(dir.resolve("coder-release.md"), "Release is Monday.\n");
+                return m.syncProjection(who, CODER_SCOPE, dir).changes();
+              } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+              }
+            }));
+    w.put(
         "Memory.promote(Principal,MemoryScope)",
         new Probe(
             AdmissionIsolationConformanceTest::plannerClaim,
