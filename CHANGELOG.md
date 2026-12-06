@@ -9,7 +9,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `searchEvents`: keyword matches first, exactly Spring AI's reference answer (`EventQuery.apply`),
   then the other messages the query admits (message type, `since`, not synthetic) whose embedding's
   cosine similarity to the keywords' reaches a floor, most similar first, cut to the query's page
-  within `EventQuery.MAX_MATCHES`. Off by default:
+  within `EventQuery.MAX_MATCHES`. Off by default: within an enabled module
+  (`integrallis.memory.session.enabled=true`),
   `integrallis.memory.session.semantic-search.enabled=true` makes it the primary
   `SessionRepository` over the memory repository, and needs an `Embedder` bean and
   `integrallis.memory.session.semantic-search.min-similarity`, which has no default. Not measured:

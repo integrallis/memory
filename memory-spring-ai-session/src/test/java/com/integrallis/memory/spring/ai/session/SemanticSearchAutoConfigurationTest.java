@@ -53,7 +53,8 @@ class SemanticSearchAutoConfigurationTest {
                   MemoryAutoConfiguration.class,
                   MemorySessionAutoConfiguration.class,
                   SessionServiceAutoConfiguration.class))
-          .withUserConfiguration(WithEmbedder.class);
+          .withUserConfiguration(WithEmbedder.class)
+          .withPropertyValues("integrallis.memory.session.enabled=true");
 
   private static void converse(SessionService service) {
     service.create(CreateSessionRequest.builder().id("chat-1").build());
@@ -118,6 +119,7 @@ class SemanticSearchAutoConfigurationTest {
                 SessionServiceAutoConfiguration.class))
         .withPropertyValues(
             Map.of(
+                    "integrallis.memory.session.enabled", "true",
                     "integrallis.memory.session.semantic-search.enabled", "true",
                     "integrallis.memory.session.semantic-search.min-similarity", "0.5")
                 .entrySet()
