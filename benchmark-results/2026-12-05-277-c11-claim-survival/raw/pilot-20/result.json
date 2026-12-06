@@ -1,0 +1,28 @@
+{
+  "protocol" : "benchmark-results/2026-11-25-c6-summary-survival/README.md",
+  "summarizer" : "verbatim",
+  "wmTokens" : 1500,
+  "arms" : [ "claims" ],
+  "caseIds" : {
+    "longmemeval-s" : [ "e47becba", "118b2229", "51a45a95", "58bf7951", "1e043500", "c5e8278d", "6ade9755", "6f9b354f", "58ef2f1c", "f8c5f88b", "5d3d2817", "7527f7e2", "c960da58", "3b6f954b", "726462e0", "94f70d80", "66f24dbb", "ad7109d1", "af8d2e46", "dccbc061" ]
+  },
+  "cells" : [ ],
+  "claimsProbe" : {
+    "dimension" : 256,
+    "k" : 10
+  },
+  "claimCells" : [ {
+    "dataset" : "longmemeval-s",
+    "arm" : "claims",
+    "cases" : 20,
+    "claims" : 21,
+    "current" : 21,
+    "retrievableBefore" : 21,
+    "retrievableAfter" : 21,
+    "lostToPass" : 0,
+    "summariesCitingClaims" : 0,
+    "episodesFolded" : 10111,
+    "summaries" : 20,
+    "seconds" : 307.0
+  } ]
+}

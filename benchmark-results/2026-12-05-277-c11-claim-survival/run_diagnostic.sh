@@ -7,6 +7,15 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 OUT="$HERE/raw/diagnostic"
 DATASETS="${MEMORY_DATASETS:-$(cd "$ROOT/.." && pwd)/memory-datasets}"
+# Refuse a dirty tree (review 2026-12-06): raw/run.commit must name exactly the code that ran.
+# Any modified tracked file, or an untracked file under a module's sources or this record (other
+# than its raw output), stops the run.
+dirty="$(git -C "$ROOT" status --porcelain --untracked-files=no; git -C "$ROOT" status --porcelain -- ':(glob)memory-*/src/**' "$HERE" ":!$HERE/raw" | grep '^??' || true)"
+if [[ -n "$dirty" ]]; then
+  echo "refusing: the tree is dirty; commit first:" >&2
+  echo "$dirty" >&2
+  exit 2
+fi
 [[ -f "$OUT/result.json" ]] && { echo "refusing: already ran" >&2; exit 2; }
 mkdir -p "$OUT"
 git -C "$ROOT" rev-parse HEAD > "$OUT/run.commit"

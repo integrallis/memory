@@ -1,0 +1,1 @@
+longmemeval-s  claims                 cases=20 claims=21 current=21 retrievable=21->21 lost=0 citing=0 folded=10111 summaries=20 307.0s
