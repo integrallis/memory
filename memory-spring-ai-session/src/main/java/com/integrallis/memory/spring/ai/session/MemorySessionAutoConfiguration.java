@@ -94,14 +94,16 @@ public class MemorySessionAutoConfiguration {
   }
 
   /**
-   * Makes every erasure of the {@code Memory} bean delete the erased principal's sessions from this
-   * repository and compact them off the disk (#445 review).
+   * Registers {@link SessionErasure} on the {@code Memory} bean's builder (#445 review), so every
+   * erasure deletes the erased principal's sessions from this repository and compacts them off the
+   * disk, and the erasure is certified only once the session store's compaction has succeeded.
+   * Registered through the builder, so an erasure resumed when the memory is built reaches the
+   * session log too.
    */
   @Bean
-  @ConditionalOnBean({Memory.class, MemorySessionRepository.class})
-  @ConditionalOnMissingBean
-  public SessionErasure sessionErasure(
-      Memory memory, MemorySessionRepository repository, MemoryProperties properties) {
-    return SessionErasure.install(memory, repository, properties.getSubject());
+  @ConditionalOnBean(MemorySessionRepository.class)
+  public com.integrallis.memory.spring.ai.MemoryBuilderCustomizer sessionErasure(
+      MemorySessionRepository repository, MemoryProperties properties) {
+    return builder -> SessionErasure.register(builder, repository, properties.getSubject());
   }
 }

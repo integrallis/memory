@@ -73,10 +73,12 @@ import org.springframework.ai.session.support.SessionEventCodec;
  * session of the tenant only, even under concurrent appends; the embedded store has a single
  * writing process ({@link StoreDirectoryLock}).
  *
- * <p><b>Deletion reaches the disk.</b> {@link #delete} and {@link #deleteExpiredSessions} compact
- * the store after removing a session, so its words are gone from a file-backed log, not only from
- * reads; the store is also compacted every 50,000 session-record writes, as each append rewrites
- * that record.
+ * <p><b>Deletion reaches the disk.</b> An erasure ({@link #eraseSegment}) compacts the store at
+ * once when it removed a session, and the purge pass compacts it again ({@link #compactStore})
+ * before the erasure is certified; an expiry sweep compacts once when it removed any; {@link
+ * #delete} compacts every 64 deletes, so per-conversation deletes stay linear. The store is also
+ * compacted every 50,000 session-record writes, as each append rewrites that record; a replayed
+ * append writes nothing and does not count.
  *
  * <p><b>Reads.</b> {@link #findEvents} reads the session's committed log and hands it to {@link
  * EventFilter#apply}, the reference implementation; {@link #searchEvents} is the interface's
@@ -99,13 +101,20 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   private static final long COMPACT_AFTER_REWRITES = 50_000;
 
   /**
+   * After this many deletes the store is compacted (#445 review): a compaction per delete made
+   * per-conversation deletes quadratic in the store's size. An erasure compacts at once.
+   */
+  private static final int COMPACT_AFTER_DELETES = 64;
+
+  /**
    * The locks of one store, shared by every repository over it in this process: a stripe per
    * session, and one per tenant for the event-id index, which spans the tenant's sessions.
    */
   private record Locks(
       ReentrantLock[] sessions,
       java.util.concurrent.ConcurrentHashMap<String, ReentrantLock> tenants,
-      java.util.concurrent.atomic.AtomicLong rewrites) {}
+      java.util.concurrent.atomic.AtomicLong rewrites,
+      java.util.concurrent.atomic.AtomicLong deletes) {}
 
   private static final Map<DocumentStore, Locks> LOCKS =
       Collections.synchronizedMap(new WeakHashMap<>());
@@ -116,6 +125,9 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   private final ReentrantLock[] locks;
   private final ReentrantLock indexLock;
   private final java.util.concurrent.atomic.AtomicLong rewrites;
+  private final java.util.concurrent.atomic.AtomicLong deletes;
+  private final long compactAfterRewrites;
+  private final long compactAfterDeletes;
   private final String sessionPrefix;
   private final String eventPrefix;
   private final String idPrefix;
@@ -124,8 +136,15 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   private final AutoCloseable[] owned;
 
   private MemorySessionRepository(
-      DocumentStore documents, String tenant, SessionEventCodec codec, AutoCloseable... owned) {
+      DocumentStore documents,
+      String tenant,
+      SessionEventCodec codec,
+      long compactAfterRewrites,
+      long compactAfterDeletes,
+      AutoCloseable... owned) {
     this.documents = documents;
+    this.compactAfterRewrites = compactAfterRewrites;
+    this.compactAfterDeletes = compactAfterDeletes;
     this.tenant = tenant;
     this.codec = codec;
     this.owned = owned;
@@ -140,11 +159,13 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
               return new Locks(
                   stripes,
                   new java.util.concurrent.ConcurrentHashMap<>(),
+                  new java.util.concurrent.atomic.AtomicLong(),
                   new java.util.concurrent.atomic.AtomicLong());
             });
     this.locks = shared.sessions();
     this.indexLock = shared.tenants().computeIfAbsent(tenant, t -> new ReentrantLock());
     this.rewrites = shared.rewrites();
+    this.deletes = shared.deletes();
     var root = NAMESPACE + "/" + encode(tenant) + "/";
     this.sessionPrefix = root + "s/";
     this.eventPrefix = root + "e/";
@@ -191,26 +212,29 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   @Override
   public Session save(Session session) {
     Objects.requireNonNull(session, "session");
-    return locked(
-        session.id(),
-        () -> {
-          var existing = readSession(session.id());
-          if (existing == null) {
-            removeLeftovers(session.id());
-            var created = new Stored(session, 0, 0);
-            writeSession(created);
-            return created.session();
-          }
-          var updated =
-              Session.builder()
-                  .id(session.id())
-                  .createdAt(existing.session().createdAt())
-                  .expiresAt(session.expiresAt())
-                  .metadata(session.metadata())
-                  .build();
-          writeSession(new Stored(updated, existing.version(), existing.count()));
-          return readSession(session.id()).session();
-        });
+    var saved =
+        locked(
+            session.id(),
+            () -> {
+              var existing = readSession(session.id());
+              if (existing == null) {
+                removeLeftovers(session.id());
+                var created = new Stored(session, 0, 0);
+                writeSession(created);
+                return created.session();
+              }
+              var updated =
+                  Session.builder()
+                      .id(session.id())
+                      .createdAt(existing.session().createdAt())
+                      .expiresAt(session.expiresAt())
+                      .metadata(session.metadata())
+                      .build();
+              writeSession(new Stored(updated, existing.version(), existing.count()));
+              return readSession(session.id()).session();
+            });
+    compactIfDue();
+    return saved;
   }
 
   @Override
@@ -269,8 +293,12 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
           }
           return null;
         });
-    // A delete removes the words from the disk, not only from reads (#444 review).
-    documents.compact();
+    // A delete leaves the disk with the next compaction, every few deletes (#445 review); an
+    // erasure compacts at once (eraseSegment).
+    if (deletes.incrementAndGet() >= compactAfterDeletes) {
+      deletes.set(0);
+      documents.compact();
+    }
   }
 
   @Override
@@ -335,7 +363,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                 return null;
               });
         });
-    compactWhenDue();
+    compactIfDue();
   }
 
   @Override
@@ -360,7 +388,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
               // tenant's index lock, so another session cannot take one between check and commit.
               return indexed(() -> appendChecked(sessionId, stored, events));
             });
-    compactWhenDue();
+    compactIfDue();
     return appended;
   }
 
@@ -457,6 +485,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   }
 
   private void writeSession(Stored stored) {
+    rewrites.incrementAndGet();
     var session = stored.session();
     var record = new LinkedHashMap<String, Object>();
     record.put("id", session.id());
@@ -593,7 +622,11 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
         deleted++;
       }
     }
-    documents.compact();
+    // At once, inside the erasure, when it removed anything; a failure fails the erasure, which
+    // the purge pass then completes (SessionErasure).
+    if (deleted > 0) {
+      documents.compact();
+    }
     return deleted;
   }
 
@@ -683,11 +716,24 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     }
   }
 
-  /** Compacts the store once enough session records have been rewritten; see the constant. */
-  private void compactWhenDue() {
-    if (rewrites.incrementAndGet() % COMPACT_AFTER_REWRITES == 0) {
+  /**
+   * Compacts the store once enough session records have been written since the last compaction;
+   * only a write counts, so a replayed append that writes nothing does not.
+   */
+  private void compactIfDue() {
+    if (rewrites.get() >= compactAfterRewrites) {
+      rewrites.set(0);
       documents.compact();
     }
+  }
+
+  /**
+   * Compacts the store now: what deletes and erasures removed leaves a file-backed log. The purge
+   * pass runs it (as {@link SessionErasure} registers it), so an erasure is certified only once it
+   * has succeeded.
+   */
+  public void compactStore() {
+    documents.compact();
   }
 
   private String sessionKey(String sessionId) {
@@ -741,8 +787,20 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     private Path directory;
     private String tenant;
     private SessionEventCodec codec;
+    private long compactAfterRewrites = COMPACT_AFTER_REWRITES;
+    private long compactAfterDeletes = COMPACT_AFTER_DELETES;
 
     private Builder() {}
+
+    /** How many session-record writes, and how many deletes, between compactions; for tests. */
+    Builder compactEvery(long rewrites, long deletes) {
+      if (rewrites < 1 || deletes < 1) {
+        throw new IllegalArgumentException("compaction thresholds must be positive");
+      }
+      this.compactAfterRewrites = rewrites;
+      this.compactAfterDeletes = deletes;
+      return this;
+    }
 
     /** The store the sessions are kept in; the caller owns it and closes it. */
     public Builder documents(DocumentStore documents) {
@@ -779,7 +837,8 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
       }
       var json = codec == null ? new SessionEventCodec() : codec;
       if (documents != null) {
-        return new MemorySessionRepository(documents, tenant, json);
+        return new MemorySessionRepository(
+            documents, tenant, json, compactAfterRewrites, compactAfterDeletes);
       }
       if (directory == null) {
         throw new IllegalStateException(
@@ -788,7 +847,8 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
       var lock = StoreDirectoryLock.acquire(directory);
       try {
         var store = new FileDocumentStore(directory.resolve("sessions.log"));
-        return new MemorySessionRepository(store, tenant, json, store, lock);
+        return new MemorySessionRepository(
+            store, tenant, json, compactAfterRewrites, compactAfterDeletes, store, lock);
       } catch (RuntimeException | Error failure) {
         lock.close();
         throw failure;

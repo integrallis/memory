@@ -269,6 +269,19 @@ public final class Memory implements AutoCloseable {
                 instanceof com.integrallis.memory.api.admission.AdmissionJournal.FileJournal file
             ? file
             : null;
+    // Stores beside the facade (#445 review): each erasure step runs inside every erasure, is the
+    // store's restore guard (so a pass and a roll-forward re-run it; one that throws leaves the
+    // erasure BEGUN, uncertified), and each purge step rewrites its store in every pass. Registered
+    // before the resume below, so an erasure resumed on build reaches them too.
+    this.erasureSteps = List.copyOf(builder.erasureSteps);
+    for (var step : erasureSteps) {
+      erasurePurge.addRestoreGuard(
+          erasure -> {
+            step.accept(erasure);
+            return 0;
+          });
+    }
+    builder.purgeSteps.forEach(erasurePurge::addStep);
     if (builder.resumeErasuresOnBuild) {
       repairAsWriter();
       erasurePurge.resume();
@@ -1189,21 +1202,11 @@ public final class Memory implements AutoCloseable {
     return erase(who, scope, requestId, begun -> {});
   }
 
-  /** Stores outside the facade that every erasure reaches; see {@link #addErasureStep}. */
-  private final java.util.List<java.util.function.Consumer<ErasureCertificate>> erasureSteps =
-      new java.util.concurrent.CopyOnWriteArrayList<>();
-
   /**
-   * Adds a step that every erasure of this memory runs, however it is called, as {@code alsoErase}
-   * runs for one: inside the erasure, after its write-ahead and before this facade's own stores are
-   * erased, given the write-ahead certificate. The place for a store that lives beside the facade
-   * in an application and keeps a principal's words, such as memory-spring-ai-session's Spring AI
-   * session log (#445 review), so that an erasure through any surface removes them too. A step that
-   * throws fails the erasure, which stays {@code BEGUN}, as an {@code alsoErase} that throws does.
+   * Stores outside the facade that every erasure reaches ({@link Builder#erasureStep}), run inside
+   * each erasure; registered as restore guards too, so a pass re-runs them.
    */
-  public void addErasureStep(java.util.function.Consumer<ErasureCertificate> step) {
-    erasureSteps.add(Objects.requireNonNull(step, "step"));
-  }
+  private final java.util.List<java.util.function.Consumer<ErasureCertificate>> erasureSteps;
 
   /**
    * Erases the segment as {@link #erase(Principal, MemoryScope, String)} does, and runs {@code
@@ -3453,6 +3456,37 @@ public final class Memory implements AutoCloseable {
      * purge at once of anything past its deadline); on unless turned off. memory-server turns it
      * off and resumes once its own stores have registered their purge steps.
      */
+    private final java.util.List<java.util.function.Consumer<ErasureCertificate>> erasureSteps =
+        new java.util.ArrayList<>();
+
+    private final java.util.Map<String, Runnable> purgeSteps = new java.util.LinkedHashMap<>();
+
+    /**
+     * A store beside the facade that every erasure must reach (#445 review), such as
+     * memory-spring-ai-session's Spring AI session log: {@code step} deletes what the store holds
+     * for the erasure's segment. It runs inside every erasure, through any surface, where {@code
+     * alsoErase} runs for one; and it is the store's restore guard, so every purge pass re-runs it
+     * before anything is compacted, a roll-forward of a {@code BEGUN} erasure re-runs it, and an
+     * erasure resumed on build reaches it. A step that throws fails its erasure, which stays {@code
+     * BEGUN}, never certified, until a pass re-runs the step successfully. It must be idempotent.
+     */
+    public Builder erasureStep(java.util.function.Consumer<ErasureCertificate> step) {
+      this.erasureSteps.add(Objects.requireNonNull(step, "step"));
+      return this;
+    }
+
+    /**
+     * A rewrite every purge pass runs (#445 review), which must physically remove what erasure
+     * steps deleted from its store and throw if it cannot: the pass then certifies nothing {@code
+     * PURGED} and retries. {@link ErasurePurge#addStep}, registered before the build resumes
+     * erasures.
+     */
+    public Builder purgeStep(String name, Runnable compaction) {
+      this.purgeSteps.put(
+          Objects.requireNonNull(name, "name"), Objects.requireNonNull(compaction, "compaction"));
+      return this;
+    }
+
     public Builder resumeErasuresOnBuild(boolean resume) {
       this.resumeErasuresOnBuild = resume;
       return this;

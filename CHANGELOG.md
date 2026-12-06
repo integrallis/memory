@@ -14,10 +14,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   in `MemorySessionRepository` records every event taken, so a cleared, folded or expired
   working-memory session or a forgotten turn never brings a turn back; nothing the Spring AI log
   held before an erasure of the segment is forwarded; turns are written through the facade
-  (`Memory.append(who, …)`), as the session's owner. `Memory.addErasureStep` (memory-facade) runs a
-  step inside every erasure; `SessionErasure.install` (auto-configured) uses it so that
-  `Memory.erase` deletes the erased principal's Spring AI sessions and compacts their words off
-  the disk (`MemorySessionRepository.eraseSegment`).
+  (`Memory.append(who, …)`), as the session's owner, and nothing is written for a session an
+  erasure deleted while its events were being decided. `Memory.Builder.erasureStep` and
+  `Memory.Builder.purgeStep` (memory-facade) register a store beside the facade before the build
+  resumes erasures: the erasure step runs inside every erasure and is that store's restore guard
+  (a pass and a roll-forward re-run it, and one that throws leaves the erasure `BEGUN`); the purge
+  step rewrites the store in every pass, which certifies nothing `PURGED` unless it succeeded.
+  `SessionErasure.register` puts `MemorySessionRepository.eraseSegment` (delete the erased
+  principal's sessions, compact at once when any was removed) and `compactStore` there;
+  memory-spring-ai's new `MemoryBuilderCustomizer` beans let the auto-configuration do it on the
+  `Memory` bean's builder. A session delete now compacts every 64 deletes rather than each time;
+  only session-record writes count towards the 50,000-write compaction.
   `SessionScopes.principalOr` names the working-memory session: the session's principal in the
   repository's tenant, or `integrallis.memory.subject`. The `CompactionForwarding` bean wraps a
   strategy where the application configures compaction; nothing is wrapped on its own.
