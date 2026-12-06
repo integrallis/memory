@@ -198,9 +198,32 @@ def is_deviation(row):
     return bool(row.get("judge_deviation", row.get("deviation")))
 
 
+def split_of(row):
+    """The LongMemEval split a replicate or rendered cell records (``s`` or ``oracle``), or None for a
+    row that carries no split label (another benchmark, or a LongMemEval-S run from before #78)."""
+    return row.get("split") or None
+
+
+def require_one_split(rows, where):
+    """Refuses (``SystemExit``) to put rows from different LongMemEval splits in one table (#78). The
+    oracle split is a control (evidence sessions only): it is reported in its own labelled table and is
+    never averaged with, ranked beside or tabulated with a LongMemEval-S result. A row without a split
+    label is not a second split."""
+    splits = sorted({split_of(r) for r in rows if split_of(r)})
+    if len(splits) > 1:
+        names = ", ".join(f"{r.get('label') or r.get('arm') or r.get('source')} ({split_of(r)})"
+                          for r in rows if split_of(r))
+        raise SystemExit(f"{where}: rows come from different splits {splits} ({names}). The oracle split is a "
+                         "control that is never pooled or tabulated with a LongMemEval-S result (#78); "
+                         "report it in its own labelled table.")
+    return rows
+
+
 def require_one_protocol(rows, where):
     """Refuses (``SystemExit``) to pool rows judged under the benchmark's pin with rows that deviate
-    from it (#318): they render in separate tables, labelled, and are never averaged together."""
+    from it (#318): they render in separate tables, labelled, and are never averaged together. One
+    protocol is also one LongMemEval split (#78, :func:`require_one_split`)."""
+    require_one_split(rows, where)
     if len({is_deviation(r) for r in rows}) > 1:
         names = ", ".join(str(r.get("label") or r.get("arm") or r.get("source")) for r in rows if is_deviation(r))
         raise SystemExit(f"{where}: rows judged by a model other than the benchmark's hosted pin ({names}) "
@@ -326,10 +349,7 @@ def arm_mismatches(arm, replicates):
 
 
 def aggregate(replicates, requested):
-    splits = {r.get("split") for r in replicates if r.get("status") == "ok" and r.get("split")}
-    if len(splits) > 1:
-        raise SystemExit(f"replicates come from different splits {sorted(splits)}: a control split is never averaged "
-                         "with a headline split (#78); summarise them separately")
+    # one protocol is one judge pin (#318) and one LongMemEval split (#78)
     ok = require_one_protocol([r for r in replicates if r["status"] == "ok"], "aggregate")
     scores = [r["score"] for r in ok]
     secondaries = [r["secondary"] for r in ok]
