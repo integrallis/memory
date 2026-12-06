@@ -28,14 +28,30 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Serves the optional HTTP surfaces only when they are on (#36): the agent tool catalog at {@code
- * /api/v1/memories/tools} ({@code surfaces.tools}) and the file projection at {@code
- * /api/v1/projection} ({@code surfaces.projection}). A surface that is off answers every route
- * under it with a 404 naming its switch, before the route runs. Both are on unless the profile or
- * {@code memory.server.surfaces.*} turns them off.
+ * Serves the optional HTTP surfaces only when they are on (#36): the agent tool routes ({@code
+ * surfaces.tools}: the memory API's catalog at {@code /api/v1/memories/tools} and the structured
+ * and guarded-structured modules' tool routes, {@link #TOOL_ROUTES}) and the file projection at
+ * {@code /api/v1/projection} ({@code surfaces.projection}). A surface that is off answers every
+ * route under it with a 404 naming its switch, before the route runs. Both are on unless the
+ * profile or {@code memory.server.surfaces.*} turns them off.
  */
 @Configuration
 public class SurfaceGate implements WebMvcConfigurer {
+
+  /**
+   * Every agent tool route the server serves (review of #588): the memory API's catalog, and the
+   * structured and guarded-structured modules' own, each only present when its module is on. One
+   * switch covers all of them, so {@code surfaces.tools=false} on {@code /config} is true of the
+   * whole server.
+   */
+  static final String[] TOOL_ROUTES = {
+    "/api/v1/memories/tools",
+    "/api/v1/memories/tools/**",
+    "/api/v1/structured/*/*/tools",
+    "/api/v1/structured/*/*/tools/**",
+    "/api/v1/guarded-structured/*/*/bindings/*/tools",
+    "/api/v1/guarded-structured/*/*/bindings/*/tools/**"
+  };
 
   private final MemoryProfile.Surfaces surfaces;
   private final ObjectMapper json;
@@ -51,7 +67,7 @@ public class SurfaceGate implements WebMvcConfigurer {
       registry
           .addInterceptor(off("tools"))
           .order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE)
-          .addPathPatterns("/api/v1/memories/tools", "/api/v1/memories/tools/**");
+          .addPathPatterns(TOOL_ROUTES);
     }
     if (!surfaces.projection()) {
       registry

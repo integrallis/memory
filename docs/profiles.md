@@ -88,7 +88,7 @@ dreaming:               # memory.server.dreaming.trigger.* and .stages.*
   schedule: ""          # an ISO-8601 period such as PT24H; empty is off
   stages: ""            # comma list: duplicate-merge, stale-invalidation, verification-backfill, pattern-notes
 surfaces:               # memory.server.surfaces.*
-  tools: true           # /api/v1/memories/tools
+  tools: true           # every agent tool route: /api/v1/memories/tools, and the structured and guarded modules' tools
   projection: true      # /api/v1/projection
 ```
 

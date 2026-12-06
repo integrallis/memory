@@ -96,10 +96,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   field as `profile.<section>.<key>` on `/api/v1/config`, with `profile.<section>` saying
   `profile` or `properties`. New properties `memory.server.surfaces.tools` and
   `memory.server.surfaces.projection` (default `true`, as the routes always were): a surface
-  switched off answers every route under `/api/v1/memories/tools` or `/api/v1/projection` with a
-  404 naming its switch (`SurfaceGate`); `/config` reports `surfaces.tools` and
-  `surfaces.projection`. No default changes. `ProfileLoaderTest`, `ProfileSettingsHttpTest`,
-  e2e scenario 236.
+  switched off answers every route under it with a 404 naming its switch (`SurfaceGate`):
+  `surfaces.tools` covers every agent tool route (`/api/v1/memories/tools`, and the structured and
+  guarded-structured modules' tool routes when those modules are on), `surfaces.projection` covers
+  `/api/v1/projection`; `/config` reports both. The memory API's "request mode ignored" warning now
+  compares against the mode the server applies, the profile's when it sets one. No default
+  changes. `memory.server.retrieval.recency` (and the profile's `retrieval.recency`) must be `off`
+  or a number in [0, 1]; this was already a startup failure (`RetrievalSettings` requires its
+  recency weight in [0, 1]), and it is now refused before the settings are built, naming the key. `ProfileLoaderTest`, `ProfileSettingsHttpTest`,
+  `SurfaceToolsAcrossModulesTest`, e2e scenario 236.
 
 - `install.sh` verifies fail-closed, takes `--sudo`, and can be tested without a release (#404).
   A release with no `checksums.txt`, an artifact it does not list, or a host with no SHA-256 tool
