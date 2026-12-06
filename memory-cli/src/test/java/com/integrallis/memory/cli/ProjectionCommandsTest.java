@@ -181,6 +181,74 @@ class ProjectionCommandsTest {
     assertThat(out.toString(StandardCharsets.UTF_8)).contains("sync-stopped");
   }
 
+  /**
+   * Review of #606: a file outside the format (an editor's {@code 4913} probe, a backup) fails the
+   * sync it is present for, which is reported on stderr, and the watcher keeps running: once the
+   * file is gone the pending edit is synced.
+   */
+  @Test
+  void watchReportsAFailedSyncAndKeepsWatching() throws Exception {
+    var id = remember("Deploys happen on Tuesdays.");
+    var dir = home.resolve(".memory");
+    var out = new ByteArrayOutputStream();
+    var err = new ByteArrayOutputStream();
+    var exit = new AtomicInteger(-1);
+    var watcher =
+        new Thread(
+            () -> {
+              try (var o = new PrintStream(out, true, StandardCharsets.UTF_8);
+                  var e = new PrintStream(err, true, StandardCharsets.UTF_8)) {
+                exit.set(
+                    MemoryCli.run(
+                        new CliEnvironment(
+                            Map.of("MEMORY_HOME", home.toString()),
+                            home,
+                            "jordan",
+                            o,
+                            e,
+                            CliRun.STUB_EMBEDDER),
+                        "--store",
+                        store().toString(),
+                        "sync",
+                        dir.toString(),
+                        "--watch",
+                        "--interval",
+                        "50",
+                        "-o",
+                        "ndjson"));
+              }
+            });
+    watcher.start();
+    try {
+      awaitTrue(() -> out.toString(StandardCharsets.UTF_8).contains("\"synced\""));
+      Files.writeString(dir.resolve("4913"), "vim's write probe");
+      awaitTrue(() -> err.toString(StandardCharsets.UTF_8).contains("4913"));
+      assertThat(watcher.isAlive()).isTrue();
+      edit(dir.resolve(id + ".md"), "on Tuesdays", "on Wednesdays");
+      Files.delete(dir.resolve("4913"));
+      awaitTrue(() -> out.toString(StandardCharsets.UTF_8).contains("SUPERSEDED"));
+    } finally {
+      watcher.interrupt();
+      watcher.join(Duration.ofSeconds(30));
+    }
+
+    assertThat(exit.get()).as(err.toString(StandardCharsets.UTF_8)).isZero();
+  }
+
+  /** Owner decision 2026-12-06: a retraction that rests on index.md alone is named as such. */
+  @Test
+  void aRetractionSaysItRestsOnIndexMdListingAMissingFile() throws Exception {
+    var id = remember("Deploys happen on Tuesdays.");
+    var dir = home.resolve(".memory");
+    sync(dir);
+    Files.delete(dir.resolve(id + ".md"));
+
+    var run = memory("sync", dir.toString());
+
+    assertThat(run.exit()).as(run.err()).isZero();
+    assertThat(run.out()).contains("RETRACTED").contains("listed in index.md, file missing");
+  }
+
   private interface Check {
     boolean holds() throws Exception;
   }

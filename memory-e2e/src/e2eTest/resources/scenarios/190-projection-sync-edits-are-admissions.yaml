@@ -15,10 +15,12 @@ story: >-
 server:
   env:
     MEMORY_PROJECTION_WRITE_BACK: "true"
+    MEMORY_PROJECTION_MAX_FILES: "5000"
     MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
   config:
     facts: "false"
     projection.writeBack: enabled
+    projection.maxFiles: "5000"
 steps:
   - remember: {userId: rowan, authority: HUMAN, text: "Deploys happen on Tuesdays."}
     save: {deploy: data.id}
