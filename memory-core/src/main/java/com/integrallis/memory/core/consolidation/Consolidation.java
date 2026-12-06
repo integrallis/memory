@@ -609,6 +609,38 @@ public final class Consolidation {
   }
 
   /**
+   * Hands the tier a compaction fold (#561, review of #565): {@code folded} were retired into the
+   * summary {@code summaryId}. They are retired from the tier as {@link #onSourcesRetired} retires
+   * them, so no section keeps condensing them beside the summary that restates them; then, if the
+   * tier condensed or held pending every one of them, the summary is offered in their place as
+   * {@link #onSourceStored} offers a source, so what the tier covered it still covers. A tier that
+   * held only some of them is not offered it, since the summary restates records that tier never
+   * held (the rule #558's review set for an un-fold); whoever offers that tier its admissions
+   * decides, as the server's governor does. Offering it again later is harmless, since a source
+   * already pending or condensed is not condensed again.
+   *
+   * @return the ids of the summaries derived
+   */
+  public List<String> onFolded(java.util.Collection<String> folded, String summaryId, Instant now) {
+    Objects.requireNonNull(folded, "folded");
+    Objects.requireNonNull(summaryId, "summaryId");
+    Objects.requireNonNull(now, "now");
+    return background(
+        () -> {
+          var held =
+              !folded.isEmpty()
+                  && folded.stream()
+                      .allMatch(
+                          id -> pendingSources.contains(id) || sectionOfSource.containsKey(id));
+          var derived = new ArrayList<>(onSourcesRetiredLocked(folded, now));
+          if (held && isCurrent(summaryId)) {
+            derived.addAll(onSourceStoredLocked(summaryId, now));
+          }
+          return List.copyOf(derived);
+        });
+  }
+
+  /**
    * Hands the tier what forgetting a session turn did when it un-folded a compaction summary (#530,
    * #553). Everything in {@code retired} and in {@code unfolded} is retired from the tier as {@link
    * #onSourcesRetired} retires it, so a section that condensed the summary, or condensed a folded
@@ -785,12 +817,37 @@ public final class Consolidation {
       return List.of();
     }
     var derived = new ArrayList<String>();
-    derived.add(deriveSection(now));
-    if (pendingSections.size() >= arcSize) {
-      derived.add(deriveArc(now));
-      derived.add(refreshGlobal(now));
-    }
+    derived.addAll(deriveFullSections(now));
     return List.copyOf(derived);
+  }
+
+  /**
+   * Condenses the pending sources in sections of exactly the section size, oldest first, each
+   * followed by an arc and the global when the sections waiting reach the arc size; fewer than a
+   * section's worth stay pending (review of #565). A tier built over a backlog, as the server's is
+   * when it is built after a promotion admitted several records, otherwise put the whole backlog
+   * into one section. Sources no longer current are dropped first ({@link #dropStalePending}).
+   */
+  private List<String> deriveFullSections(Instant now) {
+    dropStalePending();
+    var derived = new ArrayList<String>();
+    while (pendingSources.size() >= sectionSize) {
+      derived.add(deriveSection(now, sectionSize));
+      if (pendingSections.size() >= arcSize) {
+        derived.add(deriveArc(now));
+        derived.add(refreshGlobal(now));
+      }
+    }
+    return derived;
+  }
+
+  /**
+   * Drops the pending sources that are no longer current (review of #565): retired by a path the
+   * tier was not told of, they would be condensed beside whatever replaced them, such as a
+   * compaction summary that already restates them.
+   */
+  private void dropStalePending() {
+    pendingSources.removeIf(source -> !isCurrent(source));
   }
 
   /**
@@ -802,9 +859,9 @@ public final class Consolidation {
   }
 
   private List<String> flushLocked(Instant now) {
-    var derived = new ArrayList<String>();
+    var derived = new ArrayList<String>(deriveFullSections(now));
     if (!pendingSources.isEmpty()) {
-      derived.add(deriveSection(now));
+      derived.add(deriveSection(now, pendingSources.size()));
     }
     if (!pendingSections.isEmpty()) {
       derived.add(deriveArc(now));
@@ -830,11 +887,13 @@ public final class Consolidation {
     return background(
         () -> {
           reset();
+          dropStalePending();
           if (pendingSources.isEmpty()) {
             return List.of();
           }
           var derived = new ArrayList<String>();
-          derived.add(deriveSection(now));
+          // The whole pending tail, as documented above (#488): one summariser call per tier.
+          derived.add(deriveSection(now, pendingSources.size()));
           if (pendingSections.size() >= arcSize) {
             derived.add(deriveArc(now));
             derived.add(refreshGlobal(now));
@@ -878,18 +937,20 @@ public final class Consolidation {
     return locked(() -> globalId);
   }
 
-  private String deriveSection(Instant now) {
+  /** Condenses the first {@code size} pending sources into one section. */
+  private String deriveSection(Instant now, int size) {
+    var batch = List.copyOf(pendingSources.subList(0, Math.min(size, pendingSources.size())));
     var id =
         write(
             unusedId(idPrefix + "s", () -> ++sectionCount),
             SECTION_TYPE,
             "1",
-            pendingSources,
+            batch,
             SECTION_INSTRUCTION,
             now);
     pendingSections.add(id);
-    pendingSources.forEach(source -> sectionOfSource.put(source, id));
-    pendingSources.clear();
+    batch.forEach(source -> sectionOfSource.put(source, id));
+    pendingSources.subList(0, batch.size()).clear();
     return id;
   }
 

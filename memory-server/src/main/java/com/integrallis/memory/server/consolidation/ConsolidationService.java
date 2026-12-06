@@ -226,8 +226,15 @@ public class ConsolidationService {
     contained(() -> tier(scope).onSourcesRetired(List.of(memoryId), now), scope);
   }
 
+  /**
+   * Summaries, governance records and claim trunks are never offered: a trunk restates claims the
+   * tier already condenses, and every trunk rebuild would re-derive every section that held one
+   * (review of #565). The facade's tier backend leaves them out of a rebuild for the same reason.
+   */
   private static boolean consolidates(String typeId) {
-    return !typeId.startsWith("summary.") && !typeId.startsWith("forge.");
+    return !typeId.startsWith("summary.")
+        && !typeId.startsWith("forge.")
+        && !typeId.equals(com.integrallis.memory.core.graph.ClaimTrunk.TRUNK_TYPE);
   }
 
   /**

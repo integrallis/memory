@@ -355,9 +355,7 @@ class EngineWritesReachTierHttpTest {
     append(user, "I play chess on Fridays.");
     promote(user);
     var turns = turns(user);
-    assertThat(currentSections(user))
-        .as("the promoted episodes reached the tier")
-        .anyMatch(text -> text.contains("Lisbon"));
+    assertThat(currentSections(user)).as("the promoted episodes reached the tier").hasSize(1);
     assertThat(fold(user, 3)).isEqualTo(1);
 
     mvc.perform(delete("/api/v1/sessions/s1/messages/" + turns.get(0)).param("userId", user))

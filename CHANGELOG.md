@@ -15,12 +15,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
   thread the tier's work runs after the handler returns and before the response is written, so no
   admission waits for a summary and a promotion does not hold its session's lock across one; a
   failure there is still counted (`consolidationFailures`) and never fails the write.
-  `Memory.consolidate` reports each compaction summary to the governor as `Admitted` once its
-  episodes are retired (`Compaction.consolidateOlderThan` takes an `onWritten` callback). A tier
-  built over records it is then offered completes a section at their offer instead of at some
-  later one, and does not condense again a record a section already holds.
-  `EngineWritesReachTierHttpTest`, `ConsolidationFailureHttpTest`,
-  `ConsolidationCorrectionTest.aTierBuiltOverRecordsItIsThenOfferedCondensesEachOnce`, e2e
+  `Memory.consolidate` hands each compaction fold to the segment's tiers
+  (`Consolidation.onFolded`: the folded episodes are retired from the tier, and a tier that held
+  all of them is offered the summary in their place) and then reports the summary to the governor
+  as `Admitted` (`Compaction.consolidateOlderThan` takes an `onWritten` callback), so a summary is
+  never condensed beside the episodes it restates. A tier built over records it is then offered
+  completes a section at their offer instead of at some later one, does not condense again a
+  record a section already holds, condenses a backlog in sections of the section size (the
+  legacy-summary rebuild still makes one section of its tail, #488), and leaves out a pending
+  source that is no longer current. Claim trunks are no longer offered to a tier, nor pending in
+  one rebuilt from the store: they restate claims the tier already condenses. The reachability
+  allowlist takes an entry for one overload (`class#method(descriptor)`).
+  `EngineWritesReachTierHttpTest`, `ConsolidationFailureHttpTest`, `ConsolidationCorrectionTest`
+  (`aTierBuiltOverRecordsItIsThenOfferedCondensesEachOnce`,
+  `aBacklogIsCondensedInSectionsOfTheSectionSize`,
+  `aSectionLeavesOutAPendingSourceThatIsNoLongerCurrent`), e2e
   scenario 175 (slow: real local summariser).
 - A caller's retraction citing a derived record is no longer taken for a compaction fold (#562).
   `Memory.invalidate(who, scope, id, reason, provenanceRef)` lets a caller name any record id;
