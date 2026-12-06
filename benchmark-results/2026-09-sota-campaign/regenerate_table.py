@@ -347,6 +347,7 @@ UNCOVERED_REASON = {
     "2026-12-05-277-c11-claim-survival": "#277 C11: claims current and retrievable after the episodic consolidation pass on LoCoMo-10 and LongMemEval-S (verbatim summariser); not a reader-scored arm",
     "2026-12-04-c12-session-facts": "#278 C12 session path with facts on: exclusive leak and collateral loss after forgetting sampled gold turns through the session; not a reader-scored arm",
     "2026-12-05-c12-mab-collateral": "#278 C12 on MemoryAgentBench's LongMemEval contexts: collateral loss with several questions per session; stopped by its time budget, no verdict; not a reader-scored arm",
+    "2026-12-06-278-c12-mab-rerun": "#278 C12 re-run on MemoryAgentBench's LongMemEval contexts only, one tier, budget sized from a pilot: exclusive leak and collateral loss with several questions per session; not a reader-scored arm",
     "2026-11-09-gated-rerank": "#289 X2: retrieval recall/MRR of difficulty-gated rerank arms re-scored from S3's recorded rankings (E130); not a reader-scored arm",
     "2026-11-08-c10-stale-tier": "stale-value rate of consolidation summaries after corrections (#276, C10); not a reader-scored arm",
     "2026-11-08-removal-reaches-tier": "tier leak after delete and forget before and after routing them to the tier, and trunk option costs (#267, #309, E127); not a reader-scored arm",

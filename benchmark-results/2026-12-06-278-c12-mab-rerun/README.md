@@ -137,3 +137,43 @@ sampled question, so one context of five is not exercised.
 MEMORY_DATASETS=<dir holding cache/> benchmark-results/2026-12-06-278-c12-mab-rerun/run.sh
 python3 benchmark-results/2026-12-06-278-c12-mab-rerun/summarize.py
 ```
+
+## Result (added after the run; nothing above changed)
+
+**PASS under C12's rule as amended on 2026-12-05, and under the frozen rule as well.**
+
+Run at commit `9a81855d` (`raw/main.commit`), the protocol commit, on the shared i7-9750H laptop
+(`raw/machine.txt`); exit 0 in 290 s wall of the 1200 s budget (`raw/main.log`, which also holds the
+per-segment seconds). The export matched its pin. No model, no hosted service, no spend. Output of
+`summarize.py`, pasted unedited:
+
+```text
+run commit: 9a81855d
+runner: exit 0, wall seconds 290 of a budget of 1200 s
+dataset mab-ar-lme: contexts 5, turns 6440, questions 300, eligible 99, sampled 10
+
+| tier | arm | sampled | leakAllExclusive | leakAll | evidenceCollateralPopulation | evidenceCollateralPresentBefore | evidenceCollateralLossAll | excluded by the amendment | collateral loss (amended) | turnsForgotten | turnsNotFound | factsPromoted | factsRetired | factsUntouched |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| server | session-facts:retire-exclusive | 10 | 0 | 9 | 69 | 69 | 0 | 0 | 0 | 18 | 0 | 5080 | 18 | 0 |
+| server | session-facts:off | 10 | 10 | 10 | 69 | 69 | 0 | 0 | 0 | 18 | 0 | 5080 | 0 | 18 |
+
+frozen rule (reference): PASS
+decision rule (C12 as amended 2026-12-05): PASS
+```
+
+- `session-facts:retire-exclusive` left no fact carrying a forgotten turn's answer exclusively, and
+  lost no collateral evidence on a population of questions carried before the forget; the `off`
+  control leaked on every sampled question. No forget missed its turn.
+- **#278.** The collateral criterion is now measured on a dataset whose sessions hold several
+  questions, and it holds on this sample. It covers four of the five contexts (ar21 carries no
+  sampled question) and one tier.
+
+## Run commits
+
+The project merges by rebase, so a branch commit's sha does not survive the merge. The commits the
+runs recorded are kept at durable refs (`git fetch origin 'refs/records/*:refs/records/*'`):
+
+| run | recorded commit | durable ref |
+|---|---|---|
+| main run | `9a81855d` (`raw/main.commit`) | `refs/records/2026-12-06-278-c12-mab-rerun` |
+| pilot | `be87f564` (`raw/pilot/pilot.commit`) | `refs/records/2026-12-06-278-c12-mab-rerun-pilot` |

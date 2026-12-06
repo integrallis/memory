@@ -161,6 +161,12 @@
       "status": "not measured: the run was stopped by its frozen 3600 s budget before it wrote a result; summarize_stopped.py re-derives the stop from the log",
       "steps": [{"run": ["python3", "summarize_stopped.py"], "stdout_in": "README.md"}],
       "not_run": {"summarize.py": "the decision script reads raw/result-session-facts-mab.json, which a stopped run does not write"}
+    },
+    "2026-12-06-278-c12-mab-rerun": {
+      "steps": [
+        {"run": ["python3", "summarize.py"], "stdout_in": "README.md"},
+        {"run": ["python3", "sizebudget.py"], "stdout_in": "README.md"}
+      ]
     }
   }
 }
