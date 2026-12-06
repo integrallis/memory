@@ -4,6 +4,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Spring AI Session: semantic `conversation_search` through `searchEvents` (#443).
+  `SemanticSearchSessionRepository` wraps any `SessionRepository` and overrides only
+  `searchEvents`: keyword matches first, exactly Spring AI's reference answer (`EventQuery.apply`),
+  then the other messages the query admits (message type, `since`, not synthetic) whose embedding's
+  cosine similarity to the keywords' reaches a floor, most similar first, cut to the query's page
+  within `EventQuery.MAX_MATCHES`. Off by default:
+  `integrallis.memory.session.semantic-search.enabled=true` makes it the primary
+  `SessionRepository` over the memory repository, and needs an `Embedder` bean and
+  `integrallis.memory.session.semantic-search.min-similarity`, which has no default. Not measured:
+  the recall@k comparison against keyword-only search that #443 requires has not been run, so no
+  improvement is claimed. With a semantic channel that finds nothing it passes Spring AI's
+  contract unmodified. `SemanticSearchSessionRepositoryTest` (including through
+  `SessionRecallTools.conversationSearch`), `SemanticSearchDelegationContractTest`,
+  `SemanticSearchAutoConfigurationTest`.
 - Spring AI Session: capture from the session event log; memory's actions as custom events
   (#446). Within an enabled `memory-spring-ai-session` (`integrallis.memory.session.enabled=true`;
   nothing happens otherwise), `SessionEventCapture` is a `SessionServiceDecorator` that Spring AI's

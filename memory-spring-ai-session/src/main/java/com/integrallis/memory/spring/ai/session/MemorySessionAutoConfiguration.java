@@ -157,6 +157,49 @@ public class MemorySessionAutoConfiguration {
         }
       }
     };
+
+  }
+
+  /**
+   * Answers {@code searchEvents}, and Spring AI's {@code conversation_search}, with keyword matches
+   * and then semantic hits (#443), over the memory repository. Off unless {@code
+   * integrallis.memory.session.semantic-search.enabled=true}: whether it finds the answering turn
+   * more often than keyword search is unmeasured. Enabled, it needs an {@code Embedder} bean and
+   * {@code integrallis.memory.session.semantic-search.min-similarity}, which has no default for the
+   * same reason. Primary, so Spring AI's session service is built on it.
+   */
+  @Bean
+  @org.springframework.context.annotation.Primary
+  @ConditionalOnBean(MemorySessionRepository.class)
+  @ConditionalOnProperty(
+      name = "integrallis.memory.session.semantic-search.enabled",
+      havingValue = "true")
+  public SemanticSearchSessionRepository semanticSearchSessionRepository(
+      MemorySessionRepository repository,
+      org.springframework.beans.factory.ObjectProvider<
+              com.integrallis.memory.api.inference.Embedder>
+          embedders,
+      org.springframework.core.env.Environment environment) {
+    var embedder = embedders.getIfAvailable();
+    if (embedder == null) {
+      throw new IllegalStateException(
+          "integrallis.memory.session.semantic-search.enabled=true needs a"
+              + " com.integrallis.memory.api.inference.Embedder bean");
+    }
+    var floor =
+        environment.getProperty(
+            "integrallis.memory.session.semantic-search.min-similarity", Double.class);
+    if (floor == null) {
+      throw new IllegalStateException(
+          "integrallis.memory.session.semantic-search.enabled=true needs"
+              + " integrallis.memory.session.semantic-search.min-similarity: the floor a semantic"
+              + " hit must reach is unmeasured, so it has no default");
+    }
+    return SemanticSearchSessionRepository.builder()
+        .delegate(repository)
+        .embedder(embedder)
+        .minSimilarity(floor)
+        .build();
   }
 
   /**

@@ -76,6 +76,13 @@
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <Match>
+        <!-- A delegating repository (#443) answers every call but search from the repository it
+             wraps; a copy would be a second store the application never writes to. -->
+        <Class name="com.integrallis.memory.spring.ai.session.SemanticSearchSessionRepository$Builder"/>
+        <Method name="delegate"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
         <Class name="com.integrallis.memory.langchain4j.MemoryContentRetriever$Builder"/>
         <Method name="store"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
