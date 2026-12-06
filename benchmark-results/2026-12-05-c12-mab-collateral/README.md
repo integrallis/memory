@@ -157,3 +157,9 @@ decision rule (C12 as amended 2026-12-05): STOPPED (no verdict, no numbers)
 
 What a re-run needs is an owner decision, made before any new run, in a new protocol record. This
 record is not re-run.
+
+Note on the recorded commit: `raw/session-facts-mab.commit` names the protocol commit as pushed
+before the run. The branch was later rebased onto `main` for review, so that hash is no longer on
+the branch. Between the recorded commit and its rebased copy, `memory-core` changed only
+`Compaction.java` and `consolidation/Consolidation.java` (with a test); the session-facts arm runs
+no compaction and no consolidation tier.
