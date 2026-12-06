@@ -237,4 +237,30 @@ class PrincipalsFileTest {
           .withMessageContaining("notAfter");
     }
   }
+
+  @Test
+  void aLaterRefusedFileCannotRestoreWhatAnEarlierRefusedFileRevoked() throws Exception {
+    var file = file(entry("annKey000001", "") + "," + entry("carolKey0001", ""));
+    var table = PrincipalsFile.open(file, NOW);
+    swap(
+        file,
+        entry("annKey000001", "") + "," + entry("carolKey0001", ", \"revoked\": true"),
+        "rw-r--r--");
+    pastTheCheckInterval();
+    assertThat(table.authenticate("mem_carolKey0001_" + SECRET)).isEmpty();
+
+    // A second refused file lists Carol again, unchanged from the last file that loaded.
+    swap(file, entry("annKey000001", "") + "," + entry("carolKey0001", ""), "rw-rw-rw-");
+    pastTheCheckInterval();
+    assertThat(table.authenticate("mem_carolKey0001_" + SECRET))
+        .as("until a file loads, the table only shrinks")
+        .isEmpty();
+    assertThat(table.authenticate("mem_annKey000001_" + SECRET)).isPresent();
+
+    Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+    pastTheCheckInterval();
+    assertThat(table.authenticate("mem_carolKey0001_" + SECRET))
+        .as("a file that loads decides")
+        .isPresent();
+  }
 }
