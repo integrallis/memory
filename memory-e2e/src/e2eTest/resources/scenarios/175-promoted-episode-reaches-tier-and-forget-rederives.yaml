@@ -1,0 +1,53 @@
+name: promoted-episode-reaches-tier-and-forget-rederives
+source: "#561 the server offered only POST /api/v1/memories writes to the consolidation tiers (ConsolidationService.onAdmission from MemoryApiController); session promotion never reached them, so #553's un-fold re-derivation (Consolidation.onUnfolded) could not be shown over REST"
+story: >-
+  With consolidation on, Quill tells the assistant two things in one session and the session is
+  promoted. The two episodes reach the consolidation tier, which condenses them into a section.
+  Quill then asks for the first message to be forgotten: the section is re-derived from what is
+  left, and nothing current in the segment still says Lisbon.
+slow: >-
+  Consolidation runs the real local summariser (Qwen3.5 4B Q4_K_M, about 2.7 GB, downloaded on
+  first use): two section summaries, each a generation on CPU. The same route with a verbatim
+  summariser runs on every build in EngineWritesReachTierHttpTest.
+# Synthetic functional fixture, not a benchmark. Sections only: the arc size is set past this
+# scenario's sources, so no arc or global is derived and no request runs more than one generation.
+server:
+  env:
+    MEMORY_SERVER_CONSOLIDATION_ENABLED: "true"
+    MEMORY_SERVER_CONSOLIDATION_SECTIONSIZE: "2"
+    MEMORY_SERVER_CONSOLIDATION_ARCSIZE: "50"
+    MEMORY_DERIVED_ON_SOURCE_RETIRED: retire-exclusive
+  config:
+    consolidation: "true"
+    consolidationSummarizerRoute: "modeljars/*"
+    facts: "false"
+    derivedOnSourceRetired: retire-exclusive
+    hostedClientsConstructed: "0"
+steps:
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: quill, role: user, content: "I moved to Lisbon last spring."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/s1/messages, body: {userId: quill, role: user, content: "I bought a red bike for commuting."}}
+    expect: {status: 201}
+  - note: the two promoted episodes complete a section of two
+    request: {method: POST, path: "/api/v1/sessions/s1/promote?userId=quill"}
+    expect:
+      fields: {data.promoted: "2"}
+  - request: {method: GET, path: "/api/v1/sessions/s1?userId=quill"}
+    save: {lisbonTurn: data.messages.0.id}
+  - records: {userId: quill, validAt: "2100-01-01T00:00:00Z"}
+    expect:
+      contains: ["summary.section"]
+  - recall: {userId: quill, query: "Where did Quill move?", memoryType: summary.section, limit: 5}
+    expect:
+      contains: ["Lisbon"]
+  - note: forgetting the turn retires its episode, and the tier re-derives the section without it
+    request: {method: DELETE, path: "/api/v1/sessions/s1/messages/${lisbonTurn}?userId=quill"}
+    expect:
+      fields: {data.turnId: "${lisbonTurn}", data.policy: retire-exclusive}
+  - records: {userId: quill, validAt: "2100-01-01T00:00:00Z"}
+    expect:
+      contains: ["summary.section"]
+      excludes: ["Lisbon"]
+  - recall: {userId: quill, query: "Where did Quill move?", memoryType: summary.section, limit: 5}
+    expect:
+      excludes: ["Lisbon"]
