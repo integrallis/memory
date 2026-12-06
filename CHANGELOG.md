@@ -14,7 +14,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   counted (`captureFailures()`), never failing the append. The hand-off from the capture advisor is
   decided per call (`ConversationCaptureAdvisor.CapturedElsewhere`, two-phase): a call whose chain
   holds Spring AI's `SessionTurnAdvisor` is deferred, and the advisor records it after the call
-  unless the session path captured its user turn; a client that uses only the capture advisor, or
+  unless the session path captured that call's own user turn (matched by the event id Spring AI
+  stored it under, so concurrent calls on one conversation never claim each other's; what the
+  hand-off remembers is pruned when a session is deleted or expires); a client that uses only the capture advisor, or
   session advisors on a service memory does not decorate, is captured by the advisor. A failed
   model call marks the user turn captured from the log failed (#296).
   `integrallis.memory.session.capture.enabled=false` hands capture back to the advisor. Recall and
