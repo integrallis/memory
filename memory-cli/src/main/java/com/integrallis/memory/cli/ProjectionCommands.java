@@ -101,8 +101,21 @@ final class ProjectionCommands {
         if (now.equals(last)) {
           continue;
         }
-        var result = once(invocation, target);
         syncs++;
+        Map<String, Object> result;
+        try {
+          result = once(invocation, target);
+        } catch (CliException failed) {
+          // A stray file or a refusal fails this sync, not the watcher (review of #606): it is
+          // reported, and the next change to the directory is synced again.
+          last = now;
+          CliDocument.writeError(
+              failed.exitCode(),
+              failed.getMessage(),
+              invocation.outputFormat(),
+              invocation.env().err());
+          continue;
+        }
         last = ProjectionFiles.state(target);
         if (!changes(result).isEmpty()) {
           invocation.write(document(target, result));

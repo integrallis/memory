@@ -42,7 +42,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * The projection's write path (#15): edits to a rendered directory become admissions.
@@ -321,6 +320,17 @@ public final class ProjectionWriteBack {
           List.of(), Projection.render(
               dir, Set.of(), snapshot.records(), snapshot.journal(), snapshot.construction()));
     }
+    // The whole directory is read and checked before anything is admitted (review of #606): a
+    // file outside the format refuses the sync here, not after some edits were already written.
+    var listing = Projection.scan(dir);
+    var onDisk = new HashSet<>(listing.files());
+    var links = new HashSet<>(listing.links());
+    // What each file held when it was read: the re-render replaces or deletes a file only while it
+    // still holds this, so an edit made while the sync runs is left for the next one.
+    var seen = new java.util.HashMap<String, String>();
+    for (var file : onDisk) {
+      seen.put(file, Files.readString(dir.resolve(file), StandardCharsets.UTF_8));
+    }
     var records = snapshot.records();
     var expected =
         Projection.renderTree(
@@ -331,13 +341,13 @@ public final class ProjectionWriteBack {
     for (var record : records) {
       byPath.put(Projection.pathOf(record), record);
     }
-    var onDisk = files(dir);
 
     var changes = new ArrayList<Change>();
     var keep = new HashSet<String>();
     var paths = new TreeMap<String, Boolean>();
     expected.keySet().forEach(p -> paths.put(p, Boolean.TRUE));
     onDisk.forEach(p -> paths.put(p, Boolean.TRUE));
+    links.forEach(p -> paths.put(p, Boolean.TRUE));
     // A current record's file that is missing from its own path but present, intact, under
     // another name was renamed (an agent's MemoryRename), not deleted: the record is read from
     // the new name and the canonical name is restored on re-render.
@@ -358,6 +368,18 @@ public final class ProjectionWriteBack {
       }
     }
     for (var path : paths.keySet()) {
+      if (links.contains(path)) {
+        // Never read, written through or deleted (review of #606): a link could point anywhere,
+        // and reading it would admit whatever it points at.
+        changes.add(
+            new Change(
+                path,
+                byPath.containsKey(path) ? byPath.get(path).id() : "",
+                Kind.REFUSED,
+                "a symbolic link: projection files are regular files; left as it is"));
+        keep.add(path);
+        continue;
+      }
       if (NAVIGATION.contains(path) || moved.containsValue(path)) {
         continue;
       }
@@ -381,7 +403,7 @@ public final class ProjectionWriteBack {
         // has no file yet, and the re-render writes it.
         continue;
       }
-      var text = Files.readString(dir.resolve(source), StandardCharsets.UTF_8);
+      var text = seen.get(source);
       if (!source.equals(path) && text.equals(expected.get(path))) {
         changes.add(
             new Change(
@@ -421,9 +443,14 @@ public final class ProjectionWriteBack {
       }
     }
     var after = caller.snapshot().get();
-    var render = Projection.render(dir, keep, after.records(), after.journal(), after.construction());
+    var render =
+        Projection.render(
+            dir, keep, after.records(), after.journal(), after.construction(), seen);
     return new Report(changes, render);
   }
+
+  /** A retraction's detail: what it rests on (owner decision 2026-12-06, review of #606). */
+  public static final String RETRACTED_DETAIL = "retracted: listed in index.md, file missing";
 
   /** The suffix of a refusal whose file the re-render restores rather than keeps. */
   private static final String RESTORED = "; restored";
@@ -438,7 +465,7 @@ public final class ProjectionWriteBack {
     var out = new HashSet<String>();
     for (var prefix : List.of("", Projection.HISTORY)) {
       var index = dir.resolve(prefix + Projection.INDEX);
-      if (!Files.isRegularFile(index)) {
+      if (!Files.isRegularFile(index, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
         continue;
       }
       for (var line : Files.readAllLines(index, StandardCharsets.UTF_8)) {
@@ -609,7 +636,9 @@ public final class ProjectionWriteBack {
       if (refusal != null) {
         return new Change(path, record.id(), Kind.REFUSED, refusal + RESTORED);
       }
-      return new Change(path, record.id(), Kind.RETRACTED, "retired as RETRACTED");
+      // The only evidence of a deletion is that index.md lists the file and it is gone, which a
+      // commit to a shared projection can arrange; the detail says so, so it is never silent.
+      return new Change(path, record.id(), Kind.RETRACTED, RETRACTED_DETAIL);
     } catch (StaleWriteException e) {
       return new Change(path, record.id(), Kind.CONFLICT, e.getMessage());
     }
@@ -829,22 +858,5 @@ public final class ProjectionWriteBack {
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException("SHA-256 is required of every JVM", e);
     }
-  }
-
-  private static Set<String> files(Path dir) throws IOException {
-    var out = new HashSet<String>();
-    if (!Files.isDirectory(dir)) {
-      return out;
-    }
-    try (Stream<Path> walk = Files.walk(dir)) {
-      for (var file : walk.filter(Files::isRegularFile).toList()) {
-        var rel = dir.relativize(file).toString().replace('\\', '/');
-        var name = rel.substring(rel.lastIndexOf('/') + 1);
-        if (rel.endsWith(".md") && !name.startsWith(".")) {
-          out.add(rel);
-        }
-      }
-    }
-    return out;
   }
 }

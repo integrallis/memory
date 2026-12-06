@@ -245,6 +245,21 @@ is then `file:<path> (<AUTHORITY>)`.
 | text added after the `<!-- memory:links -->` line | refused: the content ends at that line, so the text would otherwise be dropped silently |
 | the write policy refuses `FILE_EDIT` (admit or supersede) | refused; the memory stays current |
 
+A retraction's detail is `retracted: listed in index.md, file missing`: the only evidence of a
+deletion is that the `index.md` on disk lists the file and it is gone. The projection is meant to
+be committed (owner decision 2026-12-06), so a teammate's commit can arrange that; the detail makes
+such a retraction visible in every sync's output rather than silent.
+
+**The directory is untrusted input** (review of #606). The whole directory is read and checked
+before anything is admitted: a file or directory outside the format refuses the sync with nothing
+written. Hidden entries (a name starting with `.`, such as `.DS_Store` or an editor's swap file,
+and everything under a hidden directory) are not the projection's and are ignored. A symbolic link
+is never read, written through, deleted or followed: a link at a projection file's place is a
+`REFUSED` change naming it, left as it is (so a record whose file is a link is neither edited nor
+retracted), and a symlinked `history/` refuses the sync. The re-render replaces or deletes a file
+only while it still holds what the sync read, so a file edited, added or removed while a sync runs
+is left for the next one.
+
 A refused or conflicting file is left exactly as the editor left it: the re-render keeps it, so the
 edit and the reason it was refused can both be read. The exceptions are a deleted file and an edit
 of a pinned or more trusted memory, whose files the re-render restores. Navigation files are regenerated, never read.
@@ -265,11 +280,14 @@ reader accepts exactly the subset the renderer writes, so a typo is a refusal, n
   server; **`memory sync --watch`** keeps running and syncs again whenever the files change. The
   watcher compares a digest of the directory's projection files every `--interval` milliseconds
   (default 1000) rather than using the platform's file events, so it behaves the same on every
-  file system, and it opens the store for each sync only, holding no lock in between.
+  file system, and it opens the store for each sync only, holding no lock in between. A sync that
+  fails (a stray file, a symbolic link) is reported on stderr and the watcher keeps running.
 - **`POST /api/v1/projection/sync`** (memory-server) takes the caller's directory as `files`
   (relative path to text), syncs it in a temporary directory and answers each change and the
   directory as it now stands. It is off unless `memory.server.projection.write-back` is true (409
-  otherwise); `/api/v1/config` reports `projection.writeBack`. `memory sync` uses it in remote mode
+  otherwise) and takes at most `memory.server.projection.max-files` files (413 otherwise);
+  `/api/v1/config` reports `projection.writeBack` and `projection.maxFiles`. In remote mode the
+  command line refuses a directory holding a symbolic link, naming it, before sending anything. `memory sync` uses it in remote mode
   and writes the answer back over the local directory.
 
 ## Agent types in `memory.metadata` (#40)

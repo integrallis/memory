@@ -27,6 +27,7 @@ import com.integrallis.memory.core.MemoryStore;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
@@ -46,7 +47,6 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * Renders one scope of a {@link MemoryStore} as a read-only directory of Markdown files (#14), in
@@ -162,6 +162,26 @@ public final class Projection {
       Optional<List<AdmissionJournal.Entry>> journal,
       Optional<com.integrallis.memory.api.provenance.Construction.Revision> construction)
       throws IOException {
+    return render(dir, keep, records, journal, construction, null);
+  }
+
+  /**
+   * Renders as {@link #render(Path, Set, List, Optional, Optional)} does, replacing or deleting a file only
+   * while it still holds what {@code seen} says it held when the caller read the directory (absent
+   * for a file that was not there): a file someone changed, added or removed since is left as it
+   * now is, for the next sync to read (review of #606). With {@code seen} null every file is
+   * rendered.
+   *
+   * @param seen relative path to the text read before the changes were admitted, or null
+   */
+  static Report render(
+      Path dir,
+      Set<String> keep,
+      List<MemoryRecord> records,
+      Optional<List<AdmissionJournal.Entry>> journal,
+      Optional<com.integrallis.memory.api.provenance.Construction.Revision> construction,
+      java.util.Map<String, String> seen)
+      throws IOException {
     Objects.requireNonNull(keep, "keep");
     Objects.requireNonNull(dir, "dir");
     Objects.requireNonNull(records, "records");
@@ -169,16 +189,28 @@ public final class Projection {
     Objects.requireNonNull(construction, "construction");
     var tree = renderTree(records, journal, ProjectionPolicy.unlimited(), construction);
 
-    var existing = existingProjection(dir);
+    var listing = scan(dir);
+    for (var link : listing.links()) {
+      if (!keep.contains(link)) {
+        throw new IllegalStateException(
+            dir + " holds a symbolic link, which a projection never writes or follows: " + link);
+      }
+    }
+    var existing = listing.files();
     Files.createDirectories(dir.resolve(HISTORY));
+    requireContained(dir);
     var written = new ArrayList<String>();
     for (var file : tree.entrySet()) {
       if (keep.contains(file.getKey())) {
         continue;
       }
       var target = dir.resolve(file.getKey());
+      if (Files.isSymbolicLink(target) || changedSince(seen, dir, file.getKey())) {
+        continue;
+      }
       var bytes = file.getValue().getBytes(StandardCharsets.UTF_8);
-      if (Files.exists(target) && java.util.Arrays.equals(Files.readAllBytes(target), bytes)) {
+      if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)
+          && java.util.Arrays.equals(Files.readAllBytes(target), bytes)) {
         continue;
       }
       var temp = target.resolveSibling("." + target.getFileName() + ".tmp");
@@ -188,7 +220,9 @@ public final class Projection {
     }
     var removed = new ArrayList<String>();
     for (var previous : existing) {
-      if (!tree.containsKey(previous) && !keep.contains(previous)) {
+      if (!tree.containsKey(previous)
+          && !keep.contains(previous)
+          && !changedSince(seen, dir, previous)) {
         Files.delete(dir.resolve(previous));
         removed.add(previous);
       }
@@ -670,50 +704,140 @@ public final class Projection {
   }
 
   /**
-   * The {@code .md} files of a previous render in {@code dir}, relative to it; empty when {@code
-   * dir} is absent or empty.
+   * What {@code dir} holds, read without following a link: the projection's files, and the {@code
+   * .md} files at the root or in {@code history/} that are symbolic links, which a render never
+   * writes through, deletes or follows (review of #606). Hidden entries (a name starting with
+   * {@code .}, such as {@code .DS_Store} or an editor's swap file, and everything under a hidden
+   * directory) are not the projection's and are ignored, except that leftover {@code
+   * .<name>.md.tmp} files from an interrupted render are removed.
    *
-   * @throws IllegalStateException when {@code dir} holds anything a render did not write
+   * @param files the projection's regular files, relative to {@code dir}
+   * @param links the symbolic links at a projection file's place, relative to {@code dir}
    */
-  private static List<String> existingProjection(Path dir) throws IOException {
-    if (!Files.exists(dir)) {
-      return List.of();
+  record Listing(List<String> files, List<String> links) {
+    Listing {
+      files = List.copyOf(files);
+      links = List.copyOf(links);
     }
-    List<Path> files;
-    try (Stream<Path> walk = Files.walk(dir)) {
-      files = walk.filter(p -> !p.equals(dir)).sorted().toList();
+  }
+
+  /**
+   * Reads {@code dir} as {@link Listing} describes; empty when {@code dir} is absent or holds only
+   * hidden entries.
+   *
+   * @throws IllegalStateException when {@code dir} holds anything a render did not write: another
+   *     file or directory, a link anywhere but at a projection file's place ({@code history/}
+   *     itself included), or files with no projection {@code index.md}
+   */
+  static Listing scan(Path named) throws IOException {
+    if (!Files.exists(named)) {
+      return new Listing(List.of(), List.of());
     }
-    if (files.isEmpty()) {
-      return List.of();
+    // The directory the caller named may itself be a link (a checkout's .memory pointing at a
+    // shared one); what it holds is read from where it resolves, and nothing inside is followed.
+    var dir = named.toRealPath();
+    var files = new ArrayList<String>();
+    var links = new ArrayList<String>();
+    var problems = new ArrayList<String>();
+    Files.walkFileTree(
+        dir,
+        new java.nio.file.SimpleFileVisitor<Path>() {
+          @Override
+          public java.nio.file.FileVisitResult preVisitDirectory(
+              Path path, java.nio.file.attribute.BasicFileAttributes attributes) {
+            if (path.equals(dir)) {
+              return java.nio.file.FileVisitResult.CONTINUE;
+            }
+            var rel = relativeTo(dir, path);
+            if (rel.substring(rel.lastIndexOf('/') + 1).startsWith(".")) {
+              return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+            }
+            if (!rel.equals("history")) {
+              problems.add("a directory a projection does not write: " + rel);
+              return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+            }
+            return java.nio.file.FileVisitResult.CONTINUE;
+          }
+
+          @Override
+          public java.nio.file.FileVisitResult visitFile(
+              Path path, java.nio.file.attribute.BasicFileAttributes attributes)
+              throws IOException {
+            var rel = relativeTo(dir, path);
+            var name = rel.substring(rel.lastIndexOf('/') + 1);
+            var inRoot = !rel.contains("/");
+            var inHistory = rel.startsWith(HISTORY) && rel.indexOf('/', HISTORY.length()) < 0;
+            if (name.startsWith(".")) {
+              if ((inRoot || inHistory) && name.endsWith(".md.tmp") && attributes.isRegularFile()) {
+                // A render that died between writing a temp file and moving it into place.
+                Files.delete(path);
+              }
+              return java.nio.file.FileVisitResult.CONTINUE;
+            }
+            if (attributes.isSymbolicLink()) {
+              if (rel.equals("history")) {
+                problems.add(
+                    "history is a symbolic link, which a projection never writes through: " + rel);
+              } else if ((inRoot || inHistory) && name.endsWith(".md")) {
+                links.add(rel);
+              } else {
+                problems.add("a symbolic link a projection does not write: " + rel);
+              }
+              return java.nio.file.FileVisitResult.CONTINUE;
+            }
+            if (!attributes.isRegularFile() || !name.endsWith(".md") || !(inRoot || inHistory)) {
+              problems.add("a file a projection does not write: " + rel);
+              return java.nio.file.FileVisitResult.CONTINUE;
+            }
+            files.add(rel);
+            return java.nio.file.FileVisitResult.CONTINUE;
+          }
+        });
+    if (!problems.isEmpty()) {
+      java.util.Collections.sort(problems);
+      throw new IllegalStateException(dir + " holds " + String.join("; ", problems));
+    }
+    if (files.isEmpty() && links.isEmpty()) {
+      return new Listing(List.of(), List.of());
     }
     var index = dir.resolve(INDEX);
-    if (!Files.isRegularFile(index) || !Files.readString(index).contains(PROJECTION_MARKER)) {
+    if (!Files.isRegularFile(index, LinkOption.NOFOLLOW_LINKS)
+        || !Files.readString(index).contains(PROJECTION_MARKER)) {
       throw new IllegalStateException(
           dir + " is not empty and holds no projection index.md; refusing to render over it");
     }
-    var out = new ArrayList<String>();
-    for (var file : files) {
-      var rel = dir.relativize(file).toString().replace('\\', '/');
-      if (Files.isDirectory(file)) {
-        if (!rel.equals("history")) {
-          throw new IllegalStateException(
-              dir + " holds a directory a projection does not write: " + rel);
-        }
-        continue;
-      }
-      var inRoot = !rel.contains("/");
-      var inHistory = rel.startsWith(HISTORY) && rel.indexOf('/', HISTORY.length()) < 0;
-      var name = rel.substring(rel.lastIndexOf('/') + 1);
-      if ((inRoot || inHistory) && name.startsWith(".") && name.endsWith(".md.tmp")) {
-        // A render that died between writing a temp file and moving it into place.
-        Files.delete(file);
-        continue;
-      }
-      if (!rel.endsWith(".md") || !(inRoot || inHistory)) {
-        throw new IllegalStateException(dir + " holds a file a projection does not write: " + rel);
-      }
-      out.add(rel);
+    java.util.Collections.sort(files);
+    java.util.Collections.sort(links);
+    return new Listing(files, links);
+  }
+
+  /**
+   * Refuses a {@code history/} that resolves anywhere but inside {@code dir}: the last check before
+   * writing, against a link made after {@link #scan} read the directory.
+   */
+  private static void requireContained(Path dir) throws IOException {
+    var real = dir.toRealPath();
+    if (!dir.resolve(HISTORY).toRealPath().equals(real.resolve("history"))) {
+      throw new IllegalStateException(
+          dir + "/history resolves outside the projection; refusing to write through it");
     }
-    return out;
+  }
+
+  /** Whether {@code path} no longer holds what {@code seen} recorded; never with no record. */
+  private static boolean changedSince(java.util.Map<String, String> seen, Path dir, String path)
+      throws IOException {
+    if (seen == null) {
+      return false;
+    }
+    var file = dir.resolve(path);
+    var now =
+        Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+            ? Files.readString(file, StandardCharsets.UTF_8)
+            : null;
+    return !Objects.equals(now, seen.get(path));
+  }
+
+  private static String relativeTo(Path dir, Path path) {
+    return dir.relativize(path).toString().replace('\\', '/');
   }
 }

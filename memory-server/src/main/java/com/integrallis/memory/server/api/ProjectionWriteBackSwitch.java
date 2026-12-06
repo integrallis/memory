@@ -30,11 +30,28 @@ public class ProjectionWriteBackSwitch {
 
   static final String PROPERTY = "memory.server.projection.write-back";
 
+  static final String MAX_FILES_PROPERTY = "memory.server.projection.max-files";
+
   private final boolean enabled;
+  private final int maxFiles;
 
   public ProjectionWriteBackSwitch(
-      @Value("${memory.server.projection.write-back:false}") boolean enabled) {
+      @Value("${memory.server.projection.write-back:false}") boolean enabled,
+      @Value("${memory.server.projection.max-files:20000}") int maxFiles) {
+    if (maxFiles < 1) {
+      throw new IllegalStateException(MAX_FILES_PROPERTY + " must be at least 1, not " + maxFiles);
+    }
     this.enabled = enabled;
+    this.maxFiles = maxFiles;
+  }
+
+  /**
+   * The most files one sync may send (review of #606), as {@code okf.max-files} bounds an import:
+   * every file is written to a temporary directory and read back, so a larger request is answered
+   * 413 before anything is written.
+   */
+  public int maxFiles() {
+    return maxFiles;
   }
 
   /** Whether a sync admits the files' edits on this server. */
