@@ -61,6 +61,10 @@ import java.util.regex.Pattern;
  * for files a command writes or reads, and {@code ${okfFixtures}} the directory of OKF bundles
  * under {@code src/e2eTest/resources/okf}.
  *
+ * <p>The {@code file} step ({@link FileStep}) writes, edits ({@code replace: {from, to}}), deletes
+ * or reads a file under {@code ${cliDir}}, as a person or a coding agent edits a projected file
+ * between {@code cli} steps; its raw answer is the file's text afterwards.
+ *
  * <p>A step with {@code retry: {within: PT90S}} is run again every half second until its
  * expectations hold or the duration runs out, and fails with its last failure then: for a read that
  * waits on background work, such as an erasure's status reaching {@code PURGED} in the background
@@ -544,6 +548,9 @@ final class ScenarioRunner {
                   http.token(),
                   server.dataDir().resolveSibling("cli-home-" + server.dataDir().getFileName()))
               .run(args);
+      // A file under ${cliDir} written, edited, deleted or read between cli steps (FileStep): the
+      // edit a person or a coding agent makes to a projected file before `memory sync` (#15).
+      case "file" -> new FileStep(java.nio.file.Path.of(variables.get("cliDir"))).run(args);
       case "longmemeval" -> {
         new LongMemEvalSample(args, http).run();
         yield null;
@@ -660,7 +667,7 @@ final class ScenarioRunner {
             .asInt(
                 kind.equals("remember")
                     ? 201
-                    : kind.equals("cli") || kind.equals("mcp")
+                    : kind.equals("cli") || kind.equals("mcp") || kind.equals("file")
                         ? 0
                         : kind.startsWith("task.") ? TaskSteps.defaultStatus(kind) : 200);
     if (response.status() != status) {

@@ -1,0 +1,195 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core.projection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.admission.AdmissionJournal;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.core.MemoryStore;
+import com.integrallis.memory.core.projection.ProjectionWriteBack.Kind;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * #15 surfaces: the write path as a caller reaches it (memory-facade's {@code syncProjection}),
+ * with the caller's admission and retirement checks and the caller's own snapshot of the scope.
+ */
+class ProjectionWriteBackCallerTest {
+
+  private static final Instant NOW = Instant.parse("2026-05-01T12:00:00Z");
+
+  @TempDir Path dir;
+  private final List<AdmissionJournal.Entry> lines = new ArrayList<>();
+  private MemoryStore store;
+
+  @BeforeEach
+  void setUp() throws IOException {
+    store = ProjectionScenario.seed(lines);
+    Projection.render(store, ProjectionScenario.SCOPE, dir);
+  }
+
+  @AfterEach
+  void tearDown() {
+    store.close();
+  }
+
+  private void edit(String path, String from, String to) throws IOException {
+    var file = dir.resolve(path);
+    var text = Files.readString(file);
+    assertThat(text).as("%s contains the text being edited", path).contains(from);
+    Files.writeString(file, text.replace(from, to));
+  }
+
+  private boolean current(String id) {
+    return store.get(ProjectionScenario.SCOPE, id).orElseThrow().validity().isOpenValidity();
+  }
+
+  private void seedRecord(String id, String text) throws IOException {
+    store.remember(
+        MemoryRecord.create(
+            id,
+            ProjectionScenario.SCOPE,
+            MemoryType.SEMANTIC,
+            text,
+            Map.of(WriteAuthority.KEY, "HUMAN"),
+            NOW.minusSeconds(60)),
+        new float[] {0, 0, 1});
+    Projection.render(store, ProjectionScenario.SCOPE, dir);
+  }
+
+  /**
+   * A caller's write-back (#15 surfaces): each new or edited reading passes the caller's own
+   * admission checks, a refusal is that file's REFUSED outcome naming the reason while the other
+   * files still apply, and a deletion passes the caller's retirement check.
+   */
+  @Test
+  void theCallersChecksRefuseOneFileAndTheOthersStillApply() throws IOException {
+    seedRecord("parking-rule", "Visitors park on level 2.");
+    edit("build-before-pr.md", "before opening a pull request", "before opening a PR");
+    Files.writeString(dir.resolve("vault-code.md"), "The vault code is secret-1234.\n");
+    Files.writeString(dir.resolve("lunch-spot.md"), "Lunch is at the corner cafe.\n");
+    var caller =
+        new ProjectionWriteBack.Caller(
+            record -> {
+              if (record.content().contains("secret")) {
+                throw new IllegalStateException("the caller's PII policy rejects this memory");
+              }
+              return record;
+            },
+            record -> {
+              throw new IllegalStateException("read-only for this caller");
+            },
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system("test: a caller"),
+            () ->
+                new ProjectionWriteBack.Snapshot(
+                    store.records(ProjectionScenario.SCOPE),
+                    store.journalEntries(ProjectionScenario.SCOPE)));
+    Files.delete(dir.resolve("parking-rule.md"));
+
+    var report =
+        ProjectionWriteBack.apply(
+            store,
+            ProjectionScenario.SCOPE,
+            dir,
+            text -> new float[] {0, 0, 1},
+            AdmissionSettings.defaults(),
+            NOW,
+            WriteAuthority.FILE_EDIT,
+            caller);
+
+    assertThat(report.of(Kind.SUPERSEDED))
+        .extracting(ProjectionWriteBack.Change::recordId)
+        .containsExactly("build-before-pr");
+    assertThat(report.of(Kind.CREATED))
+        .extracting(ProjectionWriteBack.Change::path)
+        .containsExactly("lunch-spot.md");
+    assertThat(report.of(Kind.REFUSED))
+        .extracting(ProjectionWriteBack.Change::path, ProjectionWriteBack.Change::detail)
+        .containsExactlyInAnyOrder(
+            org.assertj.core.groups.Tuple.tuple(
+                "vault-code.md", "the caller's PII policy rejects this memory"),
+            org.assertj.core.groups.Tuple.tuple(
+                "parking-rule.md", "read-only for this caller; restored"));
+    assertThat(store.get(ProjectionScenario.SCOPE, "vault-code")).isEmpty();
+    assertThat(current("parking-rule")).isTrue();
+    assertThat(dir.resolve("parking-rule.md")).exists();
+  }
+
+  /**
+   * A caller sees only its own snapshot: a record outside it is neither written into the directory
+   * nor read as deleted because its file is absent.
+   */
+  @Test
+  void aRecordOutsideTheCallersSnapshotIsNeitherRenderedNorRetracted(@TempDir Path fresh)
+      throws IOException {
+    var hidden = "parking-rule";
+    seedRecord(hidden, "Visitors park on level 2.");
+    var caller =
+        new ProjectionWriteBack.Caller(
+            java.util.function.UnaryOperator.identity(),
+            record -> {},
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.of(
+                "test: all but one", record -> !record.id().equals(hidden)),
+            () ->
+                new ProjectionWriteBack.Snapshot(
+                    store.records(ProjectionScenario.SCOPE).stream()
+                        .filter(record -> !record.id().equals(hidden))
+                        .toList(),
+                    java.util.Optional.empty()));
+    var first =
+        ProjectionWriteBack.apply(
+            store,
+            ProjectionScenario.SCOPE,
+            fresh,
+            text -> new float[] {0, 0, 1},
+            AdmissionSettings.defaults(),
+            NOW,
+            WriteAuthority.FILE_EDIT,
+            caller);
+    lines.clear();
+
+    var second =
+        ProjectionWriteBack.apply(
+            store,
+            ProjectionScenario.SCOPE,
+            fresh,
+            text -> new float[] {0, 0, 1},
+            AdmissionSettings.defaults(),
+            NOW,
+            WriteAuthority.FILE_EDIT,
+            caller);
+
+    assertThat(first.changes()).isEmpty();
+    assertThat(fresh.resolve(hidden + ".md")).doesNotExist();
+    assertThat(Files.readString(fresh.resolve("index.md"))).doesNotContain(hidden);
+    assertThat(second.changes()).isEmpty();
+    assertThat(current(hidden)).isTrue();
+    assertThat(lines).isEmpty();
+  }
+}
