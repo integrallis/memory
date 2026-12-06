@@ -620,11 +620,12 @@ public class ConfigController {
     // The gates compaction passes through (#268): the same policy, trust gate and pins.
     config.put("compaction", com.integrallis.memory.core.Compaction.describeGates());
     // What a derived memory does when a source is retired (#267), read from the store that acts.
-    config.put("derivedOnSourceRetired", memory.engine().derivedSourcePolicy().configName());
+    var derivedPolicy = memory.engine().derivedSourcePolicy();
+    config.put("derivedOnSourceRetired", derivedPolicy.configName());
+    // The cascade of the policy in force, not of every policy (#554).
     config.put(
         "derivedCascade",
-        com.integrallis.memory.core.MemoryStore.describeDerivedCascade(
-            memory.engine().derivedSourcePolicy()));
+        com.integrallis.memory.core.MemoryStore.describeDerivedCascade(derivedPolicy));
     // Which principals are attached to which scopes, and how (#23).
     // A count, never who is attached to what (owner decision, #489 review).
     config.put("attachments", String.valueOf(memory.secured().attachments().count()));
