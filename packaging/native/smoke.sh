@@ -25,6 +25,8 @@ set -euo pipefail
 
 EXE=$1
 SCHEMA=$2
+# python3 where it exists; the Windows runner's Git Bash has only python (#509).
+PYTHON=${PYTHON:-python3}
 WORK=$(mktemp -d)
 # Keep the exit status: bash 3.2 (macOS) otherwise exits with the trap's own status.
 trap 'status=$?; rm -rf "$WORK"; exit $status' EXIT
@@ -47,7 +49,7 @@ step "--version and --help"
 grep -q "remember" "$WORK/help.txt" || fail "--help does not list remember"
 
 step "--help on every command in $SCHEMA"
-python3 -I -c '
+"$PYTHON" -I -c '
 import json, sys
 for command in json.load(open(sys.argv[1]))["commands"]:
     print(command["path"])
@@ -72,7 +74,8 @@ done <"$WORK/paths.txt"
 echo "help ok for $count commands"
 
 step "schema -o json against $SCHEMA"
-"$EXE" schema -o json >"$WORK/schema.json"
+# tr: a Windows image ends its lines with CRLF; the published schema uses LF.
+"$EXE" schema -o json | tr -d '\r' >"$WORK/schema.json"
 diff -u "$SCHEMA" "$WORK/schema.json" || fail "schema -o json differs from $SCHEMA"
 
 step "profile create and list in MEMORY_HOME=$MEMORY_HOME"
@@ -88,11 +91,11 @@ STORE="$WORK/store"
   >"$WORK/remembered.json"
 cat "$WORK/remembered.json"
 grep -q '"decision" : "ADMITTED"' "$WORK/remembered.json" || fail "remember was not admitted"
-ID=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["memory"]["id"])' \
+ID=$("$PYTHON" -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["memory"]["id"])' \
   "$WORK/remembered.json")
 "$EXE" --store "$STORE" recall "where is the spare key" -o json >"$WORK/recall.json"
 cat "$WORK/recall.json"
-python3 -I -c '
+"$PYTHON" -I -c '
 import json, sys
 items = json.load(open(sys.argv[1]))["items"]
 assert items and items[0]["id"] == sys.argv[2], "recall did not rank the remembered memory first"
