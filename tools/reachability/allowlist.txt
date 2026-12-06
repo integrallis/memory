@@ -1,4 +1,4 @@
-# Reachability allowlist: <class>[#<method>]  <reason>
+# Reachability allowlist: <class>[#<method>[(<descriptor>)]]  <reason>
 # Every entry tagged debt-2026-12-02 is a finding to resolve (reach it from a surface, delete
 # it, or replace the tag with the real reason it is library-only). See #448.
 
@@ -162,7 +162,8 @@ com.integrallis.memory.api.types.MemoryTypeSpec#withForgetting  debt-2026-12-02 
 com.integrallis.memory.api.types.MemoryTypeSpec#withTtl  debt-2026-12-02 #448
 com.integrallis.memory.api.types.TtlPolicy#of  debt-2026-12-02 #448
 com.integrallis.memory.core.Compaction$CompactionStats#changedAnything  debt-2026-12-02 #448
-com.integrallis.memory.core.Compaction#consolidateOlderThan  library-only: the overloads without the onWritten callback (#561), the bench harnesses' entry (PoisoningSweep, SummarySurvivalSweep); the facade calls the callback form
+com.integrallis.memory.core.Compaction#consolidateOlderThan(Lcom/integrallis/memory/core/MemoryStore;Lcom/integrallis/memory/api/model/MemoryScope;Ljava/lang/String;Ljava/time/Duration;ILcom/integrallis/memory/api/inference/Summarizer;Ljava/util/function/Function;Ljava/time/Instant;)Lcom/integrallis/memory/core/Compaction$CompactionStats;  library-only: overload without the onWritten callback (#561), the bench harnesses' entry (PoisoningSweep, SummarySurvivalSweep); the facade calls the callback form
+com.integrallis.memory.core.Compaction#consolidateOlderThan(Lcom/integrallis/memory/core/MemoryStore;Lcom/integrallis/memory/api/model/MemoryScope;Ljava/lang/String;Ljava/time/Duration;ILcom/integrallis/memory/api/inference/Summarizer;Ljava/util/function/Function;Ljava/time/Instant;I)Lcom/integrallis/memory/core/Compaction$CompactionStats;  library-only: overload without the onWritten callback (#561), the bench harnesses' entry (PoisoningSweep, SummarySurvivalSweep); the facade calls the callback form
 com.integrallis.memory.core.LifecycleMaintenance$MaintenanceStats#forType  debt-2026-12-02 #448
 com.integrallis.memory.core.LifecycleMaintenance$MaintenanceStats#totalExpired  debt-2026-12-02 #448
 com.integrallis.memory.core.consolidation.Consolidation#globalSummaryId  debt-2026-12-02 #448

@@ -1080,11 +1080,14 @@ public final class Memory implements AutoCloseable {
    * retiring the originals. Summarization loses detail by construction, so this folds episodic
    * clutter only (#277): {@code typeId} must be {@code episodic}.
    *
-   * <p>Each summary is written directly, past admission, and is then reported to the governor as
-   * {@link AdmissionDecision.Admitted} once the episodes it folds are retired (#561), as every
-   * other record this facade writes is: what observes admissions, such as a host's consolidation
-   * tier, sees it. It carries {@code CONSOLIDATION} authority, so it does not count toward the
-   * dreaming admissions trigger.
+   * <p>Each summary is written directly, past admission. Once the episodes it folds are retired,
+   * they are handed to every consolidation tier built over the segment ({@link #consolidation}) as
+   * a removal's are, a tier that held all of them is offered the summary in their place ({@link
+   * com.integrallis.memory.core.consolidation.Consolidation#onFolded}), and the summary is then
+   * reported to the governor as {@link AdmissionDecision.Admitted} (#561), as every other record
+   * this facade writes is: what observes admissions, such as a host's consolidation tier, sees it,
+   * and no tier condenses it beside the episodes it restates. It carries {@code CONSOLIDATION}
+   * authority, so it does not count toward the dreaming admissions trigger.
    *
    * @throws IllegalArgumentException when {@code typeId} is not {@code episodic}
    */
@@ -1104,7 +1107,24 @@ public final class Memory implements AutoCloseable {
         embedder::embed,
         clock.instant(),
         0,
-        summary -> governor.onAdmission(new AdmissionDecision.Admitted(summary)));
+        summary -> {
+          // The episodes it folds leave every tier first (review of #565), as a removal's do
+          // (sourcesRemoved): a section that condensed one is re-derived without it and a pending
+          // one is dropped, and a tier that held all of them is offered the summary in their place
+          // (Consolidation.onFolded), so nothing is condensed twice and nothing a tier covered is
+          // lost. A source compaction kept (pinned, or above the summary's trust) is still current
+          // and the tier leaves it alone.
+          var folded =
+              java.util.Arrays.stream(
+                      summary.metadata().getOrDefault(Compaction.DERIVED_FROM_KEY, "").split(","))
+                  .filter(id -> !id.isBlank())
+                  .toList();
+          var now = clock.instant();
+          for (var tier : tiersOf(scope)) {
+            tier.onFolded(folded, summary.id(), now);
+          }
+          governor.onAdmission(new AdmissionDecision.Admitted(summary));
+        });
   }
 
   /** Runs each type's lifecycle over the segment; outcomes are claims, never deletions. */
@@ -2527,13 +2547,15 @@ public final class Memory implements AutoCloseable {
           @Override
           public List<MemoryRecord> records() {
             // Read when the tier is built, to rebuild its progress from the derivation trail
-            // (#228). Governance records (forge.*) are never offered to a tier (the server's
+            // (#228). Governance records (forge.*) and claim trunks, which restate claims the tier
+            // already condenses (review of #565), are never offered to a tier (the server's
             // ConsolidationService skips them), so they are never pending sources either. Only
             // what the principal may read (#469 review): a tier summarizes its pending sources from
             // this list, so an unfiltered read would derive a summary of memories the principal
             // reads as missing.
             return secured.since(who, scope, Instant.MIN).stream()
                 .filter(record -> !record.typeId().startsWith("forge."))
+                .filter(record -> !ClaimTrunk.TRUNK_TYPE.equals(record.typeId()))
                 .filter(record -> withinTier(record))
                 .toList();
           }

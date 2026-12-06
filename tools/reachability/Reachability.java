@@ -35,6 +35,9 @@
  *   java tools/reachability/Reachability.java --allowlist <file>
  *        --library <classesDir> ... --surface <classesDir> ... [--services <resourcesDir> ...]
  *
+ * An allowlist entry is {@code class}, {@code class#method} (every overload) or {@code
+ * class#method(descriptor)} (that overload only, as the report prints it), then the reason.
+ *
  * Exit 0: clean. Exit 1: unreachable methods not allowlisted, or allowlist entries that are stale
  * (now reachable, or naming nothing), or entries without a reason.
  */
@@ -409,6 +412,13 @@ public final class Reachability {
         continue;
       }
       for (var m : e.getValue()) {
+        // An entry names a method, every overload, or one overload by its descriptor
+        // (class#name(params)return), for a method whose other overloads are reached.
+        var exact = e.getKey() + "#" + m;
+        if (allow.containsKey(exact)) {
+          used.add(exact);
+          continue;
+        }
         var entry = e.getKey() + "#" + m.substring(0, m.indexOf('('));
         if (allow.containsKey(entry)) {
           used.add(entry);
