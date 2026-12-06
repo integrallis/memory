@@ -58,13 +58,19 @@ final class RunningServer implements AutoCloseable {
 
   /** The server's security settings (#187), never inherited from the shell running the suite. */
   static final List<String> SECURITY_VARIABLES =
-      List.of("MEMORY_TOKEN", "MEMORY_AUTH", "MEMORY_BIND");
+      List.of(
+          "MEMORY_TOKEN",
+          "MEMORY_AUTH",
+          "MEMORY_BIND",
+          "MEMORY_PRINCIPALS_FILE",
+          "MEMORY_IDENTITY");
 
   private final Path java;
   private final Path jar;
   private final Path dataDir;
   private final Path logDir;
   private final Map<String, String> env;
+  private final Principals principals;
   private final Duration readyTimeout;
   private final Thread hook;
   private Process process;
@@ -80,12 +86,14 @@ final class RunningServer implements AutoCloseable {
       Path dataDir,
       Path logDir,
       Map<String, String> env,
+      Principals principals,
       Duration readyTimeout) {
     this.java = java;
     this.jar = jar;
     this.dataDir = dataDir;
     this.logDir = logDir;
     this.env = env;
+    this.principals = principals;
     this.readyTimeout = readyTimeout;
     this.hook = new Thread(this::destroy, "memory-e2e-server-stop");
     Runtime.getRuntime().addShutdownHook(hook);
@@ -101,6 +109,15 @@ final class RunningServer implements AutoCloseable {
    *     model answers under {@code src/e2eTest/resources/chat-replay} (test-only chat replay)
    */
   static RunningServer start(String name, Map<String, String> env) {
+    return start(name, env, Principals.NONE);
+  }
+
+  /**
+   * As {@link #start(String, Map)}, with the scenario's actors (#458 S1): their principals file is
+   * written before every start to {@code MEMORY_PRINCIPALS_FILE}, and with {@code
+   * MEMORY_AUTH=principals} the client sends the first actor's token by default.
+   */
+  static RunningServer start(String name, Map<String, String> env, Principals principals) {
     var work = E2eSettings.workDir().resolve(name);
     try {
       Files.createDirectories(work);
@@ -112,6 +129,7 @@ final class RunningServer implements AutoCloseable {
               data,
               work,
               new LinkedHashMap<>(env),
+              principals,
               E2eSettings.readyTimeout());
       try {
         server.launch();
@@ -151,6 +169,28 @@ final class RunningServer implements AutoCloseable {
 
   ServerClient client() {
     return client;
+  }
+
+  /** The scenario's actors; {@link Principals#NONE} when it declares none. */
+  Principals principals() {
+    return principals;
+  }
+
+  /** Rewrites the principals file from the actors' current state, while the server runs. */
+  void writePrincipals() {
+    var file = principalsFile(env);
+    if (file.isEmpty()) {
+      throw new IllegalStateException(
+          "the scenario declares principals but sets no MEMORY_PRINCIPALS_FILE");
+    }
+    principals.write(file.get());
+  }
+
+  private Optional<Path> principalsFile(Map<String, String> environment) {
+    var value = environment.get("MEMORY_PRINCIPALS_FILE");
+    return value == null || value.isBlank()
+        ? Optional.empty()
+        : Optional.of(Path.of(value.replace("${dataDir}", dataDir.toString())));
   }
 
   /** The {@code data} object of {@code GET /api/v1/config} as fetched at the latest start. */
@@ -242,6 +282,9 @@ final class RunningServer implements AutoCloseable {
                     .replace("${chatReplayFixtures}", E2eSettings.chatReplayFixtures()));
           }
         });
+    if (!principals.isEmpty()) {
+      principalsFile(environment).ifPresent(principals::write);
+    }
     builder.redirectOutput(stdout().toFile());
     builder.redirectError(stderr().toFile());
     System.out.printf(
@@ -286,6 +329,10 @@ final class RunningServer implements AutoCloseable {
     }
     if ("none".equalsIgnoreCase(environment.getOrDefault("MEMORY_AUTH", "").strip())) {
       return Optional.empty();
+    }
+    if ("principals".equalsIgnoreCase(environment.getOrDefault("MEMORY_AUTH", "").strip())) {
+      // Credential identity (#458 S1): there is no server token, only the actors' credentials.
+      return principals.defaultToken();
     }
     var given = environment.get("MEMORY_TOKEN");
     if (given != null && !given.isBlank()) {

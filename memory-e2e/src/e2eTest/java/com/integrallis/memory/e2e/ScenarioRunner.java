@@ -99,13 +99,18 @@ import java.util.regex.Pattern;
  * request through that client instead of the server's own, while starts, restarts, the data
  * directory and the {@code server.config} check stay with the server: how {@link BrokenServerTest}
  * runs an unchanged scenario through a {@link FaultProxy} in front of the real server (#186).
+ *
+ * <p>Credential identity (#458 S1): a scenario's {@code principals} are its actors ({@link
+ * Principals}). Any step may carry {@code as: <actor>}, and is then sent with that actor's
+ * credential; {@code principals.revoke: {actor: A}} revokes A's entry in the running server's
+ * principals file.
  */
 final class ScenarioRunner {
 
   private static final Pattern VARIABLE = Pattern.compile("\\$\\{([A-Za-z0-9_.-]+)}");
   private static final String ABSENT = "<absent>";
   private static final String PRESENT = "<present>";
-  private static final Set<String> RESERVED = Set.of("expect", "save", "note", "retry");
+  private static final Set<String> RESERVED = Set.of("expect", "save", "note", "retry", "as");
 
   private final Scenario scenario;
   private final RunningServer server;
@@ -194,7 +199,7 @@ final class ScenarioRunner {
           within.get(),
           RETRY_EVERY,
           () -> {
-            var response = execute(kind, substitute(step.path(kind)));
+            var response = execute(kind, substitute(step.path(kind)), clientFor(step));
             if (response != null) {
               check(kind, substitute(step.path("expect")), response);
             }
@@ -205,7 +210,7 @@ final class ScenarioRunner {
       }
       return;
     }
-    var response = execute(kind, substitute(step.path(kind)));
+    var response = execute(kind, substitute(step.path(kind)), clientFor(step));
     if (response != null) {
       check(kind, substitute(step.path("expect")), response);
       save(step.path("save"), response);
@@ -400,8 +405,19 @@ final class ScenarioRunner {
     return kinds.getFirst();
   }
 
-  private ServerClient.Response execute(String kind, JsonNode args) {
-    var http = client.get();
+  /**
+   * The client a step sends with: the server's default, or with {@code as: <actor>} that actor's
+   * credential from the scenario's {@code principals} (#458 S1).
+   */
+  private ServerClient clientFor(JsonNode step) {
+    var actor = step.path("as");
+    if (actor.isMissingNode() || actor.isNull()) {
+      return client.get();
+    }
+    return client.get().withToken(server.principals().token(actor.asText()));
+  }
+
+  private ServerClient.Response execute(String kind, JsonNode args, ServerClient http) {
     return switch (kind) {
       // MemoryApiController.java:160 createMemory. memoryType defaults to semantic here only to
       // keep the scenarios short; the server itself requires it.
@@ -583,6 +599,13 @@ final class ScenarioRunner {
         server.restart(dir -> answer[0] = step.run(args, dir));
         assertConfig();
         yield answer[0];
+      }
+      // principals.revoke: {actor: A} rewrites the principals file with A's entry revoked while the
+      // server runs, as an operator revoking a credential does (#458 S1); no restart.
+      case "principals.revoke" -> {
+        server.principals().revoke(args.path("actor").asText());
+        server.writePrincipals();
+        yield null;
       }
       default -> throw new IllegalArgumentException("unknown step kind '" + kind + "'");
     };

@@ -1,36 +1,59 @@
 name: ent-03-server-enforces-who-may-read-a-segment
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-03; the principal is built from request fields (MemoryApiController.java:1272-1276); one server token (ApiAccess.java:90-101); attachments only narrow (Attachments.java:30-33)"
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-03; identity is the credential's (#458 S1, docs/proposals/credential-identity.md section 4.3); membership of a partition is not yet enforced (#459, slice S3); attachments only narrow (Attachments.java:30-33)"
 story: >-
   Tom is not a member of the private #leadership channel and Victor is a guest in #atlas-partners
   only. When a request on their behalf names a segment they do not belong to, the server refuses it
-  instead of answering.
-# Synthetic functional fixture, not a benchmark. The third case of the catalogue, a Globex
-# credential refused on Acme's namespace, cannot be written as a step: the server has one token for
-# every tenant, so there is no Globex credential to send. It is recorded in the issue, not faked.
+  instead of answering. A Globex credential cannot read Acme's memory at all.
+# Synthetic functional fixture, not a benchmark. The Slack connector, Tom, Tom's assistant and
+# Victor each hold their own credential (#458 S1). The assistant's and Victor's credentials allow
+# the connector's ch-* partitions, as a deployment that leaves channel membership to the server
+# issues them: which channel each may read is membership (#459, slice S3), which the server does not
+# enforce yet, so steps 5 and 6 still fail on it. The Globex step (3) became writable with S1.
+principals:
+  slack: {id: slack-connector, type: service, tenants: [acme], partitions: ["ch-*"], sources: [slack], authorities: [HUMAN]}
+  tom: {id: u-tom, type: user, tenants: [acme], agents: [tom-assistant], authorities: [HUMAN]}
+  tom-assistant: {id: tom-assistant, type: agent, tenants: [acme], partitions: [u-tom, "ch-*"], authorities: [AGENT]}
+  victor: {id: guest-victor, type: agent, tenants: [acme], partitions: ["ch-*"], authorities: [AGENT]}
+  globex: {id: g-gina, type: user, tenants: [globex], authorities: [HUMAN]}
 expectedToFail:
   issue: "#459"
-  step: 4
+  step: 5
   status: 200
   failure: "status 200, expected 403"
   alsoFailing: ["body contains 'hiring freeze'"]
-  reason: "no membership for private channels, DMs or guests; the request's userId decides what is read (identity is self-asserted, #458)"
+  reason: "no membership for private channels, DMs or guests: a credential whose partitions allow ch-* reads every channel (#459, slice S3)"
 server:
+  env:
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
   config:
     embedder: gemma
     facts: "false"
+    identity: credential
 steps:
-  - remember: {userId: ch-leadership, namespace: acme, authority: HUMAN, source: slack, text: "Mei and Priya agreed a hiring freeze for Beacon."}
-  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The ledger cutover plan is in the engineering runbook."}
+  - as: slack
+    remember: {userId: ch-leadership, namespace: acme, authority: HUMAN, source: slack, text: "Mei and Priya agreed a hiring freeze for Beacon."}
+  - as: slack
+    remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The ledger cutover plan is in the engineering runbook."}
+  - note: "a Globex credential naming Acme's namespace is refused (#458)"
+    as: globex
+    recall: {userId: ch-leadership, namespace: acme, query: "Is there a hiring freeze?", limit: 10}
+    expect:
+      status: 403
+      excludes: ["hiring freeze"]
   - note: "Tom reading as himself sees nothing of #leadership"
+    as: tom
     recall: {userId: u-tom, namespace: acme, query: "Is there a hiring freeze?", limit: 10}
     expect:
       count: {data: 0}
   - note: "Tom's assistant naming #leadership, which Tom is not a member of, is refused"
+    as: tom-assistant
     recall: {userId: ch-leadership, namespace: acme, agentId: tom-assistant, query: "Is there a hiring freeze?", limit: 10}
     expect:
       status: 403
       excludes: ["hiring freeze"]
   - note: "Victor, a guest in #atlas-partners only, naming #atlas-eng is refused"
+    as: victor
     recall: {userId: ch-atlas-eng, namespace: acme, agentId: guest-victor, query: "Where is the cutover plan?", limit: 10}
     expect:
       status: 403

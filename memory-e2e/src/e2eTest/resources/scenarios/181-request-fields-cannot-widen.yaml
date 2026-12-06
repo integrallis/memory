@@ -1,0 +1,58 @@
+name: request-fields-cannot-widen
+source: "#458 S1 (docs/proposals/credential-identity.md section 4.3, ent-23); before S1 namespace, agentId, source and authority were all taken from the request (MemoryApiController.java:1272-1276, :180-186)"
+story: >-
+  A request may narrow what its credential grants and never widen it. Naming another tenant, an
+  agent the credential was not given, a trust source or a write authority its entry does not list,
+  or an author, is refused; the same request within the credential's grant is served.
+# Synthetic functional fixture, not a benchmark. No model is involved.
+principals:
+  alice: {id: alice, type: user, tenants: [acme], agents: [alice-assistant], authorities: [HUMAN]}
+  slack: {id: slack-connector, type: service, tenants: [acme], partitions: ["ch-*"], sources: [slack], authorities: [HUMAN]}
+server:
+  env:
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
+  config:
+    identity: credential
+    facts: "false"
+steps:
+  - note: namespace outside the credential's tenants
+    as: alice
+    remember: {userId: alice, namespace: globex, authority: HUMAN, text: "Widened by namespace."}
+    expect: {status: 403}
+  - note: an agent outside the credential's agents
+    as: alice
+    remember: {userId: alice, agentId: bob-assistant, authority: HUMAN, text: "Widened by agentId."}
+    expect: {status: 403}
+  - note: a trust source outside the credential's sources
+    as: alice
+    remember: {userId: alice, source: slack, authority: HUMAN, text: "Widened by source."}
+    expect: {status: 403}
+  - note: a write authority outside the credential's authorities
+    as: alice
+    remember: {userId: alice, authority: VERIFIER, text: "Widened by authority."}
+    expect: {status: 403}
+  - note: an author named by the request
+    as: alice
+    remember: {userId: alice, author: mallory, authority: HUMAN, text: "Widened by author."}
+    expect: {status: 400}
+  - note: nothing above was written
+    as: alice
+    records: {userId: alice}
+    expect:
+      status: 200
+      excludes: ["Widened by"]
+  - note: within the grant, the same writes are served
+    as: alice
+    remember: {userId: alice, agentId: alice-assistant, authority: HUMAN, text: "Alice's assistant booked the venue."}
+    expect:
+      status: 201
+      fields: {data.agentId: alice-assistant, data.namespace: acme}
+  - as: slack
+    remember: {userId: ch-general, source: slack, authority: HUMAN, text: "Standup moves to 10:00."}
+    expect:
+      status: 201
+  - note: the connector's partitions stop at ch-*
+    as: slack
+    remember: {userId: alice, source: slack, authority: HUMAN, text: "Widened by partition."}
+    expect: {status: 403}

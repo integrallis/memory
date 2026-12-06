@@ -40,6 +40,8 @@ import java.util.Optional;
  * server:
  *   env:    environment for the server process (${dataDir} is its data directory)
  *   config: /api/v1/config keys and the values they must have, checked at every start
+ * principals: optional; actors and their principals-file entries ({@link Principals}); a step
+ *         sends an actor's credential with {@code as: <actor>}
  * expectedToFail: optional; a known gap, filed as an issue, that makes the scenario fail at a named
  *         step (see {@link ExpectedFailure}). The scenario still runs; passing fails the build
  * steps:
@@ -60,7 +62,8 @@ record Scenario(
     Map<String, String> env,
     Map<String, String> config,
     List<JsonNode> steps,
-    Optional<ExpectedFailure> expectedToFail) {
+    Optional<ExpectedFailure> expectedToFail,
+    Principals principals) {
 
   private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
 
@@ -95,7 +98,8 @@ record Scenario(
         strings(server.path("env")),
         strings(server.path("config")),
         List.copyOf(steps),
-        ExpectedFailure.read(root.get("expectedToFail"), file));
+        ExpectedFailure.read(root.get("expectedToFail"), file),
+        Principals.read(root.get("principals"), file));
   }
 
   private static String required(JsonNode root, String key, Path file) {
