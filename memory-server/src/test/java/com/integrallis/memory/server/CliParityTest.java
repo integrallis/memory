@@ -186,6 +186,8 @@ class CliParityTest {
             List.of("recall", "cafe", "--as-of", "2019-01-01", "-o", "json"),
             List.of("recall", "cafe", "--known-at", "{t}", "-o", "json"),
             List.of("recall", "cafe", "--touch", "-o", "json"),
+            List.of("recall", "cafe", "--explain", "-o", "json"),
+            List.of("recall", "cafe", "--explain", "-o", "ndjson"),
             List.of("recall", "cafe", "-k", "0", "-o", "json")));
     cases.put(
         "memory get",
@@ -255,6 +257,7 @@ class CliParityTest {
             List.of("--agent", "coder", "update", "{id}", "--text", "Coder.", "-o", "json"),
             List.of("--agent", "coder", "retract", "{id}", "-o", "json"),
             List.of("--agent", "coder", "recall", "ship", "-o", "json"),
+            List.of("--agent", "coder", "recall", "ship", "--explain", "-o", "json"),
             List.of("blame", "mem-missing", "-o", "json")));
     // Task scopes (#292). {task} is the last task a command in that mode opened.
     cases.put("memory task", List.of(List.of("task", "-o", "json")));
@@ -635,6 +638,35 @@ class CliParityTest {
       var touched = run(mode.home(), mode.args("recall", "lift", "--touch", "-o", "json"));
       assertThat(accessCount(mode, id)).as(mode.toString()).isEqualTo(1);
       assertThat(touched.out()).as(mode.toString()).isEqualTo(pure.out());
+    }
+  }
+
+  /**
+   * #71's explain, by value: in both modes {@code recall --explain} gives each result {@code
+   * explain.signals} (each ranking that placed it, then {@code fusion}, as {@code {rank, score}}),
+   * as REST's {@code explain} does, and a recall without it gives no {@code explain} at all.
+   */
+  @Test
+  void recallExplainReportsEachSignalInBothModes() {
+    for (var mode : modes("explainer")) {
+      run(mode.home(), mode.args("remember", "The ferry leaves at noon.", "-o", "json"));
+      var plain = run(mode.home(), mode.args("recall", "ferry", "-o", "json"));
+      assertThat(plain.exit()).as(mode + " " + plain.err()).isZero();
+      assertThat(JSON.readTree(plain.out()).get("items").get(0).has("explain"))
+          .as(mode + ": no explain unless asked")
+          .isFalse();
+
+      var explained = run(mode.home(), mode.args("recall", "ferry", "--explain", "-o", "json"));
+      assertThat(explained.exit()).as(mode + " " + explained.err()).isZero();
+      var item = JSON.readTree(explained.out()).get("items").get(0);
+      assertThat(item.get("content").asString())
+          .as(mode.toString())
+          .isEqualTo("The ferry leaves at noon.");
+      var signals = item.path("explain").path("signals");
+      assertThat(signals.path("semantic").path("rank").asInt()).as(mode + " semantic").isEqualTo(1);
+      assertThat(signals.path("fusion").path("rank").asInt()).as(mode + " fusion").isEqualTo(1);
+      assertThat(signals.path("fusion").path("score").isNumber()).as(mode.toString()).isTrue();
+      assertThat(item.path("explain").has("window")).as(mode + ": no window named").isFalse();
     }
   }
 
