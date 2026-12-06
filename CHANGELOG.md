@@ -4,6 +4,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The end-to-end suite is shown to fail against a deliberately broken server (#186, test only).
+  `BrokenServerTest` (memory-e2e, part of `e2eTest` and so of the CI e2e job) runs the isolation
+  story `08-isolation-agents.yaml` through the real `ScenarioRunner` against the real bootJar,
+  first through a pass-through `FaultProxy` (it must pass, every request through the proxy), then
+  through one applying the named fault `BY_ID_IGNORES_CALLER`: the #175 defect, by-id routes acting
+  in the record owner's user and namespace whatever the caller named. That run must fail at step 7
+  (another user's GET, status 200 expected 404) and nowhere else. The fault lives in test code only;
+  the server has no setting that breaks it. The run's outcome is committed as
+  `memory-e2e/src/e2eTest/resources/broken-server/08-isolation-agents.BY_ID_IGNORES_CALLER.txt`,
+  and the test fails when a run produces a different one. `ScenarioRunner` can send a scenario's
+  requests through another client (`ScenarioRunner(Scenario, RunningServer, ServerClient)`). One
+  story is shown red so far, not every scenario.
 - The legacy summary rebuild (`POST /api/v1/memories/consolidate/rebuild-legacy`, #488) journals a kept
   summary's REFUSED line once: a later run still reports it kept, and writes the refusal again only
   once the summary has been written since, judged by journal order, not timestamps (#551). `MemoryStore.retireByCompaction` gains a `refuseOnce`

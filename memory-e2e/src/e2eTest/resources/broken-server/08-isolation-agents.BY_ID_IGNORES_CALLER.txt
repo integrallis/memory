@@ -1,0 +1,9 @@
+# memory-e2e broken-server record (#186). Written by BrokenServerTest; do not edit.
+scenario: 08-isolation-agents.yaml (isolation-agents)
+story: With agent memories private, one agent's memory is invisible to another agent working for the same user unless a grant lets it read; no other agent can replace or retire it; and an agent never reaches another user's memories.
+fault: BY_ID_IGNORES_CALLER - #175 reverted: GET/PUT/DELETE /api/v1/memories/{type}/{id} find the record by id alone and act in its owner's user and namespace, ignoring the caller's (the caller's agentId is kept)
+control (no fault, same proxy): passed, 12 steps, 12 requests forwarded
+broken: failed at step 7 (get)
+  step note: #175 - the same agent acting for another user never reaches dana's segment
+  failed: status 200: status 200, expected 404
+  judged as: #175 at step 7, status 200, failure "status 200, expected 404", no other failed expectation
