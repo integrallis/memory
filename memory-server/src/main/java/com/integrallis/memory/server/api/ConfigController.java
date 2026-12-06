@@ -148,6 +148,10 @@ public class ConfigController {
   @org.springframework.beans.factory.annotation.Autowired private OkfImportLimits okfLimits;
 
   @org.springframework.beans.factory.annotation.Autowired private RequestSizeLimit requestSizeLimit;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private ProjectionWriteBackSwitch projectionWriteBack;
+
   private final com.integrallis.memory.server.trunk.TrunkService trunks;
 
   @SuppressWarnings("checkstyle:ParameterNumber")
@@ -632,6 +636,9 @@ public class ConfigController {
     // The import route's bounds (#454 review), from the bean the route checks.
     config.put("okf.maxFiles", String.valueOf(okfLimits.maxFiles()));
     config.put("okf.maxBytes", String.valueOf(okfLimits.maxBytes()));
+    // The projection's write path (#15), POST /api/v1/projection/sync, from the bean the route
+    // reads.
+    config.put("projection.writeBack", projectionWriteBack.enabled() ? "enabled" : "disabled");
     // Every API request body is capped before it is parsed (#469 review).
     config.put("maxRequestBytes", String.valueOf(requestSizeLimit.maxBytes()));
     // The gates compaction passes through (#268): the same policy, trust gate and pins.

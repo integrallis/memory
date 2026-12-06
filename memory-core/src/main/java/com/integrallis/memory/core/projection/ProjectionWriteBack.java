@@ -57,7 +57,11 @@ import java.util.stream.Stream;
  *   <li>an edit that changes nothing the content hash covers is a no-op;
  *   <li>a deleted record file retires the record as {@code RETRACTED}, where the write policy lets
  *       the editor retire and the record is neither pinned nor above REPORTED trust (#490); nothing
- *       is hard-deleted;
+ *       is hard-deleted. Only a file the last render wrote counts as deleted: a memory admitted
+ *       since that render (absent from the {@code index.md} on disk) has no file yet, and the
+ *       re-render writes it;
+ *   <li>an edit of a pinned record, or of one above REPORTED trust, is refused as its deletion is
+ *       (#549), and the re-render restores the file;
  *   <li>malformed front matter, a changed store-owned key, an edit under {@code history/}, and a
  *       file the store does not know are refused with a message naming the cause, and the file is
  *       left exactly as the editor left it;
@@ -110,6 +114,75 @@ public final class ProjectionWriteBack {
     /** The changes of one kind. */
     public List<Change> of(Kind kind) {
       return changes.stream().filter(c -> c.kind() == kind).toList();
+    }
+  }
+
+  /**
+   * What the scope looks like to the caller: the records and journal lines it may read, which the
+   * write path compares the directory with and renders back into it.
+   *
+   * @param records the scope's records as the caller is shown them
+   * @param journal the journal lines the caller may read, or empty when none is readable
+   * @param construction the scope's construction revision (#55), which {@code index.md} carries,
+   *     so the write path's re-render writes the same index every other render writes
+   */
+  public record Snapshot(
+      List<MemoryRecord> records,
+      java.util.Optional<List<com.integrallis.memory.api.admission.AdmissionJournal.Entry>> journal,
+      java.util.Optional<com.integrallis.memory.api.provenance.Construction.Revision>
+          construction) {
+    public Snapshot {
+      records = List.copyOf(records);
+      Objects.requireNonNull(journal, "journal");
+      Objects.requireNonNull(construction, "construction");
+    }
+
+    /** A snapshot of a scope with no construction recorded. */
+    public Snapshot(
+        List<MemoryRecord> records,
+        java.util.Optional<List<com.integrallis.memory.api.admission.AdmissionJournal.Entry>>
+            journal) {
+      this(records, journal, java.util.Optional.empty());
+    }
+  }
+
+  /**
+   * Who applies the changes, as the surfaces reach this path (memory-facade's {@code
+   * syncProjection}): the caller's checks, run before anything of a file is written, and the
+   * caller's view of the scope. A check that throws refuses that file only, with the exception's
+   * message, and the other files still apply.
+   *
+   * @param admissible the caller's admission checks on each new or edited reading: answers the
+   *     record to store (the PII policy may rewrite it), or throws to refuse it
+   * @param retirable the caller's check before a deleted file retires its record: throws to refuse
+   * @param view whose reach every admission, supersession and retirement acts with
+   * @param snapshot the scope as the caller may read it, taken before the changes are read and
+   *     again for the re-render
+   */
+  public record Caller(
+      java.util.function.UnaryOperator<MemoryRecord> admissible,
+      java.util.function.Consumer<MemoryRecord> retirable,
+      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
+      java.util.function.Supplier<Snapshot> snapshot) {
+    public Caller {
+      Objects.requireNonNull(admissible, "admissible");
+      Objects.requireNonNull(retirable, "retirable");
+      Objects.requireNonNull(view, "view");
+      Objects.requireNonNull(snapshot, "snapshot");
+    }
+
+    /** No checks beyond the engine's, the whole scope readable, acting with {@code view}. */
+    static Caller unchecked(
+        MemoryStore store,
+        MemoryScope scope,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess view) {
+      return new Caller(
+          java.util.function.UnaryOperator.identity(),
+          record -> {},
+          view,
+          () ->
+              new Snapshot(
+                  store.records(scope), store.journalEntries(scope), store.constructionOf(scope)));
     }
   }
 
@@ -194,6 +267,39 @@ public final class ProjectionWriteBack {
       com.integrallis.memory.core.MemoryStore.CandidateAccess view)
       throws IOException {
     Objects.requireNonNull(view, "view");
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(scope, "scope");
+    return apply(
+        store,
+        scope,
+        dir,
+        embedder,
+        settings,
+        now,
+        authority,
+        Caller.unchecked(store, scope, view));
+  }
+
+  /**
+   * Admits every change as {@code authority}, held to {@code caller}'s checks and read against
+   * {@code caller}'s snapshot of the scope: what a surface applies for a principal. A record
+   * outside the snapshot is never rendered into {@code dir}, and its absence there is never read as
+   * a deletion.
+   *
+   * @throws IllegalArgumentException if {@code authority} is a system authority (#562)
+   */
+  public static Report apply(
+      MemoryStore store,
+      MemoryScope scope,
+      Path dir,
+      Embedder embedder,
+      AdmissionSettings settings,
+      Instant now,
+      WriteAuthority authority,
+      Caller caller)
+      throws IOException {
+    Objects.requireNonNull(caller, "caller");
+    var view = caller.view();
     Objects.requireNonNull(authority, "authority");
     if (com.integrallis.memory.api.provenance.EngineProvenance.isSystemAuthority(authority)) {
       // Only the engine may state a system authority (#562): an edit admitted as CONSOLIDATION
@@ -208,18 +314,20 @@ public final class ProjectionWriteBack {
     Objects.requireNonNull(settings, "settings");
     Objects.requireNonNull(now, "now");
 
+    var snapshot = caller.snapshot().get();
     if (!Projection.isProjection(dir)) {
       // Nothing was rendered here, or the whole projection was removed: there are no edits to
       // read, and treating every memory's file as deleted would retract the entire scope. Render.
-      return new Report(List.of(), Projection.render(store, scope, dir));
+      return new Report(
+          List.of(), Projection.render(
+              dir, Set.of(), snapshot.records(), snapshot.journal(), snapshot.construction()));
     }
-    var records = store.records(scope);
+    var records = snapshot.records();
     var expected =
         Projection.renderTree(
-            records,
-            store.journalEntries(scope),
-            ProjectionPolicy.unlimited(),
-            store.constructionOf(scope));
+            records, snapshot.journal(), ProjectionPolicy.unlimited(), snapshot.construction());
+    // What the last render wrote: a record whose file is absent was deleted only if it was there.
+    var rendered = rendered(dir);
     var byPath = new TreeMap<String, MemoryRecord>();
     for (var record : records) {
       byPath.put(Projection.pathOf(record), record);
@@ -259,7 +367,7 @@ public final class ProjectionWriteBack {
       var present = onDisk.contains(source);
       if (record == null) {
         var change =
-            unknown(view, store, scope, dir, path, records, embedder, settings, now, authority);
+            unknown(caller, store, scope, dir, path, records, embedder, settings, now, authority);
         changes.add(change);
         if (change.kind() != Kind.CREATED && change.kind() != Kind.UNCHANGED) {
           keep.add(path);
@@ -267,7 +375,11 @@ public final class ProjectionWriteBack {
         continue;
       }
       if (!present) {
-        changes.add(retract(view, store, scope, record, path, now, authority));
+        if (rendered.contains(path)) {
+          changes.add(retract(caller, store, scope, record, path, now, authority));
+        }
+        // Otherwise the record is newer than the render (admitted, superseded or closed since): it
+        // has no file yet, and the re-render writes it.
         continue;
       }
       var text = Files.readString(dir.resolve(source), StandardCharsets.UTF_8);
@@ -292,7 +404,7 @@ public final class ProjectionWriteBack {
       }
       var change =
           edit(
-              view,
+              caller,
               store,
               scope,
               record,
@@ -304,12 +416,40 @@ public final class ProjectionWriteBack {
               now,
               authority);
       changes.add(change);
-      if (change.kind() == Kind.REFUSED || change.kind() == Kind.CONFLICT) {
+      if ((change.kind() == Kind.REFUSED && !change.detail().endsWith(RESTORED))
+          || change.kind() == Kind.CONFLICT) {
         keep.add(source);
       }
     }
-    var render = Projection.render(store, scope, dir, keep);
+    var after = caller.snapshot().get();
+    var render = Projection.render(dir, keep, after.records(), after.journal(), after.construction());
     return new Report(changes, render);
+  }
+
+  /** The suffix of a refusal whose file the re-render restores rather than keeps. */
+  private static final String RESTORED = "; restored";
+
+  private static final Pattern LISTED = Pattern.compile("^- \\[[^\\]]+\\]\\(([^)\\s/]+\\.md)\\)");
+
+  /**
+   * The record files the last render wrote, read from the navigation it wrote beside them: the
+   * {@code index.md} at the root lists the current ones, {@code history/index.md} the closed ones.
+   */
+  private static Set<String> rendered(Path dir) throws IOException {
+    var out = new HashSet<String>();
+    for (var prefix : List.of("", Projection.HISTORY)) {
+      var index = dir.resolve(prefix + Projection.INDEX);
+      if (!Files.isRegularFile(index)) {
+        continue;
+      }
+      for (var line : Files.readAllLines(index, StandardCharsets.UTF_8)) {
+        var matcher = LISTED.matcher(line);
+        if (matcher.find()) {
+          out.add(prefix + matcher.group(1));
+        }
+      }
+    }
+    return out;
   }
 
   /**
@@ -317,7 +457,7 @@ public final class ProjectionWriteBack {
    * or a file the store never wrote (refused; creating memories from files is #16's).
    */
   private static Change unknown(
-      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
+      Caller caller,
       MemoryStore store,
       MemoryScope scope,
       Path dir,
@@ -348,7 +488,7 @@ public final class ProjectionWriteBack {
     } catch (FrontMatter.Malformed ignored) {
       // Not a file the renderer wrote, so not a record's stale copy either.
     }
-    return create(view, store, scope, dir, path, records, embedder, settings, now, authority);
+    return create(caller, store, scope, dir, path, records, embedder, settings, now, authority);
   }
 
   /**
@@ -357,7 +497,7 @@ public final class ProjectionWriteBack {
    * the id, its {@code type} the type id ({@code semantic} when absent), its body the content.
    */
   private static Change create(
-      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
+      Caller caller,
       MemoryStore store,
       MemoryScope scope,
       Path dir,
@@ -404,8 +544,14 @@ public final class ProjectionWriteBack {
             header.content(),
             Map.of(WriteAuthority.KEY, authority.name()),
             now);
+    try {
+      record = Objects.requireNonNull(caller.admissible().apply(record), "admissible record");
+    } catch (RuntimeException refusedByCaller) {
+      return new Change(path, id, Kind.REFUSED, String.valueOf(refusedByCaller.getMessage()));
+    }
     var decision =
-        store.admit(record, embedder.embed(record.content()), settings, d -> {}, now, view);
+        store.admit(
+            record, embedder.embed(record.content()), settings, d -> {}, now, caller.view());
     return switch (decision) {
       case AdmissionDecision.Refused refused ->
           new Change(path, id, Kind.REFUSED, refused.reason());
@@ -430,7 +576,7 @@ public final class ProjectionWriteBack {
   }
 
   private static Change retract(
-      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
+      Caller caller,
       MemoryStore store,
       MemoryScope scope,
       MemoryRecord record,
@@ -439,7 +585,12 @@ public final class ProjectionWriteBack {
       WriteAuthority authority) {
     if (Projection.isClosed(record)) {
       // A deleted history file is restored by the re-render: closed readings are not the editor's.
-      return new Change(path, record.id(), Kind.REFUSED, "history/ is read-only; restored");
+      return new Change(path, record.id(), Kind.REFUSED, "history/ is read-only" + RESTORED);
+    }
+    try {
+      caller.retirable().accept(record);
+    } catch (RuntimeException refusedByCaller) {
+      return new Change(path, record.id(), Kind.REFUSED, refusedByCaller.getMessage() + RESTORED);
     }
     try {
       // Through the gates every other retire path applies (#490): the write policy for the
@@ -455,9 +606,9 @@ public final class ProjectionWriteBack {
               Trust.REPORTED,
               writerOf(authority, path),
               now,
-              view);
+              caller.view());
       if (refusal != null) {
-        return new Change(path, record.id(), Kind.REFUSED, refusal + "; restored");
+        return new Change(path, record.id(), Kind.REFUSED, refusal + RESTORED);
       }
       return new Change(path, record.id(), Kind.RETRACTED, "retired as RETRACTED");
     } catch (StaleWriteException e) {
@@ -466,7 +617,7 @@ public final class ProjectionWriteBack {
   }
 
   private static Change edit(
-      com.integrallis.memory.core.MemoryStore.CandidateAccess view,
+      Caller caller,
       MemoryStore store,
       MemoryScope scope,
       MemoryRecord record,
@@ -576,18 +727,40 @@ public final class ProjectionWriteBack {
           path, record.id(), Kind.UNCHANGED, "only derived or store-owned text changed");
     }
     try {
+      candidate = Objects.requireNonNull(caller.admissible().apply(candidate), "admissible record");
+    } catch (RuntimeException refusedByCaller) {
+      return new Change(
+          path, record.id(), Kind.REFUSED, String.valueOf(refusedByCaller.getMessage()));
+    }
+    try {
+      // A pinned record, or one above the editor's trust, is not the editor's to replace (#549),
+      // as it is not the editor's to retire by deleting its file (#490). An editor holds no
+      // credential, so it edits at REPORTED; the file is restored on re-render.
+      var refusal =
+          store.editRefusal(
+              scope,
+              record.id(),
+              record.contentHash(),
+              authority,
+              Trust.REPORTED,
+              writerOf(authority, path),
+              now,
+              caller.view());
+      if (refusal != null) {
+        return new Change(path, record.id(), Kind.REFUSED, refusal + RESTORED);
+      }
       var decision =
           store.supersede(
               scope,
               record.id(),
               record.contentHash(),
               candidate,
-              embedder.embed(content),
+              embedder.embed(candidate.content()),
               settings,
               d -> {},
               now,
               writerOf(authority, path),
-              view);
+              caller.view());
       return switch (decision) {
         case AdmissionDecision.Refused refused ->
             new Change(path, record.id(), Kind.REFUSED, refused.reason());

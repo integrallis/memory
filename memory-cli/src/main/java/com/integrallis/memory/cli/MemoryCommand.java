@@ -47,6 +47,8 @@ import picocli.CommandLine.Spec;
       InterchangeCommands.Export.class,
       InterchangeCommands.Import.class,
       InterchangeCommands.Erase.class,
+      ProjectionCommands.Sync.class,
+      ProjectionCommands.Init.class,
       TaskCommand.class,
       ConfigCommand.class,
       ProfileCommand.class,

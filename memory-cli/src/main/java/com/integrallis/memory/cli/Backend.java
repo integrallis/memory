@@ -305,6 +305,21 @@ public interface Backend extends AutoCloseable {
    */
   java.util.Map<String, Object> importOkf(java.nio.file.Path bundle);
 
+  // ------------------------------------------------------------------ projection (#15)
+
+  /**
+   * Syncs the projection directory {@code dir} with the principal's scope (#15): every change made
+   * to its files since they were rendered becomes an admission with the authority {@code FILE_EDIT}
+   * and the file's path as writer, and the directory is rendered again as the principal may read
+   * the scope. A directory not yet rendered (absent or empty) is rendered.
+   *
+   * @return {@code changes}, one map per changed file ({@code path}, {@code recordId}, {@code
+   *     kind}, {@code detail}), in path order
+   * @throws CliException conflict (4) when the server's write path is off, or {@code dir} holds
+   *     files a projection does not
+   */
+  java.util.Map<String, Object> syncProjection(java.nio.file.Path dir);
+
   // ------------------------------------------------------------------ scoped forget (#85)
 
   /**

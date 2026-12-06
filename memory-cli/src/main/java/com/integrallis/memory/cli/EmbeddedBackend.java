@@ -432,6 +432,33 @@ final class EmbeddedBackend implements Backend {
     }
   }
 
+  // ------------------------------------------------------------------ projection (#15)
+
+  /** As memory-server's {@code POST /api/v1/projection/sync}: as the principal, in its scope. */
+  @Override
+  public Map<String, Object> syncProjection(Path dir) {
+    try {
+      var report = open(true, true).syncProjection(principal(), ownScope(), dir);
+      var changes = new ArrayList<Map<String, Object>>();
+      for (var change : report.changes()) {
+        var row = new LinkedHashMap<String, Object>();
+        row.put("path", change.path());
+        row.put("recordId", change.recordId());
+        row.put("kind", change.kind().name());
+        row.put("detail", change.detail());
+        changes.add(row);
+      }
+      var fields = new LinkedHashMap<String, Object>();
+      fields.put("changes", changes);
+      return fields;
+    } catch (IllegalStateException notAProjection) {
+      // Files the projection does not write: nothing was read or written (memory-server: 400).
+      throw new CliException(ExitCode.CONFLICT, notAProjection.getMessage(), notAProjection);
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot sync the projection at " + dir, e);
+    }
+  }
+
   // ------------------------------------------------------------------ scoped forget (#85)
 
   /** As memory-server's {@code POST /api/v1/memories/forget/preview}: as the user. */

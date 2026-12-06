@@ -4,6 +4,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The projection's write path is reachable (#15, #18, #26). `memory sync [DIR]` (default
+  `.memory`) turns edits to a projection directory into admissions with the authority `FILE_EDIT`
+  and the file's path as writer, embedded or against a server; `memory sync --watch` syncs again
+  whenever the files change (a digest compared every `--interval` ms, default 1000). `memory init`
+  prepares a repository: `.memory/`, its `.gitignore` line and the generated `AGENTS.md` block.
+  `Memory.syncProjection(who, scope, dir)` applies the write path as a principal, held to the
+  checks a `remember` is (`SecuredMemoryStore.admissible`, `viewOf`) and rendering only what the
+  principal may read. `POST /api/v1/projection/sync` is off unless
+  `memory.server.projection.write-back` (`MEMORY_PROJECTION_WRITE_BACK`, default false; 409
+  otherwise), reported as `projection.writeBack` in `/api/v1/config`. Two write-path defects are
+  fixed with it: a memory admitted after the last render (no file yet) was read as a deleted file
+  and retracted by the next sync; now only a file the last render listed in `index.md` counts as
+  deleted. And an edit of a pinned memory, or of one above `REPORTED` trust, is refused and its
+  file restored (#549), as its deletion already was (#490), through
+  `MemoryStore.editRefusal`.
 - An authored `stale_after` can take effect at read time (#58, owner decision "read-time + one
   setting"). `memory.server.retrieval.exclude-stale` (`MEMORY_RETRIEVAL_EXCLUDE_STALE`, off by
   default) makes recall leave out a memory whose `stale_after` has come by the recall's

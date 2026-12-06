@@ -184,7 +184,7 @@ Writes go through `/api/v1/memories` (`POST` to remember; `PUT` and `DELETE` on
 versions, listings and the journal go through `/api/v1/records` and `/api/v1/journal`. The
 admission decision arrives in the `Memory-Decision` response header. `export` and `import` use
 `/api/v1/okf/export` and `/api/v1/okf/import`, `forget` the two `/api/v1/memories/forget` routes,
-and `erase` `/api/v1/admin/erasure`. A server that keeps no
+`sync` `/api/v1/projection/sync`, and `erase` `/api/v1/admin/erasure`. A server that keeps no
 journal answers `log` with an error (exit 1), not a conflict.
 
 When a token is available, every request carries `Authorization: Bearer <token>`, looked up as in
@@ -370,6 +370,39 @@ document is kind `imported`, with `directory`, `declaredVersion`, `counts` (one 
 only as `okf.*` metadata) and `timestampWarnings`. A concept the secured store refuses (a read-only
 attachment, the access policy, a PII policy that would rewrite it) is that concept's `REFUSED`
 outcome; the others are imported.
+
+### `memory sync`
+
+`memory sync [DIR]` syncs the projection directory DIR (default `.memory`) with the principal's
+scope (#15; [projection-format.md](../projection-format.md#writing-back)). Every change made to its
+files since the last sync becomes an admission with the authority `FILE_EDIT` and the file's path as
+its writer: an edited body supersedes the memory (the old reading moves to `history/`), a new file
+at the root is a new memory, and a deleted file retires its memory as `RETRACTED`. Then DIR is
+rendered again as the principal may read the scope. A directory that does not exist or is empty is
+rendered, with nothing read from it; one holding files a projection does not write exits 4 with
+nothing read or written. A memory admitted since the last sync has no file yet and is rendered, not
+retracted. The document is kind `synced`, with `directory`, `counts` (one per outcome) and `changes`
+(each changed file's `path`, `recordId`, `kind` and `detail`). A file the store refuses is reported
+with the reason and kept as it was left, except an edit or deletion of a pinned memory or one above
+`REPORTED` trust, whose file is restored (#549).
+
+With `--watch` the command keeps running: it compares the directory's files every `--interval`
+milliseconds (default 1000) and syncs whenever they changed, printing one document per sync that
+changed something, until it is stopped (`sync-stopped`, with the number of `syncs`). It holds the
+store only while a sync runs. In remote mode it uses `POST /api/v1/projection/sync`, which a server
+enables with `memory.server.projection.write-back` (exit 4 otherwise), and writes the server's
+answer back over DIR.
+
+### `memory init`
+
+`memory init` prepares a repository for in-repository memory (#18): the projection directory
+(`--dir`, default `.memory`, relative to the repository and without `..`), the `.gitignore` line that
+keeps a render's temporary files out of commits, and the block in `AGENTS.md` that tells a coding
+agent where its memory lives and how its edits are admitted, generated from the projection's rules.
+The repository is `--repo` DIR, default the current directory. A second run replaces the block and
+changes nothing else. It writes only files in the repository and needs no store or server; `memory
+sync` then renders the memory into the directory. The document is kind `initialized`, with
+`repository`, `directory`, `created`, `updated`, `unchanged` and `gitignore`.
 
 ### `memory erase`
 

@@ -233,7 +233,8 @@ is then `file:<path> (<AUTHORITY>)`.
 |---|---|
 | a record file's body or `memory.metadata` edited | the record is superseded by a new reading, id `<base id>--<12 hex digits of the edit's digest>`; the old reading renders under `history/` |
 | only `description` edited, or nothing the content hash covers | no-op; the re-render restores the derived text |
-| a record file deleted | the record is retired as `RETRACTED` with writer `file:<path>`; nothing is hard-deleted |
+| a record file deleted | the record is retired as `RETRACTED` with writer `file:<path>`; nothing is hard-deleted. Only a file the last render wrote counts: the `index.md` (and `history/index.md`) on disk lists them, so a memory admitted since that render, which has no file yet, is rendered, not retracted |
+| a pinned record's file, or one above `REPORTED` trust, edited or deleted | refused (#490, #549): an editor holds no credential and acts at `REPORTED`; the refusal is journalled `REFUSED`, the memory stays current, and the re-render restores the file |
 | any other front-matter key changed | refused, naming the key: those keys are the store's |
 | malformed front matter | refused, naming the line and key; nothing reaches the store |
 | a file under `history/` edited or deleted | refused; an edit is kept, a deleted closed reading is restored |
@@ -245,10 +246,31 @@ is then `file:<path> (<AUTHORITY>)`.
 | the write policy refuses `FILE_EDIT` (admit or supersede) | refused; the memory stays current |
 
 A refused or conflicting file is left exactly as the editor left it: the re-render keeps it, so the
-edit and the reason it was refused can both be read. Navigation files are regenerated, never read.
+edit and the reason it was refused can both be read. The exceptions are a deleted file and an edit
+of a pinned or more trusted memory, whose files the re-render restores. Navigation files are regenerated, never read.
 A new reading does not inherit `trust`, `supersededBy`, `supersedes` or `verified`: verification
 vouched for the old content, which the edit replaced. Reading back is strict (`FrontMatter`): the
 reader accepts exactly the subset the renderer writes, so a typo is a refusal, not a stored memory.
+
+### The surfaces that reach it
+
+- **`Memory.syncProjection(who, scope, dir)`** (memory-facade) applies the write path as a
+  principal: each new or edited reading passes `SecuredMemoryStore.admissible` (write permission,
+  agent ownership, a read-only attachment, the PII policy), admission compares, supersedes and
+  retires only what `SecuredMemoryStore.viewOf` lets the principal touch, and the files compared
+  with and rendered are the records and journal lines `Memory.projection(who, scope)` shows it. A
+  record outside that view is never written into the directory, and its absence is never read as a
+  deletion. A caller's refusal is that file's `REFUSED` outcome; the other files still apply.
+- **`memory sync [DIR]`** (memory-cli, default `.memory`) runs it once, embedded or against a
+  server; **`memory sync --watch`** keeps running and syncs again whenever the files change. The
+  watcher compares a digest of the directory's projection files every `--interval` milliseconds
+  (default 1000) rather than using the platform's file events, so it behaves the same on every
+  file system, and it opens the store for each sync only, holding no lock in between.
+- **`POST /api/v1/projection/sync`** (memory-server) takes the caller's directory as `files`
+  (relative path to text), syncs it in a temporary directory and answers each change and the
+  directory as it now stands. It is off unless `memory.server.projection.write-back` is true (409
+  otherwise); `/api/v1/config` reports `projection.writeBack`. `memory sync` uses it in remote mode
+  and writes the answer back over the local directory.
 
 ## Agent types in `memory.metadata` (#40)
 
@@ -337,7 +359,8 @@ listed without a restart.
 ## Repository mode (#18)
 
 A projection can live inside a code repository, where a coding agent `grep`s, reads and edits it like
-any other file. `RepositoryMode.init(repo, dir)` (the CLI's `memory init`, #128) prepares it:
+any other file. `RepositoryMode.init(repo, dir)` (the CLI's `memory init [--repo DIR] [--dir PATH]`)
+prepares it, and `memory sync .memory` renders it and admits its edits:
 
 - the projection directory, `.memory/` by default, left empty: the first sync renders into it, and
   a sync of a directory that is not yet a projection renders rather than reading every memory's

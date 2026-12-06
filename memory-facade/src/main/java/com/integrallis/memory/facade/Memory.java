@@ -2382,6 +2382,80 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * Syncs the projection directory {@code dir} with the scope (#15), as {@code who}: every change
+   * an editor made to the files since they were rendered becomes an admission with the authority
+   * {@code FILE_EDIT} and the file's path as its writer, and the directory is then rendered again
+   * as {@code who} may read the scope. A directory holding no projection yet (absent or empty) is
+   * rendered, with nothing read from it. See {@link
+   * com.integrallis.memory.core.projection.ProjectionWriteBack} for what an edit, a new file and a
+   * deleted file do.
+   *
+   * <p>Held to the checks a {@code remember} is: each new or edited reading passes {@link
+   * SecuredMemoryStore#admissible} (write permission, agent ownership, a read-only attachment, the
+   * PII policy), and a refusal is that file's {@code REFUSED} outcome while the others apply.
+   * Admission compares, supersedes and retires only what {@link SecuredMemoryStore#viewOf} lets
+   * {@code who} touch, and the files compared with and rendered are the records and journal lines
+   * {@link #projection} would show {@code who}: a record outside them is never written into the
+   * directory, and its file's absence is never read as a deletion. A deletion under a read-only
+   * attachment is refused and the file restored. Retired records reach what was derived from them
+   * as any other removal does.
+   *
+   * @param scope the scope to sync; with an agent, new files become that agent's memories
+   * @param dir the projection directory
+   * @return each changed file's outcome, and the render that followed
+   * @throws SecuredMemoryStore.AccessDeniedException when {@code who} may not act for the scope
+   */
+  public com.integrallis.memory.core.projection.ProjectionWriteBack.Report syncProjection(
+      Principal who, MemoryScope scope, java.nio.file.Path dir) throws java.io.IOException {
+    Objects.requireNonNull(dir, "dir");
+    requireActsFor(who, scope, "sync the projection of");
+    var segment = scope.segment();
+    var readOnly =
+        secured.attachments().modeFor(who, scope).orElse(null)
+            == com.integrallis.memory.api.security.AccessMode.READ_ONLY;
+    var caller =
+        new com.integrallis.memory.core.projection.ProjectionWriteBack.Caller(
+            record -> secured.admissible(who, record),
+            record -> {
+              if (readOnly) {
+                throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, scope);
+              }
+            },
+            secured.viewOf(who),
+            () -> {
+              var records = secured.since(who, segment, java.time.Instant.MIN);
+              var readable = new java.util.HashSet<String>();
+              records.forEach(record -> readable.add(record.id()));
+              return new com.integrallis.memory.core.projection.ProjectionWriteBack.Snapshot(
+                  records,
+                  engine
+                      .journalEntries(segment)
+                      .map(entries -> visibleLines(who, segment, entries, readable)),
+                  // As projection(who, scope) renders it (#55), so both write the same index.md.
+                  engine.constructionOf(segment));
+            });
+    var report =
+        com.integrallis.memory.core.projection.ProjectionWriteBack.apply(
+            engine,
+            scope,
+            dir,
+            embedder,
+            admission,
+            clock.instant(),
+            com.integrallis.memory.api.provenance.WriteAuthority.FILE_EDIT,
+            caller);
+    sourcesRemoved(
+        who,
+        segment,
+        report
+            .of(com.integrallis.memory.core.projection.ProjectionWriteBack.Kind.RETRACTED)
+            .stream()
+            .map(com.integrallis.memory.core.projection.ProjectionWriteBack.Change::recordId)
+            .toList());
+    return report;
+  }
+
+  /**
    * The scope exported as an OKF v0.2 bundle (#20), as {@code who} may read it: the records come
    * through access control, as {@link #projection} reads them, so a principal isolated from another
    * agent's memories exports none of them. A concept that came from an OKF import goes back to its
