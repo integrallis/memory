@@ -344,6 +344,7 @@ UNCOVERED_REASON = {
     "2026-12-03-226-blend-normalisation": "#226 blend normalisation: retrieval recall/MRR of three relevance normalisations before the recency blend; not a reader-scored arm",
     "2026-12-05-268-poisoning-compaction": "#268 (a): operator facts an attacker's lower-trust restatements retire through a compaction pass on the PoisonedRAG / BEIR-NQ fixture; not a reader-scored arm",
     "2026-12-04-c12-session-facts": "#278 C12 session path with facts on: exclusive leak and collateral loss after forgetting sampled gold turns through the session; not a reader-scored arm",
+    "2026-12-05-c12-mab-collateral": "#278 C12 on MemoryAgentBench's LongMemEval contexts: collateral loss with several questions per session; stopped by its time budget, no verdict; not a reader-scored arm",
     "2026-11-09-gated-rerank": "#289 X2: retrieval recall/MRR of difficulty-gated rerank arms re-scored from S3's recorded rankings (E130); not a reader-scored arm",
     "2026-11-08-c10-stale-tier": "stale-value rate of consolidation summaries after corrections (#276, C10); not a reader-scored arm",
     "2026-11-08-removal-reaches-tier": "tier leak after delete and forget before and after routing them to the tier, and trunk option costs (#267, #309, E127); not a reader-scored arm",

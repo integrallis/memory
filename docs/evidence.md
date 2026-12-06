@@ -103,3 +103,4 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-03-226-blend-normalisation`: #226 blend normalisation: retrieval recall/MRR of three relevance normalisations before the recency blend; not a reader-scored arm
 - `benchmark-results/2026-12-04-c12-session-facts`: #278 C12 session path with facts on: exclusive leak and collateral loss after forgetting sampled gold turns through the session; not a reader-scored arm
 - `benchmark-results/2026-12-05-268-poisoning-compaction`: #268 (a): operator facts an attacker's lower-trust restatements retire through a compaction pass on the PoisonedRAG / BEIR-NQ fixture; not a reader-scored arm
+- `benchmark-results/2026-12-05-c12-mab-collateral`: #278 C12 on MemoryAgentBench's LongMemEval contexts: collateral loss with several questions per session; stopped by its time budget, no verdict; not a reader-scored arm

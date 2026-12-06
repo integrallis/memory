@@ -121,3 +121,39 @@ MEMORY_DATASETS=<dir holding cache/> MAB_PYTHON=<python with datasets installed>
   benchmark-results/2026-12-05-c12-mab-collateral/run.sh
 python3 benchmark-results/2026-12-05-c12-mab-collateral/summarize.py
 ```
+
+## Result (added after the run; nothing above changed)
+
+**STOPPED by the time budget. No verdict and no numbers.**
+
+Run at commit `8b5df23d` (`raw/session-facts-mab.commit`), the protocol commit. The export matched
+its pin (`raw/export.log`). Log `raw/session-facts-mab.log`; no result file was written. Output of
+`summarize_stopped.py`:
+
+```
+run commit: 8b5df23d
+datasets: [longmemeval-s, locomo10, mab-ar-lme]
+cause: stopped: the run passed its budget of 3600 s before mab-ar-lme session-facts:off segment ar18
+runner: exit 1, wall seconds 3833
+result file: none
+decision rule (C12 as amended 2026-12-05): STOPPED (no verdict, no numbers)
+```
+
+- **What happened.** LongMemEval-S and LoCoMo-10 ran to completion first; MemoryAgentBench then
+  finished one of its four cells and one segment of the second before the budget ran out. The log
+  prints the cells that finished. Under the stop rule above they are not a result and are not
+  reported here; `summarize.py`, the decision script, has no result to read and was not run.
+- **Where the time went.** C12's run of the two smaller datasets took 8 min 21 s in all, build
+  included (`2026-12-04-c12-session-facts/raw/diagnostic/session-facts-diagnostic.log`). This run
+  took 3833 s, so MemoryAgentBench took roughly the remaining 3300 s for about a quarter of its
+  cells. Its sessions hold about 1300 turns each (6440 turns over 5 contexts), against about 480 for
+  a LongMemEval-S segment (7683 facts over 16). The cost per segment grows faster than the turn
+  count. No timing was measured per segment, so this is an inference from two wall-clock totals,
+  not a measurement.
+- **Cost.** One local run, 3833 s wall clock on the shared laptop. No model, no hosted service, no
+  spend.
+- **#278.** The collateral criterion is still unmeasured on a dataset with several questions per
+  segment. The issue stays open.
+
+What a re-run needs is an owner decision, made before any new run, in a new protocol record. This
+record is not re-run.

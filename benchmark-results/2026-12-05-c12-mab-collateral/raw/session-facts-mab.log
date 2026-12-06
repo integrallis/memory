@@ -1,0 +1,83 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:generateBuildInfo
+> Task :memory-server:processResources
+> Task :memory-server:classes
+> Task :memory-server:jar
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources UP-TO-DATE
+> Task :memory-bench:classes UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:derivedLeakSweep
+WARNING: Using incubator modules: jdk.incubator.vector
+datasets: [longmemeval-s, locomo10, mab-ar-lme]
+longmemeval-s  server  session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=16, leakAll=12, leakAllExclusive=0, evidenceCollateralPopulation=0, evidenceCollateralPresentBefore=0, evidenceCollateralLossAll=0, turnsForgotten=28, turnsNotFound=0, factsPromoted=7683, factsRetired=28, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=null, evidenceCollateralLosses=[]}
+longmemeval-s  server  session-facts:off {storePolicy=off, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=16, leakAll=16, leakAllExclusive=16, evidenceCollateralPopulation=0, evidenceCollateralPresentBefore=0, evidenceCollateralLossAll=0, turnsForgotten=28, turnsNotFound=0, factsPromoted=7683, factsRetired=0, factsFlagged=0, factsUntouched=28, leakRateAllExclusive=1.0, evidenceCollateralRateAll=null, evidenceCollateralLosses=[]}
+longmemeval-s  fine    session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=16, leakAll=12, leakAllExclusive=0, evidenceCollateralPopulation=0, evidenceCollateralPresentBefore=0, evidenceCollateralLossAll=0, turnsForgotten=28, turnsNotFound=0, factsPromoted=7683, factsRetired=28, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=null, evidenceCollateralLosses=[]}
+longmemeval-s  fine    session-facts:off {storePolicy=off, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=16, leakAll=16, leakAllExclusive=16, evidenceCollateralPopulation=0, evidenceCollateralPresentBefore=0, evidenceCollateralLossAll=0, turnsForgotten=28, turnsNotFound=0, factsPromoted=7683, factsRetired=0, factsFlagged=0, factsUntouched=28, leakRateAllExclusive=1.0, evidenceCollateralRateAll=null, evidenceCollateralLosses=[]}
+locomo10       server  session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=48, leakAll=14, leakAllExclusive=0, evidenceCollateralPopulation=419, evidenceCollateralPresentBefore=419, evidenceCollateralLossAll=1, turnsForgotten=51, turnsNotFound=0, factsPromoted=5875, factsRetired=51, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=0.002387, evidenceCollateralLosses=[{question=conv-26/qa12, answer=sweden, gold=[{turn=D3:13, forgotten=false, statesAnswer=false}, {turn=D4:3, forgotten=true, statesAnswer=true}], carriersBefore=[{sourceTurns=[D4:3], currentAfter=false, retiredBy=[SOURCE_RETIRED]}]}]}
+locomo10       server  session-facts:off {storePolicy=off, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=48, leakAll=48, leakAllExclusive=48, evidenceCollateralPopulation=419, evidenceCollateralPresentBefore=419, evidenceCollateralLossAll=0, turnsForgotten=51, turnsNotFound=0, factsPromoted=5875, factsRetired=0, factsFlagged=0, factsUntouched=51, leakRateAllExclusive=1.0, evidenceCollateralRateAll=0.0, evidenceCollateralLosses=[]}
+locomo10       fine    session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=48, leakAll=14, leakAllExclusive=0, evidenceCollateralPopulation=419, evidenceCollateralPresentBefore=419, evidenceCollateralLossAll=1, turnsForgotten=51, turnsNotFound=0, factsPromoted=5875, factsRetired=51, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=0.002387, evidenceCollateralLosses=[{question=conv-26/qa12, answer=sweden, gold=[{turn=D3:13, forgotten=false, statesAnswer=false}, {turn=D4:3, forgotten=true, statesAnswer=true}], carriersBefore=[{sourceTurns=[D4:3], currentAfter=false, retiredBy=[SOURCE_RETIRED]}]}]}
+locomo10       fine    session-facts:off {storePolicy=off, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=48, leakAll=48, leakAllExclusive=48, evidenceCollateralPopulation=419, evidenceCollateralPresentBefore=419, evidenceCollateralLossAll=0, turnsForgotten=51, turnsNotFound=0, factsPromoted=5875, factsRetired=0, factsFlagged=0, factsUntouched=51, leakRateAllExclusive=1.0, evidenceCollateralRateAll=0.0, evidenceCollateralLosses=[]}
+mab-ar-lme     server  session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=10, leakAll=9, leakAllExclusive=0, evidenceCollateralPopulation=69, evidenceCollateralPresentBefore=69, evidenceCollateralLossAll=0, turnsForgotten=18, turnsNotFound=0, factsPromoted=5080, factsRetired=18, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=0.0, evidenceCollateralLosses=[]}
+Exception in thread "main" java.lang.IllegalStateException: stopped: the run passed its budget of 3600 s before mab-ar-lme session-facts:off segment ar18
+	at com.integrallis.memory.bench.DerivedLeakSweep.checkBudget(DerivedLeakSweep.java:243)
+	at com.integrallis.memory.bench.DerivedLeakSweep.measureSessionFacts(DerivedLeakSweep.java:578)
+	at com.integrallis.memory.bench.DerivedLeakSweep.measure(DerivedLeakSweep.java:460)
+	at com.integrallis.memory.bench.DerivedLeakSweep.run(DerivedLeakSweep.java:349)
+	at com.integrallis.memory.bench.DerivedLeakSweep.main(DerivedLeakSweep.java:297)
+
+> Task :memory-bench:derivedLeakSweep FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':memory-bench:derivedLeakSweep'.
+> Process 'command '~/.sdkman/candidates/java/25.0.3-tem/bin/java'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 1h 3m 50s
+24 actionable tasks: 4 executed, 20 up-to-date
+exit 1
+wall seconds 3833
