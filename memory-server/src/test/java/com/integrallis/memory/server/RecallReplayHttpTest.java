@@ -133,4 +133,24 @@ class RecallReplayHttpTest {
             "/api/v1/memories/search/replay", Map.of("request", other, "manifest", manifest), 400);
     assertThat(refused.toString()).contains("request hash");
   }
+
+  @Test
+  void aManifestDatedInTheFutureIsRefused() throws Exception {
+    write("The release ships Friday.");
+    var request = new HashMap<String, Object>();
+    request.put("query", "release");
+    request.put("userId", "replay-http");
+    request.put("limit", 2);
+    request.put("touch", false);
+    var manifest =
+        (tools.jackson.databind.node.ObjectNode)
+            postJson("/api/v1/memories/search/explain", request, 200).path("data").path("manifest");
+    manifest.put("evaluatedAt", "2099-01-01T00:00:00Z");
+    var refused =
+        postJson(
+            "/api/v1/memories/search/replay",
+            Map.of("request", request, "manifest", manifest),
+            400);
+    assertThat(refused.toString()).contains("future");
+  }
 }
