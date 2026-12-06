@@ -292,7 +292,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   Embedded `config` reports `fusion`, `intentGate`, `rerank`, `rerankModel` and
   `rerankDifficultyGate` under the server's keys. With `--server` a setting given is checked
   against the server's `/api/v1/config` as a #242 policy variable is, and refused (exit 2) when the
-  server differs. `docs/cli/schema.json` gains the four global flags and variables.
+  server differs; the error says how to remove the setting by where it came from (drop the flag,
+  `env -u` the variable, or take the key out of the profile), since `config` is refused too.
+  `--rerank=BOOL` takes the server's boolean spellings, as `MEMORY_RERANK` does. The native smoke
+  (`packaging/native/smoke.sh`) runs a `--rerank` recall with the real cross-encoder.
+  `docs/cli/schema.json` gains the four global flags and variables.
   `RetrievalSwitchesTest`, `CliParityTest.aRetrievalSettingTheServerContradictsIsRefused`,
   `CliRetrievalParityTest`; `RealRerankerCliTest` is opt-in (`-Pcli.realReranker=true`).
 - The agent types and predicate consolidation are reachable over REST (#40, #53, #54, #448).

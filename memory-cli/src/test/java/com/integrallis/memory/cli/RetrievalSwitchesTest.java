@@ -365,8 +365,9 @@ class RetrievalSwitchesTest {
     assertThat(run.exit()).as(run.err()).isZero();
     assertThat(reranker.calls).hasValue(4);
 
+    // A parse error: reported before -o is read, so in the human format.
     var refused = memory("--rerank=maybe", "recall", FALCON, "-o", "json");
     assertThat(refused.exit()).isEqualTo(2);
-    assertThat(refused.errorJson().toString()).contains("rerank.enabled").contains("--rerank");
+    assertThat(refused.err()).contains("rerank.enabled").contains("--rerank").contains("maybe");
   }
 }

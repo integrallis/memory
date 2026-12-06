@@ -201,7 +201,9 @@ without `--rerank`, and `--intent-gate model` (no model-backed intent classifier
 errors (exit 2) naming the setting and where it came from, before the store is opened. The server
 also refuses a non-default fusion over a single retriever; embedded recall is always hybrid, so that
 cannot arise here. Booleans take the server's spellings (`true`/`false`, `on`/`off`, `yes`/`no`,
-`1`/`0`).
+`1`/`0`), in `MEMORY_RERANK`, a profile and `--rerank=BOOL` alike. Written apart from the flag
+(`--rerank false`) only `true` and `false` are read as its value, so `recall --rerank QUERY` never
+takes the query for it.
 
 The reranker is the MS MARCO MiniLM-L6 cross-encoder memory-server runs (its default
 `memory.server.rerank.model`), in process. Only its marker ships with the CLI: the weights are
@@ -216,7 +218,10 @@ own setting applies; its `/api/v1/config` is under `backend.reported`). Given (b
 environment or a profile), each is checked against the server's `/api/v1/config` (`fusion`,
 `rerank`, `rerankDifficultyGate`, `intentGate`) as a store-policy variable is: one that matches
 passes, one that does not is a usage error (exit 2) naming it and what the server reports, before
-the command runs.
+the command runs. Every command is refused while one differs, `config` included, so the error says
+how to remove it by where it came from: drop the flag, unset the variable (with an
+`env -u NAME memory --server … config` to read what the server applies), or take the key out of the
+profile (`memory profile create NAME --force` with only the settings to keep).
 
 ### Remote mode
 
