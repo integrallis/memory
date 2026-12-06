@@ -2624,15 +2624,26 @@ public final class Memory implements AutoCloseable {
    *
    * <p>A memory {@code who} may not read ({@link SecuredMemoryStore#mayRead}, the predicate every
    * read that restates records applies) is left out before packing and is not listed as dropped, so
-   * packing never restates a record the caller could not have recalled, and does not reveal it.
+   * packing never restates a record the caller could not have recalled, and does not reveal it. As
+   * on every path that filters rather than refuses, the count left out is journalled for operators,
+   * per segment, with no record id ({@link SecuredMemoryStore#journalWithheld}).
    *
    * @param ranked memories best first, as {@link #recall} returned them to {@code who}
    */
   public com.integrallis.memory.api.packing.PackedContext packContext(
       Principal who, List<MemoryRecord> ranked) {
     Objects.requireNonNull(who, "who");
-    return contextAssembler.assemble(
-        ranked.stream().filter(record -> secured.mayRead(who, record)).toList(), "");
+    var readable = new java.util.ArrayList<MemoryRecord>(ranked.size());
+    var withheld = new java.util.LinkedHashMap<MemoryScope, Integer>();
+    for (var record : ranked) {
+      if (secured.mayRead(who, record)) {
+        readable.add(record);
+      } else {
+        withheld.merge(record.scope(), 1, Integer::sum);
+      }
+    }
+    withheld.forEach((scope, n) -> secured.journalWithheld(who, scope, "packed context", n));
+    return contextAssembler.assemble(readable, "");
   }
 
   Object taskLock() {

@@ -371,6 +371,8 @@ class AdmissionIsolationConformanceTest {
           "Memory.journal(Principal,MemoryScope)",
           "Memory.journalHistory(Principal,MemoryScope,String)",
           "Memory.maintain(Principal,MemoryScope)",
+          // Packs records the caller already recalled; reads only, writes nothing (#73).
+          "Memory.packContext(Principal,List)",
           "Memory.previewPredicateConsolidation(Principal,MemoryScope)",
           // #53: the same dry run under the object-domain signal; writes nothing.
           "Memory.previewPredicateConsolidationByDomainAgreement(Principal,MemoryScope,double)",
