@@ -324,6 +324,48 @@ class ProfileLoaderTest {
         .hasMessageContaining("fuses rankings");
   }
 
+  /**
+   * #68 and #71 in a profile's retrieval section: {@code temporal-window} and {@code entity-boost}
+   * are optional keys (false when left out, and then not part of the canonical YAML, so a profile
+   * written before them keeps its hash). Either adds a ranking, so a non-default fusion with one
+   * retriever loads when one of them is on.
+   */
+  @Test
+  void aProfileMayTurnOnTheTemporalWindowAndEntityBoostAndThenFuseOneRetriever() throws Exception {
+    var full = resource("settings-test.yml");
+    var before = ProfileLoader.load(full, "settings-test.yml");
+    var semantic =
+        full.replace("mode: lexical", "mode: semantic").replace("fusion: rrf", "fusion: adaptive");
+    var profile =
+        ProfileLoader.load(
+            semantic.replace(
+                "  fusion: adaptive\n", "  fusion: adaptive\n  temporal-window: true\n"),
+            "window.yml");
+
+    var settings = profile.retrieval().orElseThrow().settings();
+    assertThat(settings.entityBoost()).isFalse();
+    assertThat(settings.temporalWindow()).isTrue();
+    assertThat(settings.fusionType())
+        .isEqualTo(com.integrallis.memory.api.query.FusionType.ADAPTIVE);
+    assertThat(profile.describe())
+        .containsEntry("profile.retrieval.temporal-window", "true")
+        .containsEntry("profile.retrieval.entity-boost", "false");
+    assertThat(ProfileLoader.load(profile.toYaml(), "dumped")).isEqualTo(profile);
+
+    var boosted =
+        ProfileLoader.load(
+            semantic.replace("  fusion: adaptive\n", "  fusion: adaptive\n  entity-boost: true\n"),
+            "boost.yml");
+    assertThat(boosted.retrieval().orElseThrow().settings().entityBoost()).isTrue();
+
+    // Left out, they are off and the hash is the one the profile had before the keys existed.
+    assertThat(before.retrieval().orElseThrow().settings().temporalWindow()).isFalse();
+    assertThat(before.toYaml()).doesNotContain("temporal-window").doesNotContain("entity-boost");
+    // With neither on, one ranking still refuses a non-default fusion.
+    assertThatThrownBy(() -> ProfileLoader.load(semantic, "b.yml"))
+        .hasMessageContaining("fuses rankings");
+  }
+
   /** A copy of the profile with one record component replaced, by name. */
   private static MemoryProfile with(MemoryProfile base, String component, Object value)
       throws Exception {
