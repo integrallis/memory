@@ -7184,6 +7184,13 @@ public final class MemoryStore implements AutoCloseable {
         }
         if (!access.admit(memory.get())) {
           access.withheld(memory.get());
+          var trace = access.trace();
+          if (trace != null) {
+            trace.exclude(
+                hit.id(),
+                com.integrallis.memory.api.query.RecallManifest.Rule.BUDGET,
+                "over the grant's cap");
+          }
           continue;
         }
       }
@@ -7402,6 +7409,14 @@ public final class MemoryStore implements AutoCloseable {
      * is rendered.
      */
     default void walked(MemoryRecord record) {}
+
+    /**
+     * Where the recall records why each candidate it did not serve was left out (#519), or null
+     * when nobody asked: the classification is one more pass over the candidates, paid only then.
+     */
+    default RecallTrace trace() {
+      return null;
+    }
   }
 
   /**
@@ -7628,11 +7643,108 @@ public final class MemoryStore implements AutoCloseable {
 
     // #390: Trust occupancy quota — cap the fraction of untrusted content in retrieved results.
     var trustQuota = settings.trustQuota();
+    var trace = access.trace();
     if (trustQuota < 1.0) {
+      var beforeQuota = ranked;
       ranked = com.integrallis.memory.core.retrieval.TrustQuota.apply(ranked, k, trustQuota);
+      if (trace != null) {
+        var kept = new java.util.HashSet<String>();
+        ranked.forEach(memory -> kept.add(memory.id()));
+        for (var memory : beforeQuota) {
+          if (!kept.contains(memory.id())
+              && com.integrallis.memory.api.provenance.Trust.of(memory.metadata())
+                  == com.integrallis.memory.api.provenance.Trust.UNTRUSTED) {
+            trace.exclude(
+                memory.id(),
+                com.integrallis.memory.api.query.RecallManifest.Rule.BUDGET,
+                "over the trust quota of " + trustQuota);
+          }
+        }
+      }
     }
 
-    return expandAlongClaims(scope, queryText, ranked, k, now, settings.graphHops(), access);
+    var result = expandAlongClaims(scope, queryText, ranked, k, now, settings.graphHops(), access);
+    if (trace != null) {
+      traceCandidates(trace, retrieved, result, k, filter, now, access, load);
+    }
+    return result;
+  }
+
+  /**
+   * Records, for the manifest (#519), why each candidate a retriever returned and the recall did
+   * not serve was left out, unless a stage recorded it already: a record the store no longer holds
+   * is skipped (neither named nor counted), one the caller may not read is counted, one not current
+   * as read is {@code LIFECYCLE}, and every other was ranked below the cut, {@code BUDGET}.
+   */
+  private static void traceCandidates(
+      RecallTrace trace,
+      Retrieved retrieved,
+      List<MemoryRecord> result,
+      int k,
+      MemoryFilter filter,
+      Instant now,
+      RecallAccess access,
+      java.util.function.Function<String, Optional<MemoryRecord>> load) {
+    var served = new java.util.HashSet<String>();
+    result.forEach(memory -> served.add(memory.id()));
+    var believedAt = filter.validAt().orElse(now);
+    var knownAt = filter.knownAt();
+    var seen = new java.util.HashSet<String>();
+    for (var ranking : retrieved.rankings()) {
+      for (var hit : ranking) {
+        var id = hit.id();
+        if (!seen.add(id) || served.contains(id) || trace.accounted(id)) {
+          continue;
+        }
+        var found = load.apply(id);
+        if (found.isEmpty()) {
+          continue;
+        }
+        var memory = found.get();
+        if (!access.readable(memory)) {
+          trace.unreadable(id);
+        } else if (knownAt.isPresent() && !memory.validity().wasKnownAt(knownAt.get())) {
+          trace.exclude(
+              id,
+              com.integrallis.memory.api.query.RecallManifest.Rule.LIFECYCLE,
+              "not yet recorded at knownAt " + knownAt.get());
+        } else if (!holdsAt(memory, believedAt, knownAt)) {
+          trace.exclude(
+              id,
+              com.integrallis.memory.api.query.RecallManifest.Rule.LIFECYCLE,
+              "not valid at " + believedAt + " (retired, superseded or expired)");
+        } else if ("pending".equals(memory.metadata().get(REVIEW_KEY))) {
+          trace.exclude(
+              id,
+              com.integrallis.memory.api.query.RecallManifest.Rule.LIFECYCLE,
+              "held for review");
+        } else {
+          trace.exclude(
+              id,
+              com.integrallis.memory.api.query.RecallManifest.Rule.BUDGET,
+              "ranked below the cut to " + k);
+        }
+      }
+    }
+  }
+
+  /**
+   * The recall policy in force, as text (#519): the retrieval settings, the reranker and its
+   * over-fetch, the deepening cap, the intent gate and the review queue. A manifest records its
+   * digest, so a recall can be told apart from one taken under another policy.
+   */
+  public String recallPolicy() {
+    return settings
+        + " reranker="
+        + reranker.isPresent()
+        + " rerankOverFetch="
+        + rerankOverFetch
+        + " deepening="
+        + recallDeepening
+        + " intentGate="
+        + (intentClassifier != null)
+        + " reviewQueue="
+        + reviewQueue;
   }
 
   /**
@@ -7767,6 +7879,11 @@ public final class MemoryStore implements AutoCloseable {
         continue;
       }
       fresh.forEach(access::walked);
+      var trace = access.trace();
+      if (trace != null) {
+        // Served, as itself or inside the narration: no rule left it out (#519).
+        fresh.forEach(memory -> trace.served(memory.id()));
+      }
       fresh.forEach(memory -> have.add(memory.id()));
       expanded.addAll(fresh);
       added += fresh.size();

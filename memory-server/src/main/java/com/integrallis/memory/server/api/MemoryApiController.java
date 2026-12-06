@@ -860,6 +860,48 @@ public class MemoryApiController {
   @PostMapping("/search")
   public ResponseEntity<ApiResponse<List<MemoryResponse>>> searchMemories(
       @Valid @RequestBody SearchRequest request) {
+    var searched = search(request, false);
+    var page = searched.page().stream().map(this::toResponse).toList();
+    return ResponseEntity.ok()
+        .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
+        .body(ApiResponse.success(page));
+  }
+
+  /**
+   * A search's results and its recall manifest (#519).
+   *
+   * @param results what the search returned, as {@code /search} returns it
+   * @param manifest what the recall served and why each other candidate was left out
+   */
+  public record Explained(
+      List<MemoryResponse> results, com.integrallis.memory.api.query.RecallManifest manifest) {}
+
+  /**
+   * The search {@code /search} runs, answered with its results and the recall's manifest (#519):
+   * each record served with its version and estimated tokens, each readable candidate left out with
+   * the rule that left it out (lifecycle, conflict, budget, filter), how many candidates the caller
+   * may not read (never which), and the request hash, policy version, instants and erasure epoch it
+   * ran under. The page and the topic and entity filters this route applies after recall are part
+   * of the manifest and of its request hash. Nothing is stored.
+   */
+  @PostMapping("/search/explain")
+  public ResponseEntity<ApiResponse<Explained>> explainSearch(
+      @Valid @RequestBody SearchRequest request) {
+    var searched = search(request, true);
+    var page = searched.page().stream().map(this::toResponse).toList();
+    return ResponseEntity.ok()
+        .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
+        .body(ApiResponse.success(new Explained(page, searched.manifest())));
+  }
+
+  /** A search's page, its scope, and its manifest when one was asked for. */
+  private record Searched(
+      MemoryScope scope,
+      List<MemoryRecord> page,
+      com.integrallis.memory.api.query.RecallManifest manifest) {}
+
+  /** The one search pipeline both routes run; with {@code explain} the recall keeps a manifest. */
+  private Searched search(SearchRequest request, boolean explain) {
     warnAboutIgnoredFields(request);
     refuseUnappliedFilters(request);
 
@@ -895,9 +937,29 @@ public class MemoryApiController {
     if (knownAt.isPresent()) {
       filter = filter.knownAt(knownAt.get());
     }
-    var results =
-        new ArrayList<>(
-            memory.recall(who, scope, request.query(), fetch, filter, request.effectiveTouch()));
+    // The route's own stages are part of the request a manifest hashes (#519).
+    var context =
+        "topics="
+            + (request.topics() == null ? "[]" : new java.util.TreeSet<>(request.topics()))
+            + ";entities="
+            + (request.entities() == null ? "[]" : new java.util.TreeSet<>(request.entities()))
+            + ";offset="
+            + request.effectiveOffset()
+            + ";limit="
+            + limit;
+    com.integrallis.memory.api.query.RecallManifest manifest = null;
+    ArrayList<MemoryRecord> results;
+    if (explain) {
+      var recalled =
+          memory.recallWithManifest(
+              who, scope, request.query(), fetch, filter, request.effectiveTouch(), context);
+      results = new ArrayList<>(recalled.records());
+      manifest = recalled.manifest();
+    } else {
+      results =
+          new ArrayList<>(
+              memory.recall(who, scope, request.query(), fetch, filter, request.effectiveTouch()));
+    }
     // KNOWN LIMITATION: topics and entities are still trimmed after retrieval, and so under-return
     // in exactly the way the type filter did — a selective topic will come back short or empty. The
     // filter matches metadata by equality and these are CSV set-intersections, so narrowing
@@ -928,10 +990,31 @@ public class MemoryApiController {
         selected.set(selected.size() - 1, last);
       }
     }
-    var page = selected.stream().map(this::toResponse).toList();
-    return ResponseEntity.ok()
-        .header(ERASURE_EPOCH_RESPONSE, epochOf(scope))
-        .body(ApiResponse.success(page));
+    if (manifest != null) {
+      var afterFilters = new java.util.HashSet<String>();
+      results.forEach(record -> afterFilters.add(record.id()));
+      var served = selected.stream().map(MemoryRecord::id).toList();
+      manifest =
+          manifest.servedOnly(
+              served,
+              id ->
+                  afterFilters.contains(id)
+                      ? new com.integrallis.memory.api.query.RecallManifest.Excluded(
+                          id,
+                          com.integrallis.memory.api.query.RecallManifest.Rule.BUDGET,
+                          "outside the requested page (offset "
+                              + request.effectiveOffset()
+                              + ", limit "
+                              + limit
+                              + ")")
+                      : new com.integrallis.memory.api.query.RecallManifest.Excluded(
+                          id,
+                          com.integrallis.memory.api.query.RecallManifest.Rule.FILTER,
+                          "matched none of the requested topics or entities"),
+              // The route's page and filters are already in the hash: recallWithManifest's context.
+              manifest.requestHash());
+    }
+    return new Searched(scope, selected, manifest);
   }
 
   // ------------------------------------------------------------------

@@ -4,6 +4,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A recall can say what it served and why each other candidate was left out (#519).
+  `POST /api/v1/memories/search/explain` takes the `/search` body and answers with `results` (as
+  `/search` returns them) and a `manifest`: each record served with its id, type, owner, the
+  version (content hash) it was shown at, when that version was recorded and its estimated tokens;
+  each readable candidate a retriever returned and the recall left out, with its rule (`LIFECYCLE`:
+  held for review, or not current at the instants read; `CONFLICT`: refuted by the validator on
+  read; `BUDGET`: below the cut to the budget, over a grant's cap or the trust quota, or outside the
+  requested page; `FILTER`: dropped by the topic or entity filter); how many candidates the caller
+  may not read, never which; and the request hash (principal, scope, query, budget, filter, page
+  and filters), the recall policy version, the evaluation, valid-time and known-at instants, and
+  the segment's erasure epoch. `/api/v1/config` reports `recallPolicyVersion`, the policy a
+  manifest taken now would record. Java: `Memory.recallWithManifest`, `RecallManifest`.
+  Nothing is stored, so there is no switch and `/search` is unchanged. Not listed: a record the
+  index's time filter already removed (retired before `validAt`), which never becomes a candidate,
+  and one the store no longer holds. No recall stage drops a duplicate (fusion merges a record two
+  channels return; near-duplicates are handled at admission), so there is no dedup rule.
+  `RecallManifestTest`, `RecallManifestHttpTest`, e2e scenarios 185 and 186.
 - **Breaking (security, #577):** an adapter bound to a tenant and subject never resolves to a
   scope outside them. `MemoryChatMemoryStore.defaultScopes(tenant, subject)` (and so
   `conversationScoped(tenant, subject)` on `MemoryChatMemoryProvider` and

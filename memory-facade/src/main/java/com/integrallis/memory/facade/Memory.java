@@ -358,6 +358,123 @@ public final class Memory implements AutoCloseable {
         who, scope, query, embedder.embed(query), k, filter, clock.instant(), touch);
   }
 
+  /**
+   * What a recall served, and the manifest that says what it served and why each other candidate
+   * was left out (#519).
+   *
+   * @param records the records served, as {@link #recall} returns them
+   * @param manifest the recall's manifest
+   */
+  public record Recalled(
+      List<MemoryRecord> records, com.integrallis.memory.api.query.RecallManifest manifest) {
+    public Recalled {
+      records = List.copyOf(records);
+      Objects.requireNonNull(manifest, "manifest");
+    }
+  }
+
+  /**
+   * Recall as {@link #recall(Principal, MemoryScope, String, int, MemoryFilter, boolean)}, with the
+   * recall's manifest (#519): each record served with its type, owner, version and estimated
+   * tokens; each readable candidate left out with the rule that left it out; how many candidates
+   * the caller may not read, never which; and the request hash, policy version, instants and
+   * erasure epoch it ran under. Nothing is stored: the manifest exists only in what this returns.
+   *
+   * <p>{@code context} is folded into the request hash: the canonical form of whatever a caller's
+   * own stages add to the request (a REST page, post-retrieval filters), or empty for none.
+   */
+  public Recalled recallWithManifest(
+      Principal who,
+      MemoryScope scope,
+      String query,
+      int k,
+      MemoryFilter filter,
+      boolean touch,
+      String context) {
+    return recallWithManifestAt(who, scope, query, k, filter, touch, context, clock.instant());
+  }
+
+  private Recalled recallWithManifestAt(
+      Principal who,
+      MemoryScope scope,
+      String query,
+      int k,
+      MemoryFilter filter,
+      boolean touch,
+      String context,
+      Instant now) {
+    var trace = new com.integrallis.memory.core.RecallTrace();
+    var records =
+        secured.recall(who, scope, query, embedder.embed(query), k, filter, now, touch, trace);
+    var estimator = new com.integrallis.memory.api.text.CharactersPerTokenEstimator();
+    var admitted =
+        records.stream()
+            .map(
+                record ->
+                    new com.integrallis.memory.api.query.RecallManifest.Admitted(
+                        record.id(),
+                        record.typeId(),
+                        record.scope().agentId().orElse(""),
+                        record.validity().recordedAt(),
+                        record.contentHash(),
+                        estimator.estimateTokens(record.content())))
+            .toList();
+    var manifest =
+        new com.integrallis.memory.api.query.RecallManifest(
+            requestHash(who, scope, query, k, filter, context),
+            recallPolicyVersion(),
+            k,
+            now,
+            filter.validAt().orElse(now),
+            filter.knownAt().orElse(now),
+            engine.erasureEpoch(scope.segment()),
+            admitted,
+            trace.excluded(),
+            trace.unreadable());
+    return new Recalled(records, manifest);
+  }
+
+  /**
+   * The digest of the recall policy in force (#519), as a manifest records it: the engine's {@link
+   * MemoryStore#recallPolicy()}, the isolation policy and the validator's id.
+   */
+  public String recallPolicyVersion() {
+    return com.integrallis.memory.api.query.RecallManifest.digest(
+        List.of(
+            engine.recallPolicy(),
+            String.valueOf(secured.isolation()),
+            secured.validator().map(v -> v.id()).orElse("")));
+  }
+
+  /**
+   * The canonical hash of a recall request (#519): the principal, the scope, the query, the budget,
+   * the filter with its sets and map sorted (an immutable set's order differs between JVM runs),
+   * and the caller's {@code context}.
+   */
+  private static String requestHash(
+      Principal who, MemoryScope scope, String query, int k, MemoryFilter filter, String context) {
+    return com.integrallis.memory.api.query.RecallManifest.digest(
+        List.of(
+            who.type().name(),
+            who.id(),
+            who.tenantId(),
+            String.valueOf(who.clearance()),
+            scope.segmentKey(),
+            scope.agentId().orElse(""),
+            scope.sessionId().orElse(""),
+            query,
+            String.valueOf(k),
+            filter.scope().map(MemoryScope::toString).orElse(""),
+            new java.util.TreeSet<>(filter.typeIds()).toString(),
+            filter.validAt().map(Instant::toString).orElse(""),
+            filter.knownAt().map(Instant::toString).orElse(""),
+            String.valueOf(filter.minImportance()),
+            new java.util.TreeMap<>(filter.metadataEquals()).toString(),
+            new java.util.TreeSet<>(filter.excludedTypeIds()).toString(),
+            new java.util.TreeSet<>(filter.ownerAgents()).toString(),
+            context == null ? "" : context));
+  }
+
   public Optional<MemoryRecord> get(Principal who, MemoryScope scope, String id) {
     return secured.get(who, scope, id);
   }
