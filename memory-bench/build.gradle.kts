@@ -414,6 +414,9 @@ tasks.register<JavaExec>("derivedLeakSweep") {
     providers.gradleProperty("leakExcludeSeed").orNull?.let { systemProperty("leak.excludeSeed", it) }
     // E127: how the sampled turns are removed, forget (unset) or delete.
     providers.gradleProperty("leakRemoval").orNull?.let { systemProperty("leak.removal", it) }
+    // C16 (#283): which tiers run (unset: server,fine) and the run's wall-time stop rule.
+    providers.gradleProperty("leakTiers").orNull?.let { systemProperty("leak.tiers", it) }
+    providers.gradleProperty("leakWallSeconds").orNull?.let { systemProperty("leak.wallSeconds", it) }
     args(
         rootProject.layout.projectDirectory
             .file("$outDir/result-$label.json").asFile.absolutePath,
