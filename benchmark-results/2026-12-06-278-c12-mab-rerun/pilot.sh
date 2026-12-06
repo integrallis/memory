@@ -34,12 +34,15 @@ for segment in ar19 ar20 ar17 ar21 ar18; do
       -PleakDatasets=mab-ar-lme -PleakMabFile="$EXPORT" -PleakTiers=server -PleakSegments="$segment" \
       -PleakPolicies="session-facts:retire-exclusive,session-facts:off" \
       -PleakProtocol="$REC/README.md" -PmemoryDatasets="$DATASETS") 2>&1 \
-    | "${FILTER[@]}" | tee -a "$OUT/pilot.log"
+    | "${FILTER[@]}" | tee "$OUT/attempt.log"
   status=${PIPESTATUS[0]}
   set -e
+  cat "$OUT/attempt.log" >> "$OUT/pilot.log"
   echo "wall seconds $(( $(date +%s) - start ))" >> "$OUT/pilot.log"
-  if [[ $status -ne 0 ]] && grep -q "which no selected dataset runs" "$OUT/pilot.log" \
-      && [[ ! -f "$OUT/result-pilot.json" ]]; then
+  refused=0
+  grep -q "which no selected dataset runs" "$OUT/attempt.log" && refused=1
+  rm -f "$OUT/attempt.log"
+  if [[ $status -ne 0 && $refused -eq 1 && ! -f "$OUT/result-pilot.json" ]]; then
     echo "segment $segment has no sampled question; next" >> "$OUT/pilot.log"
     continue
   fi
