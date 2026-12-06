@@ -39,8 +39,8 @@ import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Named connection settings under {@code <home>/profiles/<name>.json}, and the current profile's
- * name in {@code <home>/current-profile}.
+ * Named connection and retrieval settings under {@code <home>/profiles/<name>.json}, and the
+ * current profile's name in {@code <home>/current-profile}.
  *
  * <p>On a POSIX file system the directory is created {@code 0700} and every file is written {@code
  * 0600}: a profile names a server and an identity, and later ones will carry credentials. Writes go
@@ -49,8 +49,21 @@ import tools.jackson.databind.json.JsonMapper;
  */
 final class Profiles {
 
-  /** The settings a profile may hold: where the memory is, and who is asking. */
-  static final Set<String> KEYS = Set.of("store", "server", "tenant", "user", "agent");
+  /**
+   * The settings a profile may hold: where the memory is, who is asking, and the retrieval settings
+   * (#468).
+   */
+  static final Set<String> KEYS =
+      Set.of(
+          "store",
+          "server",
+          "tenant",
+          "user",
+          "agent",
+          RetrievalOptions.FUSION,
+          RetrievalOptions.RERANK,
+          RetrievalOptions.GATE,
+          RetrievalOptions.INTENT);
 
   private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
   private static final JsonMapper JSON =

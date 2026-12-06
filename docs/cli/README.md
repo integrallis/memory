@@ -49,6 +49,10 @@ These are accepted before or after any command (`memory -o json config` and
 | `--user` USER | `MEMORY_USER` | the OS user | The user the command acts for. |
 | `--agent` AGENT | `MEMORY_AGENT` | none | Act as this agent on the user's behalf. |
 | `--insecure-token` | | off | Send a named token over plain http to a non-loopback server (see below). |
+| `--fusion` FUSION | `MEMORY_RETRIEVAL_FUSION` | `rrf` | Fuse the semantic and lexical rankings: `rrf`, `additive` or `adaptive` (see [Retrieval settings](#retrieval-settings)). |
+| `--rerank`[`=BOOL`] | `MEMORY_RERANK` | off | Rerank after fusion with the local cross-encoder; `--rerank=false` turns it off. |
+| `--rerank-difficulty-gate` COSINE | `MEMORY_RERANK_DIFFICULTY_GATE` | `0` (off) | Skip the reranker when the best semantic score served is at or above COSINE. |
+| `--intent-gate` GATE | `MEMORY_RETRIEVAL_INTENT_GATE` | `off` | `heuristic`: skip the reranker on a temporal or contradiction query. |
 | `-h`, `--help` | | | Print help for the command and exit 0. |
 | `-V`, `--version` | | | Print the version and exit 0. |
 
@@ -176,6 +180,43 @@ read the server's policy. Booleans take the spellings the server's configuration
 `memory.server.erasure.shared-secret` (environment `MEMORY_SERVER_ERASURE_ENABLED`,
 `MEMORY_SERVER_ERASURE_SHARED_SECRET`). The two `MEMORY_ERASURE_*` variables configure the
 embedded store only, and with `--server` they are checked against what the server reports.
+
+### Retrieval settings
+
+Fusion, the reranker and its two gates (#468) are settings like `--tenant`: a flag, an environment
+variable, a profile key, then the default, and `config` reports each with where it came from. The
+profile keys are memory-server's property names without `memory.server.`, and the variables are the
+ones memory-server reads for them, so one shell can configure both:
+
+| Setting (profile key) | Flag | Environment | Default | memory-server property |
+| --- | --- | --- | --- | --- |
+| `retrieval.fusion` | `--fusion` | `MEMORY_RETRIEVAL_FUSION` | `rrf` | `memory.server.retrieval.fusion` |
+| `rerank.enabled` | `--rerank` | `MEMORY_RERANK` | `false` | `memory.server.rerank.enabled` |
+| `rerank.difficulty-gate` | `--rerank-difficulty-gate` | `MEMORY_RERANK_DIFFICULTY_GATE` | `0.0` | `memory.server.rerank.difficulty-gate` |
+| `retrieval.intent-gate` | `--intent-gate` | `MEMORY_RETRIEVAL_INTENT_GATE` | `off` | `memory.server.retrieval.intent-gate` |
+
+In embedded mode they configure the store this process opens, with the server's rules: an unknown
+value, a difficulty gate outside [0, 1], a difficulty gate above 0 or `--intent-gate heuristic`
+without `--rerank`, and `--intent-gate model` (no model-backed intent classifier exists) are usage
+errors (exit 2) naming the setting and where it came from, before the store is opened. The server
+also refuses a non-default fusion over a single retriever; embedded recall is always hybrid, so that
+cannot arise here. Booleans take the server's spellings (`true`/`false`, `on`/`off`, `yes`/`no`,
+`1`/`0`).
+
+The reranker is the MS MARCO MiniLM-L6 cross-encoder memory-server runs (its default
+`memory.server.rerank.model`), in process. Only its marker ships with the CLI: the weights are
+fetched and verified on first use, by the first recall that reaches the rerank stage, and never
+while rerank is off. A recall fetches up to three candidates per result for it to order, the
+server's default `memory.server.rerank.over-fetch`. It is off by default, as on the server: #134 S3
+(`benchmark-results/2026-11-04-local-rerank-s3`, measured through memory-server) found it better
+than no rerank on LongMemEval-S and not on HotpotQA. Through the CLI it has not been measured.
+
+In remote mode they are the server's to apply. Unset, `config` reports them as unset (the server's
+own setting applies; its `/api/v1/config` is under `backend.reported`). Given (by a flag, the
+environment or a profile), each is checked against the server's `/api/v1/config` (`fusion`,
+`rerank`, `rerankDifficultyGate`, `intentGate`) as a store-policy variable is: one that matches
+passes, one that does not is a usage error (exit 2) naming it and what the server reports, before
+the command runs.
 
 ### Remote mode
 
@@ -509,15 +550,18 @@ its notes.
 ### `memory config`
 
 The effective settings (`profile`, `mode`, `store`, `server`, `tenant`, `user`, `agent`, `output`,
-and the `principal` they make), followed by what the backend reports about itself:
+the four [retrieval settings](#retrieval-settings), and the `principal` they make), followed by what the backend reports about itself:
 
 - embedded: `build`, `persistence` (the store directory), `storeExists`, `embedder`, `journal`,
-  `writePolicy` and `isolation`;
+  `writePolicy`, `isolation`, and the retrieval settings in effect under memory-server's keys:
+  `fusion`, `intentGate`, `rerank`, `rerankModel` and `rerankDifficultyGate` (blank with the
+  reranker off);
 - remote: the server's own `GET /api/v1/config` for the tenant and user, which includes `build`,
   `persistence` and the scope's construction.
 
 `--show-source` adds where each value came from (`flag`, `env MEMORY_TENANT`, `profile work`,
-`current profile`, `default`, `unset`, or `overridden: ...`). `--local` resolves the settings
+`current profile`, `default`, `unset`, `unset: the server's own setting applies`, or
+`overridden: ...`). `--local` resolves the settings
 without contacting the backend. Reading the configuration never writes: a store that does not
 exist is reported as `storeExists: false`, not created.
 
@@ -525,13 +569,15 @@ exist is reported as `storeExists: false`, not created.
 
 Named connection settings, stored as `$MEMORY_HOME/profiles/NAME.json`. On a POSIX file system the
 directory is created `0700` and each file is written `0600`, through a temporary file moved into
-place. A profile holds `store` or `server`, and any of `tenant`, `user`, `agent`; never the output
-format, which describes one invocation rather than a connection. With no subcommand, a usage error.
+place. A profile holds `store` or `server`, any of `tenant`, `user`, `agent`, and any of the
+retrieval settings (`retrieval.fusion`, `rerank.enabled`, `rerank.difficulty-gate`,
+`retrieval.intent-gate`); never the output format, which describes one invocation rather than a connection. With no subcommand, a usage error.
 
 ### `memory profile create`
 
 `memory --server URL --tenant acme profile create work` saves the connection flags given on that
-command line as profile `work`. Flags not given are not saved. A store path is saved absolute. An
+command line as profile `work`, and with them any retrieval flags given (`--fusion`, `--rerank`,
+`--rerank-difficulty-gate`, `--intent-gate`), each checked as a value is when used. Flags not given are not saved. A store path is saved absolute. An
 existing profile is a conflict (exit 4) unless `--force` is given. Names are letters, digits, `.`,
 `_` and `-`, starting with a letter or digit.
 

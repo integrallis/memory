@@ -25,11 +25,12 @@ import java.util.Objects;
  *
  * <p>A command line inside the shell takes the shell's global options ({@code --store}, {@code
  * --server}, {@code --profile}, {@code --tenant}, {@code --user}, {@code --agent}, {@code
- * --output}, {@code --insecure-token}) as its defaults; an option typed on the line overrides them.
- * The line runs on the held backend only when its resolved settings name the same backend and
- * principal: a line that selects another store, server, tenant, user, agent or token handling is
- * refused rather than run against the shell's backend under the wrong identity. The output format
- * may differ per line.
+ * --output}, {@code --insecure-token}, and #468's {@code --fusion}, {@code --rerank}, {@code
+ * --rerank-difficulty-gate} and {@code --intent-gate}) as its defaults; an option typed on the line
+ * overrides them. The line runs on the held backend only when its resolved settings name the same
+ * backend, principal and retrieval settings: a line that selects another store, server, tenant,
+ * user, agent, token handling or retrieval setting is refused rather than run against a backend
+ * opened under other settings. The output format may differ per line.
  *
  * @param backend the open backend; the shell closes it when it exits
  * @param settings the settings the shell resolved and opened it with
@@ -58,7 +59,11 @@ record HeldBackend(Backend backend, Settings settings, Settings.Flags flags) {
         typed.user() != null ? typed.user() : flags.user(),
         typed.agent() != null ? typed.agent() : flags.agent(),
         typed.output() != null ? typed.output() : flags.output(),
-        typed.insecureToken() || flags.insecureToken());
+        typed.insecureToken() || flags.insecureToken(),
+        typed.fusion() != null ? typed.fusion() : flags.fusion(),
+        typed.rerank() != null ? typed.rerank() : flags.rerank(),
+        typed.difficultyGate() != null ? typed.difficultyGate() : flags.difficultyGate(),
+        typed.intentGate() != null ? typed.intentGate() : flags.intentGate());
   }
 
   /**
@@ -74,8 +79,9 @@ record HeldBackend(Backend backend, Settings settings, Settings.Flags flags) {
               + backend.location()
               + " as "
               + settings.values().get("principal")
-              + "; --store, --server, --profile, --tenant, --user, --agent and --insecure-token"
-              + " cannot change that inside the shell: exit and start it again with them");
+              + "; --store, --server, --profile, --tenant, --user, --agent, --insecure-token,"
+              + " --fusion, --rerank, --rerank-difficulty-gate and --intent-gate cannot change"
+              + " that inside the shell: exit and start it again with them");
     }
     return backend;
   }

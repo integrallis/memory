@@ -122,6 +122,49 @@ final class MemoryCommand implements Callable<Integer> {
               + " or environment variable sets it.")
   boolean insecureToken;
 
+  @Option(
+      names = "--fusion",
+      paramLabel = "FUSION",
+      scope = ScopeType.INHERIT,
+      completionCandidates = RetrievalOptions.FusionCandidates.class,
+      description =
+          "Embedded recall: fuse the semantic and lexical rankings by ${COMPLETION-CANDIDATES}"
+              + " (env MEMORY_RETRIEVAL_FUSION, profile key retrieval.fusion; default rrf).")
+  String fusion;
+
+  @Option(
+      names = "--rerank",
+      paramLabel = "BOOL",
+      arity = "0..1",
+      fallbackValue = "true",
+      scope = ScopeType.INHERIT,
+      description =
+          "Embedded recall: rerank after fusion with the MS MARCO MiniLM-L6 cross-encoder, fetched"
+              + " and verified on first use; --rerank=false turns it off (env MEMORY_RERANK,"
+              + " profile key rerank.enabled; default off).")
+  Boolean rerank;
+
+  @Option(
+      names = "--rerank-difficulty-gate",
+      paramLabel = "COSINE",
+      scope = ScopeType.INHERIT,
+      description =
+          "Embedded recall: skip the reranker when the best semantic score served is at or above"
+              + " COSINE, in [0, 1]; 0 is off and needs --rerank otherwise (env"
+              + " MEMORY_RERANK_DIFFICULTY_GATE, profile key rerank.difficulty-gate; default 0).")
+  String difficultyGate;
+
+  @Option(
+      names = "--intent-gate",
+      paramLabel = "GATE",
+      scope = ScopeType.INHERIT,
+      completionCandidates = RetrievalOptions.IntentCandidates.class,
+      description =
+          "Embedded recall: ${COMPLETION-CANDIDATES}; heuristic skips the reranker on a temporal"
+              + " or contradiction query and needs --rerank (env MEMORY_RETRIEVAL_INTENT_GATE,"
+              + " profile key retrieval.intent-gate; default off).")
+  String intentGate;
+
   private final CliEnvironment env;
   private final Optional<HeldBackend> held;
   private Invocation invocation;
@@ -142,7 +185,19 @@ final class MemoryCommand implements Callable<Integer> {
   Invocation invocation() {
     if (invocation == null) {
       var typed =
-          new Settings.Flags(profile, store, server, tenant, user, agent, output, insecureToken);
+          new Settings.Flags(
+              profile,
+              store,
+              server,
+              tenant,
+              user,
+              agent,
+              output,
+              insecureToken,
+              fusion,
+              rerank == null ? null : rerank.toString(),
+              difficultyGate,
+              intentGate);
       // Inside the shell, the shell's own global options are the line's defaults.
       invocation = new Invocation(env, held.map(h -> h.inherit(typed)).orElse(typed), held);
     }

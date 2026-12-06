@@ -30,6 +30,7 @@ import java.util.Objects;
  * @param out where documents go
  * @param err where errors and diagnostics go
  * @param embedders the embedder an embedded store embeds with
+ * @param rerankers the reranker an embedded store reranks with when rerank is on (#468)
  */
 public record CliEnvironment(
     Map<String, String> variables,
@@ -37,7 +38,8 @@ public record CliEnvironment(
     String osUser,
     PrintStream out,
     PrintStream err,
-    EmbedderSource embedders) {
+    EmbedderSource embedders,
+    RerankerSource rerankers) {
 
   /** The variable naming the CLI's home directory: profiles, and the default store. */
   public static final String HOME_VARIABLE = "MEMORY_HOME";
@@ -49,10 +51,32 @@ public record CliEnvironment(
     Objects.requireNonNull(out, "out");
     Objects.requireNonNull(err, "err");
     Objects.requireNonNull(embedders, "embedders");
+    Objects.requireNonNull(rerankers, "rerankers");
   }
 
   /**
-   * An environment whose embedded store embeds with the shipped default model.
+   * An environment whose embedded store reranks, when rerank is on, with the shipped default model.
+   *
+   * @param variables the environment variables
+   * @param userHome the user's home directory
+   * @param osUser the operating-system user name
+   * @param out where documents go
+   * @param err where errors and diagnostics go
+   * @param embedders the embedder an embedded store embeds with
+   */
+  public CliEnvironment(
+      Map<String, String> variables,
+      Path userHome,
+      String osUser,
+      PrintStream out,
+      PrintStream err,
+      EmbedderSource embedders) {
+    this(variables, userHome, osUser, out, err, embedders, RerankerSource.modelJars());
+  }
+
+  /**
+   * An environment whose embedded store embeds, and reranks when rerank is on, with the shipped
+   * default models.
    *
    * @param variables the environment variables
    * @param userHome the user's home directory

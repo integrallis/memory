@@ -104,9 +104,11 @@ final class EmbeddedBackend implements Backend {
   private final IsolationPolicy isolation;
   private final boolean taskOutcomeGate;
   private final boolean erasureEnabled;
+  private final RetrievalOptions retrieval;
 
   private Memory memory;
   private LazyEmbedder embedder;
+  private LazyReranker reranker;
   private VectorIndex vectors;
   private StoreLock lock;
   private boolean indexed;
@@ -119,6 +121,7 @@ final class EmbeddedBackend implements Backend {
     this.isolation = isolation(env.variables());
     this.taskOutcomeGate = flag(env.variables(), "MEMORY_TASKS_OUTCOME_GATE");
     this.erasureEnabled = flag(env.variables(), ERASURE_ENABLED);
+    this.retrieval = RetrievalOptions.of(settings);
   }
 
   /** Turns embedded erasure on, as memory.server.erasure.enabled turns the server's route on. */
@@ -214,6 +217,8 @@ final class EmbeddedBackend implements Backend {
     reported.put("isolation", isolation.describe());
     reported.put("taskOutcomeGate", String.valueOf(taskOutcomeGate));
     reported.put("erasure", erasureEnabled ? "enabled" : "disabled");
+    // Fusion, rerank and the gates (#468), under the keys memory-server's /config uses.
+    reported.putAll(retrieval.reported(env.rerankers().name()));
     if (Files.isDirectory(store)) {
       // The erasure ledger (#317), the same keys memory-server reports; read without a writer.
       var purge = open(false, false).erasurePurge();
@@ -893,8 +898,14 @@ final class EmbeddedBackend implements Backend {
           embedder.close();
         }
       } finally {
-        if (lock != null) {
-          lock.close();
+        try {
+          if (reranker != null) {
+            reranker.close();
+          }
+        } finally {
+          if (lock != null) {
+            lock.close();
+          }
         }
       }
     }
@@ -928,7 +939,19 @@ final class EmbeddedBackend implements Backend {
       embedder = new LazyEmbedder(env.embedders(), env.err());
       vectors = vectorIndex(persisted, write, index);
       var builder =
-          Memory.builder().embedder(embedder).vectorIndex(vectors).taskOutcomeGate(taskOutcomeGate);
+          Memory.builder()
+              .embedder(embedder)
+              .vectorIndex(vectors)
+              .taskOutcomeGate(taskOutcomeGate)
+              // Fusion and the two gates (#468), as memory-server sets them; defaults unchanged.
+              .retrieval(
+                  retrieval.applyTo(com.integrallis.memory.api.query.RetrievalSettings.defaults()))
+              .intentClassifier(retrieval.intentClassifier());
+      if (retrieval.rerank()) {
+        // Opened on the first recall that reaches the rerank stage, never with rerank off.
+        reranker = new LazyReranker(env.rerankers(), env.err());
+        builder.reranker(reranker, RetrievalOptions.RERANK_OVER_FETCH);
+      }
       // The journal goes to the builder, so it is attached before build() resumes any erasure or
       // runs a pass (#317): a pass with it detached would certify PURGED over its lines.
       AdmissionJournal journal;
