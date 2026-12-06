@@ -111,6 +111,14 @@ class TypeDecayTest {
     assertThatIllegalArgumentException()
         .isThrownBy(() -> TypeDecay.parse("episodic=floor:0.1"))
         .withMessageContaining("half-life");
+    // A half-life with no floor would retire nothing (maintenance retires only below a positive
+    // floor) while /config reported a decay: refused rather than silently inert (review of #601).
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> TypeDecay.parse("episodic=half-life:PT1H"))
+        .withMessageContaining("floor");
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> TypeDecay.parse("episodic=half-life:PT1H,floor:0"))
+        .withMessageContaining("floor");
     assertThatIllegalArgumentException()
         .isThrownBy(() -> TypeDecay.parse("episodic=reference;episodic=ttl:P1D"))
         .withMessageContaining("twice");
