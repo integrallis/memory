@@ -212,17 +212,57 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
    */
   void attach(
       Object memory, java.util.function.ToLongFunction<MemoryScope> epochs, String defaultSubject) {
+    Objects.requireNonNull(memory, "memory");
+    Objects.requireNonNull(epochs, "epochs");
+    Objects.requireNonNull(defaultSubject, "defaultSubject");
     synchronized (erasedBy) {
-      erasedBy.add(Objects.requireNonNull(memory, "memory"));
+      // One repository serves one memory (fifth review): stamps from two memories' epochs would
+      // let one memory's erasure keep sessions the other stamped higher. A second memory is
+      // refused: its erasures fail over this repository, never certified.
+      if (served != null && served != memory) {
+        erasedBy.add(memory);
+        System.getLogger(MemorySessionRepository.class.getName())
+            .log(
+                System.Logger.Level.ERROR,
+                "a second Memory was registered on the session repository of tenant "
+                    + tenant
+                    + "; one repository serves one Memory, so its erasures will fail");
+        return;
+      }
+      served = memory;
+      this.defaultSubject = defaultSubject;
+      this.epochs = epochs;
     }
-    this.defaultSubject = Objects.requireNonNull(defaultSubject, "defaultSubject");
-    this.epochs = Objects.requireNonNull(epochs, "epochs");
   }
 
-  /** Whether {@code memory}'s erasures reach this repository: it was registered for it. */
+  /** The memory this repository serves, the first one registered; null before. */
+  private Object served;
+
+  /** Whether {@code memory}'s erasures reach this repository: it is the memory it serves. */
   public boolean erasedBy(Object memory) {
     synchronized (erasedBy) {
-      return erasedBy.contains(memory);
+      return served != null && served == memory;
+    }
+  }
+
+  /**
+   * Whether {@code memory} was registered after another and refused (one repository, one memory).
+   */
+  public boolean refused(Object memory) {
+    synchronized (erasedBy) {
+      return served != memory && erasedBy.contains(memory);
+    }
+  }
+
+  private void requireServes(Object memory) {
+    synchronized (erasedBy) {
+      if (served != memory) {
+        throw new IllegalStateException(
+            "this MemorySessionRepository (tenant "
+                + tenant
+                + ") serves another Memory; one repository serves one Memory, so this memory's"
+                + " erasure cannot be certified over it: give each Memory its own repository");
+      }
     }
   }
 
@@ -742,6 +782,50 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
    */
   public int eraseSegment(
       MemoryScope segment, String defaultSubject, Instant erasedAt, long segmentEpoch) {
+    return eraseSegment(segment, defaultSubject, erasedAt, segmentEpoch, served);
+  }
+
+  /**
+   * {@link #eraseSegment(MemoryScope, String, Instant, long)} for the erasure of {@code memory},
+   * which must be the memory this repository serves; and refused, without deleting anything, when a
+   * session of the segment is stamped above the memory's current epoch for it (fifth review): the
+   * memory and the session store then disagree (a memory without a data directory across a restart,
+   * or one restored older than the session store), and guessing could certify an erasure that kept
+   * a session. The erasure stays uncertified until the stores agree.
+   */
+  int eraseSegment(
+      MemoryScope segment,
+      String defaultSubject,
+      Instant erasedAt,
+      long segmentEpoch,
+      Object memory) {
+    requireServes(memory);
+    var source = epochs;
+    if (source != null && tenant.equals(segment.tenantId())) {
+      long current = source.applyAsLong(segment.segment());
+      for (var key : documents.keysWithPrefix(sessionPrefix)) {
+        var stored = documents.get(key).map(this::decodeSession).orElse(null);
+        if (stored == null || stored.epoch() == null || stored.epoch() <= current) {
+          continue;
+        }
+        var owner = principalName(stored.session()).orElse(defaultSubject);
+        if (MemoryScope.of(tenant, owner).segment().equals(segment.segment())) {
+          throw new IllegalStateException(
+              "the session store and the memory disagree on the erasure epoch of segment "
+                  + segment.tenantId()
+                  + "/"
+                  + segment.scopeId()
+                  + ": session "
+                  + stored.session().id()
+                  + " is stamped "
+                  + stored.epoch()
+                  + " but the memory is at "
+                  + current
+                  + " (a memory without a data directory across a restart, or one restored"
+                  + " older than the session store); the erasure stays uncertified");
+        }
+      }
+    }
     Objects.requireNonNull(segment, "segment");
     Objects.requireNonNull(defaultSubject, "defaultSubject");
     Objects.requireNonNull(erasedAt, "erasedAt");

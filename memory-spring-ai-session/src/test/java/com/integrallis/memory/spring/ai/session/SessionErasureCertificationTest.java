@@ -547,6 +547,8 @@ class SessionErasureCertificationTest {
         assertThat(memory.engine().erasureEpoch(SEGMENT)).isZero();
       }
       copyTree(memoryDir, memoryBackup);
+      // A restart: a new repository for the new memory (one repository serves one memory).
+      repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
       try (var memory = memoryWith(repository).persistentIn(memoryDir).build()) {
         memory.erase(JORDAN, SEGMENT, "req-a");
         memory.erase(JORDAN, SEGMENT, "req-b");
@@ -598,21 +600,24 @@ class SessionErasureCertificationTest {
             .build();
     try (var first = memoryWith(repository).build();
         var second = memoryWith(repository).build()) {
+      assertThat(repository.erasedBy(first)).isTrue();
+      assertThat(repository.erasedBy(second)).isFalse();
+      assertThat(repository.refused(second)).isTrue();
+      // The second memory's erasures are refused, never certified over this repository, so they
+      // raise no epoch the sessions would be stamped from.
       for (int i = 0; i < 3; i++) {
-        second.erase(JORDAN, SEGMENT, "second-" + i);
+        var request = "second-" + i;
+        assertThatThrownBy(() -> second.erase(JORDAN, SEGMENT, request))
+            .hasStackTraceContaining("serves another Memory");
+        assertThat(status(second, request)).isEqualTo(PurgeStatus.BEGUN);
       }
       chat(repository, "jordan", "c1", "My SSN is " + SSN + ".");
 
-      assertThat(repository.erasedBy(first)).isTrue();
-      assertThat(repository.erasedBy(second)).isFalse();
       // Stamped from the memory it serves, so the first memory's erasure removes the session.
       first.erase(JORDAN, SEGMENT, "first-1");
       first.purgePending();
       assertThat(repository.findById("c1")).isNull();
       assertThat(status(first, "first-1")).isEqualTo(PurgeStatus.PURGED);
-      // The second memory's erasures are refused, never certified over this repository.
-      assertThatThrownBy(() -> second.erase(JORDAN, SEGMENT, "second-3"))
-          .hasStackTraceContaining("serves another Memory");
     }
   }
 }
