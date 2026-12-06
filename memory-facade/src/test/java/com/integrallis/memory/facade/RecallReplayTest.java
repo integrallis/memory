@@ -265,7 +265,7 @@ class RecallReplayTest {
       var replay = replay(memory, USER, JORDAN, QUERY, 2, MemoryFilter.any(), "", recorded);
       assertThat(replay.replayed().admitted()).isEmpty();
       assertThat(replay.replayed().excluded()).isEmpty();
-      assertThat(replay.replayed().unreadable()).isZero();
+      assertThat(replay.replayed().unreadable()).hasValue(0);
       assertThat(replay.differences())
           .hasSize(2)
           .allSatisfy(
@@ -381,6 +381,8 @@ class RecallReplayTest {
           .as("a replay does not move the next")
           .isEqualTo(first.differences());
       assertThat(second.replayed().admitted()).isEqualTo(first.replayed().admitted());
+      // An agent is not told how many candidates it may not read (owner decision 2026-12-06).
+      assertThat(first.replayed().unreadable()).isEmpty();
       assertThat(lines)
           .as(
               "journal lines a replay writes are dated when it ran, never at the manifest's instant")
@@ -450,7 +452,7 @@ class RecallReplayTest {
               recorded.erasureEpoch(),
               many,
               java.util.List.of(),
-              0);
+              java.util.OptionalInt.of(0));
       assertThatIllegalArgumentException()
           .isThrownBy(
               () -> memory.replayRecall(USER, JORDAN, QUERY, 2, MemoryFilter.any(), "", oversized))
@@ -473,7 +475,7 @@ class RecallReplayTest {
               recorded.erasureEpoch(),
               recorded.admitted(),
               excludedMany,
-              0);
+              java.util.OptionalInt.of(0));
       assertThatIllegalArgumentException()
           .isThrownBy(() -> memory.compareReplay(USER, JORDAN, oversizedExcluded, recorded))
           .withMessageContaining(String.valueOf(RecallReplay.MAX_ENTRIES));
@@ -486,7 +488,16 @@ class RecallReplayTest {
       memory.remember(USER, note("a", "The release ships Friday.", T0));
       var empty =
           new com.integrallis.memory.api.query.RecallManifest(
-              "h", "v", 2, T0, T0, T0, 1, java.util.List.of(), java.util.List.of(), 0);
+              "h",
+              "v",
+              2,
+              T0,
+              T0,
+              T0,
+              1,
+              java.util.List.of(),
+              java.util.List.of(),
+              java.util.OptionalInt.of(0));
       var recorded =
           new com.integrallis.memory.api.query.RecallManifest(
               "h",
@@ -502,7 +513,7 @@ class RecallReplayTest {
                   new com.integrallis.memory.api.query.RecallManifest.Admitted(
                       "gone", "semantic", "", T0, "y", 1)),
               java.util.List.of(),
-              0);
+              java.util.OptionalInt.of(0));
       var differences = byId(memory.compareReplay(USER, JORDAN, recorded, empty));
       assertThat(differences.get("a").cause()).isEqualTo(RecallReplay.Cause.RANKING);
       assertThat(differences.get("gone").cause()).isEqualTo(RecallReplay.Cause.ERASED);

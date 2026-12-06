@@ -499,7 +499,16 @@ class AgentIsolationConformanceTest {
             (x, who) -> {
               var empty =
                   new com.integrallis.memory.api.query.RecallManifest(
-                      "h", "v", 1, T1, T1, T1, 0, java.util.List.of(), java.util.List.of(), 0);
+                      "h",
+                      "v",
+                      1,
+                      T1,
+                      T1,
+                      T1,
+                      0,
+                      java.util.List.of(),
+                      java.util.List.of(),
+                      java.util.OptionalInt.of(0));
               var forged =
                   new com.integrallis.memory.api.query.RecallManifest(
                       "h",
@@ -513,7 +522,7 @@ class AgentIsolationConformanceTest {
                           new com.integrallis.memory.api.query.RecallManifest.Admitted(
                               "p1", "semantic", "planner", T0, "x", 1)),
                       java.util.List.of(),
-                      0);
+                      java.util.OptionalInt.of(0));
               return x.memory.compareReplay(who, JORDAN, forged, empty).differences().stream()
                   .anyMatch(
                       d -> d.cause() != com.integrallis.memory.api.query.RecallReplay.Cause.GONE);
