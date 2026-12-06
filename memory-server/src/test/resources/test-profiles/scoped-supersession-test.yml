@@ -1,0 +1,21 @@
+# A test profile for #39: supersession scoped to the semantic and entity types. Every other field is
+# at its default.
+name: scoped-supersession-test
+admission:
+  supersede: true
+  may-admit: ALL
+  may-supersede: ALL
+  scopes: ""
+  supersede-types: "semantic,entity"
+isolation:
+  require-agent: false
+  require-session: false
+  agent-private: false
+  grants: ""
+validation:
+  validator: none
+  file-root: ""
+events:
+  enabled: false
+review:
+  enabled: false

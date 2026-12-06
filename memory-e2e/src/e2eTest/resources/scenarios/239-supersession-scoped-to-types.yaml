@@ -1,0 +1,46 @@
+name: supersession-scoped-to-types
+source: "#39; memory.server.admission.supersede-types (MemoryStore.typeConflictBearing, installed by ProfileApplier.afterBuild), reported on /api/v1/config as supersedeTypes"
+story: >-
+  An operator scopes supersession to semantic memories. A corrected semantic fact retires the old
+  one; two episodic records about the same thing are both kept, because an event that happened is
+  not contradicted by a later one. With the scope removed, every type supersedes again, as before.
+# Synthetic functional fixture, not a benchmark. The claims are stated on POST /api/v1/memories
+# (subject, predicate, object), so no extraction model is involved.
+server:
+  env:
+    MEMORY_ADMISSION_SUPERSEDE_TYPES: semantic
+  config:
+    facts: "false"
+    supersede: "true"
+# supersedeTypes changes across the restart, so it is asserted in config steps.
+steps:
+  - config: {}
+    expect:
+      fields: {data.supersedeTypes: semantic, data.profile.admission.supersede-types: semantic}
+  - note: a semantic correction retires the earlier fact
+    remember: {userId: avery, authority: HUMAN, type: semantic, text: "Avery's manager is Sam.", subject: Avery, predicate: manager, object: Sam, occurredAt: "2026-01-01T00:00:00Z"}
+    save: {oldFact: data.id}
+  - remember: {userId: avery, authority: HUMAN, type: semantic, text: "Avery's manager is now Kim.", subject: Avery, predicate: manager, object: Kim, occurredAt: "2026-06-01T00:00:00Z"}
+    save: {newFact: data.id}
+  - get: {type: semantic, id: "${oldFact}", userId: avery}
+    expect:
+      fields: {data.metadata.supersededBy: "${newFact}"}
+  - note: an episodic record on the same key is stored beside the earlier one
+    remember: {userId: avery, authority: HUMAN, type: episodic, text: "Avery met Sam for the review.", subject: Avery, predicate: met, object: Sam, occurredAt: "2026-01-02T00:00:00Z"}
+    save: {firstMeeting: data.id}
+  - remember: {userId: avery, authority: HUMAN, type: episodic, text: "Avery met Kim for the review.", subject: Avery, predicate: met, object: Kim, occurredAt: "2026-06-02T00:00:00Z"}
+  - get: {type: episodic, id: "${firstMeeting}", userId: avery}
+    expect:
+      fields: {data.metadata.supersededBy: <absent>, data.validTo: <absent>}
+  - restart: {env: {MEMORY_ADMISSION_SUPERSEDE_TYPES: ""}}
+  - config: {}
+    expect:
+      fields: {data.supersedeTypes: all, data.profile.admission.supersede-types: all}
+  - note: unscoped, the default, an episodic record on a key supersedes as before
+    remember: {userId: blair, authority: HUMAN, type: episodic, text: "Blair met Sam for the review.", subject: Blair, predicate: met, object: Sam, occurredAt: "2026-01-02T00:00:00Z"}
+    save: {blairFirst: data.id}
+  - remember: {userId: blair, authority: HUMAN, type: episodic, text: "Blair met Kim for the review.", subject: Blair, predicate: met, object: Kim, occurredAt: "2026-06-02T00:00:00Z"}
+    save: {blairSecond: data.id}
+  - get: {type: episodic, id: "${blairFirst}", userId: blair}
+    expect:
+      fields: {data.metadata.supersededBy: "${blairSecond}"}
