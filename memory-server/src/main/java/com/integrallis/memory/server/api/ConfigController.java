@@ -323,6 +323,9 @@ public class ConfigController {
     config.put("sessionStagedOverwritten", String.valueOf(discards.stagedOverwritten()));
     // Task scopes (#292): the outcome gate, and the staged notes each kind of task end discarded.
     config.put("taskOutcomeGate", String.valueOf(memory.taskOutcomeGate()));
+    // Packed recall context (#73): the strategy and the ceiling POST /memories/context applies.
+    config.put("contextPacking", memory.contextStrategy().configName());
+    config.put("contextBudgetTokens", String.valueOf(memory.contextBudgetTokens()));
     config.put("sessionStagedFailed", String.valueOf(discards.stagedFailed()));
     config.put("sessionStagedAbandoned", String.valueOf(discards.stagedAbandoned()));
     config.put("sessionStagedUnverified", String.valueOf(discards.stagedUnverified()));

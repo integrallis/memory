@@ -99,6 +99,7 @@ public final class Memory implements AutoCloseable {
   private final Map<String, Long> tornBytesDropped;
   private final DocumentStore attachmentStore;
   private final boolean taskOutcomeGate;
+  private final com.integrallis.memory.core.packing.ContextAssembler contextAssembler;
   private final com.integrallis.memory.store.embedded.StoreDirectoryLock directoryLock;
 
   /** The durable storage the stores came from (#61), closed after them; {@code null} if none. */
@@ -137,6 +138,11 @@ public final class Memory implements AutoCloseable {
     engine.intentClassifier(builder.intentClassifier);
     this.attachmentStore = builder.attachmentStore;
     this.taskOutcomeGate = builder.taskOutcomeGate;
+    this.contextAssembler =
+        com.integrallis.memory.core.packing.ContextAssembler.builder()
+            .strategy(builder.contextStrategy)
+            .budgetTokens(builder.contextBudgetTokens)
+            .build();
     this.secured =
         new SecuredMemoryStore(
             engine,
@@ -2610,6 +2616,28 @@ public final class Memory implements AutoCloseable {
     return taskOutcomeGate;
   }
 
+  /**
+   * Packs ranked memories into the context a model reads, under the builder's {@link
+   * Builder#contextPacking} (#73). The ceiling is enforced here, by the declared rule of {@link
+   * com.integrallis.memory.core.packing.ContextAssembler}: memories past the budget are dropped
+   * from the tail and listed in {@link com.integrallis.memory.api.packing.PackedContext#dropped()}.
+   *
+   * @param ranked memories best first, as {@link #recall} returned them
+   */
+  public com.integrallis.memory.api.packing.PackedContext packContext(List<MemoryRecord> ranked) {
+    return contextAssembler.assemble(ranked, "");
+  }
+
+  /** The packing strategy {@link #packContext} uses (#73); greedy unless the builder set one. */
+  public com.integrallis.memory.api.packing.PackingStrategy contextStrategy() {
+    return contextAssembler.strategy();
+  }
+
+  /** The ceiling {@link #packContext} enforces, in tokens (#73); 0 when none was set. */
+  public int contextBudgetTokens() {
+    return contextAssembler.budgetTokens();
+  }
+
   Object taskLock() {
     return taskLock;
   }
@@ -3012,6 +3040,9 @@ public final class Memory implements AutoCloseable {
     private com.integrallis.memory.core.dreaming.DreamCadence.Ticker dreamTicker =
         com.integrallis.memory.core.dreaming.DreamCadence.Ticker.daemon();
     private boolean taskOutcomeGate;
+    private com.integrallis.memory.api.packing.PackingStrategy contextStrategy =
+        com.integrallis.memory.api.packing.PackingStrategy.GREEDY;
+    private int contextBudgetTokens;
     private com.integrallis.memory.api.inference.IntentClassifier intentClassifier;
 
     public Builder embedder(Embedder embedder) {
@@ -3312,6 +3343,23 @@ public final class Memory implements AutoCloseable {
      */
     public Builder taskOutcomeGate(boolean on) {
       this.taskOutcomeGate = on;
+      return this;
+    }
+
+    /**
+     * How {@link Memory#packContext} packs recalled memories, and its ceiling in tokens (#73).
+     * Greedy with no ceiling (0) unless given. Which strategy answers better, and at what budget,
+     * is unmeasured.
+     *
+     * @throws IllegalArgumentException if the budget is negative
+     */
+    public Builder contextPacking(
+        com.integrallis.memory.api.packing.PackingStrategy strategy, int budgetTokens) {
+      if (budgetTokens < 0) {
+        throw new IllegalArgumentException("budgetTokens must not be negative: " + budgetTokens);
+      }
+      this.contextStrategy = Objects.requireNonNull(strategy, "strategy");
+      this.contextBudgetTokens = budgetTokens;
       return this;
     }
 

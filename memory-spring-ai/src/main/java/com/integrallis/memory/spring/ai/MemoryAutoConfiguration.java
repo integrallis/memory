@@ -191,6 +191,11 @@ public class MemoryAutoConfiguration {
             MemoryScope.of(properties.getTenant(), properties.getSubject()))
         .embedder(embedder)
         .limit(properties.getRecall().getLimit())
+        // #73: the injected context's ceiling and packing, enforced by the library.
+        .budgetTokens(properties.getRecall().getBudgetTokens())
+        .packing(
+            com.integrallis.memory.api.packing.PackingStrategy.parse(
+                properties.getRecall().getPacking()))
         .build();
   }
 }

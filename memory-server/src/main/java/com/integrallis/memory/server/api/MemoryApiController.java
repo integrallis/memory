@@ -929,6 +929,23 @@ public class MemoryApiController {
         .body(ApiResponse.success(new Explained(page, ManifestView.of(searched.manifest()))));
   }
 
+  /**
+   * Packed recall context (#73): the page {@code /search} would answer with, packed by the library
+   * under {@code memory.server.context.packing} and {@code memory.server.context.budget-tokens}.
+   * Greedy fill injects whole memories; the index injects one line per memory, each opened by id
+   * through {@code GET /{type}/{id}}. What did not fit is named in {@code dropped}.
+   */
+  @PostMapping("/context")
+  public ResponseEntity<ApiResponse<com.integrallis.memory.server.api.dto.ContextResponse>>
+      packedContext(@Valid @RequestBody SearchRequest request) {
+    var searched = search(request, false);
+    var packed = memory.packContext(searched.page());
+    return ResponseEntity.ok()
+        .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
+        .body(
+            ApiResponse.success(com.integrallis.memory.server.api.dto.ContextResponse.of(packed)));
+  }
+
   /** A search's page, its scope, and its manifest when one was asked for. */
   private record Searched(
       MemoryScope scope,
