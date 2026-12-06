@@ -1,0 +1,631 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.spring.ai.session;
+
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.store.DocumentStore;
+import com.integrallis.memory.store.embedded.FileDocumentStore;
+import com.integrallis.memory.store.embedded.StoreDirectoryLock;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.WeakHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
+import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventType;
+import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
+import org.springframework.ai.session.SessionEvent;
+import org.springframework.ai.session.SessionRepository;
+import org.springframework.ai.session.support.SessionEventCodec;
+
+/**
+ * Spring AI's {@link SessionRepository} on memory's own store (#444): a session's metadata and its
+ * append-only event log are entries of a {@link DocumentStore}, so an application's conversation
+ * log and its long-term memory are kept by one storage engine, with no second database.
+ *
+ * <p><b>Tenancy.</b> A repository is bound to one memory tenant, and every key it reads or writes
+ * is under that tenant. Two repositories of different tenants over one store share nothing: the
+ * same session id, principal or event id in one is invisible to, and cannot be appended to, deleted
+ * or expired from, the other. The Spring AI interface has no tenant argument, so an application
+ * serving several tenants builds one repository per tenant. Who owns a session is, as Spring AI
+ * defines it, the {@link SessionAttributes#PRINCIPAL_NAME} attribute of its metadata; {@link
+ * #principalOf} and {@link #scopeOf} map it onto memory's {@link Principal} and {@link MemoryScope}
+ * in this repository's tenant.
+ *
+ * <p><b>Layout and atomicity.</b> Each session is one record holding its creation time, expiry,
+ * metadata, event version and event count. Each event is a record of its own under the session's
+ * sequence number, and each event id has an index record naming its session and sequence. An append
+ * writes the events and their index records first and the session record last: the session record
+ * is the commit. A reader takes only the events the session record counts, and an index record
+ * counts only when its sequence is committed and holds that id, so an append cut short by a crash
+ * leaves nothing visible and nothing that looks like a replay. Writes to one session are serialised
+ * by a lock shared by every repository over the same store in this process; the embedded store has
+ * a single writing process ({@link StoreDirectoryLock}).
+ *
+ * <p><b>Reads.</b> {@link #findEvents} reads the session's committed log and hands it to {@link
+ * EventFilter#apply}, the reference implementation; {@link #searchEvents} is the interface's
+ * default over that read. {@link #findByMetadata} reads every session record of the tenant, so it
+ * answers for every metadata key, not only the principal. Event and message payloads are encoded
+ * with Spring AI's own {@link SessionEventCodec}, the one its JDBC repository uses.
+ *
+ * <p>Timestamps are kept to the microsecond, as Spring AI's stores keep them.
+ */
+public final class MemorySessionRepository implements SessionRepository, AutoCloseable {
+
+  private static final String NAMESPACE = "spring-ai-session";
+  private static final int STRIPES = 64;
+
+  /** Lock stripes per store, shared by every repository over it in this process. */
+  private static final Map<DocumentStore, ReentrantLock[]> LOCKS =
+      Collections.synchronizedMap(new WeakHashMap<>());
+
+  private final DocumentStore documents;
+  private final String tenant;
+  private final SessionEventCodec codec;
+  private final ReentrantLock[] locks;
+  private final String sessionPrefix;
+  private final String eventPrefix;
+  private final String idPrefix;
+  private final AutoCloseable[] owned;
+
+  private MemorySessionRepository(
+      DocumentStore documents, String tenant, SessionEventCodec codec, AutoCloseable... owned) {
+    this.documents = documents;
+    this.tenant = tenant;
+    this.codec = codec;
+    this.owned = owned;
+    this.locks =
+        LOCKS.computeIfAbsent(
+            documents,
+            store -> {
+              var stripes = new ReentrantLock[STRIPES];
+              for (int i = 0; i < STRIPES; i++) {
+                stripes[i] = new ReentrantLock();
+              }
+              return stripes;
+            });
+    var root = NAMESPACE + "/" + encode(tenant) + "/";
+    this.sessionPrefix = root + "s/";
+    this.eventPrefix = root + "e/";
+    this.idPrefix = root + "i/";
+  }
+
+  public static Builder builder() {
+    return new Builder();
+  }
+
+  /** The memory tenant every session of this repository belongs to. */
+  public String tenant() {
+    return tenant;
+  }
+
+  /**
+   * The memory principal that owns {@code session}: the user its {@link
+   * SessionAttributes#PRINCIPAL_NAME} attribute names, in this repository's tenant; empty for a
+   * session without one.
+   */
+  public Optional<Principal> principalOf(Session session) {
+    return principalName(session).map(name -> Principal.user(name, tenant));
+  }
+
+  /**
+   * The working-memory scope of {@code session}: its owner's scope in this repository's tenant,
+   * narrowed to the session; empty for a session without a principal.
+   */
+  public Optional<MemoryScope> scopeOf(Session session) {
+    return principalName(session)
+        .map(name -> MemoryScope.of(tenant, name).withSession(session.id()));
+  }
+
+  private static Optional<String> principalName(Session session) {
+    Objects.requireNonNull(session, "session");
+    var name = SessionAttributes.principalName(session);
+    return name == null || name.isBlank() ? Optional.empty() : Optional.of(name);
+  }
+
+  // ---------------------------------------------------------------- sessions
+
+  @Override
+  public Session save(Session session) {
+    Objects.requireNonNull(session, "session");
+    return locked(
+        session.id(),
+        () -> {
+          var existing = readSession(session.id());
+          if (existing == null) {
+            removeLeftovers(session.id());
+            var created = new Stored(session, 0, 0);
+            writeSession(created);
+            return created.session();
+          }
+          var updated =
+              Session.builder()
+                  .id(session.id())
+                  .createdAt(existing.session().createdAt())
+                  .expiresAt(session.expiresAt())
+                  .metadata(session.metadata())
+                  .build();
+          writeSession(new Stored(updated, existing.version(), existing.count()));
+          return readSession(session.id()).session();
+        });
+  }
+
+  @Override
+  public boolean saveIfAbsent(Session session) {
+    Objects.requireNonNull(session, "session");
+    return locked(
+        session.id(),
+        () -> {
+          if (readSession(session.id()) != null) {
+            return false;
+          }
+          removeLeftovers(session.id());
+          writeSession(new Stored(session, 0, 0));
+          return true;
+        });
+  }
+
+  @Override
+  public Session findById(String sessionId) {
+    requireId(sessionId);
+    var stored = readSession(sessionId);
+    return stored == null ? null : stored.session();
+  }
+
+  @Override
+  public List<Session> findByMetadata(String name, String value) {
+    if (name == null || name.isBlank()) {
+      throw new IllegalArgumentException("name must not be null or empty");
+    }
+    Objects.requireNonNull(value, "value");
+    var found = new ArrayList<Session>();
+    for (var key : documents.keysWithPrefix(sessionPrefix)) {
+      var json = documents.get(key);
+      if (json.isEmpty()) {
+        continue;
+      }
+      var session = decodeSession(json.get()).session();
+      var held = session.metadata().get(name);
+      if (held != null && value.equals(String.valueOf(held))) {
+        found.add(session);
+      }
+    }
+    found.sort(Comparator.comparing(Session::createdAt).thenComparing(Session::id));
+    return List.copyOf(found);
+  }
+
+  @Override
+  public void delete(String sessionId) {
+    requireId(sessionId);
+    locked(
+        sessionId,
+        () -> {
+          var stored = readSession(sessionId);
+          if (stored != null) {
+            remove(stored);
+          }
+          return null;
+        });
+  }
+
+  @Override
+  public int deleteExpiredSessions(Instant before) {
+    Objects.requireNonNull(before, "before");
+    int deleted = 0;
+    for (var key : documents.keysWithPrefix(sessionPrefix)) {
+      var sessionId = decode(key.substring(sessionPrefix.length()));
+      // Decided under the session's lock on its current record, so an expiry a concurrent save
+      // extended is kept.
+      boolean expired =
+          locked(
+              sessionId,
+              () -> {
+                var stored = readSession(sessionId);
+                if (stored == null) {
+                  return false;
+                }
+                var expiresAt = stored.session().expiresAt();
+                if (expiresAt == null || !expiresAt.isBefore(before)) {
+                  return false;
+                }
+                remove(stored);
+                return true;
+              });
+      if (expired) {
+        deleted++;
+      }
+    }
+    return deleted;
+  }
+
+  // ---------------------------------------------------------------- events
+
+  @Override
+  public void appendEvent(SessionEvent event) {
+    Objects.requireNonNull(event, "event");
+    var sessionId = event.getSessionId();
+    locked(
+        sessionId,
+        () -> {
+          var stored = readSession(sessionId);
+          if (stored == null) {
+            throw new IllegalArgumentException("Session not found: " + sessionId);
+          }
+          var holder = holderOf(event.getId());
+          if (holder != null) {
+            if (holder.equals(sessionId)) {
+              return null; // a retried append: nothing is written and the version stands
+            }
+            throw new IllegalStateException(
+                "Event id '" + event.getId() + "' is used by another session");
+          }
+          writeEvent(stored.count(), event);
+          writeSession(new Stored(stored.session(), stored.version() + 1, stored.count() + 1));
+          return null;
+        });
+  }
+
+  @Override
+  public boolean appendEvents(String sessionId, List<SessionEvent> events, long expectedVersion) {
+    requireId(sessionId);
+    Objects.requireNonNull(events, "events");
+    if (events.isEmpty()) {
+      throw new IllegalArgumentException("events must not be empty");
+    }
+    return locked(
+        sessionId,
+        () -> {
+          var stored = readSession(sessionId);
+          if (stored == null) {
+            throw new IllegalArgumentException("Session not found: " + sessionId);
+          }
+          if (stored.version() != expectedVersion) {
+            return false;
+          }
+          // Everything is checked before anything is written.
+          var ids = new HashSet<String>();
+          for (var event : events) {
+            Objects.requireNonNull(event, "event");
+            if (!sessionId.equals(event.getSessionId())) {
+              throw new IllegalArgumentException(
+                  "Event '"
+                      + event.getId()
+                      + "' belongs to session '"
+                      + event.getSessionId()
+                      + "'");
+            }
+            if (!ids.add(event.getId())) {
+              throw new IllegalArgumentException(
+                  "Event id '" + event.getId() + "' appears twice in the batch");
+            }
+            var holder = holderOf(event.getId());
+            if (holder != null) {
+              throw new IllegalArgumentException(
+                  "Event id '"
+                      + event.getId()
+                      + "' is already in the log of session "
+                      + (holder.equals(sessionId) ? sessionId : "another session"));
+            }
+          }
+          long sequence = stored.count();
+          for (var event : events) {
+            writeEvent(sequence++, event);
+          }
+          writeSession(new Stored(stored.session(), stored.version() + 1, sequence));
+          return true;
+        });
+  }
+
+  @Override
+  public long getEventVersion(String sessionId) {
+    requireId(sessionId);
+    var stored = readSession(sessionId);
+    return stored == null ? 0L : stored.version();
+  }
+
+  @Override
+  public List<SessionEvent> findEvents(String sessionId, EventFilter filter) {
+    requireId(sessionId);
+    Objects.requireNonNull(filter, "filter");
+    return filter.apply(log(sessionId));
+  }
+
+  /** The committed log of the session, oldest first; empty for an unknown session. */
+  private List<SessionEvent> log(String sessionId) {
+    return locked(
+        sessionId,
+        () -> {
+          var stored = readSession(sessionId);
+          if (stored == null) {
+            return List.of();
+          }
+          var events = new ArrayList<SessionEvent>((int) Math.min(stored.count(), 1 << 16));
+          for (long sequence = 0; sequence < stored.count(); sequence++) {
+            documents
+                .get(eventKey(sessionId, sequence))
+                .ifPresent(json -> events.add(decodeEvent(json)));
+          }
+          return events;
+        });
+  }
+
+  /** Releases the store and directory lock this repository opened; nothing for a given store. */
+  @Override
+  public void close() {
+    RuntimeException failure = null;
+    for (var resource : owned) {
+      try {
+        resource.close();
+      } catch (Exception e) {
+        if (failure == null) {
+          failure = new IllegalStateException("cannot close the session store", e);
+        } else {
+          failure.addSuppressed(e);
+        }
+      }
+    }
+    if (failure != null) {
+      throw failure;
+    }
+  }
+
+  // ---------------------------------------------------------------- storage
+
+  /** A session record: the session, its event version and the number of events committed. */
+  private record Stored(Session session, long version, long count) {}
+
+  private Stored readSession(String sessionId) {
+    return documents.get(sessionKey(sessionId)).map(this::decodeSession).orElse(null);
+  }
+
+  private void writeSession(Stored stored) {
+    var session = stored.session();
+    var record = new LinkedHashMap<String, Object>();
+    record.put("id", session.id());
+    record.put("createdAt", micros(session.createdAt()).toString());
+    record.put("expiresAt", session.expiresAt() == null ? null : session.expiresAt().toString());
+    record.put("metadata", session.metadata());
+    record.put("version", stored.version());
+    record.put("count", stored.count());
+    documents.put(sessionKey(session.id()), codec.toJson(record));
+  }
+
+  private Stored decodeSession(String json) {
+    var record = codec.fromJsonMap(json);
+    var expiresAt = (String) record.get("expiresAt");
+    @SuppressWarnings("unchecked")
+    var metadata = (Map<String, Object>) record.getOrDefault("metadata", Map.of());
+    var session =
+        Session.builder()
+            .id((String) record.get("id"))
+            .createdAt(Instant.parse((String) record.get("createdAt")))
+            .expiresAt(expiresAt == null ? null : Instant.parse(expiresAt))
+            .metadata(metadata == null ? Map.of() : metadata)
+            .build();
+    return new Stored(session, number(record.get("version")), number(record.get("count")));
+  }
+
+  /** Writes the event at {@code sequence} and its id's index record; the caller commits. */
+  private void writeEvent(long sequence, SessionEvent event) {
+    var encoded = codec.encode(event);
+    var record = new LinkedHashMap<String, Object>();
+    record.put("id", event.getId());
+    record.put("sessionId", event.getSessionId());
+    record.put("timestamp", micros(event.getTimestamp()).toString());
+    record.put("type", encoded.type().name());
+    record.put("messageType", encoded.messageType() == null ? null : encoded.messageType().name());
+    record.put("text", encoded.text());
+    record.put("payload", encoded.payload());
+    record.put("metadata", event.getMetadata());
+    documents.put(eventKey(event.getSessionId(), sequence), codec.toJson(record));
+    documents.put(idKey(event.getId()), sequence + " " + event.getSessionId());
+  }
+
+  private SessionEvent decodeEvent(String json) {
+    var record = codec.fromJsonMap(json);
+    var messageType = (String) record.get("messageType");
+    var builder =
+        codec.decode(
+            new SessionEventCodec.EncodedEvent(
+                EventType.of((String) record.get("type")),
+                messageType == null ? null : MessageType.valueOf(messageType),
+                (String) record.get("text"),
+                (String) record.get("payload")));
+    @SuppressWarnings("unchecked")
+    var metadata = (Map<String, Object>) record.get("metadata");
+    return builder
+        .id((String) record.get("id"))
+        .sessionId((String) record.get("sessionId"))
+        .timestamp(Instant.parse((String) record.get("timestamp")))
+        .metadata(metadata == null ? Map.of() : new HashMap<>(metadata))
+        .build();
+  }
+
+  /**
+   * The session whose committed log holds {@code eventId}, or null. An index record left by an
+   * append that never committed names a sequence its session does not count, or one a later append
+   * reused for another event, and holds nothing.
+   */
+  private String holderOf(String eventId) {
+    var entry = documents.get(idKey(eventId));
+    if (entry.isEmpty()) {
+      return null;
+    }
+    var value = entry.get();
+    var space = value.indexOf(' ');
+    long sequence = Long.parseLong(value.substring(0, space));
+    var sessionId = value.substring(space + 1);
+    var stored = readSession(sessionId);
+    if (stored == null || sequence >= stored.count()) {
+      return null;
+    }
+    var event = documents.get(eventKey(sessionId, sequence));
+    if (event.isEmpty() || !eventId.equals(codec.fromJsonMap(event.get()).get("id"))) {
+      return null;
+    }
+    return sessionId;
+  }
+
+  /** Deletes the session record first, so the session is gone at once, then its log. */
+  private void remove(Stored stored) {
+    var sessionId = stored.session().id();
+    documents.delete(sessionKey(sessionId));
+    removeLeftovers(sessionId);
+  }
+
+  /**
+   * Deletes every event record under {@code sessionId} and the index records naming it: a deleted
+   * session's log, or what a crash left of one, so that a session created again under that id
+   * starts empty.
+   */
+  private void removeLeftovers(String sessionId) {
+    for (var key : documents.keysWithPrefix(eventPrefix + encode(sessionId) + "/")) {
+      documents
+          .get(key)
+          .map(json -> (String) codec.fromJsonMap(json).get("id"))
+          .ifPresent(
+              eventId -> {
+                var index = documents.get(idKey(eventId));
+                if (index.isPresent() && index.get().endsWith(" " + sessionId)) {
+                  documents.delete(idKey(eventId));
+                }
+              });
+      documents.delete(key);
+    }
+  }
+
+  private String sessionKey(String sessionId) {
+    return sessionPrefix + encode(sessionId);
+  }
+
+  private String eventKey(String sessionId, long sequence) {
+    return eventPrefix + encode(sessionId) + "/" + String.format("%019d", sequence);
+  }
+
+  private String idKey(String eventId) {
+    return idPrefix + encode(eventId);
+  }
+
+  private <T> T locked(String sessionId, Supplier<T> body) {
+    var lock = locks[Math.floorMod(Objects.hash(tenant, sessionId), STRIPES)];
+    lock.lock();
+    try {
+      return body.get();
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private static void requireId(String sessionId) {
+    if (sessionId == null || sessionId.isEmpty()) {
+      throw new IllegalArgumentException("sessionId must not be null or empty");
+    }
+  }
+
+  private static Instant micros(Instant instant) {
+    return instant.truncatedTo(ChronoUnit.MICROS);
+  }
+
+  private static long number(Object value) {
+    return value == null ? 0L : ((Number) value).longValue();
+  }
+
+  /** Percent-encodes a key component, so no id or tenant can reach into another's key range. */
+  private static String encode(String component) {
+    return URLEncoder.encode(component, StandardCharsets.UTF_8);
+  }
+
+  private static String decode(String component) {
+    return java.net.URLDecoder.decode(component, StandardCharsets.UTF_8);
+  }
+
+  /** Assembles a repository over a given store, or over its own store in a directory. */
+  public static final class Builder {
+    private DocumentStore documents;
+    private Path directory;
+    private String tenant;
+    private SessionEventCodec codec;
+
+    private Builder() {}
+
+    /** The store the sessions are kept in; the caller owns it and closes it. */
+    public Builder documents(DocumentStore documents) {
+      this.documents = Objects.requireNonNull(documents, "documents");
+      this.directory = null;
+      return this;
+    }
+
+    /**
+     * Keeps the sessions in their own append-only log in {@code directory}, which the repository
+     * locks against a second writer ({@link StoreDirectoryLock}) and releases on {@link #close}.
+     */
+    public Builder persistentIn(Path directory) {
+      this.directory = Objects.requireNonNull(directory, "directory");
+      this.documents = null;
+      return this;
+    }
+
+    /** The memory tenant the sessions belong to; required. */
+    public Builder tenant(String tenant) {
+      this.tenant = Objects.requireNonNull(tenant, "tenant");
+      return this;
+    }
+
+    /** The JSON codec of events and metadata; Spring AI's default when not given. */
+    public Builder codec(SessionEventCodec codec) {
+      this.codec = Objects.requireNonNull(codec, "codec");
+      return this;
+    }
+
+    public MemorySessionRepository build() {
+      if (tenant == null || tenant.isBlank()) {
+        throw new IllegalStateException("a session repository needs the memory tenant it serves");
+      }
+      var json = codec == null ? new SessionEventCodec() : codec;
+      if (documents != null) {
+        return new MemorySessionRepository(documents, tenant, json);
+      }
+      if (directory == null) {
+        throw new IllegalStateException(
+            "a session repository needs a store: documents(DocumentStore) or persistentIn(Path)");
+      }
+      var lock = StoreDirectoryLock.acquire(directory);
+      try {
+        var store = new FileDocumentStore(directory.resolve("sessions.log"));
+        return new MemorySessionRepository(store, tenant, json, store, lock);
+      } catch (RuntimeException | Error failure) {
+        lock.close();
+        throw failure;
+      }
+    }
+  }
+}

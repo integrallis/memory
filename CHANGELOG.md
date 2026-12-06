@@ -4,6 +4,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Spring AI Session on memory's store (#444). A new published module, `memory-spring-ai-session`,
+  compiled against Spring AI 2.1.0 (the line that introduced the Session API; `memory-spring-ai`
+  stays on its 2.0 baseline). `MemorySessionRepository` implements
+  `org.springframework.ai.session.SessionRepository` over memory-store-embedded's `DocumentStore`
+  and passes Spring AI's `AbstractSessionRepositoryContractTests` (`spring-ai-test` 2.1.0,
+  unmodified) over the in-memory and the file-backed store. A repository is bound to one memory
+  tenant: no session, principal or event id of one tenant is readable, appendable or deletable
+  from another over the same store. `principalOf`/`scopeOf` map
+  `SessionAttributes.PRINCIPAL_NAME` onto memory's `Principal` and `MemoryScope`. An append writes
+  its events before the session record that commits them, so a crash mid-append leaves nothing
+  visible. `MemorySessionAutoConfiguration` registers it as the application's `SessionRepository`
+  (under `integrallis.memory.data-dir`/`spring-ai-session` when a data directory is set, in memory
+  otherwise; `integrallis.memory.session.enabled=false` turns it off; an application's own
+  repository is kept), so Spring AI's `SessionServiceAutoConfiguration` builds the
+  `SessionService` on it with the expiry `spring.ai.session.time-to-live` sets. Nothing schedules
+  `deleteExpiredSessions`, as in Spring AI. New CI compat cell. `InMemorySessionRepositoryContractTest`,
+  `PersistentSessionRepositoryContractTest`, `MemorySessionRepositoryTest`,
+  `MemorySessionAutoConfigurationTest`.
 - Security hardening (#610): `MemoryResources.read` takes the user (and agent) the surface is bound to,
   and a resource uri naming another user or tenant reads as nothing. It used to take the user from
   the uri. memory-mcp-server passes its bound user, the REST projection route the user it resolved,

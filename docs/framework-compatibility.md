@@ -1,6 +1,7 @@
 # Framework compatibility
 
-`memory-spring-ai` and `memory-langchain4j` are each one artifact across the framework lines below.
+`memory-spring-ai` and `memory-langchain4j` are each one artifact across the framework lines below
+(`memory-spring-ai-session` is on the 2.1 line only; see below).
 Their framework dependencies are `compileOnly`, so the application's own BOM chooses the framework
 version at runtime; the adapters bring none of their own. The lines listed here are the ones a CI
 matrix builds and tests on every pull request and every push to `main`, and again before every
@@ -20,12 +21,22 @@ depend on (`spring-ai-client-chat` and `spring-ai-autoconfigure-model-chat-clien
 | `memory-spring-ai`   | Spring AI 1.1.x          | 1.1.8          | 3.5.15      | pass, 43 tests (2026-11-10)  |
 | `memory-spring-ai`   | Spring AI 2.0.x          | 2.0.2          | 4.1.2       | pass, 43 tests (2026-11-10)  |
 | `memory-spring-ai`   | Spring AI 2.1.x          | 2.1.0          | 4.2.0       | pass, 56 tests (2026-11-18)  |
+| `memory-spring-ai-session` | Spring AI 2.1.x    | 2.1.0          | 4.2.0       | covered by the CI matrix |
 | `memory-langchain4j` | LangChain4j 1.6.x        | 1.6.0          | n/a         | covered by the CI matrix |
 | `memory-langchain4j` | LangChain4j 1.17.x       | 1.17.2         | n/a         | covered by the CI matrix |
 | `memory-langchain4j` | LangChain4j 1.23.x       | 1.23.0         | n/a         | covered by the CI matrix |
 
 The build job additionally tests the `gradle.properties` baseline (Spring AI 2.0.0 with Spring Boot
 4.1.0, LangChain4j 1.23.0).
+
+`memory-spring-ai-session` (#444) is the exception to "one artifact across every line": it
+implements Spring AI's `SessionRepository`, an interface that exists only from 2.1.0, so it
+compiles against 2.1.0 with its own properties (`springAiSessionVersion`,
+`springBootSessionVersion`) and has one cell, the line that introduced the API. `memory-spring-ai`
+stays on its 2.0 baseline for current users, and the session module depends on it. The session
+module's tests run Spring AI's own `AbstractSessionRepositoryContractTests` (from `spring-ai-test`
+2.1.0, unmodified) over memory's in-memory and file-backed stores, and its auto-configuration through
+Spring AI's `SessionServiceAutoConfiguration`.
 Spring AI 2.1.0-RC1 / Boot 4.2.0-RC1 also passed the session/tool suite locally before advancing
 the CI cell to RC2, and the cell moved to GA on release.
 
@@ -439,6 +450,7 @@ same session.
 ```bash
 ./gradlew :memory-spring-ai:test -PspringAiVersion=1.1.8 -PspringBootVersion=3.5.15
 ./gradlew :memory-langchain4j:test -Plangchain4jVersion=1.6.0
+./gradlew :memory-spring-ai-session:test -PspringAiSessionVersion=2.1.0 -PspringBootSessionVersion=4.2.0
 ```
 
 Spring Boot must move with Spring AI: pass both properties together, using the pairing in the table.
