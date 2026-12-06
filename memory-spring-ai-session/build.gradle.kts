@@ -23,6 +23,8 @@ dependencies {
     testImplementation("org.springframework.ai:spring-ai-session:$springAiSessionVersion")
     testImplementation("org.springframework.ai:spring-ai-client-chat:$springAiSessionVersion")
     testImplementation("org.springframework.ai:spring-ai-autoconfigure-model-session:$springAiSessionVersion")
+    // The real advisor loop (SessionAdvisors) the forwarding and capture tests drive (#445, #446).
+    testImplementation("org.springframework.ai:spring-ai-session-advisor:$springAiSessionVersion")
     testImplementation("org.springframework.boot:spring-boot-autoconfigure:$springBootSessionVersion")
     testImplementation("org.springframework.boot:spring-boot-test:$springBootSessionVersion")
     // The contract every SessionRepository must pass, run unmodified. Not transitive: the jar's
