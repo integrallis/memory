@@ -174,7 +174,9 @@ class ForwardingErasureAndForgetTest {
       throws Exception {
     repository.close();
     repository = MemorySessionRepository.builder().persistentIn(directory).tenant("acme").build();
-    SessionErasure.install(memory, repository, "anonymous");
+    var builder = Memory.builder().embedder(SessionFixtures.wordEmbedder());
+    SessionErasure.register(builder, repository, "anonymous");
+    var erasing = builder.build();
     conversation("My SSN is 123-45-6789.");
     var service = DefaultSessionService.builder().sessionRepository(repository).build();
     service.create(
@@ -184,7 +186,9 @@ class ForwardingErasureAndForgetTest {
             .build());
     service.appendMessage("chat-other", new UserMessage("casey's turn"));
 
-    memory.erase(JORDAN, SEGMENT, "req-1");
+    try (erasing) {
+      erasing.erase(JORDAN, SEGMENT, "req-1");
+    }
 
     assertThat(repository.findById("chat-1")).isNull();
     assertThat(repository.findEvents("chat-1", EventFilter.all())).isEmpty();
