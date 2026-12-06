@@ -2,18 +2,19 @@ name: consolidation-event-time-order
 source: >-
   #282 (C14): memory.server.consolidation.order (Consolidation.Order, ConsolidationService) cuts
   the tier's sections by arrival (the default) or, with event-time, from a window of
-  sectionSize x arcSize sources sorted by occurredAt; reported as consolidationOrder on
-  /api/v1/config.
+  sectionSize x arcSize sources sorted by occurredAt, or with session the same window cut so a
+  section never crosses a session; reported as consolidationOrder on /api/v1/config.
 story: >-
   My notes arrive out of date order. With the default order the tier summarises them as they
   arrive, so a section mixes a late note and an early one. Switched to event-time, the tier waits
-  until it holds a window of notes and summarises the earliest ones together.
+  until it holds a window of notes and summarises the earliest ones together. Switched to session,
+  a section holds the notes of one session only, even when two sessions' notes interleave.
 slow: >-
   Consolidation runs the real local summariser (Qwen3.5 4B Q4_K_M, about 2.7 GB, downloaded on
-  first use): one section under each order, each a generation on CPU.
+  first use): one section under each of the three orders, each a generation on CPU.
 # Synthetic functional fixture, not a benchmark. Sections of two, arcs of two: under event-time the
-# window is four sources. The off arm (arrival) is the first half; a restart switches the order on
-# for a second user, so each half has its own tier.
+# window is four sources. The off arm (arrival) comes first; each restart switches the order for a
+# new user, so each arm has its own tier.
 server:
   env:
     MEMORY_SERVER_CONSOLIDATION_ENABLED: "true"
@@ -52,3 +53,19 @@ steps:
   - records: {userId: eve}
     expect:
       contains: ["summary.section", "${early1},${early2}"]
+  - restart: {env: {MEMORY_SERVER_CONSOLIDATION_ORDER: session}}
+  - config: {}
+    expect:
+      fields: {data.consolidationOrder: session}
+  - remember: {userId: sue, sessionId: plan, authority: HUMAN, memoryType: episodic, text: "Sue drafted the launch plan.", occurredAt: "2026-03-01T00:00:00Z"}
+    save: {plan1: data.id}
+  - remember: {userId: sue, sessionId: hire, authority: HUMAN, memoryType: episodic, text: "Sue interviewed a designer.", occurredAt: "2026-03-01T00:00:00Z"}
+    save: {hire1: data.id}
+  - remember: {userId: sue, sessionId: plan, authority: HUMAN, memoryType: episodic, text: "Sue reviewed the launch budget.", occurredAt: "2026-03-01T00:00:00Z"}
+    save: {plan2: data.id}
+  - note: the window is full; event-time would cut the first two to arrive, session cuts the planning session's two
+    remember: {userId: sue, sessionId: hire, authority: HUMAN, memoryType: episodic, text: "Sue made the designer an offer.", occurredAt: "2026-03-01T00:00:00Z"}
+  - records: {userId: sue}
+    expect:
+      contains: ["summary.section", "${plan1},${plan2}"]
+      excludes: ["${plan1},${hire1}"]
