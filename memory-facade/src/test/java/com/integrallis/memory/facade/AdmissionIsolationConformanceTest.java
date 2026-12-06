@@ -377,7 +377,9 @@ class AdmissionIsolationConformanceTest {
           // #54: opens a review item and writes no record; segment-wide, refused to an agent.
           "Memory.queuePredicateConsolidation(Principal,MemoryScope,PredicateConsolidationPlan)",
           // #54: re-keys the plan's own versions back, by id; segment-wide, refused to an agent.
-          "Memory.revertPredicateConsolidation(Principal,MemoryScope,String,WriteAuthority)",
+          "Memory.revertPredicateConsolidation(Principal,MemoryScope,String)",
+          // A check only: refuses any agent, journalled; writes nothing.
+          "SecuredMemoryStore.requireNotAgent(Principal,MemoryScope,String)",
           // #40: typed views, reads assembled through since().
           "Memory.taskGraph(Principal,MemoryScope,Instant)",
           "Memory.skillIndex(Principal,MemoryScope,Instant)",

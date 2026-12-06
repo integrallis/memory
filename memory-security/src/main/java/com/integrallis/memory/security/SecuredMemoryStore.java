@@ -772,6 +772,19 @@ public final class SecuredMemoryStore {
   }
 
   /**
+   * Refuses any agent principal, whatever the isolation policy, journalled as every refusal is: for
+   * a decision only a person (a user, or an operator the deployment credentialed) may take, such as
+   * accepting or reverting a predicate consolidation that re-keys the whole segment (owner decision
+   * 2026-12-06, review of #585).
+   */
+  public void requireNotAgent(Principal principal, MemoryScope scope, String what) {
+    if (principal.type() == com.integrallis.memory.api.security.PrincipalType.AGENT) {
+      throw denied(
+          principal, scope, what + " (a user's or an operator's decision, not an agent's)");
+    }
+  }
+
+  /**
    * Journals that an agent principal was not shown {@code count} memories another agent owns (#83),
    * for paths that filter rather than refuse: a forget's dry run, the review queue.
    */

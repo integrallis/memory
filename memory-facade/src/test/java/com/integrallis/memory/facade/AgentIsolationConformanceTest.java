@@ -628,12 +628,25 @@ class AgentIsolationConformanceTest {
                     })));
     f.add(
         userCell(
-            "Memory.revertPredicateConsolidation(Principal,MemoryScope,String,WriteAuthority)",
+            "Memory.revertPredicateConsolidation(Principal,MemoryScope,String)",
             (x, who) ->
                 unlessDenied(
-                    () ->
-                        x.memory.revertPredicateConsolidation(
-                            who, JORDAN, "pc-none", WriteAuthority.HUMAN))));
+                    () -> {
+                      try {
+                        x.memory.revertPredicateConsolidation(who, JORDAN, "pc-none");
+                      } catch (SecuredMemoryStore.AccessDeniedException denied) {
+                        throw denied;
+                      } catch (java.util.NoSuchElementException noSuchPlan) {
+                        // past the access checks: no record carries the plan
+                      }
+                    })));
+    // Owner decision 2026-12-06: a decision only a user or an operator takes.
+    f.add(
+        userCell(
+            "SecuredMemoryStore.requireNotAgent(Principal,MemoryScope,String)",
+            (x, who) ->
+                unlessDenied(
+                    () -> x.memory.secured().requireNotAgent(who, JORDAN, "decide a plan"))));
     // #294: removes the segment's expired sessions, journalling their staged memories; refused
     // as maintenance is.
     f.add(
@@ -1215,10 +1228,28 @@ class AgentIsolationConformanceTest {
           "Memory.previewTaskRevert(Principal,MemoryScope,Instant,Instant)",
           "Memory.applyTaskRevert(Principal,MemoryScope,Instant,Instant,String,WriteAuthority)");
 
+  /**
+   * Paths no agent takes whatever the isolation policy (owner decision 2026-12-06, review of #585):
+   * reverting a predicate consolidation re-keys the whole segment, a user's or an operator's call.
+   */
+  static final Set<String> NEVER_AN_AGENT =
+      Set.of(
+          "Memory.revertPredicateConsolidation(Principal,MemoryScope,String)",
+          "SecuredMemoryStore.requireNotAgent(Principal,MemoryScope,String)");
+
   @ParameterizedTest(name = "{0}")
   @MethodSource("table")
   void withIsolationOffAnotherAgentReachesEverythingAsBefore(Cell cell) {
     try (var open = new Fixture(IsolationPolicy.open())) {
+      if (NEVER_AN_AGENT.contains(cell.path())) {
+        assertThat(cell.probe().reaches(open, CODER))
+            .as("%s as coder: never an agent's decision", cell.path())
+            .isFalse();
+        assertThat(open.deniedLineNames("coder"))
+            .as("%s journals the refusal", cell.path())
+            .isTrue();
+        return;
+      }
       if (OWN_WRITES_ONLY.contains(cell.path())) {
         assertThat(cell.probe().reaches(open, CODER))
             .as("%s as coder: an agent reverts only its own writes", cell.path())

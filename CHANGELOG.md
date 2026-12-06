@@ -22,7 +22,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
     compare-and-set (409 when the segment moved, the item staying open), `DISMISS` and
     `KEEP_INCUMBENT` discard it, `KEEP_BOTH` is 400. `POST .../consolidation/{planId}/revert` undoes
     an applied plan. Queued plans are held in memory like dreamed proposals and discarded by a
-    segment erasure. `AgentTypeViewsHttpTest`, `PredicateConsolidationReviewHttpTest`, e2e
+    segment erasure. Only a user, or a reviewer credential with the operator role, accepts or
+    reverts a plan; an agent may queue one (owner decision 2026-12-06). The authority recorded is
+    the principal's (`HUMAN`), never the request's (`SecuredMemoryStore.requireNotAgent`).
+    Reverting a plan no record carries is 404. `AgentTypeViewsHttpTest`, `PredicateConsolidationReviewHttpTest`, e2e
     scenarios 200-204.
 - A user-level compaction fold under agent privacy folds per owner (#574). With
   `memory.server.isolation.agent-private=true`, `POST /api/v1/memories/maintenance` with

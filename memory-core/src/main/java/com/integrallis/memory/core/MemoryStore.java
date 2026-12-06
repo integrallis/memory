@@ -4763,6 +4763,20 @@ public final class MemoryStore implements AutoCloseable {
               .sorted(Comparator.comparing(MemoryRecord::id))
               .toList();
       if (applied.isEmpty()) {
+        // A plan no record carries, live or closed, was never applied here: not "nothing left".
+        var known =
+            records.stream()
+                .anyMatch(
+                    r ->
+                        planId.equals(
+                            r.metadata()
+                                .get(
+                                    com.integrallis.memory.core.consolidation.PredicateConsolidation
+                                        .CONSOLIDATION_KEY)));
+        if (!known) {
+          throw new java.util.NoSuchElementException(
+              "no predicate consolidation " + planId + " was applied in " + scope.segmentKey());
+        }
         return new com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.Outcome(
             planId, java.util.Map.of(), 0);
       }
