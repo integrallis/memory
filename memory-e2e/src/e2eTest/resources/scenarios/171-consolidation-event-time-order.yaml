@@ -1,0 +1,51 @@
+name: consolidation-event-time-order
+source: >-
+  #282 (C14): memory.server.consolidation.order (Consolidation.Order, ConsolidationService) cuts
+  the tier's sections by arrival (the default) or, with event-time, from a window of
+  sectionSize x arcSize sources sorted by occurredAt; reported as consolidationOrder on
+  /api/v1/config.
+story: >-
+  My notes arrive out of date order. With the default order the tier summarises them as they
+  arrive, so a section mixes a late note and an early one. Switched to event-time, the tier waits
+  until it holds a window of notes and summarises the earliest ones together.
+slow: >-
+  Consolidation runs the real local summariser (Qwen3.5 4B Q4_K_M, about 2.7 GB, downloaded on
+  first use): one section under each order, each a generation on CPU.
+# Synthetic functional fixture, not a benchmark. Sections of two, arcs of two: under event-time the
+# window is four sources. The off arm (arrival) is the first half; a restart switches the order on
+# for a second user, so each half has its own tier.
+server:
+  env:
+    MEMORY_SERVER_CONSOLIDATION_ENABLED: "true"
+    MEMORY_SERVER_CONSOLIDATION_SECTIONSIZE: "2"
+    MEMORY_SERVER_CONSOLIDATION_ARCSIZE: "2"
+  config:
+    consolidation: "true"
+    consolidationOrder: arrival
+steps:
+  - remember: {userId: ora, authority: HUMAN, memoryType: episodic, text: "Ora shipped the March release.", occurredAt: "2026-03-10T00:00:00Z"}
+    save: {late: data.id}
+  - note: under arrival the second note completes a section over both, late and early together
+    remember: {userId: ora, authority: HUMAN, memoryType: episodic, text: "Ora started the project kickoff.", occurredAt: "2026-03-01T00:00:00Z"}
+    save: {early: data.id}
+  - records: {userId: ora}
+    expect:
+      contains: ["summary.section", "${late},${early}"]
+  - restart: {env: {MEMORY_SERVER_CONSOLIDATION_ORDER: event-time}}
+  - config: {}
+    expect:
+      fields: {data.consolidationOrder: event-time}
+  - remember: {userId: eve, authority: HUMAN, memoryType: episodic, text: "Eve shipped the March release.", occurredAt: "2026-03-10T00:00:00Z"}
+  - remember: {userId: eve, authority: HUMAN, memoryType: episodic, text: "Eve started the project kickoff.", occurredAt: "2026-03-01T00:00:00Z"}
+    save: {early1: data.id}
+  - note: two of a four-note window; under event-time nothing is summarised yet
+    records: {userId: eve}
+    expect:
+      excludes: ["summary.section"]
+  - remember: {userId: eve, authority: HUMAN, memoryType: episodic, text: "Eve wrote the April retrospective.", occurredAt: "2026-03-10T00:00:00Z"}
+  - note: the window is full; the two earliest notes become the section, whatever order they arrived in
+    remember: {userId: eve, authority: HUMAN, memoryType: episodic, text: "Eve hired the first engineer.", occurredAt: "2026-03-01T00:00:00Z"}
+    save: {early2: data.id}
+  - records: {userId: eve}
+    expect:
+      contains: ["summary.section", "${early1},${early2}"]
