@@ -20,6 +20,7 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.core.WorkingMemorySessions;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -96,15 +97,36 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   private record Recorded(MemoryScope scope, MemoryMessage message) {}
 
   /**
-   * Says, from a request's context, that another path captures this call's turns, so this advisor
-   * records nothing for it (#446): Spring AI Session's event log, when memory-spring-ai-session
-   * captures from it, so that one turn is never captured twice. A call this answers {@code false}
-   * for is captured as before.
+   * Another path that may capture a call's turns itself, so that one turn is never captured twice
+   * (#446): Spring AI Session's event log, when memory-spring-ai-session captures from it. The
+   * hand-off is decided per call, never by a global switch (#446 review).
+   *
+   * <p>Before the call, {@link #mayCapture} is asked with the class names of the advisors still to
+   * run. When it answers {@code false} the call is captured here as always. When it answers {@code
+   * true}, nothing is recorded before the call; once the call has returned, or failed, {@link
+   * #captured} says whether the other path captured it. If it did, this advisor records nothing
+   * (and on a failure marks the user turn the other path wrote failed, #296); if it did not, this
+   * advisor records the user turn, dated when the call began, and the answer, or the user turn
+   * marked failed.
    */
-  @FunctionalInterface
   public interface CapturedElsewhere {
-    /** Whether the call whose request context this is has its turns captured by another path. */
-    boolean test(Map<String, Object> context);
+
+    /** Whether another path may capture this call, given what is still to run in its chain. */
+    boolean mayCapture(Map<String, Object> context, List<String> advisorsAhead);
+
+    /**
+     * The user turn the other path captured for this call, at or after {@code since}, and where;
+     * empty when it captured nothing.
+     */
+    Optional<Captured> captured(Map<String, Object> context, Instant since);
+
+    /** A user turn another path wrote into working memory, and the session it is in. */
+    record Captured(MemoryScope scope, MemoryMessage userTurn) {
+      public Captured {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(userTurn, "userTurn");
+      }
+    }
   }
 
   private final CapturedElsewhere capturedElsewhere;
@@ -114,7 +136,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
     this.clock = Objects.requireNonNull(builder.clock, "clock");
     this.order = builder.order;
-    this.capturedElsewhere = Objects.requireNonNull(builder.capturedElsewhere, "capturedElsewhere");
+    this.capturedElsewhere = builder.capturedElsewhere;
   }
 
   public static Builder builder() {
@@ -189,9 +211,6 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
 
   @Override
   public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
-    if (capturedElsewhere.test(response.context())) {
-      return response;
-    }
     var text = assistantText(response);
     if (!text.isBlank()) {
       record(response.context(), MemoryMessage.Role.ASSISTANT, text);
@@ -206,8 +225,9 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
    */
   @Override
   public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
-    if (capturedElsewhere.test(request.context())) {
-      return chain.nextCall(request);
+    if (capturedElsewhere != null
+        && capturedElsewhere.mayCapture(request.context(), names(chain.getCallAdvisors()))) {
+      return adviseCallDeferred(request, chain);
     }
     var recorded = recordUser(request);
     ChatClientResponse response;
@@ -229,8 +249,9 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   @Override
   public Flux<ChatClientResponse> adviseStream(
       ChatClientRequest request, StreamAdvisorChain chain) {
-    if (capturedElsewhere.test(request.context())) {
-      return chain.nextStream(request);
+    if (capturedElsewhere != null
+        && capturedElsewhere.mayCapture(request.context(), names(chain.getStreamAdvisors()))) {
+      return adviseStreamDeferred(request, chain);
     }
     var recorded = recordUser(request);
     Flux<ChatClientResponse> responses;
@@ -253,10 +274,81 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
 
   // ------------------------------------------------------------------
 
-  private Optional<Recorded> recordUser(ChatClientRequest request) {
-    if (capturedElsewhere.test(request.context())) {
-      return Optional.empty();
+  /**
+   * A call another path may capture (#446 review): run it first, then record here only what that
+   * path did not. The user turn is dated when the call began.
+   */
+  private ChatClientResponse adviseCallDeferred(ChatClientRequest request, CallAdvisorChain chain) {
+    var began = clock.instant();
+    ChatClientResponse response;
+    try {
+      response = chain.nextCall(request);
+    } catch (RuntimeException | Error failure) {
+      settleDeferredFailure(request, began);
+      throw failure;
     }
+    settleDeferred(request, began, response);
+    return response;
+  }
+
+  private Flux<ChatClientResponse> adviseStreamDeferred(
+      ChatClientRequest request, StreamAdvisorChain chain) {
+    var began = clock.instant();
+    Flux<ChatClientResponse> responses;
+    try {
+      responses = chain.nextStream(request);
+    } catch (RuntimeException | Error failure) {
+      settleDeferredFailure(request, began);
+      throw failure;
+    }
+    return new ChatClientMessageAggregator()
+        .aggregateChatClientResponse(
+            responses, response -> settleDeferred(request, began, response))
+        .doOnError(failure -> settleDeferredFailure(request, began))
+        .doOnCancel(() -> settleDeferredFailure(request, began));
+  }
+
+  /** After a deferred call returned: records both turns unless the other path captured it. */
+  private void settleDeferred(
+      ChatClientRequest request, Instant began, ChatClientResponse response) {
+    if (capturedElsewhere.captured(request.context(), began).isPresent()) {
+      return;
+    }
+    var text = latestUserText(request);
+    if (!text.isBlank()) {
+      record(request.context(), MemoryMessage.Role.USER, text, began);
+    }
+    after(response, null);
+  }
+
+  /**
+   * After a deferred call failed: the user turn the other path wrote is marked failed; if it wrote
+   * none, this advisor records the user turn and marks it failed (#296).
+   */
+  private void settleDeferredFailure(ChatClientRequest request, Instant began) {
+    try {
+      var captured = capturedElsewhere.captured(request.context(), began);
+      if (captured.isPresent()) {
+        settleFailed(new Recorded(captured.get().scope(), captured.get().userTurn()));
+        return;
+      }
+      var text = latestUserText(request);
+      if (!text.isBlank()) {
+        settleFailed(record(request.context(), MemoryMessage.Role.USER, text, began));
+      }
+    } catch (RuntimeException failure) {
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "The user turn of a failed model call could not be settled",
+          failure);
+    }
+  }
+
+  private static List<String> names(List<?> advisors) {
+    return advisors.stream().map(advisor -> advisor.getClass().getName()).toList();
+  }
+
+  private Optional<Recorded> recordUser(ChatClientRequest request) {
     var text = latestUserText(request);
     if (text.isBlank()) {
       return Optional.empty();
@@ -269,10 +361,14 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
    * curation pipeline listening at the working-memory boundary sees every captured turn.
    */
   private Recorded record(Map<String, Object> context, MemoryMessage.Role role, String text) {
+    return record(context, role, text, clock.instant());
+  }
+
+  private Recorded record(
+      Map<String, Object> context, MemoryMessage.Role role, String text, Instant at) {
     var scope = scopes.apply(context);
-    Instant now = clock.instant();
-    var message = MemoryMessage.of(role, text, now);
-    sessions.append(scope, message, now);
+    var message = MemoryMessage.of(role, text, at);
+    sessions.append(scope, message, clock.instant());
     return new Recorded(scope, message);
   }
 
@@ -321,7 +417,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     private Function<Map<String, Object>, MemoryScope> scopes;
     private Clock clock = Clock.systemUTC();
     private int order = DEFAULT_ORDER;
-    private CapturedElsewhere capturedElsewhere = context -> false;
+    private CapturedElsewhere capturedElsewhere;
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = sessions;
@@ -362,7 +458,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     }
 
     /**
-     * Calls whose turns another path captures, which this advisor then leaves alone (#446). By
+     * Another path that may capture some calls itself (#446); see {@link CapturedElsewhere}. By
      * default none: every call is captured here.
      */
     public Builder capturedElsewhere(CapturedElsewhere capturedElsewhere) {

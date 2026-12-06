@@ -170,11 +170,24 @@ public class MemoryAutoConfiguration {
   @ConditionalOnBean(Memory.class)
   @ConditionalOnMissingBean
   public ConversationCaptureAdvisor conversationCaptureAdvisor(
-      Memory memory, MemoryProperties properties) {
-    return ConversationCaptureAdvisor.builder()
-        .sessions(memory.sessions())
-        .conversationScoped(properties.getTenant(), properties.getSubject())
-        .build();
+      Memory memory,
+      MemoryProperties properties,
+      org.springframework.beans.factory.ObjectProvider<ConversationCaptureAdvisor.CapturedElsewhere>
+          elsewhere) {
+    var builder =
+        ConversationCaptureAdvisor.builder()
+            .sessions(memory.sessions())
+            .conversationScoped(properties.getTenant(), properties.getSubject());
+    // Another path that captures some calls itself (memory-spring-ai-session, #446): those calls
+    // are left to it, so a turn is captured once.
+    var others = elsewhere.orderedStream().toList();
+    if (others.size() == 1) {
+      builder.capturedElsewhere(others.getFirst());
+    } else if (others.size() > 1) {
+      throw new IllegalStateException(
+          "more than one ConversationCaptureAdvisor.CapturedElsewhere bean: " + others);
+    }
+    return builder.build();
   }
 
   /**
