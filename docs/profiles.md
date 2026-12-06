@@ -63,16 +63,52 @@ No arm in `benchmark-results/` ran under any of these profiles. The harness prof
 reproduce E112 as it stands, because that harness writes without an `agentId` and the profile
 refuses such writes.
 
+## Retrieval, dreaming and surfaces (#36)
+
+Three sections are optional. A profile that leaves one out keeps the matching `memory.server.*`
+properties in force, and `/api/v1/config` reports `profile.<section>=properties`. A profile written
+before these sections existed therefore loads unchanged and keeps its `profileHash`. A section that
+is present must carry every key, and it is checked like the others, with the file and line. It
+enters `profileHash` and wins over its properties: each property it discards is named in
+`profile.overridden`. `/config` reports every field as `profile.<section>.<key>`, and it reports
+the values applied in `retrieval`, `graphHops`, `dreaming.*` and `surfaces.*`.
+
+```yaml
+retrieval:              # memory.server.retrieval.*
+  mode: hybrid          # hybrid | semantic | lexical
+  graph-hops: 0
+  narrate-expansion: true
+  recency: "0.80"       # a weight in [0, 1], or "off"
+  source-channel: false
+  fusion: rrf           # rrf | additive | adaptive; not rrf needs hybrid or the source channel
+dreaming:               # memory.server.dreaming.trigger.* and .stages.*
+  every-turns: 0        # 0 is off
+  every-admissions: 0
+  on-session-end: false
+  schedule: ""          # an ISO-8601 period such as PT24H; empty is off
+  stages: ""            # comma list: duplicate-merge, stale-invalidation, verification-backfill, pattern-notes
+surfaces:               # memory.server.surfaces.*
+  tools: true           # /api/v1/memories/tools
+  projection: true      # /api/v1/projection
+```
+
+The values above are the server's defaults. A surface switched off answers every route under it
+with a 404 naming the switch. None of the four shipped profiles sets these sections. No arm in
+`benchmark-results/` compared a value of them under a profile, so a shipped profile has no
+evidence to set one from.
+
 ## What a profile cannot set yet
 
-The schema (`ProfileLoader`) carries admission, isolation, validation, events and review. The other
-§6.1 columns are not profile fields yet, and the files list them as not set: the unit and surface
-(the file projection layout), retrieval defaults (BM25-only, the 3-hop walk, the recall budget),
-the consolidation cadence (`memory.server.dreaming.*`, #30), expiry and TTL, per-store mounts
-(attachments, #23), and the derived-source policy
-(`memory.server.derived.on-source-retired`, #267; a server property, off by default). That policy
-decides only what the store does to a derived record whose source is retired; the consolidation
-tier re-derives its summaries on a correction, a `PUT`, a `DELETE` or a forget under every value.
+The other §6.1 columns are not profile fields yet: the unit and the file projection layout, the
+recall budget, expiry and TTL, per-store mounts (attachments, #23), and the derived-source
+policy (`memory.server.derived.on-source-retired`, #267; a server property, off by default). That
+policy decides only what the store does to a derived record whose source is retired. Under every
+value, the consolidation tier re-derives its summaries on a correction, a `PUT`, a `DELETE` or a
+forget. `memory.server.retrieval.deepening`, `memory.server.retrieval.intent-gate` and the
+`memory.server.rerank.*` switches stay properties: they configure the store and the reranker, not
+`RetrievalSettings`. REST itself is not a switchable surface, because it is the server: the profile is loaded
+by the REST server, and the MCP server (`memory-mcp-server`) is a separate process that reads no
+profile.
 
 ## Tests
 

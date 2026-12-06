@@ -95,6 +95,10 @@ public class ConfigController {
   @org.springframework.beans.factory.annotation.Autowired
   private com.integrallis.memory.server.profile.ProfileOverrides profileOverrides;
 
+  /** The HTTP surfaces served (#36), as {@code SurfaceGate} enforces them. */
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.integrallis.memory.server.profile.MemoryProfile.Surfaces surfaces;
+
   @org.springframework.beans.factory.annotation.Autowired
   private com.integrallis.memory.server.access.ApiAccess access;
 
@@ -676,6 +680,9 @@ public class ConfigController {
     config.putAll(profile.describe());
     // The individual policy properties the profile overrode at start (#245); empty when none.
     config.put("profile.overridden", profileOverrides.describe());
+    // The HTTP surfaces served beside the memory API (#36); an off surface answers 404.
+    config.put("surfaces.tools", String.valueOf(surfaces.tools()));
+    config.put("surfaces.projection", String.valueOf(surfaces.projection()));
     // The review queue (#84): whether conflicts are queued, and how many items are open across
     // every
     // segment (inferred items can be open with the conflict queue off). Per-segment lists come from

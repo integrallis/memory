@@ -176,6 +176,22 @@ class ShippedProfilesTest {
         p.supersede() && (scope.isEmpty() || scope.contains("episodic"))
             ? "Contradicts"
             : "Admitted");
+    // #36: no shipped profile sets these sections, so each is the properties' default.
+    var properties = MemoryProfile.PropertySettings.defaults();
+    out.put("retrieval", p.retrievalOr(properties).settings().describe());
+    var dreaming = p.dreamingOr(properties);
+    out.put(
+        "dreaming",
+        dreaming.triggers().describe()
+            + " "
+            + (dreaming.stages().isEmpty() ? java.util.List.of("identity") : dreaming.stages()));
+    var surfaces = p.surfacesOr(properties);
+    out.put(
+        "surfaces",
+        "tools="
+            + (surfaces.tools() ? 200 : 404)
+            + " projection="
+            + (surfaces.projection() ? 200 : 404));
     return out;
   }
 
@@ -185,9 +201,7 @@ class ShippedProfilesTest {
    * by exercising them.
    */
   private static Map<String, String> applied(MemoryProfile p) {
-    try (var memory =
-        ProfileApplier.afterBuild(
-            ProfileApplier.beforeBuild(Memory.builder().embedder(EMBEDDER), p).build(), p)) {
+    try (var memory = BuiltWithProfile.build(EMBEDDER, p)) {
       var out = new LinkedHashMap<String, String>();
       out.put("supersede", String.valueOf(memory.admissionSettings().contradictionDetection()));
       var writes = memory.engine().writePolicies().describe();
@@ -204,6 +218,13 @@ class ShippedProfilesTest {
       out.put("eventsEnabled", eventStatus(memory, p));
       out.put("reviewQueue", String.valueOf(memory.engine().reviewQueueEnabled()));
       out.put("supersedeTypes", episodicCorrection(memory));
+      out.put("retrieval", memory.engine().settings().describe());
+      out.put(
+          "dreaming",
+          memory.dreaming().triggers().describe()
+              + " "
+              + memory.dreaming().dreamStages().orElseThrow());
+      out.put("surfaces", surfaceStatuses(p));
       return out;
     }
   }
@@ -236,6 +257,14 @@ class ShippedProfilesTest {
               .getSimpleName();
     }
     return decision;
+  }
+
+  private static String surfaceStatuses(MemoryProfile p) {
+    try {
+      return BuiltWithProfile.surfaceStatuses(p);
+    } catch (Exception e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   /** A memory citing the first line of a real file, recalled: the validator's outcome. */
@@ -421,13 +450,15 @@ class ShippedProfilesTest {
       }
       checked++;
     }
-    // Every field but profile and profileHash; admission.supersede-types (#39) is optional and a
-    // profile that leaves it out has no line to check.
+    // Every profile.<section>.<key> line; profile, profileHash and the profile.<section> lines that
+    // say whether an optional section is set (#36) are not settings, and admission.supersede-types
+    // (#39) is an optional key a profile that leaves it out has no line for.
     var optionalAbsent =
         lines.stream().anyMatch(l -> l.trim().startsWith("supersede-types:")) ? 0 : 1;
+    var settings = shipped.keySet().stream().filter(k -> k.split("\\.").length == 3).count();
     assertThat(checked)
         .as(name + ": every setting checked")
-        .isEqualTo(shipped.size() - 2 - optionalAbsent);
+        .isEqualTo((int) settings - optionalAbsent);
   }
 
   private static MemoryProfile with(MemoryProfile base, String component, Object value)

@@ -488,81 +488,97 @@ public class MemoryServerConfig {
     return registry;
   }
 
+  /**
+   * The retrieval defaults (#36): the profile's {@code retrieval} section when it sets one,
+   * otherwise the {@code memory.server.retrieval.*} properties, built by the one {@link
+   * com.integrallis.memory.server.profile.MemoryProfile.Retrieval#settings()} either way.
+   */
   @Bean
   public RetrievalSettings retrievalSettings(
+      com.integrallis.memory.server.profile.MemoryProfile profile,
+      com.integrallis.memory.server.profile.MemoryProfile.PropertySettings properties,
+      @Value("${memory.server.rerank.difficulty-gate:0}") float difficultyGate,
+      @Value("${memory.server.rerank.enabled:false}") boolean rerank) {
+    var applied = profile.retrievalOr(properties);
+    // #71/#12: the fusion algorithm, and #289: the difficulty-gated rerank. describe() names both
+    // when they leave the default, so the CONFIG line and /config carry them.
+    var settings = applied.settings();
+    settings =
+        settings.withDifficultyGateThreshold(
+            difficultyGate(difficultyGate, rerank, applied.mode()));
+    if (applied.sourceChannel()) {
+      // #266: the source layer as its own retriever; served text changes, so it is a switch.
+      System.out.println("[memory-server] retrieval: SOURCE CHANNEL ON — recall fuses source text");
+    }
+    // The configuration is part of the evidence: record it beside anything this server produces.
+    System.out.println("[memory-server] retrieval: " + settings.describe());
+    return settings;
+  }
+
+  /**
+   * The retrieval, dreaming and surface settings as the {@code memory.server.*} properties set them
+   * (#36): what applies where the profile leaves a section unset, and what {@code
+   * profile.overridden} compares against where it sets one. An invalid value stops the server.
+   *
+   * <p>Recency was reachable in the API and not from configuration, so it could not be ablated on a
+   * running server -- and E62 needs exactly that. It re-ranks on occurredAt, which the benchmark
+   * harness derives from a chunk's position in its document, so on a corpus that corrects itself
+   * later in the text this stage is already doing part of what "prefer the later statement" asks
+   * the reader to do. Whether those overlap is a measurement, and it needs a switch to take it.
+   *
+   * <p>No dreaming trigger or stage is on by default, on purpose: no cadence or stage has been
+   * measured here (#31), so a default would be a guess every later result depended on.
+   */
+  @Bean
+  public com.integrallis.memory.server.profile.MemoryProfile.PropertySettings profileProperties(
       @Value("${memory.server.retrieval.mode:hybrid}") String mode,
       @Value("${memory.server.retrieval.graph-hops:0}") int graphHops,
       @Value("${memory.server.retrieval.narrate-expansion:true}") boolean narrateExpansion,
       @Value("${memory.server.retrieval.recency:0.80}") String recency,
       @Value("${memory.server.retrieval.source-channel:false}") boolean sourceChannel,
       @Value("${memory.server.retrieval.fusion:rrf}") String fusion,
-      @Value("${memory.server.rerank.difficulty-gate:0}") float difficultyGate,
-      @Value("${memory.server.rerank.enabled:false}") boolean rerank) {
-    var settings =
-        switch (mode) {
-          case "hybrid" -> RetrievalSettings.defaults().hybrid();
-          case "semantic" -> RetrievalSettings.defaults().semanticOnly();
-          case "lexical" -> RetrievalSettings.defaults().lexicalOnly();
-          default ->
-              throw new IllegalArgumentException(
-                  "unknown retrieval mode '" + mode + "' — expected hybrid, semantic or lexical");
-        };
-    settings = settings.withGraphHops(graphHops).withNarratedExpansion(narrateExpansion);
-    // #71/#12: the fusion algorithm, and #289: the difficulty-gated rerank. describe() names both
-    // when they leave the default, so the CONFIG line and /config carry them.
-    settings = settings.withFusionType(fusionType(fusion, mode, sourceChannel));
-    settings = settings.withDifficultyGateThreshold(difficultyGate(difficultyGate, rerank, mode));
-    if (sourceChannel) {
-      // #266: the source layer as its own retriever; served text changes, so it is a switch.
-      settings = settings.withSourceChannel(true);
-      System.out.println("[memory-server] retrieval: SOURCE CHANNEL ON — recall fuses source text");
+      @Value("${memory.server.dreaming.trigger.every-turns:0}") int everyTurns,
+      @Value("${memory.server.dreaming.trigger.every-admissions:0}") int everyAdmissions,
+      @Value("${memory.server.dreaming.trigger.on-session-end:false}") boolean onSessionEnd,
+      @Value("${memory.server.dreaming.trigger.schedule:}") String schedule,
+      @Value("${memory.server.dreaming.stages.duplicate-merge:false}") boolean duplicateMerge,
+      @Value("${memory.server.dreaming.stages.stale-invalidation:false}") boolean staleInvalidation,
+      @Value("${memory.server.dreaming.stages.verification-backfill:false}")
+          boolean verificationBackfill,
+      @Value("${memory.server.dreaming.stages.pattern-notes:false}") boolean patternNotes,
+      @Value("${memory.server.surfaces.tools:true}") boolean tools,
+      @Value("${memory.server.surfaces.projection:true}") boolean projection) {
+    var stages = new java.util.ArrayList<String>();
+    var flags =
+        java.util.List.of(duplicateMerge, staleInvalidation, verificationBackfill, patternNotes);
+    for (int i = 0; i < flags.size(); i++) {
+      if (flags.get(i)) {
+        stages.add(com.integrallis.memory.core.dreaming.DreamStages.NAMES.get(i));
+      }
     }
-    // Recency was reachable in the API and not from configuration, so it could not be ablated on a
-    // running server -- and E62 needs exactly that. It re-ranks on occurredAt, which the benchmark
-    // harness derives from a chunk's position in its document, so on a corpus that corrects itself
-    // later in the text this stage is already doing part of what "prefer the later statement" asks
-    // the reader to do. Whether those overlap is a measurement, and it needs a switch to take it.
-    settings =
-        "off".equalsIgnoreCase(recency)
-            ? settings.withoutRecency()
-            : settings.withRecency(Double.parseDouble(recency));
-    // The configuration is part of the evidence: record it beside anything this server produces.
-    System.out.println("[memory-server] retrieval: " + settings.describe());
-    return settings;
+    return new com.integrallis.memory.server.profile.MemoryProfile.PropertySettings(
+        new com.integrallis.memory.server.profile.MemoryProfile.Retrieval(
+            mode, graphHops, narrateExpansion, recency, sourceChannel, fusion),
+        new com.integrallis.memory.server.profile.MemoryProfile.Dreaming(
+            everyTurns, everyAdmissions, onSessionEnd, schedule, stages),
+        new com.integrallis.memory.server.profile.MemoryProfile.Surfaces(tools, projection));
   }
 
-  /** {@code memory.server.retrieval.fusion}: {@code rrf}, {@code additive} or {@code adaptive}. */
-  static com.integrallis.memory.api.query.FusionType fusionType(
-      String fusion, String mode, boolean sourceChannel) {
-    var type = fusionType(fusion);
-    // One ranking is never fused (MemoryStore recall caps it as it stands), so a non-default
-    // fusion over a single retriever would be reported on /config and change nothing. The source
-    // channel adds a second ranking, so with it on a fusion choice does apply.
-    if (type != com.integrallis.memory.api.query.FusionType.RRF
-        && !"hybrid".equals(mode)
-        && !sourceChannel) {
-      throw new IllegalArgumentException(
-          "memory.server.retrieval.fusion="
-              + fusion.strip()
-              + " fuses rankings, and memory.server.retrieval.mode="
-              + mode
-              + " produces one (set mode=hybrid or source-channel=true, or leave fusion at rrf)");
-    }
-    return type;
-  }
-
-  /** {@code memory.server.retrieval.fusion}: {@code rrf}, {@code additive} or {@code adaptive}. */
-  static com.integrallis.memory.api.query.FusionType fusionType(String fusion) {
-    return switch (fusion.strip().toLowerCase(java.util.Locale.ROOT)) {
-      case "rrf" -> com.integrallis.memory.api.query.FusionType.RRF;
-      case "additive" -> com.integrallis.memory.api.query.FusionType.ADDITIVE;
-      case "adaptive" -> com.integrallis.memory.api.query.FusionType.ADAPTIVE;
-      default ->
-          throw new IllegalArgumentException(
-              "unknown memory.server.retrieval.fusion '"
-                  + fusion
-                  + "' — expected rrf, additive or adaptive");
-    };
+  /**
+   * The HTTP surfaces served beside the memory API (#36): the profile's {@code surfaces} section
+   * when it sets one, otherwise {@code memory.server.surfaces.*}. {@code SurfaceGate} enforces it.
+   */
+  @Bean
+  public com.integrallis.memory.server.profile.MemoryProfile.Surfaces surfaces(
+      com.integrallis.memory.server.profile.MemoryProfile profile,
+      com.integrallis.memory.server.profile.MemoryProfile.PropertySettings properties) {
+    var surfaces = profile.surfacesOr(properties);
+    System.out.println(
+        "[memory-server] surfaces: tools="
+            + (surfaces.tools() ? "on" : "OFF")
+            + " projection="
+            + (surfaces.projection() ? "on" : "OFF"));
+    return surfaces;
   }
 
   /**
@@ -652,7 +668,8 @@ public class MemoryServerConfig {
       @Value("${memory.server.validation.file-root:}") String validationRoot,
       @Value("${memory.server.events.enabled:false}") boolean eventsEnabled,
       @Value("${memory.server.review.enabled:false}") boolean reviewQueue,
-      @Value("${memory.server.admission.supersede-types:}") String supersedeTypes)
+      @Value("${memory.server.admission.supersede-types:}") String supersedeTypes,
+      com.integrallis.memory.server.profile.MemoryProfile.PropertySettings settingsProperties)
       throws java.io.IOException {
     if (profileFile != null && !profileFile.isBlank()) {
       // A shipped profile by name (#41: swe, harness, enterprise, assistant), or a file.
@@ -666,21 +683,25 @@ public class MemoryServerConfig {
               + profileFile.trim());
       // The profile wins (#245, owner decision option B); each property it discards is named
       // here and on /config as profile.overridden, so the setting is not silently ignored.
-      profileOverridden =
-          profile.overriddenBy(
-              supersede,
-              mayAdmit,
-              maySupersede,
-              scopePolicies,
-              requireAgent,
-              requireSession,
-              agentPrivate,
-              agentGrants,
-              validatorKind,
-              validationRoot,
-              eventsEnabled,
-              reviewQueue,
-              supersedeTypes);
+      var overridden =
+          new java.util.ArrayList<>(
+              profile.overriddenBy(
+                  supersede,
+                  mayAdmit,
+                  maySupersede,
+                  scopePolicies,
+                  requireAgent,
+                  requireSession,
+                  agentPrivate,
+                  agentGrants,
+                  validatorKind,
+                  validationRoot,
+                  eventsEnabled,
+                  reviewQueue,
+                  supersedeTypes));
+      // #36: the retrieval, dreaming and surface properties, for the sections the profile sets.
+      overridden.addAll(profile.overriddenBy(settingsProperties));
+      profileOverridden = java.util.List.copyOf(overridden);
       for (var property : profileOverridden) {
         LOG.warn(
             "{} is set to a value the profile '{}' overrides; the profile's value applies",
@@ -714,13 +735,10 @@ public class MemoryServerConfig {
    */
   @Bean
   public com.integrallis.memory.core.dreaming.DreamTriggers dreamTriggers(
-      @Value("${memory.server.dreaming.trigger.every-turns:0}") int everyTurns,
-      @Value("${memory.server.dreaming.trigger.every-admissions:0}") int everyAdmissions,
-      @Value("${memory.server.dreaming.trigger.on-session-end:false}") boolean onSessionEnd,
-      @Value("${memory.server.dreaming.trigger.schedule:}") String schedule) {
-    var triggers =
-        com.integrallis.memory.core.dreaming.DreamTriggers.parse(
-            everyTurns, everyAdmissions, onSessionEnd, schedule);
+      com.integrallis.memory.server.profile.MemoryProfile profile,
+      com.integrallis.memory.server.profile.MemoryProfile.PropertySettings properties) {
+    // The profile's dreaming section when it sets one (#36), otherwise the properties.
+    var triggers = profile.dreamingOr(properties).triggers();
     System.out.println("[memory-server] dreaming triggers: " + triggers.describe());
     return triggers;
   }
@@ -734,21 +752,12 @@ public class MemoryServerConfig {
    */
   @Bean
   public DreamStageSwitches dreamStageSwitches(
-      @Value("${memory.server.dreaming.stages.duplicate-merge:false}") boolean duplicateMerge,
-      @Value("${memory.server.dreaming.stages.stale-invalidation:false}") boolean staleInvalidation,
-      @Value("${memory.server.dreaming.stages.verification-backfill:false}")
-          boolean verificationBackfill,
-      @Value("${memory.server.dreaming.stages.pattern-notes:false}") boolean patternNotes) {
-    var on = new java.util.ArrayList<String>();
-    var flags =
-        java.util.List.of(duplicateMerge, staleInvalidation, verificationBackfill, patternNotes);
-    for (int i = 0; i < flags.size(); i++) {
-      if (flags.get(i)) {
-        on.add(com.integrallis.memory.core.dreaming.DreamStages.NAMES.get(i));
-      }
-    }
+      com.integrallis.memory.server.profile.MemoryProfile profile,
+      com.integrallis.memory.server.profile.MemoryProfile.PropertySettings properties) {
+    // The profile's dreaming section when it sets one (#36), otherwise the properties.
+    var on = profile.dreamingOr(properties).stages();
     System.out.println("[memory-server] dreaming stages: " + (on.isEmpty() ? "none" : on));
-    return new DreamStageSwitches(java.util.List.copyOf(on));
+    return new DreamStageSwitches(on);
   }
 
   /** The dreaming stages switched on, in run order; empty when none is. */

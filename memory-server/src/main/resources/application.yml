@@ -95,7 +95,19 @@ memory:
     # start and in profile.overridden on /api/v1/config (#245), which also reports the profile's
     # name, hash and every field. Empty = the properties below, reported as profile "adhoc".
     # Unknown keys, missing sections and out-of-range values stop the server with the file and line.
+    # Three sections are optional: retrieval (retrieval.mode .. fusion), dreaming (the triggers and
+    # stages under dreaming.*) and surfaces (surfaces.* below). One the profile leaves out keeps its
+    # properties in force, reported as profile.<section>=properties; a profile written before the
+    # sections existed loads unchanged and keeps its hash.
     profile: ${MEMORY_PROFILE:}
+    # The HTTP surfaces served beside the memory API (#36): the agent tool catalog at
+    # /api/v1/memories/tools and the file projection at /api/v1/projection. Both on, as they always
+    # were; a surface switched off answers every route under it with a 404 naming the switch.
+    # /api/v1/config reports surfaces.tools and surfaces.projection. A profile's surfaces section
+    # wins over these.
+    surfaces:
+      tools: ${MEMORY_SURFACES_TOOLS:true}
+      projection: ${MEMORY_SURFACES_PROJECTION:true}
     admission:
       policy:
         # Who may write (#22). Every write carries a WriteAuthority -- HUMAN, HOOK, VERIFIER, AGENT,
