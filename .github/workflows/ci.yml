@@ -52,11 +52,27 @@ jobs:
         with:
           path: ~/.modeljars/cache
           key: modeljars-build-${{ steps.markers.outputs.key }}
+      # #13: the pinned okf validator the OKF conformance tests run, keyed on its pinned digest so a
+      # new pin is a new entry. The tests verify the digest on every use either way.
+      - name: Okf validator cache key from the pinned digest
+        id: okf
+        run: |
+          grep -o '"okf-linux-amd64", "[0-9a-f]*"' memory-core/src/test/java/com/integrallis/memory/core/okf/PinnedOkfBinary.java | tee okf-pin.txt
+          test -s okf-pin.txt
+          echo "key=$(sha256sum okf-pin.txt | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Cache the okf validator
+        uses: actions/cache@v4
+        with:
+          path: memory-core/build/okf-validator
+          key: okf-validator-${{ steps.okf.outputs.key }}
       - name: Build
         # `build` does not run javadoc; it is named here so a broken reference fails CI rather than
         # the Central publish, where javadoc jars are required.
+        # MEMORY_REQUIRE_OKF_BINARY: here the okf conformance tests fail when the binary is
+        # unavailable instead of skipping, so a skip cannot hide a regression (#13).
         env:
           MEMORY_FETCH_TEST_WEIGHTS: "true"
+          MEMORY_REQUIRE_OKF_BINARY: "1"
         run: ./gradlew build javadoc --max-workers=4 --no-daemon
       - name: Count the test results
         if: always()
