@@ -63,7 +63,12 @@ public final class SecretRedactor {
   public record Finding(SecretType type, int start, int end) {}
 
   /** What redaction did to one text: the text to store and the secrets it replaced. */
-  public record Redaction(String text, List<Finding> findings) {}
+  public record Redaction(String text, List<Finding> findings) {
+    public Redaction {
+      Objects.requireNonNull(text, "text");
+      findings = List.copyOf(findings);
+    }
+  }
 
   private record Rule(SecretType type, Pattern pattern, int group) {}
 
