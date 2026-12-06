@@ -199,16 +199,24 @@ def is_deviation(row):
 
 
 def split_of(row):
-    """The LongMemEval split a replicate or rendered cell records (``s`` or ``oracle``), or None for a
-    row that carries no split label (another benchmark, or a LongMemEval-S run from before #78)."""
-    return row.get("split") or None
+    """The LongMemEval split a replicate or rendered cell records (``s``, ``m`` or ``oracle``), or None
+    for a row of another benchmark. A LongMemEval cell with no split label is a LongMemEval-S run from
+    before #78 (review 2026-12-06: every LongMemEval-S cell on the evidence page is one), so it counts
+    as ``s`` -- or as ``m`` when its benchmark names LongMemEval-M -- never as "no split", which let the
+    guard accept S rows beside the oracle control."""
+    if row.get("split"):
+        return row["split"]
+    competency = str(row.get("competency") or "")
+    if competency.startswith("LongMemEval"):
+        return "m" if competency.upper().endswith("-M") else "s"
+    return None
 
 
 def require_one_split(rows, where):
     """Refuses (``SystemExit``) to put rows from different LongMemEval splits in one table (#78). The
     oracle split is a control (evidence sessions only): it is reported in its own labelled table and is
-    never averaged with, ranked beside or tabulated with a LongMemEval-S result. A row without a split
-    label is not a second split."""
+    never averaged with, ranked beside or tabulated with a LongMemEval-S result. A row of another
+    benchmark has no split; an unlabelled LongMemEval cell is S (:func:`split_of`)."""
     splits = sorted({split_of(r) for r in rows if split_of(r)})
     if len(splits) > 1:
         names = ", ".join(f"{r.get('label') or r.get('arm') or r.get('source')} ({split_of(r)})"
