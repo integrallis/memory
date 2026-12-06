@@ -189,6 +189,10 @@ class RoutePrincipalConformanceTest {
         "the configuration report: the fingerprint of the construction a named segment was built"
             + " under, which describes the build, never a memory");
     allowed.put(
+        "no-principal Memory#recallPolicyVersion()Ljava/lang/String; at ConfigController#config#1",
+        "the configuration report: the digest of the server-wide recall policy (retrieval settings,"
+            + " isolation policy, validator id) a recall manifest records (#519); reads no memory");
+    allowed.put(
         "no-principal MemoryStore#derivedSourcePolicy()Lapi/model/DerivedSourcePolicy;"
             + " at ConfigController#config#1",
         "the configuration report: a server-wide policy value");
