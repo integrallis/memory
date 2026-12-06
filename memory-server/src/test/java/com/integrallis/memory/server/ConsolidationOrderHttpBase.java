@@ -35,13 +35,22 @@ abstract class ConsolidationOrderHttpBase {
   final ObjectMapper json = new ObjectMapper();
 
   String remember(String user, String text, String occurredAt) throws Exception {
+    return remember(user, text, occurredAt, null);
+  }
+
+  /** As above, in a session when {@code sessionId} is given (the REST request's own field). */
+  String remember(String user, String text, String occurredAt, String sessionId) throws Exception {
     var body =
-        Map.of(
-            "userId", user,
-            "memoryType", "episodic",
-            "authority", "HUMAN",
-            "text", text,
-            "occurredAt", occurredAt);
+        new java.util.LinkedHashMap<String, Object>(
+            Map.of(
+                "userId", user,
+                "memoryType", "episodic",
+                "authority", "HUMAN",
+                "text", text,
+                "occurredAt", occurredAt));
+    if (sessionId != null) {
+      body.put("sessionId", sessionId);
+    }
     var response =
         mvc.perform(
                 post("/api/v1/memories")
