@@ -91,3 +91,51 @@ run reports the stop and no number. No hosted model, no box, no spend.
 
     MEMORY_DATASETS=<dir holding cache/> benchmark-results/2026-12-06-277-c11-latest-event/run.sh
     python3 benchmark-results/2026-12-06-277-c11-latest-event/summarize.py
+
+## Result (added after the run; nothing above is changed)
+
+**PASS under the frozen rule.** Run at commit `2ec8e810` (`raw/run.commit`) on the shared i7-9750H
+laptop (`raw/machine.txt`), exit 0 after 568 s wall of the 7,200 s limit (`raw/run.log`). No model,
+no network, no spend. Dataset hashes match the frozen ones (`raw/datasets.sha256`), and the
+LongMemEval-S case ids equal #605's. The block below is the output of `summarize.py` over
+`raw/result.json`, pasted unedited:
+
+```text
+run commit: 2ec8e810
+runner: exit 0 wall 568s (limit 7200 s)
+probe: hybrid recall of each claim's own text, top 10, 256-d bag-of-words vectors, access write-back off; validity read at: latest-event
+
+| dataset | arm | cases | cases read later | claims | current | retrievable before | retrievable after | lost to the pass | summaries citing a claim | invalidated | not yet valid | episodes folded | summaries | seconds |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| locomo | claims | 10 | 0 | 2541 | 2541 | 2541 | 2541 | 0 | 0 | 0 | 0 | 5882 | 10 | 39.5 |
+| locomo | claims:spo-episodic | 10 | 0 | 2541 | 2541 | 2541 | 2541 | 0 | 0 | 0 | 0 | 5882 | 10 | 30.9 |
+| locomo | claims:bare-episodic | 10 | 0 | 2541 | 0 | 2541 | 0 | 2541 | 10 | 2541 | 0 | 8423 | 10 | 40.7 |
+| longmemeval-s | claims | 100 | 20 | 196 | 196 | 179 | 196 | 0 | 0 | 0 | 0 | 45148 | 99 | 150.4 |
+| longmemeval-s | claims:spo-episodic | 100 | 20 | 196 | 196 | 179 | 196 | 0 | 0 | 0 | 0 | 45148 | 99 | 143.7 |
+| longmemeval-s | claims:bare-episodic | 100 | 20 | 196 | 17 | 179 | 17 | 179 | 94 | 179 | 0 | 45327 | 99 | 131.6 |
+
+locomo: retrievable before the pass 1.0000
+longmemeval-s: retrievable before the pass 0.9133 (under 95 %: the retrievable half covers only what the probe finds)
+locomo: sensitivity arm left 0 of 2541 claims current, invalidated 2541, 2541 lost to the pass
+longmemeval-s: sensitivity arm left 17 of 196 claims current, invalidated 179, 179 lost to the pass
+decision rule: PASS
+```
+
+- In arms `claims` and `claims:spo-episodic`, every claim on both datasets is current after the
+  pass. No claim the probe found before the pass is lost, and no summary cites a claim. The pass
+  invalidated none.
+- No claim is dated after its read instant in any cell, so the switch brought every claim into
+  scope. It moved 20 LongMemEval-S cases (any case with a turn or a claim dated after its question,
+  not only the 11 with late evidence) and no LoCoMo-10 case.
+- The sensitivity arm retired every claim it could see: all 2,541 on LoCoMo-10 and 179 of 196 on
+  LongMemEval-S. The 17 it leaves current are the late claims that the pass, still run at the
+  question time, never sees ("What this cannot say"). The run is not VOID.
+- **Run time.** This run took 568 s. #605's took 3,062 s for the same arms, data and sample. The
+  two run commits differ in `memory-core` (`Compaction`, `MemoryStore`, `Consolidation`), because
+  #605's branch was rebased onto a newer main after its run. The difference is not attributed here.
+
+## Run commit
+
+The project merges by rebase, so the branch sha does not survive the merge. The commit that ran is
+kept at `refs/records/2026-12-06-277-c11-latest-event` (`git fetch origin
+'refs/records/*:refs/records/*'`).
