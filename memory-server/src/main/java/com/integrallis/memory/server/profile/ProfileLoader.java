@@ -59,7 +59,14 @@ public final class ProfileLoader {
    * Keys a section may leave out (#39), each with the value it then has. Added after profiles were
    * written, so a profile written before them loads and means what it did.
    */
-  private static final Map<String, String> OPTIONAL_KEYS = Map.of("admission.supersede-types", "");
+  private static final Map<String, String> OPTIONAL_KEYS =
+      Map.of(
+          "admission.supersede-types",
+          "",
+          "retrieval.temporal-window",
+          "false",
+          "retrieval.entity-boost",
+          "false");
 
   /**
    * The sections a profile may leave out (#36): their {@code memory.server.*} properties then
@@ -239,13 +246,27 @@ public final class ProfileLoader {
     var sourceChannel = bool(values, lines, "retrieval.source-channel", source);
     var fusion =
         checked(values, lines, "retrieval.fusion", source, MemoryProfile.Retrieval.FUSIONS);
+    // #68 and #71: optional keys, off when left out.
+    var temporalWindow =
+        values.containsKey("retrieval.temporal-window")
+            && bool(values, lines, "retrieval.temporal-window", source);
+    var entityBoost =
+        values.containsKey("retrieval.entity-boost")
+            && bool(values, lines, "retrieval.entity-boost", source);
     return at(
         lines,
         "retrieval.mode",
         source,
         () ->
             new MemoryProfile.Retrieval(
-                mode, hops, narrate, values.get("retrieval.recency"), sourceChannel, fusion));
+                mode,
+                hops,
+                narrate,
+                values.get("retrieval.recency"),
+                sourceChannel,
+                fusion,
+                temporalWindow,
+                entityBoost));
   }
 
   private static MemoryProfile.Dreaming dreaming(

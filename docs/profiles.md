@@ -80,7 +80,9 @@ retrieval:              # memory.server.retrieval.*
   narrate-expansion: true
   recency: "0.80"       # a weight in [0, 1], or "off"
   source-channel: false
-  fusion: rrf           # rrf | additive | adaptive; not rrf needs hybrid or the source channel
+  fusion: rrf           # rrf | additive | adaptive; not rrf needs hybrid, the source channel, the temporal window or the entity boost
+  temporal-window: false  # optional (#68): the question's time window adds a ranking
+  entity-boost: false     # optional (#71): the entities the query names add a ranking
 dreaming:               # memory.server.dreaming.trigger.* and .stages.*
   every-turns: 0        # 0 is off
   every-admissions: 0
@@ -92,6 +94,8 @@ surfaces:               # memory.server.surfaces.*
   projection: true      # /api/v1/projection
 ```
 
+`temporal-window` and `entity-boost` are optional keys: left out they are `false`, and while false
+they are not part of the canonical YAML, so a profile written before them keeps its `profileHash`.
 The values above are the server's defaults. A surface switched off answers every route under it
 with a 404 naming the switch. None of the four shipped profiles sets these sections. No arm in
 `benchmark-results/` compared a value of them under a profile, so a shipped profile has no

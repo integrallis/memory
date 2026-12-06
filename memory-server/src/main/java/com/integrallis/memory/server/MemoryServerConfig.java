@@ -498,9 +498,7 @@ public class MemoryServerConfig {
       com.integrallis.memory.server.profile.MemoryProfile profile,
       com.integrallis.memory.server.profile.MemoryProfile.PropertySettings properties,
       @Value("${memory.server.rerank.difficulty-gate:0}") float difficultyGate,
-      @Value("${memory.server.rerank.enabled:false}") boolean rerank,
-      @Value("${memory.server.retrieval.temporal-window:false}") boolean temporalWindow,
-      @Value("${memory.server.retrieval.entity-boost:false}") boolean entityBoost) {
+      @Value("${memory.server.rerank.enabled:false}") boolean rerank) {
     var applied = profile.retrievalOr(properties);
     // #71/#12: the fusion algorithm, and #289: the difficulty-gated rerank. describe() names both
     // when they leave the default, so the CONFIG line and /config carry them.
@@ -512,8 +510,6 @@ public class MemoryServerConfig {
       // #266: the source layer as its own retriever; served text changes, so it is a switch.
       System.out.println("[memory-server] retrieval: SOURCE CHANNEL ON — recall fuses source text");
     }
-    // #68 and #71: two further rankings into fusion, each off unless named; both unmeasured.
-    settings = settings.withTemporalWindow(temporalWindow).withEntityBoost(entityBoost);
     // The configuration is part of the evidence: record it beside anything this server produces.
     System.out.println("[memory-server] retrieval: " + settings.describe());
     return settings;
@@ -541,6 +537,8 @@ public class MemoryServerConfig {
       @Value("${memory.server.retrieval.recency:0.80}") String recency,
       @Value("${memory.server.retrieval.source-channel:false}") boolean sourceChannel,
       @Value("${memory.server.retrieval.fusion:rrf}") String fusion,
+      @Value("${memory.server.retrieval.temporal-window:false}") boolean temporalWindow,
+      @Value("${memory.server.retrieval.entity-boost:false}") boolean entityBoost,
       @Value("${memory.server.dreaming.trigger.every-turns:0}") int everyTurns,
       @Value("${memory.server.dreaming.trigger.every-admissions:0}") int everyAdmissions,
       @Value("${memory.server.dreaming.trigger.on-session-end:false}") boolean onSessionEnd,
@@ -562,7 +560,14 @@ public class MemoryServerConfig {
     }
     return new com.integrallis.memory.server.profile.MemoryProfile.PropertySettings(
         new com.integrallis.memory.server.profile.MemoryProfile.Retrieval(
-            mode, graphHops, narrateExpansion, recency, sourceChannel, fusion),
+            mode,
+            graphHops,
+            narrateExpansion,
+            recency,
+            sourceChannel,
+            fusion,
+            temporalWindow,
+            entityBoost),
         new com.integrallis.memory.server.profile.MemoryProfile.Dreaming(
             everyTurns, everyAdmissions, onSessionEnd, schedule, stages),
         new com.integrallis.memory.server.profile.MemoryProfile.Surfaces(tools, projection));

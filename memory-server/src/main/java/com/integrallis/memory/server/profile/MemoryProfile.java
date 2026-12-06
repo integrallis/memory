@@ -416,6 +416,8 @@ public record MemoryProfile(
           differs(out, at + "recency", r.recency(), p.recency());
           differs(out, at + "source-channel", r.sourceChannel(), p.sourceChannel());
           differs(out, at + "fusion", r.fusion(), p.fusion());
+          differs(out, at + "temporal-window", r.temporalWindow(), p.temporalWindow());
+          differs(out, at + "entity-boost", r.entityBoost(), p.entityBoost());
         });
     dreaming.ifPresent(
         d -> {
@@ -486,6 +488,10 @@ public record MemoryProfile(
    * @param recency the weight on relevance against recency in [0, 1], or {@code off}
    * @param sourceChannel whether source text is fused into text recall (#266)
    * @param fusion {@code rrf}, {@code additive} or {@code adaptive} (#71, #12)
+   * @param temporalWindow whether the question's time window adds a ranking (#68); an optional key,
+   *     left out of the canonical YAML when false
+   * @param entityBoost whether the entities the query names add a ranking (#71); an optional key,
+   *     left out of the canonical YAML when false
    */
   public record Retrieval(
       String mode,
@@ -493,7 +499,20 @@ public record MemoryProfile(
       boolean narrateExpansion,
       String recency,
       boolean sourceChannel,
-      String fusion) {
+      String fusion,
+      boolean temporalWindow,
+      boolean entityBoost) {
+
+    /** The six-key form, for sections written before the temporal window and entity boost. */
+    public Retrieval(
+        String mode,
+        int graphHops,
+        boolean narrateExpansion,
+        String recency,
+        boolean sourceChannel,
+        String fusion) {
+      this(mode, graphHops, narrateExpansion, recency, sourceChannel, fusion, false, false);
+    }
 
     /** The retrieval modes, in a stable order for messages. */
     public static final java.util.SortedSet<String> MODES =
@@ -518,7 +537,7 @@ public record MemoryProfile(
             "retrieval graph-hops must not be negative: " + graphHops);
       }
       // Every remaining check, including fusion against mode, is the one the settings make.
-      fusionType(fusion, mode, sourceChannel);
+      fusionType(fusion, mode, sourceChannel || temporalWindow || entityBoost);
     }
 
     /** The server's defaults, as {@code application.yml} sets them. */
@@ -536,10 +555,14 @@ public record MemoryProfile(
             default -> base.hybrid();
           };
       settings = settings.withGraphHops(graphHops).withNarratedExpansion(narrateExpansion);
-      settings = settings.withFusionType(fusionType(fusion, mode, sourceChannel));
+      settings =
+          settings.withFusionType(
+              fusionType(fusion, mode, sourceChannel || temporalWindow || entityBoost));
       if (sourceChannel) {
         settings = settings.withSourceChannel(true);
       }
+      // #68 and #71: two further rankings into fusion, each off unless named; both unmeasured.
+      settings = settings.withTemporalWindow(temporalWindow).withEntityBoost(entityBoost);
       return "off".equals(recency)
           ? settings.withoutRecency()
           : settings.withRecency(Double.parseDouble(recency));
@@ -548,11 +571,12 @@ public record MemoryProfile(
     /**
      * The fusion type, checked against what it fuses. One ranking is never fused (MemoryStore
      * recall caps it as it stands), so a non-default fusion over a single retriever would be
-     * reported on /config and change nothing. The source channel adds a second ranking, so with it
-     * on a fusion choice does apply.
+     * reported on /config and change nothing. The source channel, the temporal window and the
+     * entity boost each add a ranking, so with one of them on ({@code extraRankings}) a fusion
+     * choice does apply.
      */
     public static com.integrallis.memory.api.query.FusionType fusionType(
-        String fusion, String mode, boolean sourceChannel) {
+        String fusion, String mode, boolean extraRankings) {
       var type =
           switch (fusion.strip().toLowerCase(java.util.Locale.ROOT)) {
             case "rrf" -> com.integrallis.memory.api.query.FusionType.RRF;
@@ -566,13 +590,14 @@ public record MemoryProfile(
           };
       if (type != com.integrallis.memory.api.query.FusionType.RRF
           && !"hybrid".equals(mode)
-          && !sourceChannel) {
+          && !extraRankings) {
         throw new IllegalArgumentException(
             "memory.server.retrieval.fusion="
                 + fusion.strip()
                 + " fuses rankings, and memory.server.retrieval.mode="
                 + mode
-                + " produces one (set mode=hybrid or source-channel=true, or leave fusion at rrf)");
+                + " produces one (set mode=hybrid, or source-channel, temporal-window or"
+                + " entity-boost to true, or leave fusion at rrf)");
       }
       return type;
     }
@@ -605,6 +630,8 @@ public record MemoryProfile(
       out.put("recency", recency);
       out.put("source-channel", String.valueOf(sourceChannel));
       out.put("fusion", fusion);
+      out.put("temporal-window", String.valueOf(temporalWindow));
+      out.put("entity-boost", String.valueOf(entityBoost));
       return out;
     }
 
@@ -622,7 +649,10 @@ public record MemoryProfile(
           + sourceChannel
           + "\n  fusion: "
           + quote(fusion)
-          + "\n";
+          + "\n"
+          // Optional keys, written only when on, so a profile without them keeps its hash.
+          + (temporalWindow ? "  temporal-window: true\n" : "")
+          + (entityBoost ? "  entity-boost: true\n" : "");
     }
   }
 

@@ -114,7 +114,7 @@ public record MemoryResponse(
         validTo,
         expiredAt,
         invalidations,
-        null,
+        stale,
         java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(explanation)));
   }
 
