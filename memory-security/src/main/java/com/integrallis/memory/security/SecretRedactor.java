@@ -54,6 +54,11 @@ public final class SecretRedactor {
     ANTHROPIC_KEY("anthropic-key"),
     OPENAI_KEY("openai-key"),
     STRIPE_KEY("stripe-key"),
+    SLACK_TOKEN("slack-token"),
+    GOOGLE_API_KEY("google-api-key"),
+    HUGGINGFACE_TOKEN("huggingface-token"),
+    GITLAB_TOKEN("gitlab-token"),
+    NPM_TOKEN("npm-token"),
     JWT("jwt"),
     HIGH_ENTROPY("high-entropy-token");
 
@@ -126,6 +131,16 @@ public final class SecretRedactor {
               SecretType.STRIPE_KEY,
               Pattern.compile("\\b[sr]k[-_](?:live|test)[-_](?=[A-Za-z]*[0-9])[A-Za-z0-9]{10,}"),
               0),
+          // Slack bot, user, app, refresh and legacy tokens (review of #591, round 2).
+          new Rule(SecretType.SLACK_TOKEN, Pattern.compile("\\bxox[abposr]-[A-Za-z0-9-]{10,}"), 0),
+          new Rule(
+              SecretType.GOOGLE_API_KEY,
+              Pattern.compile("\\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])"),
+              0),
+          new Rule(SecretType.HUGGINGFACE_TOKEN, Pattern.compile("\\bhf_[A-Za-z0-9]{30,}"), 0),
+          new Rule(SecretType.GITLAB_TOKEN, Pattern.compile("\\bglpat-[A-Za-z0-9_-]{20,}"), 0),
+          new Rule(
+              SecretType.NPM_TOKEN, Pattern.compile("\\bnpm_[A-Za-z0-9]{36}(?![A-Za-z0-9])"), 0),
           new Rule(
               SecretType.JWT,
               Pattern.compile("\\beyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"),
@@ -144,6 +159,10 @@ public final class SecretRedactor {
   static final double MIN_ENTROPY = 4.0;
   static final double MAX_MEAN_RUN = 2.5;
   static final int MAX_TOKEN = 128;
+  static final int MIN_TOKEN = 40;
+
+  /** The share of printable bytes at which decoded base64 is taken for text. */
+  static final double MIN_PRINTABLE = 0.9;
 
   /** Every secret found in {@code text}, in no particular order; overlaps included. */
   public List<Finding> inspect(String text) {
@@ -156,9 +175,6 @@ public final class SecretRedactor {
         var start = matcher.start(rule.group());
         var end = matcher.end(rule.group());
         if (rule.type() == SecretType.HIGH_ENTROPY) {
-          if (!looksRandom(text, start, end)) {
-            continue;
-          }
           if (excluded == null) {
             excluded = new ArrayList<>();
             var spans = NOT_SECRETS.matcher(text);
@@ -166,14 +182,76 @@ public final class SecretRedactor {
               excluded.add(new int[] {spans.start(), spans.end()});
             }
           }
-          if (overlaps(excluded, start, end)) {
-            continue;
+          // The token characters include = and /, so a key merges with the name or the path
+          // before it (api_key=..., .../services/T0/B0/...). Each segment between them is tried
+          // first; the whole run only when no segment is a key, for a base64 key holding a /.
+          var segmentFound = false;
+          var from = start;
+          for (var i = start; i <= end; i++) {
+            if (i == end || text.charAt(i) == '=' || text.charAt(i) == '/') {
+              if (i - from >= MIN_TOKEN && isGenericSecret(text, from, i, excluded)) {
+                // A base64 key's own padding goes with it.
+                var to = i;
+                while (to < end && text.charAt(to) == '=') {
+                  to++;
+                }
+                findings.add(new Finding(rule.type(), from, to == end ? end : i));
+                segmentFound = true;
+              }
+              from = i + 1;
+            }
           }
+          if (!segmentFound && isGenericSecret(text, start, end, excluded)) {
+            findings.add(new Finding(rule.type(), start, end));
+          }
+          continue;
         }
         findings.add(new Finding(rule.type(), start, end));
       }
     }
     return findings;
+  }
+
+  private static boolean isGenericSecret(
+      CharSequence text, int start, int end, List<int[]> excluded) {
+    return looksRandom(text, start, end)
+        && !overlaps(excluded, start, end)
+        && !decodesToText(text, start, end);
+  }
+
+  /**
+   * Whether the span is base64 or base64url that decodes to mostly printable ASCII (review of #591,
+   * round 2): encoded text, such as a GraphQL relay id or an encoded sentence, not a key. Random
+   * key material decodes to bytes of which only about 37% are printable.
+   */
+  static boolean decodesToText(CharSequence text, int start, int end) {
+    var body = text.subSequence(start, end).toString();
+    var unpadded = body.replaceAll("=+$", "");
+    if (unpadded.isEmpty() || unpadded.indexOf('=') >= 0 || unpadded.length() % 4 == 1) {
+      return false;
+    }
+    var urlSafe = unpadded.indexOf('-') >= 0 || unpadded.indexOf('_') >= 0;
+    if (urlSafe && (unpadded.indexOf('+') >= 0 || unpadded.indexOf('/') >= 0)) {
+      return false;
+    }
+    byte[] decoded;
+    try {
+      decoded =
+          (urlSafe ? java.util.Base64.getUrlDecoder() : java.util.Base64.getDecoder())
+              .decode(unpadded + "==".substring(0, (4 - unpadded.length() % 4) % 4));
+    } catch (IllegalArgumentException notBase64) {
+      return false;
+    }
+    if (decoded.length == 0) {
+      return false;
+    }
+    var printable = 0;
+    for (var b : decoded) {
+      if ((b >= 0x20 && b <= 0x7e) || b == '\n' || b == '\r' || b == '\t') {
+        printable++;
+      }
+    }
+    return printable >= decoded.length * MIN_PRINTABLE;
   }
 
   private static boolean overlaps(List<int[]> spans, int start, int end) {

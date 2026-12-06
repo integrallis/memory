@@ -262,6 +262,15 @@ public final class WorkingMemorySessions {
     /** {@code text} with each secret replaced; idempotent, so stored text redacts to itself. */
     Redacted redact(String text);
 
+    /**
+     * A metadata or session-data value under {@code key}, as it will be stored: by default {@link
+     * #redact}; an implementation leaves keys that name records by id, or that only the engine
+     * writes, as they are (review of #591, round 2).
+     */
+    default Redacted redactValue(String key, String value) {
+      return redact(value);
+    }
+
     /** {@code secrets} were replaced in text that was written. */
     void counted(int secrets);
   }
@@ -327,7 +336,7 @@ public final class WorkingMemorySessions {
       secrets += redacted.secrets();
     }
     for (var entry : record.metadata().entrySet()) {
-      var value = turnRedactor.redact(entry.getValue());
+      var value = turnRedactor.redactValue(entry.getKey(), entry.getValue());
       if (value.secrets() > 0) {
         out = out.withMetadata(entry.getKey(), value.text());
         secrets += value.secrets();
@@ -353,7 +362,7 @@ public final class WorkingMemorySessions {
       }
     }
     for (var entry : memory.data().entrySet()) {
-      var value = turnRedactor.redact(entry.getValue());
+      var value = turnRedactor.redactValue(entry.getKey(), entry.getValue());
       if (value.secrets() > 0) {
         turnRedactor.counted(value.secrets());
         out = out.withData(entry.getKey(), value.text());
