@@ -87,7 +87,7 @@ class SupersededByRedactionMcpTest {
       assertThat(files).as("the coder sees U's history file").isNotEmpty();
       var leaks = new java.util.TreeSet<String>();
       for (var file : files) {
-        var text = resources.read(file.uri(), "coder").orElse("");
+        var text = resources.read(file.uri(), "jordan", "coder").orElse("");
         if (text.contains("p-private")) {
           leaks.add(file.name());
         }

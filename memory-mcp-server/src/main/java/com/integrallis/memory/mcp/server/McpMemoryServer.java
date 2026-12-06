@@ -212,7 +212,7 @@ public final class McpMemoryServer implements AutoCloseable {
   private McpSchema.ReadResourceResult read(
       McpSyncServerExchange exchange, McpSchema.ReadResourceRequest request) {
     var uri = request.uri();
-    var text = resources.read(uri).orElse(null);
+    var text = resources.read(uri, user, null).orElse(null);
     if (text == null) {
       republishResources();
       throw McpError.RESOURCE_NOT_FOUND.apply(uri);

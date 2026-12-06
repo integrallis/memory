@@ -97,14 +97,18 @@ public final class MemoryResources {
     return Objects.requireNonNull(path, "path").endsWith(".md") ? MARKDOWN : TEXT;
   }
 
-  /** The resource's current text, or empty when the uri names no file of the user's projection. */
-  public Optional<String> read(String uri) {
-    return read(uri, null);
-  }
-
-  /** The resource's current text as {@code agentId} acting for the uri's user may read it (#83). */
-  public Optional<String> read(String uri, String agentId) {
+  /**
+   * The resource's current text as {@code userId} (and {@code agentId} acting for that user, #83)
+   * may read it, or empty when the uri names no file of that user's projection. The caller is
+   * always the principal the surface is bound to, never whoever the uri names (#610): a uri naming
+   * another user or tenant reads as nothing, whatever files that user has.
+   *
+   * @param userId the user the surface acts for
+   * @param agentId the agent acting for that user, or null
+   */
+  public Optional<String> read(String uri, String userId, String agentId) {
     Objects.requireNonNull(uri, "uri");
+    Objects.requireNonNull(userId, "userId");
     if (!uri.startsWith(SCHEME)) {
       return Optional.empty();
     }
@@ -113,8 +117,8 @@ public final class MemoryResources {
       return Optional.empty();
     }
     var uriTenant = decode(parts[0]);
-    var userId = decode(parts[1]);
-    if (!uriTenant.equals(tenant)) {
+    var uriUser = decode(parts[1]);
+    if (!uriTenant.equals(tenant) || !uriUser.equals(userId)) {
       return Optional.empty();
     }
     return Optional.ofNullable(

@@ -68,14 +68,15 @@ class MemoryResourcesTest {
   void readingAUriRendersThatFileFresh() {
     var memoryIndex = MemoryResources.uriOf("acme", "jordan", "MEMORY.md");
 
-    assertThat(resources.read(memoryIndex).orElseThrow())
+    assertThat(resources.read(memoryIndex, "jordan", null).orElseThrow())
         .contains("Jordan prefers window seats.")
         .contains("Jordan's team ships on Tuesdays.");
     new MemoryTools(memory, "acme")
         .tool("memory_store")
         .orElseThrow()
         .call(Map.of("text", "Jordan drinks tea, not coffee.", "userId", "jordan"));
-    assertThat(resources.read(memoryIndex).orElseThrow()).contains("Jordan drinks tea");
+    assertThat(resources.read(memoryIndex, "jordan", null).orElseThrow())
+        .contains("Jordan drinks tea");
   }
 
   @Test
@@ -89,10 +90,22 @@ class MemoryResourcesTest {
   }
 
   @Test
+  void aUriNamingAnotherUserIsNotReadForTheCaller() {
+    // #610: the caller is who the server is bound to, never whoever the uri names. Reading
+    // another user's uri as jordan renders nothing, even though that user's file exists.
+    var other = MemoryResources.uriOf("acme", "alice", "MEMORY.md");
+    assertThat(resources.read(other, "alice", null)).isPresent();
+    assertThat(resources.read(other, "jordan", null)).isEmpty();
+    assertThat(resources.read(other, "jordan", "planner")).isEmpty();
+    assertThat(resources.read(MemoryResources.uriOf("acme", "jordan", "MEMORY.md"), "jordan", null))
+        .isPresent();
+  }
+
+  @Test
   void aUriOutsideTheUsersProjectionReadsAsNothing() {
-    assertThat(resources.read("memory://acme/jordan/nope.md")).isEmpty();
-    assertThat(resources.read("memory://other-tenant/jordan/MEMORY.md")).isEmpty();
-    assertThat(resources.read("https://example.com/MEMORY.md")).isEmpty();
+    assertThat(resources.read("memory://acme/jordan/nope.md", "jordan", null)).isEmpty();
+    assertThat(resources.read("memory://other-tenant/jordan/MEMORY.md", "jordan", null)).isEmpty();
+    assertThat(resources.read("https://example.com/MEMORY.md", "jordan", null)).isEmpty();
   }
 
   @Test
@@ -112,7 +125,10 @@ class MemoryResourcesTest {
             .orElseThrow()
             .call(Map.of("text", "Jordan now prefers aisle seats.", "userId", "jordan"));
     assertThat(answer).startsWith("Not permitted");
-    assertThat(resources.read(MemoryResources.uriOf("acme", "jordan", "MEMORY.md")).orElseThrow())
+    assertThat(
+            resources
+                .read(MemoryResources.uriOf("acme", "jordan", "MEMORY.md"), "jordan", null)
+                .orElseThrow())
         .doesNotContain("aisle");
   }
 
