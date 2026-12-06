@@ -480,6 +480,46 @@ class AgentIsolationConformanceTest {
             }));
     f.add(
         cell(
+            "Memory.replayRecall(Principal,MemoryScope,String,int,MemoryFilter,String,RecallManifest)",
+            (x, who) -> {
+              var recorded =
+                  x.memory
+                      .recallWithManifest(who, JORDAN, "release", 20, MemoryFilter.any(), false, "")
+                      .manifest();
+              return mentionsPlanner(
+                  x.memory
+                      .replayRecall(who, JORDAN, "release", 20, MemoryFilter.any(), "", recorded)
+                      .records());
+            }));
+    // A manifest naming the planner's record, forged by whoever posts it: comparing tells the
+    // caller only GONE for a record it may not read, exactly as for one that does not exist.
+    f.add(
+        cell(
+            "Memory.compareReplay(Principal,MemoryScope,RecallManifest,RecallManifest)",
+            (x, who) -> {
+              var empty =
+                  new com.integrallis.memory.api.query.RecallManifest(
+                      "h", "v", 1, T1, T1, T1, 0, java.util.List.of(), java.util.List.of(), 0);
+              var forged =
+                  new com.integrallis.memory.api.query.RecallManifest(
+                      "h",
+                      "v",
+                      1,
+                      T1,
+                      T1,
+                      T1,
+                      0,
+                      java.util.List.of(
+                          new com.integrallis.memory.api.query.RecallManifest.Admitted(
+                              "p1", "semantic", "planner", T0, "x", 1)),
+                      java.util.List.of(),
+                      0);
+              return x.memory.compareReplay(who, JORDAN, forged, empty).differences().stream()
+                  .anyMatch(
+                      d -> d.cause() != com.integrallis.memory.api.query.RecallReplay.Cause.GONE);
+            }));
+    f.add(
+        cell(
             "Memory.versions(Principal,MemoryScope,String)",
             (x, who) -> !x.memory.versions(who, JORDAN, "p1").isEmpty()));
     f.add(

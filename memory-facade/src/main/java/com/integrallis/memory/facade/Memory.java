@@ -444,7 +444,143 @@ public final class Memory implements AutoCloseable {
       com.integrallis.memory.core.RecallTrace trace) {
     Objects.requireNonNull(trace, "trace");
     return recallWithManifestAt(
-        who, scope, query, k, filter, touch, context, clock.instant(), trace);
+        who,
+        scope,
+        query,
+        k,
+        filter,
+        touch,
+        requestHash(who, scope, query, k, filter, context),
+        clock.instant(),
+        trace);
+  }
+
+  /**
+   * The recall a replay of {@code recorded} runs (#523): the same request, read at the recorded
+   * valid-time and known-at instants, scored at the recorded evaluation instant, without touching,
+   * as the caller may read now. Its manifest carries the recorded request hash. A caller with its
+   * own stages after recall (a REST page) applies them and then calls {@link #compareReplay}.
+   *
+   * @throws IllegalArgumentException if the request hashes differently from {@code recorded}'s
+   */
+  public Recalled replayRecall(
+      Principal who,
+      MemoryScope scope,
+      String query,
+      int k,
+      MemoryFilter filter,
+      String context,
+      com.integrallis.memory.api.query.RecallManifest recorded) {
+    Objects.requireNonNull(recorded, "recorded");
+    var hash = requestHash(who, scope, query, k, filter, context);
+    if (!hash.equals(recorded.requestHash())) {
+      throw new IllegalArgumentException(
+          "the request hash "
+              + hash
+              + " is not the manifest's "
+              + recorded.requestHash()
+              + ": a replay sends the request the manifest was recorded for");
+    }
+    var pinned = filter.validAt(recorded.validAt()).knownAt(recorded.knownAt());
+    return recallWithManifestAt(
+        who,
+        scope,
+        query,
+        k,
+        pinned,
+        false,
+        hash,
+        recorded.evaluatedAt(),
+        new com.integrallis.memory.core.RecallTrace());
+  }
+
+  /**
+   * Compares a replay's manifest with the recorded one (#523), naming each difference and its
+   * cause: {@code ERASED} when the segment's erasure epoch moved since, {@code WRITTEN_IN_PLACE}
+   * when the same record's content hash moved, {@code POLICY} when the recall policy version is not
+   * the recorded one, {@code RANKING} when a record still readable now ranks differently, and
+   * {@code GONE} for one this caller cannot read now or the store no longer holds (not told apart).
+   */
+  public com.integrallis.memory.api.query.RecallReplay compareReplay(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.api.query.RecallManifest recorded,
+      com.integrallis.memory.api.query.RecallManifest replayed) {
+    var erased = replayed.erasureEpoch() > recorded.erasureEpoch();
+    var policy = !replayed.policyVersion().equals(recorded.policyVersion());
+    var then = recorded.admitted().stream().map(each -> each.id()).toList();
+    var now = replayed.admitted().stream().map(each -> each.id()).toList();
+    var differences =
+        new java.util.ArrayList<com.integrallis.memory.api.query.RecallReplay.Difference>();
+    for (var i = 0; i < then.size(); i++) {
+      var was = recorded.admitted().get(i);
+      var at = now.indexOf(was.id());
+      if (at < 0) {
+        com.integrallis.memory.api.query.RecallReplay.Cause cause;
+        if (erased) {
+          cause = com.integrallis.memory.api.query.RecallReplay.Cause.ERASED;
+        } else if (secured.get(who, scope, was.id()).isEmpty()) {
+          cause = com.integrallis.memory.api.query.RecallReplay.Cause.GONE;
+        } else {
+          cause =
+              policy
+                  ? com.integrallis.memory.api.query.RecallReplay.Cause.POLICY
+                  : com.integrallis.memory.api.query.RecallReplay.Cause.RANKING;
+        }
+        differences.add(
+            new com.integrallis.memory.api.query.RecallReplay.Difference(
+                was.id(),
+                com.integrallis.memory.api.query.RecallReplay.Kind.MISSING,
+                cause,
+                "served at position "
+                    + i
+                    + (erased
+                        ? "; erasure epoch "
+                            + recorded.erasureEpoch()
+                            + " -> "
+                            + replayed.erasureEpoch()
+                        : "")));
+        continue;
+      }
+      var is = replayed.admitted().get(at);
+      if (!is.version().equals(was.version())) {
+        differences.add(
+            new com.integrallis.memory.api.query.RecallReplay.Difference(
+                was.id(),
+                com.integrallis.memory.api.query.RecallReplay.Kind.VERSION_CHANGED,
+                com.integrallis.memory.api.query.RecallReplay.Cause.WRITTEN_IN_PLACE,
+                "version "
+                    + was.version()
+                    + " -> "
+                    + is.version()
+                    + ", position "
+                    + i
+                    + " -> "
+                    + at));
+      } else if (at != i) {
+        differences.add(
+            new com.integrallis.memory.api.query.RecallReplay.Difference(
+                was.id(),
+                com.integrallis.memory.api.query.RecallReplay.Kind.MOVED,
+                policy
+                    ? com.integrallis.memory.api.query.RecallReplay.Cause.POLICY
+                    : com.integrallis.memory.api.query.RecallReplay.Cause.RANKING,
+                "position " + i + " -> " + at));
+      }
+    }
+    for (var j = 0; j < now.size(); j++) {
+      if (!then.contains(now.get(j))) {
+        differences.add(
+            new com.integrallis.memory.api.query.RecallReplay.Difference(
+                now.get(j),
+                com.integrallis.memory.api.query.RecallReplay.Kind.ADDED,
+                policy
+                    ? com.integrallis.memory.api.query.RecallReplay.Cause.POLICY
+                    : com.integrallis.memory.api.query.RecallReplay.Cause.RANKING,
+                "served at position " + j));
+      }
+    }
+    return new com.integrallis.memory.api.query.RecallReplay(recorded, replayed, differences);
   }
 
   private Recalled recallWithManifestAt(
@@ -454,7 +590,7 @@ public final class Memory implements AutoCloseable {
       int k,
       MemoryFilter filter,
       boolean touch,
-      String context,
+      String requestHash,
       Instant now,
       com.integrallis.memory.core.RecallTrace trace) {
     var records =
@@ -474,7 +610,7 @@ public final class Memory implements AutoCloseable {
             .toList();
     var manifest =
         new com.integrallis.memory.api.query.RecallManifest(
-            requestHash(who, scope, query, k, filter, context),
+            requestHash,
             recallPolicyVersion(),
             k,
             now,
