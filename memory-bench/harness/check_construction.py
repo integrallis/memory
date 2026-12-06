@@ -8,6 +8,7 @@ server, no model, no files.
 """
 
 import inspect
+import re
 import os
 import sys
 
@@ -18,6 +19,8 @@ os.environ.pop("MEMORY_AUTH", None)
 import run_memory_bench as rmb  # noqa: E402
 import run_locomo  # noqa: E402
 import run_longmemeval  # noqa: E402
+import run_beam  # noqa: E402
+import run_longsession  # noqa: E402
 
 FINGERPRINT = "a" * 64
 OTHER = "b" * 64
@@ -116,9 +119,9 @@ def main():
     run_source = inspect.getsource(rmb.run)
     for needle in ('"construction": construction', "record_scope_construction(", "close_construction_record("):
         assert needle in run_source, f"run_memory_bench.run() lost {needle}"
-    for module in (run_locomo, run_longmemeval):
+    for module in (run_locomo, run_longmemeval, run_beam, run_longsession):
         source = inspect.getsource(module)
-        assert '"construction": bench.construction_record(server_config' in source, module.__name__
+        assert re.search(r'"construction": bench\.construction_record\(\s*server_config', source), module.__name__
         assert "bench.close_construction_record(" in source, module.__name__
 
     print("check_construction: ok")

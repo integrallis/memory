@@ -97,6 +97,9 @@ reads this table and requires that its keys are exactly the keys the fixture use
 |---|---|---|---|
 | `okf_version` | `index.md` | the format | `"0.2"`; makes OKF apply its v0.2 checks |
 | `memory.projection` | `index.md` | the format | `1`, this document's version |
+| `memory.construction` | `index.md` | `MemoryStore.constructionOf(scope)` (#55) | the fingerprint of the construction the scope was last built under; `none` when it was built while no construction was installed |
+| `memory.construction.revision` | `index.md` | `Construction.Revision.number` | that construction's revision number for the scope; `0` with `none` |
+| `memory.construction.since` | `index.md` | `Construction.Revision.since` | the instant that revision took effect; `none` with `none` |
 | `type` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.typeId` | the type id verbatim; `memory-index` and `memory-history` on the two navigation concepts |
 | `name` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.id` | the id; `MEMORY` and `CLOSED` on the navigation concepts |
 | `description` | record, `MEMORY.md`, `CLOSED.md` | `MemoryRecord.content` | first line of the content, whitespace collapsed; over 150 characters, the first 149 and `…`; `(empty)` for blank content |

@@ -86,11 +86,15 @@ A server that answers `/config` but reports no construction is refused before an
 the same as a missing `--require` key. A run with no memory server (a floor or an external arm)
 records `status: no-server`. `check_construction.py` is the self-check.
 
+## In the projection
+
+A rendered projection's root `index.md` names the construction its scope was last built under, in
+its front matter: `memory.construction` (the fingerprint, or `none`), `memory.construction.revision`
+(`0` with `none`) and `memory.construction.since`. The keys are in `docs/projection-format.md`.
+When a journal is installed, the `CONSTRUCTED` lines also reach `log.md` like any other journal line.
+
 ## Not covered
 
-- The projection's `index.md` front matter does not carry the construction. When a journal is
-  installed, the `CONSTRUCTED` lines reach `log.md` like any other journal line.
 - The summarizer used by consolidation and the reranker are not part of the record. The reranker is
   read-time only. The summarizer receives its instruction from the caller, and the caller does not
   report it.
-- `run_beam.py` and `run_longsession.py` do not write the block.

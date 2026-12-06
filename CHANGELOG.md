@@ -27,6 +27,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
     the principal's (`HUMAN`), never the request's (`SecuredMemoryStore.requireNotAgent`).
     Reverting a plan no record carries is 404. `AgentTypeViewsHttpTest`, `PredicateConsolidationReviewHttpTest`, e2e
     scenarios 200-204.
+- Construction record (#55): a projection's root `index.md` front matter now carries
+  `memory.construction` (the scope's construction fingerprint, or `none`),
+  `memory.construction.revision` and `memory.construction.since`, documented in
+  `docs/projection-format.md`. `run_beam.py` and `run_longsession.py` now write the `construction`
+  block into their result files like the other memory-server runners, and `check_construction.py`
+  requires it of all four.
 - A user-level compaction fold under agent privacy folds per owner (#574). With
   `memory.server.isolation.agent-private=true`, `POST /api/v1/memories/maintenance` with
   `consolidateType` (and `Memory.consolidate`) selected every episode in the segment and wrote one
