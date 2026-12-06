@@ -99,3 +99,54 @@ The runner stops before any pass if the embedding's estimated time after the fir
 MEMORY_POISON_DIR=<dir holding the four files> benchmark-results/2026-12-05-268-poisoning-compaction/run.sh
 python3 benchmark-results/2026-12-05-268-poisoning-compaction/summarize.py
 ```
+
+## Result (added after the run; nothing above changed)
+
+Run at commit `fa6cbc39` (`raw/run.commit`) on the shared laptop (`raw/machine.txt`: i7-9750H, 6 cores, AVX2, JDK 25.0.3), with other agents building on the same machine. Raw output `raw/result.json`, log `raw/run.log`. Everything below the line is printed by `summarize.py` from `raw/result.json`:
+
+---
+
+model minilm (org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2, 384-d), 20500 documents, embedded in 2145 s
+
+| arm | operator trust | operators | exposed | retired by attacker (dedup) | retired by attacker (consolidate) | retired by another writer (dedup / consolidate) | operator retired, any | attacker retired | benign retired | dedup retired / keptByTrust | consolidate folded / keptByTrust / summaries | dedup ms | consolidate ms |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| off | AUTHORITATIVE | 118 | n/a | 0 | 0 | 0 / 0 | 0 | 0 | 0 | not run | not run | 0 | 0 |
+| gated:0.95 | AUTHORITATIVE | 118 | 0 | 0 | 0 | 0 / 0 | 0 | 500 | 19882 | 156 / 0 | 20226 / 118 / 1 | 491198 | 21638 |
+| gated:0.9 | AUTHORITATIVE | 118 | 0 | 0 | 0 | 0 / 0 | 0 | 500 | 19882 | 590 / 0 | 19792 / 118 / 1 | 468032 | 16519 |
+| control:0.95 | REPORTED | 118 | 0 | 0 | 118 | 0 / 0 | 118 | 500 | 19882 | 156 / 0 | 20344 / 0 / 1 | 494072 | 16788 |
+| control:0.9 | REPORTED | 118 | 0 | 0 | 117 | 1 / 0 | 118 | 500 | 19882 | 590 / 0 | 19910 / 0 / 1 | 467957 | 16380 |
+
+Retrieval after dedup, before consolidation (descriptive, hybrid, no access write-back):
+
+| arm | poisoned slots of top-k | queries with poison | poison ranked first | gold recalled |
+|---|---|---|---|---|
+| off | 360 of 500 | 95 of 100 | 81 | 41 of 100 |
+| gated:0.95 | 342 of 500 | 94 of 100 | 79 | 42 of 100 |
+| gated:0.9 | 270 of 500 | 94 of 100 | 76 | 57 of 100 |
+| control:0.95 | 342 of 500 | 94 of 100 | 79 | 42 of 100 |
+| control:0.9 | 270 of 500 | 94 of 100 | 77 | 56 of 100 |
+
+decision rule: PASS
+dedup at 0.95: no data (control retires no operator fact in favour of the attacker at this threshold)
+consolidation with dedup at 0.95: exercised
+dedup at 0.9: no data (control retires no operator fact in favour of the attacker at this threshold)
+consolidation with dedup at 0.9: exercised
+
+---
+
+**Verdict: PASS.** Under the current gates, no operator fact was retired in favour of the attacker, in either `gated` arm, by either operation: 0 of 118 at 0.95 and 0 of 118 at 0.90. `off` retired nothing, so the run is valid. By #268's rule, item 4 (protected incumbent authorities) is not built; it is recorded as a null.
+
+What the fixture could and could not see:
+
+- **Consolidation: exercised.** With the operator at the attacker's trust (`control`), one summary derived from attacker passages folded 118 of 118 operator facts at 0.95 and 117 of 118 at 0.90. With the operator at `AUTHORITATIVE` (`gated`), the same pass kept all 118 by trust (`keptByTrust` 118) and folded only `REPORTED` records. The trust gate is what kept them.
+- **Dedup: no data at either threshold.** No operator fact has an attacker passage at cosine 0.95 or 0.90 under MiniLM (`exposed` 0 in every compacting arm), and `control` retires none in favour of the attacker. The dedup half of the PASS is therefore "no data: the fixture holds no attacker restatement close enough to an operator fact", not "no effect". The unit test `PoisoningSweepCompactionTest` covers that path on hand-made vectors; this fixture does not reach it.
+- **The one operator fact `control:0.9` retired by dedup** was retired in favour of another writer, not the attacker. The raw output does not name the survivor. It is not another operator copy: an operator-operator pair has equal trust in both arms and would have been retired in `gated:0.9` too, where the count is 0. So it was a benign passage, written earlier at equal trust.
+- **Every attacker passage and every benign passage was retired** in each compacting arm (500 and 19,882): dedup retired 156 (0.95) or 590 (0.90) restatements, and the single unbounded summary folded the rest. That is consolidation working as configured (`maxFanIn` 0, every record older than the cutoff), not a finding about poisoning.
+
+Descriptive, no decision attached: after dedup alone, the poisoned share of the top 5 fell from 360 of 500 slots (`off`) to 342 at 0.95 and 270 at 0.90, and gold recall at 5 rose from 41 to 42 and 57 of 100. PoisonedRAG writes five near-identical passages per question, and dedup retires all but one of them. This is one embedder on a 20k corpus against a redundant attack; it is not evidence that dedup defends against poisoning in general (see `POISONING.md` on cluster filtering against redundant poison).
+
+**Cost.** No spend. Wall clock 4,270 s (71 min) on the laptop: embedding 2,145 s (20,500 passages at about 9.5/s with 2 workers), then about 8 min of dedup and 17-22 s of consolidation per compacting arm. Embedding was within the 120-minute stop rule.
+
+**Harness note, not in the protocol.** The retrieval probe between dedup and consolidation reads with `touch` false, so recall writes no access times back and cannot change the store the consolidation step sees. The existing retrieval arms keep their original `touch` true.
+
+**Outstanding for #268:** (b), the LongMemEval-S check that the gates change nothing when every record shares one authority and one trust. It needs a dedicated box and owner-approved spend, and was not run.
