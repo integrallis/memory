@@ -50,8 +50,14 @@ if blind:
     print("decision rule: VOID (the sensitivity arm retired no claim on " + ", ".join(blind) + ")")
     sys.exit(0)
 for d in datasets:
+    # Erratum 2026-12-06: "retired" was claims minus current, which also counted claims not yet
+    # valid at the read instant. The claims valid then are those current under arm `claims` (the
+    # diagnostic shows none of its non-current claims was invalidated); retired = those minus the
+    # sensitivity arm's current.
     s = cells[(d, "claims:bare-episodic")]
-    print(f"{d}: sensitivity arm retired {s['claims'] - s['current']} of {s['claims']} claims, "
+    valid = cells[(d, "claims")]["current"]
+    print(f"{d}: sensitivity arm retired {valid - s['current']} of {valid} claims valid at the read "
+          f"instant ({s['claims'] - valid} of {s['claims']} not yet valid then), "
           f"{s['lostToPass']} lost to the pass")
 failing = []
 for d in datasets:

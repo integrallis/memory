@@ -151,8 +151,8 @@ probe: hybrid recall of each claim's own text, top 10, 256-d bag-of-words vector
 ```text
 locomo: retrievable before the pass 1.0000
 longmemeval-s: retrievable before the pass 0.9133 (under 95 %: the retrievable half covers only what the probe finds)
-locomo: sensitivity arm retired 2541 of 2541 claims, 2541 lost to the pass
-longmemeval-s: sensitivity arm retired 196 of 196 claims, 179 lost to the pass
+locomo: sensitivity arm retired 2541 of 2541 claims valid at the read instant (0 of 2541 not yet valid then), 2541 lost to the pass
+longmemeval-s: sensitivity arm retired 179 of 179 claims valid at the read instant (17 of 196 not yet valid then), 179 lost to the pass
 decision rule: FAIL (longmemeval-s/claims, longmemeval-s/claims:spo-episodic)
 ```
 
@@ -205,3 +205,39 @@ current claims, and these are not current at the instant the rule reads.
   200-word model summary the cost is negligible.
 - The bench harness reads validity at a fixed instant that a published dataset can date evidence
   after. Any record that reads "current at askedAt" on LongMemEval-S inherits this.
+
+## Erratum (2026-12-06, after review; the verdict is unchanged and is not re-scored)
+
+1. **The sensitivity line overstated the retired count.** As first published, `summarize.py`
+   printed "longmemeval-s: sensitivity arm retired 196 of 196 claims", computing claims minus
+   current. 17 of those 196 were not yet valid at the read instant (Diagnostic), not retired. The
+   script now counts only the claims valid at that instant: 179 of 179 retired on LongMemEval-S,
+   2,541 of 2,541 on LoCoMo-10. The Result block above shows the corrected output. The VOID check
+   is unaffected (the arm leaves no claim current on either dataset), and so is the FAIL.
+2. **Where Amendment 1's figures come from.**
+   - **Pilot timing (307 s for 20 cases, about 15 s per case).** Now committed: `raw/pilot-20/`
+     holds the pilot's `result.json` and its console line (laptop, verbatim summariser, `claims`
+     arm, first 20 LongMemEval-S cases). The pilot ran without `-Psurvival.protocol`, so its
+     `result.json` names the C6 record as its protocol; it is this record's pilot all the same.
+   - **Case size (about 490,000 characters and about 500 sources per case).** Not measured by
+     this record. They come from the C6 record's dataset measurement: a median of 490 turns and
+     489,750 characters over 470 cases (`2026-11-25-c6-summary-survival/README.md`, Log).
+   - **The thread dumps** that placed the cost at `Compaction.java:436` and in
+     `MemoryStore.reindexLookups` were taken with `jstack` and not saved. That location is
+     **unrecorded**: it is a reading of the code path, not a committed artifact.
+
+## Run commits (added 2026-12-06)
+
+The project merges by rebase, so a branch commit's sha does not survive the merge. Every commit a
+run recorded is kept at a durable ref, so the commit that ran always resolves (`git fetch origin
+'refs/records/*:refs/records/*'`):
+
+| run | `run.commit` | durable ref | its commit on main after the merge |
+|---|---|---|---|
+| result (Amendment 1) | `4b8b1d84` (`raw/run.commit`) | `refs/records/2026-12-05-277-c11-claim-survival` | the rebased commit "C11 (#277): the first run stopped at its wall limit (raw log kept); Amendment 1 samples …" |
+| stopped first run | `5386747b` (`raw/stopped-run-1/run.commit`) | `refs/records/2026-12-05-277-c11-claim-survival-stopped-run-1` | the rebased commit "C11 (#277): the record's runner and summariser" |
+| diagnostic | `712460ba` (`raw/diagnostic/run.commit`) | `refs/records/2026-12-05-277-c11-claim-survival-diagnostic` | the rebased commit "C11 (#277): diagnostic counters … added after the run" |
+
+A rebased commit has the same subject and the same change as the commit that ran. Main's commits
+underneath it differ, so the code under test on main is only the same where nothing below changed
+it.
