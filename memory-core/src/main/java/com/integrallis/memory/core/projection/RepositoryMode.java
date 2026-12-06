@@ -76,6 +76,15 @@ public final class RepositoryMode {
   public static InitReport init(Path repo, String dir) throws IOException {
     Objects.requireNonNull(repo, "repo");
     var relative = requireRelative(dir);
+    // Both files are checked before anything is written (review round 3 of #606): either may be
+    // committed as a link to a file outside the repository, which init must never write through.
+    var existing = new java.util.HashMap<String, String>();
+    for (var name : List.of(GITIGNORE, AGENTS)) {
+      var text = plainFileText(repo, name);
+      if (text != null) {
+        existing.put(name, text);
+      }
+    }
     var created = new ArrayList<String>();
     var updated = new ArrayList<String>();
     var unchanged = new ArrayList<String>();
@@ -90,43 +99,85 @@ public final class RepositoryMode {
 
     var ignore = repo.resolve(GITIGNORE);
     var line = gitignoreLine(relative);
-    if (!Files.exists(ignore)) {
-      Files.writeString(ignore, line + "\n", StandardCharsets.UTF_8);
+    var ignoreText = existing.get(GITIGNORE);
+    if (ignoreText == null) {
+      write(ignore, GITIGNORE, line + "\n");
       created.add(GITIGNORE);
+    } else if (ignoreText.lines().anyMatch(line::equals)) {
+      unchanged.add(GITIGNORE);
     } else {
-      var text = Files.readString(ignore, StandardCharsets.UTF_8);
-      if (text.lines().anyMatch(line::equals)) {
-        unchanged.add(GITIGNORE);
-      } else {
-        Files.writeString(
-            ignore,
-            text + (text.isEmpty() || text.endsWith("\n") ? "" : "\n") + line + "\n",
-            StandardCharsets.UTF_8);
-        updated.add(GITIGNORE);
-      }
+      write(
+          ignore,
+          GITIGNORE,
+          ignoreText
+              + (ignoreText.isEmpty() || ignoreText.endsWith("\n") ? "" : "\n")
+              + line
+              + "\n");
+      updated.add(GITIGNORE);
     }
 
     var agents = repo.resolve(AGENTS);
     var block = BEGIN + "\n" + agentInstructions(relative) + END + "\n";
-    if (!Files.exists(agents)) {
-      Files.writeString(agents, block, StandardCharsets.UTF_8);
+    var agentsText = existing.get(AGENTS);
+    if (agentsText == null) {
+      write(agents, AGENTS, block);
       created.add(AGENTS);
     } else {
-      var text = Files.readString(agents, StandardCharsets.UTF_8);
-      var next = withBlock(text, block);
-      if (next.equals(text)) {
+      var next = withBlock(agentsText, block);
+      if (next.equals(agentsText)) {
         unchanged.add(AGENTS);
       } else {
-        Files.writeString(agents, next, StandardCharsets.UTF_8);
+        write(agents, AGENTS, next);
         updated.add(AGENTS);
       }
     }
     return new InitReport(created, updated, unchanged);
   }
 
+  /**
+   * The text of the regular file {@code name} at the repository's root, read without following a
+   * link; null when there is none.
+   *
+   * @throws IllegalStateException naming the file when it is a symbolic link, a hard link, anything
+   *     but a regular file, or resolves outside the repository
+   */
+  private static String plainFileText(Path repo, String name) throws IOException {
+    var file = repo.resolve(name);
+    if (!Files.exists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      return null;
+    }
+    String problem = null;
+    if (Files.isSymbolicLink(file)) {
+      problem = "a symbolic link";
+    } else if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      problem = "not a regular file";
+    } else if (Projection.linkCount(file) > 1) {
+      problem = "a hard link, sharing its contents with another file";
+    } else if (!repo.toRealPath().equals(file.toRealPath().getParent())) {
+      problem = "outside the repository";
+    }
+    var text = problem == null ? Projection.readRegular(file) : null;
+    if (problem == null && text == null) {
+      problem = "changed while it was read";
+    }
+    if (problem != null) {
+      throw new IllegalStateException(
+          repo.resolve(name)
+              + " is "
+              + problem
+              + "; memory init never writes through one. Replace it with a regular file.");
+    }
+    return text;
+  }
+
+  /** Writes {@code text} as a temporary file moved over {@code file}, keeping its mode. */
+  private static void write(Path file, String name, String text) throws IOException {
+    Projection.replace(file, name, text.getBytes(StandardCharsets.UTF_8));
+  }
+
   /** The {@code .gitignore} line: a render's temporary files; everything else is committed. */
   public static String gitignoreLine(String dir) {
-    return requireRelative(dir) + "/**/.*.md.tmp";
+    return requireRelative(dir) + "/**/.*.~memory-*.tmp";
   }
 
   /**

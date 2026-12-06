@@ -43,6 +43,8 @@ import java.util.TreeMap;
  */
 final class ProjectionFiles {
 
+  private static final java.security.SecureRandom TOKENS = new java.security.SecureRandom();
+
   private ProjectionFiles() {}
 
   /**
@@ -252,17 +254,27 @@ final class ProjectionFiles {
       throw new CliException(ExitCode.ERROR, "no directory to write " + key + " into");
     }
     var name = key.substring(key.lastIndexOf('/') + 1);
-    Path temp;
-    if (parent.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-      temp =
-          Files.createTempFile(
-              parent,
-              "." + name + ".",
-              ".tmp",
-              java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
-                  java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--")));
-    } else {
-      temp = Files.createTempFile(parent, "." + name + ".", ".tmp");
+    java.util.Set<java.nio.file.attribute.PosixFilePermission> mode = null;
+    if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
+        && parent.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+      mode = Files.getPosixFilePermissions(target, LinkOption.NOFOLLOW_LINKS);
+    }
+    // The name a render's temporary file has (Projection.temporaryName), created exclusively with
+    // no explicit mode, so the umask decides for a new file (review round 3).
+    Path temp = null;
+    for (var attempt = 0; temp == null; attempt++) {
+      var token = new byte[8];
+      TOKENS.nextBytes(token);
+      try {
+        temp =
+            Files.createFile(
+                parent.resolve(
+                    "." + name + ".~memory-" + HexFormat.of().formatHex(token) + ".tmp"));
+      } catch (java.nio.file.FileAlreadyExistsException taken) {
+        if (attempt > 16) {
+          throw taken;
+        }
+      }
     }
     try {
       try (var out =
@@ -272,6 +284,9 @@ final class ProjectionFiles {
               java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
               LinkOption.NOFOLLOW_LINKS)) {
         out.write(text.getBytes(StandardCharsets.UTF_8));
+      }
+      if (mode != null) {
+        Files.setPosixFilePermissions(temp, mode);
       }
       if (Files.isSymbolicLink(target) || !Objects.equals(current(target), expected)) {
         return;
