@@ -9,6 +9,13 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 RAW="$HERE/raw"
 DATASETS="${MEMORY_DATASETS:-$(cd "$ROOT/.." && pwd)/memory-datasets}"
 [[ -f "$RAW/result.json" ]] && { echo "refusing: already ran" >&2; exit 2; }
+# The recorded commit must be what ran (review of #602): an uncommitted change would run under a
+# commit that does not contain it.
+if [[ -n "$(git -C "$ROOT" status --porcelain --untracked-files=normal)" ]]; then
+  echo "refusing: the working tree has uncommitted changes; commit them so run.commit is what ran" >&2
+  git -C "$ROOT" status --short >&2
+  exit 2
+fi
 mkdir -p "$RAW"
 git -C "$ROOT" rev-parse HEAD > "$RAW/run.commit"
 { uname -srm; sysctl -n machdep.cpu.brand_string 2>/dev/null || true; java -version 2>&1; } > "$RAW/machine.txt"
