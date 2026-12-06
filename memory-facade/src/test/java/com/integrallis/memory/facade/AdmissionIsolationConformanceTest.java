@@ -372,6 +372,17 @@ class AdmissionIsolationConformanceTest {
           "Memory.journalHistory(Principal,MemoryScope,String)",
           "Memory.maintain(Principal,MemoryScope)",
           "Memory.previewPredicateConsolidation(Principal,MemoryScope)",
+          // #53: the same dry run under the object-domain signal; writes nothing.
+          "Memory.previewPredicateConsolidationByDomainAgreement(Principal,MemoryScope,double)",
+          // #54: opens a review item and writes no record; segment-wide, refused to an agent.
+          "Memory.queuePredicateConsolidation(Principal,MemoryScope,PredicateConsolidationPlan)",
+          // #54: re-keys the plan's own versions back, by id; segment-wide, refused to an agent.
+          "Memory.revertPredicateConsolidation(Principal,MemoryScope,String,WriteAuthority)",
+          // #40: typed views, reads assembled through since().
+          "Memory.taskGraph(Principal,MemoryScope,Instant)",
+          "Memory.skillIndex(Principal,MemoryScope,Instant)",
+          "Memory.decisionLog(Principal,MemoryScope,Instant)",
+          "Memory.identityProfile(Principal,MemoryScope,Instant)",
           "Memory.previewTaskRevert(Principal,MemoryScope,Instant,Instant)",
           "Memory.projection(Principal,MemoryScope)",
           "Memory.proposal(Principal,MemoryScope,String)",

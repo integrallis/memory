@@ -180,6 +180,13 @@ class AgentIsolationConformanceTest {
         T1);
   }
 
+  /** A planner-owned record of an agent type (#40) with its fields. */
+  static MemoryRecord typed(String typeId, String id, String text, Map<String, String> fields) {
+    var metadata = new java.util.HashMap<>(fields);
+    metadata.put(WriteAuthority.KEY, "AGENT");
+    return MemoryRecord.create(id, PLANNER_SCOPE, typeId, text, metadata, T1);
+  }
+
   /** What one operation, run as {@code who}, reached of the planner's: true if it got through. */
   @FunctionalInterface
   interface Probe {
@@ -468,6 +475,52 @@ class AgentIsolationConformanceTest {
                   .map(h -> !h.isEmpty())
                   .orElse(false);
             }));
+    // #40: the typed views are assembled from what the caller may read; each probe first stores
+    // a planner-private record of the type.
+    f.add(
+        cell(
+            "Memory.taskGraph(Principal,MemoryScope,Instant)",
+            (x, who) -> {
+              x.memory.remember(
+                  PLANNER, typed("task", "t-pl", "Plan the release.", Map.of("taskId", "plan")));
+              return x.memory.taskGraph(who, JORDAN, later()).task("plan").isPresent();
+            }));
+    f.add(
+        cell(
+            "Memory.skillIndex(Principal,MemoryScope,Instant)",
+            (x, who) -> {
+              x.memory.remember(
+                  PLANNER,
+                  typed(
+                      "skill",
+                      "s-pl",
+                      "Tag and push.",
+                      Map.of("skill", "ship", "trigger", "a release is due")));
+              return x.memory.skillIndex(who, JORDAN, later()).skill("ship").isPresent();
+            }));
+    f.add(
+        cell(
+            "Memory.decisionLog(Principal,MemoryScope,Instant)",
+            (x, who) -> {
+              x.memory.remember(
+                  PLANNER,
+                  typed(
+                      "decision",
+                      "d-pl",
+                      "Release on Friday.",
+                      Map.of("rationale", "the date holds", "derivedFrom", "p1")));
+              return x.memory.decisionLog(who, JORDAN, later()).decision("d-pl").isPresent();
+            }));
+    f.add(
+        cell(
+            "Memory.identityProfile(Principal,MemoryScope,Instant)",
+            (x, who) -> {
+              x.memory.remember(
+                  PLANNER,
+                  typed("identity", "i-pl", "Works in Lisbon time.", Map.of("aspect", "tz")));
+              return x.memory.identityProfile(who, JORDAN, later()).all().stream()
+                  .anyMatch(i -> i.aspect().equals("tz"));
+            }));
     // ---------------------------------------------------------------- Memory: working memory
     f.add(
         cell(
@@ -549,6 +602,38 @@ class AgentIsolationConformanceTest {
         userCell(
             "Memory.previewPredicateConsolidation(Principal,MemoryScope)",
             (x, who) -> unlessDenied(() -> x.memory.previewPredicateConsolidation(who, JORDAN))));
+    // #53, #54: the domain-agreement dry run, queueing a plan and reverting one are as
+    // segment-wide as the dry run. An empty plan is refused only after the access check, so
+    // reaching that refusal means the caller got through.
+    f.add(
+        userCell(
+            "Memory.previewPredicateConsolidationByDomainAgreement(Principal,MemoryScope,double)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.previewPredicateConsolidationByDomainAgreement(
+                            who, JORDAN, 0.5))));
+    f.add(
+        userCell(
+            "Memory.queuePredicateConsolidation(Principal,MemoryScope,PredicateConsolidationPlan)",
+            (x, who) ->
+                unlessDenied(
+                    () -> {
+                      try {
+                        x.memory.queuePredicateConsolidation(
+                            who, JORDAN, x.memory.engine().proposePredicateConsolidation(JORDAN));
+                      } catch (IllegalArgumentException nothingToReview) {
+                        // past the access check
+                      }
+                    })));
+    f.add(
+        userCell(
+            "Memory.revertPredicateConsolidation(Principal,MemoryScope,String,WriteAuthority)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.revertPredicateConsolidation(
+                            who, JORDAN, "pc-none", WriteAuthority.HUMAN))));
     // #294: removes the segment's expired sessions, journalling their staged memories; refused
     // as maintenance is.
     f.add(
