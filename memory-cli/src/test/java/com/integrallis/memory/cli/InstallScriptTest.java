@@ -65,15 +65,26 @@ class InstallScriptTest {
 
   private HttpServer server;
 
+  /** A file name the server answers 500 for, as a failing server would; null for none. */
+  private volatile String failing;
+
   @BeforeEach
   void serveRelease() throws IOException {
     release = Files.createDirectories(work.resolve("release"));
     Files.createDirectories(release.resolve(VERSION));
-    server =
-        SimpleFileServer.createFileServer(
-            new InetSocketAddress(InetAddress.getLoopbackAddress(), 0),
-            release,
-            SimpleFileServer.OutputLevel.NONE);
+    var files = SimpleFileServer.createFileHandler(release);
+    server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          var name = failing;
+          if (name != null && exchange.getRequestURI().getPath().endsWith("/" + name)) {
+            exchange.sendResponseHeaders(500, -1);
+            exchange.close();
+            return;
+          }
+          files.handle(exchange);
+        });
     server.start();
   }
 
@@ -252,6 +263,62 @@ class InstallScriptTest {
 
     assertThat(exited.status()).isEqualTo(1);
     assertThat(exited.err()).contains("no checksums.txt");
+    assertThat(installed()).doesNotExist();
+  }
+
+  @Test
+  void aServerErrorFetchingChecksumsIsADownloadFailureExitingThree() throws Exception {
+    goodRelease();
+    failing = "checksums.txt";
+
+    var exited = run(linuxX8664(), "--version", VERSION);
+
+    assertThat(exited.status()).as(exited.err()).isEqualTo(3);
+    assertThat(exited.err()).contains("download failed").contains("checksums.txt");
+    assertThat(installed()).doesNotExist();
+  }
+
+  @Test
+  void anUnreachableReleaseIsADownloadFailureExitingThree() throws Exception {
+    int closedPort;
+    try (var socket = new java.net.ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+      closedPort = socket.getLocalPort();
+    }
+
+    var exited =
+        run(
+            List.of(linuxX8664()),
+            false,
+            Map.of("MEMORY_INSTALL_BASE_URL", "http://127.0.0.1:" + closedPort),
+            "--version",
+            VERSION);
+
+    assertThat(exited.status()).as(exited.err()).isEqualTo(3);
+    assertThat(exited.err()).contains("download failed");
+    assertThat(installed()).doesNotExist();
+  }
+
+  @Test
+  void aLocalReleaseWithoutChecksumsExitsOneAndAnUnreadableOneExitsThree() throws Exception {
+    asset(ARTIFACT, FAKE_CLI);
+    var local = Map.of("MEMORY_INSTALL_BASE_URL", release.toUri().toString());
+
+    var missing = run(List.of(linuxX8664()), false, local, "--version", VERSION);
+
+    assertThat(missing.status()).as(missing.err()).isEqualTo(1);
+    assertThat(missing.err()).contains("no checksums.txt");
+
+    assumeTrue(!root(), "root reads any file");
+    var checksums = asset("checksums.txt", sha256(FAKE_CLI) + "  " + ARTIFACT + "\n");
+    Files.setPosixFilePermissions(checksums, PosixFilePermissions.fromString("---------"));
+    try {
+      var unreadable = run(List.of(linuxX8664()), false, local, "--version", VERSION);
+
+      assertThat(unreadable.status()).as(unreadable.err()).isEqualTo(3);
+      assertThat(unreadable.err()).contains("download failed");
+    } finally {
+      Files.setPosixFilePermissions(checksums, PosixFilePermissions.fromString("rw-r--r--"));
+    }
     assertThat(installed()).doesNotExist();
   }
 
