@@ -30,7 +30,11 @@ import java.util.Optional;
  * {@code queryLimit} memories the deployment's own retrieval ranks for the text, read without
  * recording an access. It is not a per-record predicate, so {@link #matches} checks only the other
  * conditions and the forget's dry run intersects them with the recall's answer. The dry run stays
- * mandatory, which is what makes a ranked, not exact, selection safe to apply.
+ * mandatory, which is what makes a ranked, not exact, selection safe to apply. A type narrows the
+ * recall itself; a predicate or a recorded-at window is applied after it, to the first {@code
+ * queryLimit} answers, so the dry run can list fewer than {@code queryLimit}. A query's quotes,
+ * backslashes and line breaks are escaped in {@link #describe()}, so a certificate's selector is
+ * one line.
  */
 public record ForgetSelector(
     Optional<String> typeId,
@@ -135,7 +139,13 @@ public record ForgetSelector(
     recordedTo.ifPresent(t -> parts.add("to=" + t));
     query.ifPresent(
         q -> {
-          parts.add("query=\"" + q.replace("\\", "\\\\").replace("\"", "\\\"") + "\"");
+          parts.add(
+              "query=\""
+                  + q.replace("\\", "\\\\")
+                      .replace("\"", "\\\"")
+                      .replace("\n", "\\n")
+                      .replace("\r", "\\r")
+                  + "\"");
           if (queryLimit != DEFAULT_QUERY_LIMIT) {
             parts.add("limit=" + queryLimit);
           }

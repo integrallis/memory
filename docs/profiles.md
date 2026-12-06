@@ -120,10 +120,12 @@ Entries are `type=spec`, separated by `;`. A spec is one of:
 - A comma list drawn from:
   - `ttl:<ISO-8601 duration>`: a fixed lifetime, not extended by access;
   - `half-life:<ISO-8601 duration>`: relevance decays with this half-life;
-  - `floor:<0..1>`: maintenance retires a memory whose decayed importance falls below it. Only
-    with `half-life`.
+  - `floor:<0..1>`: maintenance retires a memory whose decayed importance falls below it. Required
+    with `half-life` and above 0, since a half-life without a floor retires nothing; refused
+    without `half-life`.
 
-A typo, an unknown type or an out-of-range value stops the server. Decay takes effect when
+A typo, an unknown type or an out-of-range value stops the server. Durations are kept in ISO form
+(`Duration#toString`), so `P7D` reads back on `/api/v1/config` as `PT168H`. Decay takes effect when
 maintenance runs. `/api/v1/config` reports the setting as `profile.lifecycle.decay`, and each
 type's resulting constants as `type.<id>.ttl` and `type.<id>.forgetting`.
 

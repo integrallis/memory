@@ -389,9 +389,12 @@ and `content`.
 
 A scoped forget (#85), always two steps. `memory forget` with any of `-t`, `--type` TYPE,
 `--predicate` PREDICATE (as stored), `--from` TIME and `--to` TIME (recorded at or after, at or
-before) is a dry run: a document of kind `forget-preview` with `previewId`, `selector`, `ids` (at
+before) and `--query` TEXT (what recall answers for TEXT, read without recording an access;
+`--limit` N, 1 to 100, default 10, is how many of recall's answers it takes) is a dry run: a document of kind `forget-preview` with `previewId`, `selector`, `ids` (at
 most 100), `total`, `state` (the segment's state hash), `at` and `derived` (summaries and trunks the
-apply would also flag or retire). Nothing is retired. With no condition it is a usage error.
+apply would also flag or retire). Nothing is retired. With no condition it is a usage error, and so
+is `--limit` without `--query`. With `--query`, a type narrows the recall; a predicate or a window
+is applied after it, to recall's first N answers, so it can list fewer than N.
 
 `--apply` `--expect-state` STATE retires what the dry run lists, and only if the segment is still in
 STATE, the state of the dry run you reviewed: the command previews again, compares, and applies
