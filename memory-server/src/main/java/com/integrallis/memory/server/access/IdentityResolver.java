@@ -68,8 +68,11 @@ public interface IdentityResolver extends AutoCloseable {
   /** The principals file: a live entry's token resolves to that entry's binding, nothing else. */
   static IdentityResolver principals(PrincipalsFile file) {
     // While this resolver is in force nothing is served as asserted, in a request or outside one.
-    RequestIdentity.setRefuseOutsideRequests(true);
+    RequestIdentity.principalsInForce();
     return new IdentityResolver() {
+      private final java.util.concurrent.atomic.AtomicBoolean closed =
+          new java.util.concurrent.atomic.AtomicBoolean();
+
       private static final String BEARER = "bearer ";
 
       @Override
@@ -94,7 +97,9 @@ public interface IdentityResolver extends AutoCloseable {
 
       @Override
       public void close() {
-        RequestIdentity.setRefuseOutsideRequests(false);
+        if (closed.compareAndSet(false, true)) {
+          RequestIdentity.principalsClosed();
+        }
       }
     };
   }

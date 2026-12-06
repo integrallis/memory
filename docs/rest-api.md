@@ -84,16 +84,26 @@ its token names. The server token is not a credential in this mode, and setting
   The server checks the file at most once a second, on a request, and reads it again when its
   inode, modification time, change time, size or permissions change. Issuing or revoking takes
   effect within that second without a restart, and a `chmod 600` that changes nothing else is seen
-  too. A change that does not load fails closed:
+  too.
+
+  Edit the file by writing a new one beside it, `chmod 600`, and renaming it over the old one: the
+  rename gives the file a new inode, which is always seen. Two writes in place that keep its size,
+  within one tick of the file system's timestamps, can go unseen until the next change. Deleting
+  the file and creating it again leaves a window, up to about a second, in which it is gone and
+  every token is refused (below).
+
+  A change that does not load fails closed:
   - A file that parses but is refused can only take away. This is the usual case after an atomic
-    swap under the default umask: permissions wider than `0600`. A token stays live only if the
-    last file that loaded holds it and the refused file holds it unchanged and live. Whatever the
-    refused file revokes, removes or changes is denied, and nothing it adds is admitted.
+    swap under the default umask: permissions wider than `0600`. A token stays live only if it is
+    live now and the refused file holds it unchanged and live. Whatever the refused file revokes,
+    removes or changes is denied, and nothing it adds is admitted. Until a file loads, the entries
+    in force only shrink: a later refused file cannot restore what an earlier one took away.
   - A file that does not parse, or is gone, may hide any revocation, so every token is refused
     until a file that loads is in place.
 
-  Each refusal is logged. `/api/v1/config` reports it as `identityReloadError` until a file loads:
-  readable by any credential the refused file leaves live, and `none` when the last change loaded.
+  Each refusal is logged at ERROR. `/api/v1/config` reports it as `identityReloadError` until a file
+  loads, readable by any credential still live, and `none` when the last change loaded. While every
+  token is refused nothing can read `/api/v1/config`, so the log is then the only signal.
 - **What request fields may do.** They narrow and never widen; a field that would widen is 403,
   before anything is read or written, and says nothing about what exists:
 

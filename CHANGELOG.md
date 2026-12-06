@@ -424,8 +424,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `namespace`, or write under a `source` or `authority` its entry does not list: each is 403 before
   anything is read or written. The file is re-read when it changes, so revocation needs no restart;
   a change that does not load fails closed. A file that parses but is refused (permissions wider
-  than `0600`, as an atomic swap under the default umask leaves it) only takes away: what it
-  revokes, removes or changes is denied and nothing it adds is admitted. A file that does not parse
+  than `0600`, as an atomic swap under the default umask leaves it) only takes away from the
+  entries in force: what it revokes, removes or changes is denied, nothing it adds is admitted,
+  and a later refused file cannot restore what an earlier one took away. A file that does not parse
   refuses every token until one loads; `/config` reports `identityReloadError`. The file's
   attributes are read once per second at most (inode, modification and change time, size,
   permissions), so a `chmod 600` alone is seen. `revoked` must be a JSON boolean, the instants

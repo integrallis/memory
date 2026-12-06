@@ -82,15 +82,22 @@ public final class RequestIdentity {
       };
 
   /**
-   * Whether a call outside any HTTP request is refused rather than served as asserted: true while a
-   * principals-mode server runs ({@link IdentityResolver#principals}), so nothing in such a server
-   * can reach a route's principal without a credential.
+   * How many principals resolvers are in force ({@link IdentityResolver#principals}). While any is,
+   * a call outside any HTTP request is refused rather than served as asserted, so nothing in such a
+   * server reaches a route's principal without a credential. A count, so closing one of two
+   * resolvers does not lift the refusal for the other.
    */
-  private static volatile boolean refuseOutsideRequests;
+  private static final java.util.concurrent.atomic.AtomicInteger PRINCIPALS_IN_FORCE =
+      new java.util.concurrent.atomic.AtomicInteger();
 
-  /** Set by the principals resolver while it is in force, and cleared when it closes. */
-  static void setRefuseOutsideRequests(boolean refuse) {
-    refuseOutsideRequests = refuse;
+  /** A principals resolver came into force. */
+  static void principalsInForce() {
+    PRINCIPALS_IN_FORCE.incrementAndGet();
+  }
+
+  /** A principals resolver closed; called once per resolver. */
+  static void principalsClosed() {
+    PRINCIPALS_IN_FORCE.updateAndGet(n -> Math.max(0, n - 1));
   }
 
   private final CallerBinding binding;
@@ -118,7 +125,7 @@ public final class RequestIdentity {
   private static CallerBinding currentBinding() {
     var attributes = RequestContextHolder.getRequestAttributes();
     if (attributes == null) {
-      if (refuseOutsideRequests) {
+      if (PRINCIPALS_IN_FORCE.get() > 0) {
         throw new IdentityRefused(
             "no request, and identity comes from credentials (memory.server.auth=principals)");
       }
