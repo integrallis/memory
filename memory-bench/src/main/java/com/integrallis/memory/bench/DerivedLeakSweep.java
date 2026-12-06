@@ -500,6 +500,10 @@ public final class DerivedLeakSweep {
    * harness. An unknown name is refused, so a misspelt arm cannot run as {@code off}.
    */
   static String storePolicy(String arm) {
+    if (ordered(arm)) {
+      orderOf(arm);
+      return storePolicy(baseArm(arm));
+    }
     if (arm.equals(REDERIVE) || arm.equals(ROUTER) || arm.equals(EXCISE)) {
       return "off";
     }
@@ -585,6 +589,172 @@ public final class DerivedLeakSweep {
     final Rewrite rewrite = new Rewrite();
   }
 
+  // --- C14 (#282): the tier's section order -----------------------------------------------
+
+  /**
+   * An arm named {@code <arm>@<order>} runs {@code <arm>} over a tier cut in that {@link
+   * Consolidation.Order} ({@code arrival}, {@code event-time} or {@code session}); a plain arm runs
+   * arrival, as every earlier record did.
+   */
+  static final String ORDER_SEPARATOR = "@";
+
+  private static final ThreadLocal<Consolidation.Order> TIER_ORDER =
+      ThreadLocal.withInitial(() -> Consolidation.Order.ARRIVAL);
+  private static final ThreadLocal<Ordering> ORDERING = ThreadLocal.withInitial(Ordering::new);
+  private static final ThreadLocal<Boolean> IN_ORDERED_CELL = ThreadLocal.withInitial(() -> false);
+
+  static boolean ordered(String arm) {
+    return arm.contains(ORDER_SEPARATOR);
+  }
+
+  static String baseArm(String arm) {
+    return ordered(arm) ? arm.substring(0, arm.indexOf(ORDER_SEPARATOR)) : arm;
+  }
+
+  static Consolidation.Order orderOf(String arm) {
+    return ordered(arm)
+        ? Consolidation.Order.parse(arm.substring(arm.indexOf(ORDER_SEPARATOR) + 1))
+        : Consolidation.Order.ARRIVAL;
+  }
+
+  /**
+   * A turn's session: the id before {@code #} (LongMemEval-S, {@code <session>#<turn>}) or before
+   * {@code :} (LoCoMo-10 {@code dia_id}, {@code D<session>:<turn>}); the whole id otherwise.
+   */
+  static String sessionOf(String turnId) {
+    var hash = turnId.indexOf('#');
+    if (hash > 0) {
+      return turnId.substring(0, hash);
+    }
+    var colon = turnId.indexOf(':');
+    return colon > 0 ? turnId.substring(0, colon) : turnId;
+  }
+
+  /**
+   * #282's ordering metrics over one cell, gathered after each segment's build and before its
+   * forget: every current section's event-date span, sections crossing a session, and the order
+   * inversions among the current global's leaf sources in derivation order.
+   */
+  static final class Ordering {
+    final List<Double> spansDays = new ArrayList<>();
+    int crossingSession;
+    long leafPairs;
+    long inversions;
+
+    void measure(List<MemoryRecord> records, Map<String, Instant> times) {
+      var byId = new HashMap<String, MemoryRecord>();
+      records.forEach(r -> byId.put(r.id(), r));
+      for (var record : records) {
+        if (!current(record)) {
+          continue;
+        }
+        var level = record.metadata().get(Consolidation.LEVEL_KEY);
+        if ("1".equals(level)) {
+          var sources = sourcesInOrder(record);
+          Instant min = null;
+          Instant max = null;
+          var sessions = new HashSet<String>();
+          for (var id : sources) {
+            var at = times.get(id);
+            if (at == null) {
+              continue;
+            }
+            min = min == null || at.isBefore(min) ? at : min;
+            max = max == null || at.isAfter(max) ? at : max;
+            sessions.add(sessionOf(id));
+          }
+          if (min != null) {
+            spansDays.add(java.time.Duration.between(min, max).toSeconds() / 86_400d);
+          }
+          if (sessions.size() > 1) {
+            crossingSession++;
+          }
+        } else if ("3".equals(level)) {
+          var leaves = new ArrayList<Instant>();
+          collectLeaves(record.id(), byId, times, leaves, new HashSet<>());
+          for (var i = 0; i < leaves.size(); i++) {
+            for (var j = i + 1; j < leaves.size(); j++) {
+              leafPairs++;
+              if (leaves.get(i).isAfter(leaves.get(j))) {
+                inversions++;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    private static List<String> sourcesInOrder(MemoryRecord record) {
+      var csv = record.metadata().get(Derivation.DERIVED_FROM_KEY);
+      return csv == null || csv.isBlank() ? List.of() : List.of(csv.split(","));
+    }
+
+    private static void collectLeaves(
+        String id,
+        Map<String, MemoryRecord> byId,
+        Map<String, Instant> times,
+        List<Instant> out,
+        Set<String> seen) {
+      if (!seen.add(id)) {
+        return;
+      }
+      var at = times.get(id);
+      if (at != null) {
+        out.add(at);
+        return;
+      }
+      var record = byId.get(id);
+      if (record != null) {
+        for (var source : sourcesInOrder(record)) {
+          collectLeaves(source, byId, times, out, seen);
+        }
+      }
+    }
+
+    void putInto(Map<String, Object> cell) {
+      var sorted = new ArrayList<>(spansDays);
+      Collections.sort(sorted);
+      cell.put("sections", sorted.size());
+      cell.put("sectionSpanMedianDays", quantile(sorted, 0.5));
+      cell.put("sectionSpanP90Days", quantile(sorted, 0.9));
+      cell.put("sectionsSpanningDays", (int) sorted.stream().filter(d -> d > 0).count());
+      cell.put("sectionsCrossingSession", crossingSession);
+      cell.put("globalLeafPairs", leafPairs);
+      cell.put("globalInversions", inversions);
+    }
+
+    /** The nearest-rank quantile (rounded to a hundredth of a day), or null for no sections. */
+    static Double quantile(List<Double> sorted, double q) {
+      if (sorted.isEmpty()) {
+        return null;
+      }
+      var rank = (int) Math.ceil(q * sorted.size());
+      var value = sorted.get(Math.max(0, Math.min(sorted.size() - 1, rank - 1)));
+      return Math.round(value * 100d) / 100d;
+    }
+  }
+
+  /**
+   * A tier cell under its arm's order: the base arm's cell over a tier cut in that order, plus
+   * #282's metrics and the order's name ({@code tierOrder}).
+   */
+  private static Map<String, Object> measureOrdered(Dataset dataset, int[] tier, String arm) {
+    var order = orderOf(arm);
+    TIER_ORDER.set(order);
+    ORDERING.set(new Ordering());
+    IN_ORDERED_CELL.set(true);
+    try {
+      var cell = new LinkedHashMap<String, Object>(measure(dataset, tier, baseArm(arm)));
+      cell.put("tierOrder", order.configName());
+      ORDERING.get().putInto(cell);
+      return cell;
+    } finally {
+      TIER_ORDER.remove();
+      ORDERING.remove();
+      IN_ORDERED_CELL.remove();
+    }
+  }
+
   /** One cell: every segment with a sampled question, under one tier and one arm. */
   static Map<String, Object> measure(Dataset dataset, int[] tier, String arm) {
     if (System.nanoTime() - deadlineNanos > 0) {
@@ -592,6 +762,10 @@ public final class DerivedLeakSweep {
     }
     if (sessionFacts(arm)) {
       return measureSessionFacts(dataset, arm);
+    }
+    if (!IN_ORDERED_CELL.get()) {
+      // Every tier cell runs under an order (arrival for a plain arm) and reports #282's metrics.
+      return measureOrdered(dataset, tier, arm);
     }
     var tally = new Tally();
     for (var segment : dataset.segments()) {
@@ -968,13 +1142,19 @@ public final class DerivedLeakSweep {
             return VERBATIM.summarize(texts, instruction);
           };
       var tierWriter =
-          Consolidation.over(store, counting, HASHING, scope, tier[0], tier[1], WRITER);
+          Consolidation.over(store, counting, HASHING, scope, tier[0], tier[1], WRITER)
+              .order(TIER_ORDER.get());
       Instant last = null;
       for (var turn : segment.texts().entrySet()) {
         var when = segment.times().get(turn.getKey());
         store.remember(
             MemoryRecord.create(
-                turn.getKey(), scope, MemoryType.EPISODIC.id(), turn.getValue(), Map.of(), when),
+                turn.getKey(),
+                scope,
+                MemoryType.EPISODIC.id(),
+                turn.getValue(),
+                Map.of(Consolidation.SESSION_ID_KEY, sessionOf(turn.getKey())),
+                when),
             HASHING.embed(turn.getValue()));
         // The tier derives as of the latest instant it has seen. LongMemEval-S haystacks are not
         // in date order, and Consolidation refuses (throws) when a global revision would be
@@ -999,6 +1179,7 @@ public final class DerivedLeakSweep {
           tally.sectionInputWords += text.isEmpty() ? 0 : text.split("\\s+").length;
         }
       }
+      ORDERING.get().measure(store.records(scope), segment.times());
       var forgotten = new LinkedHashSet<String>();
       segment.questions().forEach(q -> forgotten.addAll(q.gold()));
 
