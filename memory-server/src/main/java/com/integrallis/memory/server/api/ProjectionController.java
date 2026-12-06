@@ -102,7 +102,7 @@ public class ProjectionController {
     var user = requireUser(userId);
     var tenant = namespaceOf(namespace);
     return new MemoryResources(memory, tenant)
-        .read(MemoryResources.uriOf(tenant, user, file), agentId)
+        .read(MemoryResources.uriOf(tenant, user, file), user, agentId)
         .<ResponseEntity<?>>map(
             text ->
                 ResponseEntity.ok()

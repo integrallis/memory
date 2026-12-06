@@ -288,9 +288,9 @@ class AgentIsolationToolConformanceTest {
     try (var f = new Fixture(PRIVATE)) {
       var resources = new MemoryResources(f.memory, "acme");
       var uri = MemoryResources.uriOf("acme", "jordan", "MEMORY.md");
-      assertThat(resources.read(uri, "planner"))
+      assertThat(resources.read(uri, "jordan", "planner"))
           .hasValueSatisfying(t -> assertThat(t).contains(SECRET));
-      assertThat(resources.read(uri, "coder"))
+      assertThat(resources.read(uri, "jordan", "coder"))
           .hasValueSatisfying(t -> assertThat(t).doesNotContain(SECRET));
       assertThat(resources.list("jordan", "coder")).isNotEmpty();
       assertThat(f.memory.engine().records(MemoryScope.of("acme", "jordan"))).isNotEmpty();

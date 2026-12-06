@@ -48,7 +48,9 @@ public final class McpResourceServerMain {
                                     List.of(
                                         McpSchema.TextResourceContents.builder(
                                                 request.uri(),
-                                                resources.read(request.uri()).orElseThrow())
+                                                resources
+                                                    .read(request.uri(), "jordan", null)
+                                                    .orElseThrow())
                                             .mimeType(spec.mimeType())
                                             .build()))
                                 .build()))

@@ -70,7 +70,8 @@ public final class McpMemoryServer {
                     .mimeType(spec.mimeType())
                     .build(),
                 (exchange, request) -> {
-                  var text = resources.read(request.uri()).orElse("Not found");
+                  // Each resource reads only as the user it was registered for (#610).
+                  var text = resources.read(request.uri(), userId, null).orElse("Not found");
                   return McpSchema.ReadResourceResult.builder(
                           List.of(
                               McpSchema.TextResourceContents.builder(request.uri(), text)
