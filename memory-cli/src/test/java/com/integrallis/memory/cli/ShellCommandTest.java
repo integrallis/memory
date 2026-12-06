@@ -17,30 +17,103 @@ package com.integrallis.memory.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.integrallis.memory.api.inference.Embedder;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.jline.keymap.KeyMap;
+import org.jline.terminal.TerminalBuilder;
+import org.jline.terminal.impl.ExternalTerminal;
+import org.jline.utils.InfoCmp;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** #402: JLine shell — interactive REPL with history and tab-completion. */
+/**
+ * #402: JLine shell — interactive REPL with history and tab-completion.
+ *
+ * <p>The session tests type into a headless JLine terminal (an {@link ExternalTerminal} over byte
+ * streams, type {@code xterm}) and run the real {@code memory shell} through {@link MemoryCli#run}
+ * over an embedded store in a temporary {@code MEMORY_HOME}. The terminal reaches the shell through
+ * {@link TerminalBuilder#setTerminalOverride}, JLine's documented hook for handing a nested
+ * application its terminal, so the shell builds its terminal exactly as it does for a user.
+ */
 class ShellCommandTest {
 
   @TempDir Path home;
 
-  private static final EmbedderSource STUB_EMBEDDER =
-      EmbedderSource.of("shell-stub", text -> new float[] {1.0f, 0.0f});
+  private static final Embedder STUB = text -> new float[] {1.0f, 0.0f};
 
-  private CliEnvironment env(ByteArrayOutputStream out, ByteArrayOutputStream err) {
+  private static final EmbedderSource STUB_EMBEDDER = EmbedderSource.of("shell-stub", STUB);
+
+  /** The up-arrow key, as the test terminal's terminfo entry (xterm) says the key sends it. */
+  private static String upArrow() throws IOException {
+    try (var probe =
+        new ExternalTerminal(
+            "probe",
+            "xterm",
+            new ByteArrayInputStream(new byte[0]),
+            new ByteArrayOutputStream(),
+            StandardCharsets.UTF_8)) {
+      return KeyMap.key(probe, InfoCmp.Capability.key_up);
+    }
+  }
+
+  private CliEnvironment env(
+      ByteArrayOutputStream out, ByteArrayOutputStream err, EmbedderSource embedders) {
     return new CliEnvironment(
         Map.of("MEMORY_HOME", home.toString()),
         home,
         "test-user",
         new PrintStream(out, true, StandardCharsets.UTF_8),
         new PrintStream(err, true, StandardCharsets.UTF_8),
-        STUB_EMBEDDER);
+        embedders);
+  }
+
+  private CliEnvironment env(ByteArrayOutputStream out, ByteArrayOutputStream err) {
+    return env(out, err, STUB_EMBEDDER);
+  }
+
+  /** What one shell session printed. */
+  private record Session(int code, String out, String err, String screen) {}
+
+  /**
+   * Runs {@code memory shell} with {@code typed} as the keystrokes; the input ends after them,
+   * which the shell reads as Ctrl-D.
+   */
+  @SuppressWarnings("deprecation") // setTerminalOverride: JLine's hook for a nested application
+  private Session shell(EmbedderSource embedders, String typed) throws IOException {
+    var out = new ByteArrayOutputStream();
+    var err = new ByteArrayOutputStream();
+    var screen = new ByteArrayOutputStream();
+    int code;
+    try (var terminal =
+        new ExternalTerminal(
+            "shell-test",
+            "xterm",
+            new ByteArrayInputStream(typed.getBytes(StandardCharsets.UTF_8)),
+            screen,
+            StandardCharsets.UTF_8)) {
+      TerminalBuilder.setTerminalOverride(terminal);
+      try {
+        code = MemoryCli.run(env(out, err, embedders), "shell");
+      } finally {
+        TerminalBuilder.setTerminalOverride(null);
+      }
+    }
+    return new Session(
+        code,
+        out.toString(StandardCharsets.UTF_8),
+        err.toString(StandardCharsets.UTF_8),
+        screen.toString(StandardCharsets.UTF_8));
+  }
+
+  private Session shell(String typed) throws IOException {
+    return shell(STUB_EMBEDDER, typed);
   }
 
   @Test
@@ -66,22 +139,116 @@ class ShellCommandTest {
   }
 
   @Test
-  void shellExitsOnExit() throws Exception {
-    var out = new ByteArrayOutputStream();
-    var err = new ByteArrayOutputStream();
+  void exitLeavesTheShellWithZero() throws IOException {
+    var session = shell("exit\nremember never-run\n");
 
-    // With a closed stdin (no input), JLine in dumb-terminal mode may read EOF and exit.
-    // The test verifies the shell command at least runs and exits.
-    int code = MemoryCli.run(env(out, err), "shell");
-    assertThat(code).isIn(0, ExitCode.ERROR.code());
+    assertThat(session.code()).isZero();
+    assertThat(session.out()).doesNotContain("never-run");
   }
 
   @Test
-  void shellCreatesHistoryFile() throws Exception {
+  void remembersAndRecallsQuotedTextInOneSession() throws IOException {
+    var session =
+        shell(
+            "remember \"the deploy key rotates on Fridays\"\n"
+                + "remember 'two words'\n"
+                + "recall deploy\n"
+                + "exit\n");
+
+    assertThat(session.err()).isEmpty();
+    assertThat(session.code()).isZero();
+    // The recall's numbered result line carries the whole remembered text, quotes removed.
+    assertThat(session.out()).contains("current  semantic  the deploy key rotates on Fridays");
+    assertThat(session.out()).contains("current  semantic  two words");
+    assertThat(session.out()).doesNotContain("\"the deploy").doesNotContain("'two");
+  }
+
+  @Test
+  void opensTheBackendOnceForTheWholeSession() throws IOException {
+    var opened = new AtomicInteger();
+    var counting =
+        new EmbedderSource(
+            "counting-stub",
+            () -> {
+              opened.incrementAndGet();
+              return STUB;
+            },
+            false);
+
+    var session = shell(counting, "remember alpha\nrecall alpha\nrecall beta\nremember gamma\n");
+
+    assertThat(session.err()).isEmpty();
+    assertThat(session.out()).contains("alpha").contains("gamma");
+    // Four commands that embed; the shell's one backend opened the embedder once.
+    assertThat(opened).as("embedder opens in one shell session").hasValue(1);
+  }
+
+  @Test
+  void refusesALineThatNamesAnotherBackend() throws IOException {
+    var other = home.resolve("other-store");
+
+    var session =
+        shell("remember alpha\n--store " + other + " remember beta\n--user someone recall a\n");
+
+    assertThat(session.err())
+        .contains("cannot change that inside the shell")
+        .contains("--store")
+        .doesNotContain("Exception");
+    assertThat(other).doesNotExist();
+    assertThat(session.out()).contains("alpha").doesNotContain("beta");
+  }
+
+  @Test
+  void refusesAShellInsideTheShell() throws IOException {
+    var session = shell("shell\nremember alpha\n");
+
+    assertThat(session.err()).contains("already in the shell");
+    assertThat(session.out()).contains("alpha");
+  }
+
+  @Test
+  void releasesTheStoreWhenTheShellExits() throws IOException {
+    shell("remember alpha\nexit\n");
+
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
+    int code = MemoryCli.run(env(out, err), "list");
 
-    // The shell may exit immediately in a headless test; we only verify it does not crash.
-    MemoryCli.run(env(out, err), "shell");
+    assertThat(err.toString(StandardCharsets.UTF_8)).isEmpty();
+    assertThat(code).isZero();
+    assertThat(out.toString(StandardCharsets.UTF_8)).contains("alpha");
+  }
+
+  @Test
+  void tabCompletesCommandsAndTheirOptions() throws IOException {
+    // "rec<TAB>" completes the command, "--li<TAB>" that command's own option.
+    var session = shell("remember alpha\nrec\t--li\t1 alpha\nexit\n");
+
+    assertThat(session.err()).isEmpty();
+    assertThat(session.screen()).contains("recall --limit 1 alpha");
+    assertThat(session.out()).contains("1. ").contains("current  semantic  alpha");
+  }
+
+  @Test
+  void tabCompletesAnOptionsValues() throws IOException {
+    // "--authority VERI<TAB>" completes from the option's candidates (the write authorities).
+    var session = shell("remember beta --authority VERI\t\nexit\n");
+
+    assertThat(session.err()).isEmpty();
+    assertThat(session.screen()).contains("remember beta --authority VERIFIER");
+  }
+
+  @Test
+  void historySurvivesARestart() throws IOException {
+    var first = shell("remember alpha\nrecall alpha\n");
+    assertThat(first.err()).isEmpty();
+    assertThat(home.resolve("shell-history")).exists();
+
+    // A new shell on the same home: the up arrow brings back the first shell's last line.
+    var second = shell(upArrow() + "\n");
+
+    assertThat(second.err()).isEmpty();
+    assertThat(second.screen()).contains("recall alpha");
+    assertThat(second.out()).contains("1. ").contains("current  semantic  alpha");
   }
 }
