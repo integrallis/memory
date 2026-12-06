@@ -1,0 +1,28 @@
+name: entity-boost-off
+source: "#71; the off arm of 212-entity-boost-ranks-the-named-entity: no entity-boost property"
+story: >-
+  With no entity-boost setting the server reports it off, a question naming Marco is ranked by
+  meaning alone, and explain reports no entity ranking.
+# The same corpus and question as 212. By meaning, gemma puts the ramen memory (no word about
+# eating or a person) below the two memories that say "we ate".
+server:
+  env:
+    MEMORY_RETRIEVAL: semantic
+    MEMORY_RECENCY: "off"
+  config:
+    embedder: gemma
+    facts: "false"
+    temporalWindow: "false"
+    entityBoost: "false"
+    retrieval: "semantic *"
+steps:
+  - remember: {userId: dana, authority: HUMAN, type: episodic, text: "We ate grilled salmon and salad for dinner.", entities: [Priya]}
+  - remember: {userId: dana, authority: HUMAN, type: episodic, text: "Tried the new ramen place downtown.", entities: [Marco]}
+  - remember: {userId: dana, authority: HUMAN, type: episodic, text: "We ate leftover pizza for lunch."}
+  - note: meaning alone does not put the Marco memory first
+    recall: {userId: dana, query: "What did Marco and I eat?", limit: 3, touch: false, explain: true}
+    expect:
+      notTop: {k: 1, text: "Tried the new ramen place downtown."}
+      fields:
+        data.0.explain.signals.entity: <absent>
+        data.0.explain.signals.semantic.rank: "1"

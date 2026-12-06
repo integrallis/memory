@@ -1,0 +1,40 @@
+name: entity-boost-ranks-the-named-entity
+source: "#71; memory.server.retrieval.entity-boost (MemoryServerConfig.retrievalSettings), EntityIndex; the off arm is 213-entity-boost-off"
+story: >-
+  With the entity boost on, a question naming an entity a memory was admitted with fuses one more
+  ranking: the memories naming it. The dinner stored with the entity Marco leads the answer to "what
+  did Marco and I eat", and explain reports each signal's rank and score.
+# Semantic retrieval only and recency off: the memory first in the entity ranking scores at least
+# 1/2 + 1/(1+r) under rank fusion (k=1), every other at most 1/2. One memory names Marco, so its
+# boost is 0.5 / (1 + 0.001 * 0^2) = 0.5.
+server:
+  env:
+    MEMORY_RETRIEVAL_ENTITY_BOOST: "true"
+    MEMORY_RETRIEVAL: semantic
+    MEMORY_RECENCY: "off"
+  config:
+    embedder: gemma
+    facts: "false"
+    temporalWindow: "false"
+    entityBoost: "true"
+    retrieval: "semantic *"
+steps:
+  - remember: {userId: dana, authority: HUMAN, type: episodic, text: "We ate grilled salmon and salad for dinner.", entities: [Priya]}
+  - remember: {userId: dana, authority: HUMAN, type: episodic, text: "Tried the new ramen place downtown.", entities: [Marco]}
+  - remember: {userId: dana, authority: HUMAN, type: episodic, text: "We ate leftover pizza for lunch."}
+  - note: the entity ranking puts the memory admitted with Marco first
+    recall: {userId: dana, query: "What did Marco and I eat?", limit: 3, touch: false, explain: true}
+    expect:
+      top: {k: 1, text: "Tried the new ramen place downtown."}
+      fields:
+        data.0.explain.signals.entity.rank: "1"
+        data.0.explain.signals.entity.score: "0.5"
+        data.0.explain.signals.semantic.rank: <present>
+        data.0.explain.signals.fusion.rank: "1"
+        data.1.explain.signals.entity: <absent>
+  - note: a question naming no indexed entity adds no ranking
+    recall: {userId: dana, query: "What did I eat?", limit: 3, touch: false, explain: true}
+    expect:
+      fields:
+        data.0.explain.signals.entity: <absent>
+        data.0.explain.signals.semantic.rank: "1"
