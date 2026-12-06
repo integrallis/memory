@@ -102,3 +102,93 @@ result and exits non-zero (`leak.wallSeconds`); `run.sh` also kills the Gradle c
 
     benchmark-results/2026-12-05-282-event-time-sections/run.sh
     python3 benchmark-results/2026-12-05-282-event-time-sections/summarize.py
+
+## Result (added after the run; nothing above is changed)
+
+Run 2026-12-05 on the i7-9750H laptop (`raw/machine.txt`), commit in `raw/run.commit`, wall
+4,603 s (`raw/run.log`), exit 0, inside the 5,400 s stop rule. Local, deterministic, no model, no
+spend. The tables below are the output of `summarize.py` over `raw/result.json`, pasted verbatim.
+
+```
+seed 267, sample 0.1, k 10; summariser verbatim (join with newline); embedder feature hashing, 256 dimensions
+
+Ordering (after the build, before the forget; identical under both policies):
+
+| dataset | tier | order | sections | span median (days) | span p90 (days) | sections spanning > 0 days | sections crossing a session | global inversions |
+|---|---|---|---|---|---|---|---|---|
+| longmemeval-s | server | arrival | 992 | 0.08 | 1.66 | 599 | 599 | 58802 of 1940148 (0.0303) |
+| longmemeval-s | server | event-time | 992 | 0.06 | 1.55 | 613 | 613 | 20026 of 1940148 (0.0103) |
+| longmemeval-s | server | session | 1441 | 0.0 | 0.0 | 0 | 0 | 18382 of 1940148 (0.0095) |
+| longmemeval-s | fine | arrival | 3946 | 0.0 | 0.0 | 396 | 396 | 58802 of 1940148 (0.0303) |
+| longmemeval-s | fine | event-time | 3946 | 0.0 | 0.03 | 424 | 424 | 42057 of 1940148 (0.0217) |
+| longmemeval-s | fine | session | 4102 | 0.0 | 0.0 | 0 | 0 | 41861 of 1940148 (0.0216) |
+| locomo10 | server | arrival | 740 | 0.0 | 10.1 | 230 | 230 | 0 of 1789631 (0.0000) |
+| locomo10 | server | event-time | 740 | 0.0 | 10.1 | 230 | 230 | 0 of 1789631 (0.0000) |
+| locomo10 | server | session | 848 | 0.0 | 0.0 | 0 | 0 | 0 of 1789631 (0.0000) |
+| locomo10 | fine | arrival | 2945 | 0.0 | 0.0 | 123 | 123 | 0 of 1789631 (0.0000) |
+| locomo10 | fine | event-time | 2945 | 0.0 | 0.0 | 123 | 123 | 0 of 1789631 (0.0000) |
+| locomo10 | fine | session | 3011 | 0.0 | 0.0 | 0 | 0 | 0 of 1789631 (0.0000) |
+
+Forget-safety (stage 0's metrics, after the forget):
+
+| dataset | tier | arm | sampled | leak k=all | exclusive | leak k=10 | collateral k=all | collateral k=10 | build calls | arm calls |
+|---|---|---|---|---|---|---|---|---|---|---|
+| longmemeval-s | server | off | 16 | 16 | 0 | 15 | 0 of 0 | 0 of 0 | 1337 | 0 |
+| longmemeval-s | server | off@event-time | 16 | 16 | 0 | 15 | 0 of 0 | 0 of 0 | 1324 | 0 |
+| longmemeval-s | server | off@session | 16 | 16 | 0 | 16 | 0 of 0 | 0 of 0 | 1916 | 0 |
+| longmemeval-s | server | b-rederive | 16 | 0 | 0 | 0 | 0 of 0 | 0 of 0 | 1337 | 69 |
+| longmemeval-s | server | b-rederive@event-time | 16 | 0 | 0 | 0 | 0 of 0 | 0 of 0 | 1324 | 68 |
+| longmemeval-s | server | b-rederive@session | 16 | 0 | 0 | 0 | 0 of 0 | 0 of 0 | 1916 | 68 |
+| longmemeval-s | fine | off | 16 | 16 | 0 | 16 | 0 of 0 | 0 of 0 | 5271 | 0 |
+| longmemeval-s | fine | off@event-time | 16 | 16 | 0 | 16 | 0 of 0 | 0 of 0 | 5260 | 0 |
+| longmemeval-s | fine | off@session | 16 | 16 | 0 | 16 | 0 of 0 | 0 of 0 | 5474 | 0 |
+| longmemeval-s | fine | b-rederive | 16 | 0 | 0 | 0 | 0 of 0 | 0 of 0 | 5271 | 70 |
+| longmemeval-s | fine | b-rederive@event-time | 16 | 0 | 0 | 0 | 0 of 0 | 0 of 0 | 5260 | 70 |
+| longmemeval-s | fine | b-rederive@session | 16 | 0 | 0 | 0 | 0 of 0 | 0 of 0 | 5474 | 71 |
+| locomo10 | server | off | 48 | 48 | 0 | 38 | 0 of 431 | 0 of 379 | 996 | 0 |
+| locomo10 | server | off@event-time | 48 | 48 | 0 | 38 | 0 of 431 | 0 of 375 | 987 | 0 |
+| locomo10 | server | off@session | 48 | 48 | 0 | 39 | 0 of 431 | 0 of 377 | 1130 | 0 |
+| locomo10 | server | b-rederive | 48 | 0 | 0 | 0 | 7 of 431 | 12 of 379 | 996 | 101 |
+| locomo10 | server | b-rederive@event-time | 48 | 0 | 0 | 0 | 7 of 431 | 10 of 375 | 987 | 101 |
+| locomo10 | server | b-rederive@session | 48 | 0 | 0 | 0 | 7 of 431 | 10 of 377 | 1130 | 101 |
+| locomo10 | fine | off | 48 | 48 | 0 | 41 | 0 of 431 | 0 of 401 | 3935 | 0 |
+| locomo10 | fine | off@event-time | 48 | 48 | 0 | 42 | 0 of 431 | 0 of 398 | 3926 | 0 |
+| locomo10 | fine | off@session | 48 | 48 | 0 | 42 | 0 of 431 | 0 of 398 | 4016 | 0 |
+| locomo10 | fine | b-rederive | 48 | 0 | 0 | 0 | 7 of 431 | 8 of 401 | 3935 | 109 |
+| locomo10 | fine | b-rederive@event-time | 48 | 0 | 0 | 0 | 7 of 431 | 8 of 398 | 3926 | 109 |
+| locomo10 | fine | b-rederive@session | 48 | 0 | 0 | 0 | 7 of 431 | 6 of 398 | 4016 | 111 |
+
+reproduction gate: arrival cells equal stage 0 in every gated column
+
+longmemeval-s server: median section span arrival 0.08, event-time 0.06
+longmemeval-s server: median section span arrival 0.08, session 0.0
+longmemeval-s fine: median section span arrival 0.0, event-time 0.0
+longmemeval-s fine: median section span arrival 0.0, session 0.0
+decision rule: a mechanism exists (event-time at server, session at server reduce the median section span on LongMemEval-S); the judged leg is next and is blocked on spend
+```
+
+What it says (read from the tables above):
+
+- **Decision rule: the judged leg is licensed, not run.** Both event-time and session order reduce
+  the median section span on LongMemEval-S at the server tier, so under the frozen rule there is a
+  mechanism and the next step is the judged leg, which is blocked while spend is stopped. Nothing
+  becomes a default.
+- **The size of the event-time effect is small.** At 8/6 the median span falls from 0.08 to 0.06
+  days and p90 from 1.66 to 1.55, while the number of sections crossing a session rises from 599 to
+  613: the four-arc window sorts sessions by date but cuts sections across neighbouring sessions.
+  What event-time does cut is the global's order inversions, 0.0303 to 0.0103 of leaf pairs. At
+  2/6 the median is 0 under every order, so that tier shows no median effect.
+- **Session order removes cross-session sections entirely** (span 0 at median and p90, 0
+  crossing sections, on both datasets and both tiers) and costs summariser calls: 1,916 build
+  calls against 1,337 at 8/6 on LongMemEval-S (+43 %), 1,130 against 996 on LoCoMo-10, because a
+  session's tail becomes a short section.
+- **LoCoMo-10 arrives in event order** (0 inversions under every order), so event-time equals
+  arrival there, as written down before the run; only session alignment changes it.
+- **Forget-safety does not move with order.** Leak at k=all is 16/16 and 48/48 under `off` and 0
+  under `b-rederive` in every order; LoCoMo-10 collateral at k=all is 7 of 431 under `b-rederive`
+  in every order. Leak and collateral at k=10 move by at most two questions.
+- **Reproduction gate passed**: the arrival cells equal stage 0's in every gated column, so main's
+  tier changes since 2026-11-08 and the sessionId metadata the sweep now stores did not move any
+  stage 0 number.
+- Spans equal "crossing a session" counts because both datasets date every turn of a session with
+  the session's one timestamp.
