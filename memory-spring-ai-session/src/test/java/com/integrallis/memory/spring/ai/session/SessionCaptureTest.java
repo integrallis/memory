@@ -77,6 +77,7 @@ class SessionCaptureTest {
         .withConfiguration(AutoConfigurations.of(autoConfigurations))
         .withUserConfiguration(WithEmbedder.class)
         .withPropertyValues(
+            "integrallis.memory.session.enabled=true",
             "integrallis.memory.tenant=acme",
             "integrallis.memory.subject=guest",
             "integrallis.memory.recall.enabled=true");
