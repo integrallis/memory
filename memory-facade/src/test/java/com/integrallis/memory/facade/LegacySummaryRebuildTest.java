@@ -261,6 +261,63 @@ class LegacySummaryRebuildTest {
   }
 
   @Test
+  void aKeptSummaryIsJournalledOnceNotOnEveryRun() {
+    consolidateWithPrivacyOff();
+    var pinned = mixed().getFirst();
+    memory
+        .engine()
+        .remember(
+            pinned.withMetadata(LifecycleMaintenance.PINNED_KEY, "true"),
+            EMBEDDER.embed(pinned.content()));
+    privacyOn();
+    memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+
+    var first = memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+    var second = memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+    var third = memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+
+    assertThat(first.kept()).contains(pinned.id());
+    assertThat(second.kept()).as("a later run still reports it kept").contains(pinned.id());
+    assertThat(third.kept()).contains(pinned.id());
+    assertThat(lines)
+        .as("one REFUSED line for the kept summary, not one per run (#551)")
+        .filteredOn(line -> line.outcome() == AdmissionJournal.Outcome.REFUSED)
+        .filteredOn(line -> line.recordId().equals(pinned.id()))
+        .hasSize(1);
+  }
+
+  @Test
+  void aKeptSummaryThatChangesIsJournalledAgain() {
+    consolidateWithPrivacyOff();
+    var pinned = mixed().getFirst();
+    memory
+        .engine()
+        .remember(
+            pinned.withMetadata(LifecycleMaintenance.PINNED_KEY, "true"),
+            EMBEDDER.embed(pinned.content()));
+    privacyOn();
+    memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+    memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+
+    // The reason changes: the pin goes, the trust gate now keeps it instead.
+    var current = memory.engine().get(TEAM, pinned.id()).orElseThrow();
+    memory
+        .engine()
+        .remember(
+            current
+                .withoutMetadata(LifecycleMaintenance.PINNED_KEY)
+                .withMetadata(Trust.TRUST_KEY, Trust.AUTHORITATIVE.declared()),
+            EMBEDDER.embed(current.content()));
+    memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+
+    assertThat(lines)
+        .as("a new reason is journalled once more")
+        .filteredOn(line -> line.outcome() == AdmissionJournal.Outcome.REFUSED)
+        .filteredOn(line -> line.recordId().equals(pinned.id()))
+        .hasSize(2);
+  }
+
+  @Test
   void withAgentPrivacyOffThereIsNothingToRebuildAndAnAgentMayNotAsk() {
     consolidateWithPrivacyOff();
     assertThatThrownBy(() -> memory.rebuildLegacySummaries(USER, TEAM, this::tier))

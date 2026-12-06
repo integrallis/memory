@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The legacy summary rebuild (`POST /api/v1/memories/consolidate/rebuild-legacy`, #488) journals a kept
+  summary's REFUSED line once: a later run still reports it kept, but writes the same refusal again
+  only after the summary changes (#551). `MemoryStore.retireByCompaction` gains a `refuseOnce`
+  overload for passes that are run repeatedly.
 - LangChain4j: `MemoryChatMemoryStore.replaceMessages(memoryId, messages)` replaces a
   conversation's transcript with a window and keeps the session's staged memories, summary and data,
   as the store's save did before #539 (#294, #555). Since #539 a window of new objects saved through

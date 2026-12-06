@@ -2373,7 +2373,8 @@ public final class Memory implements AutoCloseable {
    *   <li>each legacy summary is retired under a SUPERSEDED claim naming the rebuild, journalled
    *       with that reason, unless it is pinned or its trust is above its sources' (what a rebuilt
    *       summary carries; compaction's gates, #268), in which case it is kept and a REFUSED line
-   *       says why. Nothing is deleted: the user's history keeps it.
+   *       says why, once: a later run reports it kept without journalling the same refusal again
+   *       until the summary changes (#551). Nothing is deleted: the user's history keeps it.
    * </ol>
    *
    * @param tierFor the consolidation tier for an owner: an agent's id, or empty for the segment's
@@ -2441,7 +2442,9 @@ public final class Memory implements AutoCloseable {
               summary.id(),
               claim,
               rebuiltTrust(segment, summary),
-              derived.isEmpty() ? "(none re-derived)" : String.join(",", derived));
+              derived.isEmpty() ? "(none re-derived)" : String.join(",", derived),
+              false,
+              true);
       switch (outcome) {
         case RETIRED -> retired.add(summary.id());
         case KEPT_PINNED, KEPT_BY_TRUST -> kept.add(summary.id());

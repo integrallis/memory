@@ -6052,6 +6052,25 @@ public final class MemoryStore implements AutoCloseable {
       com.integrallis.memory.api.provenance.Trust replacementTrust,
       String replacementId,
       boolean namesReplacement) {
+    return retireByCompaction(
+        scope, id, claim, replacementTrust, replacementId, namesReplacement, false);
+  }
+
+  /**
+   * As {@link #retireByCompaction(MemoryScope, String, InvalidationClaim,
+   * com.integrallis.memory.api.provenance.Trust, String, boolean)}; with {@code refuseOnce}, a kept
+   * memory whose journal already holds the same REFUSED line since the memory last changed is
+   * reported kept without another line (#551). A pass that is run again and again, such as the
+   * legacy summary rebuild, would otherwise journal the same refusal on every run.
+   */
+  public CompactionRetirement retireByCompaction(
+      MemoryScope scope,
+      String id,
+      InvalidationClaim claim,
+      com.integrallis.memory.api.provenance.Trust replacementTrust,
+      String replacementId,
+      boolean namesReplacement,
+      boolean refuseOnce) {
     Objects.requireNonNull(claim, "claim");
     Objects.requireNonNull(replacementTrust, "replacementTrust");
     synchronized (writeLock) {
@@ -6078,15 +6097,40 @@ public final class MemoryStore implements AutoCloseable {
                   + com.integrallis.memory.api.provenance.Trust.of(record.metadata())
                   + " is above the replacement's "
                   + replacementTrust;
+      var detail = "compaction kept this memory: " + reason;
+      if (refuseOnce && alreadyRefused(scope, record, detail)) {
+        return kept;
+      }
       journalConsolidation(
           record,
           AdmissionJournal.Outcome.REFUSED,
           replacementId,
-          "compaction kept this memory: " + reason,
+          detail,
           com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
           claim.recordedAt());
       return kept;
     }
+  }
+
+  /**
+   * Whether the journal already holds a REFUSED line for {@code record} with exactly {@code
+   * detail}, written at or after the record's current version was recorded (#551): the same refusal
+   * of the same version, so writing it again says nothing new. False when no journal is installed
+   * or it cannot be read back.
+   */
+  private boolean alreadyRefused(MemoryScope scope, MemoryRecord record, String detail) {
+    var since = record.validity().recordedAt();
+    return journalHistory(scope, record.id())
+        .map(
+            entries ->
+                entries.stream()
+                    .anyMatch(
+                        entry ->
+                            entry.outcome() == AdmissionJournal.Outcome.REFUSED
+                                && entry.recordId().equals(record.id())
+                                && entry.detail().equals(detail)
+                                && !entry.at().isBefore(since)))
+        .orElse(false);
   }
 
   /**
