@@ -49,6 +49,18 @@ class SecretRedactorTest {
             "eyJ"
                 + "hbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ"
                 + "zdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"),
+        // Review of #591, round 2: key families with no rule of their own before.
+        Arguments.of(
+            "slack-token", "xoxb" + "-357508845495-2875907728031-" + "q7KcZlywdIMC3Z27lIXf8ovC"),
+        Arguments.of(
+            "slack-token",
+            "xoxp"
+                + "-268579255207-155909580519-8249903294528-"
+                + "9873eb9f14e71015cc11ccc8c975a0da"),
+        Arguments.of("google-api-key", "AIza" + "SyZx9Qe4Lm2Rt7Vb1Nc8Kp3Wd6Hs5Jf0Gy2"),
+        Arguments.of("huggingface-token", "hf" + "_" + "8jlFCrsaExIMCqjwWvUC3ZR5Fl8ptCBRHL"),
+        Arguments.of("gitlab-token", "glpat" + "-" + "7Tzden9UlEfzr4eB1QDH"),
+        Arguments.of("npm-token", "npm" + "_" + "EWi8nJcKeaYFIMqomFXJ9h7rmrrCwgkYmmUN"),
         Arguments.of("high-entropy-token", "Zx9Qe4Lm2Rt7Vb1Nc8Kp" + "3Wd6Hs5Jf0Gy2Ua7Ti4W"),
         Arguments.of(
             "high-entropy-token",
@@ -103,5 +115,53 @@ class SecretRedactorTest {
     var sentence = "see " + text + " for details";
     assertThat(redactor.redact(sentence).text()).isEqualTo(sentence);
     assertThat(redactor.redact(text).findings()).isEmpty();
+  }
+
+  /** A random key, 47 base62 characters, for the context cases. */
+  private static final String KEY = "Zx9Qe4Lm2Rt7Vb1Nc8Kp" + "3Wd6Hs5Jf0Gy2Ua7Ti4Ww8Pq3Rs";
+
+  static Stream<Arguments> contexts() {
+    return Stream.of(
+        Arguments.of("api_key=" + KEY, "api_key=[REDACTED:high-entropy-token]"),
+        Arguments.of(
+            "export SERVICE_ACCOUNT_TOKEN=" + KEY,
+            "export SERVICE_ACCOUNT_TOKEN=[REDACTED:high-entropy-token]"),
+        Arguments.of(
+            "POST https://hooks.example.com/services/T01ABCDEF/B02GHIJKL/" + KEY,
+            "POST https://hooks.example.com/services/T01ABCDEF/B02GHIJKL/"
+                + "[REDACTED:high-entropy-token]"));
+  }
+
+  /**
+   * Review of #591, round 2: the token characters include = / - _, so a key merged with the name or
+   * path before it, and the run as a whole then read as words. The key alone is replaced.
+   */
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("contexts")
+  void aKeyAfterANameOrAPathIsReplacedAndTheNameKept(String text, String expected) {
+    assertThat(redactor.redact(text).text()).isEqualTo(expected);
+  }
+
+  static Stream<String> encodedText() {
+    return Stream.of(
+        // English, base64 and base64url, under 128 characters.
+        "YXBwZW5kaXggYmFjayByZW1lbWJlciB0aGF0IHF1YXJ0ZXJseSBoaXJpbmc=",
+        "Y2h1cm4gbmV4dCBxdWFydGVybHkgYXNzdW1wdGlvbiBwcmVmZXJzIG1ha2VzIG1vdmVkIA==",
+        "d2hpbGUgcGFzc2VkIGluIGdyb3d0aCBkZXBsb3llZCByZXZlbnVlIGluY2x1ZGluZyBvdXIgZ3Jvd3Q",
+        // GraphQL relay ids: base64 of Type:id.
+        "UmVkaXNDb25uZWN0aW9uOjQ5MjgwNDIwODpOb2RlNDhQcm94eTkzU3BlYzE4",
+        "U3ByaW5nQ29ubmVjdGlvbjoxNTU4ODkwOTM6djNSZXNvbHZlck1kNVNoYTI1Nk1lbW9yeUNvbnRyb2xsZXJCb290"
+            + "TW9ja1ZlY3Rvcg==");
+  }
+
+  /**
+   * Review of #591, round 2: base64 that decodes to mostly printable text is encoded text, not a
+   * key, at any length.
+   */
+  @ParameterizedTest
+  @MethodSource("encodedText")
+  void base64ThatDecodesToTextIsLeftAsWritten(String text) {
+    var sentence = "the cursor is " + text + " here";
+    assertThat(redactor.redact(sentence).text()).isEqualTo(sentence);
   }
 }
