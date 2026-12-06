@@ -392,6 +392,19 @@ class InstallScriptTest {
     assertThat(home.resolve(".local")).doesNotExist();
   }
 
+  @Test
+  void anIntelMacExitsTwoSayingTheNativeBuildIsAppleSiliconOnly() throws Exception {
+    // #509 (owner decision 2026-12-06): no GraalVM 25 release ships darwin-x86_64, so there is no
+    // Intel macOS image; the installer says so instead of failing on a missing download.
+    goodRelease();
+
+    var exited = run(unameReporting("Darwin", "x86_64"), "--version", VERSION);
+
+    assertThat(exited.status()).isEqualTo(2);
+    assertThat(exited.err()).contains("Intel").contains("Apple Silicon");
+    assertThat(home.resolve(".local")).doesNotExist();
+  }
+
   // ------------------------------------------------------------------ --sudo, never run
 
   @Test
