@@ -43,7 +43,14 @@ import java.util.Map;
  *     arguments: {text: "...", userId: dana}
  *     embedder: COORDINATE           # optional --embedder; the launcher's default otherwise
  *     readOnly: false                # optional --read-only
+ *     via: cli                       # optional: the command line's `memory mcp` instead (#46)
  * </pre>
+ *
+ * <p>With {@code via: cli} the process is the installed {@code memory} command line ({@code
+ * :memory-cli:installDist}), started as {@code memory --store <data dir> --tenant T --user U mcp
+ * [--read-only]}: the MCP server an MCP host launches from the command line, on the store the CLI
+ * opens embedded. It embeds with the command line's default model, the MCP launcher's default too,
+ * so {@code embedder} is refused there.
  *
  * <p>The data directory has one writer at a time (memory-store-embedded's {@code writer.lock}), so
  * the step stops the server, runs the MCP process on its data directory, and starts the server
@@ -58,14 +65,28 @@ import java.util.Map;
 final class McpStep {
 
   private final Path launcher;
+  private final boolean cli;
 
   McpStep(Path launcher) {
+    this(launcher, false);
+  }
+
+  /**
+   * A step through {@code launcher}: memory-mcp-server's, or with {@code cli} the {@code memory}
+   * command line's {@code mcp} command.
+   */
+  McpStep(Path launcher, boolean cli) {
     this.launcher = launcher;
+    this.cli = cli;
   }
 
   /** The command line for {@code args} against {@code dataDir}. */
   List<String> command(JsonNode args, Path dataDir) {
     var command = new ArrayList<String>();
+    if (cli) {
+      command.add("--store");
+      command.add(dataDir.toString());
+    }
     command.add("--tenant");
     command.add(args.path("tenant").asText("default"));
     command.add("--user");
@@ -74,9 +95,16 @@ final class McpStep {
       throw new IllegalArgumentException("an mcp step needs user; read " + args);
     }
     command.add(user);
-    command.add("--data-dir");
-    command.add(dataDir.toString());
     var embedder = args.path("embedder").asText("");
+    if (cli) {
+      if (!embedder.isBlank()) {
+        throw new IllegalArgumentException("an mcp step via cli takes no embedder; read " + args);
+      }
+      command.add("mcp");
+    } else {
+      command.add("--data-dir");
+      command.add(dataDir.toString());
+    }
     if (!embedder.isBlank()) {
       command.add("--embedder");
       command.add(embedder);

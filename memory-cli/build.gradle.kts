@@ -19,6 +19,10 @@ dependencies {
     // The persisted vector index (#199): the same VectorCollectionIndex memory-server uses under a
     // data directory, bound to the embedder's recipe.
     implementation(project(":memory-store-vectors"))
+    // `memory mcp` (#46): the MCP server (memory-mcp-server, over the MCP Java SDK, MIT) served
+    // over stdio on the embedded store this command line opens.
+    implementation(project(":memory-mcp-server"))
+    implementation(project(":memory-mcp"))
     // The default embedder's marker, the same qualified model memory-mcp-server ships; weights are
     // fetched and verified on first use, and no test loads them (tests pass a stub embedder).
     runtimeOnly(
@@ -42,6 +46,8 @@ dependencies {
     }
     implementation("tools.jackson.core:jackson-databind:3.1.4")
     implementation("tools.jackson.dataformat:jackson-dataformat-yaml:3.1.4")
+    // The MCP Java SDK's stock client (MIT), which McpCommandTest drives `memory mcp` with.
+    testImplementation("io.modelcontextprotocol.sdk:mcp:2.1.0")
 }
 
 graalvmNative {
