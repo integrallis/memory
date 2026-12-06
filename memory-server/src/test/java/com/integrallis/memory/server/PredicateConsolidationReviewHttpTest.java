@@ -171,7 +171,7 @@ class PredicateConsolidationReviewHttpTest {
     mvc.perform(
             post("/api/v1/memories/predicates/consolidation/" + plan + "/revert")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"userId\":\"da-bea\",\"authority\":\"HUMAN\"}"))
+                .content("{\"userId\":\"da-bea\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.planId").value(plan));
     assertThat(current("da-bea", "location")).isEqualTo(1);
@@ -192,6 +192,78 @@ class PredicateConsolidationReviewHttpTest {
     assertThat(current("da-cal", "located-in")).isEqualTo(2);
     mvc.perform(get("/api/v1/review").param("userId", "da-cal"))
         .andExpect(jsonPath("$.data", hasSize(0)));
+  }
+
+  /**
+   * Owner decision 2026-12-06: only a user (or an operator) accepts or reverts a plan; an agent may
+   * queue one. Applying re-keys the whole segment, so an agent's acceptance is refused even with
+   * agent privacy off (this test's default), and the authority recorded is the principal's, never
+   * the body's.
+   */
+  @Test
+  void anAgentMayQueueAPlanButNotAcceptOrRevertIt() throws Exception {
+    claim("da-eli", "p1", "porto", "location", "Portugal");
+    claim("da-eli", "b1", "braga", "located-in", "Portugal");
+    var queued =
+        mvc.perform(
+                post("/api/v1/memories/predicates/consolidation/review")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        "{\"userId\":\"da-eli\",\"agentId\":\"bot\","
+                            + "\"signal\":\"domain-agreement\",\"threshold\":\"0.5\"}"))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String item = JsonPath.read(queued, "$.data.item.id");
+    String plan = JsonPath.read(queued, "$.data.plan.id");
+
+    mvc.perform(
+            post("/api/v1/review/" + item + "/resolve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"userId\":\"da-eli\",\"agentId\":\"bot\",\"action\":\"ACCEPT_CANDIDATE\","
+                        + "\"authority\":\"HUMAN\",\"reason\":\"bot says so\"}"))
+        .andExpect(status().isForbidden());
+    assertThat(current("da-eli", "location")).isEqualTo(1);
+    mvc.perform(get("/api/v1/review").param("userId", "da-eli"))
+        .andExpect(jsonPath("$.data", hasSize(1)));
+
+    // The authority is the principal's: a user is HUMAN, and a body naming another is refused.
+    mvc.perform(
+            post("/api/v1/review/" + item + "/resolve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"userId\":\"da-eli\",\"action\":\"ACCEPT_CANDIDATE\","
+                        + "\"authority\":\"VERIFIER\",\"reason\":\"claims more\"}"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(
+            post("/api/v1/review/" + item + "/resolve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"userId\":\"da-eli\",\"action\":\"ACCEPT_CANDIDATE\","
+                        + "\"authority\":\"HUMAN\",\"reason\":\"one relation\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.resolution.by").value("da-eli"))
+        .andExpect(jsonPath("$.data.resolution.authority").value("HUMAN"));
+    assertThat(current("da-eli", "location")).isZero();
+
+    mvc.perform(
+            post("/api/v1/memories/predicates/consolidation/" + plan + "/revert")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"userId\":\"da-eli\",\"agentId\":\"bot\"}"))
+        .andExpect(status().isForbidden());
+    assertThat(current("da-eli", "location")).isZero();
+  }
+
+  @Test
+  void revertingAPlanNoRecordCarriesIsA404() throws Exception {
+    claim("da-fay", "p1", "porto", "location", "Portugal");
+    mvc.perform(
+            post("/api/v1/memories/predicates/consolidation/pc-0000000000000000/revert")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"userId\":\"da-fay\"}"))
+        .andExpect(status().isNotFound());
   }
 
   @Test

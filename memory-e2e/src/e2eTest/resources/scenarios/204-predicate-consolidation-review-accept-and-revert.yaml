@@ -39,9 +39,15 @@ steps:
   - note: KEEP_BOTH has no meaning for a plan
     review.resolve: {id: "${item}", userId: ola, action: KEEP_BOTH, authority: HUMAN, reason: "both"}
     expect: {status: 400}
+  - note: an agent may not accept a plan, whatever authority its body names (owner decision 2026-12-06); privacy is off here
+    review.resolve: {id: "${item}", userId: ola, agentId: bot, action: ACCEPT_CANDIDATE, authority: HUMAN, reason: "bot says so"}
+    expect: {status: 403}
+  - note: the acceptor's authority is the principal's; a body naming another is refused
+    review.resolve: {id: "${item}", userId: ola, action: ACCEPT_CANDIDATE, authority: VERIFIER, reason: "claims more"}
+    expect: {status: 400}
   - review.resolve: {id: "${item}", userId: ola, action: ACCEPT_CANDIDATE, authority: HUMAN, reason: "one relation"}
     expect:
-      fields: {data.status: RESOLVED, data.resolution.action: ACCEPT_CANDIDATE, data.resolution.by: ola}
+      fields: {data.status: RESOLVED, data.resolution.action: ACCEPT_CANDIDATE, data.resolution.by: ola, data.resolution.authority: HUMAN}
   - review.list: {userId: ola}
     expect:
       count: {data: 0}
@@ -53,11 +59,22 @@ steps:
   - request: {method: GET, path: "/api/v1/memories/predicates/consolidation?userId=ola&signal=domain-agreement&threshold=0.5"}
     expect:
       fields: {data.empty: "true"}
+  - note: an agent may not revert a plan either, and a plan id no record carries is a 404
+    request:
+      method: POST
+      path: "/api/v1/memories/predicates/consolidation/${plan}/revert"
+      body: {userId: ola, agentId: bot}
+    expect: {status: 403}
+  - request:
+      method: POST
+      path: "/api/v1/memories/predicates/consolidation/pc-0000000000000000/revert"
+      body: {userId: ola}
+    expect: {status: 404}
   - note: reverting writes the originals back as new versions
     request:
       method: POST
       path: "/api/v1/memories/predicates/consolidation/${plan}/revert"
-      body: {userId: ola, authority: HUMAN}
+      body: {userId: ola}
     expect:
       fields: {data.planId: "${plan}"}
       count: {data.versions: 1}
