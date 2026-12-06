@@ -17,17 +17,21 @@ package com.integrallis.memory.bench;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.integrallis.memory.api.inference.Summarizer;
+import com.integrallis.memory.api.model.Derivation;
 import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
 import com.integrallis.memory.api.model.WorkingMemory;
 import com.integrallis.memory.api.provenance.WriteAuthority;
+import com.integrallis.memory.api.query.MemoryFilter;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.bench.dataset.LongMemEvalEvalSet;
 import com.integrallis.memory.core.Compaction;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.WorkingMemorySessions;
+import com.integrallis.memory.core.graph.ClaimGraph;
+import com.integrallis.memory.store.embedded.Bm25TextIndex;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import java.io.IOException;
@@ -84,12 +88,41 @@ public final class SummarySurvivalSweep {
   /** One turn of a segment, in the unit the retrieval harness uses ({@code role: content}). */
   record Turn(String id, String text, Instant at) {}
 
-  /** One question's haystack: its turns, its gold answer strings, and when it was asked. */
-  record Case(String id, String group, List<Turn> turns, List<String> answers, Instant askedAt) {
+  /**
+   * A claim the dataset states about a segment (C11, #277): stored beside the segment's turns,
+   * never one of them. LoCoMo's {@code observation} facts; LongMemEval-S's {@code has_answer}
+   * turns.
+   */
+  record Claim(String id, String subject, String predicate, String text, Instant at) {
+    Claim {
+      Objects.requireNonNull(id, "id");
+      Objects.requireNonNull(subject, "subject");
+      Objects.requireNonNull(predicate, "predicate");
+      Objects.requireNonNull(text, "text");
+      Objects.requireNonNull(at, "at");
+    }
+  }
+
+  /**
+   * One question's haystack: its turns, its gold answer strings, when it was asked, and the claims
+   * the dataset states about it (empty when it states none).
+   */
+  record Case(
+      String id,
+      String group,
+      List<Turn> turns,
+      List<String> answers,
+      Instant askedAt,
+      List<Claim> claims) {
     Case {
       turns = List.copyOf(turns);
       answers = List.copyOf(answers);
       Objects.requireNonNull(askedAt, "askedAt");
+      claims = List.copyOf(claims);
+    }
+
+    Case(String id, String group, List<Turn> turns, List<String> answers, Instant askedAt) {
+      this(id, group, turns, answers, askedAt, List.of());
     }
   }
 
@@ -118,6 +151,37 @@ public final class SummarySurvivalSweep {
 
   /** The verbatim summariser: joins its sources, so it keeps everything by construction. */
   static final Summarizer VERBATIM = (texts, instruction) -> String.join("\n", texts);
+
+  /** Dimension of {@link #BAG_OF_WORDS}, the claims arms' probe vectors. */
+  static final int CLAIMS_DIMENSION = 256;
+
+  /**
+   * A deterministic bag-of-words hashing embedder for the claims arms (C11): each lower-cased word
+   * adds one to the slot its hash names, then the vector is normalised. The probe recall is hybrid,
+   * so BM25 carries most of it; this keeps the semantic half from being a single-slot constant.
+   */
+  static final Function<String, float[]> BAG_OF_WORDS =
+      text -> {
+        var vector = new float[CLAIMS_DIMENSION];
+        for (var word : text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) {
+          if (!word.isEmpty()) {
+            vector[Math.floorMod(word.hashCode(), CLAIMS_DIMENSION)] += 1f;
+          }
+        }
+        var norm = 0.0;
+        for (var v : vector) {
+          norm += v * v;
+        }
+        if (norm == 0) {
+          vector[0] = 1f;
+          return vector;
+        }
+        var scale = (float) (1 / Math.sqrt(norm));
+        for (var i = 0; i < vector.length; i++) {
+          vector[i] *= scale;
+        }
+        return vector;
+      };
 
   /** A deterministic embedder: the pass needs vectors, the measurement does not read them. */
   static final Function<String, float[]> HASHING =
@@ -153,13 +217,31 @@ public final class SummarySurvivalSweep {
         turns.add(new Turn(entry.getKey(), entry.getValue(), at));
       }
       turns.sort(java.util.Comparator.comparing(Turn::at));
+      // C11: the turns the dataset flags as holding the answer, each stored again as a claim
+      // beside its turn. LongMemEval-S publishes no atomic facts; these stand in for them.
+      var claims = new ArrayList<Claim>();
+      for (var id : query.relevant()) {
+        var text = query.documents().get(id);
+        if (text == null) {
+          continue;
+        }
+        var colon = text.indexOf(':');
+        claims.add(
+            new Claim(
+                "claim-" + id,
+                colon > 0 ? text.substring(0, colon) : "unknown",
+                "evidence",
+                text,
+                query.documentTimes().getOrDefault(id, query.askedAt())));
+      }
       cases.add(
           new Case(
               query.id(),
               types.getOrDefault(query.id(), "unknown"),
               turns,
               List.of(answers.get(query.id())),
-              query.askedAt()));
+              query.askedAt(),
+              claims));
       if (cases.size() >= limit) {
         break;
       }
@@ -180,6 +262,7 @@ public final class SummarySurvivalSweep {
     for (var sample : root) {
       var conversation = sample.path("conversation");
       var turns = new ArrayList<Turn>();
+      var claims = new ArrayList<Claim>();
       for (var session = 1; conversation.has("session_" + session); session++) {
         var i = 0;
         for (var turn : conversation.path("session_" + session)) {
@@ -189,6 +272,23 @@ public final class SummarySurvivalSweep {
                   turn.path("speaker").asText() + ": " + turn.path("text").asText(),
                   epoch.plus(Duration.ofDays(session)).plus(Duration.ofMinutes(i))));
           i++;
+        }
+        // C11: the dataset's own observations for this session, each a claim filed under the
+        // speaker it names, dated at the end of the session.
+        var sessionEnd = epoch.plus(Duration.ofDays(session)).plus(Duration.ofMinutes(i));
+        var observations =
+            sample.path("observation").path("session_" + session + "_observation").properties();
+        for (var bySpeaker : observations) {
+          var n = 0;
+          for (var fact : bySpeaker.getValue()) {
+            claims.add(
+                new Claim(
+                    "obs-" + session + "-" + bySpeaker.getKey() + "-" + n++,
+                    bySpeaker.getKey(),
+                    "observation",
+                    fact.path(0).asText(),
+                    sessionEnd));
+          }
         }
       }
       var answers = new ArrayList<String>();
@@ -205,7 +305,8 @@ public final class SummarySurvivalSweep {
               "locomo",
               turns,
               answers,
-              askedAt));
+              askedAt,
+              claims));
       if (cases.size() >= limit) {
         break;
       }
@@ -528,6 +629,220 @@ public final class SummarySurvivalSweep {
         byGroup);
   }
 
+  // --- C11 (#277): claims beside the episodes ------------------------------------
+
+  /** How many hits the claims probe reads: a claim is retrievable when its id is among them. */
+  static final int CLAIMS_PROBE_K = 10;
+
+  /** One claims arm over one dataset (C11). */
+  record ClaimCell(
+      String dataset,
+      String arm,
+      int cases,
+      int claims,
+      int current,
+      int retrievableBefore,
+      int retrievableAfter,
+      int lostToPass,
+      int summariesCitingClaims,
+      int episodesFolded,
+      int summaries,
+      double seconds) {}
+
+  /** Per case, what {@link #runClaims} counted; summed into a {@link ClaimCell}. */
+  record ClaimOutcome(
+      int claims,
+      int current,
+      int retrievableBefore,
+      int retrievableAfter,
+      int lostToPass,
+      int summariesCitingClaims,
+      int episodesFolded,
+      int summaries) {}
+
+  /**
+   * The claims arms: how a claim is stored beside the segment's episodic turns. {@code claims}
+   * stores it as extraction does ({@code semantic}, with subject, predicate and object); {@code
+   * claims:spo-episodic} as an episode carrying claim metadata; {@code claims:bare-episodic} as a
+   * plain episode, the sensitivity control the pass is expected to fold.
+   */
+  static boolean isClaimsArm(String arm) {
+    return arm.equals("claims") || arm.startsWith("claims:");
+  }
+
+  static ClaimCell measureClaims(String dataset, String arm, List<Case> cases) {
+    if (!List.of("claims", "claims:spo-episodic", "claims:bare-episodic").contains(arm)) {
+      throw new IllegalArgumentException("unknown claims arm " + arm);
+    }
+    var t0 = System.nanoTime();
+    var sum = new int[8];
+    for (var c : cases) {
+      var o = runClaims(arm, c);
+      sum[0] += o.claims();
+      sum[1] += o.current();
+      sum[2] += o.retrievableBefore();
+      sum[3] += o.retrievableAfter();
+      sum[4] += o.lostToPass();
+      sum[5] += o.summariesCitingClaims();
+      sum[6] += o.episodesFolded();
+      sum[7] += o.summaries();
+    }
+    return new ClaimCell(
+        dataset,
+        arm,
+        cases.size(),
+        sum[0],
+        sum[1],
+        sum[2],
+        sum[3],
+        sum[4],
+        sum[5],
+        sum[6],
+        sum[7],
+        (System.nanoTime() - t0) / 1e9);
+  }
+
+  /**
+   * One claims arm over one case: turns stored as episodes, the case's claims stored as {@code arm}
+   * says, a hybrid recall of each claim's own text before the pass (access write-back off, so the
+   * probe changes nothing), the shipped consolidation pass over {@code episodic} with the verbatim
+   * summariser and unbounded fan-in, then the same probe and each claim's validity afterwards.
+   */
+  static ClaimOutcome runClaims(String arm, Case c) {
+    var scope = MemoryScope.of("bench", c.id());
+    var human = Map.of(WriteAuthority.KEY, WriteAuthority.HUMAN.name());
+    try (var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(CLAIMS_DIMENSION),
+            new Bm25TextIndex(),
+            RetrievalSettings.defaults().hybrid())) {
+      for (var turn : c.turns()) {
+        store.remember(
+            MemoryRecord.create(turn.id(), scope, TYPE, turn.text(), human, turn.at()),
+            BAG_OF_WORDS.apply(turn.text()));
+      }
+      var claimIds = new java.util.HashSet<String>();
+      for (var claim : c.claims()) {
+        var metadata = new LinkedHashMap<String, String>(human);
+        var type = TYPE;
+        switch (arm) {
+          case "claims" -> {
+            type = MemoryType.SEMANTIC.id();
+            putClaim(metadata, claim);
+          }
+          case "claims:spo-episodic" -> putClaim(metadata, claim);
+          case "claims:bare-episodic" -> {}
+          default -> throw new IllegalArgumentException("unknown claims arm " + arm);
+        }
+        store.remember(
+            MemoryRecord.create(claim.id(), scope, type, claim.text(), metadata, claim.at()),
+            BAG_OF_WORDS.apply(claim.text()));
+        claimIds.add(claim.id());
+      }
+      var now = c.askedAt();
+      var after = now.plusSeconds(1);
+      var before = probe(store, scope, c.claims(), now);
+      var stats =
+          new Compaction("survival-bench")
+              .consolidateOlderThan(
+                  store, scope, TYPE, Duration.ZERO, 2, VERBATIM, BAG_OF_WORDS, now, 0);
+      var afterHits = probe(store, scope, c.claims(), after);
+      var current = 0;
+      for (var claim : c.claims()) {
+        if (store.get(scope, claim.id()).map(r -> r.validity().isValidAt(after)).orElse(false)) {
+          current++;
+        }
+      }
+      var lost = 0;
+      for (var id : before) {
+        if (!afterHits.contains(id)) {
+          lost++;
+        }
+      }
+      var citing = 0;
+      for (var record : store.records(scope)) {
+        var from = record.metadata().get(Derivation.DERIVED_FROM_KEY);
+        if (from != null && java.util.Arrays.stream(from.split(",")).anyMatch(claimIds::contains)) {
+          citing++;
+        }
+      }
+      return new ClaimOutcome(
+          c.claims().size(),
+          current,
+          before.size(),
+          afterHits.size(),
+          lost,
+          citing,
+          stats.consolidated(),
+          stats.summariesWritten());
+    }
+  }
+
+  private static void putClaim(Map<String, String> metadata, Claim claim) {
+    metadata.put(ClaimGraph.SUBJECT_KEY, claim.subject());
+    metadata.put(ClaimGraph.PREDICATE_KEY, claim.predicate());
+    metadata.put(ClaimGraph.OBJECT_KEY, claim.text());
+  }
+
+  /**
+   * The ids of the claims a hybrid recall of their own text finds in its top {@link
+   * #CLAIMS_PROBE_K}.
+   */
+  private static java.util.Set<String> probe(
+      MemoryStore store, MemoryScope scope, List<Claim> claims, Instant at) {
+    var found = new java.util.HashSet<String>();
+    for (var claim : claims) {
+      var hits =
+          store.recall(
+              scope,
+              claim.text(),
+              BAG_OF_WORDS.apply(claim.text()),
+              CLAIMS_PROBE_K,
+              MemoryFilter.any(),
+              at,
+              false);
+      if (hits.stream().anyMatch(h -> h.id().equals(claim.id()))) {
+        found.add(claim.id());
+      }
+    }
+    return found;
+  }
+
+  static Map<String, Object> describe(ClaimCell cell) {
+    var m = new LinkedHashMap<String, Object>();
+    m.put("dataset", cell.dataset());
+    m.put("arm", cell.arm());
+    m.put("cases", cell.cases());
+    m.put("claims", cell.claims());
+    m.put("current", cell.current());
+    m.put("retrievableBefore", cell.retrievableBefore());
+    m.put("retrievableAfter", cell.retrievableAfter());
+    m.put("lostToPass", cell.lostToPass());
+    m.put("summariesCitingClaims", cell.summariesCitingClaims());
+    m.put("episodesFolded", cell.episodesFolded());
+    m.put("summaries", cell.summaries());
+    m.put("seconds", Math.round(cell.seconds() * 10) / 10.0);
+    return m;
+  }
+
+  static String line(ClaimCell cell) {
+    return String.format(
+        "%-14s %-22s cases=%d claims=%d current=%d retrievable=%d->%d lost=%d citing=%d folded=%d summaries=%d %.1fs",
+        cell.dataset(),
+        cell.arm(),
+        cell.cases(),
+        cell.claims(),
+        cell.current(),
+        cell.retrievableBefore(),
+        cell.retrievableAfter(),
+        cell.lostToPass(),
+        cell.summariesCitingClaims(),
+        cell.episodesFolded(),
+        cell.summaries(),
+        cell.seconds());
+  }
+
   // --- the run ---------------------------------------------------------------
 
   /**
@@ -537,7 +852,11 @@ public final class SummarySurvivalSweep {
    * longmemeval-s,locomo}), {@code .summarizer} ({@code verbatim} or a ModelJars coordinate;
    * default the server's local summariser default), {@code .wmTokens} (default 1500), {@code
    * .caseIds} (comma list of ids to run, in that order) or {@code .sample} ({@code n:seed}, a
-   * deterministic stratified sample by question type; the chosen ids are written to the result).
+   * deterministic stratified sample by question type; the chosen ids are written to the result),
+   * {@code .protocol} (the record the result names). The arms {@code claims}, {@code
+   * claims:spo-episodic} and {@code claims:bare-episodic} (C11, #277) measure the dataset's claims
+   * instead of its answers and are written under {@code claimCells}; a run of only those arms uses
+   * the verbatim summariser and loads no model.
    */
   public static void main(String[] args) throws IOException {
     var datasetsDir = Path.of(args[0]);
@@ -570,7 +889,11 @@ public final class SummarySurvivalSweep {
       datasets.put(name, select(loaded, caseIds, sample));
     }
     var result = new LinkedHashMap<String, Object>();
-    result.put("protocol", "benchmark-results/2026-11-25-c6-summary-survival/README.md");
+    result.put(
+        "protocol",
+        System.getProperty(
+            "memory.bench.survival.protocol",
+            "benchmark-results/2026-11-25-c6-summary-survival/README.md"));
     result.put("summarizer", which);
     result.put("wmTokens", wmTokens);
     result.put("arms", arms);
@@ -581,9 +904,14 @@ public final class SummarySurvivalSweep {
     datasets.forEach((d, cs) -> selectedIds.put(d, cs.stream().map(Case::id).toList()));
     result.put("caseIds", selectedIds);
     var cells = new ArrayList<Map<String, Object>>();
+    var claimCells = new ArrayList<Map<String, Object>>();
     Optional<AutoCloseable> closeable = Optional.empty();
     Summarizer summarizer;
-    if (which.equals("verbatim")) {
+    if (arms.stream().allMatch(arm -> isClaimsArm(arm.trim()))) {
+      // C11: the claims arms run the verbatim summariser whatever .summarizer says; no model loads.
+      summarizer = VERBATIM;
+      result.put("summarizer", "verbatim");
+    } else if (which.equals("verbatim")) {
       summarizer = VERBATIM;
     } else {
       var model = com.integrallis.memory.inference.LocalChatModel.open(which);
@@ -595,6 +923,12 @@ public final class SummarySurvivalSweep {
     try {
       for (var dataset : datasets.entrySet()) {
         for (var arm : arms) {
+          if (isClaimsArm(arm.trim())) {
+            var cell = measureClaims(dataset.getKey(), arm.trim(), dataset.getValue());
+            claimCells.add(describe(cell));
+            System.out.println(line(cell));
+            continue;
+          }
           var cell =
               measure(dataset.getKey(), arm.trim(), dataset.getValue(), summarizer, wmTokens);
           cells.add(describe(cell));
@@ -611,6 +945,10 @@ public final class SummarySurvivalSweep {
       }
     }
     result.put("cells", cells);
+    if (!claimCells.isEmpty()) {
+      result.put("claimsProbe", Map.of("k", CLAIMS_PROBE_K, "dimension", CLAIMS_DIMENSION));
+      result.put("claimCells", claimCells);
+    }
     Files.createDirectories(out.toAbsolutePath().getParent());
     Files.writeString(
         out,
