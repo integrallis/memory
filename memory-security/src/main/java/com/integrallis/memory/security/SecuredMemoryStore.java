@@ -1374,13 +1374,30 @@ public final class SecuredMemoryStore {
    * surfacing at recall time but remains answerable as of earlier instants, which is what makes
    * this the secured face of retirement rather than of deletion.
    *
+   * <p>The claim is the caller's own (review of #564): it names the principal as its writer and
+   * states no {@link com.integrallis.memory.api.temporal.InvalidationClaim#causeContentHash()}. A
+   * cause hash is what marks the claims only the engine writes (a compaction fold, a supersession,
+   * the derived-source cascade, #562); a caller stating one, or writing in another writer's name,
+   * could pass a retraction off as a fold, which un-folding would undo.
+   *
    * @return {@code true} if a memory was found and invalidated
+   * @throws IllegalArgumentException if the claim states a cause hash
+   * @throws AccessDeniedException if the claim names a writer other than the principal
    */
   public boolean invalidate(
       Principal principal,
       MemoryScope scope,
       String id,
       com.integrallis.memory.api.temporal.InvalidationClaim claim) {
+    Objects.requireNonNull(claim, "claim");
+    if (claim.causeContentHash().isPresent()) {
+      throw new IllegalArgumentException(
+          "a caller's claim may not state a cause hash: only the engine writes one (#562)");
+    }
+    if (!claim.writerId().equals(principal.id())) {
+      throw new AccessDeniedException(
+          principal, "write an invalidation claim as " + claim.writerId());
+    }
     requireTenant(principal, scope);
     requireWritable(principal, scope);
     var record = store.get(scope, id);

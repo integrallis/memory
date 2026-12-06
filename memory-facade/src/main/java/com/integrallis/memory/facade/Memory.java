@@ -2500,7 +2500,20 @@ public final class Memory implements AutoCloseable {
           @Override
           public void invalidate(
               String id, com.integrallis.memory.api.temporal.InvalidationClaim claim) {
-            secured.invalidate(who, scope, id, claim);
+            // The tier writes as `who`, through the secured store, which refuses a cause hash
+            // (review of #564): the replacement a superseded summary names by hash is dropped from
+            // the claim, which keeps its reason, times and provenance.
+            secured.invalidate(
+                who,
+                scope,
+                id,
+                new com.integrallis.memory.api.temporal.InvalidationClaim(
+                    claim.at(),
+                    claim.reason(),
+                    Optional.empty(),
+                    claim.writerId(),
+                    claim.recordedAt(),
+                    claim.provenanceRef()));
           }
 
           @Override

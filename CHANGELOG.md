@@ -14,8 +14,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
   content hash, naming a version of the summary by id or hash; a provenance reference alone never
   does. Un-folding drops only such claims, and a consolidation tier follows only fold claims when
   deciding whether it held what an un-fold reinstated. `ProjectionWriteBack.apply` refuses a
-  system authority (`CONSOLIDATION`). Java facade API only: REST `DELETE`, MCP `delete` and the CLI
-  `retract` pass no provenance reference. `FoldClaimFacadeTest`, `ProjectionWriteBackTest`.
+  system authority (`CONSOLIDATION`). `SecuredMemoryStore.invalidate(principal, scope, id, claim)`,
+  public through `Memory.secured()`, refuses a claim that states a cause hash
+  (`IllegalArgumentException`) or names a writer other than the principal (`AccessDeniedException`),
+  so a library caller cannot build a fold claim; a facade consolidation tier's supersession claims
+  reach it without the replacement's hash. Java facade API only: REST `DELETE`, MCP `delete` and
+  the CLI `retract` pass no provenance reference. `FoldClaimFacadeTest`, `ProjectionWriteBackTest`.
 - Un-fold and stand-in follow-ups (#553, #554), under `memory.server.derived.on-source-retired=flag`
   and `retire-exclusive`; under `off` nothing changes but the `/config` description.
   - A consolidation tier that condensed promoted episodes directly, before compaction folded them,
