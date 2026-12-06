@@ -276,19 +276,82 @@ class MemorySessionRepositoryTest {
   }
 
   @Test
-  void aDeletedSessionsWordsAreGoneFromTheFileOnDisk(@TempDir Path directory) throws Exception {
+  void aDeletedSessionsWordsAreGoneFromTheFileOnceDeletesReachTheThreshold(@TempDir Path directory)
+      throws Exception {
+    // Second review: a compaction per delete made per-conversation deletes quadratic; deletes now
+    // compact every few, and an erasure compacts at once (SessionErasureCertificationTest).
     try (var repository =
-        MemorySessionRepository.builder().persistentIn(directory).tenant("acme").build()) {
+        MemorySessionRepository.builder()
+            .persistentIn(directory)
+            .tenant("acme")
+            .compactEvery(1_000, 2)
+            .build()) {
       repository.save(owned("chat-1", "jordan"));
       repository.appendEvent(said("chat-1", "my passport number is X1234567"));
       repository.save(owned("chat-2", "jordan"));
       repository.appendEvent(said("chat-2", "kept"));
+      repository.save(owned("chat-3", "jordan"));
 
       repository.delete("chat-1");
+      repository.delete("chat-3");
 
       var log = java.nio.file.Files.readString(directory.resolve("sessions.log"));
       assertThat(log).doesNotContain("X1234567").contains("kept");
     }
+  }
+
+  @Test
+  void deletesCompactEveryFewNotEachTime() {
+    var store = new SessionErasureCertificationTest.FaultyStore(new InMemoryDocumentStore());
+    var repository =
+        MemorySessionRepository.builder()
+            .documents(store)
+            .tenant("acme")
+            .compactEvery(1_000, 3)
+            .build();
+    for (var id : List.of("a", "b", "c")) {
+      repository.save(owned(id, "jordan"));
+    }
+
+    repository.delete("a");
+    repository.delete("b");
+    assertThat(store.compactions.get()).isZero();
+    repository.delete("c");
+    assertThat(store.compactions.get()).isEqualTo(1);
+  }
+
+  @Test
+  void aReplayedAppendDoesNotCountTowardsCompactionAndASaveDoes() {
+    var store = new SessionErasureCertificationTest.FaultyStore(new InMemoryDocumentStore());
+    var repository =
+        MemorySessionRepository.builder()
+            .documents(store)
+            .tenant("acme")
+            .compactEvery(3, 1_000)
+            .build();
+    repository.save(owned("chat-1", "jordan")); // 1
+    var event =
+        SessionEvent.builder().id("e1").sessionId("chat-1").message(new UserMessage("x")).build();
+    repository.appendEvent(event); // 2
+    repository.appendEvent(event); // a replay: writes nothing
+    repository.appendEvent(event);
+    assertThat(store.compactions.get()).isZero();
+
+    repository.save(owned("chat-1", "jordan")); // 3: the session record is rewritten
+    assertThat(store.compactions.get()).isEqualTo(1);
+  }
+
+  @Test
+  void erasingASegmentCompactsAtOnceAndOnlyWhenItDeletedSomething() {
+    var store = new SessionErasureCertificationTest.FaultyStore(new InMemoryDocumentStore());
+    var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
+    repository.save(owned("chat-1", "jordan"));
+
+    assertThat(repository.eraseSegment(MemoryScope.of("acme", "casey"), "guest")).isZero();
+    assertThat(store.compactions.get()).isZero();
+
+    assertThat(repository.eraseSegment(MemoryScope.of("acme", "jordan"), "guest")).isEqualTo(1);
+    assertThat(store.compactions.get()).isEqualTo(1);
   }
 
   @Test
