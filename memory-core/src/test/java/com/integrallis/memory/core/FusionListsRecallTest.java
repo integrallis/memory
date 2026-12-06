@@ -182,4 +182,35 @@ class FusionListsRecallTest {
     assertThat(trace.explain("curry").get("semantic"))
         .isEqualTo(trace.explain("curry").get("fusion"));
   }
+
+  /**
+   * The source layer's channels are named in kebab-case in the trace, as the REST explain reports
+   * them: {@code source-semantic} (and {@code source-lexical} when keywords retrieve).
+   */
+  @Test
+  void theSourceChannelIsNamedInKebabCase() {
+    var trace = new RecallTrace();
+    try (var store = store(BASE.withSourceChannel(true))) {
+      store.remember(
+          MemoryRecord.create(
+              "source-1",
+              SCOPE,
+              com.integrallis.memory.api.model.SourceLayer.TYPE_ID,
+              "We cooked risotto with Marco on a Saturday in March.",
+              Map.of(),
+              NOW),
+          new float[] {0.9f, 0.1f, 0});
+      store.recall(
+          SCOPE,
+          "What did I cook?",
+          QUERY,
+          3,
+          MemoryFilter.any(),
+          NOW,
+          false,
+          MemoryStore.RecallAccess.ALL,
+          trace);
+    }
+    assertThat(trace.explain("source-1").keySet()).containsExactly("source-semantic", "fusion");
+  }
 }

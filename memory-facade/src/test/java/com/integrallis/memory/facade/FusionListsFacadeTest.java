@@ -169,4 +169,71 @@ class FusionListsFacadeTest {
       assertThat(trace.explain("private")).isEmpty();
     }
   }
+
+  /**
+   * A grant's cap bounds what both further channels read, as it bounds what recall serves: the
+   * planner grants the coder one record, so of the planner's two March memories naming Marco only
+   * one takes a place in the window's ranking, and only one counts toward Marco's spread (n = 2
+   * with the coder's own memory, not 3).
+   */
+  @Test
+  void aGrantsCapBoundsWhatTheWindowAndTheEntityChannelsCount() {
+    var team = MemoryScope.of("acme", "team");
+    var planner = Principal.agent("planner", "acme", "team");
+    var coder = Principal.agent("coder", "acme", "team");
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .retrieval(
+                RetrievalSettings.defaults()
+                    .semanticOnly()
+                    .withoutRecency()
+                    .withTemporalWindow(true)
+                    .withEntityBoost(true))
+            .build()) {
+      memory
+          .secured()
+          .isolation(
+              new com.integrallis.memory.api.security.IsolationPolicy(
+                  false,
+                  false,
+                  true,
+                  List.of(
+                      new com.integrallis.memory.api.security.AgentGrant("coder", "planner", 1))));
+      for (var id : List.of("granted-1", "granted-2")) {
+        memory.remember(
+            planner,
+            MemoryRecord.create(
+                    id,
+                    team.withAgent("planner"),
+                    "episodic",
+                    MARCH + " " + id,
+                    Map.of("authority", "AGENT", "entities", "Marco"),
+                    RECORDED)
+                .withValidity(
+                    TemporalValidity.startingAt(Instant.parse("2026-03-10T19:00:00Z"), RECORDED)));
+      }
+      memory.remember(
+          coder,
+          MemoryRecord.create(
+                  "own",
+                  team.withAgent("coder"),
+                  "episodic",
+                  MARCH,
+                  Map.of("authority", "AGENT", "entities", "Marco"),
+                  RECORDED)
+              .withValidity(
+                  TemporalValidity.startingAt(Instant.parse("2026-03-14T19:00:00Z"), RECORDED)));
+      var trace = new RecallTrace();
+      memory.recall(coder, team.withAgent("coder"), QUESTION, 3, MemoryFilter.any(), false, trace);
+      var windowed =
+          List.of("granted-1", "granted-2").stream()
+              .filter(id -> trace.explain(id).containsKey("temporalWindow"))
+              .count();
+      assertThat(windowed).as("granted records in the window's ranking").isEqualTo(1);
+      assertThat(trace.explain("own").get("entity").score())
+          .as("Marco on 2 countable memories")
+          .isEqualTo((double) (float) (0.5 / 1.001));
+    }
+  }
 }
