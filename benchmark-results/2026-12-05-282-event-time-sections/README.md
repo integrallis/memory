@@ -109,11 +109,27 @@ Run 2026-12-06 on the i7-9750H laptop (`raw/machine.txt`), commit in `raw/run.co
 1,577 s (`raw/run.log`), exit 0, inside the 5,400 s stop rule. Local, deterministic, no model, no
 spend. The tables below are the output of `summarize.py` over `raw/result.json`, pasted verbatim.
 
-Rebase note: a first run (2026-12-05, commit 034de3f1, 4,603 s on a loaded laptop) finished
-before main moved under the tier (#561, review of #565 changed `Consolidation`). The branch was
-rebased and the record re-run on the rebased commit; its `result.json` is byte-identical to the
-first run's. The rebase renamed the commits the protocol cites: the #279 failing test 5e1c07aa is
-now be94f0e7 and the fix 49f7694d is now bbc944d7.
+Rebase note: a first run (2026-12-05, 4,603 s on a loaded laptop) finished before main moved
+under the tier (#561, review of #565 changed `Consolidation`). The branch was rebased and the
+record re-run on the rebased commit; its `result.json` is byte-identical to the first run's, and
+the PR review re-ran the frozen sweep on a later rebased head with the same bytes again. Rebases
+rename commits, so every commit this record names is kept under `refs/records/` on the remote:
+
+| ref (`refs/records/2026-12-05-282-event-time-sections/…`) | commit | what it is | on the branch at the last rebase before merge |
+|---|---|---|---|
+| `run` | ffc1baf2 | `raw/run.commit`: the commit the committed run ran on | 6b769130 |
+| `first-run` | 034de3f1 | the first run's commit | d1885e96 |
+| `279-test-protocol` | 5e1c07aa | the #279 failing test, as the protocol cites it | f5fb0814 |
+| `279-fix-protocol` | 49f7694d | the #279 fix, as the protocol cites it | 0c2e6ae2 |
+| `279-test` | be94f0e7 | the #279 failing test after the first rebase | f5fb0814 |
+| `279-fix` | bbc944d7 | the #279 fix after the first rebase | 0c2e6ae2 |
+
+Fetch them with `git fetch origin 'refs/records/2026-12-05-282-event-time-sections/*:refs/records/2026-12-05-282-event-time-sections/*'`.
+
+Changes after the run (review of #602), none on the sweep's path: `Consolidation.rebuildPending`
+now cuts the pending window as the order does (the protocol said it was unchanged; the sweep never
+calls it); an unknown `memory.server.consolidation.order` names the property when it stops the
+server; `run.sh` refuses a dirty working tree.
 
 ```
 seed 267, sample 0.1, k 10; summariser verbatim (join with newline); embedder feature hashing, 256 dimensions
