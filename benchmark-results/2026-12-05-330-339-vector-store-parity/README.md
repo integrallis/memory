@@ -140,3 +140,94 @@ reported as a failure with the differing lines, whatever the byte savings, and t
 
     benchmark-results/2026-12-05-330-339-vector-store-parity/run.sh
     python3 benchmark-results/2026-12-05-330-339-vector-store-parity/summarize.py
+
+## Result (added after the run; nothing above changed)
+
+Run 2026-12-06 04:24 to 06:44 UTC on the i7-9750H laptop (`raw/*/machine.txt`), five arms by eight
+cells, every cell exit 0, none near the 1,200 s limit (longest 492 s, `raw/*/timing.txt`); about
+2 h 20 min of wall time, local, no spend, no hosted model. Every number below is printed by
+`summarize.py` from `raw/`; the block between the rules is its output, verbatim.
+
+---
+
+Arms (from raw/<arm>/machine.txt):
+
+| arm | commit | vectors | harness sha256 | worktree changes outside the harness |
+|---|---|---|---|---|
+| pre-379 | 1a02e476 | 0.1.32 | c718eee40fcd | 0 |
+| post-379 | 35f41b33 | 0.1.32 | c718eee40fcd | 0 |
+| pre-516 | 44ea3ddd | 0.1.36 | c718eee40fcd | 0 |
+| post-516 | 4b5cccc1 | 0.1.36 | c718eee40fcd | 0 |
+| main | 4249cc77 | 0.1.36 | c718eee40fcd | 0 |
+
+#330: record text in the collection directory, size, and ranking parity (pre-379 against post-379):
+
+| cell | text found pre-379 | post-379 | pre-516 | post-516 | main | fixture MB pre-379 | fixture MB post-379 | settled MB pre-379 | settled MB post-379 | recall rankings | differing |
+|---|---|---|---|---|---|---:|---:|---:|---:|---:|---:|
+| longmemeval-s-1000-write | 193/193 | 0/193 | 0/193 | 0/193 | 0/193 | 2.71 | 1.77 | 6.40 | 4.16 | 21 | 0 |
+| longmemeval-s-1000-recall | 200/200 | 0/200 | 0/200 | 0/200 | 0/200 | 2.71 | 1.77 | 5.51 | 3.59 | 183 | 0 |
+| longmemeval-s-10000-write | 200/200 | 0/200 | 0/200 | 0/200 | 0/200 | 27.40 | 17.67 | 55.78 | 35.96 | 21 | 0 |
+| longmemeval-s-10000-recall | 197/197 | 0/197 | 0/197 | 0/197 | 0/197 | 27.40 | 17.67 | 54.88 | 35.39 | 183 | 0 |
+| hotpotqa-1000-write | 197/197 | 0/197 | 0/197 | 0/197 | 0/197 | 2.40 | 1.81 | 5.68 | 4.26 | 21 | 0 |
+| hotpotqa-1000-recall | 170/170 | 0/170 | 0/170 | 0/170 | 0/170 | 2.40 | 1.81 | 4.88 | 3.68 | 183 | 0 |
+| hotpotqa-9500-write | 198/198 | 0/198 | 0/198 | 0/198 | 0/198 | 22.69 | 17.17 | 46.21 | 34.99 | 21 | 0 |
+| hotpotqa-9500-recall | 199/199 | 0/199 | 0/199 | 0/199 | 0/199 | 22.69 | 17.17 | 45.46 | 34.41 | 183 | 0 |
+
+#339: what a write adds to the collection directory, and ranking parity (pre-516, post-516, main):
+
+| cell | writes | generations per write pre-516 | post-516 | main | bytes grown per write pre-516 | post-516 | main | settled MB pre-516 | post-516 | main | differing pre-516 vs post-516 | pre-516 vs main |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| longmemeval-s-1000-write | 179 | 1.000 | 0.000 | 0.000 | 1,966,695 | 1,894 | 1,894 | 4.25 | 2.14 | 2.14 | 0 | 0 |
+| longmemeval-s-1000-recall | 17 | 1.000 | 0.000 | 0.000 | 1,820,623 | 1,898 | 1,899 | 3.67 | 1.84 | 1.84 | 0 | 0 |
+| longmemeval-s-10000-write | 179 | 1.000 | 0.000 | 0.000 | 18,208,186 | 1,892 | 1,892 | 36.74 | 18.38 | 18.38 | 0 | 0 |
+| longmemeval-s-10000-recall | 17 | 1.000 | 0.000 | 0.000 | 18,062,216 | 1,895 | 1,895 | 36.15 | 18.08 | 18.08 | 0 | 0 |
+| hotpotqa-1000-write | 179 | 1.000 | 0.000 | 0.000 | 2,011,983 | 1,915 | 1,915 | 4.35 | 2.19 | 2.19 | 0 | 0 |
+| hotpotqa-1000-recall | 17 | 1.000 | 0.000 | 0.000 | 1,862,420 | 1,914 | 1,914 | 3.75 | 1.88 | 1.88 | 0 | 0 |
+| hotpotqa-9500-write | 179 | 1.000 | 0.000 | 0.000 | 17,699,866 | 1,914 | 1,914 | 35.73 | 17.88 | 17.88 | 0 | 0 |
+| hotpotqa-9500-recall | 17 | 1.000 | 0.000 | 0.000 | 17,550,407 | 1,918 | 1,918 | 35.13 | 17.57 | 17.57 | 0 | 0 |
+
+Rankings sha256 per cell (first 12 hex; equal prefixes in a row mean byte-identical rankings.tsv):
+
+| cell | pre-379 | post-379 | pre-516 | post-516 | main |
+|---|---|---|---|---|---|
+| longmemeval-s-1000-write | 68baa603e108 | 68baa603e108 | 68baa603e108 | 68baa603e108 | 68baa603e108 |
+| longmemeval-s-1000-recall | 2f4896683517 | 2f4896683517 | 2f4896683517 | 2f4896683517 | 2f4896683517 |
+| longmemeval-s-10000-write | 1b7cf99033fc | 1b7cf99033fc | 1b7cf99033fc | 1b7cf99033fc | 1b7cf99033fc |
+| longmemeval-s-10000-recall | 4929de2739fd | 4929de2739fd | 4929de2739fd | 4929de2739fd | 4929de2739fd |
+| hotpotqa-1000-write | 050601b52639 | 050601b52639 | 050601b52639 | 050601b52639 | 050601b52639 |
+| hotpotqa-1000-recall | 7976f65521d2 | 7976f65521d2 | 7976f65521d2 | 7976f65521d2 | 7976f65521d2 |
+| hotpotqa-9500-write | e6881ccb7e0c | e6881ccb7e0c | e6881ccb7e0c | e6881ccb7e0c | e6881ccb7e0c |
+| hotpotqa-9500-recall | 9a7470aa73f8 | 9a7470aa73f8 | 9a7470aa73f8 | 9a7470aa73f8 | 9a7470aa73f8 |
+
+#330 decision rule:
+- scan sensitivity (pre-379 finds text in every cell): PASS
+- text gone (0 found in post-379, pre-516, post-516 and main, every cell): PASS
+- ranking parity pre-379 vs post-379, every cell: PASS
+
+#339 decision rule:
+- ranking parity pre-516 vs post-516 vs main, every cell: PASS
+- bytes grown per write lower than pre-516 in post-516 and main, every cell: PASS
+
+---
+
+**Both frozen rules pass.**
+
+- **#330, text.** Before PR #379 every sampled stored text was on disk in every cell (170 to 200
+  of 170 to 200 sampled); from PR #379 on, none in any cell of any of the four later arms. The scan
+  is not blind: it finds what the pre-379 build wrote.
+- **#330, size.** Dropping the text cut the collection by 24 to 36 %: fixture 2.71 to 1.77 MB and
+  27.40 to 17.67 MB on LongMemEval-S, 2.40 to 1.81 MB and 22.69 to 17.17 MB on HotpotQA; settled
+  bytes by the same proportion (table above, `fixtureBytes` and `settledBytes` in each
+  `run.json`).
+- **#339, writes.** Before PR #516 every write wrote one whole generation: 1.8 to 2.0 MB per write
+  at 10^3 records and 17.6 to 18.2 MB at about 10^4. With the write log, a write added 1,892 to
+  1,918 bytes to the directory and created no generation in 200 operations, whatever the store
+  size: about 960 to 1,050 times less at 10^3 and 9,150 to 9,620 times less at about 10^4. Settled
+  bytes halved in every cell. No log fold
+  happened within 200 operations, so a fold's cost is not in these means.
+- **Parity.** Every cell's `rankings.tsv` is byte-identical across all five arms: 816 recall
+  rankings, 0 differing, across vectors 0.1.32 and 0.1.36. The sha256 prefixes match E129's
+  recorded rankings for the same cells (for example `050601b52639` for HotpotQA 1,000 write in
+  `2026-11-09-vector-commit-cadence/raw/after/hotpotqa-1000-write/run.json`).
+- **Not measured: latency.** #339's "latency reduced by a stated amount" is still open and needs a
+  dedicated box; the `smoke*Ms` fields in `run.json` are laptop smoke values, not results.

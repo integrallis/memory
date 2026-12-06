@@ -1,0 +1,8 @@
+2026-12-06T06:15:56Z post-516 longmemeval-s:1000:write rc=0 wall=263s
+2026-12-06T06:18:31Z post-516 longmemeval-s:1000:recall rc=0 wall=155s
+2026-12-06T06:21:03Z post-516 longmemeval-s:10000:write rc=0 wall=151s
+2026-12-06T06:24:15Z post-516 longmemeval-s:10000:recall rc=0 wall=192s
+2026-12-06T06:25:21Z post-516 hotpotqa:1000:write rc=0 wall=66s
+2026-12-06T06:26:39Z post-516 hotpotqa:1000:recall rc=0 wall=78s
+2026-12-06T06:27:55Z post-516 hotpotqa:9500:write rc=0 wall=76s
+2026-12-06T06:30:39Z post-516 hotpotqa:9500:recall rc=0 wall=164s

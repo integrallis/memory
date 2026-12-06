@@ -1,0 +1,10 @@
+commit 44ea3dddf833e2a84ed24905e9d52de2bbd1ef35
+harness c718eee40fcdf523deff7e38cc86e9356aa4c8df916aad15e9352a538b052101
+harness-from b93f735113d6d0a59de6bd917636fefc33616d0d
+dirty-outside-harness 0
+Darwin 25.6.0 x86_64
+Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz
+openjdk version "25.0.3" 2026-04-21 LTS
+vectorsVersion = 0.1.36
+modelsVersion = 0.5.22
+modeljarsVersion = 0.1.80
