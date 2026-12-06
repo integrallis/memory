@@ -397,7 +397,36 @@ public final class Memory implements AutoCloseable {
       MemoryFilter filter,
       boolean touch,
       String context) {
-    return recallWithManifestAt(who, scope, query, k, filter, touch, context, clock.instant());
+    return recallWithManifest(
+        who,
+        scope,
+        query,
+        k,
+        filter,
+        touch,
+        context,
+        new com.integrallis.memory.core.RecallTrace());
+  }
+
+  /**
+   * As {@link #recallWithManifest(Principal, MemoryScope, String, int, MemoryFilter, boolean,
+   * String)}, recording into {@code trace}, which then also holds what each signal contributed
+   * (#71's {@code explain}).
+   *
+   * @param trace a fresh trace the recall records into
+   */
+  public Recalled recallWithManifest(
+      Principal who,
+      MemoryScope scope,
+      String query,
+      int k,
+      MemoryFilter filter,
+      boolean touch,
+      String context,
+      com.integrallis.memory.core.RecallTrace trace) {
+    Objects.requireNonNull(trace, "trace");
+    return recallWithManifestAt(
+        who, scope, query, k, filter, touch, context, clock.instant(), trace);
   }
 
   private Recalled recallWithManifestAt(
@@ -408,8 +437,8 @@ public final class Memory implements AutoCloseable {
       MemoryFilter filter,
       boolean touch,
       String context,
-      Instant now) {
-    var trace = new com.integrallis.memory.core.RecallTrace();
+      Instant now,
+      com.integrallis.memory.core.RecallTrace trace) {
     var records =
         secured.recall(who, scope, query, embedder.embed(query), k, filter, now, touch, trace);
     var estimator = new com.integrallis.memory.api.text.CharactersPerTokenEstimator();
@@ -484,6 +513,28 @@ public final class Memory implements AutoCloseable {
             new java.util.TreeSet<>(filter.excludedTypeIds()).toString(),
             new java.util.TreeSet<>(filter.ownerAgents()).toString(),
             context == null ? "" : context));
+  }
+
+  /**
+   * Hybrid recall as {@link #recall(Principal, MemoryScope, String, int, MemoryFilter, boolean)},
+   * recording into {@code trace} what each signal contributed (#71's {@code explain}): each
+   * channel's rank and score for a result, and its place in the fused order, read afterwards with
+   * {@link com.integrallis.memory.core.RecallTrace#explain(String)}. The same trace records the
+   * manifest's exclusions (#519). Recording changes nothing about what is recalled.
+   *
+   * @param trace where the contributions are recorded
+   */
+  public List<MemoryRecord> recall(
+      Principal who,
+      MemoryScope scope,
+      String query,
+      int k,
+      MemoryFilter filter,
+      boolean touch,
+      com.integrallis.memory.core.RecallTrace trace) {
+    Objects.requireNonNull(trace, "trace");
+    return secured.recall(
+        who, scope, query, embedder.embed(query), k, filter, clock.instant(), touch, trace);
   }
 
   public Optional<MemoryRecord> get(Principal who, MemoryScope scope, String id) {

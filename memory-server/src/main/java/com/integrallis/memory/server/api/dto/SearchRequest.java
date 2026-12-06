@@ -78,7 +78,11 @@ public record SearchRequest(
     // The name the valid-time parameter had before #193. Bound only so that a request still sending
     // it is refused with the new names, rather than as an unknown field: this one was a working
     // switch, so the refusal says what replaced it.
-    String asOf) {
+    String asOf,
+    // Per-signal explanation (#71): when true, each result carries `explain`, every channel's rank
+    // and score for it and its place in the fused order. Absent means false, and the response is
+    // exactly what it was without the field.
+    Boolean explain) {
 
   public int effectiveLimit() {
     return limit == null || limit <= 0 ? 10 : limit;
@@ -86,6 +90,11 @@ public record SearchRequest(
 
   public int effectiveOffset() {
     return offset == null || offset < 0 ? 0 : offset;
+  }
+
+  /** Whether each result reports what each signal contributed; false unless asked. */
+  public boolean effectiveExplain() {
+    return Boolean.TRUE.equals(explain);
   }
 
   /** Whether this search writes access times back; true unless the request says otherwise. */

@@ -305,6 +305,9 @@ public class ConfigController {
     config.put("profileCadence", String.valueOf(retrieval.profileCadence()));
     // #71/#12: the fusion algorithm; #391: the intent gate the store actually has installed.
     config.put("fusion", retrieval.fusionType().name().toLowerCase(java.util.Locale.ROOT));
+    // #68 and #71: the further fusion inputs, each a switch.
+    config.put("temporalWindow", String.valueOf(retrieval.temporalWindow()));
+    config.put("entityBoost", String.valueOf(retrieval.entityBoost()));
     config.put(
         "intentGate",
         memory

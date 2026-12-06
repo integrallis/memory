@@ -16,9 +16,14 @@
 package com.integrallis.memory.core;
 
 import com.integrallis.memory.api.query.RecallManifest;
+import com.integrallis.memory.api.query.ScoredId;
+import com.integrallis.memory.core.retrieval.TimeWindowParser;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -30,6 +35,16 @@ import java.util.Set;
  * that decided. A record recorded as unreadable is only counted, never named, whatever was recorded
  * for it before or after, and a record later served is removed. Not thread-safe: one recall, one
  * trace.
+ *
+ * <p>It also records what each signal contributed (#71's {@code explain}): every channel's ranking
+ * as it entered fusion and the fused order, read afterwards per result with {@link #explain}.
+ * Channels: {@code semantic}, {@code lexical}, {@code source-semantic} and {@code source-lexical}
+ * (#266), {@code temporalWindow} (#68) and {@code entity} (#71), each present only when it ran and
+ * returned something. Rankings are recorded after records the caller may not read were removed, so
+ * a rank never counts a record the caller was not served. {@code fusion} is the record's place in
+ * the fused order and its fused score; with one channel there is no fusion and it repeats that
+ * channel. A reranker, trust quota or claim walk after fusion is not described: the result order
+ * says what they did.
  */
 public final class RecallTrace {
 
@@ -73,5 +88,60 @@ public final class RecallTrace {
   /** How many distinct candidates the caller may not read. */
   public int unreadable() {
     return unreadable.size();
+  }
+
+  /** A record's place in one ranking: 1-based rank and that ranking's score for it. */
+  public record Signal(int rank, double score) {}
+
+  private final Map<String, List<ScoredId>> channels = new LinkedHashMap<>();
+  private List<ScoredId> fused = List.of();
+  private TimeWindowParser.Window window;
+
+  /** Records the rankings that entered fusion, by channel name, in fusion order. */
+  public void rankings(List<String> names, List<List<ScoredId>> rankings) {
+    if (names.size() != rankings.size()) {
+      throw new IllegalArgumentException(
+          names.size() + " channel names for " + rankings.size() + " rankings");
+    }
+    channels.clear();
+    for (var i = 0; i < names.size(); i++) {
+      channels.put(names.get(i), List.copyOf(rankings.get(i)));
+    }
+  }
+
+  /** Records the fused order. */
+  public void fused(List<ScoredId> order) {
+    fused = List.copyOf(Objects.requireNonNull(order, "order"));
+  }
+
+  /** Records the question's time window, when the temporal channel read one. */
+  public void window(TimeWindowParser.Window read) {
+    window = read;
+  }
+
+  /** The question's time window, when the temporal channel read one. */
+  public Optional<TimeWindowParser.Window> window() {
+    return Optional.ofNullable(window);
+  }
+
+  /**
+   * Each signal's contribution to record {@code id}: every channel that ranked it, then {@code
+   * fusion}. Empty for a record no ranking held (a claim walk's narration).
+   */
+  public Map<String, Signal> explain(String id) {
+    Objects.requireNonNull(id, "id");
+    var signals = new LinkedHashMap<String, Signal>();
+    channels.forEach((name, ranking) -> place(ranking, id).ifPresent(s -> signals.put(name, s)));
+    place(fused, id).ifPresent(s -> signals.put("fusion", s));
+    return signals;
+  }
+
+  private static Optional<Signal> place(List<ScoredId> ranking, String id) {
+    for (var i = 0; i < ranking.size(); i++) {
+      if (ranking.get(i).id().equals(id)) {
+        return Optional.of(new Signal(i + 1, ranking.get(i).score()));
+      }
+    }
+    return Optional.empty();
   }
 }
