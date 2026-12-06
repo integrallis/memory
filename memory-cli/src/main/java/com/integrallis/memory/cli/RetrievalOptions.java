@@ -181,6 +181,19 @@ record RetrievalOptions(
       return;
     }
     var reranks = Boolean.parseBoolean(values.get(RERANK));
+    if (reranks && inNativeImage()) {
+      throw new CliException(
+          ExitCode.ERROR,
+          RERANK
+              + "=true ("
+              + describe(RERANK, sources)
+              + "): the native memory binary cannot rerank. The cross-encoder runs on pure-Java"
+              + " kernels that load its weights with the Vector API from memory segments, and"
+              + " GraalVM refuses those loads beside the shared arenas the embedded store maps its"
+              + " files with (UnsupportedFeatureError at the first rerank). Use the JVM build"
+              + " (memory-cli-<version>.jar, or memory-cli's installDist) for --rerank, or"
+              + " memory-server with memory.server.rerank.enabled=true.");
+    }
     if (!reranks && Float.parseFloat(values.get(GATE)) > 0.0f) {
       throw CliException.usage(
           GATE
@@ -224,6 +237,14 @@ record RetrievalOptions(
         Boolean.parseBoolean(value.apply(RERANK)),
         Float.parseFloat(value.apply(GATE)),
         "heuristic".equals(value.apply(INTENT)));
+  }
+
+  /**
+   * Whether this process is a GraalVM native image, by the property the image sets at run time
+   * ({@code org.graalvm.nativeimage.imagecode}, {@code runtime}).
+   */
+  static boolean inNativeImage() {
+    return "runtime".equals(System.getProperty("org.graalvm.nativeimage.imagecode"));
   }
 
   /** {@code base} with this fusion and difficulty gate. */

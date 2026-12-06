@@ -347,7 +347,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   server differs; the error says how to remove the setting by where it came from (drop the flag,
   `env -u` the variable, or take the key out of the profile), since `config` is refused too.
   `--rerank=BOOL` takes the server's boolean spellings, as `MEMORY_RERANK` does. The native smoke
-  (`packaging/native/smoke.sh`) runs a `--rerank` recall with the real cross-encoder.
+  (`packaging/native/smoke.sh`, also run against the JVM launcher) runs a `--rerank` recall with the
+  real cross-encoder; the native binary refuses `--rerank` with its reason (exit 1), because GraalVM
+  cannot run the cross-encoder's Vector API loads from memory segments beside the store's shared
+  arenas (the smoke showed `UnsupportedFeatureError` at the first rerank).
   `docs/cli/schema.json` gains the four global flags and variables.
   `RetrievalSwitchesTest`, `CliParityTest.aRetrievalSettingTheServerContradictsIsRefused`,
   `CliRetrievalParityTest`; `RealRerankerCliTest` is opt-in (`-Pcli.realReranker=true`).

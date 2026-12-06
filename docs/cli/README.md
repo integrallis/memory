@@ -213,6 +213,11 @@ server's default `memory.server.rerank.over-fetch`. It is off by default, as on 
 (`benchmark-results/2026-11-04-local-rerank-s3`, measured through memory-server) found it better
 than no rerank on LongMemEval-S and not on HotpotQA. Through the CLI it has not been measured.
 
+The native `memory` binary refuses `--rerank` (exit 1, naming the reason) before opening the store:
+the cross-encoder runs on pure-Java kernels that load its weights with the Vector API from memory
+segments, and GraalVM refuses those loads beside the shared arenas the embedded store maps its files
+with. Rerank works in the JVM build (`memory-cli-<version>.jar`), and on memory-server.
+
 In remote mode they are the server's to apply. Unset, `config` reports them as unset (the server's
 own setting applies; its `/api/v1/config` is under `backend.reported`). Given (by a flag, the
 environment or a profile), each is checked against the server's `/api/v1/config` (`fusion`,
