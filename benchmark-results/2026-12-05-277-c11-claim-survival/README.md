@@ -127,3 +127,81 @@ arm, about 6 h for the three arms.
    written above.
 2. **Stop rule**: 7,200 s (sweep deadline), Gradle client killed at 7,500 s.
 3. Everything else above stands: arms, metrics, decision rule, kill criterion.
+
+## Result (added after the re-run; nothing above is changed)
+
+Run under Amendment 1: commit `4b8b1d84`, i7-9750H laptop shared with other work
+(`raw/machine.txt`), wall 3,062 s of the 7,200 s limit, exit 0 (`raw/run.log`). No model, no
+network, no spend. Dataset hashes match the frozen ones (`raw/datasets.sha256`). The tables and
+lines below are the output of `summarize.py` over `raw/result.json`, pasted unedited.
+
+```text
+probe: hybrid recall of each claim's own text, top 10, 256-d bag-of-words vectors, access write-back off
+```
+
+| dataset | arm | cases | claims | current | retrievable before | retrievable after | lost to the pass | summaries citing a claim | episodes folded | summaries | seconds |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| locomo | claims | 10 | 2541 | 2541 | 2541 | 2541 | 0 | 0 | 5882 | 10 | 293.8 |
+| locomo | claims:spo-episodic | 10 | 2541 | 2541 | 2541 | 2541 | 0 | 0 | 5882 | 10 | 186.7 |
+| locomo | claims:bare-episodic | 10 | 2541 | 0 | 2541 | 0 | 2541 | 10 | 8423 | 10 | 204.4 |
+| longmemeval-s | claims | 100 | 196 | 179 | 179 | 179 | 0 | 0 | 45148 | 99 | 1131.1 |
+| longmemeval-s | claims:spo-episodic | 100 | 196 | 179 | 179 | 179 | 0 | 0 | 45148 | 99 | 570.4 |
+| longmemeval-s | claims:bare-episodic | 100 | 196 | 0 | 179 | 0 | 179 | 94 | 45327 | 99 | 531.0 |
+
+```text
+locomo: retrievable before the pass 1.0000
+longmemeval-s: retrievable before the pass 0.9133 (under 95 %: the retrievable half covers only what the probe finds)
+locomo: sensitivity arm retired 2541 of 2541 claims, 2541 lost to the pass
+longmemeval-s: sensitivity arm retired 196 of 196 claims, 179 lost to the pass
+decision rule: FAIL (longmemeval-s/claims, longmemeval-s/claims:spo-episodic)
+```
+
+**Verdict under the frozen rule: FAIL** on LongMemEval-S, in both `claims` and
+`claims:spo-episodic`. Only 179 of 196 claims are current one second after the pass. LoCoMo-10
+passes in both arms (2,541 of 2,541 current, none lost, no summary cites a claim). The
+sensitivity arm retires every claim it stores as a bare episode on both datasets, so the
+measurement can see a retired claim and the run is not VOID.
+
+## Diagnostic (added after the run; not part of the frozen rule)
+
+The 17 non-current claims are all LongMemEval-S evidence turns whose haystack session is dated
+**after** the question date. That is 17 turns in 11 of the 100 sampled cases, counted from the
+dataset file. The protocol reads validity one second after the question time, so those claims
+are not valid yet at that instant. To tell "not yet valid" from "retired", the sweep gained two
+counters after the run: `invalidated` (the record carries any invalidation) and `notYetValid` (the
+claim is dated after the read instant). `run_diagnostic.sh` re-ran the three arms on exactly
+those 11 cases (`raw/diagnostic/`). `summarize_diagnostic.py` prints:
+
+| arm | claims | current | invalidated | not yet valid at the read instant | lost to the pass | summaries citing a claim |
+|---|---|---|---|---|---|---|
+| claims | 23 | 6 | 0 | 17 | 0 | 0 |
+| claims:spo-episodic | 23 | 6 | 0 | 17 | 0 | 0 |
+| claims:bare-episodic | 23 | 0 | 6 | 17 | 6 | 5 |
+
+```text
+diagnostic: 11 sampled LongMemEval-S cases with evidence dated after the question
+guarded arms: every claim not current is dated after the read instant; none was invalidated
+```
+
+The pass invalidated no claim in either guarded arm, and no summary cites one. The 17 late claims
+were never offered to the pass, even as bare episodes: they are dated after the pass's cutoff. So
+for those 17 the record has no data, not a loss. The frozen verdict stays FAIL: the rule counted
+current claims, and these are not current at the instant the rule reads.
+
+**Open for the owner** (the rule is not re-scored here):
+
+- **(a)** Amend the rule to count, as #278's C12 record did, only claims valid at the read instant.
+  The 17 then become "no data", and a `rescore_amended.py` would give 179 of 179 and 2,541 of
+  2,541: PASS. **Recommended**: the diagnostic shows every non-current claim is explained by its
+  date.
+- **(b)** Re-run with validity read after the latest event time in each case.
+- **(c)** Exclude cases whose evidence is dated after the question.
+
+## Findings outside C11
+
+- `Compaction.consolidateOlderThan` computes the summary's content hash once per folded source
+  (`Compaction.java:436`). Under the verbatim summariser that is a 490,000-character string hashed
+  about 500 times per LongMemEval-S case. It is what made the first run hit the stop rule. With a
+  200-word model summary the cost is negligible.
+- The bench harness reads validity at a fixed instant that a published dataset can date evidence
+  after. Any record that reads "current at askedAt" on LongMemEval-S inherits this.
