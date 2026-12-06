@@ -255,6 +255,15 @@ memory:
       require-session: ${MEMORY_ISOLATION_REQUIRE_SESSION:false}
       agent-private: ${MEMORY_ISOLATION_AGENT_PRIVATE:false}
       grants: ${MEMORY_ISOLATION_GRANTS:}
+    secrets:
+      # Secret redaction on write (#463; owner decision: redact on write). On: before a memory or a
+      # session turn is stored, each secret found (AWS keys, GitHub tokens, Anthropic/OpenAI-style
+      # sk- keys, private key blocks, JWTs, generic high-entropy tokens) is replaced by a typed
+      # placeholder such as [REDACTED:aws-key], so no read can return it. On by default, by owner
+      # decision: a secret served back to every reader of a segment is a leak. /api/v1/config
+      # reports credentialRedaction (on/off) and credentialsRedacted (since start); the keys avoid
+      # the word "secret", which no /config key may carry.
+      redact: ${MEMORY_SECRETS_REDACT:true}
     types:
       # Vertical memory types declared in a TSV file, so a deployment defines one without writing
       # Java. Columns: typeId, displayName, ttl (none | ISO-8601), forgetting (never), and

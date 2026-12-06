@@ -811,6 +811,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.derived.on-source-retired:off}") String derivedOnSourceRetired,
       @Value("${memory.server.audit.journal:}") String journalFile,
       @Value("${memory.server.tasks.outcome-gate:false}") boolean taskOutcomeGate,
+      @Value("${memory.server.secrets.redact:true}") boolean secretsRedact,
       @Value("${memory.server.context.packing:greedy}") String contextPacking,
       @Value("${memory.server.context.budget-tokens:0}") int contextBudgetTokens,
       @Value("${memory.server.erasure.purge-window:PT24H}") String purgeWindow,

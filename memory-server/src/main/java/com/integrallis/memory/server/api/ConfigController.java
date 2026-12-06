@@ -436,6 +436,9 @@ public class ConfigController {
             ? hostedExtractor.resolvedModel()
             : localExtractor != null ? localExtractor.model() : "");
     config.put("factsRoute", route(facts, models.facts(), factExtractor));
+    // #463: secret redaction on write, and the secrets it replaced since start.
+    config.put("credentialRedaction", memory.secured().secretRedaction() ? "on" : "off");
+    config.put("credentialsRedacted", String.valueOf(memory.secured().secretsRedacted()));
     config.put("factsEvidence", models.factsEvidence());
     config.put(
         "factsResponseMismatches",
