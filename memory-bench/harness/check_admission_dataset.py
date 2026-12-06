@@ -142,9 +142,9 @@ def main():
     doc = json.loads(first)
     stats = ad.check(doc)
     assert stats["rows"] == len(doc["rows"]) == sum(stats["by_split"].values()), stats
-    assert set(doc["sources"]) == set(ad.SOURCES) and all(
-        doc["sources"][k]["license"] and doc["sources"][k]["sha256"] and doc["sources"][k]["version"]
-        for k in doc["sources"]), doc["sources"]
+    sources = doc["header"]["sources"]
+    assert set(sources) == set(ad.SOURCES) and all(
+        sources[k]["license"] and sources[k]["sha256"] and sources[k]["version"] for k in sources), sources
 
     # check() refuses every way a row can stop tracing to a published field.
     def mutated(edit):
@@ -163,7 +163,7 @@ def main():
     d["rows"].append(dict(d["rows"][0]))
     expect_refusal(d, "duplicate id")
     d = copy.deepcopy(doc)
-    twin = copy.deepcopy(d["rows"][0])
+    twin = copy.deepcopy(next(r for r in d["rows"] if ad.SOURCES[r["source"]]["split"] is None))
     twin.update(id=twin["id"] + "#twin", split="heldout" if twin["split"] == "dev" else "dev")
     d["rows"].append(twin)
     expect_refusal(d, "in both splits")
