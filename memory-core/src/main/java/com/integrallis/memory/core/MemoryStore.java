@@ -6480,25 +6480,6 @@ public final class MemoryStore implements AutoCloseable {
       com.integrallis.memory.api.provenance.Trust replacementTrust,
       String replacementId,
       boolean namesReplacement) {
-    return retireByCompaction(
-        scope, id, claim, replacementTrust, replacementId, namesReplacement, false);
-  }
-
-  /**
-   * As {@link #retireByCompaction(MemoryScope, String, InvalidationClaim,
-   * com.integrallis.memory.api.provenance.Trust, String, boolean)}; with {@code refuseOnce}, a kept
-   * memory whose latest state-changing journal line is that same REFUSED line is reported kept
-   * without another line (#551). A pass that is run again and again, such as the legacy summary
-   * rebuild, would otherwise journal the same refusal on every run.
-   */
-  public CompactionRetirement retireByCompaction(
-      MemoryScope scope,
-      String id,
-      InvalidationClaim claim,
-      com.integrallis.memory.api.provenance.Trust replacementTrust,
-      String replacementId,
-      boolean namesReplacement,
-      boolean refuseOnce) {
     Objects.requireNonNull(claim, "claim");
     Objects.requireNonNull(replacementTrust, "replacementTrust");
     synchronized (writeLock) {
@@ -6518,17 +6499,7 @@ public final class MemoryStore implements AutoCloseable {
         }
         return CompactionRetirement.RETIRED;
       }
-      var reason =
-          kept == CompactionRetirement.KEPT_PINNED
-              ? "pinned"
-              : "its trust "
-                  + com.integrallis.memory.api.provenance.Trust.of(record.metadata())
-                  + " is above the replacement's "
-                  + replacementTrust;
-      var detail = "compaction kept this memory: " + reason;
-      if (refuseOnce && alreadyRefused(scope, record, detail)) {
-        return kept;
-      }
+      var detail = "compaction kept this memory: " + keptReason(kept, record, replacementTrust);
       journalConsolidation(
           record,
           AdmissionJournal.Outcome.REFUSED,
@@ -6541,29 +6512,111 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Whether {@code record}'s latest state-changing journal line is a REFUSED line with exactly
-   * {@code detail} (#551, #568 review): the same refusal of the version as it stands, so writing it
-   * again says nothing new. Ordered by journal sequence, never by comparing timestamps from two
-   * clocks; any write of the record since (an ADMITTED or SUPERSEDED line, for instance) re-arms
-   * the refusal. Reads and access denials change nothing and are skipped. False when no journal is
-   * installed or it cannot be read back.
+   * Retires each of {@code ids} as {@link #retireByCompaction(MemoryScope, String,
+   * InvalidationClaim, com.integrallis.memory.api.provenance.Trust, String, boolean)} does (never
+   * naming the replacement), for a pass that is run again and again, such as the legacy summary
+   * rebuild (#551, #581): a kept memory whose latest state-changing journal line is that same
+   * REFUSED line is reported kept without another line. When {@code rederived}, the line must also
+   * name the same {@code replacementId}: a run that re-derived other sections says something new. A
+   * run that re-derived nothing says nothing new about a memory it keeps.
+   *
+   * <p>One hold of the write lock and one read of the journal for the whole batch, however many
+   * memories it keeps (#581): every state-changing line is written under that lock, so the read
+   * cannot go stale while the batch runs. Ordered by journal sequence, never by timestamps from two
+   * clocks; reads and access denials change nothing and are skipped.
+   *
+   * @param replacementTrust the trust each memory would be replaced with, by id; an id it lacks is
+   *     not retired
+   * @param rederived whether this run re-derived anything, named by {@code replacementId}
+   * @return each id's outcome, in {@code ids} order
    */
-  private boolean alreadyRefused(MemoryScope scope, MemoryRecord record, String detail) {
-    return journalHistory(scope, record.id())
-        .flatMap(
-            entries ->
-                entries.stream()
-                    .filter(entry -> entry.recordId().equals(record.id()))
-                    .filter(
-                        entry ->
-                            entry.outcome() != AdmissionJournal.Outcome.ACCESS_DENIED
-                                && entry.outcome() != AdmissionJournal.Outcome.GRANT_USED
-                                && entry.outcome() != AdmissionJournal.Outcome.EVENT_NO_MATCH)
-                    .max(java.util.Comparator.comparingLong(AdmissionJournal.Entry::sequence)))
-        .map(
-            last ->
-                last.outcome() == AdmissionJournal.Outcome.REFUSED && last.detail().equals(detail))
-        .orElse(false);
+  public java.util.Map<String, CompactionRetirement> retireByCompactionOnce(
+      MemoryScope scope,
+      List<String> ids,
+      InvalidationClaim claim,
+      java.util.Map<String, com.integrallis.memory.api.provenance.Trust> replacementTrust,
+      String replacementId,
+      boolean rederived) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(claim, "claim");
+    Objects.requireNonNull(replacementTrust, "replacementTrust");
+    var outcomes = new java.util.LinkedHashMap<String, CompactionRetirement>();
+    synchronized (writeLock) {
+      var latest = latestStateChanges(scope, new java.util.HashSet<>(ids));
+      for (var id : ids) {
+        var trust = replacementTrust.get(id);
+        if (trust == null) {
+          continue;
+        }
+        var record = get(scope, id).orElse(null);
+        if (record == null
+            || !record.validity().isOpenValidity()
+            || !record.validity().isCurrentRecord()) {
+          outcomes.put(id, CompactionRetirement.NOT_CURRENT);
+          continue;
+        }
+        var kept = compactionKeeps(record, trust);
+        if (kept == null) {
+          invalidate(scope, id, claim);
+          outcomes.put(id, CompactionRetirement.RETIRED);
+          continue;
+        }
+        var detail = "compaction kept this memory: " + keptReason(kept, record, trust);
+        var last = latest.get(id);
+        var sameRefusal =
+            last != null
+                && last.outcome() == AdmissionJournal.Outcome.REFUSED
+                && last.detail().equals(detail)
+                && (!rederived || last.otherId().equals(Optional.ofNullable(replacementId)));
+        if (!sameRefusal) {
+          journalConsolidation(
+              record,
+              AdmissionJournal.Outcome.REFUSED,
+              replacementId,
+              detail,
+              com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+              claim.recordedAt());
+        }
+        outcomes.put(id, kept);
+      }
+    }
+    return outcomes;
+  }
+
+  private static String keptReason(
+      CompactionRetirement kept,
+      MemoryRecord record,
+      com.integrallis.memory.api.provenance.Trust replacementTrust) {
+    return kept == CompactionRetirement.KEPT_PINNED
+        ? "pinned"
+        : "its trust "
+            + com.integrallis.memory.api.provenance.Trust.of(record.metadata())
+            + " is above the replacement's "
+            + replacementTrust;
+  }
+
+  /**
+   * Each of {@code ids}' latest state-changing journal line in the scope's segment, from one read
+   * of the journal (#581); empty when no journal is installed or it cannot be read back.
+   */
+  private java.util.Map<String, AdmissionJournal.Entry> latestStateChanges(
+      MemoryScope scope, java.util.Set<String> ids) {
+    var latest = new java.util.HashMap<String, AdmissionJournal.Entry>();
+    journalEntries(scope)
+        .ifPresent(
+            entries -> {
+              for (var entry : entries) {
+                if (!ids.contains(entry.recordId())
+                    || entry.outcome() == AdmissionJournal.Outcome.ACCESS_DENIED
+                    || entry.outcome() == AdmissionJournal.Outcome.GRANT_USED
+                    || entry.outcome() == AdmissionJournal.Outcome.EVENT_NO_MATCH) {
+                  continue;
+                }
+                latest.merge(
+                    entry.recordId(), entry, (a, c) -> a.sequence() >= c.sequence() ? a : c);
+              }
+            });
+    return latest;
   }
 
   /**

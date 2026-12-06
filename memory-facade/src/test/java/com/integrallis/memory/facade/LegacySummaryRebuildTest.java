@@ -286,6 +286,107 @@ class LegacySummaryRebuildTest {
         .hasSize(1);
   }
 
+  /** The journal, counting how often it is read back (#581). */
+  private static final class CountingJournal implements AdmissionJournal {
+    private final AdmissionJournal delegate;
+    private final java.util.concurrent.atomic.AtomicInteger reads =
+        new java.util.concurrent.atomic.AtomicInteger();
+
+    CountingJournal(AdmissionJournal delegate) {
+      this.delegate = delegate;
+    }
+
+    @Override
+    public void record(Entry entry) {
+      delegate.record(entry);
+    }
+
+    @Override
+    public Optional<List<Entry>> read() {
+      reads.incrementAndGet();
+      return delegate.read();
+    }
+
+    @Override
+    public java.util.OptionalInt redactBelow(String segment, long epoch) {
+      return delegate.redactBelow(segment, epoch);
+    }
+
+    @Override
+    public boolean canRedact() {
+      return delegate.canRedact();
+    }
+  }
+
+  private int journalReadsOfASecondRebuild(int pins) {
+    var fresh = new LegacySummaryRebuildTest();
+    fresh.consolidateWithPrivacyOff();
+    var summaries = fresh.mixed();
+    assertThat(summaries).as("the fixture has summaries to keep").hasSizeGreaterThanOrEqualTo(pins);
+    for (var summary : summaries.subList(0, pins)) {
+      fresh
+          .memory
+          .engine()
+          .remember(
+              summary.withMetadata(LifecycleMaintenance.PINNED_KEY, "true"),
+              EMBEDDER.embed(summary.content()));
+    }
+    fresh.privacyOn();
+    var journal = new CountingJournal(AdmissionJournal.inMemory(fresh.lines));
+    fresh.memory.engine().admissionJournal(journal);
+    var first = fresh.memory.rebuildLegacySummaries(USER, TEAM, fresh::tier);
+    assertThat(first.kept()).hasSize(pins);
+    journal.reads.set(0);
+    fresh.memory.rebuildLegacySummaries(USER, TEAM, fresh::tier);
+    var reads = journal.reads.get();
+    fresh.memory.close();
+    return reads;
+  }
+
+  @Test
+  void aRebuildReadsTheJournalOnceHoweverManySummariesItKeeps() {
+    // #581: the refusal check read the whole journal once per kept summary, under the write lock.
+    // A rebuild that keeps two summaries must read it no more often than one that keeps one.
+    assertThat(journalReadsOfASecondRebuild(2)).isEqualTo(journalReadsOfASecondRebuild(1));
+  }
+
+  @Test
+  void aKeptSummaryWhoseReDerivedSectionsChangeIsJournalledAgain() {
+    // #581: the refusal names the re-derived sections; a run that re-derives other sections than
+    // the
+    // last refusal named says something new, so its line is written.
+    consolidateWithPrivacyOff();
+    var pinned = mixed().getFirst();
+    memory
+        .engine()
+        .remember(
+            pinned.withMetadata(LifecycleMaintenance.PINNED_KEY, "true"),
+            EMBEDDER.embed(pinned.content()));
+    privacyOn();
+    memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+    // The same refusal, naming sections this run will not re-derive.
+    lines.add(
+        new AdmissionJournal.Entry(
+            1_000_000L,
+            LATER,
+            TEAM.segmentKey(),
+            pinned.id(),
+            AdmissionJournal.Outcome.REFUSED,
+            Optional.empty(),
+            Optional.empty(),
+            Optional.of("some-other-section"),
+            "compaction kept this memory: pinned",
+            Optional.of(com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION),
+            Optional.empty(),
+            0L));
+    var rebuilt = memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+    assertThat(rebuilt.derived()).as("this run re-derives sections").isNotEmpty();
+    assertThat(lines)
+        .filteredOn(line -> line.outcome() == AdmissionJournal.Outcome.REFUSED)
+        .filteredOn(line -> line.recordId().equals(pinned.id()))
+        .hasSize(2);
+  }
+
   @Test
   void aKeptSummaryThatChangesIsJournalledAgain() {
     consolidateWithPrivacyOff();
