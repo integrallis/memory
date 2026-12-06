@@ -140,6 +140,24 @@ class StoreScopeIsolationTest {
 
   @ParameterizedTest
   @MethodSource("stores")
+  void replaceMessagesRefusesAnotherTenantsConversation(
+      Function<WorkingMemorySessions, MemoryChatMemoryStore> bound) {
+    seed(MALLORY, "mallory's secret");
+    var store = bound.apply(sessions);
+
+    assertThatThrownBy(() -> store.replaceMessages(MALLORY_ID, overwrite()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> store.replaceMessages(KIM_ID, overwrite()))
+        .isInstanceOf(IllegalArgumentException.class);
+
+    assertThat(transcript(MALLORY)).containsExactly("USER mallory's secret");
+    // The store's own conversation, named in full, is replaced as the plain id is.
+    store.replaceMessages("acme/jordan/s1", List.of(UserMessage.from("mine")));
+    assertThat(transcript(JORDAN_S1)).containsExactly("USER mine");
+  }
+
+  @ParameterizedTest
+  @MethodSource("stores")
   void deleteMessagesRefusesAnotherTenantsConversation(
       Function<WorkingMemorySessions, MemoryChatMemoryStore> bound) {
     seed(MALLORY, "mallory's secret");
