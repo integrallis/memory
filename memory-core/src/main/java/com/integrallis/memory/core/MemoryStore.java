@@ -7654,8 +7654,16 @@ public final class MemoryStore implements AutoCloseable {
     return recall(scope, queryText, queryEmbedding, k, filter, now, touch, RecallAccess.ALL);
   }
 
-  /** Every retriever's ranking for one recall, and whether any came back with all it was asked. */
-  private record Retrieved(List<List<ScoredId>> rankings, boolean saturated) {}
+  /**
+   * Every retriever's ranking for one recall, the channel each came from ({@link RecallTrace}'s
+   * names), whether any came back with all it was asked, and the question's time window when the
+   * temporal channel read one.
+   */
+  private record Retrieved(
+      List<List<ScoredId>> rankings,
+      List<String> channels,
+      boolean saturated,
+      Optional<com.integrallis.memory.core.retrieval.TimeWindowParser.Window> window) {}
 
   /**
    * Runs each enabled retriever at depth {@code candidates}: the semantic and lexical channels,
@@ -7664,27 +7672,34 @@ public final class MemoryStore implements AutoCloseable {
    * {@code candidates} hits, so a deeper fetch could find more (#478).
    */
   private Retrieved retrieve(
+      MemoryScope scope,
       String queryText,
       float[] queryEmbedding,
       MemoryFilter filter,
       MemoryFilter scoped,
-      int candidates) {
+      int candidates,
+      Instant now,
+      java.util.function.Predicate<MemoryRecord> readable) {
     var rankings = new ArrayList<List<ScoredId>>(2);
+    var channels = new ArrayList<String>(2);
     var saturated = new boolean[1];
-    java.util.function.Consumer<List<ScoredId>> add =
-        hits -> {
+    java.util.function.BiConsumer<String, List<ScoredId>> add =
+        (channel, hits) -> {
           saturated[0] |= hits.size() >= candidates;
           if (!hits.isEmpty()) {
             rankings.add(hits);
+            channels.add(channel);
           }
         };
     if (settings.semanticEnabled()) {
       var hits = semanticCandidates(queryEmbedding, candidates, scoped);
       saturated[0] |= hits.size() >= candidates;
       rankings.add(hits);
+      channels.add("semantic");
     }
     if (settings.lexicalEnabled()) {
-      textIndex.ifPresent(text -> add.accept(text.search(queryText, candidates, scoped)));
+      textIndex.ifPresent(
+          text -> add.accept("lexical", text.search(queryText, candidates, scoped)));
     }
     // #266: the source layer as its own retriever, fused like the others and appended after them
     // so the first ranking stays the semantic channel the difficulty gate reads. Naming the type
@@ -7693,13 +7708,93 @@ public final class MemoryStore implements AutoCloseable {
     if (settings.sourceChannel() && filter.typeIds().isEmpty()) {
       var sources = scoped.withTypeIds(com.integrallis.memory.api.model.SourceLayer.TYPE_ID);
       if (settings.semanticEnabled()) {
-        add.accept(semanticCandidates(queryEmbedding, candidates, sources));
+        add.accept("sourceSemantic", semanticCandidates(queryEmbedding, candidates, sources));
       }
       if (settings.lexicalEnabled()) {
-        textIndex.ifPresent(text -> add.accept(text.search(queryText, candidates, sources)));
+        textIndex.ifPresent(
+            text -> add.accept("sourceLexical", text.search(queryText, candidates, sources)));
       }
     }
-    return new Retrieved(List.copyOf(rankings), saturated[0]);
+    // #68 and #71: two further rankings, appended after the others, each read from the segment's
+    // records the recall may serve. Neither changes a saturation verdict: they do not page.
+    Optional<com.integrallis.memory.core.retrieval.TimeWindowParser.Window> window =
+        Optional.empty();
+    if (settings.temporalWindow() || settings.entityBoost()) {
+      var eligible = new ArrayList<MemoryRecord>();
+      var window0 =
+          settings.temporalWindow()
+              ? com.integrallis.memory.core.retrieval.TimeWindowParser.parse(
+                  queryText, filter.validAt().orElse(now))
+              : Optional.<com.integrallis.memory.core.retrieval.TimeWindowParser.Window>empty();
+      for (var memory : segmentRecords(scope)) {
+        // Only what the caller may read: an entity's spread (n) or a window's ranking must not
+        // count another agent's private records, or a score would reveal they exist.
+        if (scoped.matches(memory)
+            && readable.test(memory)
+            && servable(memory, filter, now)
+            && (filter.knownAt().isPresent() || memory.validity().isCurrentRecord())) {
+          eligible.add(memory);
+        }
+      }
+      if (window0.isPresent()) {
+        window = window0;
+        var inside = window0.get();
+        var ranked = temporalRanking(eligible, inside, queryEmbedding, candidates);
+        if (!ranked.isEmpty()) {
+          rankings.add(ranked);
+          channels.add("temporalWindow");
+        }
+      }
+      if (settings.entityBoost()) {
+        var boosted =
+            com.integrallis.memory.core.retrieval.EntityIndex.of(eligible)
+                .boost(queryText, candidates);
+        if (!boosted.isEmpty()) {
+          rankings.add(boosted);
+          channels.add("entity");
+        }
+      }
+    }
+    return new Retrieved(List.copyOf(rankings), List.copyOf(channels), saturated[0], window);
+  }
+
+  /**
+   * The temporal channel's ranking (#68): the memories that happened inside {@code window}, best
+   * first by cosine similarity to the query when the semantic channel runs (otherwise every score
+   * is 0), then latest event time, then id. At most {@code candidates}.
+   */
+  private List<ScoredId> temporalRanking(
+      List<MemoryRecord> eligible,
+      com.integrallis.memory.core.retrieval.TimeWindowParser.Window window,
+      float[] queryEmbedding,
+      int candidates) {
+    record Dated(MemoryRecord memory, float score) {}
+    var dated = new ArrayList<Dated>();
+    for (var memory : eligible) {
+      if (!window.covers(memory.validity())) {
+        continue;
+      }
+      var score =
+          settings.semanticEnabled()
+              ? index
+                  .vectorOf(memory.scope(), memory.id())
+                  .map(vector -> cosine(queryEmbedding, vector))
+                  .filter(Double::isFinite) // a zero vector or a length mismatch: no similarity
+                  .map(Double::floatValue)
+                  .orElse(0.0f)
+              : 0.0f;
+      dated.add(new Dated(memory, score));
+    }
+    return dated.stream()
+        .sorted(
+            Comparator.comparingDouble((Dated d) -> d.score())
+                .reversed()
+                .thenComparing(
+                    (Dated d) -> d.memory().validity().validFrom(), Comparator.reverseOrder())
+                .thenComparing(d -> d.memory().id()))
+        .limit(candidates)
+        .map(d -> new ScoredId(d.memory().id(), d.score()))
+        .toList();
   }
 
   /**
@@ -7820,7 +7915,9 @@ public final class MemoryStore implements AutoCloseable {
         id -> loaded.computeIfAbsent(id, key -> get(scope, key));
     java.util.function.Predicate<String> mayRead =
         id -> load.apply(id).map(access::readable).orElse(true);
-    var retrieved = retrieve(queryText, queryEmbedding, filter, scoped, candidates);
+    var retrieved =
+        retrieve(
+            scope, queryText, queryEmbedding, filter, scoped, candidates, now, access::readable);
     // One retriever needs no fusion, and fusing a single ranking would only add a rounding step.
     // The whole fused order is kept, and the cut to `wanted` happens at hydration after records the
     // caller will not be served are skipped (PR #451 review): cutting first let another agent's
@@ -7866,7 +7963,9 @@ public final class MemoryStore implements AutoCloseable {
               .map(hit -> load.apply(hit.id()))
               .flatMap(Optional::stream)
               .anyMatch(memory -> !narrowed.matches(memory))) {
-        retrieved = retrieve(queryText, queryEmbedding, filter, narrowed, depth);
+        retrieved =
+            retrieve(
+                scope, queryText, queryEmbedding, filter, narrowed, depth, now, access::readable);
       }
       while (retrieved.saturated()
           && windowFilled(retrieved, wanted, filter, now, access, load) < wanted) {
@@ -7875,7 +7974,9 @@ public final class MemoryStore implements AutoCloseable {
           break;
         }
         depth = (int) Math.min(2L * depth, limit);
-        retrieved = retrieve(queryText, queryEmbedding, filter, narrowed, depth);
+        retrieved =
+            retrieve(
+                scope, queryText, queryEmbedding, filter, narrowed, depth, now, access::readable);
       }
     }
     var rankings = new ArrayList<List<ScoredId>>(retrieved.rankings());
@@ -7885,6 +7986,14 @@ public final class MemoryStore implements AutoCloseable {
     }
     var pool = Math.max(1, rankings.stream().mapToInt(List::size).sum());
     var fused = rankings.size() == 1 ? rankings.getFirst() : fusion.fuse(rankings, pool);
+    // #71's explain: each channel's ranking as it entered fusion, after unreadable records left
+    // it, and the fused order, on the trace a caller asked for (the one #519's manifest uses).
+    var signals = access.trace();
+    if (signals != null) {
+      signals.rankings(retrieved.channels(), rankings);
+      signals.fused(fused);
+      retrieved.window().ifPresent(signals::window);
+    }
     var recalled = hydrateAndTouch(scope, fused, filter, now, touch, wanted, access, load);
 
     // #391: Intent gate. Classify the query before the precision stage; the only routing it does

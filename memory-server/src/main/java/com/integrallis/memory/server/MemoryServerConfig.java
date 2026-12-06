@@ -498,7 +498,9 @@ public class MemoryServerConfig {
       com.integrallis.memory.server.profile.MemoryProfile profile,
       com.integrallis.memory.server.profile.MemoryProfile.PropertySettings properties,
       @Value("${memory.server.rerank.difficulty-gate:0}") float difficultyGate,
-      @Value("${memory.server.rerank.enabled:false}") boolean rerank) {
+      @Value("${memory.server.rerank.enabled:false}") boolean rerank,
+      @Value("${memory.server.retrieval.temporal-window:false}") boolean temporalWindow,
+      @Value("${memory.server.retrieval.entity-boost:false}") boolean entityBoost) {
     var applied = profile.retrievalOr(properties);
     // #71/#12: the fusion algorithm, and #289: the difficulty-gated rerank. describe() names both
     // when they leave the default, so the CONFIG line and /config carry them.
@@ -510,6 +512,8 @@ public class MemoryServerConfig {
       // #266: the source layer as its own retriever; served text changes, so it is a switch.
       System.out.println("[memory-server] retrieval: SOURCE CHANNEL ON — recall fuses source text");
     }
+    // #68 and #71: two further rankings into fusion, each off unless named; both unmeasured.
+    settings = settings.withTemporalWindow(temporalWindow).withEntityBoost(entityBoost);
     // The configuration is part of the evidence: record it beside anything this server produces.
     System.out.println("[memory-server] retrieval: " + settings.describe());
     return settings;

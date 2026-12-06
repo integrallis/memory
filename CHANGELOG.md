@@ -4,6 +4,29 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Two further fusion inputs and per-signal `explain` (#68, #71), each switch off by default and
+  unmeasured. `memory.server.retrieval.temporal-window` (`RetrievalSettings.withTemporalWindow`):
+  `TimeWindowParser` reads a time window from the query with fixed English rules, no model
+  (dates, months, years, `yesterday`, `last week`, `the past three months`, `two weeks ago`,
+  `last Saturday`), and the memories whose event time falls in it, ranked by cosine similarity to
+  the query, are fused as one more ranking; a memory with open validity counts by its start, a
+  closed one by overlap. `memory.server.retrieval.entity-boost`
+  (`RetrievalSettings.withEntityBoost`): `EntityIndex` matches the entities memories were admitted
+  with (the `entities` metadata a REST write or session extraction stores) on whole words in the
+  query, and the memories naming them, each scored `0.5 / (1 + 0.001 (n - 1)^2)` per entity with
+  `n` the memories naming it, are fused as one more ranking. Both read the segment's records on
+  each recall (no persisted index), and a query naming no window or no indexed entity adds no
+  ranking. `/api/v1/config` reports `temporalWindow` and `entityBoost`, and `retrieval` names
+  each when on; a non-default `fusion` is accepted with either on in a one-retriever mode. A
+  search with `explain: true` returns each result's `explain`: `signals` (each channel that
+  ranked it, `semantic`, `lexical`, `sourceSemantic`, `sourceLexical`, `temporalWindow`,
+  `entity`, and `fusion`, as `{rank, score}`) and `window` when one was read; without the field
+  the response is unchanged. Facade: `Memory.recall(..., RecallTrace)` and `Memory.recallWithManifest(..., RecallTrace)`; the trace is #519's `RecallTrace`, which also records the manifest's exclusions. Not done: relative-date
+  normalisation at ingest, entity embeddings, `explain` on the CLI and MCP, and the
+  budget-matched benchmark arms. On the first 20 LongMemEval-S temporal-reasoning questions the
+  parser reads a window from 1 (`TimeWindowParserTest`). `FusionListsRecallTest`,
+  `FusionListsFacadeTest`, `FusionListsOnHttpTest`, `FusionListsOffHttpTest`, e2e scenarios
+  210-213.
 - The projection fixture is checked against the real `okf validate` binary, not only its port
   (#13). Tests download `okf-agent-memory` release `v0.7.2` (MIT; tag = commit `d0139dc`, the
   commit `OkfValidator` ports), verify the asset's SHA-256 against the pinned `checksums.txt`

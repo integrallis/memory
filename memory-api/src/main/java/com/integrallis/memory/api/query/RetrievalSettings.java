@@ -41,6 +41,9 @@ package com.integrallis.memory.api.query;
  * @param diversityEnabled whether results are re-ordered to reduce near-duplicates
  * @param diversityLambda relevance against variety, in {@code [0, 1]}; 1 is pure relevance
  * @param fusionType which fusion algorithm to use: RRF (default) or additive normalised
+ * @param sourceChannel whether the source layer is searched as its own ranking (#266)
+ * @param temporalWindow whether the question's time window adds a ranking (#68)
+ * @param entityBoost whether the entities the query names add a ranking (#71)
  */
 public record RetrievalSettings(
     boolean semanticEnabled,
@@ -60,7 +63,52 @@ public record RetrievalSettings(
     FusionType fusionType,
     int profileCapTokens,
     int profileCadence,
-    boolean sourceChannel) {
+    boolean sourceChannel,
+    boolean temporalWindow,
+    boolean entityBoost) {
+
+  /** The eighteen-component form, for callers written before the fusion lists (#68, #71). */
+  public RetrievalSettings(
+      boolean semanticEnabled,
+      boolean lexicalEnabled,
+      float similarityFloor,
+      int overFetch,
+      int fusionSmoothing,
+      boolean recencyEnabled,
+      double semanticWeight,
+      boolean diversityEnabled,
+      double diversityLambda,
+      double importanceWeight,
+      int graphHops,
+      boolean narrateExpansion,
+      float difficultyGateThreshold,
+      double trustQuota,
+      FusionType fusionType,
+      int profileCapTokens,
+      int profileCadence,
+      boolean sourceChannel) {
+    this(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType,
+        profileCapTokens,
+        profileCadence,
+        sourceChannel,
+        false,
+        false);
+  }
 
   /** The seventeen-component form, for callers written before the source channel (#266). */
   public RetrievalSettings(
@@ -211,7 +259,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /**
@@ -246,7 +296,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /**
@@ -276,7 +328,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /** Rank by relevance alone, ignoring how fresh or how recently used a memory is. */
@@ -308,7 +362,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /** Return the most relevant results even if several say the same thing. */
@@ -340,7 +396,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /** The same settings with a different similarity floor. */
@@ -363,7 +421,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /** The same settings with a different rank-fusion smoothing constant. */
@@ -386,7 +446,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /** The same settings with a different over-fetch multiplier. */
@@ -409,7 +471,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /**
@@ -438,7 +502,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /**
@@ -467,7 +533,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /**
@@ -494,7 +562,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /**
@@ -521,7 +591,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   public RetrievalSettings withProfileCapTokens(int tokens) {
@@ -543,7 +615,9 @@ public record RetrievalSettings(
         fusionType,
         tokens,
         profileCadence,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   public RetrievalSettings withProfileCadence(int admissions) {
@@ -565,7 +639,9 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         admissions,
-        sourceChannel);
+        sourceChannel,
+        temporalWindow,
+        entityBoost);
   }
 
   /**
@@ -592,6 +668,67 @@ public record RetrievalSettings(
         fusionType,
         profileCapTokens,
         profileCadence,
+        enabled,
+        temporalWindow,
+        entityBoost);
+  }
+
+  /**
+   * The question's time window as its own retriever (#68): with it on, recall reads a time window
+   * from the query text with a deterministic parser (no model) and fuses a further ranking of the
+   * memories whose event time falls inside it. A question with no window adds no ranking. Off by
+   * default; unmeasured.
+   */
+  public RetrievalSettings withTemporalWindow(boolean enabled) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType,
+        profileCapTokens,
+        profileCadence,
+        sourceChannel,
+        enabled,
+        entityBoost);
+  }
+
+  /**
+   * The entity boost as its own retriever (#71): with it on, recall finds the entities the query
+   * names among those memories were admitted with, and fuses a further ranking of the memories that
+   * name them. A query naming none adds no ranking. Off by default; unmeasured.
+   */
+  public RetrievalSettings withEntityBoost(boolean enabled) {
+    return new RetrievalSettings(
+        semanticEnabled,
+        lexicalEnabled,
+        similarityFloor,
+        overFetch,
+        fusionSmoothing,
+        recencyEnabled,
+        semanticWeight,
+        diversityEnabled,
+        diversityLambda,
+        importanceWeight,
+        graphHops,
+        narrateExpansion,
+        difficultyGateThreshold,
+        trustQuota,
+        fusionType,
+        profileCapTokens,
+        profileCadence,
+        sourceChannel,
+        temporalWindow,
         enabled);
   }
 
@@ -633,7 +770,9 @@ public record RetrievalSettings(
         + quota
         + fusion
         + profile
-        + (sourceChannel ? " source" : "");
+        + (sourceChannel ? " source" : "")
+        + (temporalWindow ? " temporalWindow" : "")
+        + (entityBoost ? " entityBoost" : "");
   }
 
   private static void requireUnitInterval(double value, String name) {

@@ -276,6 +276,16 @@ memory:
       # are unmeasured here; /api/v1/config reports the choice as fusion. Fusion needs two rankings:
       # a non-default value with mode semantic or lexical (and no source channel) stops the server.
       fusion: ${MEMORY_RETRIEVAL_FUSION:rrf}
+      # The question's time window as a further ranking into fusion (#68): a deterministic parser
+      # (no model) reads a window from the query ("in March 2026", "last week", "the past three
+      # months"), and the memories whose event time falls in it are ranked by meaning and fused. A
+      # question naming no window adds nothing. Off: unmeasured. /api/v1/config: temporalWindow.
+      temporal-window: ${MEMORY_RETRIEVAL_TEMPORAL_WINDOW:false}
+      # The entity boost as a further ranking into fusion (#71): the entities memories were admitted
+      # with that the query names, matched on whole words, each memory scored by how widely its
+      # entity is shared. No model. Off: unmeasured. /api/v1/config: entityBoost. A search with
+      # `explain: true` reports each signal's rank and score per result, switches on or off.
+      entity-boost: ${MEMORY_RETRIEVAL_ENTITY_BOOST:false}
       # The intent gate (#391): off, or heuristic (keyword rules, no model). A temporal or
       # contradiction query skips the reranker; nothing else changes, and graph-hops means the same
       # with the gate on (an entity query is not walked deeper). Needs rerank.enabled=true, or the

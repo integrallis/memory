@@ -867,10 +867,9 @@ public class MemoryApiController {
   public ResponseEntity<ApiResponse<List<MemoryResponse>>> searchMemories(
       @Valid @RequestBody SearchRequest request) {
     var searched = search(request, false);
-    var page = searched.page().stream().map(this::toResponse).toList();
     return ResponseEntity.ok()
         .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
-        .body(ApiResponse.success(page));
+        .body(ApiResponse.success(responses(searched)));
   }
 
   /**
@@ -927,7 +926,7 @@ public class MemoryApiController {
   public ResponseEntity<ApiResponse<Explained>> explainSearch(
       @Valid @RequestBody SearchRequest request) {
     var searched = search(request, true);
-    var page = searched.page().stream().map(this::toResponse).toList();
+    var page = responses(searched);
     return ResponseEntity.ok()
         .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
         .body(ApiResponse.success(new Explained(page, ManifestView.of(searched.manifest()))));
@@ -950,12 +949,30 @@ public class MemoryApiController {
             ApiResponse.success(com.integrallis.memory.server.api.dto.ContextResponse.of(packed)));
   }
 
-  /** A search's page, who it was read as, its scope, and its manifest when one was asked for. */
+  /**
+   * A search's page, who it was read as, its scope, its manifest when one was asked for, and the
+   * recall's trace when the request asked for {@code explain} (#71), else null.
+   */
   private record Searched(
       Principal who,
       MemoryScope scope,
       List<MemoryRecord> page,
-      com.integrallis.memory.api.query.RecallManifest manifest) {}
+      com.integrallis.memory.api.query.RecallManifest manifest,
+      com.integrallis.memory.core.RecallTrace trace) {}
+
+  /**
+   * The page as responses: each with its {@code explain} (#71) when the request asked for it, so a
+   * per-signal rank and score is given only for a result the caller is served.
+   */
+  private List<MemoryResponse> responses(Searched searched) {
+    return searched.page().stream()
+        .map(
+            record ->
+                searched.trace() == null
+                    ? toResponse(record)
+                    : toResponse(record).withExplain(explanation(searched.trace(), record.id())))
+        .toList();
+  }
 
   /** The one search pipeline both routes run; with {@code explain} the recall keeps a manifest. */
   private Searched search(SearchRequest request, boolean explain) {
@@ -1005,13 +1022,28 @@ public class MemoryApiController {
             + ";limit="
             + limit;
     com.integrallis.memory.api.query.RecallManifest manifest = null;
+    // #71: with the request's explain on, the recall records what each signal contributed; off,
+    // the call is the one every search made before the field existed.
+    var trace = request.effectiveExplain() ? new com.integrallis.memory.core.RecallTrace() : null;
     ArrayList<MemoryRecord> results;
     if (explain) {
       var recalled =
           memory.recallWithManifest(
-              who, scope, request.query(), fetch, filter, request.effectiveTouch(), context);
+              who,
+              scope,
+              request.query(),
+              fetch,
+              filter,
+              request.effectiveTouch(),
+              context,
+              trace == null ? new com.integrallis.memory.core.RecallTrace() : trace);
       results = new ArrayList<>(recalled.records());
       manifest = recalled.manifest();
+    } else if (trace != null) {
+      results =
+          new ArrayList<>(
+              memory.recall(
+                  who, scope, request.query(), fetch, filter, request.effectiveTouch(), trace));
     } else {
       results =
           new ArrayList<>(
@@ -1071,7 +1103,7 @@ public class MemoryApiController {
               // The route's page and filters are already in the hash: recallWithManifest's context.
               manifest.requestHash());
     }
-    return new Searched(who, scope, selected, manifest);
+    return new Searched(who, scope, selected, manifest, trace);
   }
 
   // ------------------------------------------------------------------
@@ -1536,6 +1568,26 @@ public class MemoryApiController {
    * nothing and is reported in {@code Memory-Ignored-Fields}; false asks to exclude something and
    * would be silently ignored, so it is a 400.
    */
+  /**
+   * A result's {@code explain} (#71): {@code signals}, each channel that ranked it (semantic,
+   * lexical, sourceSemantic, sourceLexical, temporalWindow, entity) and {@code fusion}, as {@code
+   * {rank, score}}; and {@code window}, the question's time window as {@code start/end}, when the
+   * temporal channel read one.
+   */
+  private static Map<String, Object> explanation(
+      com.integrallis.memory.core.RecallTrace trace, String id) {
+    var signals = new java.util.LinkedHashMap<String, Object>();
+    trace
+        .explain(id)
+        .forEach(
+            (name, signal) ->
+                signals.put(name, Map.of("rank", signal.rank(), "score", signal.score())));
+    var explained = new java.util.LinkedHashMap<String, Object>();
+    explained.put("signals", signals);
+    trace.window().ifPresent(window -> explained.put("window", window.toString()));
+    return explained;
+  }
+
   private static void refuseUnappliedFilters(SearchRequest request) {
     var refused = new java.util.TreeSet<String>();
     if (Boolean.FALSE.equals(request.includeRaptorSummaries())) {

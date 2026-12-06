@@ -75,7 +75,48 @@ public record MemoryResponse(
     // Absent from the body while the setting is off, so the default response is unchanged.
     @com.fasterxml.jackson.annotation.JsonInclude(
             com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-        Boolean stale) {
+        Boolean stale,
+    // What each signal contributed to this result's rank (#71), only on a search that asked for it
+    // (`explain: true`); otherwise absent from the JSON, so existing readers see no new field.
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        Map<String, Object> explain) {
+
+  /**
+   * This response with {@code explanation} attached as {@code explain}.
+   *
+   * @param explanation the per-signal contributions
+   * @return a copy carrying it
+   */
+  public MemoryResponse withExplain(Map<String, Object> explanation) {
+    return new MemoryResponse(
+        id,
+        text,
+        memoryType,
+        userId,
+        sessionId,
+        namespace,
+        createdAt,
+        updatedAt,
+        occurredAt,
+        lastAccessedAt,
+        accessCount,
+        pinned,
+        topics,
+        entities,
+        metadata,
+        status,
+        staleAfter,
+        provenance,
+        attestation,
+        agentId,
+        contentHash,
+        validTo,
+        expiredAt,
+        invalidations,
+        null,
+        java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(explanation)));
+  }
 
   /**
    * The response for a stored memory.
@@ -141,7 +182,8 @@ public record MemoryResponse(
         validity.isOpenValidity() ? null : validity.validTo(),
         validity.isCurrentRecord() ? null : validity.expiredAt(),
         invalidations,
-        staleCheckedAt == null ? null : StaleAfter.isStaleAt(record.metadata(), staleCheckedAt));
+        staleCheckedAt == null ? null : StaleAfter.isStaleAt(record.metadata(), staleCheckedAt),
+        null);
   }
 
   /**
