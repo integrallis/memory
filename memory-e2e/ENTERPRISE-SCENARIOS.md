@@ -487,6 +487,8 @@ Existing scenarios this builds on: 03 (review), 04 (events), 07 (user and tenant
   served verbatim at `INTERNAL`. `KeyRedaction` (`memory-server/.../KeyRedaction.java`) covers only
   text from hosted model endpoints going into logs and exceptions.
 - **Gap.** No secret detection on stored content.
+- **Fixed (#463).** Owner decision: redact on write. `SecretRedactor` replaces the key with
+  `[REDACTED:openai-key]` before the memory is stored, so no read can return it.
 
 ### ent-14 offboarding-erases-the-person-keeps-the-decisions
 
@@ -649,7 +651,7 @@ reports as a pass.
 | ent-10 | bot-with-private-memory-and-grants | PASS | passed | | |
 | ent-11 | agent-reads-operational-facts | FAIL | failed as expected until #477; passes since | #462 (fixed by #477) | was step 4: `'is live' is not in the top 1`; the marker is removed |
 | ent-12 | guest-message-cannot-retire-a-fact | PASS | passed | | |
-| ent-13 | secrets-in-a-channel-are-not-served | FAIL | fails as expected (status 200) | #463 | step 2: `body contains 'sk-live-4f9c2b7e1a0d'` |
+| ent-13 | secrets-in-a-channel-are-not-served | FAIL | failed as expected until #463 was fixed; passes since | #463 (redact on write) | was step 2: `body contains 'sk-live-4f9c2b7e1a0d'`; the marker is removed |
 | ent-14 | offboarding-erases-the-person-keeps-the-decisions | PASS | passed | | |
 | ent-15 | offboarding-reaches-what-the-person-said-in-channels | FAIL | fails as expected (status 400) | #460 | step 3: `status 400, expected 200`, body `forget preview does not take [author]` |
 | ent-16 | deploy-event-closes-a-stale-claim | PASS | passed | | |

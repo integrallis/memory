@@ -100,7 +100,21 @@ class ExpectedFailureLoopholeTest {
 
   @Test
   void theFailureTextIsNotMatchedInsideTheEchoedResponseBody() throws Exception {
-    var expected = expectationOf("72-ent-13-secrets-in-a-channel-are-not-served.yaml");
+    // ent-13's marker as it stood until #463 redacted secrets on write: the scenario no longer
+    // carries it, and the harness must still not read the failure text inside an echoed body.
+    var file = java.nio.file.Files.createTempFile("ent-13-secrets", ".yaml");
+    ExpectedFailure expected;
+    try {
+      java.nio.file.Files.writeString(
+          file,
+          "name: ent-13\nsource: test\nstory: secrets\n"
+              + "expectedToFail:\n  issue: \"#463\"\n  step: 2\n  status: 200\n"
+              + "  failure: \"body contains 'sk-live-4f9c2b7e1a0d'\"\n"
+              + "  reason: r\nsteps:\n  - config: {}\n");
+      expected = Scenario.read(file).expectedToFail().orElseThrow();
+    } finally {
+      java.nio.file.Files.deleteIfExists(file);
+    }
     var failure =
         new ScenarioRunner.StepFailure(
             2,

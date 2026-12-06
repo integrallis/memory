@@ -26,6 +26,9 @@ dependencies {
     testImplementation("dev.langchain4j:langchain4j-core:$langchain4jVersion")
     testImplementation("dev.langchain4j:langchain4j:$langchain4jVersion")
     testImplementation(project(":memory-store-embedded"))
+    // Secret redaction on write (#463) is installed on the facade's sessions; the adapter test
+    // writes through memory.sessions() as an application using the facade does.
+    testImplementation(project(":memory-facade"))
 }
 
 // Tests that need LangChain4j 1.17.0+ at compile time (@CompensateFor, #349) live in their own
