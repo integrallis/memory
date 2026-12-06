@@ -239,4 +239,51 @@ class ForgetEndpointTest {
     }
     assertThat(current("fg-f", episode)).isTrue();
   }
+
+  /**
+   * #85, owner decision "all three": a selector by query over HTTP. The dry run lists what recall
+   * answers for the query and stays mandatory; the certificate names the query; /config describes
+   * the selector.
+   */
+  @Test
+  void aQuerySelectorPreviewsWhatRecallAnswersAndTheApplyStillNeedsTheDryRun() throws Exception {
+    var locker = store("fg-q", "semantic", "Gale's locker code is zqxv4471.");
+    var tea = store("fg-q", "semantic", "Riley drinks oolong tea every morning.");
+
+    send(
+            "/api/v1/memories/forget/apply",
+            Map.of("userId", "fg-q", "previewId", "none", "authority", "HUMAN"))
+        .andExpect(status().isConflict());
+    var preview =
+        json.readTree(
+            send(
+                    "/api/v1/memories/forget/preview",
+                    Map.of("userId", "fg-q", "query", "locker code"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ids", contains(locker)))
+                .andExpect(jsonPath("$.data.selector", is("query=\"locker code\"")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+
+    send(
+            "/api/v1/memories/forget/apply",
+            Map.of(
+                "userId",
+                "fg-q",
+                "previewId",
+                preview.path("data").path("previewId").asString(),
+                "authority",
+                "HUMAN"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.selector", is("query=\"locker code\"")))
+        .andExpect(jsonPath("$.data.forgotten", contains(locker)));
+    assertThat(current("fg-q", locker)).isFalse();
+    assertThat(current("fg-q", tea)).isTrue();
+
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/config"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.forgetSelectors", containsString("query=recall")))
+        .andExpect(jsonPath("$.data.forgetSelectors", containsString("dryRun=mandatory")));
+  }
 }

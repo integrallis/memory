@@ -1,0 +1,39 @@
+name: repetition-counter-strengthens-on-repeat
+source: "#85 owner decision (all three): strengthen on repetition as an admission counter (memory.server.admission.repetition-counter, MemoryStore.repetitionCounter, Repetitions); off by default, a repeated statement is an exact duplicate and leaves no trace; on, the memory it repeats counts it (memory.repetitions, outside content identity); /api/v1/config reports repetitionCounter"
+story: >-
+  I tell the server the same preference twice on a server at its defaults, and nothing records
+  that I repeated it. After a restart with the counter on, saying it again is still not a new
+  memory, but the memory I keep repeating now counts it.
+# Synthetic functional fixture, not a benchmark. No generation model. The switch changes at the
+# restart, so /config is read by steps, not server.config.
+server:
+  env:
+    MEMORY_ADMISSION_REPETITION_COUNTER: "false"
+  config:
+    facts: "false"
+steps:
+  - remember: {userId: jordan, authority: HUMAN, text: "Jordan prefers oolong tea."}
+    save: {tea: data.id}
+  - remember: {userId: jordan, authority: HUMAN, text: "Jordan prefers oolong tea."}
+    expect:
+      headers: {Memory-Decision: EXACT_DUPLICATE}
+  - get: {type: semantic, id: "${tea}", userId: jordan}
+    expect:
+      excludes: ["memory.repetitions"]
+  - config: {}
+    expect:
+      fields: {data.repetitionCounter: "false"}
+  - restart:
+      env: {MEMORY_ADMISSION_REPETITION_COUNTER: "true"}
+  - remember: {userId: jordan, authority: HUMAN, text: "Jordan prefers oolong tea."}
+    expect:
+      headers: {Memory-Decision: EXACT_DUPLICATE}
+  - remember: {userId: jordan, authority: HUMAN, text: "Jordan prefers oolong tea."}
+    expect:
+      headers: {Memory-Decision: EXACT_DUPLICATE}
+  - get: {type: semantic, id: "${tea}", userId: jordan}
+    expect:
+      contains: ["\"memory.repetitions\":\"2\""]
+  - config: {}
+    expect:
+      fields: {data.repetitionCounter: "true"}

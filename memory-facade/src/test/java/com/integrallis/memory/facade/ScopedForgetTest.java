@@ -429,6 +429,58 @@ class ScopedForgetTest {
   }
 
   /**
+   * #85, owner decision "all three": a selector by query. The dry run lists what recall answers
+   * for the query (at most CAP, read without touching), narrowed by any other condition; the apply
+   * still takes ids from that dry run, and the selector the certificate names is the query.
+   */
+  @Test
+  void aQuerySelectorListsWhatRecallAnswersAndTheApplyIsStillBoundToTheDryRun() {
+    remember("locker", "semantic", null, "Gale's locker code is zqxv4471.");
+    remember("tea", "semantic", null, "Riley drinks oolong tea every morning.");
+    remember("locker-note", "episodic", null, "Gale changed the locker code on Monday.");
+    var before = state();
+
+    var preview = memory.forgetPreview(SELF, JORDAN, ForgetSelector.ofQuery("locker code"));
+
+    assertThat(preview.ids()).contains("locker", "locker-note").doesNotContain("tea");
+    assertThat(preview.selector()).contains("query=\"locker code\"");
+    // A dry run is a read: no access write-back, no state change.
+    assertThat(state()).isEqualTo(before);
+    assertThat(memory.get(SELF, JORDAN, "locker").orElseThrow().accessCount()).isZero();
+
+    var narrowed =
+        memory.forgetPreview(
+            SELF,
+            JORDAN,
+            new ForgetSelector(
+                java.util.Optional.of("semantic"),
+                java.util.Optional.empty(),
+                java.util.Optional.empty(),
+                java.util.Optional.empty(),
+                java.util.Optional.of("locker code")));
+    assertThat(narrowed.ids()).containsExactly("locker");
+
+    assertThatExceptionOfType(IllegalArgumentException.class)
+        .isThrownBy(
+            () ->
+                memory.forgetApply(
+                    SELF, JORDAN, narrowed.previewId(), List.of("tea"), WriteAuthority.HUMAN, null));
+    var certificate =
+        memory.forgetApply(SELF, JORDAN, narrowed.previewId(), null, WriteAuthority.HUMAN, "gone");
+    assertThat(certificate.forgotten()).containsExactly("locker");
+    assertThat(certificate.selector()).contains("query=\"locker code\"").contains("type=semantic");
+    assertThat(current("locker")).isFalse();
+    assertThat(current("locker-note")).isTrue();
+  }
+
+  @Test
+  void aBlankQueryIsNoSelector() {
+    assertThatExceptionOfType(IllegalArgumentException.class)
+        .isThrownBy(() -> ForgetSelector.ofQuery("  "))
+        .withMessageContaining("query");
+  }
+
+  /**
    * Review of #454: a dry run lists at most CAP ids of what matched. Applying it without naming ids
    * must not quietly retire only the listed part, or a caller who read "105 matched" believes all
    * went: the apply is refused, nothing retired, and naming the ids retires exactly those.
