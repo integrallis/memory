@@ -56,7 +56,7 @@ a cell cannot pass because the operation does nothing) and as agent `coder` agai
 | `recall` (both, facade and store), `history`, `since`, `projection` | another agent's memories are filtered out; a grant lets up to `cap` through per read (`GRANT_USED`) |
 | `journal` | a line about a stored memory follows that memory's readability; a line naming no stored memory is shown only when the agent produced it ([the journal](#the-journal)); an agent never reads an `ACCESS_DENIED` line, its own refusals included, since a refusal names what was refused (#469 review) |
 | `get`, `verifications`, `journalHistory` | another agent's memory reads as absent (an empty answer, exactly as for a missing id) unless a grant covers it; the refusal is an `ACCESS_DENIED` journal line for operators (#469 review, superseding the `AccessDeniedException` #83 chose) |
-| `remember`, `admit` | a memory naming another agent is refused: an agent writes as itself. A memory whose id is held by a record the writer may not reach (another agent's private memory; with isolation off too, a record private to another user or above the writer's clearance) is refused, `the id '<id>' is already in use`, the answer for an id the writer reads through a grant, and the record is untouched; the refusal is the writer's own journal line. This holds for every path that admits a caller-chosen id: `supersede`'s replacement, promotion, the OKF import, projection write-back (#613, `HiddenIdCollisionTest`) |
+| `remember`, `admit` | a memory naming another agent is refused: an agent writes as itself. A memory whose id is held by a record the writer may not reach (another agent's private memory; with isolation off too, a record private to another user or above the writer's clearance) is refused, `the id '<id>' is already in use`, the answer for an id the writer reads through a grant, and the record is untouched; the refusal's journal line is shown to the record's readers and to the agent that wrote it. This holds for every path that admits a caller-chosen id: `supersede`'s replacement, promotion, the OKF import, projection write-back (#613, `HiddenIdCollisionTest`) |
 | `supersede`, `verify`, both `invalidate`s, `retireInFavourOf` | on another agent's memory the agent may not read, answered as for a missing id (`supersede` throws `NoSuchElementException`, the others return `false` or empty) and journalled for operators (#469 review); on one it reads through a grant, refused (`AccessDeniedException`): grants are read grants and never open a write |
 | `applyEvent` | refused whole when any claim it would close is another agent's |
 | `erase`, `dream`, `proposal` | refused: segment-wide, so the user's (or a non-agent principal's) to run |
@@ -106,8 +106,10 @@ below has been measured.
 > agent's such lines, and no line that names no agent.
 
 A refused candidate whose id the segment already held (`the id '<id>' is already in use`, #613)
-names that id, but its line is a refused candidate's line, not a line about the record holding the
-id, so the writer sees its own refusal whether it may read that record or not.
+names that id, so the line follows the record holding it: it is shown to those who may read that
+record, and to the agent that wrote the candidate, which sees its own refusal whether it may read the
+record or not. A user's or service's refusal line names no writer, so only the record's readers see
+it; the writer's own answer already said the id was taken.
 
 A line's `agent` is the agent component of the scope its memory, staged memory or task was written
 under ([journal-format.md](journal-format.md)). An excluded agent is shown nothing of such a line,
