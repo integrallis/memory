@@ -90,4 +90,36 @@ class ProjectionConstructionTest {
       assertThat(served).isEqualTo(rendered);
     }
   }
+
+  /**
+   * Review of #606 after #594: the write path's re-render ({@link Memory#syncProjection}) writes
+   * the same {@code index.md} as {@link Memory#projection} serves, construction keys included, on
+   * the first sync and on one that admitted an edit.
+   */
+  @Test
+  void aSyncsReRenderWritesTheIndexTheServedProjectionHas() throws Exception {
+    try (var memory =
+        Memory.builder().embedder(EMBEDDER).clock(Clock.fixed(T0, ZoneOffset.UTC)).build()) {
+      memory.engine().construction(BUILT);
+      memory.remember(
+          JORDAN_SELF,
+          MemoryRecord.create(
+              "standup", JORDAN, "semantic", "Standup is at 9.", Map.of("authority", "HUMAN"), T0));
+      var synced = dir.resolve(".memory");
+
+      memory.syncProjection(JORDAN_SELF, JORDAN, synced);
+      var first = Files.readString(synced.resolve("index.md"));
+      assertThat(first)
+          .contains("memory.construction.fingerprint: \"" + BUILT.fingerprint() + "\"")
+          .isEqualTo(memory.projection(JORDAN_SELF, JORDAN).get("index.md"));
+
+      var file = synced.resolve("standup.md");
+      Files.writeString(file, Files.readString(file).replace("at 9.", "at 9:30."));
+      var report = memory.syncProjection(JORDAN_SELF, JORDAN, synced);
+
+      assertThat(report.changes()).isNotEmpty();
+      assertThat(Files.readString(synced.resolve("index.md")))
+          .isEqualTo(memory.projection(JORDAN_SELF, JORDAN).get("index.md"));
+    }
+  }
 }
