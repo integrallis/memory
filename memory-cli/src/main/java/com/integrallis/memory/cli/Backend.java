@@ -19,6 +19,7 @@ import com.integrallis.memory.api.admission.AdmissionJournal;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
@@ -66,6 +67,28 @@ public interface Backend extends AutoCloseable {
    * @return the memories, best first
    */
   List<CliRecord> recall(Recall request);
+
+  /**
+   * Recalls as {@link #recall}, each memory with its {@code explain} (#71): what each signal
+   * contributed to its rank, as REST's search with {@code explain: true} reports it.
+   *
+   * @return the memories, best first, each with its explanation
+   */
+  List<Explained> recallExplained(Recall request);
+
+  /**
+   * A recalled memory and its {@code explain}: {@code signals} (each ranking that placed it, then
+   * {@code fusion}, as {@code {rank, score}}) and {@code window} when the query named one.
+   *
+   * @param record the memory
+   * @param explain its explanation
+   */
+  record Explained(CliRecord record, Map<String, Object> explain) {
+    public Explained {
+      Objects.requireNonNull(record, "record");
+      explain = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(explain));
+    }
+  }
 
   /** One version by id, if the principal's segment holds it. */
   Optional<CliRecord> get(String id);

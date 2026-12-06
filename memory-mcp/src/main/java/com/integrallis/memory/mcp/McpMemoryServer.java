@@ -138,6 +138,7 @@ public final class McpMemoryServer {
     return switch (memoryType) {
       case "integer" -> "integer";
       case "array" -> "array";
+      case "boolean" -> "boolean";
       default -> "string";
     };
   }

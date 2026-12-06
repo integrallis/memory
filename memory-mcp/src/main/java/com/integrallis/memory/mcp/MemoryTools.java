@@ -140,7 +140,13 @@ public final class MemoryTools {
                 Parameter.optional(
                     "agentId",
                     "string",
-                    "The agent making the call, when an agent acts for the user (#83)")),
+                    "The agent making the call, when an agent acts for the user (#83)"),
+                Parameter.optional(
+                    "explain",
+                    "boolean",
+                    "true ends each result with what each signal contributed to its rank: every"
+                        + " ranking that placed it, then fusion, as rank and score (default"
+                        + " false)")),
             this::search),
         new MemoryToolSpec(
             "memory_source_search",
@@ -448,13 +454,24 @@ public final class MemoryTools {
               limit = retrieveNum.get();
             }
           }
+          // #71: explain records what each signal contributed, for the results served only.
+          var trace = bool(args, "explain") ? new com.integrallis.memory.core.RecallTrace() : null;
           var results =
-              memory.recall(
-                  principal(args),
-                  MemoryScope.of(tenant, userId),
-                  text(args, "query", null),
-                  Math.max(1, limit),
-                  filter);
+              trace == null
+                  ? memory.recall(
+                      principal(args),
+                      MemoryScope.of(tenant, userId),
+                      text(args, "query", null),
+                      Math.max(1, limit),
+                      filter)
+                  : memory.recall(
+                      principal(args),
+                      MemoryScope.of(tenant, userId),
+                      text(args, "query", null),
+                      Math.max(1, limit),
+                      filter,
+                      true,
+                      trace);
           if (results.isEmpty()) {
             return "No memories found.";
           }
@@ -467,8 +484,11 @@ public final class MemoryTools {
                 .append(" (id ")
                 .append(record.id())
                 .append(")")
-                .append(provenance(record))
-                .append('\n');
+                .append(provenance(record));
+            if (trace != null) {
+              out.append(" explain ").append(json(trace.explanation(record.id())));
+            }
+            out.append('\n');
           }
           return out.toString().stripTrailing();
         });
@@ -789,6 +809,62 @@ public final class MemoryTools {
       return fallback;
     }
     return String.valueOf(value);
+  }
+
+  /**
+   * An optional boolean argument: absent is false; true or "true" is true; anything else refused.
+   */
+  private static boolean bool(Map<String, Object> args, String key) {
+    var value = args.get(key);
+    if (value == null) {
+      return false;
+    }
+    if (value instanceof Boolean flag) {
+      return flag;
+    }
+    return switch (String.valueOf(value).trim().toLowerCase(java.util.Locale.ROOT)) {
+      case "true" -> true;
+      case "false", "" -> false;
+      default ->
+          throw new IllegalArgumentException(key + " must be true or false, not '" + value + "'");
+    };
+  }
+
+  /**
+   * An explanation as compact JSON, written here because this module carries no serialization
+   * library: maps, strings and numbers are all an explanation holds.
+   */
+  private static String json(Object value) {
+    if (value instanceof Map<?, ?> map) {
+      var out = new StringBuilder("{");
+      var first = true;
+      for (var entry : map.entrySet()) {
+        out.append(first ? "" : ",").append(json(String.valueOf(entry.getKey()))).append(':');
+        out.append(json(entry.getValue()));
+        first = false;
+      }
+      return out.append('}').toString();
+    }
+    if (value instanceof Number) {
+      return String.valueOf(value);
+    }
+    var text = String.valueOf(value);
+    var out = new StringBuilder("\"");
+    for (var c : text.toCharArray()) {
+      switch (c) {
+        case '"' -> out.append("\\\"");
+        case '\\' -> out.append("\\\\");
+        case '\n' -> out.append("\\n");
+        default -> {
+          if (c < 0x20) {
+            out.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) c));
+          } else {
+            out.append(c);
+          }
+        }
+      }
+    }
+    return out.append('"').toString();
   }
 
   private static int integer(Map<String, Object> args, String key, int fallback) {

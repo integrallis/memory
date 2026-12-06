@@ -32,6 +32,8 @@ import org.junit.jupiter.api.Test;
  */
 class MemoryToolsExplainTest {
 
+  // A hashing embedder: unrelated texts are orthogonal, so the semantic channel finds nothing and
+  // the keyword channel is the one that ranks; the assertions read that channel.
   private static final com.integrallis.memory.api.inference.Embedder EMBEDDER =
       new com.integrallis.memory.api.inference.Embedder() {
         @Override
@@ -95,7 +97,8 @@ class MemoryToolsExplainTest {
           call(tools, "memory_search", Map.of("userId", "kai", "query", "ferry", "explain", true));
       assertThat(explained)
           .contains("The ferry leaves at noon.")
-          .contains("explain {\"signals\":{\"semantic\":{\"rank\":1,\"score\":")
+          .contains("explain {\"signals\":{")
+          .contains("\"lexical\":{\"rank\":1,\"score\":")
           .contains("\"fusion\":{\"rank\":1,\"score\":");
     }
   }
@@ -122,7 +125,7 @@ class MemoryToolsExplainTest {
       assertThat(explained).contains("Coder: the ferry ticket.").doesNotContain("Planner");
       // One served result, so one explanation, and its ranks count only what the coder may read.
       assertThat(explained.split("explain \\{", -1)).hasSize(2);
-      assertThat(explained).contains("\"semantic\":{\"rank\":1,");
+      assertThat(explained).contains("\"lexical\":{\"rank\":1,");
     }
   }
 }

@@ -21,8 +21,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   search with `explain: true` returns each result's `explain`: `signals` (each channel that
   ranked it, `semantic`, `lexical`, `source-semantic`, `source-lexical`, `temporalWindow`,
   `entity`, and `fusion`, as `{rank, score}`) and `window` when one was read; without the field
-  the response is unchanged. Facade: `Memory.recall(..., RecallTrace)` and `Memory.recallWithManifest(..., RecallTrace)`; the trace is #519's `RecallTrace`, which also records the manifest's exclusions. Not done: relative-date
-  normalisation at ingest, entity embeddings, `explain` on the CLI and MCP, and the
+  the response is unchanged. Facade: `Memory.recall(..., RecallTrace)` and `Memory.recallWithManifest(..., RecallTrace)`; the trace is #519's `RecallTrace`, which also records the manifest's exclusions. The CLI's `recall --explain` (embedded and remote) and the MCP
+  `memory_search` tool's `explain` argument (off by default) report the same `explain` for the
+  results served. Not done: relative-date normalisation at ingest, entity embeddings, and the
   budget-matched benchmark arms. On the first 20 LongMemEval-S temporal-reasoning questions the
   parser reads a window from 1 (`TimeWindowParserTest`). `FusionListsRecallTest`,
   `FusionListsFacadeTest`, `FusionListsOnHttpTest`, `FusionListsOffHttpTest`, e2e scenarios

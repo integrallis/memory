@@ -86,6 +86,13 @@ final class ReadCommands {
     @Option(names = "--touch", description = "Record each read (off by default).")
     boolean touch;
 
+    @Option(
+        names = "--explain",
+        description =
+            "Report what each signal contributed to each result's rank: every ranking that placed"
+                + " it, then fusion, as rank and score (off by default).")
+    boolean explain;
+
     @Override
     CliDocument run(Backend backend) {
       if (limit <= 0) {
@@ -93,19 +100,32 @@ final class ReadCommands {
       }
       var known = instant("--known-at", knownAt);
       var valid = instant("--as-of", asOf).or(() -> known);
+      var request =
+          new Backend.Recall(query, limit, valid, known, Optional.ofNullable(type), touch);
+      // #71: with --explain, each result carries what each signal contributed, as REST reports it.
       var recalled =
-          backend.recall(
-              new Backend.Recall(query, limit, valid, known, Optional.ofNullable(type), touch));
+          explain
+              ? backend.recallExplained(request)
+              : backend.recall(request).stream()
+                  .map(record -> new Backend.Explained(record, Map.of()))
+                  .toList();
       var now = Instant.now();
       var items = new ArrayList<Map<String, Object>>();
       var text = new StringBuilder();
       var rank = 1;
-      for (var record : recalled) {
+      for (var explained : recalled) {
+        var record = explained.record();
         var item = new LinkedHashMap<String, Object>();
         item.put("rank", rank);
         item.putAll(record.fields(now));
+        if (explain) {
+          item.put("explain", explained.explain());
+        }
         items.add(item);
         text.append(rank).append(". ").append(record.line(now)).append('\n');
+        if (explain) {
+          text.append("   explain: ").append(explained.explain()).append('\n');
+        }
         rank++;
       }
       return CliDocument.list("recall", "memory", items, text.toString());

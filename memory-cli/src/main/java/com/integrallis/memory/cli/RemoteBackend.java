@@ -156,6 +156,28 @@ final class RemoteBackend implements Backend {
 
   @Override
   public List<CliRecord> recall(Recall request) {
+    return records(send("POST", "/api/v1/memories/search", searchBody(request), Map.of()).data());
+  }
+
+  /** {@code POST /api/v1/memories/search} with {@code explain: true} (#71). */
+  @Override
+  public List<Explained> recallExplained(Recall request) {
+    var body = searchBody(request);
+    body.put("explain", true);
+    var explained = new ArrayList<Explained>();
+    var data = send("POST", "/api/v1/memories/search", body, Map.of()).data();
+    if (data != null) {
+      for (var node : data) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> explain = JSON.convertValue(node.path("explain"), Map.class);
+        explained.add(
+            new Explained(CliRecord.fromServer(node), explain == null ? Map.of() : explain));
+      }
+    }
+    return explained;
+  }
+
+  private Map<String, Object> searchBody(Recall request) {
     var body = principalBody();
     body.put("query", request.query());
     body.put("limit", request.k());
@@ -163,7 +185,7 @@ final class RemoteBackend implements Backend {
     request.asOf().ifPresent(at -> body.put("validAt", at.toString()));
     request.knownAt().ifPresent(at -> body.put("knownAt", at.toString()));
     body.put("touch", request.touch());
-    return records(send("POST", "/api/v1/memories/search", body, Map.of()).data());
+    return body;
   }
 
   @Override

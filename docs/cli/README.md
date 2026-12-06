@@ -276,6 +276,11 @@ whose items (kind `memory`) carry a `rank`. **It writes nothing.** Recall used t
 - `-t`, `--type` TYPE: only memories of this type.
 - `--touch`: record each read. The memories returned are the same either way; only the stored
   access count and last access differ afterwards.
+- `--explain`: each item also carries `explain`, as the REST search's `explain: true` gives it:
+  `signals`, every ranking that placed it (`semantic`, `lexical`, `source-semantic`,
+  `source-lexical`, `temporalWindow`, `entity`) then `fusion`, each as `{rank, score}`, and
+  `window` when the query named a time window (#71). Only results the principal is served are
+  explained. The same in both modes.
 
 ### `memory get`
 
