@@ -258,6 +258,11 @@ class CandidateAccessTest {
           java.util.Map.entry(
               "flagDerived", "the derived-source cascade after the writer's own retirement"),
           java.util.Map.entry(
+              "hiddenIdRefusal",
+              "reads the record stored under the candidate's own id past the view, to refuse a"
+                  + " write that would replace it (#613); it answers only refused or not, in"
+                  + " words naming no owner, and compares nothing"),
+          java.util.Map.entry(
               "requireDerivationWithinSegment",
               "returns at once for a caller's view, so a cited id answers the same wherever it"
                   + " is; under a system view it refuses a source in another segment"));

@@ -620,12 +620,29 @@ public final class Memory implements AutoCloseable {
                             .ACCESS_DENIED)
         .filter(
             entry ->
-                stored.test(entry.recordId())
+                stored.test(entry.recordId()) && !refusedIdInUse(entry)
                     ? readable.test(entry.recordId())
                     : !isolatedAgent || entry.agent().filter(who.id()::equals).isPresent())
         .filter(entry -> clearedFor(who, entry))
         .map(entry -> withoutUnreadableOther(entry, stored, readable))
         .toList();
+  }
+
+  /**
+   * Whether {@code entry} is the refusal of a candidate whose id the segment already held (#613).
+   * It names that id, but it is about the refused candidate, which was never stored, not about the
+   * record holding the id: read as a line about that record, the writer would not be shown its own
+   * refusal when the record is one it may not read, and would be shown it when it may, so the
+   * journal would tell the writer what the refusal does not. It follows the rule for lines naming
+   * no stored memory, as every other refused candidate's line does.
+   */
+  private static boolean refusedIdInUse(
+      com.integrallis.memory.api.admission.AdmissionJournal.Entry entry) {
+    return entry.outcome() == com.integrallis.memory.api.admission.AdmissionJournal.Outcome.REFUSED
+        && entry.otherId().isEmpty()
+        && entry
+            .detail()
+            .startsWith(com.integrallis.memory.core.MemoryStore.idInUse(entry.recordId()));
   }
 
   /** What a journal line says in place of a record id its reader may not read (#493). */

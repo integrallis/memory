@@ -3886,6 +3886,10 @@ public final class MemoryStore implements AutoCloseable {
       Instant now,
       GateAnswer gateAnswer,
       CandidateAccess access) {
+    // #613: a write under the id of a stored record this writer may not reach would replace that
+    // record (keys name the segment and the id only). Refused where the decision would write, so a
+    // decision that stores nothing (a duplicate) answers as it would for a free id.
+    var refusedId = hiddenIdRefusal(candidate, access);
     // Both questions below are key lookups, and both used to be answered by decoding the whole
     // segment. That cost O(n) per admission and O(n^2) to ingest one document — measured at 4.1x
     // per doubling — which was invisible until fact extraction made a segment 20,000 records and
@@ -3944,6 +3948,9 @@ public final class MemoryStore implements AutoCloseable {
         // incumbent rather than retiring it. Default (no predicate set) is backward-compatible:
         // every type is treated as conflict-bearing.
         if (typeConflictBearing != null && !typeConflictBearing.test(candidate.typeId())) {
+          if (refusedId != null) {
+            return refusedId;
+          }
           write(candidate, embedding, access);
           return new AdmissionDecision.Admitted(candidate);
         }
@@ -4033,6 +4040,9 @@ public final class MemoryStore implements AutoCloseable {
             var similarEnough =
                 incumbentVector.isPresent() && similarity >= settings.updateGateThreshold();
             if (!signalled || !similarEnough) {
+              if (refusedId != null) {
+                return refusedId;
+              }
               write(candidate, embedding, access);
               return new AdmissionDecision.PossibleUpdate(
                   candidate,
@@ -4066,6 +4076,9 @@ public final class MemoryStore implements AutoCloseable {
                                 incumbent.contentHash(),
                                 settings.writerId(),
                                 now)));
+            if (refusedId != null) {
+              return refusedId;
+            }
             write(bounded, embedding, access);
             return new AdmissionDecision.Contradicts(bounded, incumbent.id());
           }
@@ -4074,6 +4087,9 @@ public final class MemoryStore implements AutoCloseable {
           // the incumbent is still written — discarding raw memory is something this store never
           // does — but it does not get to close the incumbent's validity.
           if (!trustAllowsRetiring(candidateTrust, incumbentTrustLevel)) {
+            if (refusedId != null) {
+              return refusedId;
+            }
             write(candidate, embedding, access);
             return new AdmissionDecision.ContradictsUntrusted(
                 candidate, incumbent.id(), candidateTrust, incumbentTrustLevel);
@@ -4086,6 +4102,9 @@ public final class MemoryStore implements AutoCloseable {
             // Admitted, not superseding: stored beside the incumbent, which keeps its validity --
             // the same shape as an under-trusted claim, for an authority the scope does not let
             // retire what is already there (#22).
+            if (refusedId != null) {
+              return refusedId;
+            }
             write(candidate, embedding, access);
             return new AdmissionDecision.SupersessionDenied(
                 candidate, incumbent.id(), writer.get());
@@ -4103,6 +4122,9 @@ public final class MemoryStore implements AutoCloseable {
           // must not be swapped — closing an interval at wall-clock time while opening it at
           // document time produces a record like "[until 2026-09-06T13:46]" beside one like
           // "[until 2000-01-01T00:00:02]", which a preflight print caught.
+          if (refusedId != null) {
+            return refusedId;
+          }
           writeWithExistingEmbedding(
               incumbent
                   .withValidity(incumbent.validity().invalidate(claim))
@@ -4129,12 +4151,18 @@ public final class MemoryStore implements AutoCloseable {
                 .map(record -> record.typeId().equals(candidate.typeId()))
                 .orElse(false);
         if (sameType) {
+          if (refusedId != null) {
+            return refusedId;
+          }
           write(candidate, embedding, access);
           return new AdmissionDecision.NearDuplicate(candidate, neighbour.id(), neighbour.score());
         }
       }
     }
 
+    if (refusedId != null) {
+      return refusedId;
+    }
     write(candidate, embedding, access);
     return new AdmissionDecision.Admitted(candidate);
   }
@@ -5699,6 +5727,12 @@ public final class MemoryStore implements AutoCloseable {
                 replacement.scope());
         if (quotaRefusal != null) {
           return decided(new AdmissionDecision.Refused(replacement, quotaRefusal), governor, now);
+        }
+        // #613: settled before the close, as every other reason the replacement might not be
+        // stored is (#15): a replacement under a hidden id is refused with the old version current.
+        var refusedId = hiddenIdRefusal(replacement, access);
+        if (refusedId != null) {
+          return decided(refusedId, governor, now);
         }
       }
       var successorId = openDuplicate != null ? openDuplicate.id() : replacement.id();
@@ -9090,12 +9124,48 @@ public final class MemoryStore implements AutoCloseable {
   private void write(MemoryRecord record, float[] embedding, CandidateAccess access) {
     requireWriteLock();
     requireStorableId(record.id());
+    // #613: every decision that writes for a caller refuses a hidden id first
+    // (hiddenIdRefusal); a path that reaches here without doing so must fail, never overwrite.
+    if (hiddenIdRefusal(record, access) != null) {
+      throw new IllegalStateException(
+          "a write for access view "
+              + access.id()
+              + " would replace a stored record it may not reach; refuse it first (#613)");
+    }
     requireDerivationWithinSegment(record, access);
     requireOwnedSupersessionMarker(record);
     putRecord(keyOf(record.scope(), record.id()), record);
     reindexLookups(record);
     index.upsert(record, embedding);
     textIndex.ifPresent(text -> text.index(record));
+  }
+
+  /**
+   * The reason a write under an id the segment already holds is refused (#613): the same words
+   * whether the writer may read the record or not, and whoever owns it, so the answer names no
+   * owner and does not say the record is hidden.
+   */
+  public static String idInUse(String id) {
+    return "the id '" + id + "' is already in use";
+  }
+
+  /**
+   * The refusal of {@code candidate} when its id names a stored record of the segment, current or
+   * closed, that {@code access} does not admit (#613), else null. The store keys a record by its
+   * segment and id only, so such a write would replace a record the writer may not read or write:
+   * another agent's private memory, another user's private one, one above the writer's clearance.
+   * The engine's own writes ({@link CandidateAccess#system()}) are never refused here.
+   */
+  private AdmissionDecision.Refused hiddenIdRefusal(
+      MemoryRecord candidate, CandidateAccess access) {
+    if (access.system()) {
+      return null;
+    }
+    var stored = get(candidate.scope(), candidate.id());
+    if (stored.isEmpty() || access.admits().test(stored.get())) {
+      return null;
+    }
+    return new AdmissionDecision.Refused(candidate, idInUse(candidate.id()));
   }
 
   /**

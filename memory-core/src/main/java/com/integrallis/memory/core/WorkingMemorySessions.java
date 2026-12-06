@@ -2980,13 +2980,19 @@ public final class WorkingMemorySessions {
     return keys.isEmpty() ? allOffered : String.join(",", keys);
   }
 
-  /** The same grounded text under the same type in the same segment is the same memory. */
+  /** The same grounded text under the same type, segment and agent is the same memory. */
   private static String deterministicId(MemoryScope scope, String typeId, String text) {
+    // The store keys a record by its segment and id, so an id naming only the segment and the text
+    // gave two agents saying the same words one id, and the second promotion replaced the first
+    // agent's record (#613). An agent's staged memory mixes the agent in; one with no agent keeps
+    // the id it always had.
+    var named =
+        scope.agentId().map(agent -> scope.segmentKey() + SEP + agent).orElse(scope.segmentKey());
     try {
       var digest =
           java.security.MessageDigest.getInstance("SHA-256")
               .digest(
-                  (scope.segmentKey() + SEP + typeId + SEP + text)
+                  (named + SEP + typeId + SEP + text)
                       .getBytes(java.nio.charset.StandardCharsets.UTF_8));
       return "x-" + java.util.HexFormat.of().formatHex(digest, 0, 12);
     } catch (java.security.NoSuchAlgorithmException e) {

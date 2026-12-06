@@ -4,6 +4,30 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- **Security fix:** a write under the id of a record the writer may not reach no longer replaces
+  that record (#613). The store keys a record by its segment and id only, and admission compared
+  ids only within the writer's view, so under agent privacy an agent remembering (or superseding
+  into) the id of another agent's private record replaced it, gone from current memory and from
+  history. The same happened to a record private to another user, or above the writer's clearance.
+  Admission (`MemoryStore.admit`, `admitForSupersession`, and with them `Memory.remember`,
+  `SecuredMemoryStore.admit`, session promotion, task settlement, the OKF import and projection
+  write-back) and `supersede`'s replacement now refuse such a write with
+  `AdmissionDecision.Refused`, reason `the id '<id>' is already in use`
+  (`MemoryStore.idInUse`, the words projection write-back already used for a visible id), at the
+  point the decision would write: a write that stores nothing (an exact duplicate, a quota
+  refusal) answers as it does for a free id, and a refused supersession closes nothing. The answer
+  names no owner and is the same for an id the writer reads through a grant but may not write. Over
+  REST a refused write is the 403 every refused admission gets. The refusal's journal line is read
+  as a refused candidate's line, not as a line about the record holding the id, so the writer sees
+  its own refusal whether it may read that record or not, and another agent does not see it. The
+  engine's `write` now throws rather than replace a record outside the caller's view, should a path
+  reach it without the check. A promoted session memory's id (`x-...`) now mixes in the agent when
+  the staged memory has one, so two agents saying the same words keep a record each instead of one
+  agent's promotion being refused (which would tell it another agent said them); memories with no
+  agent keep the id they had. The refusal still tells the writer the id is taken, which a write
+  that succeeds would not; the store cannot both refuse and keep that from the writer. Tenants
+  never collided (keys name the tenant). `HiddenIdCollisionTest` (memory-facade),
+  `HiddenIdCollisionHttpTest` (memory-server), e2e scenario 250.
 - Supersession can be scoped to memory types (#39, code part).
   `memory.server.admission.supersede-types`, or the optional profile key
   `admission.supersede-types`, is a comma list of type ids; a claim of a listed type retires the

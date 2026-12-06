@@ -249,6 +249,14 @@ class HiddenIdCollisionTest {
     assertThat(decision).isInstanceOf(AdmissionDecision.Refused.class);
     assertThat(memory.engine().get(JORDAN, "j1").orElseThrow().content())
         .isEqualTo("Jordan's PIN hint is the dog's name.");
+    // Dana is shown her own refusal, as she is shown any refused candidate's line, though she may
+    // not read the record holding the id.
+    assertThat(memory.journal(dana, JORDAN).orElseThrow())
+        .anyMatch(
+            e ->
+                e.recordId().equals("j1")
+                    && e.outcome() == AdmissionJournal.Outcome.REFUSED
+                    && e.detail().equals(((AdmissionDecision.Refused) decision).reason()));
   }
 
   /** A record above the writer's clearance is hidden from it, and so is its id. */
