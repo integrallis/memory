@@ -98,6 +98,12 @@ final class WorkingMemoryTurns {
         .serialized(
             scope,
             () -> {
+              // An erasure deletes the session under the segment's exclusion, which this lock
+              // waits for: a session gone by now was erased (or deleted) while its events were
+              // being decided, and none of them is written back (#445 review, P8, P14).
+              if (repository.findById(session.id()) == null) {
+                return null;
+              }
               var epoch = memory.engine().erasureEpoch(scope);
               var ledger = repository.ledger(session.id());
               var handled = new HashSet<>(ledger.handled());
@@ -106,6 +112,12 @@ final class WorkingMemoryTurns {
                 for (var old : repository.findEvents(session.id(), EventFilter.all())) {
                   if (!fresh.contains(old.getId()) && handled.add(old.getId())) {
                     decided.add(old.getId());
+                  }
+                }
+                // Whatever is being appended now and was not appended just now predates it too.
+                for (var event : events) {
+                  if (!fresh.contains(event.getId()) && handled.add(event.getId())) {
+                    decided.add(event.getId());
                   }
                 }
               }
