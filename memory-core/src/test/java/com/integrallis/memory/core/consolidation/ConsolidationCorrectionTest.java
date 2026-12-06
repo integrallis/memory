@@ -458,4 +458,27 @@ class ConsolidationCorrectionTest {
     assertThat(tier.onAdmission(duplicate, at(3))).isEmpty();
     assertThat(calls.get()).isEqualTo(before);
   }
+
+  /**
+   * #561: a host that offers what was admitted after the write (the server, after a promotion
+   * admitted several records) may build the tier over records it is then offered. They still
+   * complete a section at their own offer, and a record a section already condenses is not
+   * condensed again when its offer arrives.
+   */
+  @Test
+  void aTierBuiltOverRecordsItIsThenOfferedCondensesEachOnce() {
+    var first = claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1));
+    var second = claim("c2", "maria", "residence", "Maria lives in Lisbon.", at(2));
+    var late = tier();
+
+    assertThat(late.onAdmission(first, at(3))).hasSize(1);
+    assertThat(late.onAdmission(second, at(3))).isEmpty();
+    assertThat(currentSummaries())
+        .singleElement()
+        .satisfies(
+            section ->
+                assertThat(section.content())
+                    .containsOnlyOnce("Jordan works at Initech.")
+                    .containsOnlyOnce("Maria lives in Lisbon."));
+  }
 }

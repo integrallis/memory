@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.inference.Summarizer;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -151,5 +152,33 @@ class ConsolidationFailureHttpTest {
 
     assertThat(statuses).containsOnly(201);
     assertThat(failures()).isGreaterThan(before);
+  }
+
+  /**
+   * #561: a promotion reaches the tier through the engine's governor, after its admissions, and a
+   * tier that fails there neither fails the promotion nor undoes what it admitted.
+   */
+  @Test
+  void aFailedConsolidationNeverFailsThePromotionThatTriggeredIt() throws Exception {
+    var before = failures();
+    for (var text : List.of("I moved to Lisbon last spring.", "I bought a red bike.")) {
+      send(
+              "/api/v1/sessions/s1/messages",
+              Map.of("userId", "cfail-promote", "role", "user", "content", text))
+          .andExpect(status().isCreated());
+    }
+
+    var promoted =
+        mvc.perform(post("/api/v1/sessions/s1/promote").param("userId", "cfail-promote"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    assertThat(json.readTree(promoted).path("data").path("promoted").asInt()).isEqualTo(2);
+    assertThat(search("cfail-promote", null, "Lisbon red bike"))
+        .contains("Lisbon")
+        .contains("red bike");
+    assertThat(failures()).as("the tier was reached, and failed").isGreaterThan(before);
   }
 }
