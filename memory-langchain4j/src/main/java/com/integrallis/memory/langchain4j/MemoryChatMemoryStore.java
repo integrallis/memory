@@ -193,11 +193,13 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
    * WorkingMemorySessions#extendWindow}). The cost is a turn stored twice where the window repeats
    * stored turns without continuing them, for instance a window of new objects that slid past the
    * front of the conversation. So a {@code MessageWindowChatMemory.set} with new objects on a
-   * conversation that already holds turns adds to them; to replace a conversation, clear it first
-   * ({@link #deleteMessages}), which also discards the session's staged memories. A window whose
-   * messages come from more than one read is saved as a change to all of them (#555): the turns any
-   * of those reads handed out and the window left out are evicted, its new messages are appended,
-   * and a turn another writer stored after those reads stays.
+   * conversation that already holds turns adds to them; to replace a conversation and keep its
+   * staged memories, call {@link #replaceMessages}; clearing it first ({@link #deleteMessages})
+   * also discards the session's staged memories. A window whose messages come from more than one
+   * read is saved as a change to all of them (#555): the turns any of those reads handed out and
+   * the window left out are evicted, and its new messages are appended. A turn another writer
+   * stored after the newest of those reads stays; one stored between two of them is evicted when a
+   * later read handed it out and the window left it out.
    */
   @Override
   public void updateMessages(Object memoryId, List<ChatMessage> messages) {
@@ -214,20 +216,7 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     // Each new turn is claimed or attributed in the step that stores it, under the session's lock
     // and before it is written, so no extraction pass reads it before it is held as its
     // invocation's (#349); a system message belongs to no invocation.
-    var turns = provider.turns();
-    java.util.function.Consumer<List<MemoryMessage>> attribute =
-        fresh -> {
-          for (var turn : fresh) {
-            if (turn.role() == MemoryMessage.Role.USER) {
-              turns.claimQuestion(scope, turn);
-            } else if (turn.role() != MemoryMessage.Role.SYSTEM) {
-              turns.attribute(scope, turn);
-            }
-          }
-          if (turns.tracks(scope)) {
-            provider.busy(scope);
-          }
-        };
+    var attribute = attribution(scope);
     var reads = provider.storeReads();
     var keptIds = new HashSet<String>();
     var addedMessages = new ArrayList<ChatMessage>();
@@ -282,6 +271,61 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
             }
           }
         });
+  }
+
+  /**
+   * The step that claims or attributes each new turn a save stores to the invocation on this thread
+   * (#349), under the session's lock and before it is written; a system message belongs to no
+   * invocation.
+   */
+  private java.util.function.Consumer<List<MemoryMessage>> attribution(MemoryScope scope) {
+    var turns = provider.turns();
+    return fresh -> {
+      for (var turn : fresh) {
+        if (turn.role() == MemoryMessage.Role.USER) {
+          turns.claimQuestion(scope, turn);
+        } else if (turn.role() != MemoryMessage.Role.SYSTEM) {
+          turns.attribute(scope, turn);
+        }
+      }
+      if (turns.tracks(scope)) {
+        provider.busy(scope);
+      }
+    };
+  }
+
+  /**
+   * Replaces the conversation's transcript with {@code messages} and keeps the session's staged
+   * memories, its summary and its data (#555; what a save did before #539, #294). This is the way
+   * to replace a conversation: {@link #updateMessages} with a window of new objects adds to what is
+   * stored, and clearing first ({@link #deleteMessages}) also discards the staged memories, which
+   * otherwise leave working memory only through promotion or expiry.
+   *
+   * <p><b>Concurrent writers.</b> This is an explicit replacement, not a change to a read: every
+   * turn stored at the moment it runs, including turns other writers or invocations stored after
+   * the caller last read the conversation, is replaced by {@code messages}. Call it when the
+   * application means to discard the conversation's current turns, not to save a window computed
+   * from an earlier read; {@link #updateMessages} keeps other writers' turns.
+   *
+   * <p>A message equal in role and words to a stored turn keeps that turn, with its timestamp and
+   * its extraction mark ({@link WorkingMemorySessions#replaceMessages}); every other message is a
+   * new turn. A failed or hidden turn stays in the transcript, out of the window LangChain4j reads,
+   * as it does on every save. On a store from a provider, a new turn saved on an invocation's
+   * thread is attributed to that invocation, as {@link #updateMessages} attributes one.
+   *
+   * @param memoryId the conversation, as LangChain4j names it
+   * @param messages the conversation's new window, in order
+   */
+  public void replaceMessages(Object memoryId, List<ChatMessage> messages) {
+    Objects.requireNonNull(messages, "messages");
+    var now = clock.instant();
+    var scope = scopes.resolve(memoryId);
+    if (provider == null) {
+      sessions.replaceMessages(scope, turnsOf(messages, now), now);
+      return;
+    }
+    SessionProviders.sweepAll(sessions);
+    sessions.replaceMessages(scope, turnsOf(messages, now), now, attribution(scope));
   }
 
   private static List<MemoryMessage> turnsOf(List<ChatMessage> messages, java.time.Instant now) {
