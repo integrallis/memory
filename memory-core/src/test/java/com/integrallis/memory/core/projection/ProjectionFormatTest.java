@@ -136,8 +136,10 @@ class ProjectionFormatTest {
 
   /**
    * #13: the port and the real tool side by side. Every broken copy the port is required to catch,
-   * the real {@code okf validate --strict --drift} must catch too, with the same finding text, and
-   * fail its gate; a rule the two read differently shows up here as a named breakage.
+   * the real {@code okf validate --strict --drift} must report too, with the same finding text and
+   * in the same list (errors, warnings, gate findings, broken links or orphans); a rule the two read
+   * differently is reported as a named disagreement. Exit codes are not compared: a missing {@code
+   * type} is a report line under the tool's gate, not a gate failure.
    */
   @Test
   void theRealOkfValidateCatchesEveryBreakageThePortCatches(@TempDir Path dir) throws IOException {
