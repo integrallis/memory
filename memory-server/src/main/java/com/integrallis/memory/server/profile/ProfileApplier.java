@@ -30,7 +30,32 @@ public final class ProfileApplier {
    * What has to be set before the memory is built: supersession, which lives in admission settings.
    */
   public static Memory.Builder beforeBuild(Memory.Builder builder, MemoryProfile profile) {
+    // Per-type decay (#85) over the discovered types; the server applies it to its own registry
+    // (verticals included) through types(), so both paths run TypeDecay.applyTo.
+    if (!profile.typeDecay().isEmpty()) {
+      builder.types(types(com.integrallis.memory.core.types.TypeRegistry.discover(), profile));
+    }
     return beforeBuild(builder, profile, false);
+  }
+
+  /**
+   * {@code registry} with the profile's per-type decay applied (#85): unchanged when the profile
+   * sets none, which is the default. A named type that is not registered is refused.
+   */
+  public static com.integrallis.memory.core.types.TypeRegistry types(
+      com.integrallis.memory.core.types.TypeRegistry registry, MemoryProfile profile) {
+    var decay = profile.typeDecay();
+    if (decay.isEmpty()) {
+      return registry;
+    }
+    System.out.println(
+        "[memory-server] lifecycle decay (profile "
+            + profile.name()
+            + "): "
+            + decay.describe()
+            + " -- unmeasured as a default; E119 measured the reference decay retiring gold"
+            + " evidence");
+    return decay.applyTo(registry);
   }
 
   /**

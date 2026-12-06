@@ -35,13 +35,16 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * #85, owner decision "all three": per-type decay as a profile setting, here through the property
- * the {@code adhoc} profile is built from ({@code memory.server.lifecycle.decay}). Episodic memories
- * get a one-day lifetime; maintenance retires a backdated episode and keeps a semantic fact of the
- * same age; {@code /api/v1/config} reports the setting and the type's constants. The default
- * (empty) is pinned in {@link LifecycleDecayDefaultHttpTest}.
+ * the {@code adhoc} profile is built from ({@code memory.server.lifecycle.decay}). Episodic
+ * memories get a one-day lifetime; maintenance retires a backdated episode and keeps a semantic
+ * fact of the same age; {@code /api/v1/config} reports the setting and the type's constants. The
+ * default (empty) is pinned in {@link LifecycleDecayDefaultHttpTest}.
  */
 @SpringBootTest(
-    properties = {"memory.server.facts.enabled=false", "memory.server.lifecycle.decay=episodic=ttl:P1D"})
+    properties = {
+      "memory.server.facts.enabled=false",
+      "memory.server.lifecycle.decay=episodic=ttl:P1D"
+    })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class LifecycleDecayHttpTest {
@@ -119,7 +122,7 @@ class LifecycleDecayHttpTest {
   void configReportsTheSettingAndTheTypesConstants() throws Exception {
     mvc.perform(get("/api/v1/config"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data['profile.lifecycle.decay']").value("episodic=ttl:P1D"))
+        .andExpect(jsonPath("$.data['profile.lifecycle.decay']").value("episodic=ttl:PT24H"))
         .andExpect(
             jsonPath("$.data['type.episodic.ttl']")
                 .value(org.hamcrest.Matchers.startsWith("default=PT24H max=PT24H")))

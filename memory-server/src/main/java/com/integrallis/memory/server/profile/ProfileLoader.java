@@ -53,6 +53,9 @@ public final class ProfileLoader {
         "dreaming",
         List.of("every-turns", "every-admissions", "on-session-end", "schedule", "stages"));
     SECTIONS.put("surfaces", List.of("tools", "projection"));
+    // #85: per-type decay. Optional, like retrieval, dreaming and surfaces, so every profile
+    // written before it still loads, meaning what it meant: no decay.
+    SECTIONS.put("lifecycle", List.of("decay"));
   }
 
   /**
@@ -71,9 +74,11 @@ public final class ProfileLoader {
   /**
    * The sections a profile may leave out (#36): their {@code memory.server.*} properties then
    * apply, so a profile written before the sections existed loads and means what it did. A section
-   * that is present must still carry every key.
+   * that is present must still carry every key. {@code lifecycle} (#85) is optional too: left out,
+   * the profile sets no per-type decay.
    */
-  private static final Set<String> OPTIONAL = Set.of("retrieval", "dreaming", "surfaces");
+  private static final Set<String> OPTIONAL =
+      Set.of("retrieval", "dreaming", "surfaces", "lifecycle");
 
   /**
    * The profiles shipped as resources under {@code profiles/<name>.yml} (#41), in the order the
@@ -218,7 +223,8 @@ public final class ProfileLoader {
                   new MemoryProfile.Surfaces(
                       bool(values, lines, "surfaces.tools", source),
                       bool(values, lines, "surfaces.projection", source)))
-              : java.util.Optional.empty());
+              : java.util.Optional.empty(),
+          decay(values, lines, source));
     } catch (IllegalArgumentException e) {
       if (e.getMessage() != null && e.getMessage().startsWith(source)) {
         throw e;
@@ -316,6 +322,18 @@ public final class ProfileLoader {
               + value
               + "'",
           e);
+    }
+  }
+
+  /** {@code lifecycle.decay}, empty when the section is absent; refused with its line otherwise. */
+  private static String decay(
+      Map<String, String> values, Map<String, Integer> lines, String source) {
+    var value = values.getOrDefault("lifecycle.decay", "");
+    try {
+      return com.integrallis.memory.core.types.TypeDecay.parse(value).describe();
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException(
+          source + ":" + lines.get("lifecycle.decay") + ": lifecycle.decay: " + e.getMessage(), e);
     }
   }
 

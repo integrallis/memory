@@ -177,6 +177,18 @@ final class InterchangeCommands {
     @Option(names = "--to", paramLabel = "TIME", description = "Recorded at or before TIME.")
     String to;
 
+    @Option(
+        names = "--query",
+        paramLabel = "TEXT",
+        description = "What recall answers for TEXT (read without recording an access).")
+    String query;
+
+    @Option(
+        names = "--limit",
+        paramLabel = "N",
+        description = "With --query: how many of recall's answers it takes, 1 to 100 (default 10).")
+    Integer limit;
+
     @Option(names = "--apply", description = "Retire what the dry run lists.")
     boolean apply;
 
@@ -212,9 +224,12 @@ final class InterchangeCommands {
     @Override
     CliDocument run(Backend backend) {
       requireUser(invocation(), "forget");
-      if (type == null && predicate == null && from == null && to == null) {
+      if (type == null && predicate == null && from == null && to == null && query == null) {
         throw CliException.usage(
-            "name what to forget: --type, --predicate, --from or --to (any combination)");
+            "name what to forget: --type, --predicate, --from, --to or --query (any combination)");
+      }
+      if (limit != null && query == null) {
+        throw CliException.usage("--limit is given with --query");
       }
       if (!apply && (expectState != null || ids != null || reason != null)) {
         throw CliException.usage("--expect-state, --ids and --reason are given with --apply");
@@ -230,7 +245,9 @@ final class InterchangeCommands {
                   Optional.ofNullable(type),
                   Optional.ofNullable(predicate),
                   instant("--from", from),
-                  instant("--to", to)));
+                  instant("--to", to),
+                  Optional.ofNullable(query),
+                  Optional.ofNullable(limit)));
       if (!apply) {
         return CliDocument.of(
             "forget-preview",

@@ -82,7 +82,8 @@ class TypeDecayTest {
     assertThat(episodic.ttl()).isEqualTo(TtlPolicy.none());
     assertThat(episodic.forgetting().enabled()).isTrue();
     assertThat(episodic.forgetting().eviction()).isEqualTo(ForgettingPolicy.Eviction.DECAY_SCORE);
-    assertThat(episodic.forgetting().decay().orElseThrow().halfLife()).isEqualTo(Duration.ofHours(24));
+    assertThat(episodic.forgetting().decay().orElseThrow().halfLife())
+        .isEqualTo(Duration.ofHours(24));
     assertThat(episodic.forgetting().minImportance()).isEqualTo(0.1);
   }
 
@@ -90,7 +91,9 @@ class TypeDecayTest {
   void theDescriptionIsCanonicalAndParsesBackToItself() {
     var decay = TypeDecay.parse(" workflow = reference ;semantic=ttl:P7D ");
 
-    assertThat(decay.describe()).isEqualTo("semantic=ttl:P7D;workflow=reference");
+    // Durations are canonical (Duration#toString), so two spellings of one lifetime are one value.
+    assertThat(decay.describe()).isEqualTo("semantic=ttl:PT168H;workflow=reference");
+    assertThat(TypeDecay.parse("semantic=ttl:PT168H;workflow=reference")).isEqualTo(decay);
     assertThat(TypeDecay.parse(decay.describe())).isEqualTo(decay);
   }
 

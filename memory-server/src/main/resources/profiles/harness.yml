@@ -54,3 +54,7 @@ review:
   # default: off. Dreaming's output is a proposed generation (#27, docs/dreaming.md) whose review
   #   is #29 (open), not the conflict queue.
   enabled: false
+lifecycle:
+  # default: no per-type decay (#85); every type keeps its built-in constants, which are
+  # timeless since E119 measured the reference decay retiring gold evidence.
+  decay: ""

@@ -407,6 +407,11 @@ public class ConfigController {
     config.put("rerankSkippedByIntent", String.valueOf(memory.engine().rerankSkippedByIntent()));
     // #478: the deepening cap, and the recalls that stopped at it short of their limit.
     config.put("recallDeepening", String.valueOf(memory.engine().recallDeepening()));
+    // #85: the repetition counter (memory.server.admission.repetition-counter) and the scoped
+    // forget's selectors, the query among them. Per-type decay is profile.lifecycle.decay, with
+    // each type's resulting constants under type.<id>.ttl and type.<id>.forgetting.
+    config.put("repetitionCounter", String.valueOf(memory.engine().repetitionCounter()));
+    config.put("forgetSelectors", ForgetController.describeSelectors());
     config.put("recallDeepeningCapped", String.valueOf(memory.engine().recallDeepeningCapped()));
     // The policy version a recall manifest records (#519): equal means taken under this policy.
     config.put("recallPolicyVersion", memory.recallPolicyVersion());

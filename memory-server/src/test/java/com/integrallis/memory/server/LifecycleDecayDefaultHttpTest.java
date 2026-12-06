@@ -34,8 +34,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * #85 defaults: no decay and no repetition counter. A backdated episode survives maintenance,
- * a repeated statement leaves no count, and {@code /api/v1/config} reports both switches off.
+ * #85 defaults: no decay and no repetition counter. A backdated episode survives maintenance, a
+ * repeated statement leaves no count, and {@code /api/v1/config} reports both switches off.
  */
 @SpringBootTest(properties = {"memory.server.facts.enabled=false"})
 @AutoConfigureMockMvc
@@ -68,7 +68,8 @@ class LifecycleDecayDefaultHttpTest {
   @Test
   void withNoDecayABackdatedEpisodeSurvivesMaintenance() throws Exception {
     var episode =
-        LifecycleDecayHttpTest.store(mvc, json, "decay-d", "episodic", "Lunch with Kim at the harbour.");
+        LifecycleDecayHttpTest.store(
+            mvc, json, "decay-d", "episodic", "Lunch with Kim at the harbour.");
 
     LifecycleDecayHttpTest.maintain(mvc, json, "decay-d")
         .andExpect(status().isOk())

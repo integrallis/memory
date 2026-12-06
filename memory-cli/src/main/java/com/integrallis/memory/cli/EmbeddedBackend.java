@@ -516,7 +516,16 @@ final class EmbeddedBackend implements Backend {
                         user(),
                         segment(),
                         new com.integrallis.memory.api.erasure.ForgetSelector(
-                            query.type(), query.predicate(), query.from(), query.to())));
+                            query.type(),
+                            query.predicate(),
+                            query.from(),
+                            query.to(),
+                            query.query(),
+                            query
+                                .limit()
+                                .orElse(
+                                    com.integrallis.memory.api.erasure.ForgetSelector
+                                        .DEFAULT_QUERY_LIMIT))));
     return Backend.previewFields(
         preview.previewId(),
         preview.selector(),

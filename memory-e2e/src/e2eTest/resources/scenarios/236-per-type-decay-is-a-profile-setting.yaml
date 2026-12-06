@@ -27,7 +27,7 @@ steps:
       env: {MEMORY_LIFECYCLE_DECAY: "episodic=ttl:P1D"}
   - config: {}
     expect:
-      contains: ["\"profile.lifecycle.decay\":\"episodic=ttl:P1D\"", "\"type.episodic.ttl\":\"default=PT24H max=PT24H"]
+      contains: ["\"profile.lifecycle.decay\":\"episodic=ttl:PT24H\"", "\"type.episodic.ttl\":\"default=PT24H max=PT24H"]
   - request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: kim, deduplicate: "false"}}
     expect:
       fields: {data.lifecycle.episodic.expiredByTtl: "1", data.lifecycle.semantic.expiredByTtl: "0"}

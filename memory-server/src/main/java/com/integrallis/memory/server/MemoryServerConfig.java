@@ -469,7 +469,13 @@ public class MemoryServerConfig {
 
   @Bean
   public TypeRegistry typeRegistry(
-      @Value("${memory.server.types.verticals:}") String verticalsFile) {
+      @Value("${memory.server.types.verticals:}") String verticalsFile,
+      com.integrallis.memory.server.profile.MemoryProfile profile) {
+    return com.integrallis.memory.server.profile.ProfileApplier.types(
+        verticals(verticalsFile), profile);
+  }
+
+  private static TypeRegistry verticals(String verticalsFile) {
     var registry = TypeRegistry.discover();
     if (verticalsFile == null || verticalsFile.isBlank()) {
       return registry;
@@ -683,6 +689,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.events.enabled:false}") boolean eventsEnabled,
       @Value("${memory.server.review.enabled:false}") boolean reviewQueue,
       @Value("${memory.server.admission.supersede-types:}") String supersedeTypes,
+      @Value("${memory.server.lifecycle.decay:}") String decay,
       com.integrallis.memory.server.profile.MemoryProfile.PropertySettings settingsProperties)
       throws java.io.IOException {
     if (profileFile != null && !profileFile.isBlank()) {
@@ -712,7 +719,8 @@ public class MemoryServerConfig {
                   validationRoot,
                   eventsEnabled,
                   reviewQueue,
-                  supersedeTypes));
+                  supersedeTypes,
+                  decay));
       // #36: the retrieval, dreaming and surface properties, for the sections the profile sets.
       overridden.addAll(profile.overriddenBy(settingsProperties));
       profileOverridden = java.util.List.copyOf(overridden);
@@ -738,7 +746,8 @@ public class MemoryServerConfig {
         validationRoot,
         eventsEnabled,
         reviewQueue,
-        supersedeTypes);
+        supersedeTypes,
+        decay);
   }
 
   /**
@@ -806,6 +815,7 @@ public class MemoryServerConfig {
                   + com.integrallis.memory.core.MemoryStore.DEFAULT_MAX_CLAIMS_PER_RECORD
                   + "}")
           int maxClaimsPerRecord,
+      @Value("${memory.server.admission.repetition-counter:false}") boolean repetitionCounter,
       @Value("${memory.server.admission.source-layer:false}") boolean sourceLayer,
       @Value("${memory.server.derived.on-source-retired:off}") String derivedOnSourceRetired,
       @Value("${memory.server.audit.journal:}") String journalFile,
@@ -1073,6 +1083,8 @@ public class MemoryServerConfig {
     memory.engine().excludeStale(excludeStale);
     // #503: the claim that would take a record past this many is refused (409).
     memory.engine().maxClaimsPerRecord(maxClaimsPerRecord);
+    // #85: "strengthen on repetition" as an admission counter, off by default (unmeasured).
+    memory.engine().repetitionCounter(repetitionCounter);
     if (lastWriteWins) {
       memory.engine().lastWriteWins(true);
       System.out.println(

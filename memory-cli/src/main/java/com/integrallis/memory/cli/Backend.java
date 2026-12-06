@@ -352,17 +352,32 @@ public interface Backend extends AutoCloseable {
    * @param predicate the claim predicate, as stored
    * @param from recorded at or after
    * @param to recorded at or before
+   * @param query what recall answers for this text (#85)
+   * @param limit how many of recall's answers the query takes; empty for the server's default
    */
   record ForgetQuery(
       Optional<String> type,
       Optional<String> predicate,
       Optional<Instant> from,
-      Optional<Instant> to) {
+      Optional<Instant> to,
+      Optional<String> query,
+      Optional<Integer> limit) {
     public ForgetQuery {
       Objects.requireNonNull(type, "type");
       Objects.requireNonNull(predicate, "predicate");
       Objects.requireNonNull(from, "from");
       Objects.requireNonNull(to, "to");
+      Objects.requireNonNull(query, "query");
+      Objects.requireNonNull(limit, "limit");
+    }
+
+    /** A selector without a query. */
+    public ForgetQuery(
+        Optional<String> type,
+        Optional<String> predicate,
+        Optional<Instant> from,
+        Optional<Instant> to) {
+      this(type, predicate, from, to, Optional.empty(), Optional.empty());
     }
   }
 

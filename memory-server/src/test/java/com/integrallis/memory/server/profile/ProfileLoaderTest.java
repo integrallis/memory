@@ -102,9 +102,9 @@ class ProfileLoaderTest {
   }
 
   /**
-   * #85, owner decision "all three": per-type decay is a profile setting, in an optional
-   * {@code lifecycle} section. Absent, the profile is what it was (no decay, the same YAML and
-   * hash); present, it round-trips, and a value the decay grammar refuses stops loading.
+   * #85, owner decision "all three": per-type decay is a profile setting, in an optional {@code
+   * lifecycle} section. Absent, the profile is what it was (no decay, the same YAML and hash);
+   * present, it round-trips, and a value the decay grammar refuses stops loading.
    */
   @Test
   void anOptionalLifecycleSectionCarriesPerTypeDecay() throws Exception {
@@ -173,9 +173,10 @@ class ProfileLoaderTest {
             "profile.isolation.agent-private", with(base, "agentPrivate", false),
             "profile.isolation.grants", with(base, "grants", "a>b:1"),
             "profile.events.enabled", with(base, "eventsEnabled", false),
-            "profile.review.enabled", with(base, "reviewQueue", false),
-            "profile.lifecycle.decay", with(base, "decay", "episodic=reference"));
-    for (var entry : variants.entrySet()) {
+            "profile.review.enabled", with(base, "reviewQueue", false));
+    var all = new java.util.HashMap<>(variants);
+    all.put("profile.lifecycle.decay", with(base, "decay", "episodic=reference"));
+    for (var entry : all.entrySet()) {
       var changed = entry.getValue().describe();
       assertThat(changed.get(entry.getKey()))
           .as(entry.getKey())

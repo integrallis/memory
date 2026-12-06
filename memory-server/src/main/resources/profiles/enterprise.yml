@@ -66,3 +66,7 @@ review:
   # design: #84. Conflicts admission leaves standing (an agent's claim against a pipeline's it may
   #   not supersede, an untrusted claim against a trusted one) wait for a person. Unmeasured.
   enabled: true
+lifecycle:
+  # default: no per-type decay (#85); every type keeps its built-in constants, which are
+  # timeless since E119 measured the reference decay retiring gold evidence.
+  decay: ""

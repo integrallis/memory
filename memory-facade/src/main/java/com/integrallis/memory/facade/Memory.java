@@ -2163,7 +2163,9 @@ public final class Memory implements AutoCloseable {
   /**
    * A forget's dry run (#85): the current memories the selector matches in the scope's segment, at
    * most {@link com.integrallis.memory.api.erasure.ForgetSelector#CAP} of them listed, nothing
-   * retired. The matches and the segment's state hash ({@link
+   * retired. A selector with a query matches what {@link #recall} answers the caller for it (its
+   * first {@code queryLimit} memories, read without recording an access), intersected with the
+   * selector's other conditions. The matches and the segment's state hash ({@link
    * com.integrallis.memory.core.dreaming.Generation#stateHash()}) are read under one hold of the
    * store's write lock, so the preview describes one state, and the preview id that {@link
    * #forgetApply} must cite is bound to it. Journalled as a read-side {@code FORGET_PREVIEWED}
@@ -2175,6 +2177,31 @@ public final class Memory implements AutoCloseable {
       com.integrallis.memory.api.erasure.ForgetSelector selector) {
     requireActsFor(who, scope, "preview a forget in");
     var segment = scope.segment();
+    // A query (#85) selects what recall answers for it, as the caller, read without touching, so
+    // the dry run moves no access count. Narrowed by type in retrieval when a type is named, as a
+    // search narrows; the other conditions are applied below with the rest of the selector.
+    var answered =
+        selector
+            .query()
+            .map(
+                query ->
+                    recall(
+                            who,
+                            scope,
+                            query,
+                            selector.queryLimit(),
+                            selector
+                                .typeId()
+                                .map(
+                                    type ->
+                                        com.integrallis.memory.api.query.MemoryFilter.any()
+                                            .withTypeIds(type))
+                                .orElse(com.integrallis.memory.api.query.MemoryFilter.any()),
+                            false)
+                        .stream()
+                        .map(MemoryRecord::id)
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet()))
+            .orElse(null);
     var read =
         engine.atomically(
             segment,
@@ -2187,6 +2214,7 @@ public final class Memory implements AutoCloseable {
                       .filter(record -> record.validity().isOpenValidity())
                       .filter(record -> record.validity().isCurrentRecord())
                       .filter(selector::matches)
+                      .filter(record -> answered == null || answered.contains(record.id()))
                       .toList();
               return new ForgetRead(current, generation.stateHash());
             });

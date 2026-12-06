@@ -32,6 +32,7 @@ com.integrallis.memory.api.erasure.ForgetCertificate#<init>  library-only: conve
 com.integrallis.memory.api.erasure.ForgetPreview#<init>  library-only: convenience constructor of a value type (no derived ids)
 com.integrallis.memory.api.erasure.ForgetSelector#ofPredicate  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
 com.integrallis.memory.api.erasure.ForgetSelector#ofType  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
+com.integrallis.memory.api.erasure.ForgetSelector#ofQuery  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
 com.integrallis.memory.api.erasure.ForgetSelector#recordedBetween  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
 com.integrallis.memory.api.erasure.StaleForgetException#expectedState  library-only: accessor of the exception Memory.forgetApply throws; surfaces report its message
 com.integrallis.memory.api.erasure.StaleForgetException#previewId  library-only: accessor of the exception Memory.forgetApply throws; surfaces report its message
@@ -139,9 +140,6 @@ com.integrallis.memory.api.types.ForgettingPolicy#withMaxMemories  debt-2026-12-
 com.integrallis.memory.api.types.ForgettingPolicy#withMinImportance  debt-2026-12-02 #448
 com.integrallis.memory.api.types.MemoryTypePolicy#inheritsEverything  debt-2026-12-02 #448
 com.integrallis.memory.api.types.MemoryTypePolicy#withConflictBearing  debt-2026-12-02 #448
-com.integrallis.memory.api.types.MemoryTypeSpec#withForgetting  debt-2026-12-02 #448
-com.integrallis.memory.api.types.MemoryTypeSpec#withTtl  debt-2026-12-02 #448
-com.integrallis.memory.api.types.TtlPolicy#of  debt-2026-12-02 #448
 com.integrallis.memory.core.Compaction$CompactionStats#changedAnything  debt-2026-12-02 #448
 com.integrallis.memory.core.Compaction#consolidateOlderThan(Lcom/integrallis/memory/core/MemoryStore;Lcom/integrallis/memory/api/model/MemoryScope;Ljava/lang/String;Ljava/time/Duration;ILcom/integrallis/memory/api/inference/Summarizer;Ljava/util/function/Function;Ljava/time/Instant;)Lcom/integrallis/memory/core/Compaction$CompactionStats;  library-only: overload without the onWritten callback (#561), the bench harnesses' entry (PoisoningSweep, SummarySurvivalSweep); the facade calls the callback form
 com.integrallis.memory.core.Compaction#consolidateOlderThan(Lcom/integrallis/memory/core/MemoryStore;Lcom/integrallis/memory/api/model/MemoryScope;Ljava/lang/String;Ljava/time/Duration;ILcom/integrallis/memory/api/inference/Summarizer;Ljava/util/function/Function;Ljava/time/Instant;I)Lcom/integrallis/memory/core/Compaction$CompactionStats;  library-only: overload without the onWritten callback (#561), the bench harnesses' entry (PoisoningSweep, SummarySurvivalSweep); the facade calls the callback form
@@ -155,11 +153,6 @@ com.integrallis.memory.core.graph.ClaimGraph#central  debt-2026-12-02 #448
 com.integrallis.memory.core.graph.ClaimGraph#rankedFrom  debt-2026-12-02 #448
 com.integrallis.memory.core.graph.ClaimGraph#reachableFrom  debt-2026-12-02 #448
 com.integrallis.memory.core.graph.ClaimTrunk#compact  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TypeRegistry#override  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TypeRegistry#referenceEpisodicForgetting  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TypeRegistry#referenceEpisodicTtl  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TypeRegistry#referenceWorkflowForgetting  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TypeRegistry#referenceWorkflowTtl  debt-2026-12-02 #448
 com.integrallis.memory.core.types.TypeRegistry#withReferenceDecay  debt-2026-12-02 #448
 com.integrallis.memory.core.validation.AttestedComputationValidator#attest  debt-2026-12-02 #448
 com.integrallis.memory.core.validation.KeyValueValidator#<init>  debt-2026-12-02 #448

@@ -119,7 +119,11 @@ public final class EngineProvenance {
           MERGED_INTO,
           UNFOLDED_FROM,
           TASK_REVERT,
-          REINSTATES);
+          REINSTATES,
+          // The repetition counter (#85): counted by admission, never stated by a caller, or a
+          // writer could make its own memory outlast decay.
+          com.integrallis.memory.api.model.Repetitions.KEY,
+          com.integrallis.memory.api.model.Repetitions.REPEATED_AT_KEY);
 
   /** The metadata key prefixes only the engine writes. */
   public static final Set<String> RESERVED_PREFIXES = Set.of("dreaming.");

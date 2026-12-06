@@ -51,3 +51,7 @@ events:
 review:
   # default: off. The user resolves by editing; there is no separate reviewer.
   enabled: false
+lifecycle:
+  # default: no per-type decay (#85); every type keeps its built-in constants, which are
+  # timeless since E119 measured the reference decay retiring gold evidence.
+  decay: ""

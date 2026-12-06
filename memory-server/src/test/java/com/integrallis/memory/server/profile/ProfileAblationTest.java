@@ -300,6 +300,25 @@ class ProfileAblationTest {
                 throw new IllegalStateException(e);
               }
             }));
+    cases.put(
+        "decay",
+        new Case(
+            base,
+            with(base, "decay", "episodic=ttl:PT1H"),
+            m -> {
+              m.remember(
+                  SELF,
+                  MemoryRecord.create(
+                      "episode",
+                      JORDAN,
+                      "episodic",
+                      "Lunch with Kim.",
+                      Map.of("authority", "AGENT"),
+                      T0));
+              m.maintain(SELF, JORDAN);
+              return "open="
+                  + m.get(SELF, JORDAN, "episode").orElseThrow().validity().isOpenValidity();
+            }));
 
     var fields =
         Arrays.stream(MemoryProfile.class.getRecordComponents())

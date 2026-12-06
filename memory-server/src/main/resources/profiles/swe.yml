@@ -59,3 +59,7 @@ review:
   # design: #84. A conflict admission leaves standing (an agent note against a human-written claim
   #   it may not supersede) waits for a person instead of being lost. Unmeasured.
   enabled: true
+lifecycle:
+  # default: no per-type decay (#85); every type keeps its built-in constants, which are
+  # timeless since E119 measured the reference decay retiring gold evidence.
+  decay: ""

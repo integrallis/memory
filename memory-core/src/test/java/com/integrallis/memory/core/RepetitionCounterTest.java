@@ -74,7 +74,8 @@ class RepetitionCounterTest {
     say("tea", "Jordan prefers oolong tea.", new float[] {1, 0, 0}, T0);
     var before = store.get(SCOPE, "tea").orElseThrow();
 
-    var again = say("tea-2", "Jordan prefers oolong tea.", new float[] {1, 0, 0}, T0.plusSeconds(60));
+    var again =
+        say("tea-2", "Jordan prefers oolong tea.", new float[] {1, 0, 0}, T0.plusSeconds(60));
 
     assertThat(store.repetitionCounter()).isFalse();
     assertThat(again).isInstanceOf(AdmissionDecision.ExactDuplicate.class);
@@ -88,8 +89,10 @@ class RepetitionCounterTest {
     say("tea", "Jordan prefers oolong tea.", new float[] {1, 0, 0}, T0);
     var hash = store.get(SCOPE, "tea").orElseThrow().contentHash();
 
-    var second = say("tea-2", "Jordan prefers oolong tea.", new float[] {1, 0, 0}, T0.plusSeconds(60));
-    var third = say("tea-3", "Jordan prefers oolong tea.", new float[] {1, 0, 0}, T0.plusSeconds(120));
+    var second =
+        say("tea-2", "Jordan prefers oolong tea.", new float[] {1, 0, 0}, T0.plusSeconds(60));
+    var third =
+        say("tea-3", "Jordan prefers oolong tea.", new float[] {1, 0, 0}, T0.plusSeconds(120));
 
     assertThat(second).isInstanceOf(AdmissionDecision.ExactDuplicate.class);
     assertThat(third).isInstanceOf(AdmissionDecision.ExactDuplicate.class);
@@ -146,7 +149,8 @@ class RepetitionCounterTest {
       // Importance 0.5 under a 24-hour half-life falls below 0.1 after about 2.3 days; three
       // statements triple the half-life, which keeps the repeated memory above the floor at 3 days.
       var registry =
-          TypeDecay.parse("episodic=half-life:PT24H,floor:0.1").applyTo(TypeRegistry.withBuiltIns());
+          TypeDecay.parse("episodic=half-life:PT24H,floor:0.1")
+              .applyTo(TypeRegistry.withBuiltIns());
       var now = T0.plus(Duration.ofDays(3));
       new LifecycleMaintenance(registry, "maintenance").maintain(store, SCOPE, now);
       return store.recall(SCOPE, new float[] {1, 1, 0}, 10, MemoryFilter.any(), now).stream()
