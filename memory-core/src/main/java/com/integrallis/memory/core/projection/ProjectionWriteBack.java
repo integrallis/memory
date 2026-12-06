@@ -179,6 +179,9 @@ public final class ProjectionWriteBack {
   /**
    * Admits every change as {@code authority}: the caller knows who edited the tree, for example
    * {@link WriteAuthority#AGENT_TOOL} after an agent's memory tool ran (#16).
+   *
+   * @throws IllegalArgumentException if {@code authority} is a system authority (#562), which only
+   *     the engine states
    */
   public static Report apply(
       MemoryStore store,
@@ -192,6 +195,12 @@ public final class ProjectionWriteBack {
       throws IOException {
     Objects.requireNonNull(view, "view");
     Objects.requireNonNull(authority, "authority");
+    if (com.integrallis.memory.api.provenance.EngineProvenance.isSystemAuthority(authority)) {
+      // Only the engine may state a system authority (#562): an edit admitted as CONSOLIDATION
+      // would pass for the engine's own derivation.
+      throw new IllegalArgumentException(
+          "a projection edit may not be admitted as " + authority + ": only the engine states it");
+    }
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(dir, "dir");

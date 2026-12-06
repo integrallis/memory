@@ -2394,7 +2394,8 @@ public final class MemoryStore implements AutoCloseable {
    * reacts to names one of them as its cause. A fold names the summary's id on its claim ({@link
    * InvalidationClaim#provenanceRef()}, #528), which no later change to the summary moves; a fold
    * written before that is matched by the summary's content hash as it was written, also without a
-   * {@code staleSource} mark the cascade added since.
+   * {@code staleSource} mark the cascade added since. Only a claim a fold wrote counts ({@link
+   * #foldsInto}, #562): a caller's retraction citing the summary is a retraction.
    */
   private boolean foldedInto(MemoryRecord source, MemoryRecord summary) {
     var claims =
@@ -2414,11 +2415,36 @@ public final class MemoryStore implements AutoCloseable {
               .withoutMetadata(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY)
               .contentHash());
     }
-    return claims.stream()
-        .allMatch(
-            claim ->
-                claim.provenanceRef().filter(ids::contains).isPresent()
-                    || claim.causeContentHash().map(hashes::contains).orElse(false));
+    return claims.stream().allMatch(claim -> foldsInto(claim, ids, hashes));
+  }
+
+  /**
+   * Whether {@code claim} has the shape only a fold writes (#562): reason {@code SUPERSEDED},
+   * caused by a memory named by its content hash, and naming that memory by id. Compaction's fold
+   * writes exactly this (the summary's hash and id), as does the claim an un-fold closes a folded
+   * version by. A caller's retraction through the facade ({@code Memory.invalidate} with a
+   * provenance reference) names no cause hash and is never a fold claim, whatever id it cites, so
+   * it can neither stand in for a fold nor be dropped when a fold is undone.
+   */
+  public static boolean isFoldClaim(InvalidationClaim claim) {
+    return claim.reason() == InvalidationReason.SUPERSEDED
+        && claim.causeContentHash().isPresent()
+        && claim.provenanceRef().isPresent();
+  }
+
+  /**
+   * Whether {@code claim} folded its record into the summary whose versions have {@code ids} and
+   * {@code hashes} (#528, #562): a {@code SUPERSEDED} claim caused by a memory named by content
+   * hash, as only a fold writes it, that names one of the versions by id or, for a fold written
+   * before the fold named the summary's id, by one of their content hashes. A provenance reference
+   * alone is never enough.
+   */
+  private static boolean foldsInto(
+      InvalidationClaim claim, java.util.Set<String> ids, java.util.Set<String> hashes) {
+    return claim.reason() == InvalidationReason.SUPERSEDED
+        && claim.causeContentHash().isPresent()
+        && (claim.provenanceRef().filter(ids::contains).isPresent()
+            || hashes.contains(claim.causeContentHash().orElseThrow()));
   }
 
   /**
@@ -2510,8 +2536,8 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * Whether {@code version} carries the {@code CONSOLIDATION} authority and every memory it names
-   * under {@code derivedFrom} is stored, closed, and closed by a claim naming {@code version} by
-   * id.
+   * under {@code derivedFrom} is stored, closed, and closed by a fold claim naming {@code version}
+   * ({@link #foldsInto}, #562): a caller's retraction citing a tier section is not one.
    */
   private boolean foldedByCompaction(MemoryRecord version) {
     if (authorityOf(version).orElse(null)
@@ -2522,15 +2548,21 @@ public final class MemoryStore implements AutoCloseable {
     if (sources.isEmpty()) {
       return false;
     }
+    var ids = java.util.Set.of(version.id());
+    // Without a staleSource mark the hash is the same: a set, not Set.of, which refuses duplicates.
+    var hashes =
+        new java.util.HashSet<>(
+            List.of(
+                version.contentHash(),
+                version
+                    .withoutMetadata(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY)
+                    .contentHash()));
     for (var sourceId : sources) {
       var source = get(version.scope(), sourceId).orElse(null);
       if (source == null
           || isCurrent(source)
           || source.validity().invalidations().stream()
-              .noneMatch(
-                  claim ->
-                      CASCADING_REASONS.contains(claim.reason())
-                          && claim.provenanceRef().filter(version.id()::equals).isPresent())) {
+              .noneMatch(claim -> foldsInto(claim, ids, hashes))) {
         return false;
       }
     }
@@ -2737,10 +2769,11 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * Writes {@code folded} again as a new current version under a fresh id (#530, #554): its
    * content, embedding, valid-from and metadata, without the supersession pointers and without the
-   * claims that folded it into {@code summary}, marked {@link #UNFOLDED_FROM_KEY} with the folded
-   * version's id. The id is minted afresh, so it does not grow with every un-fold cycle. The folded
-   * version is closed at its own valid-from, recorded now, as a task revert closes what it
-   * reinstates, so a read as of earlier knowledge still finds it and no valid time answers both.
+   * claims that folded it into {@code summary} ({@link #foldsInto}), marked {@link
+   * #UNFOLDED_FROM_KEY} with the folded version's id. The id is minted afresh, so it does not grow
+   * with every un-fold cycle. The folded version is closed at its own valid-from, recorded now, as
+   * a task revert closes what it reinstates, so a read as of earlier knowledge still finds it and
+   * no valid time answers both.
    */
   private String reinstateFolded(
       MemoryRecord folded, MemoryRecord summary, String turnId, Instant at) {
@@ -2756,10 +2789,9 @@ public final class MemoryStore implements AutoCloseable {
     }
     var kept = new java.util.LinkedHashSet<InvalidationClaim>();
     for (var claim : folded.validity().invalidations()) {
-      var foldClaim =
-          claim.causeContentHash().map(hashes::contains).orElse(false)
-              || claim.provenanceRef().filter(ids::contains).isPresent();
-      if (!foldClaim) {
+      // Only what folded it is dropped (#562): any other claim, a caller's retraction citing the
+      // summary included, stays on the reinstated version.
+      if (!foldsInto(claim, ids, hashes)) {
         kept.add(claim);
       }
     }

@@ -651,7 +651,9 @@ public final class Consolidation {
   /**
    * Whether the tier condensed or holds pending the folded version {@code versionId} reinstates
    * ({@code unfoldedFrom}), or a summary that version was folded into, followed up by the
-   * summaries' own fold claims.
+   * summaries' own fold claims. Only fold claims are followed ({@link
+   * com.integrallis.memory.core.MemoryStore#isFoldClaim}, #562), never a caller's claim citing an
+   * id.
    */
   private boolean heldWhatItReinstates(String versionId) {
     var from =
@@ -681,6 +683,8 @@ public final class Consolidation {
           .ifPresent(
               record ->
                   record.validity().invalidations().stream()
+                      // Only a fold's own claim (#562): a caller's claim may cite any id.
+                      .filter(com.integrallis.memory.core.MemoryStore::isFoldClaim)
                       .map(InvalidationClaim::provenanceRef)
                       .flatMap(java.util.Optional::stream)
                       .forEach(frontier::add));
