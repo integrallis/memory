@@ -256,9 +256,18 @@ written. Hidden entries (a name starting with `.`, such as `.DS_Store` or an edi
 and everything under a hidden directory) are not the projection's and are ignored. A symbolic link
 is never read, written through, deleted or followed: a link at a projection file's place is a
 `REFUSED` change naming it, left as it is (so a record whose file is a link is neither edited nor
-retracted), and a symlinked `history/` refuses the sync. The re-render replaces or deletes a file
-only while it still holds what the sync read, so a file edited, added or removed while a sync runs
-is left for the next one.
+retracted), and a symlinked `history/` refuses the sync. Hard links are refused the same way: a
+projection file with more than one name (`unix:nlink` above 1, where the file system reports it)
+shares its contents with a file elsewhere, so it is a `REFUSED` change, never read or replaced.
+Every file is read once, without following a link, and everything later parses that text. The
+re-render writes each file to a new temporary file created under a random name beside it (never an
+existing file, link or FIFO) and moves it into place; anything already at a `.<name>.md…tmp` name
+that is not a directory is removed without being opened or followed.
+
+The re-render replaces or deletes a file only while it still holds what the sync read, so a file
+edited, added or removed while a sync runs is left for the next one. That check and the replace are
+not one atomic step: an edit landing in the few system calls between them is overwritten. The
+remote command line's write-back makes the same check, with the same window.
 
 A refused or conflicting file is left exactly as the editor left it: the re-render keeps it, so the
 edit and the reason it was refused can both be read. The exceptions are a deleted file and an edit

@@ -26,7 +26,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
   running; `memory.server.projection.max-files` (default 20000, `projection.maxFiles`) bounds the
   route (413). A retraction's detail is `retracted: listed in index.md, file missing`, so a deletion
   arriving in a commit to the shared projection is visible (owner decision 2026-12-06: the
-  projection stays committed).
+  projection stays committed). Review round 2: the render's temporary files are created fresh
+  under a random name and anything planted at a `.<name>.md…tmp` name (a link, a FIFO) is removed
+  unopened, so a committed link there can no longer redirect a write; files are read once without
+  following links and parsed from that text; hard links are refused; the watcher reports I/O
+  errors and keeps running; the remote write-back moves a temporary file into place after
+  re-checking the target.
   `MemoryStore.editRefusal`.
 - An authored `stale_after` can take effect at read time (#58, owner decision "read-time + one
   setting"). `memory.server.retrieval.exclude-stale` (`MEMORY_RETRIEVAL_EXCLUDE_STALE`, off by

@@ -186,10 +186,16 @@ public final class Projection {
     var tree = renderTree(records, journal, ProjectionPolicy.unlimited(), construction);
 
     var listing = scan(dir);
-    for (var link : listing.links()) {
-      if (!keep.contains(link)) {
+    var untouchable = new java.util.HashSet<String>(listing.links());
+    untouchable.addAll(listing.hardLinks());
+    for (var link : untouchable) {
+      // The write path refuses each such file and keeps it; one that appeared after it read the
+      // directory (seen non-null) is left alone too. A plain render refuses the directory.
+      if (!keep.contains(link) && seen == null) {
         throw new IllegalStateException(
-            dir + " holds a symbolic link, which a projection never writes or follows: " + link);
+            dir
+                + " holds a symbolic or hard link, which a projection never writes or follows: "
+                + link);
       }
     }
     var existing = listing.files();
@@ -197,7 +203,7 @@ public final class Projection {
     requireContained(dir);
     var written = new ArrayList<String>();
     for (var file : tree.entrySet()) {
-      if (keep.contains(file.getKey())) {
+      if (keep.contains(file.getKey()) || untouchable.contains(file.getKey())) {
         continue;
       }
       var target = dir.resolve(file.getKey());
@@ -209,15 +215,14 @@ public final class Projection {
           && java.util.Arrays.equals(Files.readAllBytes(target), bytes)) {
         continue;
       }
-      var temp = target.resolveSibling("." + target.getFileName() + ".tmp");
-      Files.write(temp, bytes);
-      Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      replace(target, file.getKey(), bytes);
       written.add(file.getKey());
     }
     var removed = new ArrayList<String>();
     for (var previous : existing) {
       if (!tree.containsKey(previous)
           && !keep.contains(previous)
+          && !untouchable.contains(previous)
           && !changedSince(seen, dir, previous)) {
         Files.delete(dir.resolve(previous));
         removed.add(previous);
@@ -710,10 +715,11 @@ public final class Projection {
    * @param files the projection's regular files, relative to {@code dir}
    * @param links the symbolic links at a projection file's place, relative to {@code dir}
    */
-  record Listing(List<String> files, List<String> links) {
+  record Listing(List<String> files, List<String> links, List<String> hardLinks) {
     Listing {
       files = List.copyOf(files);
       links = List.copyOf(links);
+      hardLinks = List.copyOf(hardLinks);
     }
   }
 
@@ -727,13 +733,14 @@ public final class Projection {
    */
   static Listing scan(Path named) throws IOException {
     if (!Files.exists(named)) {
-      return new Listing(List.of(), List.of());
+      return new Listing(List.of(), List.of(), List.of());
     }
     // The directory the caller named may itself be a link (a checkout's .memory pointing at a
     // shared one); what it holds is read from where it resolves, and nothing inside is followed.
     var dir = named.toRealPath();
     var files = new ArrayList<String>();
     var links = new ArrayList<String>();
+    var hardLinks = new ArrayList<String>();
     var problems = new ArrayList<String>();
     Files.walkFileTree(
         dir,
@@ -764,9 +771,14 @@ public final class Projection {
             var inRoot = !rel.contains("/");
             var inHistory = rel.startsWith(HISTORY) && rel.indexOf('/', HISTORY.length()) < 0;
             if (name.startsWith(".")) {
-              if ((inRoot || inHistory) && name.endsWith(".md.tmp") && attributes.isRegularFile()) {
-                // A render that died between writing a temp file and moving it into place.
-                Files.delete(path);
+              if ((inRoot || inHistory)
+                  && name.endsWith(".tmp")
+                  && name.contains(".md")
+                  && !attributes.isDirectory()) {
+                // A render's temporary file left by one that died before moving it into place, or
+                // something planted at such a name (a link, a FIFO; review round 2): removed, never
+                // followed or opened. Renders create theirs fresh, under a random name.
+                Files.deleteIfExists(path);
               }
               return java.nio.file.FileVisitResult.CONTINUE;
             }
@@ -785,7 +797,11 @@ public final class Projection {
               problems.add("a file a projection does not write: " + rel);
               return java.nio.file.FileVisitResult.CONTINUE;
             }
-            files.add(rel);
+            if (linkCount(path) > 1) {
+              hardLinks.add(rel);
+            } else {
+              files.add(rel);
+            }
             return java.nio.file.FileVisitResult.CONTINUE;
           }
         });
@@ -793,8 +809,8 @@ public final class Projection {
       java.util.Collections.sort(problems);
       throw new IllegalStateException(dir + " holds " + String.join("; ", problems));
     }
-    if (files.isEmpty() && links.isEmpty()) {
-      return new Listing(List.of(), List.of());
+    if (files.isEmpty() && links.isEmpty() && hardLinks.isEmpty()) {
+      return new Listing(List.of(), List.of(), List.of());
     }
     var index = dir.resolve(INDEX);
     if (!Files.isRegularFile(index, LinkOption.NOFOLLOW_LINKS)
@@ -804,7 +820,8 @@ public final class Projection {
     }
     java.util.Collections.sort(files);
     java.util.Collections.sort(links);
-    return new Listing(files, links);
+    java.util.Collections.sort(hardLinks);
+    return new Listing(files, links, hardLinks);
   }
 
   /**
@@ -825,12 +842,77 @@ public final class Projection {
     if (seen == null) {
       return false;
     }
-    var file = dir.resolve(path);
-    var now =
-        Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
-            ? Files.readString(file, StandardCharsets.UTF_8)
-            : null;
-    return !Objects.equals(now, seen.get(path));
+    return !Objects.equals(readRegular(dir.resolve(path)), seen.get(path));
+  }
+
+  /**
+   * The text of {@code file} if it is a regular file, read without following a link (the open
+   * itself refuses one); null when it is absent or anything else.
+   */
+  static String readRegular(Path file) throws IOException {
+    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+      return null;
+    }
+    try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    } catch (java.nio.file.FileSystemException gone) {
+      // Removed, or swapped for a link, between the check and the open.
+      if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+        throw gone;
+      }
+      return null;
+    }
+  }
+
+  /** How many names the file has; 1 where the file system does not say. */
+  private static int linkCount(Path file) throws IOException {
+    try {
+      return ((Number) Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS))
+          .intValue();
+    } catch (UnsupportedOperationException | IllegalArgumentException noUnixView) {
+      return 1;
+    }
+  }
+
+  /**
+   * Replaces {@code target} with {@code bytes}: written to a new temporary file beside it, created
+   * fresh under a random name (never an existing file, link or FIFO), then moved over it. The move
+   * replaces the directory entry, so a link at {@code target} would be replaced, not followed; the
+   * callers skip one anyway.
+   */
+  private static void replace(Path target, String key, byte[] bytes) throws IOException {
+    var parent = target.toAbsolutePath().getParent();
+    if (parent == null) {
+      throw new IllegalStateException("no directory to write " + key + " into");
+    }
+    var name = key.substring(key.lastIndexOf('/') + 1);
+    var temp = newTemporaryFile(parent, "." + name + ".");
+    try {
+      try (var out =
+          Files.newOutputStream(
+              temp,
+              java.nio.file.StandardOpenOption.WRITE,
+              java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
+              LinkOption.NOFOLLOW_LINKS)) {
+        out.write(bytes);
+      }
+      Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    } finally {
+      Files.deleteIfExists(temp);
+    }
+  }
+
+  /** A new, empty, uniquely named file in {@code parent}, readable as a projection file is. */
+  private static Path newTemporaryFile(Path parent, String prefix) throws IOException {
+    if (parent.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+      return Files.createTempFile(
+          parent,
+          prefix,
+          ".tmp",
+          java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+              java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--")));
+    }
+    return Files.createTempFile(parent, prefix, ".tmp");
   }
 
   private static String relativeTo(Path dir, Path path) {

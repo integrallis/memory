@@ -386,15 +386,17 @@ retracted. The document is kind `synced`, with `directory`, `counts` (one per ou
 with the reason and kept as it was left, except an edit or deletion of a pinned memory or one above
 `REPORTED` trust, whose file is restored (#549). A retraction's detail is `retracted: listed in
 index.md, file missing`, so a deletion arriving in a teammate's commit is visible. Hidden files
-(`.DS_Store`, swap files) are ignored; a symbolic link is never read or followed (embedded: a
-refused change naming it; remote: the sync is refused naming it); a file edited while the sync runs
-is left for the next sync.
+(`.DS_Store`, swap files) are ignored; a symbolic link or a hard link is never read or followed
+(embedded: a refused change naming it; remote: the sync is refused naming it); a file edited while
+the sync runs is left for the next sync, except in the few system calls between that check and the
+replace.
 
 With `--watch` the command keeps running: it compares the directory's files every `--interval`
 milliseconds (default 1000) and syncs whenever they changed, printing one document per sync that
 changed something, until it is stopped (`sync-stopped`, with the number of `syncs`). A sync that
-fails, for example because a stray file such as an editor's backup is present, is reported on
-stderr and the watcher keeps running; the next change, such as removing that file, is synced. It holds the
+fails, for example because a stray file such as an editor's backup is present or a file cannot be
+read, is reported on stderr and the watcher keeps running; the next change, such as removing that
+file, is synced. It holds the
 store only while a sync runs. In remote mode it uses `POST /api/v1/projection/sync`, which a server
 enables with `memory.server.projection.write-back` (exit 4 otherwise), and writes the server's
 answer back over DIR.
