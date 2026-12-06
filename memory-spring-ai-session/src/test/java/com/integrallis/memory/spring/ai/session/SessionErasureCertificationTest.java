@@ -501,4 +501,118 @@ class SessionErasureCertificationTest {
       }
     }
   }
+
+  // ------------------------------------------------------------------ fifth review (K5, K6)
+
+  @Test
+  void k5AnErasureFailsRatherThanCertifyWhenTheSessionStoreIsAheadOfTheMemory(@TempDir Path dir)
+      throws Exception {
+    // A memory without a data directory, and a session store that outlives it: after a restart
+    // the memory's epoch is behind the stamps on the sessions already stored.
+    var log = dir.resolve("sessions.log");
+    try (var store = new FileDocumentStore(log)) {
+      var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
+      try (var memory = memoryWith(repository).build()) {
+        memory.erase(JORDAN, SEGMENT, "req-a");
+        memory.erase(JORDAN, SEGMENT, "req-b");
+        chat(repository, "jordan", "c1", "My SSN is " + SSN + ".");
+      }
+    }
+    try (var store = new FileDocumentStore(log)) {
+      var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
+      try (var memory = memoryWith(repository).build()) {
+        assertThatThrownBy(() -> memory.erase(JORDAN, SEGMENT, "req-c"))
+            .hasStackTraceContaining("disagree");
+        try {
+          memory.purgePending();
+        } catch (RuntimeException expected) {
+          // the roll-forward fails for the same reason
+        }
+
+        assertThat(status(memory, "req-c")).isNotEqualTo(PurgeStatus.PURGED);
+      }
+    }
+  }
+
+  @Test
+  void k5AMemoryRestoredOlderThanTheSessionStoreNeverCertifiesAnErasure(@TempDir Path dir)
+      throws Exception {
+    var memoryDir = dir.resolve("memory");
+    var memoryBackup = dir.resolve("memory-backup");
+    var log = dir.resolve("sessions.log");
+    try (var store = new FileDocumentStore(log)) {
+      var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
+      try (var memory = memoryWith(repository).persistentIn(memoryDir).build()) {
+        chat(repository, "casey", "warm-up", "hello");
+        assertThat(memory.engine().erasureEpoch(SEGMENT)).isZero();
+      }
+      copyTree(memoryDir, memoryBackup);
+      try (var memory = memoryWith(repository).persistentIn(memoryDir).build()) {
+        memory.erase(JORDAN, SEGMENT, "req-a");
+        memory.erase(JORDAN, SEGMENT, "req-b");
+        memory.purgePending();
+        chat(repository, "jordan", "c1", "My SSN is " + SSN + ".");
+      }
+    }
+    // The memory directory is restored from the older backup; the session store is not.
+    deleteTree(memoryDir);
+    copyTree(memoryBackup, memoryDir);
+    try (var store = new FileDocumentStore(log)) {
+      var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
+      try (var memory = memoryWith(repository).persistentIn(memoryDir).build()) {
+        assertThatThrownBy(() -> memory.erase(JORDAN, SEGMENT, "req-c"))
+            .hasStackTraceContaining("disagree");
+
+        assertThat(status(memory, "req-c")).isEqualTo(PurgeStatus.BEGUN);
+      }
+    }
+  }
+
+  private static void copyTree(Path from, Path to) throws java.io.IOException {
+    try (var paths = Files.walk(from)) {
+      for (var path : paths.toList()) {
+        var target = to.resolve(from.relativize(path).toString());
+        if (Files.isDirectory(path)) {
+          Files.createDirectories(target);
+        } else if (!path.getFileName().toString().equals("writer.lock")) {
+          Files.copy(path, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+      }
+    }
+  }
+
+  private static void deleteTree(Path root) throws java.io.IOException {
+    try (var paths = Files.walk(root)) {
+      for (var path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+        Files.delete(path);
+      }
+    }
+  }
+
+  @Test
+  void k6ARepositoryServesOneMemoryAndRefusesTheErasuresOfASecond() {
+    var repository =
+        MemorySessionRepository.builder()
+            .documents(new InMemoryDocumentStore())
+            .tenant("acme")
+            .build();
+    try (var first = memoryWith(repository).build();
+        var second = memoryWith(repository).build()) {
+      for (int i = 0; i < 3; i++) {
+        second.erase(JORDAN, SEGMENT, "second-" + i);
+      }
+      chat(repository, "jordan", "c1", "My SSN is " + SSN + ".");
+
+      assertThat(repository.erasedBy(first)).isTrue();
+      assertThat(repository.erasedBy(second)).isFalse();
+      // Stamped from the memory it serves, so the first memory's erasure removes the session.
+      first.erase(JORDAN, SEGMENT, "first-1");
+      first.purgePending();
+      assertThat(repository.findById("c1")).isNull();
+      assertThat(status(first, "first-1")).isEqualTo(PurgeStatus.PURGED);
+      // The second memory's erasures are refused, never certified over this repository.
+      assertThatThrownBy(() -> second.erase(JORDAN, SEGMENT, "second-3"))
+          .hasStackTraceContaining("serves another Memory");
+    }
+  }
 }

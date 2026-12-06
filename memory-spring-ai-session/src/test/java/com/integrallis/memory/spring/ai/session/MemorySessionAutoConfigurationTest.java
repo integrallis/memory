@@ -280,4 +280,37 @@ class MemorySessionAutoConfigurationTest {
                   .hasStackTraceContaining("otherMemory");
             });
   }
+
+  @Configuration
+  static class WithTwoMemoriesBothRegistered {
+    @Bean(destroyMethod = "close")
+    @org.springframework.context.annotation.Primary
+    Memory memory(MemorySessionRepository repository) {
+      var builder = Memory.builder().embedder(new WithEmbedder().embedder());
+      SessionErasure.register(builder, repository, "default");
+      return builder.build();
+    }
+
+    @Bean(destroyMethod = "close")
+    Memory otherMemory(MemorySessionRepository repository) {
+      var builder = Memory.builder().embedder(new WithEmbedder().embedder());
+      SessionErasure.register(builder, repository, "default");
+      return builder.build();
+    }
+  }
+
+  @Test
+  void twoMemoryBeansOnOneRepositoryStopTheContextNamingBoth() {
+    // Fifth review (K6): one repository serves one Memory.
+    runner
+        .withUserConfiguration(WithTwoMemoriesBothRegistered.class)
+        .run(
+            context -> {
+              assertThat(context).hasFailed();
+              assertThat(context.getStartupFailure())
+                  .hasStackTraceContaining("'memory'")
+                  .hasStackTraceContaining("'otherMemory'")
+                  .hasStackTraceContaining("one repository serves one Memory");
+            });
+  }
 }
