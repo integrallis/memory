@@ -96,6 +96,7 @@ class RecordIdKeysConformanceTest {
     keys.put("rationale", "a decision's rationale text");
     keys.put("review", "a review item's id; items are filtered whole (Memory.reviewItems, #83)");
     keys.put("skill", "a skill name");
+    keys.put("sessionId", "a session id the REST write path records, not a record id (#282)");
     keys.put("sourceSpan", "character offsets into the source text");
     keys.put("stale_after", "an instant");
     keys.put("status", "an authored or task status");
