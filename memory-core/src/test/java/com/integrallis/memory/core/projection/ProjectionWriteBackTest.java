@@ -608,4 +608,45 @@ class ProjectionWriteBackTest {
         .contains("pinned-rule", "payroll-fact");
     assertThat(dir.resolve("pinned-rule.md")).exists();
   }
+
+  /**
+   * #562: the one public entry point that stamps a caller-chosen authority refuses a system
+   * authority, which only the engine may state ({@code EngineProvenance.isSystemAuthority}): an
+   * edit admitted as {@code CONSOLIDATION} would pass for the engine's own derivation. Nothing is
+   * read or written.
+   */
+  @Test
+  void aSystemAuthorityIsRefused() throws IOException {
+    edit("build-before-pr.md", "before opening a pull request", "before opening a PR");
+    var before = journalSize();
+
+    for (var authority : WriteAuthority.values()) {
+      if (!com.integrallis.memory.api.provenance.EngineProvenance.isSystemAuthority(authority)) {
+        continue;
+      }
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () ->
+                  ProjectionWriteBack.apply(
+                      store,
+                      ProjectionScenario.SCOPE,
+                      dir,
+                      text -> new float[] {0, 0, 1},
+                      AdmissionSettings.defaults(),
+                      NOW,
+                      authority,
+                      com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                          "test: writes the engine directly")))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining(authority.name());
+    }
+
+    assertThat(journalSize()).isEqualTo(before);
+    assertThat(
+            store
+                .get(ProjectionScenario.SCOPE, "build-before-pr")
+                .orElseThrow()
+                .validity()
+                .isOpenValidity())
+        .isTrue();
+  }
 }
