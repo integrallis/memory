@@ -171,6 +171,10 @@ class RoutePrincipalConformanceTest {
       "the configuration report: a server-wide counter, setting or policy description, reported as"
           + " a number or a setting; reads no record, names no segment (an isolation grant names"
           + " agent ids from the server's own configuration) and takes nothing from the request";
+  private static final String STALE_MARK =
+      "the read-time staleness setting (#58, memory.server.retrieval.exclude-stale): server-wide"
+          + " configuration that decides whether a record the route already read through the"
+          + " principal-checked path is marked stale; reads no record and names no segment";
   private static final String TYPES =
       "the server's memory-type registry: configuration, the same for every caller";
   private static final String ISOLATION =
@@ -433,6 +437,16 @@ class RoutePrincipalConformanceTest {
         "the erasure's principal: the approver of an Allowed that ErasureAuthority.decide returned"
             + " from the installed authority, after the credential check (#474); a forged approval"
             + " on this route is its own finding");
+    // #58: whether to mark records stale. A server-wide setting (exclude-stale), read to render a
+    // record the route already read through the principal-checked path; reads no record itself.
+    for (var site :
+        java.util.List.of(
+            "MemoryApiController#toResponse#1",
+            "RecordController#render#1",
+            "TaskController#begin#1")) {
+      allowed.put("no-principal Memory#engine()Lcore/MemoryStore; at " + site, STALE_MARK);
+      allowed.put("no-principal MemoryStore#excludeStale()Z at " + site, STALE_MARK);
+    }
     return allowed;
   }
 
