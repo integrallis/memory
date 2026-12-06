@@ -241,7 +241,6 @@ com.integrallis.memory.core.MemoryStore#queueInferred  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#recall  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#remember  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#settings  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#typeConflictBearing  debt-2026-12-02 #448
 com.integrallis.memory.core.WorkingMemorySessions#<init>  debt-2026-12-02 #448
 com.integrallis.memory.core.WorkingMemorySessions#appendTurn  debt-2026-12-02 #448
 com.integrallis.memory.core.WorkingMemorySessions#expireIdle  debt-2026-12-02 #448

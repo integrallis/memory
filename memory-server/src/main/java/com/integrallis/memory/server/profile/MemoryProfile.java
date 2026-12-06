@@ -33,6 +33,10 @@ import java.util.Objects;
  *
  * <p>The source strings are kept as written ({@code mayAdmit}, {@code grants}, ...) so a profile
  * dumps back to what was loaded; the parsed policies are derived from them.
+ *
+ * <p>{@code supersedeTypes} (#39) is the comma list of memory types supersession applies to; empty
+ * is every type, the behaviour before the field existed. Empty is left out of the canonical YAML,
+ * so a profile written without it keeps its hash.
  */
 public record MemoryProfile(
     String name,
@@ -47,7 +51,8 @@ public record MemoryProfile(
     String validator,
     String fileRoot,
     boolean eventsEnabled,
-    boolean reviewQueue) {
+    boolean reviewQueue,
+    String supersedeTypes) {
 
   /**
    * The validators a profile may name (#25, #59), in a stable order for messages: none, the file
@@ -58,8 +63,48 @@ public record MemoryProfile(
           new java.util.TreeSet<>(
               java.util.List.of("none", "file-citation", "attested-computation", "source-span")));
 
+  /** A profile whose supersession applies to every type (#39's default). */
+  public MemoryProfile(
+      String name,
+      boolean supersede,
+      String mayAdmit,
+      String maySupersede,
+      String scopes,
+      boolean requireAgent,
+      boolean requireSession,
+      boolean agentPrivate,
+      String grants,
+      String validator,
+      String fileRoot,
+      boolean eventsEnabled,
+      boolean reviewQueue) {
+    this(
+        name,
+        supersede,
+        mayAdmit,
+        maySupersede,
+        scopes,
+        requireAgent,
+        requireSession,
+        agentPrivate,
+        grants,
+        validator,
+        fileRoot,
+        eventsEnabled,
+        reviewQueue,
+        "");
+  }
+
   public MemoryProfile {
     Objects.requireNonNull(name, "name");
+    supersedeTypes = String.join(",", supersedeTypeList(supersedeTypes));
+    if (!supersede && !supersedeTypes.isEmpty()) {
+      throw new IllegalArgumentException(
+          "admission.supersede-types="
+              + supersedeTypes
+              + " scopes supersession, and admission.supersede=false switches it off; with"
+              + " supersede=false the scope would change nothing (leave supersede-types empty)");
+    }
     mayAdmit = blankToDefault(mayAdmit, "ALL");
     maySupersede = blankToDefault(maySupersede, "ALL");
     scopes = scopes == null ? "" : scopes.trim();
@@ -125,6 +170,7 @@ public record MemoryProfile(
         + "  scopes: "
         + quotedScopes
         + "\n"
+        + (supersedeTypes.isEmpty() ? "" : "  supersede-types: " + quote(supersedeTypes) + "\n")
         + "isolation:\n"
         + "  require-agent: "
         + requireAgent
@@ -186,6 +232,7 @@ public record MemoryProfile(
     // segment's name is a tenant's user id. profileHash covers the overrides' policies, not their
     // segments, so it cannot confirm a guessed name either (#504 review).
     out.put("profile.admission.scopes", String.valueOf(writePolicies().byScope().size()));
+    out.put("profile.admission.supersede-types", describeSupersedeTypes());
     out.put("profile.isolation.require-agent", String.valueOf(requireAgent));
     out.put("profile.isolation.require-session", String.valueOf(requireSession));
     out.put("profile.isolation.agent-private", String.valueOf(agentPrivate));
@@ -216,7 +263,8 @@ public record MemoryProfile(
       String validatorProperty,
       String fileRootProperty,
       boolean eventsEnabledProperty,
-      boolean reviewQueueProperty) {
+      boolean reviewQueueProperty,
+      String supersedeTypesProperty) {
     var out = new java.util.ArrayList<String>();
     differs(out, "memory.server.admission.supersede", supersede, supersedeProperty);
     differs(
@@ -242,6 +290,43 @@ public record MemoryProfile(
     differs(out, "memory.server.validation.file-root", fileRoot, trimmed(fileRootProperty));
     differs(out, "memory.server.events.enabled", eventsEnabled, eventsEnabledProperty);
     differs(out, "memory.server.review.enabled", reviewQueue, reviewQueueProperty);
+    differs(
+        out,
+        "memory.server.admission.supersede-types",
+        supersedeTypes,
+        String.join(",", supersedeTypeList(supersedeTypesProperty)));
+    return java.util.List.copyOf(out);
+  }
+
+  /**
+   * The memory types supersession applies to (#39), in the order written; empty is every type.
+   * Installed as {@code MemoryStore#typeConflictBearing} by {@link ProfileApplier#afterBuild}.
+   */
+  public java.util.List<String> supersedeTypeList() {
+    return supersedeTypeList(supersedeTypes);
+  }
+
+  /** {@code supersedeTypes} as /config reports it: the list, or {@code all} when empty. */
+  public String describeSupersedeTypes() {
+    return supersedeTypes.isEmpty() ? "all" : supersedeTypes;
+  }
+
+  /**
+   * A comma list of type ids, stripped, without repeats; blank is empty; an empty entry refused.
+   */
+  static java.util.List<String> supersedeTypeList(String commaList) {
+    if (commaList == null || commaList.isBlank()) {
+      return java.util.List.of();
+    }
+    var out = new java.util.LinkedHashSet<String>();
+    for (var entry : commaList.split(",", -1)) {
+      var type = entry.strip();
+      if (type.isEmpty()) {
+        throw new IllegalArgumentException(
+            "admission.supersede-types has an empty entry: '" + commaList + "'");
+      }
+      out.add(type);
+    }
     return java.util.List.copyOf(out);
   }
 

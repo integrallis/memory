@@ -14,9 +14,9 @@
 name: swe
 admission:
   # default: supersession on, the library default (AdmissionSettings). Not measured for this
-  #   segment. Scoping it to conflict-bearing types (#39) is not built, so the E107 cost off
-  #   conflict-bearing data (Accurate_Retrieval; numbers in benchmark-results/EVIDENCE.md) applies
-  #   here as everywhere.
+  #   segment. Scoping it to conflict-bearing types (#39, admission.supersede-types) is left unset:
+  #   the scoped arms have not run, so the E107 cost off conflict-bearing data (Accurate_Retrieval;
+  #   numbers in benchmark-results/EVIDENCE.md) applies here as everywhere.
   supersede: true
   # default: every authority may admit. Agent notes are admitted rather than refused; the segment
   #   row's "quarantined until confirmed" is approximated by may-supersede and the review queue

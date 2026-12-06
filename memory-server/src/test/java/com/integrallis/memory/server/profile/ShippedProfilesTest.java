@@ -170,6 +170,12 @@ class ShippedProfilesTest {
     out.put("fileRoot", p.validator().equals("file-citation") ? "CONFIRMED" : "-");
     out.put("eventsEnabled", p.eventsEnabled() ? "accepted" : "409");
     out.put("reviewQueue", String.valueOf(p.reviewQueue()));
+    var scope = p.supersedeTypeList();
+    out.put(
+        "supersedeTypes",
+        p.supersede() && (scope.isEmpty() || scope.contains("episodic"))
+            ? "Contradicts"
+            : "Admitted");
     return out;
   }
 
@@ -197,8 +203,39 @@ class ShippedProfilesTest {
       out.put("fileRoot", citedOutcome(memory, p));
       out.put("eventsEnabled", eventStatus(memory, p));
       out.put("reviewQueue", String.valueOf(memory.engine().reviewQueueEnabled()));
+      out.put("supersedeTypes", episodicCorrection(memory));
       return out;
     }
+  }
+
+  /**
+   * #39: a human's correction of an episodic claim, admitted straight to the engine so isolation
+   * and write policy stay out of it: {@code Contradicts} when supersession applies to the episodic
+   * type, {@code Admitted} (stored beside) when the scope leaves it out.
+   */
+  private static String episodicCorrection(Memory memory) {
+    var scope = MemoryScope.of("acme", "scoped");
+    var at = Instant.parse("2026-03-01T00:00:00Z");
+    String decision = "";
+    for (var object : new String[] {"Acme", "Globex"}) {
+      var metadata =
+          Map.of("subject", "jordan", "predicate", "met", "object", object, "authority", "HUMAN");
+      decision =
+          memory
+              .engine()
+              .admit(
+                  MemoryRecord.create(
+                      "ep-" + object, scope, "episodic", "Jordan met " + object, metadata, at),
+                  new float[] {1, 0, 0, 0},
+                  memory.admissionSettings(),
+                  com.integrallis.memory.api.admission.MemoryGovernor.none(),
+                  at,
+                  com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                      "test: the shipped profile's supersession scope"))
+              .getClass()
+              .getSimpleName();
+    }
+    return decision;
   }
 
   /** A memory citing the first line of a real file, recalled: the validator's outcome. */
@@ -384,7 +421,13 @@ class ShippedProfilesTest {
       }
       checked++;
     }
-    assertThat(checked).as(name + ": every setting checked").isEqualTo(shipped.size() - 2);
+    // Every field but profile and profileHash; admission.supersede-types (#39) is optional and a
+    // profile that leaves it out has no line to check.
+    var optionalAbsent =
+        lines.stream().anyMatch(l -> l.trim().startsWith("supersede-types:")) ? 0 : 1;
+    assertThat(checked)
+        .as(name + ": every setting checked")
+        .isEqualTo(shipped.size() - 2 - optionalAbsent);
   }
 
   private static MemoryProfile with(MemoryProfile base, String component, Object value)
