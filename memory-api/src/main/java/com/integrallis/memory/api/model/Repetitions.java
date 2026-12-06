@@ -27,7 +27,9 @@ import java.util.Optional;
  * the write authority they are outside {@link MemoryRecord#contentHash()}, so counting never turns
  * a memory into a new version and never stops it deduplicating. Decay reads the count as strength:
  * a memory stated {@code n} extra times decays with {@code n + 1} times its type's half-life, from
- * the later of its last access and its last repetition.
+ * the later of its last access and its last repetition. An update is a new version, and a new
+ * version starts its own count: the keys are reserved to the engine, so they are not carried onto
+ * it, even when the text is unchanged.
  */
 public final class Repetitions {
 

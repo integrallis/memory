@@ -552,6 +552,18 @@
       "label" : "TIME",
       "description" : "Recorded at or before TIME."
     }, {
+      "names" : [ "--query" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "TEXT",
+      "description" : "What recall answers for TEXT (read without recording an access)."
+    }, {
+      "names" : [ "--limit" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "N",
+      "description" : "With --query: how many of recall's answers it takes, 1 to 100 (default 10)."
+    }, {
       "names" : [ "--apply" ],
       "global" : false,
       "takesValue" : false,

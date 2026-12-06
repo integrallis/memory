@@ -161,7 +161,8 @@ memory:
       # duplicate is still not a new memory, and the memory it repeats counts it (metadata
       # memory.repetitions and memory.repeatedAt, outside the content hash, reserved to the engine).
       # Under a decaying type (lifecycle.decay) a memory repeated n times decays with n+1 times the
-      # half-life. Off by default: unmeasured, since neither dataset records repeated statements.
+      # half-life. An update (PUT) is a new version and starts a fresh count, even with the same text.
+      # Off by default: unmeasured, since neither dataset records repeated statements.
       # /api/v1/config reports it as repetitionCounter.
       repetition-counter: ${MEMORY_ADMISSION_REPETITION_COUNTER:false}
       quota:
@@ -275,9 +276,12 @@ memory:
       # named profile overrides it. Entries `type=spec` separated by `;`, a spec being `reference`
       # (episodic and workflow only: the constants E119 measured) or a comma list of `ttl:<ISO-8601>`
       # (a fixed lifetime), `half-life:<ISO-8601>` and `floor:<0..1>` (decayed-importance retirement).
-      # Takes effect when maintenance runs. Empty by default: under the reference decay E119 kept
-      # 36.16 % (LongMemEval-S) and 5.38 % (LoCoMo) of episodic gold, so every type ships timeless.
-      # Any other value is unmeasured. /api/v1/config reports it as
+      # A half-life needs a floor above 0 (without one nothing would be retired) and is refused
+      # otherwise. Durations are reported in ISO form, so P7D reads back as PT168H.
+      # Takes effect when maintenance runs. Empty by default: under the reference decay E119
+      # (benchmark-results/EVIDENCE.md, benchmark-results/2026-11-04-w3.8-gold-survival/) did not
+      # keep all episodic or workflow gold, so every type ships timeless. Any other value is
+      # unmeasured. /api/v1/config reports it as
       # profile.lifecycle.decay, and each type's constants as type.<id>.ttl and type.<id>.forgetting.
       decay: ${MEMORY_LIFECYCLE_DECAY:}
     embedder-workers: ${MEMORY_EMBEDDER_WORKERS:0} # 0 = auto (cores/3); N model instances serve concurrent requests

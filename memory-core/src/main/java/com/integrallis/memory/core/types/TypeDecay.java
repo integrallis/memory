@@ -41,13 +41,15 @@ import java.util.stream.Collectors;
  *   <li>{@code half-life:<ISO-8601 duration>}: relevance decays with this half-life from the last
  *       access, and maintenance retires a memory whose decayed importance falls below {@code
  *       floor};
- *   <li>{@code floor:<0..1>}: that threshold (default 0), only with {@code half-life}.
+ *   <li>{@code floor:<0..1>}: that threshold, above 0, required with {@code half-life} and refused
+ *       without it.
  * </ul>
  *
  * <p>A named type gets exactly what its spec states and keeps its other constants; every other type
  * is untouched. A typo, an unknown type or a value out of range stops loading rather than decaying
- * nothing. {@link #describe()} is canonical (types sorted, keys in grammar order) and parses back
- * to an equal value.
+ * nothing. {@link #describe()} is canonical (types sorted, keys in grammar order, durations as
+ * {@link Duration#toString()}, so {@code P7D} reads back as {@code PT168H}) and parses back to an
+ * equal value.
  */
 public record TypeDecay(Map<String, Spec> specs) {
 
@@ -69,6 +71,12 @@ public record TypeDecay(Map<String, Spec> specs) {
       }
       if (floor != 0 && halfLife.isEmpty()) {
         throw new IllegalArgumentException("floor is given with half-life");
+      }
+      if (halfLife.isPresent() && !(floor > 0)) {
+        // Maintenance retires only below a positive floor, so a half-life alone would decay
+        // nothing while /config reported a decay (review of #601).
+        throw new IllegalArgumentException(
+            "half-life needs a floor above 0 (floor:<0..1>): without one nothing is retired");
       }
       ttl.ifPresent(d -> requirePositive("ttl", d));
       halfLife.ifPresent(d -> requirePositive("half-life", d));
@@ -248,7 +256,7 @@ public record TypeDecay(Map<String, Spec> specs) {
     return out;
   }
 
-  /** The canonical setting: {@code semantic=ttl:P7D;workflow=reference}; empty for none. */
+  /** The canonical setting: {@code semantic=ttl:PT168H;workflow=reference}; empty for none. */
   public String describe() {
     return specs.entrySet().stream()
         .map(e -> e.getKey() + "=" + e.getValue().describe())

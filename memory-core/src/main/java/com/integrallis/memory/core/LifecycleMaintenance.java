@@ -314,10 +314,22 @@ public final class LifecycleMaintenance {
                     repetitions == 0
                         ? curve
                         : new com.integrallis.memory.api.temporal.HalfLifeDecay(
-                            curve.halfLife().multipliedBy(repetitions + 1)))
+                            strengthened(curve.halfLife(), repetitions)))
             .map(curve -> curve.between(since, now))
             .orElse(1.0);
     return record.importance() * decay;
+  }
+
+  /**
+   * {@code halfLife} times {@code repetitions + 1}, saturating at the longest representable
+   * duration rather than throwing (review of #601): one record's count must not abort the pass.
+   */
+  private static java.time.Duration strengthened(java.time.Duration halfLife, long repetitions) {
+    try {
+      return halfLife.multipliedBy(Math.addExact(repetitions, 1));
+    } catch (ArithmeticException e) {
+      return java.time.Duration.ofSeconds(Long.MAX_VALUE, 999_999_999);
+    }
   }
 
   private void retire(MemoryStore store, MemoryRecord record, Instant now) {

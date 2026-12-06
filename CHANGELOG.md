@@ -235,7 +235,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - **Per-type decay as a profile setting.** A profile's optional `lifecycle.decay`, or
     `memory.server.lifecycle.decay` (`MEMORY_LIFECYCLE_DECAY`) for the adhoc profile, sets named
     types' expiry and decay (`TypeDecay`, memory-core).
-    - Values: `reference` (episodic and workflow only), or `ttl`, `half-life` and `floor`. See
+    - Values: `reference` (episodic and workflow only), or `ttl`, `half-life` and `floor`; a
+      `half-life` needs a `floor` above 0. Durations read back in ISO form (`P7D` as `PT168H`). See
       `docs/profiles.md`.
     - Empty by default. Nothing decays, and a profile without the section keeps its YAML and hash.
     - `/api/v1/config` reports `profile.lifecycle.decay` and each type's `type.<id>.ttl` and
@@ -250,7 +251,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
     - Both keys are outside the content hash and reserved to the engine
       (`EngineProvenance.RESERVED_KEYS`).
     - Under a decaying type, a memory repeated n times decays with n+1 times the half-life, from
-      its last repetition.
+      its last repetition. The multiplier saturates rather than overflowing.
+    - An update (`PUT`) is a new version and starts a fresh count, even with the same text.
     - Unmeasured: neither dataset records repeated statements.
     - `/api/v1/config` reports `repetitionCounter`.
     - Tests: `RepetitionCounterTest`, `RepetitionCounterHttpTest`; e2e 237.
