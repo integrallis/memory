@@ -69,7 +69,13 @@ public record MemoryResponse(
     String contentHash,
     Instant validTo,
     Instant expiredAt,
-    List<Map<String, Object>> invalidations) {
+    List<Map<String, Object>> invalidations,
+    // #58 read time: under memory.server.retrieval.exclude-stale, whether the record's authored
+    // staleAfter has come (recall leaves such a record out; read by id it is served, marked).
+    // Absent from the body while the setting is off, so the default response is unchanged.
+    @com.fasterxml.jackson.annotation.JsonInclude(
+            com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        Boolean stale) {
 
   /**
    * The response for a stored memory.
@@ -78,6 +84,19 @@ public record MemoryResponse(
    * @return its response
    */
   public static MemoryResponse of(MemoryRecord record) {
+    return of(record, null);
+  }
+
+  /**
+   * The response for a stored memory, marked {@code stale} as of {@code staleCheckedAt} (#58): true
+   * when its authored {@code staleAfter} has come by then. A null instant leaves it unmarked, which
+   * is what every surface passes while {@code memory.server.retrieval.exclude-stale} is off.
+   *
+   * @param record the memory
+   * @param staleCheckedAt the instant staleness is judged at, or null for no mark
+   * @return its response
+   */
+  public static MemoryResponse of(MemoryRecord record, Instant staleCheckedAt) {
     var validity = record.validity();
     var invalidations =
         validity.invalidations().stream()
@@ -121,7 +140,21 @@ public record MemoryResponse(
         record.contentHash(),
         validity.isOpenValidity() ? null : validity.validTo(),
         validity.isCurrentRecord() ? null : validity.expiredAt(),
-        invalidations);
+        invalidations,
+        staleCheckedAt == null ? null : StaleAfter.isStaleAt(record.metadata(), staleCheckedAt));
+  }
+
+  /**
+   * How a surface renders records under the server's read-time staleness setting (#58): marked as
+   * of now when {@code excludeStale} is on, unmarked otherwise.
+   *
+   * @param excludeStale whether {@code memory.server.retrieval.exclude-stale} is on
+   * @return the renderer
+   */
+  public static java.util.function.Function<MemoryRecord, MemoryResponse> rendering(
+      boolean excludeStale) {
+    var at = excludeStale ? Instant.now() : null;
+    return record -> of(record, at);
   }
 
   private static List<String> csvList(String csv) {

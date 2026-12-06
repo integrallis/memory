@@ -198,7 +198,10 @@ public class TaskController {
       }
       task = parent.get().child(options);
     }
-    var context = task.context().stream().map(MemoryResponse::of).toList();
+    var context =
+        task.context().stream()
+            .map(MemoryResponse.rendering(memory.engine().excludeStale()))
+            .toList();
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(
             ApiResponse.success(

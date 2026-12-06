@@ -56,6 +56,14 @@ public class RecordController {
     this.memory = memory;
   }
 
+  /**
+   * Records as responses, marked stale under {@code memory.server.retrieval.exclude-stale} (#58).
+   */
+  private java.util.function.Function<com.integrallis.memory.api.model.MemoryRecord, MemoryResponse>
+      render() {
+    return MemoryResponse.rendering(memory.engine().excludeStale());
+  }
+
   /** One memory by id, any version, with no type needed; its content hash is the ETag. */
   @GetMapping("/records/{id}")
   public ResponseEntity<ApiResponse<MemoryResponse>> record(
@@ -70,7 +78,7 @@ public class RecordController {
             record ->
                 ResponseEntity.ok()
                     .eTag("\"" + record.contentHash() + "\"")
-                    .body(ApiResponse.success(MemoryResponse.of(record))))
+                    .body(ApiResponse.success(render().apply(record))))
         .orElseGet(
             () ->
                 ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -90,8 +98,7 @@ public class RecordController {
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .body(ApiResponse.error("Memory not found"));
     }
-    return ResponseEntity.ok(
-        ApiResponse.success(versions.stream().map(MemoryResponse::of).toList()));
+    return ResponseEntity.ok(ApiResponse.success(versions.stream().map(render()).toList()));
   }
 
   /**
@@ -132,7 +139,7 @@ public class RecordController {
     var records =
         memory.since(request.who(), request.scope(), from).stream()
             .filter(matching::matches)
-            .map(MemoryResponse::of)
+            .map(render())
             .toList();
     return ResponseEntity.ok(ApiResponse.success(records));
   }

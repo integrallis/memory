@@ -108,9 +108,15 @@ class ExcludeStaleHttpTest {
     search("exclude-a", "lobby door code")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.length()").value(2))
-        .andExpect(jsonPath("$.data[*].id", org.hamcrest.Matchers.containsInAnyOrder(current, undated)))
-        .andExpect(jsonPath("$.data[*].id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(stale))))
-        .andExpect(jsonPath("$.data[*].stale", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(false))));
+        .andExpect(
+            jsonPath("$.data[*].id", org.hamcrest.Matchers.containsInAnyOrder(current, undated)))
+        .andExpect(
+            jsonPath(
+                "$.data[*].id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(stale))))
+        .andExpect(
+            jsonPath(
+                "$.data[*].stale",
+                org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(false))));
   }
 
   @Test
@@ -139,8 +145,7 @@ class ExcludeStaleHttpTest {
             post("/api/v1/memories/maintenance")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    json.writeValueAsString(
-                        Map.of("userId", "exclude-c", "deduplicate", "false"))))
+                    json.writeValueAsString(Map.of("userId", "exclude-c", "deduplicate", "false"))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.stale").value(1));
     mvc.perform(get("/api/v1/memories/semantic/" + stale).param("userId", "exclude-c"))
