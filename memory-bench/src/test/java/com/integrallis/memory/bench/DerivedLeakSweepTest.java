@@ -358,8 +358,8 @@ class DerivedLeakSweepTest {
 
   /**
    * Two sessions dated nine days apart whose turns arrive interleaved, late session first: under
-   * arrival each section mixes both sessions; under event-time the window of four is sorted and each
-   * section holds one session.
+   * arrival each section mixes both sessions; under event-time the window of four is sorted and
+   * each section holds one session.
    */
   private static DerivedLeakSweep.Dataset interleaved() {
     var texts = new LinkedHashMap<String, String>();
@@ -375,7 +375,8 @@ class DerivedLeakSweepTest {
     times.put("B#1", WRITTEN);
     var sampled =
         new DerivedLeakSweep.Question("q1", "What is my dog called?", "rexford", List.of("B#0"));
-    var segment = new DerivedLeakSweep.Segment("s", texts, times, List.of(sampled), List.of(), ASKED);
+    var segment =
+        new DerivedLeakSweep.Segment("s", texts, times, List.of(sampled), List.of(), ASKED);
     return new DerivedLeakSweep.Dataset("fixture", List.of(segment), Map.of());
   }
 
