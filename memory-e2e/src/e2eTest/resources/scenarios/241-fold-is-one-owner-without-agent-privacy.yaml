@@ -1,0 +1,69 @@
+name: fold-is-one-owner-without-agent-privacy
+source: "control for scenario 240 (#574): with agent privacy off, Memory.consolidate folds the segment as one owner, into one summary in the scope of the pass, as it did before #574"
+story: >-
+  The same episodes as scenario 240, with agent memories not private: an agent's memories are
+  readable by every agent of the user, so the user's fold folds the segment as one owner, into one
+  summary no agent owns, as before #574.
+# Synthetic functional fixture, not a benchmark. The summariser is the default local model
+# (Qwen3.5 4B Q4_K_M) served by the test-only chat replay, from entries recorded 2026-12-06 by
+# this branch's bootJar in record mode from the real model (artifact sha256
+# 00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4, rust-ffm, chatml-no-think)
+# with this scenario's own requests (chat-replay/, see AGENTS.md), so no weights are opened. The codes are
+# made of letters no id or timestamp contains (scenario 18's rule), so `excludes` names text, not
+# a substring of a UUID or nanoseconds.
+server:
+  env:
+    MEMORY_ISOLATION_AGENT_PRIVATE: "false"
+    MEMORY_SUMMARIZER: "true"
+    MEMORY_TESTING_ENABLED: "true"
+    MEMORY_TESTING_CHAT_REPLAY: replay
+    MEMORY_TESTING_CHAT_REPLAY_DIR: "${chatReplayFixtures}"
+  config:
+    facts: "false"
+    testing: "true"
+    profile.isolation.agent-private: "false"
+    hostedClientsConstructed: "0"
+steps:
+  - config: {}
+    expect:
+      fields:
+        data.chatReplay: replay
+  - request: {method: POST, path: /api/v1/sessions/sa/messages, body: {userId: ada, agentId: alpha, role: user, content: "Alpha secret: the launch code is ZQXV."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sa/messages, body: {userId: ada, agentId: alpha, role: user, content: "Alpha secret: the vault is in Oslo."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sa/messages, body: {userId: ada, agentId: alpha, role: user, content: "Alpha secret: the boss is leaving in June."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/sa/promote?userId=ada&agentId=alpha"}
+    expect:
+      fields: {data.promoted: "3"}
+  - request: {method: POST, path: /api/v1/sessions/sb/messages, body: {userId: ada, agentId: beta, role: user, content: "Beta note: lunch is at noon in the kitchen."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sb/messages, body: {userId: ada, agentId: beta, role: user, content: "Beta note: the printer is broken."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sb/messages, body: {userId: ada, agentId: beta, role: user, content: "Beta note: the standup moved to Thursday."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/sb/promote?userId=ada&agentId=beta"}
+    expect:
+      fields: {data.promoted: "3"}
+  - request: {method: POST, path: /api/v1/sessions/sc/messages, body: {userId: ada, role: user, content: "Ada note: buy oat milk."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sc/messages, body: {userId: ada, role: user, content: "Ada note: call Grandma on Sunday."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sc/messages, body: {userId: ada, role: user, content: "Ada note: water the ferns."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/sc/promote?userId=ada"}
+    expect:
+      fields: {data.promoted: "3"}
+  - note: the fold writes one summary for the whole segment
+    request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: ada, deduplicate: "false", consolidateType: episodic, olderThanDays: "0", minimumToFold: "3"}}
+    expect:
+      fields:
+        data.consolidation.examined: "9"
+        data.consolidation.folded: "9"
+        data.consolidation.summaries: "1"
+  - records: {userId: ada, validAt: "2100-01-01T00:00:00Z"}
+    expect:
+      count: {data: 1}
+      contains: ["compactionSummary"]
+      excludes: ["\"agentId\":\"alpha\"", "\"agentId\":\"beta\""]

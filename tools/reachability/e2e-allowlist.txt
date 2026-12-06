@@ -44,7 +44,6 @@ memory.server.sessions.keep-recent  debt-2026-12-02 #448
 memory.server.sessions.max-tokens  debt-2026-12-02 #448
 memory.server.structured.config  debt-2026-12-02 #448
 memory.server.structured.enabled  debt-2026-12-02 #448
-memory.server.summarizer.enabled  debt-2026-12-02 #448
 memory.server.summarizer.model  debt-2026-12-02 #448
 memory.server.tenant  debt-2026-12-02 #448
 memory.server.token  debt-2026-12-02 #448
