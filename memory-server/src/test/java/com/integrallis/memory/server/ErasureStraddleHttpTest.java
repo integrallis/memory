@@ -284,7 +284,9 @@ class ErasureStraddleHttpTest {
             jsonPath(
                 "$.data['erasure.tierDerivationsDropped']",
                 org.hamcrest.Matchers.not(org.hamcrest.Matchers.is("0"))))
-        .andExpect(jsonPath("$.data['erasure.followOnDerivationsDropped']").exists());
+        .andExpect(jsonPath("$.data['erasure.followOnDerivationsDropped']").exists())
+        // Fourth review (#445): restore-guard failures on start are visible to operators.
+        .andExpect(jsonPath("$.data['erasure.guardFailures']").value("0"));
   }
 
   @Test

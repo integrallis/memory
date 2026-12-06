@@ -249,4 +249,35 @@ class MemorySessionAutoConfigurationTest {
         .withUserConfiguration(WithOwnMemoryThatRegistersSessionErasure.class)
         .run(context -> assertThat(context).hasNotFailed());
   }
+
+  @Configuration
+  static class WithTwoMemoriesOneRegistered {
+    @Bean(destroyMethod = "close")
+    @org.springframework.context.annotation.Primary
+    Memory memory(MemorySessionRepository repository) {
+      var builder = Memory.builder().embedder(new WithEmbedder().embedder());
+      SessionErasure.register(builder, repository, "default");
+      return builder.build();
+    }
+
+    @Bean(destroyMethod = "close")
+    Memory otherMemory() {
+      return Memory.builder().embedder(new WithEmbedder().embedder()).build();
+    }
+  }
+
+  @Test
+  void theErasureCheckIsPerMemoryBean() {
+    // Fourth review: registering one Memory must not vouch for another whose erasures would skip
+    // the session log.
+    runner
+        .withUserConfiguration(WithTwoMemoriesOneRegistered.class)
+        .run(
+            context -> {
+              assertThat(context).hasFailed();
+              assertThat(context.getStartupFailure())
+                  .hasStackTraceContaining("SessionErasure.register")
+                  .hasStackTraceContaining("otherMemory");
+            });
+  }
 }
