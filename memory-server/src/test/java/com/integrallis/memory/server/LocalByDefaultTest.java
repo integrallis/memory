@@ -224,6 +224,7 @@ class LocalByDefaultTest {
             true,
             8,
             6,
+            "arrival",
             "",
             defaults,
             local,

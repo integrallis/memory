@@ -446,6 +446,13 @@ public class ConfigController {
     // local chat stages answer from recorded fixtures (chat replay) and how often they did.
     chatReplay.ifAvailable(settings -> config.putAll(settings.describe()));
     config.put("consolidation", String.valueOf(consolidation));
+    // How the tier cuts sections (#282): arrival, event-time or session.
+    var ordered = consolidationService.getIfAvailable();
+    config.put(
+        "consolidationOrder",
+        ordered == null
+            ? com.integrallis.memory.core.consolidation.Consolidation.Order.ARRIVAL.configName()
+            : ordered.order().configName());
     // Consolidation builds its own summarizer from summarizer.model when the summarizer stage is
     // off (#241), so where it runs is reported separately from summarizerRoute.
     var consolidating = consolidationService.getIfAvailable();

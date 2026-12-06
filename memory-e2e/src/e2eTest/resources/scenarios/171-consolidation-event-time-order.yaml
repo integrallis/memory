@@ -19,6 +19,7 @@ server:
     MEMORY_SERVER_CONSOLIDATION_ENABLED: "true"
     MEMORY_SERVER_CONSOLIDATION_SECTIONSIZE: "2"
     MEMORY_SERVER_CONSOLIDATION_ARCSIZE: "2"
+    MEMORY_SERVER_CONSOLIDATION_ORDER: arrival
   config:
     consolidation: "true"
     consolidationOrder: arrival
