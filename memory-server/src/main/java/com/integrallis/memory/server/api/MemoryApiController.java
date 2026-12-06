@@ -48,7 +48,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -142,7 +141,7 @@ public class MemoryApiController {
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.inference.Summarizer>
           summarizers,
-      @Value("${memory.server.retrieval.mode:hybrid}") String serverRetrievalMode,
+      com.integrallis.memory.api.query.RetrievalSettings retrieval,
       com.integrallis.memory.api.inference.PredicateResolver predicates) {
     this.memory = memory;
     this.types = types;
@@ -153,7 +152,12 @@ public class MemoryApiController {
     this.trustCredentials = trustCredentials;
     this.factExtractor = factExtractor;
     this.summarizers = summarizers;
-    this.serverRetrievalMode = serverRetrievalMode;
+    // The mode the server applies, the profile's or the property's (review of #588), named as
+    // memory.server.retrieval.mode spells it.
+    this.serverRetrievalMode =
+        retrieval.semanticEnabled() && retrieval.lexicalEnabled()
+            ? "hybrid"
+            : retrieval.semanticEnabled() ? "semantic" : "lexical";
     this.predicates = predicates;
   }
 
@@ -1421,7 +1425,8 @@ public class MemoryApiController {
             + request.effectiveMode()
             + " ignored — retrieval profile is fixed per server run (currently '"
             + serverRetrievalMode
-            + "'); restart with memory.server.retrieval.mode to change it");
+            + "'); restart with memory.server.retrieval.mode, or the profile's retrieval.mode, to"
+            + " change it");
     warnIf(
         request.textWeight() != null || request.vectorWeight() != null,
         "channelWeights",
