@@ -989,6 +989,16 @@ public final class Consolidation {
   }
 
   private String refreshGlobal(Instant now, String candidateId) {
+    // #279: a tier offered an instant earlier than the current global's (sources whose event times
+    // arrive out of order) wrote the revision at that instant and then failed to supersede the
+    // current global, whose validity cannot close before it opened. The revision is written at
+    // the later of the two, so the global's history stays in order and the supersession holds.
+    if (globalId != null) {
+      var current = backend.get(globalId);
+      if (current.isPresent() && current.get().validity().validFrom().isAfter(now)) {
+        now = current.get().validity().validFrom();
+      }
+    }
     var id = write(candidateId, GLOBAL_TYPE, "3", arcIds, GLOBAL_INSTRUCTION, now);
     if (id.equals(globalId)) {
       // The re-derived understanding is byte-identical to the current one: nothing to supersede.
