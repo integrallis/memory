@@ -22,8 +22,10 @@ server:
     MEMORY_SERVER_CONSOLIDATION_ORDER: arrival
   config:
     consolidation: "true"
-    consolidationOrder: arrival
 steps:
+  - config: {}
+    expect:
+      fields: {data.consolidationOrder: arrival}
   - remember: {userId: ora, authority: HUMAN, memoryType: episodic, text: "Ora shipped the March release.", occurredAt: "2026-03-10T00:00:00Z"}
     save: {late: data.id}
   - note: under arrival the second note completes a section over both, late and early together
