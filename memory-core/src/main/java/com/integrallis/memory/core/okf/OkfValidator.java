@@ -37,11 +37,11 @@ import java.util.regex.Pattern;
  * {@code pkg/okf/bundle.go} {@code Load}/{@code buildGraph}/{@code ResolveLink}, {@code
  * pkg/okf/types.go} {@code IsValidActor} and {@code pkg/okf/scope.go} {@code IsExternalLink}. It
  * checks what {@code okf validate --strict --drift} checks; the scorecard and {@code
- * --stale-within} are not ported. It is a port, not the tool, and a port can drift from its
- * source: {@code ProjectionFormatTest} proves each ported rule fires on a broken copy of the
- * fixture, and the tests also run the real {@code okf} binary (release {@code v0.7.2}, the tag of
- * {@code d0139dc}, fetched and checksum-verified for tests only, #13) on the fixture, the broken
- * copies and exports, beside this port.
+ * --stale-within} are not ported. It is a port, not the tool, and a port can drift from its source:
+ * {@code ProjectionFormatTest} proves each ported rule fires on a broken copy of the fixture, and
+ * the tests also run the real {@code okf} binary (release {@code v0.7.2}, the tag of {@code
+ * d0139dc}, fetched and checksum-verified for tests only, #13) on the fixture, the broken copies
+ * and exports, beside this port.
  *
  * <p><b>Where it follows the normative text instead (#367).</b> okf-agent-memory froze its reading
  * of v0.2 before {@code GoogleCloudPlatform/knowledge-catalog/okf/SPEC.md} changed at {@code
