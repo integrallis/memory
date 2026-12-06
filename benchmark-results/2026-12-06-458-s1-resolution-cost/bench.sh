@@ -17,7 +17,8 @@ if [[ ! -x /opt/jdk/bin/java ]]; then
     | tar -xz -C /opt/jdk --strip-components=1
 fi
 export JAVA_HOME=/opt/jdk PATH=/opt/jdk/bin:$PATH
-{ uname -srm; lscpu | grep -E 'Model name|^CPU\(s\)|Thread|Core'; java -version 2>&1; wrk --version 2>&1 | head -1; } > "$RAW/machine.txt"
+# wrk --version exits 1 after printing its version, so its status is not checked.
+{ uname -srm; lscpu | grep -E 'Model name|^CPU\(s\)|Thread|Core'; java -version 2>&1; { wrk --version 2>&1 || true; } | head -1; } > "$RAW/machine.txt"
 
 (cd "$ROOT" && ./gradlew :memory-server:bootJar -PreleasedArtifactsOnly=true --no-daemon -q) > "$RAW/build.log" 2>&1
 JAR="$(ls "$ROOT"/memory-server/build/libs/*.jar | grep -v plain | head -1)"
