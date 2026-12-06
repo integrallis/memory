@@ -54,16 +54,24 @@ public final class SessionErasure {
     Objects.requireNonNull(builder, "builder");
     Objects.requireNonNull(repository, "repository");
     Objects.requireNonNull(defaultSubject, "defaultSubject");
+    // The memory this builder builds, known once it is built: its erasures are the ones this
+    // repository serves (one repository, one memory, fifth review).
+    var built = new java.util.concurrent.atomic.AtomicReference<Memory>();
     return builder
         // Stamped by epoch from the memory, never by a clock (fourth review).
-        .onBuilt(memory -> repository.attach(memory, memory.engine()::erasureEpoch, defaultSubject))
+        .onBuilt(
+            memory -> {
+              built.set(memory);
+              repository.attach(memory, memory.engine()::erasureEpoch, defaultSubject);
+            })
         .erasureStep(
             certificate ->
                 repository.eraseSegment(
                     certificate.segment(),
                     defaultSubject,
                     certificate.erasedAt(),
-                    certificate.segmentEpoch()))
+                    certificate.segmentEpoch(),
+                    built.get()))
         .purgeStep(
             "spring-ai-session log (tenant " + repository.tenant() + ")", repository::compactStore);
   }

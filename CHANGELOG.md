@@ -27,7 +27,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
   first stored (bound through the new `Memory.Builder.onBuilt`), and the erasure step removes only
   sessions stamped below the erasure's epoch, whatever any clock says, so a session the principal
   opens afterwards survives every later pass and restart (sessions stored before a memory was
-  bound fall back to the repository's clock). A restore guard that fails on start is logged and
+  bound fall back to the repository's clock). One repository serves one memory: a second memory
+  registered on it is refused, its erasures fail uncertified, and the auto-configuration stops the
+  context naming both beans. An erasure step or restore guard that finds a session stamped above
+  the memory's current epoch fails rather than guess (the stores disagree: a memory without a data
+  directory across a restart, or one restored older than the session store), so the erasure stays
+  uncertified. A restore guard that fails on start is logged and
   counted (`ErasurePurge.guardFailures()`, reported as `erasure.guardFailures` on
   `/api/v1/config` and in memory-server's start-up line) instead of failing the build; every
   guard still runs, a `PURGED` erasure whose guard failed is recorded pending again so the next

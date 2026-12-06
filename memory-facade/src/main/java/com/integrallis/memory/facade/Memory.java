@@ -282,6 +282,11 @@ public final class Memory implements AutoCloseable {
           });
     }
     builder.purgeSteps.forEach(erasurePurge::addStep);
+    // Before the resume below (fifth review): a store beside the facade binds to this memory's
+    // erasure epochs first, so its restore guard can check its stamps against them on resume.
+    for (var hook : builder.onBuilt) {
+      hook.accept(this);
+    }
     if (builder.resumeErasuresOnBuild) {
       repairAsWriter();
       erasurePurge.resume();
@@ -3478,9 +3483,11 @@ public final class Memory implements AutoCloseable {
         new java.util.ArrayList<>();
 
     /**
-     * Called with the memory once it is built (fourth review): how a store beside the facade that
-     * registered an {@link #erasureStep} learns the memory whose erasure epochs it stamps its
-     * records with, so that it erases by epoch, as the facade's own stores do, never by a clock.
+     * Called with the memory as it is built, before the build resumes erasures (fourth and fifth
+     * review): how a store beside the facade that registered an {@link #erasureStep} learns the
+     * memory whose erasure epochs it stamps its records with, so that it erases by epoch, as the
+     * facade's own stores do, never by a clock. Its stores are open and its engine is ready; it
+     * must not erase, recall or write through the memory.
      */
     public Builder onBuilt(java.util.function.Consumer<Memory> hook) {
       this.onBuilt.add(Objects.requireNonNull(hook, "hook"));
@@ -3664,16 +3671,7 @@ public final class Memory implements AutoCloseable {
             sessionStore = openedSessions;
           }
         }
-        var built = new Memory(this, lock);
-        try {
-          for (var hook : onBuilt) {
-            hook.accept(built);
-          }
-        } catch (RuntimeException | Error failure) {
-          built.close();
-          throw failure;
-        }
-        return built;
+        return new Memory(this, lock);
       } catch (RuntimeException | Error failure) {
         try {
           closeResources(openedSessions, openedDocuments, openedLedger, lock);
