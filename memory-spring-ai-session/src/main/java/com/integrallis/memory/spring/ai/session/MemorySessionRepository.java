@@ -68,8 +68,15 @@ import org.springframework.ai.session.support.SessionEventCodec;
  * is the commit. A reader takes only the events the session record counts, and an index record
  * counts only when its sequence is committed and holds that id, so an append cut short by a crash
  * leaves nothing visible and nothing that looks like a replay. Writes to one session are serialised
- * by a lock shared by every repository over the same store in this process; the embedded store has
- * a single writing process ({@link StoreDirectoryLock}).
+ * by a lock shared by every repository over the same store in this process, and an append's id
+ * check, writes and commit also hold the tenant's index lock, so an event id is taken by one
+ * session of the tenant only, even under concurrent appends; the embedded store has a single
+ * writing process ({@link StoreDirectoryLock}).
+ *
+ * <p><b>Deletion reaches the disk.</b> {@link #delete} and {@link #deleteExpiredSessions} compact
+ * the store after removing a session, so its words are gone from a file-backed log, not only from
+ * reads; the store is also compacted every 50,000 session-record writes, as each append rewrites
+ * that record.
  *
  * <p><b>Reads.</b> {@link #findEvents} reads the session's committed log and hands it to {@link
  * EventFilter#apply}, the reference implementation; {@link #searchEvents} is the interface's
@@ -84,14 +91,31 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   private static final String NAMESPACE = "spring-ai-session";
   private static final int STRIPES = 64;
 
-  /** Lock stripes per store, shared by every repository over it in this process. */
-  private static final Map<DocumentStore, ReentrantLock[]> LOCKS =
+  /**
+   * After this many session-record writes the store is compacted (#444 review): every append
+   * rewrites the session record, and an append-only log keeps each superseded copy until it is
+   * compacted.
+   */
+  private static final long COMPACT_AFTER_REWRITES = 50_000;
+
+  /**
+   * The locks of one store, shared by every repository over it in this process: a stripe per
+   * session, and one per tenant for the event-id index, which spans the tenant's sessions.
+   */
+  private record Locks(
+      ReentrantLock[] sessions,
+      java.util.concurrent.ConcurrentHashMap<String, ReentrantLock> tenants,
+      java.util.concurrent.atomic.AtomicLong rewrites) {}
+
+  private static final Map<DocumentStore, Locks> LOCKS =
       Collections.synchronizedMap(new WeakHashMap<>());
 
   private final DocumentStore documents;
   private final String tenant;
   private final SessionEventCodec codec;
   private final ReentrantLock[] locks;
+  private final ReentrantLock indexLock;
+  private final java.util.concurrent.atomic.AtomicLong rewrites;
   private final String sessionPrefix;
   private final String eventPrefix;
   private final String idPrefix;
@@ -103,7 +127,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     this.tenant = tenant;
     this.codec = codec;
     this.owned = owned;
-    this.locks =
+    var shared =
         LOCKS.computeIfAbsent(
             documents,
             store -> {
@@ -111,8 +135,14 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
               for (int i = 0; i < STRIPES; i++) {
                 stripes[i] = new ReentrantLock();
               }
-              return stripes;
+              return new Locks(
+                  stripes,
+                  new java.util.concurrent.ConcurrentHashMap<>(),
+                  new java.util.concurrent.atomic.AtomicLong());
             });
+    this.locks = shared.sessions();
+    this.indexLock = shared.tenants().computeIfAbsent(tenant, t -> new ReentrantLock());
+    this.rewrites = shared.rewrites();
     var root = NAMESPACE + "/" + encode(tenant) + "/";
     this.sessionPrefix = root + "s/";
     this.eventPrefix = root + "e/";
@@ -235,6 +265,8 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
           }
           return null;
         });
+    // A delete removes the words from the disk, not only from reads (#444 review).
+    documents.compact();
   }
 
   @Override
@@ -264,6 +296,9 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
         deleted++;
       }
     }
+    if (deleted > 0) {
+      documents.compact();
+    }
     return deleted;
   }
 
@@ -280,18 +315,23 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
           if (stored == null) {
             throw new IllegalArgumentException("Session not found: " + sessionId);
           }
-          var holder = holderOf(event.getId());
-          if (holder != null) {
-            if (holder.equals(sessionId)) {
-              return null; // a retried append: nothing is written and the version stands
-            }
-            throw new IllegalStateException(
-                "Event id '" + event.getId() + "' is used by another session");
-          }
-          writeEvent(stored.count(), event);
-          writeSession(new Stored(stored.session(), stored.version() + 1, stored.count() + 1));
-          return null;
+          return indexed(
+              () -> {
+                var holder = holderOf(event.getId());
+                if (holder != null) {
+                  if (holder.equals(sessionId)) {
+                    return null; // a retried append: nothing is written and the version stands
+                  }
+                  throw new IllegalStateException(
+                      "Event id '" + event.getId() + "' is used by another session");
+                }
+                writeEvent(stored.count(), event);
+                writeSession(
+                    new Stored(stored.session(), stored.version() + 1, stored.count() + 1));
+                return null;
+              });
         });
+    compactWhenDue();
   }
 
   @Override
@@ -301,48 +341,53 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     if (events.isEmpty()) {
       throw new IllegalArgumentException("events must not be empty");
     }
-    return locked(
-        sessionId,
-        () -> {
-          var stored = readSession(sessionId);
-          if (stored == null) {
-            throw new IllegalArgumentException("Session not found: " + sessionId);
-          }
-          if (stored.version() != expectedVersion) {
-            return false;
-          }
-          // Everything is checked before anything is written.
-          var ids = new HashSet<String>();
-          for (var event : events) {
-            Objects.requireNonNull(event, "event");
-            if (!sessionId.equals(event.getSessionId())) {
-              throw new IllegalArgumentException(
-                  "Event '"
-                      + event.getId()
-                      + "' belongs to session '"
-                      + event.getSessionId()
-                      + "'");
-            }
-            if (!ids.add(event.getId())) {
-              throw new IllegalArgumentException(
-                  "Event id '" + event.getId() + "' appears twice in the batch");
-            }
-            var holder = holderOf(event.getId());
-            if (holder != null) {
-              throw new IllegalArgumentException(
-                  "Event id '"
-                      + event.getId()
-                      + "' is already in the log of session "
-                      + (holder.equals(sessionId) ? sessionId : "another session"));
-            }
-          }
-          long sequence = stored.count();
-          for (var event : events) {
-            writeEvent(sequence++, event);
-          }
-          writeSession(new Stored(stored.session(), stored.version() + 1, sequence));
-          return true;
-        });
+    boolean appended =
+        locked(
+            sessionId,
+            () -> {
+              var stored = readSession(sessionId);
+              if (stored == null) {
+                throw new IllegalArgumentException("Session not found: " + sessionId);
+              }
+              if (stored.version() != expectedVersion) {
+                return false;
+              }
+              // Everything is checked before anything is written, and the ids are claimed under the
+              // tenant's index lock, so another session cannot take one between check and commit.
+              return indexed(() -> appendChecked(sessionId, stored, events));
+            });
+    compactWhenDue();
+    return appended;
+  }
+
+  /** Checks the batch whole, then writes it and commits it; under both locks. */
+  private boolean appendChecked(String sessionId, Stored stored, List<SessionEvent> events) {
+    var ids = new HashSet<String>();
+    for (var event : events) {
+      Objects.requireNonNull(event, "event");
+      if (!sessionId.equals(event.getSessionId())) {
+        throw new IllegalArgumentException(
+            "Event '" + event.getId() + "' belongs to session '" + event.getSessionId() + "'");
+      }
+      if (!ids.add(event.getId())) {
+        throw new IllegalArgumentException(
+            "Event id '" + event.getId() + "' appears twice in the batch");
+      }
+      var holder = holderOf(event.getId());
+      if (holder != null) {
+        throw new IllegalArgumentException(
+            "Event id '"
+                + event.getId()
+                + "' is already in the log of session "
+                + (holder.equals(sessionId) ? sessionId : "another session"));
+      }
+    }
+    long sequence = stored.count();
+    for (var event : events) {
+      writeEvent(sequence++, event);
+    }
+    writeSession(new Stored(stored.session(), stored.version() + 1, sequence));
+    return true;
   }
 
   @Override
@@ -483,7 +528,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     var value = entry.get();
     var space = value.indexOf(' ');
     long sequence = Long.parseLong(value.substring(0, space));
-    var sessionId = value.substring(space + 1);
+    var sessionId = indexedSession(value);
     var stored = readSession(sessionId);
     if (stored == null || sequence >= stored.count()) {
       return null;
@@ -508,18 +553,47 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
    * starts empty.
    */
   private void removeLeftovers(String sessionId) {
-    for (var key : documents.keysWithPrefix(eventPrefix + encode(sessionId) + "/")) {
-      documents
-          .get(key)
-          .map(json -> (String) codec.fromJsonMap(json).get("id"))
-          .ifPresent(
-              eventId -> {
-                var index = documents.get(idKey(eventId));
-                if (index.isPresent() && index.get().endsWith(" " + sessionId)) {
-                  documents.delete(idKey(eventId));
-                }
-              });
-      documents.delete(key);
+    indexed(
+        () -> {
+          for (var key : documents.keysWithPrefix(eventPrefix + encode(sessionId) + "/")) {
+            documents
+                .get(key)
+                .map(json -> (String) codec.fromJsonMap(json).get("id"))
+                .ifPresent(
+                    eventId -> {
+                      var index = documents.get(idKey(eventId));
+                      if (index.isPresent() && sessionId.equals(indexedSession(index.get()))) {
+                        documents.delete(idKey(eventId));
+                      }
+                    });
+            documents.delete(key);
+          }
+          return null;
+        });
+  }
+
+  /** The session an index record names: the text after the sequence number and its space. */
+  private static String indexedSession(String indexRecord) {
+    return indexRecord.substring(indexRecord.indexOf(' ') + 1);
+  }
+
+  /**
+   * Runs {@code body} under the tenant's event-id index lock. Taken only inside a session's lock,
+   * never the other way round, so the two cannot deadlock.
+   */
+  private <T> T indexed(Supplier<T> body) {
+    indexLock.lock();
+    try {
+      return body.get();
+    } finally {
+      indexLock.unlock();
+    }
+  }
+
+  /** Compacts the store once enough session records have been rewritten; see the constant. */
+  private void compactWhenDue() {
+    if (rewrites.incrementAndGet() % COMPACT_AFTER_REWRITES == 0) {
+      documents.compact();
     }
   }
 

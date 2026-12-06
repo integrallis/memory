@@ -37,11 +37,13 @@ import org.springframework.context.annotation.Bean;
  * Memory} facade keeps there; without it they are kept in memory for the life of the application,
  * as the facade's are. The repository serves {@code integrallis.memory.tenant}.
  *
- * <p>Ordered before Spring AI's session service and its JDBC repository, and backing off when the
- * application declares a {@code SessionRepository} of its own. {@code
- * integrallis.memory.session.enabled=false} turns it off; {@code integrallis.memory.enabled=false}
- * turns off the whole memory configuration, this included. Spring AI deletes expired sessions only
- * when {@code SessionService.deleteExpiredSessions} is called; this module does not schedule it.
+ * <p><b>Opt-in</b> (owner decision 2026-12-06): nothing is registered unless {@code
+ * integrallis.memory.session.enabled=true}, so an application's JDBC or other repository is
+ * untouched by the module being on the classpath. Enabled, it is ordered before Spring AI's session
+ * service and its JDBC repository and backs off when the application declares a {@code
+ * SessionRepository} of its own; {@code integrallis.memory.enabled=false} turns off the whole
+ * memory configuration, this included. Spring AI deletes expired sessions only when {@code
+ * SessionService.deleteExpiredSessions} is called; this module does not schedule it.
  */
 @AutoConfiguration(
     beforeName = {
@@ -53,10 +55,7 @@ import org.springframework.context.annotation.Bean;
     name = "integrallis.memory.enabled",
     havingValue = "true",
     matchIfMissing = true)
-@ConditionalOnProperty(
-    name = "integrallis.memory.session.enabled",
-    havingValue = "true",
-    matchIfMissing = true)
+@ConditionalOnProperty(name = "integrallis.memory.session.enabled", havingValue = "true")
 @EnableConfigurationProperties(MemoryProperties.class)
 public class MemorySessionAutoConfiguration {
 

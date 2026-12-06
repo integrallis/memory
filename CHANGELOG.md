@@ -14,10 +14,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   from another over the same store. `principalOf`/`scopeOf` map
   `SessionAttributes.PRINCIPAL_NAME` onto memory's `Principal` and `MemoryScope`. An append writes
   its events before the session record that commits them, so a crash mid-append leaves nothing
-  visible. `MemorySessionAutoConfiguration` registers it as the application's `SessionRepository`
-  (under `integrallis.memory.data-dir`/`spring-ai-session` when a data directory is set, in memory
-  otherwise; `integrallis.memory.session.enabled=false` turns it off; an application's own
-  repository is kept), so Spring AI's `SessionServiceAutoConfiguration` builds the
+  visible; an event id is taken by one session of a tenant only, under concurrent appends too; a
+  delete or an expiry sweep compacts the store, so the session's words leave a file-backed log.
+  Opt-in (owner decision 2026-12-06): only with `integrallis.memory.session.enabled=true` does
+  `MemorySessionAutoConfiguration` register it as the application's `SessionRepository` (under
+  `integrallis.memory.data-dir`/`spring-ai-session` when a data directory is set, in memory
+  otherwise; an application's own repository is kept); without it nothing is registered and an
+  application's JDBC or other repository is untouched. Enabled, Spring AI's `SessionServiceAutoConfiguration` builds the
   `SessionService` on it with the expiry `spring.ai.session.time-to-live` sets. Nothing schedules
   `deleteExpiredSessions`, as in Spring AI. New CI compat cell. `InMemorySessionRepositoryContractTest`,
   `PersistentSessionRepositoryContractTest`, `MemorySessionRepositoryTest`,

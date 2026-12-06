@@ -36,7 +36,8 @@ compiles against 2.1.0 with its own properties (`springAiSessionVersion`,
 stays on its 2.0 baseline for current users, and the session module depends on it. The session
 module's tests run Spring AI's own `AbstractSessionRepositoryContractTests` (from `spring-ai-test`
 2.1.0, unmodified) over memory's in-memory and file-backed stores, and its auto-configuration through
-Spring AI's `SessionServiceAutoConfiguration`.
+Spring AI's `SessionServiceAutoConfiguration`. The module is opt-in: it registers nothing unless
+`integrallis.memory.session.enabled=true`.
 Spring AI 2.1.0-RC1 / Boot 4.2.0-RC1 also passed the session/tool suite locally before advancing
 the CI cell to RC2, and the cell moved to GA on release.
 
