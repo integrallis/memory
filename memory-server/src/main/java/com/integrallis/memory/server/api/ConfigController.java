@@ -70,6 +70,8 @@ public class ConfigController {
   private final String embedder;
   private final SessionCounters sessionCounters;
   private final int sessionMaxTokens;
+  private final String contextPacking;
+  private final int contextBudgetTokens;
   private final int sessionKeepRecent;
   private final boolean sessionAutoCompact;
   private final int embedderWorkers;
@@ -154,6 +156,8 @@ public class ConfigController {
       TypeRegistry types,
       SessionCounters sessionCounters,
       @Value("${memory.server.sessions.max-tokens:8000}") int sessionMaxTokens,
+      @Value("${memory.server.context.packing:greedy}") String contextPacking,
+      @Value("${memory.server.context.budget-tokens:0}") int contextBudgetTokens,
       @Value("${memory.server.sessions.keep-recent:4}") int sessionKeepRecent,
       @Value("${memory.server.sessions.auto-compact:false}") boolean sessionAutoCompact,
       @Value("${memory.server.embedder:gemma}") String embedder,
@@ -193,6 +197,12 @@ public class ConfigController {
     this.embedder = embedder;
     this.sessionCounters = sessionCounters;
     this.sessionMaxTokens = sessionMaxTokens;
+    // Parsed by the same rule the Memory bean applies, which refuses to start on a bad value.
+    this.contextPacking =
+        com.integrallis.memory.server.MemoryServerConfig.contextStrategy(contextPacking)
+            .configName();
+    this.contextBudgetTokens =
+        com.integrallis.memory.server.MemoryServerConfig.contextBudget(contextBudgetTokens);
     this.sessionKeepRecent = sessionKeepRecent;
     this.sessionAutoCompact = sessionAutoCompact;
     this.embedderWorkers = embedderWorkers;
@@ -324,8 +334,8 @@ public class ConfigController {
     // Task scopes (#292): the outcome gate, and the staged notes each kind of task end discarded.
     config.put("taskOutcomeGate", String.valueOf(memory.taskOutcomeGate()));
     // Packed recall context (#73): the strategy and the ceiling POST /memories/context applies.
-    config.put("contextPacking", memory.contextStrategy().configName());
-    config.put("contextBudgetTokens", String.valueOf(memory.contextBudgetTokens()));
+    config.put("contextPacking", contextPacking);
+    config.put("contextBudgetTokens", String.valueOf(contextBudgetTokens));
     config.put("sessionStagedFailed", String.valueOf(discards.stagedFailed()));
     config.put("sessionStagedAbandoned", String.valueOf(discards.stagedAbandoned()));
     config.put("sessionStagedUnverified", String.valueOf(discards.stagedUnverified()));

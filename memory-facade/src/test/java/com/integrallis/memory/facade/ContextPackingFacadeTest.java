@@ -75,9 +75,9 @@ class ContextPackingFacadeTest {
   @Test
   void unsetIsGreedyWithNoCeiling() {
     try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
-      assertThat(memory.contextStrategy()).isEqualTo(PackingStrategy.GREEDY);
-      assertThat(memory.contextBudgetTokens()).isZero();
-      var packed = memory.packContext(seed(memory));
+      var packed = memory.packContext(WHO, seed(memory));
+      assertThat(packed.strategy()).isEqualTo(PackingStrategy.GREEDY);
+      assertThat(packed.budgetTokens()).isZero();
       assertThat(packed.text()).contains(BODIES.get(0), BODIES.get(1));
       assertThat(packed.dropped()).isEmpty();
     }
@@ -87,15 +87,42 @@ class ContextPackingFacadeTest {
   void theIndexStrategyFromTheBuilderReachesPackContext() {
     try (var memory =
         Memory.builder().embedder(EMBEDDER).contextPacking(PackingStrategy.INDEX, 200).build()) {
-      assertThat(memory.contextStrategy()).isEqualTo(PackingStrategy.INDEX);
-      assertThat(memory.contextBudgetTokens()).isEqualTo(200);
-      var packed = memory.packContext(seed(memory));
+      var packed = memory.packContext(WHO, seed(memory));
       assertThat(packed.strategy()).isEqualTo(PackingStrategy.INDEX);
+      assertThat(packed.budgetTokens()).isEqualTo(200);
       assertThat(packed.text())
           .contains("[m0] (semantic) Release checklist for the payments service")
           .contains("[m1] (semantic) Jordan's travel preferences")
           .doesNotContain("Step one");
       assertThat(packed.tokensUsed()).isLessThanOrEqualTo(200);
+    }
+  }
+
+  @Test
+  void aMemoryTheCallerMayNotReadIsNeitherPackedNorNamedAsDropped() {
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      var mine = seed(memory);
+      var otherScope = MemoryScope.of("globex", "sam");
+      var theirs =
+          MemoryRecord.create(
+              "theirs",
+              otherScope,
+              "semantic",
+              "Sam's private note",
+              Map.of("authority", "AGENT"),
+              T0);
+      memory.remember(Principal.user("sam", "globex"), theirs);
+      var stored = memory.get(Principal.user("sam", "globex"), otherScope, "theirs").orElseThrow();
+      var ranked = new java.util.ArrayList<MemoryRecord>();
+      ranked.add(stored);
+      ranked.addAll(mine);
+
+      var packed = memory.packContext(WHO, ranked);
+
+      assertThat(packed.text()).doesNotContain("Sam's private note");
+      assertThat(packed.included()).extracting(MemoryRecord::id).doesNotContain("theirs");
+      assertThat(packed.dropped()).extracting(MemoryRecord::id).doesNotContain("theirs");
+      assertThat(packed.included()).hasSize(mine.size());
     }
   }
 

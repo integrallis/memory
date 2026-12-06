@@ -937,15 +937,16 @@ public class MemoryApiController {
   public ResponseEntity<ApiResponse<com.integrallis.memory.server.api.dto.ContextResponse>>
       packedContext(@Valid @RequestBody SearchRequest request) {
     var searched = search(request, false);
-    var packed = memory.packContext(searched.page());
+    var packed = memory.packContext(searched.who(), searched.page());
     return ResponseEntity.ok()
         .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
         .body(
             ApiResponse.success(com.integrallis.memory.server.api.dto.ContextResponse.of(packed)));
   }
 
-  /** A search's page, its scope, and its manifest when one was asked for. */
+  /** A search's page, who it was read as, its scope, and its manifest when one was asked for. */
   private record Searched(
+      Principal who,
       MemoryScope scope,
       List<MemoryRecord> page,
       com.integrallis.memory.api.query.RecallManifest manifest) {}
@@ -1064,7 +1065,7 @@ public class MemoryApiController {
               // The route's page and filters are already in the hash: recallWithManifest's context.
               manifest.requestHash());
     }
-    return new Searched(scope, selected, manifest);
+    return new Searched(who, scope, selected, manifest);
   }
 
   // ------------------------------------------------------------------
