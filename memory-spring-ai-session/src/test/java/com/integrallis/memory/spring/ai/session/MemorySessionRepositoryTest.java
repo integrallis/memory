@@ -420,4 +420,31 @@ class MemorySessionRepositoryTest {
       assertThat(java.nio.file.Files.readString(log)).doesNotContain("X1234567");
     }
   }
+
+  @Test
+  void aRemovalListenerHearsEverySessionRemovedHoweverItIsRemoved() {
+    // Third review: what is derived from a session's words and kept beside it (the capture
+    // hand-off, the embedding cache) must leave with it, an erasure included.
+    var repository =
+        MemorySessionRepository.builder()
+            .documents(new InMemoryDocumentStore())
+            .tenant("acme")
+            .build();
+    var heard = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    repository.onRemoved(heard::add);
+    repository.save(owned("deleted", "jordan"));
+    repository.save(
+        Session.builder()
+            .id("expired")
+            .expiresAt(Instant.parse("2020-01-01T00:00:00Z"))
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "casey")
+            .build());
+    repository.save(owned("erased", "sam"));
+
+    repository.delete("deleted");
+    repository.deleteExpiredSessions(Instant.now());
+    repository.eraseSegment(MemoryScope.of("acme", "sam"), "guest", Instant.now());
+
+    assertThat(heard).containsExactly("deleted", "expired", "erased");
+  }
 }
