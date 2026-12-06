@@ -1,0 +1,59 @@
+name: agent-skill-index-and-decision-log
+source: "#40 vertical types, made reachable under #448: the skill index (progressive disclosure) over GET /api/v1/views/skills and /api/v1/views/skills/{name}, the decision log with each decision's evidence over GET /api/v1/views/decisions"
+story: >-
+  My agent keeps one short line per skill in context and loads a skill's full procedure only when
+  it needs it. I log decisions with their rationale and the memories they rest on, and when one of
+  those memories is later corrected, the decision log tells me which decision now rests on evidence
+  I no longer believe.
+# Synthetic functional fixture, not a benchmark. No model is involved.
+server:
+  env:
+    MEMORY_TYPE_VERTICALS: "../memory-server/src/main/resources/examples/agent-types.tsv"
+steps:
+  - remember: {userId: mae, memoryType: skill, authority: HUMAN, text: "1. Run ./gradlew spotlessApply.\n2. Commit the formatting on its own.", metadata: {skill: format-code, trigger: "a pull request fails the spotless check"}}
+    expect: {status: 201}
+  - remember: {userId: mae, memoryType: skill, authority: HUMAN, text: "Ask in the channel first.", metadata: {skill: page-oncall}}
+    expect: {status: 201}
+  - note: one line per indexable skill; the one with no trigger is reported, not listed with a blank hook
+    request: {method: GET, path: "/api/v1/views/skills?userId=mae"}
+    expect:
+      count: {data.lines: 1, data.problems: 1}
+      fields:
+        data.lines.0: "- format-code: a pull request fails the spotless check"
+        data.problems.0.reason: "skill page-oncall has no trigger, so it cannot be indexed"
+      excludes: ["spotlessApply"]
+  - note: the procedure is loaded only on request
+    request: {method: GET, path: "/api/v1/views/skills/format-code?userId=mae"}
+    expect:
+      fields: {data.name: format-code}
+      contains: ["spotlessApply"]
+  - request: {method: GET, path: "/api/v1/views/skills/page-oncall?userId=mae"}
+    expect: {status: 404}
+  - remember: {userId: mae, authority: HUMAN, text: "The read replica lags by up to ten minutes."}
+    expect: {status: 201}
+    save: {lag: data.id}
+  - remember: {userId: mae, authority: HUMAN, text: "Reports run once a night."}
+    expect: {status: 201}
+    save: {nightly: data.id}
+  - remember: {userId: mae, memoryType: decision, authority: HUMAN, text: "Serve reports from the read replica.", metadata: {rationale: "a ten-minute lag is fine for nightly reports", derivedFrom: "${lag},${nightly}"}}
+    expect: {status: 201}
+    save: {decision: data.id}
+  - request: {method: GET, path: "/api/v1/views/decisions?userId=mae"}
+    expect:
+      count: {data.decisions: 1, data.decisions.0.evidence.believed: 2, data.decisions.0.evidence.noLongerBelieved: 0, data.problems: 0}
+      fields: {data.decisions.0.decision: "Serve reports from the read replica.", data.decisions.0.rationale: "a ten-minute lag is fine for nightly reports"}
+  - note: one piece of evidence is corrected
+    update: {type: semantic, id: "${nightly}", userId: mae, authority: HUMAN, text: "Reports now run every hour."}
+    expect: {status: 200}
+  - note: the decision now rests on evidence no longer believed, which is the reason to revisit it
+    request: {method: GET, path: "/api/v1/views/decisions/${decision}?userId=mae"}
+    expect:
+      count: {data.evidence.believed: 1, data.evidence.noLongerBelieved: 1, data.evidence.missing: 0}
+      fields: {data.evidence.noLongerBelieved.0: "${nightly}"}
+  - note: a decision logged without evidence is still logged, and reported
+    remember: {userId: mae, memoryType: decision, authority: HUMAN, text: "Use tabs.", metadata: {rationale: "house style"}}
+    expect: {status: 201}
+  - request: {method: GET, path: "/api/v1/views/decisions?userId=mae"}
+    expect:
+      count: {data.decisions: 2, data.problems: 1}
+      contains: ["cites no evidence"]

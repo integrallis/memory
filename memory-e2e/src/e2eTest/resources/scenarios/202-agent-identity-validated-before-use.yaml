@@ -1,0 +1,44 @@
+name: agent-identity-validated-before-use
+source: "#40 vertical types, made reachable under #448: identity statements over GET /api/v1/views/identity, used only once a verifier has vouched for them (POST /api/v1/audit/verify, #504/#515)"
+story: >-
+  My assistant keeps slow-changing statements about who I am. A statement nobody has checked is
+  listed but not used; once a verifier the deployment trusts has checked it, it is used; two
+  statements claiming the same thing about me are both withheld until one is retired.
+# Synthetic functional fixture, not a benchmark. No model is involved. The digest is SHA-256 of
+# "e2e-verifier-secret".
+server:
+  env:
+    MEMORY_TYPE_VERTICALS: "../memory-server/src/main/resources/examples/agent-types.tsv"
+    MEMORY_TRUST_CORROBORATED: auditor
+    MEMORY_TRUST_CREDENTIALS: "4ca29f640853d931951ad67069b763066884f6c420839f6659d4307962ac6697:verifier:*:auditor"
+steps:
+  - remember: {userId: noor, memoryType: identity, authority: HUMAN, text: "Noor works in Lisbon time.", metadata: {aspect: timezone}}
+    expect: {status: 201}
+    save: {tz: data.id}
+  - remember: {userId: noor, memoryType: identity, authority: HUMAN, text: "Noor leads the storage team.", metadata: {aspect: role}}
+    expect: {status: 201}
+  - remember: {userId: noor, memoryType: identity, authority: AGENT, text: "Noor leads the query team.", metadata: {aspect: role}}
+    expect: {status: 201}
+  - note: nothing is validated yet, the timezone is unverified and the two role statements conflict
+    request: {method: GET, path: "/api/v1/views/identity?userId=noor"}
+    expect:
+      count: {data.all: 3, data.validated: 0, data.problems: 1}
+      fields: {data.all.2.aspect: timezone, data.all.2.standing: UNVERIFIED}
+  - request: {method: GET, path: "/api/v1/views/identity/timezone?userId=noor"}
+    expect: {status: 404}
+  - note: a verifier the deployment trusts at CORROBORATED checks the timezone
+    request:
+      method: POST
+      path: /api/v1/audit/verify
+      headers: {X-Trust-Credential: e2e-verifier-secret}
+      body: {tenantId: default, subjectId: noor, memoryId: "${tz}", at: "${scenarioStart}", conferred: CORROBORATED}
+    expect: {status: 200}
+  - request: {method: GET, path: "/api/v1/views/identity?userId=noor"}
+    expect:
+      count: {data.validated: 1}
+      fields: {data.validated.0.aspect: timezone, data.validated.0.standing: VALIDATED, data.validated.0.statement: "Noor works in Lisbon time."}
+  - request: {method: GET, path: "/api/v1/views/identity/timezone?userId=noor"}
+    expect:
+      fields: {data.statement: "Noor works in Lisbon time."}
+  - request: {method: GET, path: "/api/v1/views/identity/role?userId=noor"}
+    expect: {status: 404}

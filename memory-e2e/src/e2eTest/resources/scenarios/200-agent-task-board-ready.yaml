@@ -1,0 +1,77 @@
+name: agent-task-board-ready
+source: "#40 vertical types, made reachable under #448: task records with dependency edges written over POST /api/v1/memories (metadata taskId, status, blockedBy, blocks), the readiness frontier over GET /api/v1/views/tasks/ready, the board over GET /api/v1/views/tasks"
+story: >-
+  I keep my work as tasks with dependencies. When I ask which tasks I can start now, I get exactly
+  the open tasks with nothing unfinished in their way, not one in progress and not one waiting on
+  another. When I mark a blocker done, the task it held up becomes ready, and an agent working for
+  someone else never sees my tasks.
+# Synthetic functional fixture, not a benchmark. No model is involved. The agent types are the
+# shipped example file; the path is relative to the server process's working directory, the
+# memory-e2e module (Gradle's test working directory, which RunningServer's process inherits).
+server:
+  env:
+    MEMORY_TYPE_VERTICALS: "../memory-server/src/main/resources/examples/agent-types.tsv"
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+  config:
+    type.task: "extractClaims=false"
+    type.skill: "extractClaims=false"
+    type.decision: "extractClaims=false"
+    type.identity: "extractClaims=false"
+steps:
+  - remember: {userId: ravi, memoryType: task, authority: HUMAN, text: "Write the schema migration.", metadata: {taskId: migrate}}
+    expect: {status: 201}
+    save: {migrate: data.id}
+  - remember: {userId: ravi, memoryType: task, authority: HUMAN, text: "Backfill the new column.", metadata: {taskId: backfill, blockedBy: migrate}}
+    expect: {status: 201}
+  - remember: {userId: ravi, memoryType: task, authority: HUMAN, text: "Announce the release.", metadata: {taskId: announce, blockedBy: "backfill, docs"}}
+    expect: {status: 201}
+  - remember: {userId: ravi, memoryType: task, authority: HUMAN, text: "Profile the slow query.", metadata: {taskId: profile, status: in-progress}}
+    expect: {status: 201}
+  - note: a field the task vocabulary does not have is refused, naming it, and nothing is stored
+    remember: {userId: ravi, memoryType: task, authority: HUMAN, text: "Ship it.", metadata: {taskId: ship, priority: high}}
+    expect:
+      status: 400
+      contains: ["priority"]
+  - note: a type without a vocabulary takes no metadata at all
+    remember: {userId: ravi, memoryType: semantic, authority: HUMAN, text: "Ravi likes tea.", metadata: {taskId: tea}}
+    expect:
+      status: 400
+      contains: ["semantic"]
+  - note: only the migration is ready; backfill waits on it, announce on backfill and on a task nobody holds, profile is in progress
+    request: {method: GET, path: "/api/v1/views/tasks/ready?userId=ravi"}
+    expect:
+      count: {data: 1}
+      fields: {data.0.taskId: migrate, data.0.status: open, data.0.description: "Write the schema migration."}
+  - note: the board lists every task with its open blockers, and reports the dangling edge rather than dropping it
+    request: {method: GET, path: "/api/v1/views/tasks?userId=ravi"}
+    expect:
+      count: {data.tasks: 4, data.ready: 1, data.problems: 1}
+      fields: {data.ready.0: migrate, data.problems.0.reason: "task announce is blocked by docs, which no current task holds; it counts as unfinished"}
+  - request: {method: GET, path: "/api/v1/views/tasks/backfill?userId=ravi"}
+    expect:
+      fields: {data.taskId: backfill, data.openBlockers.0: migrate}
+  - request: {method: GET, path: "/api/v1/views/tasks/nope?userId=ravi"}
+    expect: {status: 404}
+  - note: marking the migration done is an update, a supersession; the task keeps its key
+    update: {type: task, id: "${migrate}", userId: ravi, authority: HUMAN, text: "Write the schema migration.", metadata: {status: done}}
+    expect: {status: 200}
+  - request: {method: GET, path: "/api/v1/views/tasks/ready?userId=ravi"}
+    expect:
+      count: {data: 1}
+      fields: {data.0.taskId: backfill}
+  - note: as of before the update, the board is the board it was then
+    request: {method: GET, path: "/api/v1/views/tasks/ready?userId=ravi&asOf=${scenarioStart}"}
+    expect:
+      count: {data: 0}
+  - note: an agent's private task is on its own board and on nobody else's
+    remember: {userId: ravi, agentId: helper, memoryType: task, authority: AGENT, text: "Draft the changelog.", metadata: {taskId: changelog}}
+    expect: {status: 201}
+  - request: {method: GET, path: "/api/v1/views/tasks/ready?userId=ravi&agentId=helper"}
+    expect:
+      contains: ["changelog"]
+  - request: {method: GET, path: "/api/v1/views/tasks/ready?userId=ravi&agentId=intruder"}
+    expect:
+      excludes: ["changelog", "Draft the changelog."]
+  - request: {method: GET, path: "/api/v1/views/tasks/ready?userId=sam"}
+    expect:
+      count: {data: 0}
