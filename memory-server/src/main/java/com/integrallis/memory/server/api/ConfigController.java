@@ -309,8 +309,8 @@ public class ConfigController {
     config.put("temporalWindow", String.valueOf(retrieval.temporalWindow()));
     config.put("entityBoost", String.valueOf(retrieval.entityBoost()));
     // #12: adaptive fusion's gate as recalls exercised it, read from the store that fuses:
-    // fusion.gate (the rule, or off), and under adaptive the fusion count, the zeroed-channel and
-    // all-flat counts, each channel's mean and stddev weight, and the last fusion's inputs.
+    // fusion.gate (the rule, or off), and under adaptive the fusion, zeroed-channel and all-flat
+    // counts. Counts only: a recall's scores belong to whoever recalled (review of #600).
     memory
         .engine()
         .fusionGate()

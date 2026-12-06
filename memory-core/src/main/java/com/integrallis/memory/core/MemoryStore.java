@@ -218,7 +218,7 @@ public final class MemoryStore implements AutoCloseable {
   private final Optional<TextIndex> textIndex;
   private final Fusion fusion;
 
-  /** What adaptive fusion's gate saw and decided, per channel, across recalls (#12). */
+  /** How many recalls adaptive fusion fused, zeroed a channel in, or found flat (#12). */
   private final com.integrallis.memory.core.retrieval.AdaptiveGateLog adaptiveGates =
       new com.integrallis.memory.core.retrieval.AdaptiveGateLog();
 
@@ -577,10 +577,10 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * Adaptive fusion's gate as recalls have exercised it (#12), for {@code /api/v1/config}: the
-   * rule, how many recalls were fused, how many zeroed a channel or found every channel flat, each
-   * channel's mean and standard deviation of weight, and the last fusion's inputs (each channel's
-   * top, second and lowest score, its size, its separation and its weight). Only {@code gate = off
-   * (fusion=<type>)} under any other fusion. Counts since this store was opened.
+   * rule, how many recalls were fused, and how many zeroed a channel or found every channel flat,
+   * counted since this store was opened. Only counts: no score, candidate count or weight from any
+   * recall, since those belong to whoever recalled and {@code /config} is store-global (review of
+   * #600). Only {@code gate = off (fusion=<type>)} under any other fusion.
    */
   public java.util.Map<String, String> fusionGate() {
     if (!(fusion instanceof AdaptiveFusion)) {
@@ -8017,10 +8017,10 @@ public final class MemoryStore implements AutoCloseable {
     if (rankings.size() == 1) {
       fused = rankings.getFirst();
     } else if (fusion instanceof AdaptiveFusion adaptive) {
-      // #12: the gate's inputs for this query, recorded beside the channels they came from, so
-      // /config reports what the weights were derived from and what they were.
+      // #12: counted, never kept: the gate's per-query scores belong to the caller who recalled,
+      // and /config is store-global (review of #600).
       var gate = AdaptiveFusion.gate(rankings);
-      adaptiveGates.record(retrieved.channels(), gate);
+      adaptiveGates.record(gate);
       fused = adaptive.fuse(rankings, pool, gate);
     } else {
       fused = fusion.fuse(rankings, pool);
