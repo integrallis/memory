@@ -68,9 +68,13 @@ public class MemoryAutoConfiguration {
       MemoryProperties properties,
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.inference.Reranker>
-          rerankers) {
+          rerankers,
+      org.springframework.beans.factory.ObjectProvider<MemoryBuilderCustomizer> customizers) {
     var builder = Memory.builder().embedder(embedder);
     retrieval(builder, properties, rerankers);
+    // Stores beside the facade register their erasure and purge steps here, before the build
+    // resumes erasures (memory-spring-ai-session, #445 review).
+    customizers.orderedStream().forEach(customizer -> customizer.customize(builder));
     if (!properties.getDataDir().isBlank()) {
       builder.persistentIn(java.nio.file.Path.of(properties.getDataDir()));
       // No admission journal in this starter, declared (#317): a persistent memory's purge

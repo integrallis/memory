@@ -74,6 +74,34 @@ class MemoryAutoConfigurationTest {
       new ApplicationContextRunner()
           .withConfiguration(AutoConfigurations.of(MemoryAutoConfiguration.class));
 
+  @Configuration
+  static class WithErasureCustomizer {
+    static final java.util.List<String> ERASED = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    @Bean
+    MemoryBuilderCustomizer erasureRecorder() {
+      return builder ->
+          builder.erasureStep(certificate -> ERASED.add(certificate.segment().segmentKey()));
+    }
+  }
+
+  @Test
+  void aBuilderCustomizerBeanIsAppliedBeforeTheMemoryIsBuilt() {
+    // How memory-spring-ai-session puts its session-log erasure step on the builder (#445 review).
+    runner
+        .withUserConfiguration(WithEmbedder.class, WithErasureCustomizer.class)
+        .run(
+            context -> {
+              var memory = context.getBean(Memory.class);
+              var segment = com.integrallis.memory.api.model.MemoryScope.of("acme", "jordan");
+              memory.erase(
+                  com.integrallis.memory.api.security.Principal.user("jordan", "acme"),
+                  segment,
+                  "req-1");
+              assertThat(WithErasureCustomizer.ERASED).contains(segment.segmentKey());
+            });
+  }
+
   @Test
   void anEmbedderIsEnoughToGetAWorkingMemorySystem() {
     runner

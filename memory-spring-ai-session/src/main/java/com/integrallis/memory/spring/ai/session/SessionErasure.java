@@ -19,41 +19,42 @@ import com.integrallis.memory.facade.Memory;
 import java.util.Objects;
 
 /**
- * Makes every erasure of a memory reach its Spring AI session log (#445 review): installed, an
- * erasure of a segment, through any surface, deletes the sessions of this repository that belong to
- * it ({@link MemorySessionRepository#eraseSegment}) and compacts the store, so their words leave
- * the disk, inside the same erasure ({@link Memory#addErasureStep}). The auto-configuration
- * installs it; an application assembling the pieces itself calls {@link #install}.
+ * Makes every erasure of a memory reach its Spring AI session log (#445 review), registered on the
+ * memory's builder so that it is in place before the build resumes erasures:
+ *
+ * <ul>
+ *   <li>an erasure step ({@link Memory.Builder#erasureStep}): every erasure of a segment, through
+ *       any surface, deletes this repository's sessions that belong to it ({@link
+ *       MemorySessionRepository#eraseSegment}) and compacts the store at once; the step is also the
+ *       store's restore guard, so a purge pass, a roll-forward of an erasure whose step failed, and
+ *       an erasure resumed on build re-run it;
+ *   <li>a purge step ({@link Memory.Builder#purgeStep}): every pass compacts the session store
+ *       ({@link MemorySessionRepository#compactStore}), and the pass certifies nothing {@code
+ *       PURGED} unless that succeeded.
+ * </ul>
+ *
+ * A failed step or compaction therefore leaves the erasure uncertified until a pass succeeds. The
+ * auto-configuration registers it on the {@code Memory} bean's builder; an application that builds
+ * its own {@code Memory} calls {@link #register}.
  */
 public final class SessionErasure {
 
-  private final MemorySessionRepository repository;
-  private final String defaultSubject;
-
-  private SessionErasure(MemorySessionRepository repository, String defaultSubject) {
-    this.repository = repository;
-    this.defaultSubject = defaultSubject;
-  }
+  private SessionErasure() {}
 
   /**
-   * Adds the step to {@code memory}'s erasures.
+   * Registers the erasure and purge steps for {@code repository} on {@code builder}.
    *
    * @param defaultSubject the subject a session that names no principal belongs to
+   * @return the builder
    */
-  public static SessionErasure install(
-      Memory memory, MemorySessionRepository repository, String defaultSubject) {
-    Objects.requireNonNull(memory, "memory");
-    var erasure =
-        new SessionErasure(
-            Objects.requireNonNull(repository, "repository"),
-            Objects.requireNonNull(defaultSubject, "defaultSubject"));
-    memory.addErasureStep(
-        certificate -> erasure.repository.eraseSegment(certificate.segment(), defaultSubject));
-    return erasure;
-  }
-
-  /** The subject a session that names no principal is erased with. */
-  public String defaultSubject() {
-    return defaultSubject;
+  public static Memory.Builder register(
+      Memory.Builder builder, MemorySessionRepository repository, String defaultSubject) {
+    Objects.requireNonNull(builder, "builder");
+    Objects.requireNonNull(repository, "repository");
+    Objects.requireNonNull(defaultSubject, "defaultSubject");
+    return builder
+        .erasureStep(certificate -> repository.eraseSegment(certificate.segment(), defaultSubject))
+        .purgeStep(
+            "spring-ai-session log (tenant " + repository.tenant() + ")", repository::compactStore);
   }
 }
