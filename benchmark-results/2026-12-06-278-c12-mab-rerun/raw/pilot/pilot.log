@@ -1,0 +1,65 @@
+export sha256 ecd9803d3de372f232b54769d52f9a7a370fdbacc937aad42201b36a10b20f2b
+pilot segment ar19
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:generateBuildInfo
+> Task :memory-server:processResources
+> Task :memory-server:classes
+> Task :memory-server:jar
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources UP-TO-DATE
+> Task :memory-bench:classes UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:derivedLeakSweep
+WARNING: Using incubator modules: jdk.incubator.vector
+datasets: [mab-ar-lme]
+segment seconds mab-ar-lme session-facts:retire-exclusive ar19 39.9
+mab-ar-lme     server  session-facts:retire-exclusive {storePolicy=retire-exclusive, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=1, leakAll=1, leakAllExclusive=0, evidenceCollateralPopulation=19, evidenceCollateralPresentBefore=19, evidenceCollateralLossAll=0, turnsForgotten=1, turnsNotFound=0, factsPromoted=1303, factsRetired=1, factsFlagged=0, factsUntouched=0, leakRateAllExclusive=0.0, evidenceCollateralRateAll=0.0, evidenceCollateralLosses=[]}
+cell seconds mab-ar-lme server session-facts:retire-exclusive 39.9
+segment seconds mab-ar-lme session-facts:off ar19 56.0
+mab-ar-lme     server  session-facts:off {storePolicy=off, path=session, scripted extractor (one fact per turn, naming it), no tier, sampled=1, leakAll=1, leakAllExclusive=1, evidenceCollateralPopulation=19, evidenceCollateralPresentBefore=19, evidenceCollateralLossAll=0, turnsForgotten=1, turnsNotFound=0, factsPromoted=1303, factsRetired=0, factsFlagged=0, factsUntouched=1, leakRateAllExclusive=1.0, evidenceCollateralRateAll=0.0, evidenceCollateralLosses=[]}
+cell seconds mab-ar-lme server session-facts:off 56.0
+
+BUILD SUCCESSFUL in 2m 1s
+24 actionable tasks: 4 executed, 20 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
+wall seconds 122
+exit 0

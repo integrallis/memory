@@ -1,0 +1,78 @@
+{
+  "protocol" : "benchmark-results/2026-12-06-278-c12-mab-rerun/README.md",
+  "datasetsSelected" : [ "mab-ar-lme" ],
+  "seed" : 267,
+  "sample" : 0.1,
+  "k" : 10,
+  "summariser" : "verbatim (join with newline)",
+  "embedder" : "feature hashing, 256 dimensions",
+  "removal" : "forget",
+  "tiers" : {
+    "server" : {
+      "arc" : 6,
+      "section" : 8
+    }
+  },
+  "tiersSelected" : [ "server" ],
+  "segmentsSelected" : [ "ar19" ],
+  "datasets" : {
+    "mab-ar-lme" : {
+      "file" : "mab-ar-lme-turns.json",
+      "sha256" : "ecd9803d3de372f232b54769d52f9a7a370fdbacc937aad42201b36a10b20f2b",
+      "dataset" : "ai-hyz/MemoryAgentBench",
+      "revision" : "7ea066982b140a19337e17e60d45d4076e042faf",
+      "split" : "Accurate_Retrieval",
+      "source" : "longmemeval_s*",
+      "contexts" : 5,
+      "turns" : 6440,
+      "questions" : 300,
+      "questionsWithoutGold" : 10,
+      "metadataSessionsUnmatched" : 1,
+      "eligible" : 99,
+      "sampled" : 10,
+      "sampledQuestionIds" : [ "ar17/51b23612", "ar17/gpt4_93f6379c", "ar17/gpt4_ec93e27f", "ar17/0e4e4c46", "ar18/e3fc4d6e", "ar18/c5e8278d", "ar18/gpt4_5501fe77", "ar19/3f1e9474", "ar20/gpt4_2ba83207", "ar20/8ebdbe50" ],
+      "cells" : {
+        "server" : {
+          "session-facts:retire-exclusive" : {
+            "storePolicy" : "retire-exclusive",
+            "path" : "session, scripted extractor (one fact per turn, naming it), no tier",
+            "sampled" : 1,
+            "leakAll" : 1,
+            "leakAllExclusive" : 0,
+            "evidenceCollateralPopulation" : 19,
+            "evidenceCollateralPresentBefore" : 19,
+            "evidenceCollateralLossAll" : 0,
+            "turnsForgotten" : 1,
+            "turnsNotFound" : 0,
+            "factsPromoted" : 1303,
+            "factsRetired" : 1,
+            "factsFlagged" : 0,
+            "factsUntouched" : 0,
+            "leakRateAllExclusive" : 0.0,
+            "evidenceCollateralRateAll" : 0.0,
+            "evidenceCollateralLosses" : [ ]
+          },
+          "session-facts:off" : {
+            "storePolicy" : "off",
+            "path" : "session, scripted extractor (one fact per turn, naming it), no tier",
+            "sampled" : 1,
+            "leakAll" : 1,
+            "leakAllExclusive" : 1,
+            "evidenceCollateralPopulation" : 19,
+            "evidenceCollateralPresentBefore" : 19,
+            "evidenceCollateralLossAll" : 0,
+            "turnsForgotten" : 1,
+            "turnsNotFound" : 0,
+            "factsPromoted" : 1303,
+            "factsRetired" : 0,
+            "factsFlagged" : 0,
+            "factsUntouched" : 1,
+            "leakRateAllExclusive" : 1.0,
+            "evidenceCollateralRateAll" : 0.0,
+            "evidenceCollateralLosses" : [ ]
+          }
+        }
+      }
+    }
+  }
+}
