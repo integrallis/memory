@@ -310,6 +310,12 @@ class RoutePrincipalConformanceTest {
                 "no-principal Attachments#persisted()Z at ConfigController#config#1",
                 CONFIG_GETTER),
             Map.entry(
+                "no-principal SecuredMemoryStore#secretRedaction()Z at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
+                "no-principal SecuredMemoryStore#secretsRedacted()J at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
                 "no-principal DreamCadence#dreamDescription()Ljava/lang/String; at ConfigController#putDreaming#1",
                 CONFIG_GETTER),
             Map.entry(

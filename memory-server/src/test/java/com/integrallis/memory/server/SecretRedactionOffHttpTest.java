@@ -50,7 +50,7 @@ class SecretRedactionOffHttpTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.text").value(text));
     mvc.perform(get("/api/v1/config"))
-        .andExpect(jsonPath("$.data.secretRedaction").value("off"))
-        .andExpect(jsonPath("$.data.secretsRedacted").value("0"));
+        .andExpect(jsonPath("$.data.credentialRedaction").value("off"))
+        .andExpect(jsonPath("$.data.credentialsRedacted").value("0"));
   }
 }
