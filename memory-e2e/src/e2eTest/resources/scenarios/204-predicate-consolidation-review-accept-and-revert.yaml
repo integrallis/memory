@@ -1,0 +1,88 @@
+name: predicate-consolidation-review-accept-and-revert
+source: "#54 predicate consolidation through the review queue (#84), made reachable under #448: POST /api/v1/memories/predicates/consolidation/review queues the dry-run plan as a PREDICATE_CONSOLIDATION review item; resolving it with ACCEPT_CANDIDATE applies it as a compare-and-set (MemoryStore.applyPredicateConsolidation); POST .../consolidation/{planId}/revert undoes it"
+story: >-
+  I propose folding two spellings of one relation. The proposal waits in my review queue and
+  changes nothing until I accept it. Accepting re-keys the claims and journals it; a plan computed
+  before my memory moved is refused and stays open; and if I change my mind I can revert the
+  applied plan, which writes more history rather than erasing any.
+# Synthetic functional fixture, not a benchmark. No model is involved.
+steps:
+  - remember: {userId: ola, authority: HUMAN, subject: porto, predicate: location, object: Portugal, text: "Porto is in Portugal."}
+    expect: {status: 201}
+  - remember: {userId: ola, authority: HUMAN, subject: braga, predicate: located-in, object: Portugal, text: "Braga is located in Portugal."}
+    expect: {status: 201}
+  - note: an empty plan is nothing to review
+    request:
+      method: POST
+      path: /api/v1/memories/predicates/consolidation/review
+      body: {userId: ola}
+    expect: {status: 400}
+  - request:
+      method: POST
+      path: /api/v1/memories/predicates/consolidation/review
+      body: {userId: ola, signal: domain-agreement, threshold: "0.5"}
+    expect:
+      status: 201
+      fields: {data.item.kind: PREDICATE_CONSOLIDATION, data.item.status: OPEN, data.plan.empty: "false"}
+    save: {item: data.item.id, plan: data.plan.id}
+  - review.list: {userId: ola}
+    expect:
+      count: {data: 1}
+      fields: {data.0.kind: PREDICATE_CONSOLIDATION, data.0.candidateId: "${plan}"}
+  - note: queued is not applied; both spellings still stand
+    records: {userId: ola}
+    expect:
+      count: {data: 2}
+      contains: ["\"predicate\":\"located-in\""]
+  - note: KEEP_BOTH has no meaning for a plan
+    review.resolve: {id: "${item}", userId: ola, action: KEEP_BOTH, authority: HUMAN, reason: "both"}
+    expect: {status: 400}
+  - review.resolve: {id: "${item}", userId: ola, action: ACCEPT_CANDIDATE, authority: HUMAN, reason: "one relation"}
+    expect:
+      fields: {data.status: RESOLVED, data.resolution.action: ACCEPT_CANDIDATE, data.resolution.by: ola}
+  - review.list: {userId: ola}
+    expect:
+      count: {data: 0}
+  - note: the moved claim now reads under the target relation; the plan is spent
+    records: {userId: ola}
+    expect:
+      count: {data: 2}
+      excludes: ["\"predicate\":\"located-in\""]
+  - request: {method: GET, path: "/api/v1/memories/predicates/consolidation?userId=ola&signal=domain-agreement&threshold=0.5"}
+    expect:
+      fields: {data.empty: "true"}
+  - note: reverting writes the originals back as new versions
+    request:
+      method: POST
+      path: "/api/v1/memories/predicates/consolidation/${plan}/revert"
+      body: {userId: ola, authority: HUMAN}
+    expect:
+      fields: {data.planId: "${plan}"}
+      count: {data.versions: 1}
+  - records: {userId: ola}
+    expect:
+      count: {data: 2}
+      contains: ["\"predicate\":\"located-in\""]
+  - note: a plan queued before the segment moved is refused on acceptance, and the item stays open
+    request:
+      method: POST
+      path: /api/v1/memories/predicates/consolidation/review
+      body: {userId: ola, signal: domain-agreement, threshold: "0.5"}
+    expect: {status: 201}
+    save: {stale: data.item.id}
+  - remember: {userId: ola, authority: HUMAN, subject: faro, predicate: located-in, object: Portugal, text: "Faro is located in Portugal."}
+    expect: {status: 201}
+  - review.resolve: {id: "${stale}", userId: ola, action: ACCEPT_CANDIDATE, authority: HUMAN, reason: "late"}
+    expect:
+      status: 409
+  - review.list: {userId: ola}
+    expect:
+      count: {data: 1}
+  - note: dismissing it applies nothing and closes it
+    review.resolve: {id: "${stale}", userId: ola, action: DISMISS, authority: HUMAN, reason: "recompute"}
+    expect:
+      fields: {data.status: RESOLVED, data.resolution.action: DISMISS}
+  - records: {userId: ola}
+    expect:
+      count: {data: 3}
+      contains: ["\"predicate\":\"located-in\""]

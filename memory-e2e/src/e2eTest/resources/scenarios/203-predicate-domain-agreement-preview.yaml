@@ -1,0 +1,45 @@
+name: predicate-domain-agreement-preview
+source: "#53 object-domain equivalence, made reachable under #448: GET /api/v1/memories/predicates/consolidation?signal=domain-agreement&threshold=t runs the dry run under PredicateEquivalence.fromDomainAgreement over the segment's own claim objects"
+story: >-
+  Claims were stored under two spellings of one relation, and two relations whose names look
+  alike but mean different things. I ask what folding relations whose values come from the same
+  domain would do: the two spellings that relate places to the same regions merge, the look-alike
+  pair with unrelated values does not, and asking changes nothing.
+# Synthetic functional fixture, not a benchmark. No model is involved. The threshold is a request
+# parameter with no default: #53's labelled sweep has not run, so no threshold is endorsed, and
+# without the parameter the plan uses the installed equivalence exactly as before.
+steps:
+  - remember: {userId: ines, authority: HUMAN, subject: porto, predicate: location, object: Portugal, text: "Porto is in Portugal."}
+    expect: {status: 201}
+  - remember: {userId: ines, authority: HUMAN, subject: braga, predicate: located-in, object: Portugal, text: "Braga is located in Portugal."}
+    expect: {status: 201}
+  - remember: {userId: ines, authority: HUMAN, subject: acme, predicate: founded-by, object: Ada, text: "Acme was founded by Ada."}
+    expect: {status: 201}
+  - remember: {userId: ines, authority: HUMAN, subject: acme, predicate: founded-in, object: "1998", text: "Acme was founded in 1998."}
+    expect: {status: 201}
+  - note: without a signal the installed equivalence (none) proposes nothing, as before
+    request: {method: GET, path: "/api/v1/memories/predicates/consolidation?userId=ines"}
+    expect:
+      fields: {data.empty: "true", data.totals.predicatesBefore: "4"}
+  - request: {method: GET, path: "/api/v1/memories/predicates/consolidation?userId=ines&signal=domain-agreement&threshold=0.5"}
+    expect:
+      fields:
+        data.empty: "false"
+        data.signal: "domain-agreement threshold=0.5"
+        data.totals.predicatesBefore: "4"
+        data.totals.predicatesAfter: "3"
+      count: {data.merges: 1, data.moves: 1}
+      contains: ["located-in", "(dry run)"]
+      excludes: ["founded-by ->", "founded-in ->"]
+  - note: a domain-agreement signal with no threshold, or one outside [0, 1], is a 400; an unknown signal is a 400
+    request: {method: GET, path: "/api/v1/memories/predicates/consolidation?userId=ines&signal=domain-agreement"}
+    expect: {status: 400}
+  - request: {method: GET, path: "/api/v1/memories/predicates/consolidation?userId=ines&signal=domain-agreement&threshold=1.5"}
+    expect: {status: 400}
+  - request: {method: GET, path: "/api/v1/memories/predicates/consolidation?userId=ines&signal=name-similarity&threshold=0.5"}
+    expect: {status: 400}
+  - note: the dry run wrote nothing
+    records: {userId: ines}
+    expect:
+      count: {data: 4}
+      contains: ["\"predicate\":\"location\"", "\"predicate\":\"located-in\""]
