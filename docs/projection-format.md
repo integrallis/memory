@@ -440,9 +440,23 @@ write bypasses it.
   orphan graph and the actor rule. It omits the scorecard and `--stale-within`. The fixture passes
   it with no error, warning, gate finding, broken link or orphan. A ported validator that never
   reports anything would pass any fixture, so a second test breaks each rule the fixture relies on
-  in a copy and requires the port to report it. **The `okf` binary itself has not been run on the
-  fixture.** Running it executes a third-party build, and that waits on the owner's say-so. Until
-  it runs, this is conformance to the port, not to the tool.
+  in a copy and requires the port to report it.
+- **The `okf` binary (#13).** The tests also run the real `okf validate --strict --drift`: the
+  `okf-agent-memory` release `v0.7.2` (MIT), whose tag is commit `d0139dc`, the commit the port
+  reads. `PinnedOkfBinary` (memory-core test sources) downloads the release asset for the host
+  (linux or darwin, amd64 or arm64) into `memory-core/build/okf-validator/`, and checks its SHA-256
+  against the release's `checksums.txt` digest pinned in the source. It fails closed: a mismatch, a
+  failed download or an unknown platform fails the test, and a file that does not match is deleted.
+  The binary is used only by tests and is in no jar, distribution or image. What it shows:
+  - The fixture passes it with no error, warning, gate finding, broken link or orphan
+    (`ProjectionFormatTest.theFixturePassesTheRealOkfValidateUnderStrictAndDrift`).
+  - Each broken copy above is reported by the tool in the same list as by the port
+    (`theRealOkfValidateCatchesEveryBreakageThePortCatches`).
+  - An OKF export of the pinned example bundles passes it. An export of the edge bundle gets one
+    `--strict` gate finding from the tool and none from the port: a verification older than
+    `generated.at` (`superseded verification`). That is the documented divergence in
+    [OKF import](okf-import.md), where the port follows the normative text
+    (`OkfBinaryConformanceTest`).
 - **AutoMemoryTools.** `spring-ai-agent-utils` 0.13.0 has no parser for memory files. `MemoryView`
   lists directories two levels deep and returns file text with line numbers, and the
   front-matter and index shapes exist only as prose in its `@Tool` descriptions
