@@ -15,21 +15,9 @@
  */
 package com.integrallis.memory.spring.ai.session;
 
-import com.integrallis.memory.api.model.MemoryMessage;
-import com.integrallis.memory.api.model.MemoryScope;
-import com.integrallis.memory.core.WorkingMemorySessions;
-import java.time.Clock;
-import java.util.HashSet;
-import java.util.List;
+import com.integrallis.memory.facade.Memory;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.ToolResponseMessage;
-import org.springframework.ai.session.Session;
-import org.springframework.ai.session.SessionEvent;
+import java.util.Set;
 import org.springframework.ai.session.compaction.CompactionRequest;
 import org.springframework.ai.session.compaction.CompactionResult;
 import org.springframework.ai.session.compaction.CompactionStrategy;
@@ -48,34 +36,35 @@ import org.springframework.ai.session.compaction.CompactionStrategy;
  * <ul>
  *   <li><b>What is forwarded.</b> Every covered event that carries a message: user and assistant
  *       messages as said, an assistant's tool calls as {@code tool call <name> <arguments>}, tool
- *       results as {@code tool result <name>: <data>} under {@link MemoryMessage.Role#TOOL}, and
- *       system messages. Synthetic events (a summary an earlier compaction wrote, and its shadow
- *       prompt) are not: they restate turns that were themselves forwarded.
+ *       results as {@code tool result <name>: <data>} under the tool role, and system messages.
+ *       Synthetic events (a summary an earlier compaction wrote, and its shadow prompt) are not.
  *   <li><b>Provenance.</b> The working-memory session is the Spring AI session ({@link
  *       SessionScopes}), and each forwarded turn's id is its event's id, so a memory promoted from
  *       it names, in {@code WorkingMemorySessions.SOURCE_TURNS}, the events it came from.
- *   <li><b>At most once.</b> A turn whose id the working-memory session already holds is not
- *       appended again, so a compaction decided twice over the same view (Spring AI decides again
- *       when a concurrent append overtook its write) forwards each event once. The check and the
- *       appends run under the session's lock.
+ *   <li><b>At most once, ever, and nothing erased or forgotten</b> (#445 review). A persistent
+ *       ledger kept with the session records every event taken; an event in it is never forwarded
+ *       again, whatever working memory holds now, so a cleared session, a fold, an expiry or a
+ *       forgotten turn does not bring a turn back. Nothing the log held before an erasure of the
+ *       segment is forwarded. See {@link WorkingMemoryTurns}.
+ *   <li><b>Checked.</b> Turns are written through the facade, as the session's owner.
  * </ul>
  *
  * <p>The forward happens when the strategy decides, before Spring AI records the decision; if the
- * record is then given up, the events stay in the view and in working memory, and the next
- * compaction finds them held.
+ * record is then given up, the events are in the ledger, and the next compaction does not forward
+ * them again.
  */
 public final class ForwardingCompactionStrategy implements CompactionStrategy {
 
   private final CompactionStrategy delegate;
-  private final WorkingMemorySessions sessions;
-  private final Function<Session, MemoryScope> scopes;
-  private final Clock clock;
+  private final WorkingMemoryTurns turns;
 
   private ForwardingCompactionStrategy(Builder builder) {
     this.delegate = Objects.requireNonNull(builder.delegate, "delegate");
-    this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
-    this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
-    this.clock = Objects.requireNonNull(builder.clock, "clock");
+    this.turns =
+        new WorkingMemoryTurns(
+            Objects.requireNonNull(builder.memory, "memory"),
+            Objects.requireNonNull(builder.repository, "repository"),
+            Objects.requireNonNull(builder.defaultSubject, "defaultSubject"));
   }
 
   public static Builder builder() {
@@ -86,83 +75,17 @@ public final class ForwardingCompactionStrategy implements CompactionStrategy {
   public CompactionResult compact(CompactionRequest request) {
     var result = delegate.compact(request);
     if (!result.isUnchanged()) {
-      forward(request.session(), result.coveredEvents());
+      turns.append(request.session(), result.coveredEvents(), Set.of());
     }
     return result;
   }
 
-  /** Appends the events' messages to the session's working memory, each event at most once. */
-  private void forward(Session session, List<SessionEvent> events) {
-    var scope = scopes.apply(session);
-    sessions.serialized(
-        scope,
-        () -> {
-          var now = clock.instant();
-          var held =
-              sessions
-                  .get(scope, now)
-                  .map(
-                      memory ->
-                          memory.messages().stream()
-                              .map(MemoryMessage::id)
-                              .filter(Objects::nonNull)
-                              .collect(Collectors.toCollection(HashSet::new)))
-                  .orElseGet(HashSet::new);
-          for (var event : events) {
-            if (!event.hasMessage() || event.isSynthetic() || !held.add(event.getId())) {
-              continue;
-            }
-            var message = toMemoryMessage(event);
-            if (message.isPresent()) {
-              sessions.append(scope, message.get(), now);
-            }
-          }
-          return null;
-        });
-  }
-
-  /**
-   * The working-memory turn for a message event, its id the event's; empty when it says nothing.
-   */
-  static Optional<MemoryMessage> toMemoryMessage(SessionEvent event) {
-    var message = event.getMessage();
-    var role =
-        switch (message.getMessageType()) {
-          case USER -> MemoryMessage.Role.USER;
-          case ASSISTANT -> MemoryMessage.Role.ASSISTANT;
-          case SYSTEM -> MemoryMessage.Role.SYSTEM;
-          case TOOL -> MemoryMessage.Role.TOOL;
-        };
-    var content = render(message);
-    if (content.isBlank()) {
-      return Optional.empty();
-    }
-    return Optional.of(MemoryMessage.of(role, content, event.getTimestamp()).withId(event.getId()));
-  }
-
-  private static String render(Message message) {
-    if (message instanceof ToolResponseMessage results) {
-      return results.getResponses().stream()
-          .map(response -> "tool result " + response.name() + ": " + response.responseData())
-          .collect(Collectors.joining("\n"));
-    }
-    var text = message.getText() == null ? "" : message.getText().strip();
-    if (message instanceof AssistantMessage assistant && assistant.hasToolCalls()) {
-      var calls =
-          assistant.getToolCalls().stream()
-              .map(call -> "tool call " + call.name() + " " + call.arguments())
-              .collect(Collectors.joining("\n"));
-      return text.isEmpty() ? calls : text + "\n" + calls;
-    }
-    return text;
-  }
-
-  /** Assembly; the delegate, the working-memory sessions and the scope resolution are required. */
+  /** Assembly; every part is required. */
   public static final class Builder {
     private CompactionStrategy delegate;
-    private WorkingMemorySessions sessions;
-    private Function<Session, MemoryScope> scopes;
-    private Clock clock = Clock.systemUTC();
+    private Memory memory;
+    private MemorySessionRepository repository;
+    private String defaultSubject;
 
     private Builder() {}
 
@@ -172,22 +95,21 @@ public final class ForwardingCompactionStrategy implements CompactionStrategy {
       return this;
     }
 
-    /** The working memory the covered events are forwarded to. */
-    public Builder sessions(WorkingMemorySessions sessions) {
-      this.sessions = sessions;
+    /** The memory whose working memory the covered events go to, through its write checks. */
+    public Builder memory(Memory memory) {
+      this.memory = memory;
       return this;
     }
 
-    /**
-     * Which working-memory session a Spring AI session's events go to; see {@link SessionScopes}.
-     */
-    public Builder scopes(Function<Session, MemoryScope> scopes) {
-      this.scopes = scopes;
+    /** The session repository, which keeps the ledger of forwarded events beside each session. */
+    public Builder repository(MemorySessionRepository repository) {
+      this.repository = repository;
       return this;
     }
 
-    public Builder clock(Clock clock) {
-      this.clock = clock;
+    /** The subject a session that names no principal belongs to; see {@link SessionScopes}. */
+    public Builder defaultSubject(String defaultSubject) {
+      this.defaultSubject = defaultSubject;
       return this;
     }
 

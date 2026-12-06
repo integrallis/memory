@@ -1189,6 +1189,22 @@ public final class Memory implements AutoCloseable {
     return erase(who, scope, requestId, begun -> {});
   }
 
+  /** Stores outside the facade that every erasure reaches; see {@link #addErasureStep}. */
+  private final java.util.List<java.util.function.Consumer<ErasureCertificate>> erasureSteps =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
+
+  /**
+   * Adds a step that every erasure of this memory runs, however it is called, as {@code alsoErase}
+   * runs for one: inside the erasure, after its write-ahead and before this facade's own stores are
+   * erased, given the write-ahead certificate. The place for a store that lives beside the facade
+   * in an application and keeps a principal's words, such as memory-spring-ai-session's Spring AI
+   * session log (#445 review), so that an erasure through any surface removes them too. A step that
+   * throws fails the erasure, which stays {@code BEGUN}, as an {@code alsoErase} that throws does.
+   */
+  public void addErasureStep(java.util.function.Consumer<ErasureCertificate> step) {
+    erasureSteps.add(Objects.requireNonNull(step, "step"));
+  }
+
   /**
    * Erases the segment as {@link #erase(Principal, MemoryScope, String)} does, and runs {@code
    * alsoErase} inside the same erasure, before this facade's own stores are erased: the place for a
@@ -1229,6 +1245,9 @@ public final class Memory implements AutoCloseable {
                       // before anything is deleted, so a crash from here on leaves the obligation.
                       var begun = engine.beginErasure(segment, requestId, now, who.id());
                       alsoErase.accept(begun);
+                      for (var step : erasureSteps) {
+                        step.accept(begun);
+                      }
                       java.util.function.Supplier<ErasureCertificate> erasure =
                           () -> {
                             sessions.erase(segment, now);

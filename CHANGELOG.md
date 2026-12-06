@@ -10,7 +10,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
   every covered message event (messages, tool calls as `tool call <name> <arguments>`, tool results
   as `tool result <name>: <data>`) to the Spring AI session's working memory, its turn id the
   event id, so promotion records the events in `wm.sourceTurns`. Synthetic summary events are not
-  forwarded. An event is forwarded once however often the strategy decides over it.
+  forwarded. Each event is forwarded at most once, ever: a persistent ledger kept with the session
+  in `MemorySessionRepository` records every event taken, so a cleared, folded or expired
+  working-memory session or a forgotten turn never brings a turn back; nothing the Spring AI log
+  held before an erasure of the segment is forwarded; turns are written through the facade
+  (`Memory.append(who, …)`), as the session's owner. `Memory.addErasureStep` (memory-facade) runs a
+  step inside every erasure; `SessionErasure.install` (auto-configured) uses it so that
+  `Memory.erase` deletes the erased principal's Spring AI sessions and compacts their words off
+  the disk (`MemorySessionRepository.eraseSegment`).
   `SessionScopes.principalOr` names the working-memory session: the session's principal in the
   repository's tenant, or `integrallis.memory.subject`. The `CompactionForwarding` bean wraps a
   strategy where the application configures compaction; nothing is wrapped on its own.
