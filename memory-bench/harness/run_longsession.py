@@ -212,7 +212,10 @@ def main():
 
     results = {
         "competency": COMPETENCY, "arm": arm, "timestamp": datetime.now(timezone.utc).isoformat(), "run_tag": run_tag,
-        "config": home_paths.scrub_values(vars(args)), "server_config": server, "protocol": {"source": PROTOCOL["source"], "reading": args.reading,
+        "config": home_paths.scrub_values(vars(args)), "server_config": server,
+        # How the server builds scopes (#55): sessions are compacted server-side, so no client chunking.
+        "construction": bench.construction_record(server_config=server, client_chunking={"unit": "session-turn"}),
+        "protocol": {"source": PROTOCOL["source"], "reading": args.reading,
                                                                     "recall_k": args.recall_k, "bins": BINS},
         "dataset": {"path": args.dataset, "sha256": dataset_sha, "file": PROTOCOL["dataset"]["file"], "split": "s"},
         "split": "s", "reader_model": args.model, "judge_model": args.judge_model,
@@ -336,6 +339,7 @@ def main():
                                              for k in counters_before if str(counters_before[k]).lstrip("-").isdigit()}
     except Exception as exc:  # noqa: BLE001
         results["server_config_after"] = {"error": model_ids.redact(exc)}
+    bench.close_construction_record(results["construction"], results.get("server_config_after"))
     # after the server's counters are read, so the results file's cost block carries them (#79: the
     # block was computed first, with server_after=None, and the counters never reached it)
     checkpoint()

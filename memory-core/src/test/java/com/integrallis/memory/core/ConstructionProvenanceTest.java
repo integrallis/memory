@@ -124,6 +124,39 @@ class ConstructionProvenanceTest {
   }
 
   @Test
+  @DisplayName(
+      "the projection's index front matter names the construction the scope was built under")
+  void projectionIndexCarriesTheConstruction() throws Exception {
+    try (var first = open(A)) {
+      admit(first, FIRST, "a1", T0);
+    }
+    try (var second = open(B)) {
+      admit(second, SECOND, "b1", T1);
+      var firstDir = directory.resolve("projection-first");
+      var secondDir = directory.resolve("projection-second");
+      com.integrallis.memory.core.projection.Projection.render(second, FIRST, firstDir);
+      com.integrallis.memory.core.projection.Projection.render(second, SECOND, secondDir);
+      var firstIndex = java.nio.file.Files.readString(firstDir.resolve("index.md"));
+      var secondIndex = java.nio.file.Files.readString(secondDir.resolve("index.md"));
+      assertThat(firstIndex).contains("memory.construction: " + A.fingerprint());
+      assertThat(secondIndex).contains("memory.construction: " + B.fingerprint());
+      assertThat(firstIndex).contains("memory.construction.revision: 1");
+    }
+  }
+
+  @Test
+  @DisplayName("a scope built under no construction says so in its projection index")
+  void projectionIndexWithoutConstruction() throws Exception {
+    try (var store = open(null)) {
+      admit(store, FIRST, "a1", T0);
+      var dir = directory.resolve("projection-none");
+      com.integrallis.memory.core.projection.Projection.render(store, FIRST, dir);
+      assertThat(java.nio.file.Files.readString(dir.resolve("index.md")))
+          .contains("memory.construction: none");
+    }
+  }
+
+  @Test
   @DisplayName("the first admission records revision 1, once, journalled before the admission")
   void firstAdmissionRecordsOnce() {
     try (var store = open(A)) {

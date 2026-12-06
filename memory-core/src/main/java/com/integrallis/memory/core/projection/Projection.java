@@ -142,6 +142,7 @@ public final class Projection {
     var records = store.records(scope);
     var journal = store.journalEntries(scope);
     var tree = renderTree(records, journal);
+    tree.put(INDEX, withConstruction(tree.get(INDEX), store.constructionOf(scope)));
 
     var existing = existingProjection(dir);
     Files.createDirectories(dir.resolve(HISTORY));
@@ -312,6 +313,34 @@ public final class Projection {
   }
 
   // ---- navigation ----
+
+  /**
+   * The root index with the construction the scope was last built under (#55) added to its front
+   * matter: {@code memory.construction} (the fingerprint, or {@code none} for a scope built while
+   * no construction was installed), its revision number ({@code 0} with none) and the instant it
+   * took effect ({@code none} with none). A navigation file, so write-back never reads it back.
+   */
+  static String withConstruction(
+      String index,
+      Optional<com.integrallis.memory.api.provenance.Construction.Revision> revision) {
+    var line = new StringBuilder("memory.construction: ");
+    revision.ifPresentOrElse(
+        r ->
+            line.append(r.construction().fingerprint())
+                .append("\nmemory.construction.revision: ")
+                .append(r.number())
+                .append("\nmemory.construction.since: ")
+                .append(r.since()),
+        () ->
+            line.append("none\nmemory.construction.revision: 0\nmemory.construction.since: none"));
+    var marker = PROJECTION_MARKER + FORMAT_VERSION + "\n";
+    var at = index.indexOf(marker);
+    if (at < 0) {
+      throw new IllegalStateException("root index has no " + PROJECTION_MARKER.strip() + " line");
+    }
+    var end = at + marker.length();
+    return index.substring(0, end) + line + "\n" + index.substring(end);
+  }
 
   private static String rootIndex(List<MemoryRecord> current) {
     var out = new StringBuilder();

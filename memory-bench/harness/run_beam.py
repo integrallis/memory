@@ -255,7 +255,10 @@ def main():
     print(f"BEAM {args.split} {arm} arm — {len(rows)} conversations, unit {args.unit}, k {args.retrieve_num} (cutoffs {cutoffs}), "
           f"reader {args.model}, judge {args.judge_model}, tag {run_tag}", flush=True)
     results = {"competency": COMPETENCY, "arm": arm, "split": args.split, "timestamp": datetime.now(timezone.utc).isoformat(), "run_tag": run_tag,
-               "config": home_paths.scrub_values(vars(args)), "server_config": server, "protocol": {"source": PROTOCOL["source"], "unit": args.unit, "cutoffs": cutoffs,
+               "config": home_paths.scrub_values(vars(args)), "server_config": server,
+               # How the server builds scopes (#55); a floor run has no server and records no-server.
+               "construction": bench.construction_record(server_config=server, client_chunking={"unit": args.unit}),
+               "protocol": {"source": PROTOCOL["source"], "unit": args.unit, "cutoffs": cutoffs,
                "deviation_from_vendor": "reader/judge are our pinned snapshots, not gpt-5; memory unit is this server's; no fact extraction unless the arm says so"},
                "dataset": {"split": args.split, "repo": spec["repo"], "revision": spec["revision"], "license": PROTOCOL["dataset"]["license"]},
                "reader_model": args.model, "judge_model": args.judge_model, "reader_models_resolved": {}, "judge_models_resolved": {},
@@ -340,6 +343,7 @@ def main():
             results["server_config_after"] = client.config()
         except Exception as exc:  # noqa: BLE001 - the run is done; report, do not discard it
             results["server_config_after"] = {"error": model_ids.redact(exc)}
+        bench.close_construction_record(results["construction"], results.get("server_config_after"))
     # after the server's counters are read, so the results file's cost block carries them (#79)
     checkpoint()
     instruments.warn_unfilled(results["cost"])
