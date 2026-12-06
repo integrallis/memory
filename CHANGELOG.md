@@ -4,6 +4,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Supersession can be scoped to memory types (#39, code part).
+  `memory.server.admission.supersede-types`, or the optional profile key
+  `admission.supersede-types`, is a comma list of type ids; a claim of a listed type retires the
+  incumbent on its key, and a claim of any other type is stored beside it
+  (`MemoryStore.typeConflictBearing`, installed by `ProfileApplier.afterBuild`). Empty, the
+  default, is every type, as before; a profile without the key loads unchanged and keeps its
+  `profileHash`, and one that sets it enters the hash. An unregistered type, an empty list entry,
+  or a scope with `supersede=false` stops the server. `/api/v1/config` reports `supersedeTypes`
+  (`all` when unscoped) and `profile.admission.supersede-types`; a profile that discards the
+  property names it in `profile.overridden`. Unmeasured: the AR and CR arms that gate a scoped
+  default have not run, so no shipped profile sets it. `ProfileLoaderTest`,
+  `ScopedSupersessionHttpTest`, e2e scenario 239.
+
 - `install.sh` verifies fail-closed, takes `--sudo`, and can be tested without a release (#404).
   A release with no `checksums.txt`, an artifact it does not list, or a host with no SHA-256 tool
   used to install with a warning; each now exits 1 before anything is written, as a mismatch did

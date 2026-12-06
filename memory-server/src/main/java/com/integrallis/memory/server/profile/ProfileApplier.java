@@ -90,6 +90,31 @@ public final class ProfileApplier {
     var isolation = profile.isolation();
     memory.secured().isolation(isolation);
     System.out.println("[memory-server] isolation: " + isolation.describe());
+    // Supersession scoped to types (#39): empty is every type, and then nothing is installed.
+    var supersedeTypes = profile.supersedeTypeList();
+    if (!supersedeTypes.isEmpty()) {
+      var registered =
+          memory.types().all().stream()
+              .map(com.integrallis.memory.api.types.MemoryTypeSpec::typeId)
+              .sorted()
+              .toList();
+      for (var type : supersedeTypes) {
+        // A misspelt type would never supersede, silently: refused, naming the registered ones.
+        if (!registered.contains(type)) {
+          throw new IllegalArgumentException(
+              "admission.supersede-types names '"
+                  + type
+                  + "', which is not a registered memory type; the types are "
+                  + registered);
+        }
+      }
+      var listed = java.util.Set.copyOf(supersedeTypes);
+      memory.engine().typeConflictBearing(listed::contains);
+      System.out.println(
+          "[memory-server] supersession: scoped to "
+              + supersedeTypes
+              + "; a claim of any other type is stored beside the incumbent on its key");
+    }
     // The review queue (#84): conflicts admission leaves standing wait for a person.
     memory.engine().reviewQueue(profile.reviewQueue());
     System.out.println("[memory-server] review queue: " + (profile.reviewQueue() ? "on" : "off"));

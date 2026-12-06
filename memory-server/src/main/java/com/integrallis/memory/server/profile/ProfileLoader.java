@@ -47,6 +47,12 @@ public final class ProfileLoader {
   }
 
   /**
+   * Keys a section may leave out (#39), each with the value it then has. Added after profiles were
+   * written, so a profile written before them loads and means what it did.
+   */
+  private static final Map<String, String> OPTIONAL_KEYS = Map.of("admission.supersede-types", "");
+
+  /**
    * The profiles shipped as resources under {@code profiles/<name>.yml} (#41), in the order the
    * segment analysis lists them. Each file documents the evidence behind every setting.
    */
@@ -130,7 +136,7 @@ public final class ProfileLoader {
       for (var entry : section.getValue()) {
         var field = scalar(entry.getKeyNode(), source, key);
         var path = key + "." + field;
-        if (!fields.contains(field)) {
+        if (!fields.contains(field) && !OPTIONAL_KEYS.containsKey(path)) {
           throw new IllegalArgumentException(
               source
                   + ":"
@@ -140,7 +146,8 @@ public final class ProfileLoader {
                   + "'; "
                   + key
                   + " takes "
-                  + fields);
+                  + fields
+                  + optionalIn(key));
         }
         values.put(path, scalar(entry.getValueNode(), source, path));
         lines.put(path, line(entry.getKeyNode()));
@@ -175,13 +182,25 @@ public final class ProfileLoader {
           checked(values, lines, "validation.validator", source, MemoryProfile.VALIDATORS),
           values.get("validation.file-root"),
           bool(values, lines, "events.enabled", source),
-          bool(values, lines, "review.enabled", source));
+          bool(values, lines, "review.enabled", source),
+          values.getOrDefault("admission.supersede-types", ""));
     } catch (IllegalArgumentException e) {
       if (e.getMessage() != null && e.getMessage().startsWith(source)) {
         throw e;
       }
       throw new IllegalArgumentException(source + ": " + e.getMessage(), e);
     }
+  }
+
+  /** The optional keys of a section, for the unknown-key message; empty when it has none. */
+  private static String optionalIn(String section) {
+    var optional =
+        OPTIONAL_KEYS.keySet().stream()
+            .filter(path -> path.startsWith(section + "."))
+            .map(path -> path.substring(section.length() + 1))
+            .sorted()
+            .toList();
+    return optional.isEmpty() ? "" : " and optionally " + optional;
   }
 
   private static boolean bool(
