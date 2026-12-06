@@ -99,3 +99,31 @@ The runner (`run.sh`) stops the sweep with `timeout` at 3,600 s wall. A stopped 
 
     benchmark-results/2026-12-05-277-c11-claim-survival/run.sh
     python3 benchmark-results/2026-12-05-277-c11-claim-survival/summarize.py
+
+## Amendment 1 (2026-12-05, written after the first run stopped and before any re-run; the decision rule is unchanged)
+
+**First run: stopped by the stop rule, no result.** `run.sh` at commit `5386747b` ran all three
+LoCoMo-10 arms (cell lines in `raw/stopped-run-1/run.log`), then started LongMemEval-S `claims`;
+the sweep's deadline stopped it there (`StopRuleReached`, `exit 1 wall 3693s`) and no
+`result.json` was written. The LoCoMo-10 lines in that log are not a result of this record and
+are not used by the decision rule; the re-run below measures them again.
+
+**Why it was slow, measured.** A 20-case LongMemEval-S pilot of the `claims` arm alone took 307 s
+(about 15 s per case, laptop shared with other work, scratch output, not committed). Thread dumps
+of the stopped run and of the pilot sit in `Compaction.consolidateOlderThan`, at
+`consolidated.contentHash()` inside the per-source retire loop (`Compaction.java:436`), and in
+`MemoryStore.reindexLookups`. Under the verbatim summariser a summary of one LongMemEval-S
+haystack is about 490,000 characters, and its hash is recomputed once per folded source (about
+500 per case). This is a cost of the code under test in the verbatim regime, not of the harness;
+it is reported as a finding and not changed here. At that rate all 470 cases cost about 2 h per
+arm, about 6 h for the three arms.
+
+**Changes, fixed now from that measurement:**
+
+1. **LongMemEval-S is sampled**: 100 cases, `-Psurvival.sample=100:277`, the harness's existing
+   deterministic stratified sample by question type (largest remainder, at least one per type);
+   the chosen ids are written into `raw/result.json` under `caseIds`. LoCoMo-10 has 10 cases, fewer
+   than 100, so the same setting runs all of them. The decision rule applies to the sample as
+   written above.
+2. **Stop rule**: 7,200 s (sweep deadline), Gradle client killed at 7,500 s.
+3. Everything else above stands: arms, metrics, decision rule, kill criterion.
