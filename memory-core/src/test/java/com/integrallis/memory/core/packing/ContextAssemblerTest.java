@@ -1,0 +1,139 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.core.packing;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.packing.PackingStrategy;
+import com.integrallis.memory.api.text.CharactersPerTokenEstimator;
+import com.integrallis.memory.api.text.TokenEstimator;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * #73: the hard budget on recalled context is enforced in the library. An injection that would
+ * exceed it is truncated by the declared rule (the tail is dropped), and the result names what was
+ * dropped, so truncation is never silent.
+ */
+class ContextAssemblerTest {
+
+  private static final Instant T0 = Instant.parse("2026-01-01T00:00:00Z");
+  private static final MemoryScope S = MemoryScope.of("acme", "jordan");
+
+  private static MemoryRecord rec(String id, String content) {
+    return MemoryRecord.create(id, S, MemoryType.SEMANTIC, content, Map.of(), T0);
+  }
+
+  private static final List<MemoryRecord> RANKED =
+      List.of(
+          rec("m1", "Jordan likes jazz."),
+          rec("m2", "Jordan lives in Portland."),
+          rec("m3", "Jordan has a cat named Mochi."));
+
+  @Test
+  void overBudgetDropsTheTailAndNamesWhatItDropped() {
+    // Every text costs 10 tokens, the header included: a budget of 30 leaves 20 for records.
+    TokenEstimator tenEach = text -> 10;
+    var assembler =
+        ContextAssembler.builder().header("Recalled:").estimator(tenEach).budgetTokens(30).build();
+
+    var packed = assembler.assemble(RANKED, "");
+
+    assertThat(packed.strategy()).isEqualTo(PackingStrategy.GREEDY);
+    assertThat(packed.budgetTokens()).isEqualTo(30);
+    assertThat(packed.tokensUsed()).isEqualTo(30);
+    assertThat(packed.included().stream().map(MemoryRecord::id)).containsExactly("m1", "m2");
+    assertThat(packed.dropped().stream().map(MemoryRecord::id)).containsExactly("m3");
+    assertThat(packed.truncated()).isTrue();
+    assertThat(packed.text())
+        .isEqualTo(
+            "Recalled:\n- Jordan likes jazz.\n- Jordan lives in Portland."
+                + "\n[context: 30/30 tokens, 2 memories]");
+  }
+
+  @Test
+  void theCeilingHoldsUnderTheDefaultEstimatorAndIsDeterministic() {
+    var estimator = new CharactersPerTokenEstimator();
+    var assembler = ContextAssembler.builder().header("Recalled:").budgetTokens(12).build();
+
+    var first = assembler.assemble(RANKED, "");
+    var second = assembler.assemble(RANKED, "");
+
+    assertThat(first).isEqualTo(second);
+    assertThat(first.tokensUsed()).isLessThanOrEqualTo(12);
+    // The header (3) + "Jordan likes jazz." (5) = 8; the next memory (7) would make 15 > 12.
+    assertThat(first.included().stream().map(MemoryRecord::id)).containsExactly("m1");
+    assertThat(first.dropped().stream().map(MemoryRecord::id)).containsExactly("m2", "m3");
+    assertThat(first.tokensUsed())
+        .isEqualTo(
+            estimator.estimateTokens("Recalled:") + estimator.estimateTokens("Jordan likes jazz."));
+  }
+
+  @Test
+  void aBudgetTheOverheadAloneFillsInjectsNothingAndDropsEverything() {
+    TokenEstimator tenEach = text -> 10;
+    var assembler =
+        ContextAssembler.builder().header("Recalled:").estimator(tenEach).budgetTokens(10).build();
+
+    var packed = assembler.assemble(RANKED, "");
+
+    assertThat(packed.text()).isEmpty();
+    assertThat(packed.included()).isEmpty();
+    assertThat(packed.dropped()).hasSize(3);
+    assertThat(packed.tokensUsed()).isZero();
+  }
+
+  @Test
+  void noBudgetKeepsEverythingWithoutAFooter() {
+    var assembler = ContextAssembler.builder().header("Recalled:").build();
+
+    var packed = assembler.assemble(RANKED, "");
+
+    assertThat(packed.budgetTokens()).isZero();
+    assertThat(packed.dropped()).isEmpty();
+    assertThat(packed.truncated()).isFalse();
+    assertThat(packed.text())
+        .isEqualTo(
+            "Recalled:\n- Jordan likes jazz.\n- Jordan lives in Portland."
+                + "\n- Jordan has a cat named Mochi.");
+  }
+
+  @Test
+  void theProfileCountsAgainstTheSameBudget() {
+    TokenEstimator tenEach = text -> 10;
+    var assembler =
+        ContextAssembler.builder()
+            .header("Recalled:")
+            .profileHeader("Profile:")
+            .estimator(tenEach)
+            .budgetTokens(30)
+            .build();
+
+    var packed = assembler.assemble(RANKED, "Jordan is a drummer.");
+
+    // Header 10 + profile 10 leaves 10: room for one memory.
+    assertThat(packed.included().stream().map(MemoryRecord::id)).containsExactly("m1");
+    assertThat(packed.text())
+        .isEqualTo(
+            "Profile:\nJordan is a drummer.\n\nRecalled:\n- Jordan likes jazz."
+                + "\n[context: 30/30 tokens, 1 memories]");
+  }
+}

@@ -1,0 +1,45 @@
+name: context-greedy-budget
+source: "#73: under the default memory.server.context.packing (greedy), POST /api/v1/memories/context injects whole memories until memory.server.context.budget-tokens is spent and names what it dropped; with the budget unset (0) nothing is dropped; /api/v1/config reports both"
+story: >-
+  The same three notes as scenario 214, on a server left at greedy fill with a
+  160-token budget: the context carries the best-ranked note whole, says it dropped two, and the
+  footer shows the budget. After a restart with the budget unset, every note is injected whole.
+# Synthetic functional fixture, not a benchmark. The budget is the declared ceiling the library
+# enforces (ContextAssembler); greedy fill is the default, and index packing (214) is the switch.
+server:
+  env:
+    MEMORY_CONTEXT_BUDGET_TOKENS: "160"
+  config:
+    embedder: gemma
+    facts: "false"
+# contextBudgetTokens is asserted in config steps, not here: the restart changes it.
+steps:
+  - remember: {userId: packer, authority: AGENT, text: "Release checklist for the payments service\nStep one: freeze the branch and announce the freeze in the release channel. Step two: run the migration dry run against the staging copy and attach its log. Step three: page the on-call engineer before the deploy window opens, and keep the rollback script open in a second terminal until the canary is healthy."}
+    expect: {status: 201}
+  - remember: {userId: packer, authority: AGENT, text: "Jordan's travel preferences\nAisle seat, never a red-eye flight, trains for any trip under four hours, and refundable fares whenever the trip is for work. Hotels within walking distance of the office, a gym if possible, and no shared rooms at offsites under any circumstances. Expenses are filed within a week of returning home."}
+    expect: {status: 201}
+  - remember: {userId: packer, authority: AGENT, text: "Office wifi password rotation\nThe guest network password rotates on the first Monday of each month and is posted on the kitchen whiteboard by facilities. Staff use certificates, not the guest password; a laptop that cannot join should be taken to the IT desk on the third floor rather than connected to the guest network instead."}
+    expect: {status: 201}
+  - config: {}
+    expect:
+      fields: {data.contextPacking: greedy, data.contextBudgetTokens: "160"}
+  - note: greedy fill keeps the best-ranked note whole and names the two it dropped
+    request: {method: POST, path: /api/v1/memories/context, body: {userId: packer, query: "What is on the release checklist for the payments service?", limit: 5}}
+    expect:
+      status: 200
+      fields: {data.strategy: greedy, data.budgetTokens: "160", data.truncated: "true"}
+      count: {data.included: 1, data.dropped: 2}
+      contains: ["Step one: freeze the branch", "/160 tokens, 1 memories]"]
+      excludes: ["Aisle seat", "kitchen whiteboard", "(semantic)"]
+  - restart: {env: {MEMORY_CONTEXT_BUDGET_TOKENS: ""}}
+  - note: with no budget nothing is dropped and there is no footer
+    request: {method: POST, path: /api/v1/memories/context, body: {userId: packer, query: "What is on the release checklist for the payments service?", limit: 5}}
+    expect:
+      status: 200
+      fields: {data.strategy: greedy, data.budgetTokens: "0", data.truncated: "false"}
+      count: {data.included: 3, data.dropped: 0}
+      contains: ["Step one: freeze the branch", "Aisle seat", "kitchen whiteboard"]
+      excludes: ["[context:"]
+  - config: {}
+    expect:
+      fields: {data.contextPacking: greedy, data.contextBudgetTokens: "0"}
