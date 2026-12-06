@@ -115,6 +115,30 @@ class RepetitionCounterTest {
     assertThat(survivors(false)).isEmpty();
   }
 
+  /**
+   * Review of #601: a count too large for the half-life multiplication saturates instead of
+   * throwing, so one record cannot abort a maintenance pass over the whole segment.
+   */
+  @Test
+  void anOverflowingCountSaturatesAndMaintenanceStillRuns() {
+    store.remember(
+        MemoryRecord.create(
+            "huge",
+            SCOPE,
+            "episodic",
+            "Jordan prefers oolong tea.",
+            Map.of("authority", "HUMAN", Repetitions.KEY, String.valueOf(Long.MAX_VALUE)),
+            T0),
+        new float[] {1, 0, 0});
+    var registry =
+        TypeDecay.parse("episodic=half-life:PT1H,floor:0.1").applyTo(TypeRegistry.withBuiltIns());
+    var now = T0.plus(Duration.ofDays(2));
+
+    new LifecycleMaintenance(registry, "maintenance").maintain(store, SCOPE, now);
+
+    assertThat(store.get(SCOPE, "huge").orElseThrow().validity().isOpenValidity()).isTrue();
+  }
+
   private static List<String> survivors(boolean counter) {
     try (var store =
         new MemoryStore(

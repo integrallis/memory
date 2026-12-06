@@ -501,6 +501,17 @@ class ScopedForgetTest {
     assertThat(current("locker-note")).isTrue();
   }
 
+  /** Review of #601: a query's line breaks are escaped, so a certificate's selector is one line. */
+  @Test
+  void aQueryWithLineBreaksAndQuotesDescribesOnOneLine() {
+    var selector = ForgetSelector.ofQuery("a \"b\"\nc\rd");
+
+    assertThat(selector.describe())
+        .isEqualTo("query=\"a \\\"b\\\"\\nc\\rd\"")
+        .doesNotContain("\n")
+        .doesNotContain("\r");
+  }
+
   @Test
   void aBlankQueryIsNoSelector() {
     assertThatExceptionOfType(IllegalArgumentException.class)
