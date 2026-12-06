@@ -941,6 +941,12 @@ public class MemoryApiController {
   @PostMapping("/context")
   public ResponseEntity<ApiResponse<com.integrallis.memory.server.api.dto.ContextResponse>>
       packedContext(@Valid @RequestBody SearchRequest request) {
+    // #71's explain describes a search's results; a packed context has no place to report it, so
+    // it is refused rather than accepted and dropped (review of #603).
+    if (request.effectiveExplain()) {
+      throw new IllegalArgumentException(
+          "explain describes search results: ask /search or /search/explain for it, not /context");
+    }
     var searched = search(request, false);
     var packed = memory.packContext(searched.who(), searched.page());
     return ResponseEntity.ok()
