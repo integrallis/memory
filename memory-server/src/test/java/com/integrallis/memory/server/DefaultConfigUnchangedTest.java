@@ -130,7 +130,7 @@ class DefaultConfigUnchangedTest {
     assertThat(now)
         .containsEntry(
             "authoredLifecycle",
-            com.integrallis.memory.core.LifecycleMaintenance.describeAuthoredLifecycle());
+            com.integrallis.memory.core.LifecycleMaintenance.describeAuthoredLifecycle(false));
     assertThat(now.get("authoredLifecycle")).contains("at=instant-or-start-of-date-UTC");
     assertThat(actual).as("every pre-existing key keeps main's value").isEqualTo(expected);
 

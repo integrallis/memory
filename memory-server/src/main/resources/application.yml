@@ -278,6 +278,13 @@ memory:
       # acceptance case (100 unreadable above 3 readable at limit 2). /api/v1/config reports it as
       # recallDeepening, and recalls that stopped at it as recallDeepeningCapped.
       deepening: ${MEMORY_RETRIEVAL_DEEPENING:16}
+      # Apply an authored staleAfter at read time (#58, owner decision "read-time + one setting"):
+      # recall leaves out a memory whose staleAfter has come, from that instant, with no write; read
+      # by id it is served and marked stale. Maintenance still closes it under STALE. Off by
+      # default, which keeps the earlier behaviour (a passed date takes effect when maintenance
+      # runs): unmeasured. One setting for every type, since the date is the author's, per record.
+      # /api/v1/config reports it as excludeStale.
+      exclude-stale: ${MEMORY_RETRIEVAL_EXCLUDE_STALE:false}
     facts:
       # Store extracted facts instead of whole chunks: gives contradiction detection the
       # (subject, predicate) keys it needs. Costs a model call per document.

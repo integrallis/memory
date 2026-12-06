@@ -313,7 +313,8 @@ class AuthoredLifecycleTest {
     store.remember(memory("undated", "semantic", authored("stable", null)), VECTOR);
     store.excludeStale(true);
 
-    assertThat(recalled(DUE_AT.minusSeconds(1))).containsExactlyInAnyOrder("freeze", "later", "undated");
+    assertThat(recalled(DUE_AT.minusSeconds(1)))
+        .containsExactlyInAnyOrder("freeze", "later", "undated");
     assertThat(recalled(DUE_AT)).containsExactlyInAnyOrder("later", "undated");
 
     // A read, not a retirement: no claim, the record still open, nothing deleted.
@@ -362,8 +363,10 @@ class AuthoredLifecycleTest {
   @Test
   void theConfigDescriptionNamesTheReadTimeRuleOnlyWhenItIsOn() {
     assertThat(LifecycleMaintenance.describeAuthoredLifecycle(false))
-        .isEqualTo(LifecycleMaintenance.describeAuthoredLifecycle())
-        .doesNotContain("recall=");
+        .isEqualTo(
+            "status=surfaced-not-filtered staleAfter=closes-validity reason=STALE"
+                + " at=instant-or-start-of-date-UTC when=maintenance pinExempt=false"
+                + " reaffirm=re-assert-with-later-or-no-date identity=in-content-hash");
     assertThat(LifecycleMaintenance.describeAuthoredLifecycle(true))
         .contains("when=maintenance")
         .contains("recall=excludes-stale-at-read");
@@ -390,7 +393,7 @@ class AuthoredLifecycleTest {
 
   @Test
   void thePolicyIsDescribedForConfig() {
-    assertThat(LifecycleMaintenance.describeAuthoredLifecycle())
+    assertThat(LifecycleMaintenance.describeAuthoredLifecycle(false))
         .contains("status=surfaced")
         .contains("reason=STALE")
         .contains("when=maintenance");

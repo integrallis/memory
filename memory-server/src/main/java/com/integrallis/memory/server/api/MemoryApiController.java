@@ -1590,7 +1590,8 @@ public class MemoryApiController {
   }
 
   private MemoryResponse toResponse(MemoryRecord record) {
-    return MemoryResponse.of(record);
+    // Marked stale under memory.server.retrieval.exclude-stale (#58); unmarked while it is off.
+    return MemoryResponse.rendering(memory.engine().excludeStale()).apply(record);
   }
 
   /**

@@ -4,6 +4,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- An authored `stale_after` can take effect at read time (#58, owner decision "read-time + one
+  setting"). `memory.server.retrieval.exclude-stale` (`MEMORY_RETRIEVAL_EXCLUDE_STALE`, off by
+  default) makes recall leave out a memory whose `stale_after` has come by the recall's
+  valid-time instant, the instant a STALE claim would close it at, without writing anything.
+  A recall `validAt` an earlier instant still serves it. Read by id, in versions or in records,
+  such a memory is served with `stale: true` (others `stale: false`). Maintenance still closes it
+  under `STALE` and journals that. Off, nothing changes: a passed date takes effect when
+  maintenance runs, and responses carry no `stale` field. `/api/v1/config` reports `excludeStale`,
+  and `authoredLifecycle` adds `recall=excludes-stale-at-read` when it is on. One setting for
+  every type, because the date is the author's, per record. Library: `MemoryStore.excludeStale`.
+  `AuthoredLifecycleTest`, `ExcludeStaleHttpTest`, `AuthoredLifecycleHttpTest`; e2e scenarios 230
+  and 231.
 - Spring AI Session on memory's store (#444). A new published module, `memory-spring-ai-session`,
   compiled against Spring AI 2.1.0 (the line that introduced the Session API; `memory-spring-ai`
   stays on its 2.0 baseline). `MemorySessionRepository` implements

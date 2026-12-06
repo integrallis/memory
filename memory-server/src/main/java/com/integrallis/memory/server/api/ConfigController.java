@@ -656,10 +656,14 @@ public class ConfigController {
     config.put(
         "recallWithheldByClearance", String.valueOf(memory.secured().recallWithheldByClearance()));
     // The authored lifecycle (#58): status is surfaced and not filtered, stale_after retires as
-    // STALE when maintenance runs. Not per type: both are the author's, on each record.
+    // STALE when maintenance runs. Not per type: both are the author's, on each record. With
+    // memory.server.retrieval.exclude-stale (excludeStale) recall also leaves a stale memory out
+    // at read time, and the description says so.
+    config.put("excludeStale", String.valueOf(memory.engine().excludeStale()));
     config.put(
         "authoredLifecycle",
-        com.integrallis.memory.core.LifecycleMaintenance.describeAuthoredLifecycle());
+        com.integrallis.memory.core.LifecycleMaintenance.describeAuthoredLifecycle(
+            memory.engine().excludeStale()));
     // Attested computation (#59): every record says attested or asserted; what a re-run can check
     // is fixed in code, and whether one runs on recall is the validator below.
     config.put(

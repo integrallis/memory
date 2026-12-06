@@ -503,6 +503,9 @@ public final class MemoryStore implements AutoCloseable {
   /** The #478 deepening's cap, as a multiple of a recall's first depth; 1 never deepens. */
   private volatile int recallDeepening = 16;
 
+  /** Whether recall applies an authored stale_after at read time (#58); off by default. */
+  private volatile boolean excludeStale;
+
   /** Recalls whose window was still short when the deepening reached its cap (#478). */
   private final java.util.concurrent.atomic.AtomicLong recallDeepeningCapped =
       new java.util.concurrent.atomic.AtomicLong();
@@ -735,6 +738,24 @@ public final class MemoryStore implements AutoCloseable {
   /** Recalls whose candidates the reranker ordered, since start (#289). */
   public long rerankRuns() {
     return rerankRuns.get();
+  }
+
+  /**
+   * Applies an authored {@code stale_after} at read time (#58, owner decision "read-time + one
+   * setting"): when on, a recall leaves out every memory whose {@code stale_after} has come by the
+   * recall's valid-time instant ({@link com.integrallis.memory.api.temporal.StaleAfter#isStaleAt}),
+   * the same instant a STALE claim from {@link LifecycleMaintenance} would close it at. Nothing is
+   * written: the record stays open until maintenance journals the closure, and a recall as of an
+   * earlier instant still serves it. Off by default, which is the behaviour before the setting
+   * existed: a passed date takes effect only when maintenance runs.
+   */
+  public void excludeStale(boolean on) {
+    this.excludeStale = on;
+  }
+
+  /** Whether recall applies an authored {@code stale_after} at read time (#58). */
+  public boolean excludeStale() {
+    return excludeStale;
   }
 
   /**
@@ -7379,9 +7400,20 @@ public final class MemoryStore implements AutoCloseable {
    * the filter's instant (or now), known at its known-at instant, and not pending review. The one
    * rule a secured window and the #478 deepening share (review of #487).
    */
-  private static boolean servable(MemoryRecord memory, MemoryFilter filter, Instant now) {
-    return holdsAt(memory, filter.validAt().orElse(now), filter.knownAt())
+  private boolean servable(MemoryRecord memory, MemoryFilter filter, Instant now) {
+    var believedAt = filter.validAt().orElse(now);
+    return holdsAt(memory, believedAt, filter.knownAt())
+        && !staleAtRead(memory, believedAt)
         && !"pending".equals(memory.metadata().get(REVIEW_KEY));
+  }
+
+  /**
+   * Whether {@link #excludeStale} leaves {@code memory} out of a recall believed at {@code
+   * believedAt}: its authored {@code stale_after} has come by then (#58).
+   */
+  private boolean staleAtRead(MemoryRecord memory, Instant believedAt) {
+    return excludeStale
+        && com.integrallis.memory.api.temporal.StaleAfter.isStaleAt(memory.metadata(), believedAt);
   }
 
   /**
@@ -7390,7 +7422,7 @@ public final class MemoryStore implements AutoCloseable {
    * RecallAccess#admitter}, so a granted owner's records over the cap do not count. At most {@code
    * wanted}.
    */
-  private static int windowFilled(
+  private int windowFilled(
       Retrieved retrieved,
       int wanted,
       MemoryFilter filter,
@@ -7487,6 +7519,7 @@ public final class MemoryStore implements AutoCloseable {
       var maybe =
           get(scope, hit.id())
               .filter(memory -> holdsAt(memory, believedAt, knownAt))
+              .filter(memory -> !staleAtRead(memory, believedAt))
               .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)));
       if (maybe.isPresent()) {
         maxScore = Math.max(maxScore, hit.score());
@@ -7496,6 +7529,7 @@ public final class MemoryStore implements AutoCloseable {
     for (var hit : hits) {
       get(scope, hit.id())
           .filter(memory -> holdsAt(memory, believedAt, knownAt))
+          .filter(memory -> !staleAtRead(memory, believedAt))
           .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)))
           .ifPresent(
               memory -> {

@@ -141,7 +141,6 @@ com.integrallis.memory.facade.coding.GitLogSeeder#seed  debt-2026-12-02 #448
 com.integrallis.memory.api.model.Relation  debt-2026-12-02 #448
 com.integrallis.memory.api.provenance.ComputationContract  debt-2026-12-02 #448
 com.integrallis.memory.api.provenance.Verification#latest  debt-2026-12-02 #448
-com.integrallis.memory.api.temporal.StaleAfter#isStaleAt  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.StructuredGuardContract#<init>  debt-2026-12-02 #448
 com.integrallis.memory.api.types.ForgettingPolicy#withMaxMemories  debt-2026-12-02 #448
 com.integrallis.memory.api.types.ForgettingPolicy#withMinImportance  debt-2026-12-02 #448

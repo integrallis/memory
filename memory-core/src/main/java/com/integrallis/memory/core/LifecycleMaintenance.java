@@ -54,7 +54,9 @@ import java.util.Set;
  * not at read time for the same reason TTL is: one path closes validity, so every reader (recall,
  * the claim graph, history, the projection, an export) sees the same answer. A pin does not exempt
  * a memory from it: a pin outranks the machine's decay arithmetic, but a stale date is the author's
- * own instruction, not the machine's.
+ * own instruction, not the machine's. A deployment that needs the date honoured before maintenance
+ * runs switches on {@link MemoryStore#excludeStale} (#58): recall then leaves the memory out from
+ * the same instant, without writing, and this pass still journals the closure.
  */
 public final class LifecycleMaintenance {
 
@@ -144,11 +146,14 @@ public final class LifecycleMaintenance {
 
   /**
    * The authored-lifecycle policy (#58, #367) as {@code /config} reports it: one string, so a
-   * harness can assert it whole, and it changes when the policy does.
+   * harness can assert it whole, and it changes when the policy does. It names the read-time rule
+   * only when {@link MemoryStore#excludeStale} is on: recall then leaves a stale memory out from
+   * its date, with no write, before maintenance closes it.
    */
-  public static String describeAuthoredLifecycle() {
+  public static String describeAuthoredLifecycle(boolean excludeStaleAtRecall) {
     return "status=surfaced-not-filtered"
         + " staleAfter=closes-validity reason=STALE at=instant-or-start-of-date-UTC when=maintenance"
+        + (excludeStaleAtRecall ? " recall=excludes-stale-at-read" : "")
         + " pinExempt=false reaffirm=re-assert-with-later-or-no-date identity=in-content-hash";
   }
 

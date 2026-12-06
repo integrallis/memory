@@ -180,8 +180,7 @@ class AuthoredLifecycleHttpTest {
         .andExpect(jsonPath("$.data.excludeStale").value("false"))
         .andExpect(
             jsonPath(
-                "$.data.authoredLifecycle",
-                org.hamcrest.Matchers.not(containsString("recall="))));
+                "$.data.authoredLifecycle", org.hamcrest.Matchers.not(containsString("recall="))));
   }
 
   /**
@@ -198,7 +197,9 @@ class AuthoredLifecycleHttpTest {
                     "text", "The lobby door code rotates monthly.",
                     "staleAfter", "2000-01-01"))
             .andExpect(status().isCreated())
-            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.not(containsString("\"stale\":"))))
+            .andExpect(
+                org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                    .string(org.hamcrest.Matchers.not(containsString("\"stale\":"))))
             .andReturn()
             .getResponse()
             .getContentAsString();
@@ -213,9 +214,13 @@ class AuthoredLifecycleHttpTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.length()").value(1))
         .andExpect(jsonPath("$.data[0].id").value(id))
-        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.not(containsString("\"stale\":"))));
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                .string(org.hamcrest.Matchers.not(containsString("\"stale\":"))));
     mvc.perform(get("/api/v1/memories/semantic/" + id).param("userId", "lifecycle-e"))
         .andExpect(status().isOk())
-        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.not(containsString("\"stale\":"))));
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                .string(org.hamcrest.Matchers.not(containsString("\"stale\":"))));
   }
 }
