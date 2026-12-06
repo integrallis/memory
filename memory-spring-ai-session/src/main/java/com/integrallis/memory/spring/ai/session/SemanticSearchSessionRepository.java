@@ -182,6 +182,11 @@ public final class SemanticSearchSessionRepository implements SessionRepository 
     }
     var vector = embedder.embed(event.getMessage().getText());
     vectors.put(key, vector);
+    // A removal that landed while this embedded has already evicted the session; the put must
+    // not outlive it (third review).
+    if (delegate.findById(sessionId) == null) {
+      evict(sessionId);
+    }
     return vector;
   }
 
