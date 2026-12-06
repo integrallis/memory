@@ -363,6 +363,9 @@ class RoutePrincipalConformanceTest {
                 "no-principal Memory#followOnDerivationsDroppedByErasure()J at ConfigController#config#1",
                 CONFIG_GETTER),
             Map.entry(
+                "no-principal ErasurePurge#guardFailures()J at ConfigController#config#1",
+                CONFIG_GETTER),
+            Map.entry(
                 "no-principal Memory#longTexts()Lcore/WindowedEmbedder$Stats; at ConfigController#config#1",
                 CONFIG_GETTER),
             Map.entry(

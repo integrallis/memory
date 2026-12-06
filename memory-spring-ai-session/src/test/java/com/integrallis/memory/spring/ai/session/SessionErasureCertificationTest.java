@@ -373,7 +373,9 @@ class SessionErasureCertificationTest {
         });
 
     try (var memory = builder.build()) {
-      assertThat(status(memory, "req-old")).isEqualTo(PurgeStatus.PURGED);
+      // It starts; and the old erasure, whose store could not be checked, is pending again rather
+      // than left certified (fourth review, K4): the next pass retries the guard.
+      assertThat(status(memory, "req-old")).isEqualTo(PurgeStatus.PENDING);
       assertThat(memory.erasurePurge().guardFailures()).isEqualTo(1);
     }
   }
