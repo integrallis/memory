@@ -5,7 +5,9 @@ story: >-
   changes nothing until I accept it. Accepting re-keys the claims and journals it; a plan computed
   before my memory moved is refused and stays open; and if I change my mind I can revert the
   applied plan, which writes more history rather than erasing any.
-# Synthetic functional fixture, not a benchmark. No model is involved.
+# Synthetic functional fixture, not a benchmark. No model is involved. The records steps read the
+# versions valid at a far-future instant: the current ones, since every closed version is closed in
+# valid time too.
 steps:
   - remember: {userId: ola, authority: HUMAN, subject: porto, predicate: location, object: Portugal, text: "Porto is in Portugal."}
     expect: {status: 201}
@@ -30,10 +32,10 @@ steps:
       count: {data: 1}
       fields: {data.0.kind: PREDICATE_CONSOLIDATION, data.0.candidateId: "${plan}"}
   - note: queued is not applied; both spellings still stand
-    records: {userId: ola}
+    records: {userId: ola, validAt: "2099-01-01T00:00:00Z"}
     expect:
       count: {data: 2}
-      contains: ["\"predicate\":\"located-in\""]
+      contains: ["\"predicate\":\"location\"", "\"predicate\":\"located-in\""]
   - note: KEEP_BOTH has no meaning for a plan
     review.resolve: {id: "${item}", userId: ola, action: KEEP_BOTH, authority: HUMAN, reason: "both"}
     expect: {status: 400}
@@ -43,11 +45,11 @@ steps:
   - review.list: {userId: ola}
     expect:
       count: {data: 0}
-  - note: the moved claim now reads under the target relation; the plan is spent
-    records: {userId: ola}
+  - note: the moved claim now reads under the target relation (equal weight, so the first spelling, located-in); the plan is spent
+    records: {userId: ola, validAt: "2099-01-01T00:00:00Z"}
     expect:
       count: {data: 2}
-      excludes: ["\"predicate\":\"located-in\""]
+      excludes: ["\"predicate\":\"location\""]
   - request: {method: GET, path: "/api/v1/memories/predicates/consolidation?userId=ola&signal=domain-agreement&threshold=0.5"}
     expect:
       fields: {data.empty: "true"}
@@ -59,10 +61,10 @@ steps:
     expect:
       fields: {data.planId: "${plan}"}
       count: {data.versions: 1}
-  - records: {userId: ola}
+  - records: {userId: ola, validAt: "2099-01-01T00:00:00Z"}
     expect:
       count: {data: 2}
-      contains: ["\"predicate\":\"located-in\""]
+      contains: ["\"predicate\":\"location\""]
   - note: a plan queued before the segment moved is refused on acceptance, and the item stays open
     request:
       method: POST
@@ -82,7 +84,7 @@ steps:
     review.resolve: {id: "${stale}", userId: ola, action: DISMISS, authority: HUMAN, reason: "recompute"}
     expect:
       fields: {data.status: RESOLVED, data.resolution.action: DISMISS}
-  - records: {userId: ola}
+  - records: {userId: ola, validAt: "2099-01-01T00:00:00Z"}
     expect:
       count: {data: 3}
-      contains: ["\"predicate\":\"located-in\""]
+      contains: ["\"predicate\":\"location\""]

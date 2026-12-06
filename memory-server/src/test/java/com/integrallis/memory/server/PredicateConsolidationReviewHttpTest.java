@@ -160,12 +160,13 @@ class PredicateConsolidationReviewHttpTest {
     var body = queue("da-bea");
     String item = JsonPath.read(body, "$.data.item.id");
     String plan = JsonPath.read(body, "$.data.plan.id");
-    assertThat(current("da-bea", "located-in")).isEqualTo(1);
+    assertThat(current("da-bea", "location")).isEqualTo(1);
 
     resolve("da-bea", item, "KEEP_BOTH", 400);
+    // Equal weight, so the target is the first spelling alphabetically: located-in.
     resolve("da-bea", item, "ACCEPT_CANDIDATE", 200);
-    assertThat(current("da-bea", "located-in")).isZero();
-    assertThat(current("da-bea", "location")).isEqualTo(2);
+    assertThat(current("da-bea", "location")).isZero();
+    assertThat(current("da-bea", "located-in")).isEqualTo(2);
 
     mvc.perform(
             post("/api/v1/memories/predicates/consolidation/" + plan + "/revert")
@@ -173,6 +174,7 @@ class PredicateConsolidationReviewHttpTest {
                 .content("{\"userId\":\"da-bea\",\"authority\":\"HUMAN\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.planId").value(plan));
+    assertThat(current("da-bea", "location")).isEqualTo(1);
     assertThat(current("da-bea", "located-in")).isEqualTo(1);
   }
 
