@@ -340,6 +340,7 @@ class SummarySurvivalSweepTest {
     assertThat(bare.invalidated()).isEqualTo(2);
     assertThat(bare.notYetValid()).isZero();
   }
+
   // --- C11 follow-up (#277): validity read after each case's latest event ---------------------
 
   private static SummarySurvivalSweep.Case lateEvidenceCase() {
