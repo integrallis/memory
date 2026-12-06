@@ -132,6 +132,21 @@ public class MemorySessionAutoConfiguration {
                   built.erasurePurge().guardFailures(),
                   entry.getKey());
         }
+        if (repository.refused(built)) {
+          var servedBy =
+              beans.getBeansOfType(Memory.class).entrySet().stream()
+                  .filter(other -> repository.erasedBy(other.getValue()))
+                  .map(java.util.Map.Entry::getKey)
+                  .findFirst()
+                  .orElse("another Memory");
+          throw new IllegalStateException(
+              "Memory beans '"
+                  + servedBy
+                  + "' and '"
+                  + entry.getKey()
+                  + "' are both registered on one MemorySessionRepository; one repository serves"
+                  + " one Memory: give each its own repository");
+        }
         if (!repository.erasedBy(built)) {
           throw new IllegalStateException(
               "integrallis.memory.session.enabled=true, but the erasures of Memory bean '"
