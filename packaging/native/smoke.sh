@@ -16,9 +16,11 @@
 #   5. An embedded write and recall over a temporary store, with the shipped default embedder
 #      (fetched and verified on first use): memory-store-vectors, memory-inference and the model
 #      marker's resources all have to work in the image.
-#   6. `--rerank recall` over a second store (#468): the reranker's marker is fetched and verified on
-#      first use and the cross-encoder runs in the image, and `config` reports it on, and off
-#      without --rerank.
+#   6. `--rerank recall` over a second store (#468). From the JVM launcher: the reranker's marker
+#      is fetched and verified on first use, the cross-encoder ranks the answer first, and `config`
+#      reports it on, and off without --rerank. From the native image: the same command is refused
+#      with exit 1 naming the reason, never a crash, because GraalVM cannot run the cross-encoder's
+#      Vector API loads beside the store's shared arenas (review of #616).
 set -euo pipefail
 
 EXE=$1
@@ -109,6 +111,20 @@ import json, sys
 reported = json.load(open(sys.argv[1]))["backend"]["reported"]
 assert reported["rerank"] == "false" and reported["rerankDifficultyGate"] == "", reported
 ' "$WORK/config-plain.json" || fail "config without --rerank: $(cat "$WORK/config-plain.json")"
+# The JVM launcher is a shell script; the native image is a binary.
+if [ "$(head -c 2 "$EXE")" != "#!" ]; then
+  status=0
+  "$EXE" --store "$RERANKED" --rerank recall "When does the cafe on Main Street open?" -o json \
+    >"$WORK/reranked.json" 2>"$WORK/reranked.err" || status=$?
+  cat "$WORK/reranked.err"
+  [ "$status" -eq 1 ] || fail "--rerank in the native image exited $status, not 1"
+  grep -q "the native memory binary cannot rerank" "$WORK/reranked.err" ||
+    fail "--rerank in the native image was not refused with its reason"
+  grep -q "UnsupportedFeatureError: " "$WORK/reranked.err" &&
+    fail "--rerank in the native image crashed instead of being refused"
+  echo "smoke passed: $EXE"
+  exit 0
+fi
 "$EXE" --store "$RERANKED" --rerank recall "When does the cafe on Main Street open?" -k 3 -o json \
   >"$WORK/reranked.json"
 cat "$WORK/reranked.json"

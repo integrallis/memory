@@ -95,6 +95,13 @@ jobs:
           bash packaging/native/smoke.sh memory-cli/build/native/nativeCompile/memory docs/cli/schema.json
           echo "Smoke test passed for ${{ matrix.label }}"
 
+      - name: smoke test (JVM launcher)
+        run: |
+          # The same script against the JVM build (#468): its --rerank step runs the cross-encoder,
+          # fetched on first use, which the native image refuses (see packaging/native/smoke.sh).
+          ./gradlew :memory-cli:installDist
+          bash packaging/native/smoke.sh memory-cli/build/install/memory/bin/memory docs/cli/schema.json
+
       - name: upload artifact
         uses: actions/upload-artifact@v4
         with:

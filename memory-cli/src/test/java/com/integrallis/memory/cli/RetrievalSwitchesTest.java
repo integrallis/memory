@@ -370,4 +370,31 @@ class RetrievalSwitchesTest {
     assertThat(refused.exit()).isEqualTo(2);
     assertThat(refused.err()).contains("rerank.enabled").contains("--rerank").contains("maybe");
   }
+
+  /**
+   * In the native image --rerank is refused with its reason, exit 1, before the store opens, rather
+   * than crashing at the first rerank (review of #616; the native smoke runs the binary itself).
+   * The property is the one a GraalVM image sets at run time.
+   */
+  @Test
+  void theNativeImageRefusesRerankWithItsReason() {
+    var property = "org.graalvm.nativeimage.imagecode";
+    var previous = System.getProperty(property);
+    System.setProperty(property, "runtime");
+    try {
+      var refused = memory("--rerank", "recall", FALCON, "-o", "json");
+      assertThat(refused.exit()).isEqualTo(1);
+      assertThat(refused.errorJson().toString())
+          .contains("rerank.enabled")
+          .contains("the native memory binary cannot rerank");
+      assertThat(opens).hasValue(0);
+      assertThat(recall(FALCON)).as("recall without --rerank still runs").isNotEmpty();
+    } finally {
+      if (previous == null) {
+        System.clearProperty(property);
+      } else {
+        System.setProperty(property, previous);
+      }
+    }
+  }
 }
