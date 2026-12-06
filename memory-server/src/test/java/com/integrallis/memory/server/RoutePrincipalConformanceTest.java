@@ -193,6 +193,11 @@ class RoutePrincipalConformanceTest {
             + " at ConfigController#config#1",
         "the configuration report: a server-wide policy value");
     allowed.put(
+        "no-principal MemoryStore#describeDerivedCascade(Lapi/model/DerivedSourcePolicy;)"
+            + "Ljava/lang/String; at ConfigController#config#1",
+        "the configuration report: a static description of the server-wide policy's cascade"
+            + " (#554), which reads no memory");
+    allowed.put(
         "no-principal Memory#engine()Lcore/MemoryStore; at ErasureController#erase#1",
         "the dry run's count, below");
     allowed.put(
