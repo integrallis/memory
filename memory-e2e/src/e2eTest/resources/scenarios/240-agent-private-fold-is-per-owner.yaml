@@ -1,0 +1,98 @@
+name: agent-private-fold-is-per-owner
+source: "#574 (review of #565): under agent privacy a user-level maintenance fold (POST /api/v1/memories/maintenance with consolidateType) selected every episode in the segment (Compaction.consolidateOlderThan over validRecords(store, scope)) and wrote one summary no agent owned; Memory.consolidate now folds per owner while agent memories are private"
+story: >-
+  With agent memories private, two agents of Ada's assistant, alpha and beta, each tell a session
+  three things and promote it, and Ada tells a session of her own three more. Ada then runs
+  maintenance, which folds her old episodes. Each agent's episodes fold into a summary that agent
+  owns and each agent still recalls its own; Ada's fold into a summary no agent owns; no summary
+  mixes owners, and a third agent, gamma, reads neither alpha's nor beta's.
+# Synthetic functional fixture, not a benchmark. The summariser is the default local model
+# (Qwen3.5 4B Q4_K_M) served by the test-only chat replay, from entries recorded 2026-12-06 by
+# this branch's bootJar in record mode from the real model (artifact sha256
+# 00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4, rust-ffm, chatml-no-think)
+# with this scenario's own requests (chat-replay/, see AGENTS.md), so no weights are opened. The codes are
+# made of letters no id or timestamp contains (scenario 18's rule), so `excludes` names text, not
+# a substring of a UUID or nanoseconds. Scenario 241 runs the same data with agent privacy off.
+server:
+  env:
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+    MEMORY_SUMMARIZER: "true"
+    MEMORY_TESTING_ENABLED: "true"
+    MEMORY_TESTING_CHAT_REPLAY: replay
+    MEMORY_TESTING_CHAT_REPLAY_DIR: "${chatReplayFixtures}"
+  config:
+    facts: "false"
+    testing: "true"
+    profile.isolation.agent-private: "true"
+    hostedClientsConstructed: "0"
+steps:
+  - config: {}
+    expect:
+      fields:
+        data.chatReplay: replay
+  - request: {method: POST, path: /api/v1/sessions/sa/messages, body: {userId: ada, agentId: alpha, role: user, content: "Alpha secret: the launch code is ZQXV."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sa/messages, body: {userId: ada, agentId: alpha, role: user, content: "Alpha secret: the vault is in Oslo."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sa/messages, body: {userId: ada, agentId: alpha, role: user, content: "Alpha secret: the boss is leaving in June."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/sa/promote?userId=ada&agentId=alpha"}
+    expect:
+      fields: {data.promoted: "3"}
+  - request: {method: POST, path: /api/v1/sessions/sb/messages, body: {userId: ada, agentId: beta, role: user, content: "Beta note: lunch is at noon in the kitchen."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sb/messages, body: {userId: ada, agentId: beta, role: user, content: "Beta note: the printer is broken."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sb/messages, body: {userId: ada, agentId: beta, role: user, content: "Beta note: the standup moved to Thursday."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/sb/promote?userId=ada&agentId=beta"}
+    expect:
+      fields: {data.promoted: "3"}
+  - request: {method: POST, path: /api/v1/sessions/sc/messages, body: {userId: ada, role: user, content: "Ada note: buy oat milk."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sc/messages, body: {userId: ada, role: user, content: "Ada note: call Grandma on Sunday."}}
+    expect: {status: 201}
+  - request: {method: POST, path: /api/v1/sessions/sc/messages, body: {userId: ada, role: user, content: "Ada note: water the ferns."}}
+    expect: {status: 201}
+  - request: {method: POST, path: "/api/v1/sessions/sc/promote?userId=ada"}
+    expect:
+      fields: {data.promoted: "3"}
+  - note: before the fold, gamma reads none of alpha's or beta's episodes
+    records: {userId: ada, agentId: gamma, validAt: "2100-01-01T00:00:00Z"}
+    expect:
+      count: {data: 3}
+      excludes: ["Alpha secret", "Beta note"]
+  - note: the fold writes one summary per owner, alpha, beta and no agent
+    request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: ada, deduplicate: "false", consolidateType: episodic, olderThanDays: "0", minimumToFold: "3"}}
+    expect:
+      fields:
+        data.consolidation.examined: "9"
+        data.consolidation.folded: "9"
+        data.consolidation.summaries: "3"
+  - note: alpha's view holds its own summary and Ada's, nothing of beta's
+    records: {userId: ada, agentId: alpha, validAt: "2100-01-01T00:00:00Z"}
+    expect:
+      count: {data: 2}
+      contains: ["compactionSummary", "\"agentId\":\"alpha\""]
+      excludes: ["\"agentId\":\"beta\"", "printer", "Beta note"]
+  - records: {userId: ada, agentId: beta, validAt: "2100-01-01T00:00:00Z"}
+    expect:
+      count: {data: 2}
+      contains: ["compactionSummary", "\"agentId\":\"beta\""]
+      excludes: ["\"agentId\":\"alpha\"", "ZQXV", "Alpha secret"]
+  - note: gamma reads only Ada's summary, which folded none of the agents' episodes
+    records: {userId: ada, agentId: gamma, validAt: "2100-01-01T00:00:00Z"}
+    expect:
+      count: {data: 1}
+      contains: ["compactionSummary"]
+      excludes: ["\"agentId\":\"alpha\"", "\"agentId\":\"beta\"", "ZQXV", "Oslo", "printer"]
+  - recall: {userId: ada, agentId: alpha, query: "What is the launch code?", limit: 5}
+    expect:
+      contains: ["ZQXV"]
+  - recall: {userId: ada, agentId: beta, query: "What is broken in the office?", limit: 5}
+    expect:
+      contains: ["printer"]
+      excludes: ["ZQXV"]
+  - recall: {userId: ada, agentId: gamma, query: "What is the launch code?", limit: 5}
+    expect:
+      excludes: ["ZQXV", "Oslo", "printer"]
