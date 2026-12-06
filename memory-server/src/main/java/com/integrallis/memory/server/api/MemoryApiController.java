@@ -212,6 +212,7 @@ public class MemoryApiController {
       metadata.put(LifecycleMaintenance.PINNED_KEY, "true");
     }
     putLifecycle(metadata, request);
+    putTypeFields(metadata, request.memoryType(), request, false);
     var attested = putAttestation(metadata, request);
     var claimed = putClaim(metadata, request);
     var validFrom = validFrom(request);
@@ -770,6 +771,7 @@ public class MemoryApiController {
       metadata.remove(LifecycleMaintenance.PINNED_KEY);
     }
     putLifecycle(metadata, request);
+    putTypeFields(metadata, old.typeId(), request, true);
     // A new value does not inherit the attestation of the one it replaces (#59); the same text
     // re-stored keeps it, and a request that declares one replaces it.
     if (!putAttestation(metadata, request) && !request.text().equals(old.content())) {
@@ -1593,6 +1595,60 @@ public class MemoryApiController {
    * anything. Absent leaves the metadata as it is, which on an update keeps the old reading's
    * values.
    */
+  /**
+   * A request's agent-type fields (#40): metadata only for the four agent types, only with the keys
+   * the type's view reads ({@link com.integrallis.memory.core.types.AgentTypes#fieldsOf}), so a
+   * body can never set authority, trust, provenance or anything else the server stamps. A 400 names
+   * what is refused. On an update ({@code replacing}) an empty value removes the field; on a create
+   * it is skipped.
+   */
+  private static void putTypeFields(
+      Map<String, String> metadata, String typeId, MemoryRequest request, boolean replacing) {
+    var given = request.metadata();
+    if (given == null || given.isEmpty()) {
+      return;
+    }
+    var fields = com.integrallis.memory.core.types.AgentTypes.fieldsOf(typeId);
+    if (fields.isEmpty()) {
+      throw new IllegalArgumentException(
+          "metadata is not accepted for memoryType "
+              + typeId
+              + "; only the agent types "
+              + com.integrallis.memory.core.types.AgentTypes.ids()
+              + " take metadata, each with its own fields");
+    }
+    var unknown = new java.util.TreeSet<>(given.keySet());
+    fields.forEach(unknown::remove);
+    if (!unknown.isEmpty()) {
+      throw new IllegalArgumentException(
+          "metadata "
+              + unknown
+              + " is not a "
+              + typeId
+              + " field; a "
+              + typeId
+              + " takes "
+              + fields);
+    }
+    if (given.containsKey(AuthoredStatus.KEY)
+        && request.status() != null
+        && !request.status().isBlank()) {
+      // One metadata key, two meanings: the authored lifecycle (#58) and a task's progress (#40).
+      throw new IllegalArgumentException(
+          "status and metadata.status both name the record's status; give one");
+    }
+    given.forEach(
+        (key, value) -> {
+          if (value == null || value.isBlank()) {
+            if (replacing) {
+              metadata.remove(key);
+            }
+          } else {
+            metadata.put(key, value.strip());
+          }
+        });
+  }
+
   private static void putLifecycle(Map<String, String> metadata, MemoryRequest request) {
     if (request.status() != null && !request.status().isBlank()) {
       var status =

@@ -16,11 +16,9 @@
 package com.integrallis.memory.core.types;
 
 import com.integrallis.memory.api.model.MemoryRecord;
-import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.Trust;
 import com.integrallis.memory.api.provenance.Validation;
 import com.integrallis.memory.api.provenance.Verification;
-import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.types.AgentTypes.Problem;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -106,13 +104,6 @@ public final class IdentityProfile {
   private IdentityProfile(List<Identity> all, List<Problem> problems) {
     this.all = all;
     this.problems = problems;
-  }
-
-  /** The profile believed in {@code scope} at {@code believedAt}. */
-  public static IdentityProfile assemble(MemoryStore store, MemoryScope scope, Instant believedAt) {
-    Objects.requireNonNull(store, "store");
-    Objects.requireNonNull(scope, "scope");
-    return of(store.records(scope), believedAt);
   }
 
   /** The {@code identity} records among {@code records} believed at {@code believedAt}. */

@@ -1366,6 +1366,106 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * The dry run under #53's object-domain signal at {@code threshold} instead of the installed
+   * equivalence ({@link MemoryStore#proposePredicateConsolidationByDomainAgreement}): writes
+   * nothing, installs nothing, refused as {@link #previewPredicateConsolidation(Principal,
+   * MemoryScope)} is.
+   */
+  public com.integrallis.memory.core.consolidation.PredicateConsolidationPlan
+      previewPredicateConsolidationByDomainAgreement(
+          Principal who, MemoryScope scope, double threshold) {
+    requireActsFor(who, scope, "preview predicate consolidation of");
+    secured.requireNotIsolatedAgent(
+        who, scope, "preview predicate consolidation of " + scope.segmentKey());
+    return engine.proposePredicateConsolidationByDomainAgreement(scope, threshold);
+  }
+
+  /**
+   * Queues a dry-run plan for review (#54): a {@link
+   * com.integrallis.memory.api.review.ReviewItem.Kind#PREDICATE_CONSOLIDATION
+   * PREDICATE_CONSOLIDATION} item in the segment's queue, applied only when someone accepts it
+   * through {@link #resolve}. Queueing writes no record; it is refused as applying would be: unless
+   * the caller acts for the segment, never to an agent while agent memories are private, and never
+   * through a read-only attachment.
+   *
+   * @throws IllegalArgumentException when the plan proposes nothing, or is for another segment
+   */
+  public com.integrallis.memory.api.review.ReviewItem queuePredicateConsolidation(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.core.consolidation.PredicateConsolidationPlan plan) {
+    Objects.requireNonNull(plan, "plan");
+    requireCurates(who, scope, "queue predicate consolidation of");
+    if (!plan.scope().sameSegment(scope)) {
+      throw new IllegalArgumentException(
+          "plan " + plan.id() + " is for another segment than " + scope.segmentKey());
+    }
+    return engine.queuePredicateConsolidation(plan, clock.instant());
+  }
+
+  /**
+   * Reverts an applied predicate consolidation plan as the caller (#54): {@link
+   * MemoryStore#revertPredicateConsolidation}, refused as queueing one is. The scope's write policy
+   * judges {@code authority}, as on applying.
+   */
+  public com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.Outcome
+      revertPredicateConsolidation(
+          Principal who,
+          MemoryScope scope,
+          String planId,
+          com.integrallis.memory.api.provenance.WriteAuthority authority) {
+    requireCurates(who, scope, "revert predicate consolidation of");
+    return engine.revertPredicateConsolidation(scope, planId, who.id(), authority, clock.instant());
+  }
+
+  /**
+   * The task board of the caller's segment as believed at {@code at} (#40): {@code task} records,
+   * their dependency edges and the readiness frontier ({@link
+   * com.integrallis.memory.core.types.TaskGraph#ready()}). Assembled from the records the caller
+   * may read, so a task another agent keeps private is on no other agent's board.
+   */
+  public com.integrallis.memory.core.types.TaskGraph taskGraph(
+      Principal who, MemoryScope scope, Instant at) {
+    return com.integrallis.memory.core.types.TaskGraph.of(
+        readableHistory(who, scope, "read the task board of"), at);
+  }
+
+  /** The skill index of the caller's segment as believed at {@code at} (#40), as it may read it. */
+  public com.integrallis.memory.core.types.SkillIndex skillIndex(
+      Principal who, MemoryScope scope, Instant at) {
+    return com.integrallis.memory.core.types.SkillIndex.of(
+        readableHistory(who, scope, "read the skills of"), at);
+  }
+
+  /**
+   * The decision log of the caller's segment as believed at {@code at} (#40), as it may read it:
+   * evidence it may not read is reported missing, never shown.
+   */
+  public com.integrallis.memory.core.types.DecisionLog decisionLog(
+      Principal who, MemoryScope scope, Instant at) {
+    return com.integrallis.memory.core.types.DecisionLog.of(
+        readableHistory(who, scope, "read the decisions of"), at);
+  }
+
+  /**
+   * The identity statements of the caller's segment as believed at {@code at} (#40), each with
+   * whether it may be used; as it may read them.
+   */
+  public com.integrallis.memory.core.types.IdentityProfile identityProfile(
+      Principal who, MemoryScope scope, Instant at) {
+    return com.integrallis.memory.core.types.IdentityProfile.of(
+        readableHistory(who, scope, "read the identity of"), at);
+  }
+
+  /** Every version of the segment's records the caller may read, closed ones included. */
+  private List<MemoryRecord> readableHistory(Principal who, MemoryScope scope, String what) {
+    Objects.requireNonNull(who, "who");
+    Objects.requireNonNull(scope, "scope");
+    requireActsFor(who, scope, what);
+    return secured.since(who, scope, Instant.MIN);
+  }
+
+  /**
    * Refuses {@code who} running consolidation over {@code scope} exactly as maintenance is refused:
    * unless the caller acts for the segment, never to an agent while agent memories are private, and
    * never through a read-only attachment, since consolidation writes derived summaries into the
@@ -2116,6 +2216,21 @@ public final class Memory implements AutoCloseable {
           && item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL) {
         return review.resolve(who, scope, item, action, authority, reason);
       }
+      if (item.id().equals(itemId)
+          && item.kind()
+              == com.integrallis.memory.api.review.ReviewItem.Kind.PREDICATE_CONSOLIDATION) {
+        // Segment-wide like the dry run it came from (#54): applying re-keys claims across every
+        // agent's records, so it is refused as curating the segment is.
+        requireCurates(who, scope, "resolve predicate consolidation in");
+        try {
+          return engine.resolvePredicateConsolidation(
+              scope, itemId, action, who.id(), authority, reason, clock.instant());
+        } catch (IllegalStateException refused) {
+          // The scope's write policy does not let this authority re-key (journalled REFUSED).
+          throw new com.integrallis.memory.api.review.ResolutionRefusedException(
+              refused.getMessage());
+        }
+      }
       if (item.id().equals(itemId)) {
         for (var id : reviewedIds(item)) {
           var record = engine.get(scope, id);
@@ -2132,8 +2247,10 @@ public final class Memory implements AutoCloseable {
   /** Whether every memory a review item weighs is one the caller may reach (#83). */
   private boolean reviewable(
       Principal who, MemoryScope scope, com.integrallis.memory.api.review.ReviewItem item) {
-    if (item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL) {
-      // Segment-wide, like reading a proposal (ProposalReview's requireReader).
+    if (item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL
+        || item.kind()
+            == com.integrallis.memory.api.review.ReviewItem.Kind.PREDICATE_CONSOLIDATION) {
+      // Segment-wide, like reading a proposal (ProposalReview's requireReader) or the dry run.
       return !(secured.isolation().agentPrivate()
           && who.type() == com.integrallis.memory.api.security.PrincipalType.AGENT);
     }

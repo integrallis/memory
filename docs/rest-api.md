@@ -58,6 +58,28 @@ parameter and status code.
 | `POST /api/v1/memories/consolidate` | Flush the segment's consolidation tier (on when `memory.server.consolidation.enabled`): the pending tail becomes a section, and the arc and global summaries refresh. The summaries are served by `search` with `memoryType` `summary.section`, `summary.arc` or `summary.global`. Every admission reaches the tier, whichever route made it (#561): a `POST` or `PUT`, the episodes a session promotion admits, and a compaction summary (`/memories/maintenance`), whose folded episodes leave the tier first so nothing is condensed twice; claim trunks never reach it. The tier's work runs after the request's engine writes and before its response, and a failure there never fails the write. A section holds at most `memory.server.consolidation.section-size` sources, except the one `/consolidate/rebuild-legacy` makes of the whole pending tail (#488). A correction, a near duplicate or an update reaches the tier when it is admitted, and a summary that condensed a superseded reading is re-derived without it (#276). A `DELETE`, a scoped forget or a forgotten session turn reaches it too (#267, #553): a summary that condensed a removed memory is re-derived without it, and a removed memory still pending is never condensed. Both happen under every `memory.server.derived.on-source-retired` value; the replaced versions close and stay readable. |
 | `POST /api/v1/memories/trunks` | Rebuild the segment's trunks and answer with the ids written: every current trunk is retired (superseded), then the segment's claims are compacted into one trunk per anchor entity (`memory.server.trunk.strategy`, `max-hops`, `target-claims`, `max-claims`) and stored as memory type `trunk`, each naming its claims in `derivedFrom`. A claim closed by a `DELETE`, a forget or an erasure is left out (#267), so a rebuild never brings it back; superseded and contradicted claims stay, narrated as history. A trunk's text has a header line, then one line per subject and predicate with the values in time order, each tagged `[current]` or `[until t]`. A value whose replacement was later deleted or forgotten stays closed and is tagged `[not current]`: no end time, so the trunk does not show that a replacement existed. While agent memories are private, only claims no agent owns are compacted (#233). |
 | `GET /api/v1/memories/tools`, `POST /api/v1/memories/tools/{name}` | The agent tool catalog of `memory-mcp`, over HTTP. |
+| `GET /api/v1/memories/predicates/consolidation` | The predicate consolidation dry run (#54): the merges, the claims that would move key and the supersessions that would start or stop firing, under the installed equivalence; with `signal=domain-agreement&threshold=t`, under #53's object-domain signal instead (no default threshold: none is endorsed until #53's labelled sweep runs). Writes nothing. |
+| `POST /api/v1/memories/predicates/consolidation/review` | Queues that dry-run plan (`userId`, optional `signal`, `threshold`) as a `PREDICATE_CONSOLIDATION` review item (201). Nothing is applied until the item is accepted on `POST /api/v1/review/{id}/resolve`; an empty plan is 400. |
+| `POST /api/v1/memories/predicates/consolidation/{planId}/revert` | Undoes an applied plan (`userId`, `authority`) by writing more history: the plan's versions are retired and the originals restored as new versions. |
+
+### Agent types (#40)
+
+Registered by pointing `memory.server.types.verticals` at a TSV such as the shipped
+`examples/agent-types.tsv`. A record of type `task`, `skill`, `decision` or `identity` is written
+through `POST /api/v1/memories` with its fields under `metadata`, and only those: `task` takes
+`taskId`, `status` (`open`, `in-progress`, `done`), `blockedBy`, `blocks`; `skill` takes `skill`,
+`trigger`; `decision` takes `rationale`, `derivedFrom`; `identity` takes `aspect`. Any other key, or
+metadata on any other type, is 400. `PUT /api/v1/memories/{type}/{id}` keeps the old version's
+fields and replaces those named; an empty value removes one. Every view below takes `userId`,
+optional `namespace`, `agentId` and `asOf` (an ISO-8601 instant), is assembled from the records the
+caller may read, and lists what it could not read under `problems`.
+
+| Route | What it does |
+|---|---|
+| `GET /api/v1/views/tasks`, `/tasks/ready`, `/tasks/{taskId}` | The task board with each task's open blockers; the readiness frontier alone (open tasks whose every blocker is done); one task. |
+| `GET /api/v1/views/skills`, `/skills/{name}` | One index line per skill, procedures left out; one skill with its procedure. |
+| `GET /api/v1/views/decisions`, `/decisions/{key}` | The decision log, each decision with its rationale and its evidence split into still believed, no longer believed and missing. |
+| `GET /api/v1/views/identity`, `/identity/{aspect}` | Every identity statement with its standing (`VALIDATED`, `UNVERIFIED`, `REFUTED`, `UNRESOLVED`, `CONFLICTED`) and the validated ones; one aspect's statement, only when validated. |
 
 ### Records, history and the journal
 
@@ -90,6 +112,7 @@ has a test in `MemoryErasureCoverageTest` (memory-facade) unless another is name
 | review queue | yes | the segment's items deleted with it (also `ReviewQueueTest`) |
 | working-memory sessions: turns, staged memories, task state, settled-task status records | yes | every session of the segment deleted, live or expired, and the status records settled tasks left; each staged memory counted (`sessionStagedErased` on `/api/v1/config`) and announced to the session listener as `ERASED`, with no journal line, since only the content-free `EXCISED` line may survive. An open task's handle then settles `NOT_LIVE`, promoting and journalling nothing |
 | dreaming proposals kept in memory | yes | the segment's proposals discarded |
+| predicate consolidation plans queued for review (#54), kept in memory | yes | the segment's plans discarded with its review items |
 | forget previews | yes | an apply after the erasure is refused: the preview is bound to a state hash the erasure changed |
 | construction records (`construction:` keys) | no | build provenance (extractor, prompt, recipe fingerprints), no memory content; the segment key itself is kept by the `EXCISED` line too |
 | dreaming cadence counters | no | turn and admission counts keyed by segment and session, no content |

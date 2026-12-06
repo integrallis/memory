@@ -73,7 +73,7 @@ class IdentityProfileTest {
     verify("i-role", T1, Trust.REPORTED, "looked at it, could not tell");
     verify("i-lang", T1, Trust.AUTHORITATIVE, "CONFIRMED: from the HR system");
 
-    var profile = IdentityProfile.assemble(store, SCOPE, NOW);
+    var profile = IdentityProfile.of(store.records(SCOPE), NOW);
 
     assertThat(profile.validated())
         .extracting(IdentityProfile.Identity::aspect)
@@ -96,7 +96,7 @@ class IdentityProfileTest {
     verify("i-role", T2, Trust.CORROBORATED, "REFUTED: the org chart says otherwise");
     verify("i-tz", T2, Trust.CORROBORATED, "UNRESOLVABLE: calendar unreachable");
 
-    var profile = IdentityProfile.assemble(store, SCOPE, NOW);
+    var profile = IdentityProfile.of(store.records(SCOPE), NOW);
 
     assertThat(profile.validated()).isEmpty();
     assertThat(standing(profile, "role")).isEqualTo(IdentityProfile.Standing.REFUTED);
@@ -127,14 +127,14 @@ class IdentityProfileTest {
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
             "test: writes the engine directly"));
 
-    assertThat(IdentityProfile.assemble(store, SCOPE, NOW).validated("role")).isEmpty();
+    assertThat(IdentityProfile.of(store.records(SCOPE), NOW).validated("role")).isEmpty();
     // As of before the change the old statement was in use.
-    assertThat(IdentityProfile.assemble(store, SCOPE, T1).validated("role"))
+    assertThat(IdentityProfile.of(store.records(SCOPE), T1).validated("role"))
         .map(IdentityProfile.Identity::statement)
         .contains("I lead the storage team.");
 
     verify("i-role-2", NOW, Trust.CORROBORATED, null);
-    assertThat(IdentityProfile.assemble(store, SCOPE, NOW).validated("role"))
+    assertThat(IdentityProfile.of(store.records(SCOPE), NOW).validated("role"))
         .map(IdentityProfile.Identity::statement)
         .contains("I lead the query team.");
   }
@@ -146,7 +146,7 @@ class IdentityProfileTest {
     verify("i-1", T1, Trust.CORROBORATED, null);
     verify("i-2", T1, Trust.CORROBORATED, null);
 
-    var profile = IdentityProfile.assemble(store, SCOPE, NOW);
+    var profile = IdentityProfile.of(store.records(SCOPE), NOW);
 
     assertThat(profile.validated()).isEmpty();
     assertThat(profile.all())

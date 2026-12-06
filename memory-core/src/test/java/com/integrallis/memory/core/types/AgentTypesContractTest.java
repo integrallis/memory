@@ -116,12 +116,12 @@ class AgentTypesContractTest {
                 List.of(TaskGraph.STATUS_KEY, TaskGraph.BLOCKS_KEY),
                 "set-up-ci",
                 (store, at) -> {
-                  var graph = TaskGraph.assemble(store, SCOPE, at);
+                  var graph = TaskGraph.of(store.records(SCOPE), at);
                   assertThat(graph.problems()).isEmpty();
                   return graph.task("set-up-ci").map(t -> t.record().id());
                 },
                 (store, at) ->
-                    TaskGraph.assemble(store, SCOPE, at)
+                    TaskGraph.of(store.records(SCOPE), at)
                         .openBlockersOf("write-tests")
                         .equals(List.of("set-up-ci")))),
         Named.of(
@@ -141,12 +141,12 @@ class AgentTypesContractTest {
                 List.of(SkillIndex.SKILL_KEY, SkillIndex.TRIGGER_KEY),
                 "deploy-staging",
                 (store, at) -> {
-                  var index = SkillIndex.assemble(store, SCOPE, at);
+                  var index = SkillIndex.of(store.records(SCOPE), at);
                   assertThat(index.problems()).isEmpty();
                   return index.skill("deploy-staging").map(s -> s.record().id());
                 },
                 (store, at) ->
-                    SkillIndex.assemble(store, SCOPE, at)
+                    SkillIndex.of(store.records(SCOPE), at)
                         .lines()
                         .equals(List.of("- deploy-staging: asked to deploy to staging")))),
         Named.of(
@@ -178,12 +178,12 @@ class AgentTypesContractTest {
                 List.of(DecisionLog.RATIONALE_KEY, DecisionLog.DERIVED_FROM_KEY),
                 "scoped-supersession",
                 (store, at) -> {
-                  var log = DecisionLog.assemble(store, SCOPE, at);
+                  var log = DecisionLog.of(store.records(SCOPE), at);
                   assertThat(log.problems()).isEmpty();
                   return log.decision("scoped-supersession").map(d -> d.record().id());
                 },
                 (store, at) -> {
-                  var log = DecisionLog.assemble(store, SCOPE, at);
+                  var log = DecisionLog.of(store.records(SCOPE), at);
                   var evidence = log.evidenceOf(log.decision("scoped-supersession").orElseThrow());
                   return evidence.believed().stream()
                       .map(MemoryRecord::id)
@@ -210,7 +210,7 @@ class AgentTypesContractTest {
                 List.of(IdentityProfile.ASPECT_KEY),
                 "role",
                 (store, at) -> {
-                  var profile = IdentityProfile.assemble(store, SCOPE, at);
+                  var profile = IdentityProfile.of(store.records(SCOPE), at);
                   assertThat(profile.problems()).isEmpty();
                   return profile.all().stream()
                       .filter(i -> i.aspect().equals("role"))
@@ -220,7 +220,7 @@ class AgentTypesContractTest {
                 // An edit is new content nobody has checked: the verification belonged to the old
                 // reading, so the new one is withheld until it is validated again.
                 (store, at) -> {
-                  var profile = IdentityProfile.assemble(store, SCOPE, at);
+                  var profile = IdentityProfile.of(store.records(SCOPE), at);
                   return profile.validated("role").isEmpty()
                       && profile.all().getFirst().standing() == IdentityProfile.Standing.UNVERIFIED;
                 })));

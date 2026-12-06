@@ -271,6 +271,9 @@ Every view reports what it cannot read (an unknown status, a dangling or cyclic 
 records for one key, a skill with no trigger, a decision with no rationale or evidence) instead
 of dropping it.
 
+**Over REST** the same fields are written under `metadata` on `POST /api/v1/memories` and the
+views are read under `GET /api/v1/views/...` ([rest-api.md](rest-api.md), "Agent types").
+
 **An edited identity statement is unverified.** The write path does not carry `verified` or
 `trust` over to a new reading, so `IdentityProfile` withholds it until it is checked again.
 

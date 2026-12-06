@@ -16,8 +16,6 @@
 package com.integrallis.memory.core.types;
 
 import com.integrallis.memory.api.model.MemoryRecord;
-import com.integrallis.memory.api.model.MemoryScope;
-import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.types.AgentTypes.Problem;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -142,13 +140,6 @@ public final class TaskGraph {
     this.tasks = tasks;
     this.blockers = blockers;
     this.problems = problems;
-  }
-
-  /** The board of everything believed in {@code scope} at {@code believedAt}. */
-  public static TaskGraph assemble(MemoryStore store, MemoryScope scope, Instant believedAt) {
-    Objects.requireNonNull(store, "store");
-    Objects.requireNonNull(scope, "scope");
-    return of(store.records(scope), believedAt);
   }
 
   /** The board of the {@code task} records among {@code records} believed at {@code believedAt}. */

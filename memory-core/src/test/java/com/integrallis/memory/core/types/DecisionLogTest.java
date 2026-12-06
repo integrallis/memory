@@ -83,7 +83,7 @@ class DecisionLogTest {
         "derivedFrom",
         "e-2");
 
-    var log = DecisionLog.assemble(store, SCOPE, NOW);
+    var log = DecisionLog.of(store.records(SCOPE), NOW);
 
     assertThat(log.decisions()).extracting(DecisionLog.Decision::key).containsExactly("d-1", "d-2");
     var ship = log.decision("d-2").orElseThrow();
@@ -102,14 +102,14 @@ class DecisionLogTest {
     store.invalidate(
         SCOPE, "e-1", InvalidationClaim.of(T2, InvalidationReason.RETRACTED, "riley", T2));
 
-    var log = DecisionLog.assemble(store, SCOPE, NOW);
+    var log = DecisionLog.of(store.records(SCOPE), NOW);
     var evidence = log.evidenceOf(log.decision("d-1").orElseThrow());
 
     assertThat(evidence.believed()).extracting(MemoryRecord::id).containsExactly("e-2");
     assertThat(evidence.noLongerBelieved()).extracting(MemoryRecord::id).containsExactly("e-1");
     assertThat(evidence.missing()).isEmpty();
     // As of when the decision was made, all of it held.
-    var then = DecisionLog.assemble(store, SCOPE, T1);
+    var then = DecisionLog.of(store.records(SCOPE), T1);
     assertThat(then.evidenceOf(then.decision("d-1").orElseThrow()).believed()).hasSize(2);
   }
 
@@ -117,7 +117,7 @@ class DecisionLogTest {
   void evidenceThatIsGoneIsMissingNotSilentlyDropped() {
     decide("d-1", "Ship it.", T1, "rationale", "Fast.", "derivedFrom", "e-1,gone");
 
-    var log = DecisionLog.assemble(store, SCOPE, NOW);
+    var log = DecisionLog.of(store.records(SCOPE), NOW);
 
     assertThat(log.evidenceOf(log.decision("d-1").orElseThrow()).missing()).containsExactly("gone");
   }
@@ -126,7 +126,7 @@ class DecisionLogTest {
   void aDecisionWithoutRationaleOrEvidenceIsLoggedAndReported() {
     decide("d-1", "Ship it.", T1);
 
-    var log = DecisionLog.assemble(store, SCOPE, NOW);
+    var log = DecisionLog.of(store.records(SCOPE), NOW);
 
     assertThat(log.decisions()).hasSize(1);
     assertThat(log.problems())
