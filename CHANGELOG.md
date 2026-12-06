@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The framework-compatibility matrix (#48) moved to a reusable workflow, `framework-compat.yml`, which both
+  CI and `release.yml` call. `release.yml`'s publish job now `needs` it, so a failing Spring AI or
+  LangChain4j line blocks a release. `tools/release/check_release_gates.py` (run in the harness
+  self-checks) fails CI if publish stops waiting for the matrix or CI and release diverge.
 - The end-to-end suite is shown to fail against a deliberately broken server (#186, test only).
   `BrokenServerTest` (memory-e2e, part of `e2eTest` and so of the CI e2e job) runs the isolation
   story `08-isolation-agents.yaml` through the real `ScenarioRunner` against the real bootJar,

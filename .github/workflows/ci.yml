@@ -82,87 +82,9 @@ jobs:
           retention-days: 30
 
   framework-compat:
-    # #48. One adapter artifact per framework, compiled against compileOnly framework deps, must
-    # build and pass its tests on every supported line, not only on the gradle.properties baseline
-    # the build job uses. Versions were read from Maven Central metadata on 2026-11-03 (the Spring 2.1 cell
-    # advances to RC2 on 2026-11-10); each Spring
-    # Boot version is the one that Spring AI release's own POMs depend on. The supported matrix,
-    # and why each cell is in it, is in docs/framework-compatibility.md. Kept small on purpose: the
-    # newest patch of each Spring AI line, and the oldest, a middle and the newest LangChain4j 1.x.
-    name: ${{ matrix.module }} on ${{ matrix.label }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - module: memory-spring-ai
-            label: Spring AI 1.1.8 / Boot 3.5.15
-            props: -PspringAiVersion=1.1.8 -PspringBootVersion=3.5.15
-            expect: spring-ai-client-chat requested=1.1.8 resolved=1.1.8
-          - module: memory-spring-ai
-            label: Spring AI 2.0.2 / Boot 4.1.2
-            props: -PspringAiVersion=2.0.2 -PspringBootVersion=4.1.2
-            expect: spring-ai-client-chat requested=2.0.2 resolved=2.0.2
-          - module: memory-spring-ai
-            label: Spring AI 2.1.0 / Boot 4.2.0
-            props: -PspringAiVersion=2.1.0 -PspringBootVersion=4.2.0
-            expect: spring-ai-client-chat requested=2.1.0 resolved=2.1.0
-          - module: memory-langchain4j
-            label: LangChain4j 1.6.0
-            props: -Plangchain4jVersion=1.6.0
-            expect: langchain4j-core requested=1.6.0 resolved=1.6.0
-          - module: memory-langchain4j
-            label: LangChain4j 1.17.2
-            props: -Plangchain4jVersion=1.17.2
-            expect: langchain4j-core requested=1.17.2 resolved=1.17.2
-          - module: memory-langchain4j
-            label: LangChain4j 1.23.0
-            props: -Plangchain4jVersion=1.23.0
-            expect: langchain4j-core requested=1.23.0 resolved=1.23.0
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 25
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Test the adapter against the requested line
-        # verifyFrameworkVersions also runs before every test task; naming it first keeps the
-        # resolved-version lines in this step's log even when compilation fails afterwards.
-        run: >
-          ./gradlew
-          :${{ matrix.module }}:verifyFrameworkVersions
-          :${{ matrix.module }}:test
-          ${{ matrix.props }}
-          --max-workers=2 --no-daemon --console=plain
-      - name: Show and assert the version that actually resolved
-        # The Gradle task already fails on a mismatch; this reads its written record back, so a
-        # property that silently stopped reaching the build cannot pass as a green cell. The
-        # expected line must appear for both the compile and the test-runtime classpath.
-        env:
-          REPORT: ${{ matrix.module }}/build/framework-compat/resolved.txt
-          EXPECT: ${{ matrix.expect }}
-        run: |
-          cat "$REPORT"
-          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
-          test "$(grep -c -F "$EXPECT" "$REPORT")" -eq 2
-      - name: Count the test results
-        # Zero tests found is a failure: a cell that ran nothing has proven nothing.
-        if: always()
-        env:
-          MODULE: ${{ matrix.module }}
-        run: |
-          python3 - <<'PY'
-          import glob, os, re, sys
-          tests = fails = 0
-          for f in glob.glob(os.environ["MODULE"] + "/build/test-results/test/*.xml"):
-              m = re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', open(f).read(600))
-              if m:
-                  tests += int(m[1]); fails += int(m[3]) + int(m[4])
-          print(f"{tests} tests, {fails} failures or errors")
-          sys.exit(1 if tests == 0 or fails else 0)
-          PY
+    # #48. The matrix itself is in framework-compat.yml, shared with release.yml so a failing line
+    # also blocks publish. Why each cell is in it is in docs/framework-compatibility.md.
+    uses: ./.github/workflows/framework-compat.yml
 
   container-image:
     # #86. Builds the memory-server image with the same script a developer runs, then starts it and
@@ -331,6 +253,8 @@ jobs:
         # on it is a difference, and so is a doc under docs/ gaining a hand-typed measurement beyond
         # the baseline in benchmark-results/2026-09-sota-campaign/docs-hand-typed-baseline.json.
         run: python benchmark-results/2026-09-sota-campaign/regenerate_table.py --check
+      - name: Publishing waits for the framework-compatibility matrix (#48)
+        run: python tools/release/check_release_gates.py --self-test
       - name: Cache the public LongMemEval files a record re-derives from
         # Keyed by the SHA-256 pins in memory-bench/harness/lme_protocol.json (S, then oracle).
         # They never enter the repository.
