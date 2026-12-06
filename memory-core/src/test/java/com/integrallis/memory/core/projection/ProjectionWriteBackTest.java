@@ -649,4 +649,77 @@ class ProjectionWriteBackTest {
                 .isOpenValidity())
         .isTrue();
   }
+
+  /**
+   * A memory admitted after the directory was rendered has no file yet. That is not a deletion: the
+   * next apply renders it and retracts nothing. Only a file the last render wrote (listed in the
+   * {@code index.md} on disk) and the editor removed is read as a deletion.
+   */
+  @Test
+  void aMemoryAdmittedAfterTheRenderIsRenderedNotRetracted() throws IOException {
+    var later =
+        MemoryRecord.create(
+            "standup-time",
+            ProjectionScenario.SCOPE,
+            MemoryType.SEMANTIC,
+            "The standup moved to 9:30.",
+            Map.of(WriteAuthority.KEY, "HUMAN"),
+            NOW.minusSeconds(30));
+    store.remember(later, new float[] {0, 0, 1});
+    lines.clear();
+
+    var report = apply();
+
+    assertThat(report.of(Kind.RETRACTED)).isEmpty();
+    assertThat(report.changes()).isEmpty();
+    assertThat(current("standup-time")).isTrue();
+    assertThat(lines).noneMatch(line -> line.outcome() == Outcome.RETIRED);
+    assertThat(dir.resolve("standup-time.md")).content().contains("9:30");
+  }
+
+  /**
+   * #549: editing the file of a pinned record, or of one above the editor's REPORTED trust, is
+   * refused as deleting it is (#490): the record stays current with no new reading, the refusal is
+   * journalled, and the file is restored by the re-render.
+   */
+  @Test
+  void anEditOfAPinnedRecordOrAMoreTrustedOneIsRefusedAndRestored() throws IOException {
+    var pinned = seedRecord("pinned-rule", "Never deploy on Fridays.", Map.of("pinned", "true"));
+    var trusted =
+        seedRecord("payroll-fact", "Dana is paid monthly.", Map.of("trust", "AUTHORITATIVE"));
+    edit(Projection.pathOf(pinned), "on Fridays", "on Mondays");
+    edit(Projection.pathOf(trusted), "monthly", "weekly");
+    var before = store.records(ProjectionScenario.SCOPE).size();
+    lines.clear();
+
+    var report = apply();
+
+    assertThat(report.of(Kind.REFUSED))
+        .extracting(ProjectionWriteBack.Change::recordId)
+        .containsExactlyInAnyOrder("pinned-rule", "payroll-fact");
+    assertThat(report.of(Kind.SUPERSEDED)).isEmpty();
+    assertThat(report.changes())
+        .filteredOn(c -> c.recordId().equals("pinned-rule"))
+        .singleElement()
+        .extracting(ProjectionWriteBack.Change::detail)
+        .asString()
+        .contains("pinned")
+        .contains("restored");
+    assertThat(report.changes())
+        .filteredOn(c -> c.recordId().equals("payroll-fact"))
+        .singleElement()
+        .extracting(ProjectionWriteBack.Change::detail)
+        .asString()
+        .contains("AUTHORITATIVE")
+        .contains("restored");
+    assertThat(current("pinned-rule")).isTrue();
+    assertThat(current("payroll-fact")).isTrue();
+    assertThat(store.records(ProjectionScenario.SCOPE)).hasSize(before);
+    assertThat(lines)
+        .filteredOn(line -> line.outcome() == Outcome.REFUSED)
+        .extracting(AdmissionJournal.Entry::recordId)
+        .contains("pinned-rule", "payroll-fact");
+    assertThat(dir.resolve("pinned-rule.md")).content().contains("on Fridays");
+    assertThat(dir.resolve("payroll-fact.md")).content().contains("monthly");
+  }
 }

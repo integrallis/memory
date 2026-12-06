@@ -40,6 +40,7 @@ class RemoteBackendTest {
   private final AtomicReference<String> lastQuery = new AtomicReference<>();
   private final AtomicReference<String> lastAuthorization = new AtomicReference<>();
   private final AtomicReference<String> lastPath = new AtomicReference<>();
+  private final AtomicReference<String> lastBody = new AtomicReference<>();
   private volatile int status = 200;
   private volatile String body =
       "{\"success\":true,\"data\":{\"build\":\"0.0.1\",\"persistence\":\"off\"}}";
@@ -52,6 +53,8 @@ class RemoteBackendTest {
         exchange -> {
           lastQuery.set(exchange.getRequestURI().getRawQuery());
           lastPath.set(exchange.getRequestURI().getRawPath());
+          lastBody.set(
+              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
           lastAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
           if (status == 401) {
             // As memory-server answers (#187): the status and nothing else.
@@ -458,5 +461,49 @@ class RemoteBackendTest {
         config("MEMORY_ADMISSION_SCOPE_POLICIES", "acme/jordan=HUMAN/HUMAN;acme/sam=HUMAN/HUMAN");
     assertThat(miscounted.exit()).isEqualTo(ExitCode.USAGE.code());
     assertThat(miscounted.err()).contains("MEMORY_ADMISSION_SCOPE_POLICIES").contains("1");
+  }
+
+  /**
+   * {@code memory sync} in remote mode (#15): the directory's projection files go to the server as
+   * {@code files}, and the server's answer is written back over the directory, a file it no longer
+   * returns removed.
+   */
+  @Test
+  void syncSendsTheDirectoryAndWritesTheAnswerBackOverIt() throws Exception {
+    var dir = home.resolve(".memory");
+    java.nio.file.Files.createDirectories(dir.resolve("history"));
+    java.nio.file.Files.writeString(dir.resolve("index.md"), "old index");
+    java.nio.file.Files.writeString(dir.resolve("gone.md"), "edited by hand");
+    body =
+        "{\"success\":true,\"data\":{\"changes\":[{\"path\":\"gone.md\",\"recordId\":\"gone\","
+            + "\"kind\":\"RETRACTED\",\"detail\":\"retired as RETRACTED\"}],"
+            + "\"files\":{\"index.md\":\"new index\",\"history/gone.md\":\"closed\"}}}";
+
+    var run = CliRun.in(home, "--server", url(), "sync", dir.toString(), "-o", "json");
+
+    assertThat(run.exit()).as(run.err()).isZero();
+    assertThat(lastPath.get()).isEqualTo("/api/v1/projection/sync");
+    assertThat(lastBody.get()).contains("\"gone.md\":\"edited by hand\"").contains("\"userId\"");
+    assertThat(run.json().get("counts").get("RETRACTED").asInt()).isEqualTo(1);
+    assertThat(java.nio.file.Files.readString(dir.resolve("index.md"))).isEqualTo("new index");
+    assertThat(java.nio.file.Files.readString(dir.resolve("history/gone.md"))).isEqualTo("closed");
+    assertThat(dir.resolve("gone.md")).doesNotExist();
+  }
+
+  @Test
+  void syncAgainstAServerWithTheWritePathOffIsAConflictAndChangesNothing() throws Exception {
+    var dir = home.resolve(".memory");
+    java.nio.file.Files.createDirectories(dir);
+    java.nio.file.Files.writeString(dir.resolve("note.md"), "kept");
+    status = 409;
+    body =
+        "{\"success\":false,\"error\":\"projection write-back is disabled"
+            + " (memory.server.projection.write-back=false)\"}";
+
+    var run = CliRun.in(home, "--server", url(), "sync", dir.toString());
+
+    assertThat(run.exit()).isEqualTo(ExitCode.CONFLICT.code());
+    assertThat(run.err()).contains("memory.server.projection.write-back");
+    assertThat(java.nio.file.Files.readString(dir.resolve("note.md"))).isEqualTo("kept");
   }
 }

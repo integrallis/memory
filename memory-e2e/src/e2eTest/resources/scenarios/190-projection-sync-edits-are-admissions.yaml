@@ -1,0 +1,77 @@
+name: projection-sync-edits-are-admissions
+source: >-
+  #15 the projection's write path (ProjectionWriteBack through Memory.syncProjection, POST
+  /api/v1/projection/sync, memory.server.projection.write-back), #18 `memory init`
+  (RepositoryMode), #549 an edit of a pinned memory is refused and restored; CLI `memory init` and
+  `memory sync` (ProjectionCommands) in remote mode, and the `file` step (FileStep) for the edits.
+story: >-
+  I prepare a repository for in-repository memory and sync my memory into its .memory/ directory.
+  A coding agent edits one memory's file, edits a pinned memory's file, and adds a new file; I also
+  remember something new before the next sync. The sync admits the edit as a FILE_EDIT that
+  supersedes the old reading (kept under history/, the journal naming the file), creates the new
+  memory, refuses the pinned edit and restores its file, and leaves the memory I remembered since
+  the last sync alone instead of reading its missing file as a deletion.
+# The write path is switched on here; 191-projection-sync-off-by-default is the off side.
+server:
+  env:
+    MEMORY_PROJECTION_WRITE_BACK: "true"
+    MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
+  config:
+    facts: "false"
+    projection.writeBack: enabled
+steps:
+  - remember: {userId: rowan, authority: HUMAN, text: "Deploys happen on Tuesdays."}
+    save: {deploy: data.id}
+  - remember: {userId: rowan, authority: HUMAN, pinned: true, text: "Never deploy on Fridays."}
+    save: {rule: data.id}
+  - note: init writes the directory, the .gitignore line and the AGENTS.md block
+    cli: {user: rowan, args: [init, --repo, "${cliDir}/repo", -o, json]}
+    expect:
+      fields: {kind: initialized, directory: .memory, created.0: .memory/, created.1: .gitignore, created.2: AGENTS.md}
+  - file: {path: "${cliDir}/repo/AGENTS.md"}
+    expect:
+      contains: ["<!-- memory:begin", "`.memory/`"]
+  - note: the first sync renders, reading nothing from the empty directory
+    cli: {user: rowan, args: [sync, "${cliDir}/repo/.memory", -o, json]}
+    expect:
+      fields: {kind: synced}
+      count: {changes: 0}
+  - file: {path: "${cliDir}/repo/.memory/${deploy}.md", replace: {from: on Tuesdays, to: on Wednesdays}}
+  - file: {path: "${cliDir}/repo/.memory/${rule}.md", replace: {from: on Fridays, to: on Mondays}}
+  - file: {path: "${cliDir}/repo/.memory/build-tool.md", write: "The build uses Gradle 9.\n"}
+  - note: remembered after the render, so it has no file yet
+    remember: {userId: rowan, authority: HUMAN, text: "The standup moved to 9:30."}
+    save: {later: data.id}
+  - cli: {user: rowan, args: [sync, "${cliDir}/repo/.memory", -o, json]}
+    expect:
+      fields: {kind: synced, counts.SUPERSEDED: "1", counts.CREATED: "1", counts.REFUSED: "1", counts.RETRACTED: "<absent>"}
+      contains: ["pinned", "restored"]
+  - note: the edit superseded the old reading; it is kept, not overwritten
+    get: {id: "${deploy}", userId: rowan}
+    expect:
+      fields: {data.validTo: "<present>"}
+  - journal: {userId: rowan, id: "${deploy}"}
+    expect:
+      contains: ["file:${deploy}.md", "FILE_EDIT"]
+  - file: {path: "${cliDir}/repo/.memory/history/${deploy}.md"}
+    expect:
+      contains: ["on Tuesdays"]
+  - note: the new file is a new memory
+    get: {id: build-tool, userId: rowan}
+    expect:
+      fields: {data.text: "The build uses Gradle 9."}
+  - note: the pinned memory is current and its file restored
+    get: {id: "${rule}", userId: rowan}
+    expect:
+      fields: {data.validTo: "<absent>"}
+  - file: {path: "${cliDir}/repo/.memory/${rule}.md"}
+    expect:
+      contains: ["on Fridays"]
+      excludes: ["on Mondays"]
+  - note: the memory remembered since the last sync is current and now rendered
+    get: {id: "${later}", userId: rowan}
+    expect:
+      fields: {data.validTo: "<absent>"}
+  - file: {path: "${cliDir}/repo/.memory/${later}.md"}
+    expect:
+      contains: ["9:30"]

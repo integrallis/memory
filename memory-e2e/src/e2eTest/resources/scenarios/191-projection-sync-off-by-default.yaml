@@ -1,0 +1,29 @@
+name: projection-sync-off-by-default
+source: >-
+  #15 the projection's write path is off unless memory.server.projection.write-back
+  (ProjectionController.sync answers 409 naming the property); CLI `memory sync` maps it to exit 4.
+story: >-
+  On a server nobody configured for it, a projection directory's edits never become writes: the
+  sync route refuses and names the switch, `memory sync` exits 4, nothing is admitted, and
+  /api/v1/config says the write path is disabled. The read-only projection still renders.
+server:
+  config:
+    facts: "false"
+    projection.writeBack: disabled
+steps:
+  - remember: {userId: sage, authority: HUMAN, text: "Sage's desk is in room 4B."}
+  - request: {method: POST, path: /api/v1/projection/sync, body: {userId: sage, files: {"note.md": "Lunch is at noon.\n"}}}
+    expect:
+      status: 409
+      contains: ["memory.server.projection.write-back"]
+  - cli: {user: sage, args: [sync, "${cliDir}/.memory", -o, json]}
+    expect:
+      status: 4
+      contains: ["memory.server.projection.write-back"]
+  - records: {userId: sage}
+    expect:
+      count: {data: 1}
+  - projection.list: {userId: sage}
+    expect:
+      status: 200
+      contains: ["MEMORY.md"]
