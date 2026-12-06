@@ -270,7 +270,8 @@ class ProjectionWriteBackSafetyTest {
     assertThat(Files.readString(victim)).isEqualTo("VICTIM\n");
     assertThat(Files.isSymbolicLink(dir.resolve("log.md"))).isFalse();
     assertThat(Files.isSymbolicLink(dir.resolve("new-note.md"))).isFalse();
-    assertThat(dir.resolve(".log.md.tmp")).doesNotExist();
+    // Not a name a render writes to, and not one it owns: left alone, never followed.
+    assertThat(Files.isSymbolicLink(dir.resolve(".log.md.tmp"))).isTrue();
   }
 
   /** A FIFO at a temporary file's name neither hangs the render nor survives it. */
@@ -299,20 +300,92 @@ class ProjectionWriteBackSafetyTest {
     } finally {
       executor.shutdownNow();
     }
-    assertThat(Files.exists(fifo, java.nio.file.LinkOption.NOFOLLOW_LINKS)).isFalse();
     assertThat(dir.resolve("new-note.md")).isRegularFile();
   }
 
-  /** A regular leftover temporary file from an interrupted render is still removed. */
+  /**
+   * Review round 3: only the render's own temporary files are cleaned up, and only once they are
+   * old enough not to belong to a sync still running. A user's hidden file that merely looks like
+   * one, and another sync's fresh temporary file, are left alone.
+   */
   @Test
-  void aRegularLeftoverTemporaryFileIsRemoved() throws IOException {
-    Files.writeString(dir.resolve(".log.md.tmp"), "half a render");
-    Files.writeString(dir.resolve("history/.index.md.tmp"), "half a render");
+  void onlyTheRendersOwnStaleTemporaryFilesAreRemoved() throws IOException {
+    var stale = dir.resolve(Projection.temporaryName("log.md", "0123456789abcdef"));
+    var fresh = dir.resolve(Projection.temporaryName("index.md", "fedcba9876543210"));
+    var staleInHistory =
+        dir.resolve("history").resolve(Projection.temporaryName("index.md", "00112233aabbccdd"));
+    var userDraft = dir.resolve(".draft.md.mine.tmp");
+    var legacyLooking = dir.resolve(".log.md.tmp");
+    for (var file : List.of(stale, fresh, staleInHistory, userDraft, legacyLooking)) {
+      Files.writeString(file, "x");
+    }
+    var old = java.nio.file.attribute.FileTime.from(NOW.minusSeconds(3600));
+    Files.setLastModifiedTime(stale, old);
+    Files.setLastModifiedTime(staleInHistory, old);
+    Files.setLastModifiedTime(userDraft, old);
+    Files.setLastModifiedTime(legacyLooking, old);
 
     apply();
 
-    assertThat(dir.resolve(".log.md.tmp")).doesNotExist();
-    assertThat(dir.resolve("history/.index.md.tmp")).doesNotExist();
+    assertThat(stale).doesNotExist();
+    assertThat(staleInHistory).doesNotExist();
+    assertThat(fresh).exists();
+    assertThat(userDraft).exists();
+    assertThat(legacyLooking).exists();
+  }
+
+  /**
+   * Review round 3: replacing a file keeps the mode its owner gave it, and a new file takes the
+   * mode the process's umask gives any new file, as {@code Files.createFile} would.
+   */
+  @Test
+  void aReplacedFileKeepsItsModeAndANewFileFollowsTheUmask() throws IOException {
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        dir.getFileSystem().supportedFileAttributeViews().contains("posix"));
+    var index = dir.resolve("index.md");
+    var owner = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+    Files.setPosixFilePermissions(index, owner);
+    var reference = Files.createFile(root.resolve("umask-reference"));
+    newNote("new-note", "A brand new note.");
+    edit("a-note.md", "on Tuesdays", "on Fridays");
+
+    var report = apply();
+
+    assertThat(report.render().written()).contains("index.md");
+    assertThat(Files.getPosixFilePermissions(index)).isEqualTo(owner);
+    var created = report.of(Kind.SUPERSEDED).getFirst().detail() + ".md";
+    assertThat(Files.getPosixFilePermissions(dir.resolve(created)))
+        .isEqualTo(Files.getPosixFilePermissions(reference));
+  }
+
+  /**
+   * Review round 3: a FIFO swapped in between the type check and the open never hangs the read; the
+   * file reads as changed.
+   */
+  @Test
+  void aFifoSwappedInAfterTheTypeCheckDoesNotHangTheRead() throws Exception {
+    var file = dir.resolve("a-note.md");
+    var read =
+        java.util.concurrent.CompletableFuture.supplyAsync(
+            () -> {
+              try {
+                return Projection.readRegular(
+                    file,
+                    () -> {
+                      try {
+                        Files.delete(file);
+                        var made = new ProcessBuilder("mkfifo", file.toString()).start().waitFor();
+                        org.junit.jupiter.api.Assumptions.assumeTrue(made == 0, "mkfifo");
+                      } catch (IOException | InterruptedException e) {
+                        throw new IllegalStateException(e);
+                      }
+                    });
+              } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+              }
+            });
+
+    assertThat(read.get(30, java.util.concurrent.TimeUnit.SECONDS)).isNull();
   }
 
   /**

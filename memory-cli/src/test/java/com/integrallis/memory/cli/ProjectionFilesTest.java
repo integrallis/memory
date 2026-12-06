@@ -202,4 +202,22 @@ class ProjectionFilesTest {
       churn.join();
     }
   }
+
+  /** Review round 3: the write-back keeps a replaced file's mode. */
+  @Test
+  void mirrorKeepsAReplacedFilesMode() throws Exception {
+    var dir = projection();
+    var note = dir.resolve("a-note.md");
+    var mode = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+    Files.setPosixFilePermissions(note, mode);
+    var sent = ProjectionFiles.read(dir);
+    var answer = new TreeMap<String, String>();
+    answer.put("index.md", "index");
+    answer.put("a-note.md", "server render\n");
+
+    ProjectionFiles.mirror(dir, answer, sent);
+
+    assertThat(Files.readString(note)).isEqualTo("server render\n");
+    assertThat(Files.getPosixFilePermissions(note)).isEqualTo(mode);
+  }
 }

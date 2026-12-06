@@ -45,7 +45,7 @@ class RepositoryModeTest {
 
     assertThat(first.created()).containsExactly(".memory/", ".gitignore", "AGENTS.md");
     assertThat(repo.resolve(".memory")).isEmptyDirectory();
-    assertThat(repo.resolve(".gitignore")).hasContent(".memory/**/.*.md.tmp");
+    assertThat(repo.resolve(".gitignore")).hasContent(".memory/**/.*.~memory-*.tmp");
     assertThat(repo.resolve("AGENTS.md"))
         .content()
         .startsWith(RepositoryMode.BEGIN)
@@ -73,7 +73,7 @@ class RepositoryModeTest {
     var report = RepositoryMode.init(repo, "notes/memory");
 
     assertThat(report.updated()).containsExactly(".gitignore", "AGENTS.md");
-    assertThat(repo.resolve(".gitignore")).hasContent("build/\nnotes/memory/**/.*.md.tmp");
+    assertThat(repo.resolve(".gitignore")).hasContent("build/\nnotes/memory/**/.*.~memory-*.tmp");
     var agents = Files.readString(repo.resolve("AGENTS.md"));
     assertThat(agents)
         .startsWith("# Agents\n\nRun the tests before pushing.\n\n" + RepositoryMode.BEGIN)
@@ -163,5 +163,52 @@ class RepositoryModeTest {
       }
       return out;
     }
+  }
+
+  /**
+   * Review round 3 of #606: {@code memory init} never writes through a link committed at {@code
+   * AGENTS.md} or {@code .gitignore}: it refuses, naming the file, and the target is untouched.
+   */
+  @Test
+  void initRefusesALinkAtAgentsMdOrGitignore(@TempDir Path outside) throws IOException {
+    for (var name : List.of("AGENTS.md", ".gitignore")) {
+      var target = Files.writeString(outside.resolve(name + "-target"), "export X=1\n");
+      var link = repo.resolve(name);
+      Files.createSymbolicLink(link, target);
+
+      assertThatThrownBy(() -> RepositoryMode.init(repo, ".memory"))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining(name);
+
+      assertThat(Files.readString(target)).isEqualTo("export X=1\n");
+      assertThat(Files.isSymbolicLink(link)).isTrue();
+      Files.delete(link);
+    }
+  }
+
+  @Test
+  void initRefusesAHardLinkedAgentsMd(@TempDir Path outside) throws IOException {
+    var target = Files.writeString(outside.resolve("bashrc"), "export X=1\n");
+    Files.createLink(repo.resolve("AGENTS.md"), target);
+
+    assertThatThrownBy(() -> RepositoryMode.init(repo, ".memory"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("AGENTS.md");
+
+    assertThat(Files.readString(target)).isEqualTo("export X=1\n");
+  }
+
+  @Test
+  void initKeepsTheModeOfTheFilesItUpdates() throws IOException {
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        repo.getFileSystem().supportedFileAttributeViews().contains("posix"));
+    var agents = Files.writeString(repo.resolve("AGENTS.md"), "# Agents\n");
+    var mode = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+    Files.setPosixFilePermissions(agents, mode);
+
+    RepositoryMode.init(repo, ".memory");
+
+    assertThat(Files.readString(agents)).contains(RepositoryMode.BEGIN);
+    assertThat(Files.getPosixFilePermissions(agents)).isEqualTo(mode);
   }
 }
