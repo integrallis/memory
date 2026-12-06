@@ -168,6 +168,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
   every type, because the date is the author's, per record. Library: `MemoryStore.excludeStale`.
   `AuthoredLifecycleTest`, `ExcludeStaleHttpTest`, `AuthoredLifecycleHttpTest`; e2e scenarios 230
   and 231.
+- A record's invalidation claims are bounded (#503; owner decision: refuse the next claim). Each
+  REST `DELETE` of a retired memory landed one more `RETRACTED` claim, and a library caller could
+  keep adding retroactive claims, each growing the record and the vectors `_claims` column (about
+  280 KB at 10,000 claims). `memory.server.claims.max-per-record` (`MEMORY_CLAIMS_MAX_PER_RECORD`,
+  default 64; `MemoryStore.maxClaimsPerRecord`) refuses the claim that would take a stored record
+  past it with `MemoryStore.ClaimLimitException` (409 over HTTP, naming the limit and the setting)
+  and changes nothing. A claim the record already holds is not refused. `/api/v1/config` reports
+  `claimsMaxPerRecord` and `claimLimitRefusals` (since start). At 64 the worst case, every claim
+  retroactive, is a 1,793-byte `_claims` column (`ClaimsColumnAtTheLimitTest`). A new record (an
+  import) keeps the claims it brings. `ClaimLimitHttpTest`, `ClaimLimitTest`, scenario 220.
 - Spring AI Session on memory's store (#444). A new published module, `memory-spring-ai-session`,
   compiled against Spring AI 2.1.0 (the line that introduced the Session API; `memory-spring-ai`
   stays on its 2.0 baseline). `MemorySessionRepository` implements

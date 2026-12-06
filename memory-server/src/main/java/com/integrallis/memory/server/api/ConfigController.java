@@ -385,6 +385,9 @@ public class ConfigController {
     config.put("recallDeepeningCapped", String.valueOf(memory.engine().recallDeepeningCapped()));
     // The policy version a recall manifest records (#519): equal means taken under this policy.
     config.put("recallPolicyVersion", memory.recallPolicyVersion());
+    // #503: the claim limit per record, and the claims it refused since start.
+    config.put("claimsMaxPerRecord", String.valueOf(memory.engine().maxClaimsPerRecord()));
+    config.put("claimLimitRefusals", String.valueOf(memory.engine().claimLimitRefusals()));
     config.put("facts", String.valueOf(facts));
     config.put("factsModel", pinned(models.facts()));
     // Every hosted model id above is a dated snapshot, because the stages refuse to construct on an

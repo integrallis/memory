@@ -484,6 +484,16 @@ public final class MemoryStore implements AutoCloseable {
   /** Graphiti's duplicate threshold, the first setting #69 names. */
   public static final double DEFAULT_GATE_DUPLICATE_AT = 0.7;
 
+  /**
+   * The default most invalidation claims one record may hold (#503). A record is normally closed
+   * once, by one claim; more come only from independent invalidations merged by union, and from a
+   * caller retracting a retired memory again. 64 leaves that room many times over, and bounds the
+   * worst case, where every claim is retroactive and the vectors index keeps each one, at a 1,793
+   * byte {@code _claims} column (ClaimsColumnAtTheLimitTest), against about 280 KB measured at
+   * 10,000 claims when #503 was filed.
+   */
+  public static final int DEFAULT_MAX_CLAIMS_PER_RECORD = 64;
+
   /** Graphiti's contradiction threshold, the first setting #69 names. */
   public static final double DEFAULT_GATE_CONTRADICTS_AT = 0.8;
 
@@ -505,6 +515,13 @@ public final class MemoryStore implements AutoCloseable {
 
   /** Whether recall applies an authored stale_after at read time (#58); off by default. */
   private volatile boolean excludeStale;
+
+  /** The most invalidation claims one record may hold (#503); see {@link #maxClaimsPerRecord}. */
+  private volatile int maxClaimsPerRecord = DEFAULT_MAX_CLAIMS_PER_RECORD;
+
+  /** Claims refused because their record was at {@link #maxClaimsPerRecord} (#503). */
+  private final java.util.concurrent.atomic.AtomicLong claimLimitRefusals =
+      new java.util.concurrent.atomic.AtomicLong();
 
   /** Recalls whose window was still short when the deepening reached its cap (#478). */
   private final java.util.concurrent.atomic.AtomicLong recallDeepeningCapped =
@@ -782,6 +799,66 @@ public final class MemoryStore implements AutoCloseable {
   /** Secured recalls that stopped at the deepening cap with fewer results than asked (#478). */
   public long recallDeepeningCapped() {
     return recallDeepeningCapped.get();
+  }
+
+  /**
+   * Bounds how many invalidation claims one record holds (#503; owner decision: refuse the next
+   * claim). A write that would leave a stored record holding more claims than this, and more than
+   * it held before, is refused with {@link ClaimLimitException} and counted ({@link
+   * #claimLimitRefusals}); nothing is written. The check sits where every path rewrites a stored
+   * record, so a REST retraction, an event, a lifecycle expiry and a library caller's own claim all
+   * meet it. A record already holding the claim is not refused, since the claims are a set. Default
+   * {@value #DEFAULT_MAX_CLAIMS_PER_RECORD}.
+   *
+   * @throws IllegalArgumentException if {@code limit} is below 1
+   */
+  public void maxClaimsPerRecord(int limit) {
+    if (limit < 1) {
+      throw new IllegalArgumentException("the claim limit per record must be 1 or more: " + limit);
+    }
+    this.maxClaimsPerRecord = limit;
+  }
+
+  /** The most invalidation claims one record may hold (#503). */
+  public int maxClaimsPerRecord() {
+    return maxClaimsPerRecord;
+  }
+
+  /** Claims refused since start because their record was at the claim limit (#503). */
+  public long claimLimitRefusals() {
+    return claimLimitRefusals.get();
+  }
+
+  /** A claim refused because its record already holds the most claims allowed (#503). */
+  public static final class ClaimLimitException extends IllegalStateException {
+    private static final long serialVersionUID = 1L;
+
+    ClaimLimitException(String id, int limit) {
+      super(
+          "memory "
+              + id
+              + " is at its claim limit of "
+              + limit
+              + " invalidation claims; the claim was refused and nothing changed"
+              + " (memory.server.claims.max-per-record)");
+    }
+  }
+
+  /**
+   * Refuses a rewrite that grows {@code record}'s claims past {@link #maxClaimsPerRecord} (#503).
+   * Decodes the stored version only when the new one is over the limit, so an ordinary rewrite pays
+   * one size check.
+   */
+  private void requireWithinClaimLimit(MemoryRecord record, String stored) {
+    var limit = maxClaimsPerRecord;
+    var claims = record.validity().invalidations().size();
+    if (claims <= limit) {
+      return;
+    }
+    if (claims > decodeStored(stored).validity().invalidations().size()) {
+      claimLimitRefusals.incrementAndGet();
+      throw new ClaimLimitException(record.id(), limit);
+    }
   }
 
   /** Recalls whose rerank the difficulty gate skipped as already confident, since start (#289). */
@@ -9304,6 +9381,7 @@ public final class MemoryStore implements AutoCloseable {
       throw new IllegalStateException(
           "rewrite of " + record.id() + ", which is not stored in " + record.scope().segmentKey());
     }
+    requireWithinClaimLimit(record, stored);
     rewriteRecord(key, record, stored);
     reindexLookups(record);
     textIndex.ifPresent(text -> text.index(record));
@@ -9335,7 +9413,13 @@ public final class MemoryStore implements AutoCloseable {
     }
     requireDerivationWithinSegment(record, access);
     requireOwnedSupersessionMarker(record);
-    putRecord(keyOf(record.scope(), record.id()), record);
+    var key = keyOf(record.scope(), record.id());
+    // A write over a stored record meets the claim limit as a rewrite does (#503). A new record is
+    // not checked: it brings its claims with it (an import), and adding none to a stored one.
+    if (record.validity().invalidations().size() > maxClaimsPerRecord) {
+      documents.get(key).ifPresent(stored -> requireWithinClaimLimit(record, stored));
+    }
+    putRecord(key, record);
     reindexLookups(record);
     index.upsert(record, embedding);
     textIndex.ifPresent(text -> text.index(record));

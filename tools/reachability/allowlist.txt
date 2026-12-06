@@ -189,7 +189,6 @@ com.integrallis.memory.api.temporal.TemporalValidity#holdsAt  debt-2026-12-02 #4
 com.integrallis.memory.api.temporal.TemporalValidity#invalidate  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.TemporalValidity#of  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#<init>  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#decodeStored  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#invalidate  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#queueInferred  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#recall  debt-2026-12-02 #448
