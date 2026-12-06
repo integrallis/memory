@@ -25,6 +25,7 @@ import com.integrallis.memory.api.provenance.Verification;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.temporal.TemporalValidity;
 import com.integrallis.memory.core.okf.OkfValidator;
+import com.integrallis.memory.core.okf.PinnedOkfBinary;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -90,81 +91,18 @@ class ProjectionFormatTest {
     assertThat(result.orphans()).isEmpty();
   }
 
+  /** One rule the fixture relies on, broken once: the file, the edit, the finding it must raise. */
+  record Breakage(String file, UnaryOperator<String> edit, String expected) {}
+
   /**
    * A ported validator that reports nothing proves nothing until it is shown to report something:
    * each rule the fixture relies on passing is broken once in a copy and must fire.
    */
   @Test
   void everyPortedRuleTheFixtureReliesOnFiresOnABrokenCopy(@TempDir Path dir) throws IOException {
-    record Breakage(String file, UnaryOperator<String> edit, String expected) {}
-    var breakages =
-        List.of(
-            new Breakage(
-                "build-before-pr.md",
-                s -> s.replace("type: \"procedural\"\n", ""),
-                "'type' field is missing or empty"),
-            new Breakage(
-                "build-before-pr.md",
-                s -> s.replaceFirst("---\n", ""),
-                "missing YAML frontmatter block"),
-            new Breakage(
-                "build-before-pr.md",
-                s -> s.replace("generated:\n", "timestamp: \"2026-03-09\"\ngenerated:\n"),
-                "legacy 'timestamp'"),
-            new Breakage(
-                "build-before-pr.md",
-                s -> s.replace("  by: \"authority:AGENT_TOOL\"\n", ""),
-                "'generated' has no 'by' field"),
-            new Breakage(
-                "build-before-pr.md",
-                s -> s.replace("authority:AGENT_TOOL", "agent tool"),
-                "is not a valid actor"),
-            // #367: a verification older than generated.at is no longer a finding (the normative
-            // OKF text makes verified independent of generated.at); an unreadable one still is.
-            new Breakage(
-                "history/contact-preference-1.md",
-                s -> s.replace("at: \"2026-03-02T10:30:00Z\"", "at: \"last March\""),
-                "is not a valid ISO 8601 timestamp"),
-            new Breakage(
-                "history/contact-preference-1.md",
-                s -> s.replace("status: \"deprecated\"", "status: \"retired\""),
-                "is not draft|stable|deprecated"),
-            new Breakage(
-                "log.md",
-                s -> s.replace("## 2026-04-15", "## April 15"),
-                "is not ISO 8601 YYYY-MM-DD"),
-            new Breakage(
-                "history/index.md", s -> "---\ntitle: x\n---\n" + s, "should carry no frontmatter"),
-            new Breakage(
-                "index.md",
-                s -> s.replace("- Run ./gradlew build before", "- Run the build before"),
-                "differs from concept description"),
-            new Breakage(
-                "history/index.md",
-                s ->
-                    s.replace(
-                        "- [billing-deploy-freeze](billing-deploy-freeze.md) - Deploys to the billing service are frozen on Fridays.\n",
-                        ""),
-                "is not listed in parent index"),
-            new Breakage(
-                "MEMORY.md",
-                s -> s.replace("(build-before-pr.md)", "(build-after-pr.md)"),
-                "target concept does not exist"),
-            new Breakage(
-                "MEMORY.md",
-                s ->
-                    s.replace(
-                        "- [build-before-pr](build-before-pr.md) — Run ./gradlew build before opening a pull request.\n",
-                        ""),
-                "build-before-pr"));
+    var breakages = breakages();
     for (var breakage : breakages) {
-      var copy = dir.resolve("b" + breakages.indexOf(breakage));
-      copyTree(FIXTURE, copy);
-      var target = copy.resolve(breakage.file());
-      Files.writeString(target, breakage.edit().apply(Files.readString(target)));
-      assertThat(Files.readString(target))
-          .as("edit to %s applied", breakage.file())
-          .isNotEqualTo(Files.readString(FIXTURE.resolve(breakage.file())));
+      var copy = brokenCopy(dir, breakages.indexOf(breakage), breakage);
 
       var result = OkfValidator.validate(copy, java.time.Instant.now());
       var everything = new ArrayList<String>();
@@ -177,6 +115,156 @@ class ProjectionFormatTest {
           .as("breaking %s must report '%s'", breakage.file(), breakage.expected())
           .anyMatch(line -> line.contains(breakage.expected()));
     }
+  }
+
+  /**
+   * #13: the fixture passes the real {@code okf validate --strict --drift}, the pinned, checksummed
+   * {@code okf-agent-memory} release ({@link PinnedOkfBinary}), and not only the port.
+   */
+  @Test
+  void theFixturePassesTheRealOkfValidateUnderStrictAndDrift() {
+    var run = PinnedOkfBinary.validate(FIXTURE, "--strict", "--drift");
+
+    assertThat(run.exitCode()).as(run.json()).isZero();
+    var report = run.report();
+    assertThat(report.get("declared_version")).isEqualTo("0.2");
+    assertThat(report.get("concept_count")).isEqualTo(8);
+    assertThat(report.get("is_conformant")).isEqualTo(true);
+    assertThat(report.get("gate_passed")).isEqualTo(true);
+    assertThat(run.findings()).as(run.json()).isEmpty();
+  }
+
+  /**
+   * #13: the port and the real tool side by side. Every broken copy the port is required to catch,
+   * the real {@code okf validate --strict --drift} must catch too, with the same finding text, and
+   * fail its gate; a rule the two read differently shows up here as a named breakage.
+   */
+  @Test
+  void theRealOkfValidateCatchesEveryBreakageThePortCatches(@TempDir Path dir) throws IOException {
+    var breakages = breakages();
+    var disagreements = new ArrayList<String>();
+    for (var breakage : breakages) {
+      var copy = brokenCopy(dir, breakages.indexOf(breakage), breakage);
+
+      var port = OkfValidator.validate(copy, java.time.Instant.now());
+      var run = PinnedOkfBinary.validate(copy, "--strict", "--drift");
+
+      var portSays = whereReported(port.fields(), breakage.expected(), PORT_LISTS);
+      var toolSays = whereReported(run.report(), breakage.expected(), TOOL_LISTS);
+      if (!portSays.equals(toolSays)) {
+        disagreements.add(
+            breakage.file()
+                + " '"
+                + breakage.expected()
+                + "': port "
+                + portSays
+                + ", okf "
+                + toolSays);
+      }
+    }
+    assertThat(disagreements)
+        .as(
+            "okf %s and the port must report each breakage in the same list",
+            PinnedOkfBinary.RELEASE)
+        .isEmpty();
+  }
+
+  private static final List<String> PORT_LISTS =
+      List.of("errors", "warnings", "gateFindings", "brokenLinks", "orphans");
+  private static final List<String> TOOL_LISTS =
+      List.of("errors", "warnings", "gate_findings", "broken_links", "orphans");
+
+  /**
+   * Which of the five lists (by position: errors, warnings, gate findings, broken links, orphans)
+   * carry a line containing {@code expected}; a broken link object reads as its fields joined.
+   */
+  private static List<Integer> whereReported(
+      java.util.Map<String, Object> report, String expected, List<String> lists) {
+    var where = new ArrayList<Integer>();
+    for (int i = 0; i < lists.size(); i++) {
+      if (report.get(lists.get(i)) instanceof List<?> items
+          && items.stream()
+              .map(
+                  item ->
+                      item instanceof java.util.Map<?, ?> m
+                          ? m.values().toString()
+                          : String.valueOf(item))
+              .anyMatch(line -> line.contains(expected))) {
+        where.add(i);
+      }
+    }
+    return where;
+  }
+
+  private static Path brokenCopy(Path dir, int index, Breakage breakage) throws IOException {
+    var copy = dir.resolve("b" + index);
+    copyTree(FIXTURE, copy);
+    var target = copy.resolve(breakage.file());
+    Files.writeString(target, breakage.edit().apply(Files.readString(target)));
+    assertThat(Files.readString(target))
+        .as("edit to %s applied", breakage.file())
+        .isNotEqualTo(Files.readString(FIXTURE.resolve(breakage.file())));
+    return copy;
+  }
+
+  static List<Breakage> breakages() {
+    return List.of(
+        new Breakage(
+            "build-before-pr.md",
+            s -> s.replace("type: \"procedural\"\n", ""),
+            "'type' field is missing or empty"),
+        new Breakage(
+            "build-before-pr.md",
+            s -> s.replaceFirst("---\n", ""),
+            "missing YAML frontmatter block"),
+        new Breakage(
+            "build-before-pr.md",
+            s -> s.replace("generated:\n", "timestamp: \"2026-03-09\"\ngenerated:\n"),
+            "legacy 'timestamp'"),
+        new Breakage(
+            "build-before-pr.md",
+            s -> s.replace("  by: \"authority:AGENT_TOOL\"\n", ""),
+            "'generated' has no 'by' field"),
+        new Breakage(
+            "build-before-pr.md",
+            s -> s.replace("authority:AGENT_TOOL", "agent tool"),
+            "is not a valid actor"),
+        // #367: a verification older than generated.at is no longer a finding (the normative
+        // OKF text makes verified independent of generated.at); an unreadable one still is.
+        new Breakage(
+            "history/contact-preference-1.md",
+            s -> s.replace("at: \"2026-03-02T10:30:00Z\"", "at: \"last March\""),
+            "is not a valid ISO 8601 timestamp"),
+        new Breakage(
+            "history/contact-preference-1.md",
+            s -> s.replace("status: \"deprecated\"", "status: \"retired\""),
+            "is not draft|stable|deprecated"),
+        new Breakage(
+            "log.md", s -> s.replace("## 2026-04-15", "## April 15"), "is not ISO 8601 YYYY-MM-DD"),
+        new Breakage(
+            "history/index.md", s -> "---\ntitle: x\n---\n" + s, "should carry no frontmatter"),
+        new Breakage(
+            "index.md",
+            s -> s.replace("- Run ./gradlew build before", "- Run the build before"),
+            "differs from concept description"),
+        new Breakage(
+            "history/index.md",
+            s ->
+                s.replace(
+                    "- [billing-deploy-freeze](billing-deploy-freeze.md) - Deploys to the billing service are frozen on Fridays.\n",
+                    ""),
+            "is not listed in parent index"),
+        new Breakage(
+            "MEMORY.md",
+            s -> s.replace("(build-before-pr.md)", "(build-after-pr.md)"),
+            "target concept does not exist"),
+        new Breakage(
+            "MEMORY.md",
+            s ->
+                s.replace(
+                    "- [build-before-pr](build-before-pr.md) — Run ./gradlew build before opening a pull request.\n",
+                    ""),
+            "build-before-pr"));
   }
 
   // ---- the record model ----
