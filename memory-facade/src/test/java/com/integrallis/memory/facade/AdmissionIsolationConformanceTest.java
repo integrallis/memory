@@ -421,6 +421,10 @@ class AdmissionIsolationConformanceTest {
           "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter,boolean)",
           // #519: the recall above, with its manifest; reads only.
           "Memory.recallWithManifest(Principal,MemoryScope,String,int,MemoryFilter,boolean,String)",
+          // The same recall, recording each signal's contribution (#71): a read.
+          "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter,boolean,RecallTrace)",
+          // #519 with #71's trace, which then also holds each signal's contribution: a read.
+          "Memory.recallWithManifest(Principal,MemoryScope,String,int,MemoryFilter,boolean,String,RecallTrace)",
           "Memory.rejectProposal(Principal,MemoryScope,String)",
           // A check only: refuses a caller who may not curate the segment, and writes nothing.
           "Memory.requireMayConsolidate(Principal,MemoryScope)",
