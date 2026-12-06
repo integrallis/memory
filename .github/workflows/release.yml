@@ -10,7 +10,12 @@ permissions:
   contents: read
 
 jobs:
+  framework-compat:
+    # #48: every supported Spring AI and LangChain4j line must pass before anything is published.
+    uses: ./.github/workflows/framework-compat.yml
+
   publish:
+    needs: framework-compat
     runs-on: ubuntu-latest
     permissions:
       contents: read
