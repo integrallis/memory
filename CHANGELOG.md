@@ -270,13 +270,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - Adaptive fusion reports its gate (#12, the reporting part). `RetrievalSettings.describe()` under
   `fusion=adaptive` now reads `fusion=adaptive gate=separation(top,second,min)`, naming the inputs
   each channel's weight is derived from. `/api/v1/config` reports `fusion.gate` (the rule, or
-  `off (fusion=<type>)`) and, under adaptive, `fusion.gate.fusions`, `.channelZeroed`,
-  `.allFlat`, `.weight.<channel>.mean` and `.stddev`, and `.last` (each channel's top, second and
-  lowest score, its size, its separation and its weight), counted since the store opened
-  (`MemoryStore.fusionGate`, `AdaptiveGateLog`). The ranking is unchanged: `AdaptiveFusion.gate`
-  computes the weights `fuse` always used, including weight 0 for a single-candidate channel.
-  Nothing changes under the default `rrf`. Unmeasured: the LongMemEval-S and QA-set arms have not
-  run. `AblationTest`, `RetrievalKnobsHttpTest`, e2e scenario 212.
+  `off (fusion=<type>)`) and, under adaptive, the counts `fusion.gate.fusions`,
+  `.channelZeroed` and `.allFlat` since the store opened (`MemoryStore.fusionGate`,
+  `AdaptiveGateLog`). No recall's scores, candidate count or weights are kept or reported: they
+  belong to whoever recalled, and `/config` is store-global. The ranking is unchanged:
+  `AdaptiveFusion.gate` computes the weights `fuse` always used, including weight 0 for a
+  single-candidate channel. Nothing changes under the default `rrf`. Unmeasured: the LongMemEval-S
+  and QA-set arms have not run. `AblationTest`, `RetrievalKnobsHttpTest`, e2e scenario 216.
 
 - `install.sh` verifies fail-closed, takes `--sudo`, and can be tested without a release (#404).
   A release with no `checksums.txt`, an artifact it does not list, or a host with no SHA-256 tool

@@ -283,9 +283,9 @@ memory:
       # (additive, each channel weighted by how far its top hit stands clear). additive and adaptive
       # are unmeasured here; /api/v1/config reports the choice as fusion. Fusion needs two rankings:
       # a non-default value with mode semantic or lexical (and no source channel) stops the server.
-      # Under adaptive, /api/v1/config also reports the gate as recalls exercise it (fusion.gate.*):
-      # the fusion count, how many weighted a channel 0 or found every channel flat, each channel's
-      # mean and stddev weight, and the last fusion's inputs (top, second, min, size, separation).
+      # Under adaptive, /api/v1/config also counts the gate as recalls exercise it (fusion.gate.*):
+      # how many recalls were fused, how many weighted a channel 0, how many found every channel
+      # flat. Counts only; no recall's scores, which belong to whoever recalled.
       fusion: ${MEMORY_RETRIEVAL_FUSION:rrf}
       # The question's time window as a further ranking into fusion (#68): a deterministic parser
       # (no model) reads a window from the query ("in March 2026", "last week", "the past three

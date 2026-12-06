@@ -16,92 +16,47 @@
 package com.integrallis.memory.core.retrieval;
 
 import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * What {@link AdaptiveFusion}'s gate saw and decided across recalls (#12): how many fusions ran,
- * how many weighted a channel 0 or found every channel flat, each channel's mean and standard
- * deviation of weight, and the last fusion's inputs. The weights are derived per query, so a
- * configuration line cannot carry them; this is where they are recorded beside the configuration.
- * Safe for concurrent recalls.
+ * How {@link AdaptiveFusion}'s gate has behaved across recalls (#12): how many fusions ran, how
+ * many weighted a channel 0, and how many found every channel flat. Counts only, on purpose (review
+ * of #600): a gate's inputs are one recall's scores and candidate count, which belong to the
+ * principal who recalled, and the counts are reported on the store-global {@code /api/v1/config}. A
+ * per-query study of the weights reads {@link AdaptiveFusion#gate} in its own harness. Safe for
+ * concurrent recalls.
  */
 public final class AdaptiveGateLog {
 
-  private long fusions;
-  private long channelZeroed;
-  private long allFlat;
-  private final Map<String, double[]> weights = new TreeMap<>(); // channel -> {n, sum, sumSq}
-  private String last = "";
+  private final AtomicLong fusions = new AtomicLong();
+  private final AtomicLong channelZeroed = new AtomicLong();
+  private final AtomicLong allFlat = new AtomicLong();
 
   /**
-   * Records one fusion's gate.
+   * Counts one fusion's gate; nothing of its inputs is kept.
    *
-   * @param channels the channel each ranking came from, parallel to the gate's channels
-   * @param gate what {@link AdaptiveFusion#gate} computed for them
+   * @param gate what {@link AdaptiveFusion#gate} computed for one recall
    */
-  public synchronized void record(List<String> channels, AdaptiveFusion.Gate gate) {
-    if (channels.size() != gate.channels().size()) {
-      throw new IllegalArgumentException(
-          channels.size() + " channel names for a gate over " + gate.channels().size());
-    }
-    fusions++;
+  public void record(AdaptiveFusion.Gate gate) {
+    fusions.incrementAndGet();
     if (gate.allFlat()) {
-      allFlat++;
+      allFlat.incrementAndGet();
     } else if (gate.channels().stream().anyMatch(c -> c.weight() == 0.0)) {
-      channelZeroed++;
+      channelZeroed.incrementAndGet();
     }
-    var line = new StringBuilder();
-    for (int i = 0; i < channels.size(); i++) {
-      var name = channels.get(i);
-      var channel = gate.channels().get(i);
-      var stats = weights.computeIfAbsent(name, n -> new double[3]);
-      stats[0]++;
-      stats[1] += channel.weight();
-      stats[2] += channel.weight() * channel.weight();
-      line.append(line.isEmpty() ? "" : "; ")
-          .append(name)
-          .append(" top=")
-          .append(number(channel.top()))
-          .append(" second=")
-          .append(number(channel.second()))
-          .append(" min=")
-          .append(number(channel.min()))
-          .append(" n=")
-          .append(channel.size())
-          .append(" separation=")
-          .append(number(channel.separation()))
-          .append(" weight=")
-          .append(number(channel.weight()));
-    }
-    last = line.toString();
   }
 
   /**
-   * The log as {@code /api/v1/config} reports it under {@code fusion.gate}: {@code gate} (the
-   * rule), {@code fusions}, {@code channelZeroed}, {@code allFlat}, {@code weight.<channel>.mean}
-   * and {@code .stddev} (population), and {@code last}.
+   * The counts as {@code /api/v1/config} reports them under {@code fusion.gate}: {@code gate} (the
+   * rule), {@code fusions}, {@code channelZeroed} and {@code allFlat}.
    */
-  public synchronized Map<String, String> describe() {
+  public Map<String, String> describe() {
     var out = new LinkedHashMap<String, String>();
     out.put("gate", AdaptiveFusion.RULE);
-    out.put("fusions", String.valueOf(fusions));
-    out.put("channelZeroed", String.valueOf(channelZeroed));
-    out.put("allFlat", String.valueOf(allFlat));
-    weights.forEach(
-        (name, stats) -> {
-          var mean = stats[1] / stats[0];
-          var variance = Math.max(0.0, stats[2] / stats[0] - mean * mean);
-          out.put("weight." + name + ".mean", number(mean));
-          out.put("weight." + name + ".stddev", number(Math.sqrt(variance)));
-        });
-    out.put("last", last);
+    out.put("fusions", String.valueOf(fusions.get()));
+    out.put("channelZeroed", String.valueOf(channelZeroed.get()));
+    out.put("allFlat", String.valueOf(allFlat.get()));
     return out;
-  }
-
-  private static String number(double value) {
-    return Double.isNaN(value) ? "-" : String.format(Locale.ROOT, "%.3f", value);
   }
 }
