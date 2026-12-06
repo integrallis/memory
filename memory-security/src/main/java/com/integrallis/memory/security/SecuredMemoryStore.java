@@ -195,6 +195,21 @@ public final class SecuredMemoryStore {
     return redacted.text();
   }
 
+  /**
+   * Whether secret redaction rewrites the value under {@code key} (review of #591, round 2): not
+   * for the keys only the engine writes ({@link
+   * com.integrallis.memory.api.provenance.EngineProvenance#RESERVED_KEYS} and its prefixes), and
+   * not for the keys whose value names records by id ({@link #RECORD_ID_KEYS}). An id is a link:
+   * redacting it while the record it names keeps its id breaks the link, and a derived-source
+   * cascade, silently.
+   */
+  public static boolean redactsMetadataKey(String key) {
+    return !com.integrallis.memory.api.provenance.EngineProvenance.RESERVED_KEYS.contains(key)
+        && com.integrallis.memory.api.provenance.EngineProvenance.RESERVED_PREFIXES.stream()
+            .noneMatch(key::startsWith)
+        && !RECORD_ID_KEYS.contains(key);
+  }
+
   /** Counts {@code count} secrets replaced in text that was written (#463). */
   public void countRedacted(int count) {
     if (count > 0) {
@@ -1888,6 +1903,9 @@ public final class SecuredMemoryStore {
       secrets += redacted.findings().size();
     }
     for (var entry : candidate.metadata().entrySet()) {
+      if (!redactsMetadataKey(entry.getKey())) {
+        continue;
+      }
       var value = redactSecrets(entry.getValue());
       if (!value.findings().isEmpty()) {
         candidate = candidate.withMetadata(entry.getKey(), value.text());

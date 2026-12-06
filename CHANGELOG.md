@@ -217,16 +217,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
   each secret `SecretRedactor` finds is replaced by a typed placeholder: `[REDACTED:aws-key]`,
   `aws-secret-key` (named by `aws_secret_access_key=`), `github-token`, `anthropic-key`
   (`sk-ant-` plus 32 or more), `openai-key` (`sk-proj-`/`sk-svcacct-`/`sk-admin-`, or `sk-` plus 32
-  or more base62), `stripe-key` (`sk_live_`/`sk-live-`/`rk_test_` and the like), `private-key` (a
+  or more base62), `stripe-key` (`sk_live_`/`sk-live-`/`rk_test_` and the like), `slack-token`
+  (`xoxb-`/`xoxp-`/`xoxa-`/`xoxo-`/`xoxs-`/`xoxr-`), `google-api-key` (`AIza` plus 35),
+  `huggingface-token` (`hf_`), `gitlab-token` (`glpat-`), `npm-token` (`npm_`), `private-key` (a
   PEM block, to its END line or to the end of the text), `jwt`, and `high-entropy-token` (40 to 128
   token characters mixing upper case, lower case and digits, at least 4 bits of Shannon entropy per
   character, class runs averaging under 2.5 characters, less than half in word-like runs; never
-  inside a `data:` URI or an `sha256-`/`sha384-`/`sha512-` integrity hash). Identifiers with digits,
-  long base64, object-store paths, playlist ids, wallet addresses, git SHAs, UUIDs, ULIDs and
-  ObjectIds are left alone (`SecretRedactorTest`). Until now a pasted key was stored at `INTERNAL`
+  inside a `data:` URI or an `sha256-`/`sha384-`/`sha512-` integrity hash, and never base64 that
+  decodes to at least 90% printable ASCII). A run is split at `=` and `/` and each segment of 40 or
+  more is tried first, so a key after `api_key=` or as a URL's last segment is replaced and its
+  name kept. Identifiers with digits, base64-encoded text and GraphQL relay ids at any length,
+  base64 over 128 characters, object-store paths, playlist ids, wallet addresses, git SHAs, UUIDs,
+  ULIDs and ObjectIds are left alone (`SecretRedactorTest`). Until now a pasted key was stored at `INTERNAL`
   and served verbatim by recall, get and records to every reader of the segment. The rewrite runs
   where the PII policy runs (`SecuredMemoryStore`), on the content and on every metadata value
-  (subject, object, topics, entities, any caller metadata), before the text is embedded; a stated
+  (subject, object, topics, entities, any caller metadata) except the keys only the engine writes
+  and the keys that name records by id (`SecuredMemoryStore.redactsMetadataKey`: a redacted link
+  would break silently), before the text is embedded; a stated
   claim's subject and predicate are redacted before they are keyed, since keying lower-cases them.
   So REST, MCP, the CLI and the facade are covered. On the sessions tier
   (`WorkingMemorySessions.turnRedactor`, installed by the facade) it covers turns over REST and MCP,

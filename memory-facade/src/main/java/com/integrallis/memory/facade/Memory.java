@@ -205,6 +205,13 @@ public final class Memory implements AutoCloseable {
           }
 
           @Override
+          public Redacted redactValue(String key, String value) {
+            return SecuredMemoryStore.redactsMetadataKey(key)
+                ? redact(value)
+                : new Redacted(value, 0);
+          }
+
+          @Override
           public void counted(int secrets) {
             securedStore.countRedacted(secrets);
           }
