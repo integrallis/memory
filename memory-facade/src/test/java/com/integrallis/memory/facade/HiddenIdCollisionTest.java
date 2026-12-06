@@ -174,9 +174,9 @@ class HiddenIdCollisionTest {
             .map(e -> e.outcome() + " " + e.detail().replace("r1", "ID"))
             .toList();
     assertThat(hiddenLines).isNotEmpty().isEqualTo(readableLines);
-    // The planner is not shown the coder's refusal: it is the coder's line, not one about p1.
-    assertThat(memory.journal(PLANNER, JORDAN).orElseThrow())
-        .noneMatch(e -> e.agent().orElse("").equals("coder"));
+    // A third agent, which may read neither p1 nor the coder's records, is not shown the refusal.
+    assertThat(memory.journal(Principal.agent("tester", "acme", "jordan"), JORDAN).orElseThrow())
+        .noneMatch(e -> e.recordId().equals("p1"));
   }
 
   /** The replacement of a supersession is a write under a caller-chosen id too. */
@@ -233,6 +233,42 @@ class HiddenIdCollisionTest {
         .containsExactlyInAnyOrder("planner", "coder");
   }
 
+  /**
+   * Review of #617: a store written before #613 holds an agent's promoted memory under the id that
+   * named no agent. The same agent promoting the same words again reuses that id, as it did before,
+   * so the words are not stored twice.
+   */
+  @Test
+  void anAgentRepromotingWordsStoredUnderTheOldIdReusesIt() throws Exception {
+    agentPrivate();
+    var text = "user: Ship on Friday.";
+    var digest =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(
+                (JORDAN.segmentKey() + (char) 0x1F + "episodic" + (char) 0x1F + text)
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    var legacyId = "x-" + java.util.HexFormat.of().formatHex(digest, 0, 12);
+    var legacy =
+        MemoryRecord.create(
+            legacyId,
+            JORDAN.withAgent("planner").withSession("s0"),
+            "episodic",
+            text,
+            Map.of("authority", "AGENT"),
+            T0);
+    memory.engine().remember(legacy, EMBEDDER.embed(text));
+
+    var session = JORDAN.withAgent("planner").withSession("s1");
+    memory.append(PLANNER, session, MemoryMessage.user("Ship on Friday.", T0));
+    memory.extract(PLANNER, session, new TurnExtractor());
+    memory.promote(PLANNER, session);
+
+    assertThat(memory.engine().records(JORDAN))
+        .filteredOn(r -> r.validity().isOpenValidity() && r.content().equals(text))
+        .extracting(MemoryRecord::id)
+        .containsExactly(legacyId);
+  }
+
   /** Users, not only agents: a record private to its owner is hidden from another user. */
   @Test
   void anotherUserWritingTheIdOfARecordPrivateToItsOwnerIsRefused() {
@@ -249,14 +285,19 @@ class HiddenIdCollisionTest {
     assertThat(decision).isInstanceOf(AdmissionDecision.Refused.class);
     assertThat(memory.engine().get(JORDAN, "j1").orElseThrow().content())
         .isEqualTo("Jordan's PIN hint is the dog's name.");
-    // Dana is shown her own refusal, as she is shown any refused candidate's line, though she may
-    // not read the record holding the id.
-    assertThat(memory.journal(dana, JORDAN).orElseThrow())
-        .anyMatch(
-            e ->
-                e.recordId().equals("j1")
-                    && e.outcome() == AdmissionJournal.Outcome.REFUSED
-                    && e.detail().equals(((AdmissionDecision.Refused) decision).reason()));
+    // The refusal names j1, so it is shown only to those who may read j1 (review of #617): not to
+    // another user or a service acting for Jordan who may not, which would tell them j1 exists.
+    // A user writer's line names no writer, so Dana is not shown it either; her own answer said it.
+    java.util.function.Predicate<AdmissionJournal.Entry> refusal =
+        e -> e.recordId().equals("j1") && e.outcome() == AdmissionJournal.Outcome.REFUSED;
+    var eve =
+        new Principal("eve", PrincipalType.USER, "acme", Set.of("jordan"), Sensitivity.INTERNAL);
+    var connector = Principal.service("connector", "acme", "jordan");
+    assertThat(memory.journal(eve, JORDAN).orElseThrow()).noneMatch(refusal);
+    assertThat(memory.journal(connector, JORDAN).orElseThrow()).noneMatch(refusal);
+    assertThat(memory.journal(dana, JORDAN).orElseThrow()).noneMatch(refusal);
+    assertThat(memory.journal(eve, JORDAN).orElseThrow()).noneMatch(e -> e.recordId().equals("j1"));
+    assertThat(memory.journal(USER, JORDAN).orElseThrow()).anyMatch(refusal);
   }
 
   /** A record above the writer's clearance is hidden from it, and so is its id. */
