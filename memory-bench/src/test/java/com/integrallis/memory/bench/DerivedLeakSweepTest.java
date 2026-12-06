@@ -604,4 +604,53 @@ class DerivedLeakSweepTest {
     }
     assertThat(out).doesNotExist();
   }
+  // --- C16 (#283): the section-size sweep -------------------------------------------------
+
+  @Test
+  void theTierSwitchSelectsCatalogueTiersAndDefaultsToStageZeros() {
+    assertThat(DerivedLeakSweep.selectTiers(null)).containsOnlyKeys("server", "fine");
+    var sweep = DerivedLeakSweep.selectTiers("fine,section4,server,section16");
+    assertThat(sweep).containsOnlyKeys("fine", "section4", "server", "section16");
+    assertThat(sweep.keySet()).containsExactly("fine", "section4", "server", "section16");
+    assertThat(sweep.get("fine")).containsExactly(2, 6);
+    assertThat(sweep.get("section4")).containsExactly(4, 6);
+    assertThat(sweep.get("server")).containsExactly(8, 6);
+    assertThat(sweep.get("section16")).containsExactly(16, 6);
+  }
+
+  @Test
+  void anUnknownTierIsRefusedRatherThanSkipped() {
+    assertThatThrownBy(() -> DerivedLeakSweep.selectTiers("server,section5"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("section5");
+  }
+
+  @Test
+  void aCellCountsSourcesSummariesByLevelAndWhatEachSectionCallReads() {
+    var cell = cell("off");
+    // Six turns, sections of two, arcs of two: three sections, two arcs, one global.
+    assertThat(cell).containsEntry("sourcesStored", 6);
+    assertThat(cell)
+        .containsEntry("currentSummariesByLevel", Map.of("section", 3, "arc", 2, "global", 1));
+    // Under the verbatim summariser a section's text is its two turns: 12 + 9 + 11 words.
+    assertThat(cell).containsEntry("sectionInputWords", 32L);
+    assertThat(cell).containsKey("sectionInputChars");
+    // The section-size counters differ with the tier: one section per turn pair at 2, one at 6.
+    var wide = DerivedLeakSweep.measure(dataset(), new int[] {6, 2}, "off");
+    assertThat(wide).containsEntry("sourcesStored", 6);
+    assertThat(wide)
+        .extracting(c -> ((Map<?, ?>) c.get("currentSummariesByLevel")).get("section"))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void theStopRuleEndsARunBeforeTheNextCell() {
+    var saved = DerivedLeakSweep.deadlineNanos;
+    try {
+      DerivedLeakSweep.deadlineNanos = System.nanoTime() - 1;
+      assertThatThrownBy(() -> cell("off")).isInstanceOf(DerivedLeakSweep.StopRuleReached.class);
+    } finally {
+      DerivedLeakSweep.deadlineNanos = saved;
+    }
+  }
 }
