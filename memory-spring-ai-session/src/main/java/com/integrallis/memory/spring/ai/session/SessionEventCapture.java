@@ -15,6 +15,8 @@
  */
 package com.integrallis.memory.spring.ai.session;
 
+import com.integrallis.memory.api.model.MemoryMessage;
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.spring.ai.ConversationCaptureAdvisor;
 import java.time.Clock;
@@ -22,7 +24,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.ai.model.session.autoconfigure.SessionServiceDecorator;
 import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.EventFilter;
@@ -41,24 +45,38 @@ import org.springframework.ai.session.compaction.CompactionTrigger;
  * <p>As a {@link SessionServiceDecorator}, Spring AI's {@code SessionServiceAutoConfiguration}
  * wraps the {@code SessionService} it builds with it. Every message event the service appends (user
  * and assistant messages, tool calls, tool results) is then appended to the session's working
- * memory, once the append succeeded, with the event id as the turn id: a batch whose version no
- * longer matched writes nothing and captures nothing, a synthetic summary is not a turn, and an
- * event the working memory already holds (forwarded by a compaction, #445) is not appended again.
- * Events of other types, memory's own {@link SessionMemoryEvents} among them, are not turns.
+ * memory, once the append succeeded, through {@link WorkingMemoryTurns}: as the session's owner
+ * through the facade's write checks, each event at most once ever (a ledger kept with the session),
+ * and nothing from before an erasure. A batch whose version no longer matched writes nothing and
+ * captures nothing. A capture that fails (a refused write, a store that cannot write) is logged and
+ * counted ({@link #captureFailures}), and never fails the append: the event is in the log, and the
+ * chat call goes on.
  *
- * <p>As a {@link ConversationCaptureAdvisor.CapturedElsewhere}, it tells the capture advisor to
- * leave every call that names a conversation, the session id Spring AI's session advisors read from
- * the same context key, once it decorates a service: one path captures a call, never both. A call
- * that names no conversation is not a session call, and the advisor captures it as before. An
- * application that builds its own {@code SessionService} is not decorated, so its calls stay with
- * the advisor.
+ * <p>As a {@link ConversationCaptureAdvisor.CapturedElsewhere}, it hands a call off from the
+ * capture advisor only when that call actually goes through it (#446 review): the advisor defers a
+ * call whose chain still holds Spring AI's {@code SessionTurnAdvisor}, and records it itself unless
+ * this capture wrote the call's user turn for that conversation after the call began. A client that
+ * uses only the capture advisor, or session advisors on a service this does not decorate, is
+ * captured by the advisor. On a failed model call the user turn captured from the log is marked
+ * failed (#296).
  */
 public final class SessionEventCapture
     implements SessionServiceDecorator, ConversationCaptureAdvisor.CapturedElsewhere {
 
+  /** Spring AI's advisor that writes a session call's turns into the session's log. */
+  static final String SESSION_TURN_ADVISOR =
+      "org.springframework.ai.session.advisor.SessionTurnAdvisor";
+
+  private static final System.Logger LOG = System.getLogger(SessionEventCapture.class.getName());
+
   private final WorkingMemoryTurns turns;
   private final Clock clock;
-  private final AtomicBoolean decorating = new AtomicBoolean();
+  private final AtomicLong failures = new AtomicLong();
+
+  /** The latest user turn captured per session, and when: what a deferred call asks about. */
+  private final Map<String, Latest> latest = new ConcurrentHashMap<>();
+
+  private record Latest(MemoryScope scope, MemoryMessage turn, Instant at) {}
 
   public SessionEventCapture(
       Memory memory, MemorySessionRepository repository, String defaultSubject, Clock clock) {
@@ -68,24 +86,56 @@ public final class SessionEventCapture
 
   @Override
   public SessionService decorate(SessionService sessionService) {
-    decorating.set(true);
     return new Capturing(Objects.requireNonNull(sessionService, "sessionService"));
   }
 
   @Override
-  public boolean test(Map<String, Object> context) {
-    return decorating.get() && context.get(ConversationCaptureAdvisor.CONVERSATION_ID) != null;
+  public boolean mayCapture(Map<String, Object> context, List<String> advisorsAhead) {
+    return context.get(ConversationCaptureAdvisor.CONVERSATION_ID) != null
+        && advisorsAhead.contains(SESSION_TURN_ADVISOR);
+  }
+
+  @Override
+  public Optional<Captured> captured(Map<String, Object> context, Instant since) {
+    var id = context.get(ConversationCaptureAdvisor.CONVERSATION_ID);
+    if (id == null) {
+      return Optional.empty();
+    }
+    var found = latest.get(id.toString());
+    if (found == null || found.at().isBefore(since)) {
+      return Optional.empty();
+    }
+    return Optional.of(new Captured(found.scope(), found.turn()));
+  }
+
+  /** How many captures failed since this started; each was logged, none failed an append. */
+  public long captureFailures() {
+    return failures.get();
   }
 
   private void capture(SessionService service, String sessionId, List<SessionEvent> events) {
     if (events.stream().noneMatch(SessionEvent::hasMessage)) {
       return;
     }
-    var session = service.findById(sessionId);
-    if (session == null) {
-      return;
+    try {
+      var session = service.findById(sessionId);
+      if (session == null) {
+        return;
+      }
+      var appended = turns.append(session, events, WorkingMemoryTurns.ids(events));
+      var scope = turns.scopeOf(session);
+      for (var turn : appended) {
+        if (turn.role() == MemoryMessage.Role.USER) {
+          latest.put(sessionId, new Latest(scope, turn, clock.instant()));
+        }
+      }
+    } catch (RuntimeException failure) {
+      failures.incrementAndGet();
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "A turn of session " + sessionId + " could not be captured into working memory",
+          failure);
     }
-    turns.append(session, events, WorkingMemoryTurns.ids(events));
   }
 
   /** The decorated service: every call delegates; successful appends are captured after. */

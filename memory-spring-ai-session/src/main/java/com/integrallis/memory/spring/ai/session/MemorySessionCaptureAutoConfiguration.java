@@ -28,9 +28,11 @@ import org.springframework.context.annotation.Bean;
 /**
  * Captures conversations from Spring AI Session's event log instead of the advisor chain (#446):
  * registers {@link SessionEventCapture}, which Spring AI's {@code SessionServiceAutoConfiguration}
- * applies to the {@code SessionService} it builds, and which the capture advisor consults so that
- * it leaves session calls alone. Present only where that auto-configuration's decorator type is on
- * the classpath, and with a {@code Memory} and a {@link MemorySessionRepository}. {@code
+ * applies to the {@code SessionService} it builds, and which the capture advisor consults, call by
+ * call, so that a call is captured by one path. Nothing happens unless the module is enabled
+ * ({@code integrallis.memory.session.enabled=true}); within an enabled module capture is on.
+ * Present only where that auto-configuration's decorator type is on the classpath, and with a
+ * {@code Memory} and a {@link MemorySessionRepository}. {@code
  * integrallis.memory.session.capture.enabled=false} turns it off, and capture stays with the
  * advisor.
  */
@@ -44,6 +46,7 @@ import org.springframework.context.annotation.Bean;
     name = "integrallis.memory.enabled",
     havingValue = "true",
     matchIfMissing = true)
+@ConditionalOnProperty(name = "integrallis.memory.session.enabled", havingValue = "true")
 @ConditionalOnProperty(
     name = "integrallis.memory.session.capture.enabled",
     havingValue = "true",
