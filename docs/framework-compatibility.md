@@ -3,8 +3,9 @@
 `memory-spring-ai` and `memory-langchain4j` are each one artifact across the framework lines below.
 Their framework dependencies are `compileOnly`, so the application's own BOM chooses the framework
 version at runtime; the adapters bring none of their own. The lines listed here are the ones a CI
-matrix builds and tests on every pull request and every push to `main` (the `framework-compat`
-job in `.github/workflows/ci.yml`). A line not listed is not claimed.
+matrix builds and tests on every pull request and every push to `main`, and again before every
+release publishes (`.github/workflows/framework-compat.yml`, called by `ci.yml` and `release.yml`; a
+failing line blocks the publish). A line not listed is not claimed.
 
 ## Supported matrix
 
