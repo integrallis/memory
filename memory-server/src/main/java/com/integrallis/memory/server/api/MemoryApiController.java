@@ -956,6 +956,58 @@ public class MemoryApiController {
   }
 
   /**
+   * A replay request (#523): the search a manifest was recorded for, and the manifest.
+   *
+   * @param request the search, exactly as it was sent
+   * @param manifest the manifest {@code /search/explain} answered it with
+   */
+  public record ReplayRequest(
+      @Valid @jakarta.validation.constraints.NotNull SearchRequest request,
+      @jakarta.validation.constraints.NotNull
+          com.integrallis.memory.api.query.RecallManifest manifest) {}
+
+  /**
+   * A replayed search (#523).
+   *
+   * @param results what the replay returned
+   * @param manifest the replay's manifest
+   * @param identical whether it served the same records, in the same order, at the same versions
+   * @param differences each record that differs, with its kind and cause
+   */
+  public record Replayed(
+      List<MemoryResponse> results,
+      com.integrallis.memory.api.query.RecallManifest manifest,
+      boolean identical,
+      List<com.integrallis.memory.api.query.RecallReplay.Difference> differences) {}
+
+  /**
+   * Replays a recorded search (#523): the same request, read at the manifest's valid-time and
+   * known-at instants and scored at its evaluation instant, without touching, under the caller's
+   * authorisation now, compared with the manifest. A request that hashes differently from the
+   * manifest's is refused (400). Erased records never come back; what a replay cannot rebuild
+   * (access-time write-back, metadata written in place, another index build) is named per record.
+   */
+  @PostMapping("/search/replay")
+  public ResponseEntity<ApiResponse<Replayed>> replaySearch(
+      @Valid @RequestBody ReplayRequest replay) {
+    var searched = search(replay.request(), true, replay.manifest());
+    var page = searched.page().stream().map(this::toResponse).toList();
+    var who =
+        principalFor(
+            replay.request().userId(),
+            namespaceOf(replay.request().namespace()),
+            replay.request().agentId());
+    var compared =
+        memory.compareReplay(who, searched.scope(), replay.manifest(), searched.manifest());
+    return ResponseEntity.ok()
+        .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
+        .body(
+            ApiResponse.success(
+                new Replayed(
+                    page, compared.replayed(), compared.identical(), compared.differences())));
+  }
+
+  /**
    * A search's page, who it was read as, its scope, its manifest when one was asked for, and the
    * recall's trace when the request asked for {@code explain} (#71), else null.
    */
@@ -982,6 +1034,14 @@ public class MemoryApiController {
 
   /** The one search pipeline both routes run; with {@code explain} the recall keeps a manifest. */
   private Searched search(SearchRequest request, boolean explain) {
+    return search(request, explain, null);
+  }
+
+  /** As {@link #search(SearchRequest, boolean)}, replaying {@code recorded} when given (#523). */
+  private Searched search(
+      SearchRequest request,
+      boolean explain,
+      com.integrallis.memory.api.query.RecallManifest recorded) {
     warnAboutIgnoredFields(request);
     refuseUnappliedFilters(request);
 
@@ -1034,18 +1094,20 @@ public class MemoryApiController {
     ArrayList<MemoryRecord> results;
     if (explain) {
       var recalled =
-          trace == null
-              ? memory.recallWithManifest(
-                  who, scope, request.query(), fetch, filter, request.effectiveTouch(), context)
-              : memory.recallWithManifest(
-                  who,
-                  scope,
-                  request.query(),
-                  fetch,
-                  filter,
-                  request.effectiveTouch(),
-                  context,
-                  trace);
+          recorded != null
+              ? memory.replayRecall(who, scope, request.query(), fetch, filter, context, recorded)
+              : trace == null
+                  ? memory.recallWithManifest(
+                      who, scope, request.query(), fetch, filter, request.effectiveTouch(), context)
+                  : memory.recallWithManifest(
+                      who,
+                      scope,
+                      request.query(),
+                      fetch,
+                      filter,
+                      request.effectiveTouch(),
+                      context,
+                      trace);
       results = new ArrayList<>(recalled.records());
       manifest = recalled.manifest();
     } else if (trace != null) {

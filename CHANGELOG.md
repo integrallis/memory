@@ -278,6 +278,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
   single-candidate channel. Nothing changes under the default `rrf`. Unmeasured: the LongMemEval-S
   and QA-set arms have not run. `AblationTest`, `RetrievalKnobsHttpTest`, e2e scenario 216.
 
+- A recorded recall can be replayed and compared (#523). `POST /api/v1/memories/search/replay`
+  takes `{request, manifest}`: the `/search` body a manifest was recorded for (refused with 400
+  when it hashes differently) and the manifest `/search/explain` returned. It re-runs the search at
+  the manifest's `validAt` and `knownAt`, scores it at its `evaluatedAt`, never touches, and reads
+  as the caller may read now, and answers with `results`, the replay's `manifest`, `identical` and
+  `differences`: each record `MISSING`, `ADDED`, `MOVED` or `VERSION_CHANGED`, with its cause.
+  `ERASED`: the segment's erasure epoch moved, and erased records never come back. `WRITTEN_IN_PLACE`:
+  metadata the store writes into a record in place (a later supersession's `supersededBy`, a
+  verification) changed its content hash, since known-at reads version validity, not metadata.
+  `RANKING`: still readable but ranked differently, from access-time write-back (`lastAccessedAt`
+  and the access count are updated in place and feed recency), a changed importance, or a
+  different index build. `POLICY`: the recall policy version differs. `GONE`: no longer readable
+  or no longer stored, deliberately not told apart. Writes recorded after `knownAt`, and
+  retractions and supersessions recorded after it, cause no difference in which records are
+  served. A replay with a validator installed still writes a verification on read. Java:
+  `Memory.replayRecall`, `Memory.compareReplay`, `RecallReplay`. The e2e runner can send a
+  saved object back whole (`SavedTreeStepTest`). `RecallReplayTest`, `RecallReplayHttpTest`, e2e
+  scenario 187.
 - `install.sh` verifies fail-closed, takes `--sudo`, and can be tested without a release (#404).
   A release with no `checksums.txt`, an artifact it does not list, or a host with no SHA-256 tool
   used to install with a warning; each now exits 1 before anything is written, as a mismatch did
