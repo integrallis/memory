@@ -15,8 +15,8 @@ repository pins the one below by version in `gradle.properties` (`vectorsVersion
 ## How memory publishes
 
 memory follows the **vectors pattern**: a tag push triggers the release workflow, there is no
-dry-run gate, and the tag *is* the release. This is deliberate: memory has no native-platform
-matrix and no multi-jar bundle assembly step, so a single artefact per module is correct.
+dry-run gate, and the tag *is* the release of the Maven artefacts. The CLI's native images are
+built by `native-image.yml` on the same tag and attached to a draft GitHub Release (step 5).
 
 ### 1. Pin the family dependency versions
 
@@ -69,15 +69,20 @@ a human should confirm it independently the first time a new machine runs the re
 
 ### 5. GitHub Release
 
-Create the GitHub Release from the tag with `--generate-notes` so the PRs merged since the last tag
-are included automatically:
+The tag push also runs `native-image.yml`. Once every platform cell passes, its `release-assets` job
+creates a **draft** GitHub Release with `--generate-notes` (or attaches to the release if it already
+exists) and uploads `memory-v${VERSION}-<os>-<arch>` for linux-x86_64, darwin-aarch64,
+darwin-x86_64 and windows-x86_64 (`.exe`), plus `checksums.txt`. A draft is not served by
+`install.sh`, so nothing is installable yet. After Central is verified (step 4), check the four
+assets and the checksums, then publish it:
 
 ```bash
-gh release create "v${VERSION}" --generate-notes
+gh release view "v${VERSION}" --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
+gh release edit "v${VERSION}" --draft=false
 ```
 
-Unlike vectors and models, this step is manual for memory (no workflow creates it), matching the
-modeljars pattern until a `github-release.yml` is added.
+If a platform cell failed, no draft exists. Fix it and re-run the workflow for the tag; do not
+publish a release without the CLI assets.
 
 ## Server container image (#86)
 

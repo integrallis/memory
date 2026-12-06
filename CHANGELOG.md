@@ -4,9 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
-- Native image (#509): the workflow builds and smoke-tests `darwin-x86_64` and `windows-x86_64`
-  beside `linux-x86_64` and `darwin-aarch64`, runs the smoke test against the image copied alone
-  into its own directory, and on a version tag attaches the four images to the GitHub release as
+- Native image (#509): the workflow builds and smoke-tests `darwin-x86_64` (on `macos-15-intel`)
+  and `windows-x86_64` beside `linux-x86_64` and `darwin-aarch64`, runs the smoke test against the
+  image copied alone into its own directory, and on a version tag attaches the four images to a
+  draft GitHub release (published by hand per RELEASE-RUNBOOK.md step 5) as
   `memory-<tag>-<os>-<arch>` (`.exe` on Windows) with a `checksums.txt`, the names `install.sh`,
   the Homebrew formula and the Scoop manifest download. `check-executable.py` reads Windows PE
   headers too; `test_check_executable.py` shows each format's executable passing and its shared

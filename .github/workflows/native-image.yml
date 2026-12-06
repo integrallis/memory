@@ -40,8 +40,9 @@ jobs:
           - os: macos-latest
             arch: aarch64
             label: darwin-aarch64
-          # Intel macOS: the Homebrew formula names a darwin-x86_64 asset (#509).
-          - os: macos-13
+          # Intel macOS: the Homebrew formula names a darwin-x86_64 asset (#509). macos-13 was retired
+          # and its jobs queue forever; macos-15-intel is the Intel image GitHub still provides.
+          - os: macos-15-intel
             arch: x86_64
             label: darwin-x86_64
           # Windows: the Scoop manifest names memory-${VERSION}-windows-x86_64.exe (#509). The models
@@ -135,7 +136,7 @@ jobs:
   release-assets:
     # On a version tag only: attach each platform's image to the GitHub release under the names
     # install.sh, the Homebrew formula and the Scoop manifest download (memory-<tag>-<os>-<arch>,
-    # .exe on Windows), with checksums.txt, which install.sh requires and verifies against (#509,
+    # .exe on Windows), with checksums.txt, which install.sh verifies against (and requires, once #404's verifying installer lands) (#509,
     # #404). Needs every build cell, so a platform that fails its smoke test blocks all assets rather
     # than shipping a release with one missing.
     if: startsWith(github.ref, 'refs/tags/v')
@@ -166,6 +167,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          # A draft, never a published release: install.sh's releases/latest does not serve drafts, so
+          # nothing is installable until a person publishes it after Central is verified
+          # (RELEASE-RUNBOOK.md step 5). An existing release (draft or not) only gains the assets.
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes "See CHANGELOG.md for $TAG."
+            || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "$TAG"
           gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber assets/*
