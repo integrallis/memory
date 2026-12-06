@@ -400,17 +400,6 @@ public class MemoryServerConfig {
     return com.integrallis.memory.api.provenance.TrustPolicy.of(rules);
   }
 
-  /**
-   * Who may authorise an erasure.
-   *
-   * <p>Resolution order is deliberately narrow: an authority on the classpath wins, otherwise a
-   * configured shared secret, otherwise nothing is authorised. There is no "allow all" to fall back
-   * to and none should be added — a deployment that has not decided who may destroy tenant data has
-   * decided nobody may.
-   *
-   * <p>Announced at startup so the answer to "is erasure reachable here" is in the log rather than
-   * inferred from configuration files, which is the same reason the verticals loader prints.
-   */
   /** memory.server.context.packing (#73), refused at startup unless greedy or index. */
   public static com.integrallis.memory.api.packing.PackingStrategy contextStrategy(String name) {
     try {
@@ -437,6 +426,17 @@ public class MemoryServerConfig {
     return new com.integrallis.memory.server.api.ErasureSwitch(environment);
   }
 
+  /**
+   * Who may authorise an erasure.
+   *
+   * <p>Resolution order is deliberately narrow: an authority on the classpath wins, otherwise a
+   * configured shared secret, otherwise nothing is authorised. There is no "allow all" to fall back
+   * to and none should be added — a deployment that has not decided who may destroy tenant data has
+   * decided nobody may.
+   *
+   * <p>Announced at startup so the answer to "is erasure reachable here" is in the log rather than
+   * inferred from configuration files, which is the same reason the verticals loader prints.
+   */
   @Bean
   public com.integrallis.memory.api.erasure.ErasureAuthority erasureAuthority(
       com.integrallis.memory.server.api.ErasureSwitch erasureSwitch,
