@@ -88,16 +88,6 @@ public final class ContextAssembler {
     return new Builder();
   }
 
-  /** The packing strategy in force. */
-  public PackingStrategy strategy() {
-    return strategy;
-  }
-
-  /** The ceiling in tokens; 0 means none. */
-  public int budgetTokens() {
-    return budgetTokens;
-  }
-
   /**
    * Packs ranked memories, and a profile when given, into one context under the budget.
    *

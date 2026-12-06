@@ -2617,25 +2617,22 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * Packs ranked memories into the context a model reads, under the builder's {@link
+   * Packs ranked memories into the context {@code who} reads, under the builder's {@link
    * Builder#contextPacking} (#73). The ceiling is enforced here, by the declared rule of {@link
    * com.integrallis.memory.core.packing.ContextAssembler}: memories past the budget are dropped
    * from the tail and listed in {@link com.integrallis.memory.api.packing.PackedContext#dropped()}.
    *
-   * @param ranked memories best first, as {@link #recall} returned them
+   * <p>A memory {@code who} may not read ({@link SecuredMemoryStore#mayRead}, the predicate every
+   * read that restates records applies) is left out before packing and is not listed as dropped, so
+   * packing never restates a record the caller could not have recalled, and does not reveal it.
+   *
+   * @param ranked memories best first, as {@link #recall} returned them to {@code who}
    */
-  public com.integrallis.memory.api.packing.PackedContext packContext(List<MemoryRecord> ranked) {
-    return contextAssembler.assemble(ranked, "");
-  }
-
-  /** The packing strategy {@link #packContext} uses (#73); greedy unless the builder set one. */
-  public com.integrallis.memory.api.packing.PackingStrategy contextStrategy() {
-    return contextAssembler.strategy();
-  }
-
-  /** The ceiling {@link #packContext} enforces, in tokens (#73); 0 when none was set. */
-  public int contextBudgetTokens() {
-    return contextAssembler.budgetTokens();
+  public com.integrallis.memory.api.packing.PackedContext packContext(
+      Principal who, List<MemoryRecord> ranked) {
+    Objects.requireNonNull(who, "who");
+    return contextAssembler.assemble(
+        ranked.stream().filter(record -> secured.mayRead(who, record)).toList(), "");
   }
 
   Object taskLock() {

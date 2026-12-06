@@ -412,7 +412,7 @@ public class MemoryServerConfig {
    * inferred from configuration files, which is the same reason the verticals loader prints.
    */
   /** memory.server.context.packing (#73), refused at startup unless greedy or index. */
-  static com.integrallis.memory.api.packing.PackingStrategy contextStrategy(String name) {
+  public static com.integrallis.memory.api.packing.PackingStrategy contextStrategy(String name) {
     try {
       return com.integrallis.memory.api.packing.PackingStrategy.parse(name);
     } catch (IllegalArgumentException e) {
@@ -422,7 +422,7 @@ public class MemoryServerConfig {
   }
 
   /** memory.server.context.budget-tokens (#73): 0 sets no ceiling; a negative one is refused. */
-  static int contextBudget(int budgetTokens) {
+  public static int contextBudget(int budgetTokens) {
     if (budgetTokens < 0) {
       throw new IllegalArgumentException(
           "memory.server.context.budget-tokens must not be negative: " + budgetTokens);
