@@ -3,8 +3,9 @@ source: "#519; POST /api/v1/memories/search/explain answers a search with its re
 story: >-
   Dana keeps two notes about the release, and her planner agent keeps a private one that matches
   the question best. Her coder agent asks for one answer and an explanation. The manifest names
-  the note it was served, the other note with the rule that left it out (the budget of one), and
-  counts the planner's note as unreadable without naming it. The policy version it records is the
+  the note it was served and the other note with the rule that left it out (the budget of one),
+  and neither names the planner's note nor says how many notes the coder may not read: an agent is
+  not told that count (owner decision 2026-12-06). Dana, a user, is told it. The policy version it records is the
   one /api/v1/config reports, and the plain search answers exactly as before.
 # Synthetic functional fixture, not a benchmark. No generation model is involved. Which of Dana's
 # two notes ranks first is the embedder's call, so the steps assert the shape (one served, the
@@ -31,7 +32,7 @@ steps:
       status: 200
       count: {data.results: 1, data.manifest.admitted: 1, data.manifest.excluded: 1}
       fields:
-        data.manifest.unreadable: "1"
+        data.manifest.unreadable: <absent>
         data.manifest.budget: "1"
         data.manifest.excluded.0.rule: BUDGET
         data.manifest.requestHash: <present>
