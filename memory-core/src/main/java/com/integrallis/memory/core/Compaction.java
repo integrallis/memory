@@ -359,46 +359,20 @@ public final class Compaction {
         embed,
         now,
         maxFanIn,
-        summary -> {});
+        summary -> {},
+        false);
   }
 
   /**
    * As above, telling {@code onWritten} of each summary once it is stored and the sources it folds
    * are retired (#561): a compaction summary is written directly, past admission, so this is how a
    * host hands it to what observes admissions, such as a consolidation tier that condenses it.
-   * {@code onWritten} runs on the calling thread, holding no lock of the store. Folds the segment
-   * as one owner; see the form taking {@code perOwner}.
-   */
-  public CompactionStats consolidateOlderThan(
-      MemoryStore store,
-      MemoryScope scope,
-      String typeId,
-      Duration olderThan,
-      int minimumToFold,
-      Summarizer summarizer,
-      Function<String, float[]> embed,
-      Instant now,
-      int maxFanIn,
-      java.util.function.Consumer<MemoryRecord> onWritten) {
-    return consolidateOlderThan(
-        store,
-        scope,
-        typeId,
-        olderThan,
-        minimumToFold,
-        summarizer,
-        embed,
-        now,
-        maxFanIn,
-        onWritten,
-        false);
-  }
-
-  /**
-   * As above, folding per owner when {@code perOwner} is set (#574), as a host does while agent
-   * memories are private. The foldable memories are then partitioned by the agent that owns them
-   * (none for a memory no agent wrote) and by access policy, and each partition folds on its own:
-   * into summaries in the scope of the pass narrowed to that agent (or to no agent), carrying the
+   * {@code onWritten} runs on the calling thread, holding no lock of the store.
+   *
+   * <p>Folds per owner when {@code perOwner} is set (#574), as a host does while agent memories are
+   * private. The foldable memories are then partitioned by the agent that owns them (none for a
+   * memory no agent wrote) and by access policy, and each partition folds on its own: into
+   * summaries in the scope of the pass narrowed to that agent (or to no agent), carrying the
    * partition's access policy, and only when the partition alone reaches {@code minimumToFold}. No
    * summary restates one agent's private memories in a record another owner holds, and an agent's
    * episodes stay readable to it through its own summary. Trust ceiling, pins and the stand-in for
