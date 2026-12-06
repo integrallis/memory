@@ -976,7 +976,7 @@ public class MemoryApiController {
    */
   public record Replayed(
       List<MemoryResponse> results,
-      com.integrallis.memory.api.query.RecallManifest manifest,
+      ManifestView manifest,
       boolean identical,
       List<com.integrallis.memory.api.query.RecallReplay.Difference> differences) {}
 
@@ -1004,7 +1004,10 @@ public class MemoryApiController {
         .body(
             ApiResponse.success(
                 new Replayed(
-                    page, compared.replayed(), compared.identical(), compared.differences())));
+                    page,
+                    ManifestView.of(compared.replayed()),
+                    compared.identical(),
+                    compared.differences())));
   }
 
   /**
