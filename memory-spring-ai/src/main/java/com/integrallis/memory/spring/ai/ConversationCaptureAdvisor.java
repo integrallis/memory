@@ -116,7 +116,8 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
 
     /**
      * The user turn the other path captured for this call, at or after {@code since}, and where;
-     * empty when it captured nothing.
+     * empty when it captured nothing. Given the response's context when the call returned (it holds
+     * what the chain added on the way down), the request's when it failed.
      */
     Optional<Captured> captured(Map<String, Object> context, Instant since);
 
@@ -311,7 +312,9 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   /** After a deferred call returned: records both turns unless the other path captured it. */
   private void settleDeferred(
       ChatClientRequest request, Instant began, ChatClientResponse response) {
-    if (capturedElsewhere.captured(request.context(), began).isPresent()) {
+    // The response's context: what the chain added to the call's context on its way down (the id
+    // the session log stored the call's message under) is there, so the claim is the call's own.
+    if (capturedElsewhere.captured(response.context(), began).isPresent()) {
       return;
     }
     var text = latestUserText(request);

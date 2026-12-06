@@ -73,10 +73,34 @@ public final class SessionEventCapture
   private final Clock clock;
   private final AtomicLong failures = new AtomicLong();
 
-  /** The latest user turn captured per session, and when: what a deferred call asks about. */
+  /** The context key Spring AI's session advisors name a call's stored user message under. */
+  static final String REQUEST_EVENT_ID = "chat_memory_request_event_id";
+
+  /** How many captured user turns are remembered by event id for the hand-off. */
+  private static final int REMEMBERED = 10_000;
+
+  /**
+   * The user turns captured, by event id: what a deferred call whose context names its stored
+   * message asks about, so it is claimed by its own turn only. Bounded; pruned with the session.
+   */
+  private final Map<String, Latest> byEvent =
+      java.util.Collections.synchronizedMap(
+          new java.util.LinkedHashMap<>(16, 0.75f, true) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Latest> eldest) {
+              return size() > REMEMBERED;
+            }
+          });
+
+  /**
+   * The latest user turn captured per session, and when: what a failed deferred call, whose context
+   * names no stored message, asks about. Pruned with the session.
+   */
   private final Map<String, Latest> latest = new ConcurrentHashMap<>();
 
-  private record Latest(MemoryScope scope, MemoryMessage turn, Instant at) {}
+  private record Latest(String sessionId, MemoryScope scope, MemoryMessage turn, Instant at) {}
 
   public SessionEventCapture(
       Memory memory, MemorySessionRepository repository, String defaultSubject, Clock clock) {
@@ -101,11 +125,30 @@ public final class SessionEventCapture
     if (id == null) {
       return Optional.empty();
     }
+    // A returned call's context names the event its user message was stored under: claimed only
+    // by the capture of that event, never by another call's on the same conversation.
+    if (context.get(REQUEST_EVENT_ID) instanceof String eventId) {
+      var own = byEvent.remove(eventId);
+      return own == null ? Optional.empty() : Optional.of(new Captured(own.scope(), own.turn()));
+    }
     var found = latest.get(id.toString());
     if (found == null || found.at().isBefore(since)) {
       return Optional.empty();
     }
     return Optional.of(new Captured(found.scope(), found.turn()));
+  }
+
+  /** How many captured turns the hand-off remembers now; for tests and monitoring. */
+  public int remembered() {
+    return byEvent.size() + latest.size();
+  }
+
+  /** Forgets what the hand-off remembers for sessions {@code gone} says no longer exist. */
+  private void prune(java.util.function.Predicate<String> gone) {
+    latest.keySet().removeIf(gone);
+    synchronized (byEvent) {
+      byEvent.values().removeIf(entry -> gone.test(entry.sessionId()));
+    }
   }
 
   /** How many captures failed since this started; each was logged, none failed an append. */
@@ -126,7 +169,9 @@ public final class SessionEventCapture
       var scope = turns.scopeOf(session);
       for (var turn : appended) {
         if (turn.role() == MemoryMessage.Role.USER) {
-          latest.put(sessionId, new Latest(scope, turn, clock.instant()));
+          var entry = new Latest(sessionId, scope, turn, clock.instant());
+          latest.put(sessionId, entry);
+          byEvent.put(turn.id(), entry);
         }
       }
     } catch (RuntimeException failure) {
@@ -164,11 +209,16 @@ public final class SessionEventCapture
     @Override
     public void delete(String sessionId) {
       delegate.delete(sessionId);
+      prune(sessionId::equals);
     }
 
     @Override
     public int deleteExpiredSessions(Instant before) {
-      return delegate.deleteExpiredSessions(before);
+      var deleted = delegate.deleteExpiredSessions(before);
+      if (deleted > 0) {
+        prune(id -> delegate.findById(id) == null);
+      }
+      return deleted;
     }
 
     @Override
