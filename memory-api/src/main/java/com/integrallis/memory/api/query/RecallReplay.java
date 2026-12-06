@@ -45,11 +45,11 @@ import java.util.Objects;
  * </ul>
  *
  * <p>A replay writes nothing but journal lines, each dated when the replay ran, never at the
- * manifest's instants (review of #596): it never touches, and it runs no validator, which would
- * record a verification on read, so its records carry no validation status and one recorded under a
- * validator reads as {@link Cause#WRITTEN_IN_PLACE} (its verification was written into it). A
- * manifest whose {@code evaluatedAt} is in the future, or which holds more than {@link
- * #MAX_ENTRIES} admitted or excluded entries, is refused.
+ * manifest's instants (review of #596): it never touches, and it runs the installed validator as a
+ * pure check, withholding what the validator refutes exactly as a recall does but recording no
+ * verification. A record recorded under a validator reads as {@link Cause#WRITTEN_IN_PLACE}: the
+ * recorded recall wrote its verification into it. A manifest whose {@code evaluatedAt} is in the
+ * future, or which holds more than {@link #MAX_ENTRIES} admitted or excluded entries, is refused.
  *
  * @param recorded the manifest the caller recorded
  * @param replayed the replay's own manifest, carrying the recorded request hash and instants

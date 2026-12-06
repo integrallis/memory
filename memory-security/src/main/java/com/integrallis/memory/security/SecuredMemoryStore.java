@@ -272,6 +272,17 @@ public final class SecuredMemoryStore {
    * com.integrallis.memory.api.provenance.Validation#STATUS_KEY}.
    */
   private List<MemoryRecord> validate(List<MemoryRecord> found, Instant now) {
+    return validate(found, now, true);
+  }
+
+  /**
+   * The validator's check on read: a refuted record is withheld and every other carries its
+   * outcome. With {@code recordVerification} false the check is pure (review of #596): it withholds
+   * exactly as a recall does, but records no verification, so a replay serves what recall would
+   * have served without writing.
+   */
+  private List<MemoryRecord> validate(
+      List<MemoryRecord> found, Instant now, boolean recordVerification) {
     var checker = validator;
     if (checker == null) {
       return found;
@@ -281,14 +292,16 @@ public final class SecuredMemoryStore {
       var result = checker.validate(record, now);
       var trust = com.integrallis.memory.api.provenance.Trust.of(record.metadata());
       var at = now.isBefore(record.validity().recordedAt()) ? record.validity().recordedAt() : now;
-      store.verify(
-          record.scope(),
-          record.id(),
-          new com.integrallis.memory.api.provenance.Verification(
-              checker.id(),
-              at,
-              result.conferred(trust),
-              Optional.of(result.outcome() + ": " + result.evidence())));
+      if (recordVerification) {
+        store.verify(
+            record.scope(),
+            record.id(),
+            new com.integrallis.memory.api.provenance.Verification(
+                checker.id(),
+                at,
+                result.conferred(trust),
+                Optional.of(result.outcome() + ": " + result.evidence())));
+      }
       if (result.outcome() != com.integrallis.memory.api.provenance.Validation.Outcome.REFUTED) {
         kept.add(
             record.withMetadata(
@@ -1085,14 +1098,15 @@ public final class SecuredMemoryStore {
   /**
    * As {@link #recall(Principal, MemoryScope, String, float[], int, MemoryFilter, Instant, boolean,
    * RecallTrace)}, scored at {@code now} but writing every journal line at {@code journalAt}, and
-   * consulting the validator only when {@code validate} is set (review of #596). A replay of a
-   * recorded recall scores at the recorded instant, dates what it journals when it actually ran,
-   * and runs no validator, which would write a verification on read: with {@code touch} false and
-   * {@code validate} false, a recall writes nothing but journal lines dated {@code journalAt}.
+   * recording the validator's verifications only when {@code recordVerifications} is set (review of
+   * #596). A replay of a recorded recall scores at the recorded instant, dates what it journals
+   * when it actually ran, and runs the validator as a pure check: it withholds what the validator
+   * refutes, exactly as a recall does, but records no verification. With {@code touch} and {@code
+   * recordVerifications} false, a recall writes nothing but journal lines dated {@code journalAt}.
    *
    * @param journalAt the instant every journal line this recall writes is dated
-   * @param validate whether the installed validator checks, and records a verification on, each
-   *     record served
+   * @param recordVerifications whether the installed validator's check on each record served is
+   *     recorded as a verification; the check withholds refuted records either way
    */
   public List<MemoryRecord> recall(
       Principal principal,
@@ -1105,7 +1119,7 @@ public final class SecuredMemoryStore {
       boolean touch,
       com.integrallis.memory.core.RecallTrace trace,
       Instant journalAt,
-      boolean validate) {
+      boolean recordVerifications) {
     Objects.requireNonNull(journalAt, "journalAt");
     requireTenant(principal, scope);
     // What the caller may be served, enforced inside recall (PR #451 reviews): a record it may not
@@ -1197,7 +1211,9 @@ public final class SecuredMemoryStore {
       narrated.merge(owner, 1, Integer::sum);
     }
     var isolated = isolate(principal, scope, found, journalAt, narrated);
-    var validated = validate ? validate(isolated, now) : isolated;
+    // A replay still runs the check, so it withholds what recall withholds; it only records no
+    // verification (review of #596, round 2).
+    var validated = validate(isolated, now, recordVerifications);
     if (trace != null) {
       var kept = new java.util.HashSet<String>();
       isolated.forEach(record -> kept.add(record.id()));

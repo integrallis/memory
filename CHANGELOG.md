@@ -292,8 +292,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   different index build. `POLICY`: the recall policy version differs. `GONE`: no longer readable
   or no longer stored, deliberately not told apart. Writes recorded after `knownAt`, and
   retractions and supersessions recorded after it, cause no difference in which records are
-  served. A replay writes nothing but journal lines dated when it ran: it runs no validator
-  (so it records no verification), never touches, and refuses a manifest whose `evaluatedAt` is
+  served. A replay writes nothing but journal lines dated when it ran: it runs the validator as a
+  pure check (it withholds what the validator refutes, as recall does, and records no
+  verification), never touches, and refuses a manifest whose `evaluatedAt` is
   in the future or which holds more than `RecallReplay.MAX_ENTRIES` (10,000) admitted or excluded
   entries (400). A record missing after the erasure epoch moved is `ERASED` only if it is no
   longer stored. Java:

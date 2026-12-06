@@ -640,8 +640,9 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
-   * The manifested recall, scored at {@code now}, journalling at {@code journalAt}, and validating
-   * on read only when {@code validate} is set (a replay does neither, review of #596).
+   * The manifested recall, scored at {@code now}, journalling at {@code journalAt}, and recording
+   * the validator's verifications only when {@code recordVerifications} is set; the validator still
+   * withholds what it refutes (a replay records none, review of #596).
    */
   private Recalled recallWithManifestAt(
       Principal who,
@@ -653,7 +654,7 @@ public final class Memory implements AutoCloseable {
       String requestHash,
       Instant now,
       Instant journalAt,
-      boolean validate,
+      boolean recordVerifications,
       com.integrallis.memory.core.RecallTrace trace) {
     var records =
         secured.recall(
@@ -667,7 +668,7 @@ public final class Memory implements AutoCloseable {
             touch,
             trace,
             journalAt,
-            validate);
+            recordVerifications);
     var estimator = new com.integrallis.memory.api.text.CharactersPerTokenEstimator();
     var admitted =
         records.stream()
