@@ -815,6 +815,16 @@ final class EmbeddedBackend implements Backend {
     }
   }
 
+  /**
+   * Opens the store for {@code memory shell} (#402), which runs any command on this one backend:
+   * persisted (the store directory is created if missing), holding the store lock until {@link
+   * #close()}, with the vector index open and the segment indexed. A single-shot command opens only
+   * what it needs; a session cannot know its later commands, so it opens all of it once.
+   */
+  void openForSession() {
+    open(true, true);
+  }
+
   @Override
   public void close() {
     try {

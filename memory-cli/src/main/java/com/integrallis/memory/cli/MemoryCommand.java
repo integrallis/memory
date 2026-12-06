@@ -16,6 +16,7 @@
 package com.integrallis.memory.cli;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
@@ -120,10 +121,19 @@ final class MemoryCommand implements Callable<Integer> {
   boolean insecureToken;
 
   private final CliEnvironment env;
+  private final Optional<HeldBackend> held;
   private Invocation invocation;
 
   MemoryCommand(CliEnvironment env) {
+    this(env, Optional.empty());
+  }
+
+  /**
+   * The root command of one line inside {@code memory shell}, whose commands run on {@code held}.
+   */
+  MemoryCommand(CliEnvironment env, Optional<HeldBackend> held) {
     this.env = Objects.requireNonNull(env, "env");
+    this.held = Objects.requireNonNull(held, "held");
   }
 
   /** The invocation the parsed flags describe; built once, after parsing. */
@@ -133,7 +143,8 @@ final class MemoryCommand implements Callable<Integer> {
           new Invocation(
               env,
               new Settings.Flags(
-                  profile, store, server, tenant, user, agent, output, insecureToken));
+                  profile, store, server, tenant, user, agent, output, insecureToken),
+              held);
     }
     return invocation;
   }

@@ -16,30 +16,37 @@
 package com.integrallis.memory.cli;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import org.jline.reader.Candidate;
 import org.jline.reader.Completer;
 import org.jline.reader.EndOfFileException;
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
+import org.jline.reader.ParsedLine;
 import org.jline.reader.UserInterruptException;
-import org.jline.reader.impl.completer.AggregateCompleter;
-import org.jline.reader.impl.completer.StringsCompleter;
 import org.jline.reader.impl.history.DefaultHistory;
 import org.jline.terminal.TerminalBuilder;
-import picocli.CommandLine;
+import picocli.AutoComplete;
 import picocli.CommandLine.Command;
 
 /**
  * {@code memory shell}: an interactive REPL that keeps the backend open. JLine 3 provides history,
- * tab-completion, line editing, and syntax highlighting (#402).
+ * tab-completion and line editing (#402).
  *
- * <p>Commands are the same as the single-shot CLI, parsed by the same picocli parser, so nothing
- * drifts. The REPL loops until the user types {@code exit} or {@code quit}. {@code Ctrl-C} cancels
- * the current command and returns to the prompt.
+ * <p>The shell opens the backend its settings select once, when it starts, and every command it
+ * runs uses that backend; it closes it on exit. Embedded, that means the store directory is created
+ * if missing and the store lock is held for the whole session, so another {@code memory} process on
+ * the same store exits busy (5) until the shell exits; the embedder is loaded once, on first use.
+ *
+ * <p>Each line is split into words by JLine's parser, which honours single and double quotes and
+ * backslash escapes, and is then parsed by the same picocli parser as a single-shot command, so
+ * nothing drifts. Tab completes command names, options and option values from that parser. History
+ * is kept in {@code $MEMORY_HOME/shell-history}. The REPL loops until {@code exit}, {@code quit} or
+ * end of input ({@code Ctrl-D}); {@code Ctrl-C} discards the line being typed.
  */
 @Command(
     name = "shell",
@@ -51,35 +58,41 @@ import picocli.CommandLine.Command;
     })
 final class ShellCommand extends SubCommand {
 
+  /** The words the shell answers itself, rather than the parser. */
+  private static final List<String> BUILT_INS = List.of("exit", "quit", "help");
+
   @Override
   CliDocument execute(Invocation invocation) {
+    if (invocation.inShell()) {
+      throw CliException.usage("already in the shell");
+    }
     var env = invocation.env();
-    var home = env.home();
-    var historyFile = home.resolve("shell-history");
+    var historyFile = env.home().resolve("shell-history");
     var prompt = buildPrompt(invocation);
+    var settings = invocation.settings();
 
-    try (var _ = Backend.open(invocation)) {
-      var terminal = TerminalBuilder.builder().system(true).dumb(true).build();
-
+    try (var backend = Backend.open(invocation);
+        var terminal = TerminalBuilder.builder().system(true).dumb(true).build()) {
+      if (backend instanceof EmbeddedBackend embedded) {
+        embedded.openForSession();
+      }
+      var held =
+          Optional.of(new HeldBackend(backend, settings, invocation.flags().insecureToken()));
       var reader =
           LineReaderBuilder.builder()
               .terminal(terminal)
+              // Set before the history attaches, so attaching loads the earlier sessions' lines.
+              .variable(LineReader.HISTORY_FILE, historyFile)
               .history(new DefaultHistory())
-              .completer(buildCompleter())
+              .completer(new Completion(env))
               .build();
-
-      // Persist history across restarts.
-      reader.setVariable(LineReader.HISTORY_FILE, historyFile.toString());
-      if (Files.exists(historyFile)) {
-        reader.getHistory().load();
-      }
 
       while (true) {
         String line;
         try {
           line = reader.readLine(prompt);
         } catch (UserInterruptException e) {
-          // Ctrl-C: cancel current line, return to prompt.
+          // Ctrl-C: discard the line, return to the prompt.
           env.out().println("^C");
           continue;
         } catch (EndOfFileException e) {
@@ -87,20 +100,19 @@ final class ShellCommand extends SubCommand {
           break;
         }
 
-        if (line == null || line.isBlank()) {
+        var words = words(reader.getParsedLine());
+        if (words.isEmpty()) {
           continue;
         }
-        var trimmed = line.trim();
-        if (trimmed.equals("exit") || trimmed.equals("quit")) {
+        var first = words.getFirst();
+        if (words.size() == 1 && (first.equals("exit") || first.equals("quit"))) {
           break;
         }
-        if (trimmed.equals("help")) {
+        if (words.size() == 1 && first.equals("help")) {
           printHelp(env);
           continue;
         }
-
-        // Run the command through the existing CLI parser.
-        var exitCode = runCommand(env, trimmed);
+        var exitCode = MemoryCli.run(env, held, words.toArray(String[]::new));
         if (exitCode == ExitCode.BUSY.code()) {
           env.err().println("Store is locked by another process; retry when it finishes.");
         }
@@ -114,6 +126,19 @@ final class ShellCommand extends SubCommand {
     var fields = new LinkedHashMap<String, Object>();
     fields.put("exited", true);
     return CliDocument.of("shell", fields, "goodbye");
+  }
+
+  /** The words of an accepted line, quotes removed; a blank line has none. */
+  private static List<String> words(ParsedLine parsed) {
+    var words = new ArrayList<String>();
+    if (parsed != null) {
+      for (var word : parsed.words()) {
+        if (!word.isEmpty()) {
+          words.add(word);
+        }
+      }
+    }
+    return words;
   }
 
   /** Builds a prompt like "acme/jordan> ". */
@@ -132,60 +157,41 @@ final class ShellCommand extends SubCommand {
     return sb.toString();
   }
 
-  /** Builds a tab-completer from the CLI's command names and global options. */
-  private static Completer buildCompleter() {
-    // Collect all top-level subcommand names.
-    var line = MemoryCli.commandLine(CliEnvironment.system());
-    var commands = new ArrayList<String>();
-    collectCommands(line.getCommandSpec(), "", commands);
-    // Also complete global options when at top level.
-    var options =
-        List.of(
-            "--store",
-            "--server",
-            "--profile",
-            "--output",
-            "--tenant",
-            "--user",
-            "--agent",
-            "--insecure-token",
-            "--help",
-            "--version");
-    var all = new ArrayList<String>(commands);
-    all.addAll(options);
-    return new AggregateCompleter(new StringsCompleter(all));
-  }
-
-  /** Recursively collects picocli command names. */
-  private static void collectCommands(
-      CommandLine.Model.CommandSpec spec, String prefix, List<String> out) {
-    for (var sub : spec.subcommands().values()) {
-      var name = prefix.isEmpty() ? sub.getCommandName() : prefix + " " + sub.getCommandName();
-      out.add(name);
-      collectCommands(sub.getCommandSpec(), name, out);
-    }
-  }
-
-  /** Prints a brief help summary. */
+  /** Prints the commands, read from the parser, and the shell's own words. */
   private static void printHelp(CliEnvironment env) {
-    env.out().println("Commands: remember, recall, get, list, update, retract,");
-    env.out().println("          history, log, blame, task, config, profile,");
-    env.out().println("          up, down, schema, completion");
-    env.out().println("Special:  exit, quit, help");
+    var commands =
+        MemoryCli.commandLine(env).getCommandSpec().subcommands().keySet().stream()
+            .filter(name -> !name.equals("shell"))
+            .toList();
+    env.out().println("Commands: " + String.join(", ", commands));
+    env.out().println("Special:  " + String.join(", ", BUILT_INS));
+    env.out().println("Type a command with --help for its options.");
   }
 
   /**
-   * Runs one command line through the existing parser, returning its exit code. Errors are written
-   * to the environment's stderr so the REPL stays alive.
+   * Tab completion from the CLI's own parser: command and subcommand names, each command's options,
+   * and an option's declared values (picocli's {@link AutoComplete#complete}, the method the
+   * generated bash completion script is built from). The shell's own words complete first.
    */
-  private static int runCommand(CliEnvironment env, String line) {
-    var args = line.trim().split("\\s+");
-    if (args.length == 0 || args[0].isBlank()) {
-      return ExitCode.OK.code();
+  static final class Completion implements Completer {
+
+    private final CliEnvironment env;
+
+    Completion(CliEnvironment env) {
+      this.env = Objects.requireNonNull(env, "env");
     }
-    // Build a command line that shares the same root as the main CLI but does not exit.
-    var fullArgs = new ArrayList<String>();
-    fullArgs.addAll(List.of(args));
-    return MemoryCli.run(env, fullArgs.toArray(new String[0]));
+
+    @Override
+    public void complete(LineReader reader, ParsedLine line, List<Candidate> candidates) {
+      if (line.wordIndex() == 0) {
+        BUILT_INS.forEach(word -> candidates.add(new Candidate(word)));
+      }
+      // A parser of its own: completing parses the words typed so far into its command objects.
+      var spec = MemoryCli.commandLine(env).getCommandSpec();
+      var found = new ArrayList<CharSequence>();
+      AutoComplete.complete(
+          spec, line.words().toArray(String[]::new), line.wordIndex(), 0, line.cursor(), found);
+      found.forEach(candidate -> candidates.add(new Candidate(candidate.toString())));
+    }
   }
 }

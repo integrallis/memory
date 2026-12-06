@@ -16,6 +16,8 @@
 package com.integrallis.memory.cli;
 
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * One run of the CLI: the environment, the flags given, the profile store, and the settings they
@@ -26,12 +28,44 @@ final class Invocation {
   private final CliEnvironment env;
   private final Settings.Flags flags;
   private final Profiles profiles;
+  private final Optional<HeldBackend> held;
   private Settings settings;
 
   Invocation(CliEnvironment env, Settings.Flags flags) {
+    this(env, flags, Optional.empty());
+  }
+
+  /**
+   * An invocation that runs on a backend {@code memory shell} holds open, when one is given.
+   *
+   * @param held the shell's backend, or empty for a single-shot command
+   */
+  Invocation(CliEnvironment env, Settings.Flags flags, Optional<HeldBackend> held) {
     this.env = Objects.requireNonNull(env, "env");
     this.flags = Objects.requireNonNull(flags, "flags");
     this.profiles = new Profiles(env.home());
+    this.held = Objects.requireNonNull(held, "held");
+  }
+
+  /** Whether this command runs inside {@code memory shell}, on the backend the shell holds. */
+  boolean inShell() {
+    return held.isPresent();
+  }
+
+  /**
+   * Runs {@code action} on the backend: inside the shell, the backend the shell holds open (left
+   * open); otherwise one opened for this command and closed when it returns.
+   *
+   * @throws CliException usage when, inside the shell, this command names another backend or
+   *     principal than the shell's
+   */
+  <T> T withBackend(Function<Backend, T> action) {
+    if (held.isPresent()) {
+      return action.apply(held.get().lend(settings(), flags.insecureToken()));
+    }
+    try (var backend = Backend.open(this)) {
+      return action.apply(backend);
+    }
   }
 
   CliEnvironment env() {
