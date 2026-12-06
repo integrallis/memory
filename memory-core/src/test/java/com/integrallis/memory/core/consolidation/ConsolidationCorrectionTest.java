@@ -481,4 +481,51 @@ class ConsolidationCorrectionTest {
                     .containsOnlyOnce("Jordan works at Initech.")
                     .containsOnlyOnce("Maria lives in Lisbon."));
   }
+
+  /**
+   * Review of #565: a tier built over a backlog larger than the section size condenses it in
+   * sections of that size, never one section of the whole backlog; the remainder stays pending.
+   */
+  @Test
+  void aBacklogIsCondensedInSectionsOfTheSectionSize() {
+    var first = claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1));
+    claim("c2", "maria", "residence", "Maria lives in Lisbon.", at(2));
+    claim("c3", "ana", "residence", "Ana lives in Porto.", at(3));
+    claim("c4", "rui", "residence", "Rui lives in Braga.", at(4));
+    claim("c5", "eva", "residence", "Eva lives in Faro.", at(5));
+    var late = Consolidation.over(store, verbatim, EMBEDDER, SCOPE, 2, 50, "consolidation");
+
+    late.onAdmission(first, at(6));
+
+    assertThat(currentSummaries())
+        .hasSize(2)
+        .allSatisfy(section -> assertThat(section.content().split("\n")).hasSize(2));
+  }
+
+  /**
+   * Review of #565: a pending source that stopped being current before its section was derived
+   * (retired by a path the tier was not told of) is not condensed.
+   */
+  @Test
+  void aSectionLeavesOutAPendingSourceThatIsNoLongerCurrent() {
+    tier.onAdmission(claim("c1", "jordan", "employer", "Jordan works at Initech.", at(1)), at(1));
+    store.invalidate(
+        SCOPE,
+        "c1",
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+            at(2),
+            com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED,
+            "test",
+            at(2)));
+    tier.onAdmission(claim("c2", "maria", "residence", "Maria lives in Lisbon.", at(3)), at(3));
+    tier.onAdmission(claim("c3", "ana", "residence", "Ana lives in Porto.", at(4)), at(4));
+
+    assertThat(currentSummaries())
+        .singleElement()
+        .satisfies(
+            section ->
+                assertThat(section.content())
+                    .doesNotContain("Initech")
+                    .contains("Lisbon", "Porto"));
+  }
 }

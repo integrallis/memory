@@ -93,11 +93,37 @@ class EngineWritesReachTierHttpTest {
 
     @Bean
     Summarizer summarizer() {
-      return (texts, instruction) -> "SUMMARY<" + String.join(" | ", texts) + ">";
+      return (texts, instruction) -> {
+        var tracked = TRACKED;
+        var memory = MEMORY.get();
+        if (tracked != null && memory != null) {
+          EPISODES_AT_SUMMARY.add(
+              memory.engine().records(tracked).stream()
+                  .filter(r -> r.typeId().equals("episodic"))
+                  .count());
+        }
+        return "SUMMARY<" + String.join(" | ", texts) + ">";
+      };
     }
   }
 
+  /** The engine, read by the toy summariser to see what was stored when it was called. */
+  static final java.util.concurrent.atomic.AtomicReference<com.integrallis.memory.facade.Memory>
+      MEMORY = new java.util.concurrent.atomic.AtomicReference<>();
+
+  /** The segment whose stored episodes the summariser counts at each call, or null. */
+  static volatile com.integrallis.memory.api.model.MemoryScope TRACKED;
+
+  /** How many episodes the tracked segment held at each summariser call. */
+  static final List<Long> EPISODES_AT_SUMMARY = new java.util.concurrent.CopyOnWriteArrayList<>();
+
   @Autowired MockMvc mvc;
+
+  @Autowired
+  void engine(com.integrallis.memory.facade.Memory memory) {
+    MEMORY.set(memory);
+  }
+
   private final ObjectMapper json = new ObjectMapper();
 
   private JsonNode data(RequestBuilder request) throws Exception {
@@ -128,18 +154,66 @@ class EngineWritesReachTierHttpTest {
     return out;
   }
 
+  /** The current {@code summary.section} records of the user's segment. */
+  private List<JsonNode> currentSectionRecords(String user) throws Exception {
+    var now = Instant.now().toString();
+    var out = new ArrayList<JsonNode>();
+    data(get("/api/v1/records").param("userId", user).param("validAt", now).param("knownAt", now))
+        .forEach(
+            r -> {
+              if ("summary.section".equals(r.path("memoryType").asString())) {
+                out.add(r);
+              }
+            });
+    return out;
+  }
+
   /** The texts of the current {@code summary.section} records of the user's segment. */
   private List<String> currentSections(String user) throws Exception {
+    return currentSectionRecords(user).stream().map(r -> r.path("text").asString()).toList();
+  }
+
+  /** The ids of the user's current records of {@code type}. */
+  private List<String> currentIds(String user, String type) throws Exception {
     var now = Instant.now().toString();
     var out = new ArrayList<String>();
     data(get("/api/v1/records").param("userId", user).param("validAt", now).param("knownAt", now))
         .forEach(
             r -> {
-              if ("summary.section".equals(r.path("memoryType").asString())) {
-                out.add(r.path("text").asString());
+              if (type.equals(r.path("memoryType").asString())) {
+                out.add(r.path("id").asString());
               }
             });
     return out;
+  }
+
+  /** How many times {@code text} occurs across the current sections' texts. */
+  private int occurrences(String user, String text) throws Exception {
+    var count = 0;
+    for (var section : currentSections(user)) {
+      for (var at = section.indexOf(text); at >= 0; at = section.indexOf(text, at + 1)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private void rememberEpisode(String user, String text) throws Exception {
+    mvc.perform(
+            post("/api/v1/memories")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "userId",
+                            user,
+                            "memoryType",
+                            "episodic",
+                            "authority",
+                            "HUMAN",
+                            "text",
+                            text))))
+        .andExpect(status().isCreated());
   }
 
   /** Maintenance folds every episode of the user; answers how many summaries it wrote. */
@@ -167,9 +241,10 @@ class EngineWritesReachTierHttpTest {
 
   /**
    * The tier runs after the promotion, not between its admissions: the promotion holds its
-   * session's lock across them, and a tier may call the summarizer. Run in between, the second
-   * episode would complete a section of two before the third was admitted; run after, the tier is
-   * built over all three, which make one section.
+   * session's lock across them, and a tier may call the summarizer. Run in between, the summariser
+   * is called when the second episode completes a section, before the third is stored; run after,
+   * all three are stored by then. Either way a section holds at most the section size (review of
+   * #565): two of the three are a section and the third is pending.
    */
   @Test
   void aPromotionsTierWorkRunsAfterAllItsAdmissions() throws Exception {
@@ -177,21 +252,60 @@ class EngineWritesReachTierHttpTest {
     append(user, "I moved to Lisbon last spring.");
     append(user, "I bought a red bike for commuting.");
     append(user, "I play chess on Fridays.");
-    promote(user);
+    EPISODES_AT_SUMMARY.clear();
+    TRACKED = com.integrallis.memory.api.model.MemoryScope.of("default", user);
+    try {
+      promote(user);
+    } finally {
+      TRACKED = null;
+    }
 
-    assertThat(currentSections(user))
+    assertThat(EPISODES_AT_SUMMARY).as("episodes stored at each summariser call").containsOnly(3L);
+    assertThat(currentSectionRecords(user))
         .singleElement()
-        .satisfies(section -> assertThat(section).contains("Lisbon", "red bike", "chess"));
+        .satisfies(
+            section ->
+                assertThat(section.path("metadata").path("derivedFrom").asString().split(","))
+                    .hasSize(2));
   }
 
+  /**
+   * A compaction summary reaches the tier, and the episodes it folds leave it (review of #565): the
+   * section that condensed two of them is retired, the pending third is dropped, and the summary is
+   * condensed in their place. Nothing the summary restates is condensed twice.
+   */
   @Test
-  void aCompactionSummaryReachesASection() throws Exception {
+  void aCompactionSummaryReachesTheTierAndNoSourceIsCondensedTwice() throws Exception {
     var user = "quill-compacted";
-    for (var text :
+    rememberEpisode(user, "I moved to Lisbon last spring.");
+    rememberEpisode(user, "I bought a red bike for commuting.");
+    rememberEpisode(user, "I play chess on Fridays.");
+    // Written through REST: the first two are a section, the third is pending.
+    assertThat(currentSections(user)).hasSize(1);
+
+    assertThat(fold(user, 3)).isEqualTo(1);
+    rememberEpisode(user, "I drink green tea in the morning.");
+
+    assertThat(currentSections(user))
+        .as("the summary and the next episode make the one current section")
+        .singleElement()
+        .satisfies(section -> assertThat(section).contains("SUMMARY<", "green tea"));
+    for (var text : List.of("Lisbon", "red bike", "chess")) {
+      assertThat(occurrences(user, text)).as("current sections carrying %s", text).isEqualTo(1);
+    }
+  }
+
+  /**
+   * A claim trunk is a derivation over claims the tier already condenses (review of #565): it is
+   * not offered to the tier, so the claims are not condensed a second time through it.
+   */
+  @Test
+  void aTrunkDoesNotReachTheTier() throws Exception {
+    var user = "quill-trunks";
+    for (var claim :
         List.of(
-            "I moved to Lisbon last spring.",
-            "I bought a red bike for commuting.",
-            "I play chess on Fridays.")) {
+            List.of("Igor of Kiev married Olga of Kiev.", "igor-of-kiev", "spouse", "Olga of Kiev"),
+            List.of("Olga of Kiev died in Rodez.", "olga-of-kiev", "death-place", "Rodez"))) {
       mvc.perform(
               post("/api/v1/memories")
                   .contentType(MediaType.APPLICATION_JSON)
@@ -201,21 +315,36 @@ class EngineWritesReachTierHttpTest {
                               "userId",
                               user,
                               "memoryType",
-                              "episodic",
+                              "semantic",
                               "authority",
                               "HUMAN",
                               "text",
-                              text))))
+                              claim.get(0),
+                              "subject",
+                              claim.get(1),
+                              "predicate",
+                              claim.get(2),
+                              "object",
+                              claim.get(3)))))
           .andExpect(status().isCreated());
     }
-    // Written through REST: the first two are a section, the third is pending.
     assertThat(currentSections(user)).hasSize(1);
 
-    assertThat(fold(user, 3)).isEqualTo(1);
+    mvc.perform(
+            post("/api/v1/memories/trunks")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("userId", user))))
+        .andExpect(status().isOk());
+    var trunks = currentIds(user, "trunk");
+    assertThat(trunks).as("trunks written").isNotEmpty();
 
-    assertThat(currentSections(user))
-        .as("the compaction summary completes the next section with the pending episode")
-        .anyMatch(text -> text.contains("SUMMARY<SUMMARY<") || text.contains("| SUMMARY<"));
+    assertThat(currentSectionRecords(user))
+        .as("no section condenses a trunk")
+        .singleElement()
+        .satisfies(
+            section ->
+                assertThat(section.path("metadata").path("derivedFrom").asString().split(","))
+                    .doesNotContainAnyElementsOf(trunks));
   }
 
   @Test
@@ -226,11 +355,10 @@ class EngineWritesReachTierHttpTest {
     append(user, "I play chess on Fridays.");
     promote(user);
     var turns = turns(user);
-    assertThat(fold(user, 3)).isEqualTo(1);
     assertThat(currentSections(user))
-        .as("the promoted episodes and the summary that folded them reached the tier")
-        .anyMatch(text -> text.contains("Lisbon"))
-        .anyMatch(text -> text.contains("chess"));
+        .as("the promoted episodes reached the tier")
+        .anyMatch(text -> text.contains("Lisbon"));
+    assertThat(fold(user, 3)).isEqualTo(1);
 
     mvc.perform(delete("/api/v1/sessions/s1/messages/" + turns.get(0)).param("userId", user))
         .andExpect(status().isOk());
