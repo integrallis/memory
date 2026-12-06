@@ -446,6 +446,40 @@ class AgentIsolationConformanceTest {
             }));
     f.add(
         cell(
+            "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter,boolean,RecallTrace)",
+            (x, who) ->
+                mentionsPlanner(
+                    x.memory.recall(
+                        who,
+                        JORDAN,
+                        "release",
+                        20,
+                        MemoryFilter.any(),
+                        false,
+                        new com.integrallis.memory.core.RecallTrace()))));
+    f.add(
+        cell(
+            "Memory.recallWithManifest(Principal,MemoryScope,String,int,MemoryFilter,boolean,String,"
+                + "RecallTrace)",
+            (x, who) -> {
+              var recalled =
+                  x.memory.recallWithManifest(
+                      who,
+                      JORDAN,
+                      "release",
+                      20,
+                      MemoryFilter.any(),
+                      false,
+                      "",
+                      new com.integrallis.memory.core.RecallTrace());
+              var named =
+                  recalled.manifest().admitted().stream().anyMatch(a -> a.owner().equals("planner"))
+                      || recalled.manifest().excluded().stream()
+                          .anyMatch(e -> e.id().startsWith("p") || e.id().startsWith("r-"));
+              return mentionsPlanner(recalled.records()) || named;
+            }));
+    f.add(
+        cell(
             "Memory.versions(Principal,MemoryScope,String)",
             (x, who) -> !x.memory.versions(who, JORDAN, "p1").isEmpty()));
     f.add(
@@ -1307,6 +1341,7 @@ class AgentIsolationConformanceTest {
               "Memory.recall(Principal,MemoryScope,String,int)",
               "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter)",
               "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter,boolean)",
+              "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter,boolean,RecallTrace)",
               "Memory.versions(Principal,MemoryScope,String)",
               "Memory.journal(Principal,MemoryScope)",
               "Memory.history(Principal,MemoryScope,String,String)",
