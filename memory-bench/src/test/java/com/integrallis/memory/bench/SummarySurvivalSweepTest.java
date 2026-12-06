@@ -182,4 +182,123 @@ class SummarySurvivalSweepTest {
     // Asking for everything or more returns everything.
     assertThat(SummarySurvivalSweep.select(cases, null, "500:1")).hasSize(200);
   }
+
+  // --- C11 (#277): claims beside the episodes the pass folds --------------------------------
+
+  private static SummarySurvivalSweep.Case claimCase(String id) {
+    var turns = new java.util.ArrayList<SummarySurvivalSweep.Turn>();
+    for (var i = 0; i < 4; i++) {
+      turns.add(
+          new SummarySurvivalSweep.Turn(
+              id + "#" + i, "user: episode " + i + " of " + id, T0.plus(Duration.ofMinutes(i))));
+    }
+    var claims =
+        List.of(
+            new SummarySurvivalSweep.Claim(
+                id + "-c0", "Jordan", "observation", "Jordan is allergic to peanuts.", T0),
+            new SummarySurvivalSweep.Claim(
+                id + "-c1", "Sam", "observation", "Sam moved to Lisbon in March.", T0));
+    return new SummarySurvivalSweep.Case(
+        id, "g", turns, List.of("Lisbon"), T0.plus(Duration.ofDays(1)), claims);
+  }
+
+  @Test
+  void claimsStoredAsClaimsStayCurrentAndRetrievableAndNoSummaryCitesThem() {
+    var cell = SummarySurvivalSweep.measureClaims("t", "claims", List.of(claimCase("q1")));
+    assertThat(cell.claims()).isEqualTo(2);
+    assertThat(cell.current()).isEqualTo(2);
+    assertThat(cell.retrievableBefore()).isEqualTo(2);
+    assertThat(cell.retrievableAfter()).isEqualTo(2);
+    assertThat(cell.lostToPass()).isZero();
+    assertThat(cell.summariesCitingClaims()).isZero();
+    // The pass did run: the four episodes were folded into one summary.
+    assertThat(cell.episodesFolded()).isEqualTo(4);
+    assertThat(cell.summaries()).isEqualTo(1);
+  }
+
+  @Test
+  void anEpisodeCarryingAClaimIsNotFolded() {
+    var cell =
+        SummarySurvivalSweep.measureClaims("t", "claims:spo-episodic", List.of(claimCase("q1")));
+    assertThat(cell.current()).isEqualTo(2);
+    assertThat(cell.lostToPass()).isZero();
+    assertThat(cell.summariesCitingClaims()).isZero();
+    assertThat(cell.episodesFolded()).isEqualTo(4);
+  }
+
+  @Test
+  void theSensitivityArmFoldsBareEpisodicClaimsAndTheMetricSeesIt() {
+    var cell =
+        SummarySurvivalSweep.measureClaims("t", "claims:bare-episodic", List.of(claimCase("q1")));
+    assertThat(cell.claims()).isEqualTo(2);
+    assertThat(cell.current()).isZero();
+    assertThat(cell.retrievableBefore()).isEqualTo(2);
+    assertThat(cell.lostToPass()).isEqualTo(2);
+    assertThat(cell.summariesCitingClaims()).isEqualTo(1);
+    assertThat(cell.episodesFolded()).isEqualTo(6);
+  }
+
+  @Test
+  void anUnknownClaimsArmIsRefused() {
+    assertThatThrownBy(
+            () -> SummarySurvivalSweep.measureClaims("t", "claims:other", List.of(claimCase("q"))))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void locomoObservationsAreLoadedAsClaimsFiledUnderTheirSpeaker(
+      @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws java.io.IOException {
+    var file = dir.resolve("locomo.json");
+    java.nio.file.Files.writeString(
+        file,
+        """
+        [{"sample_id": "conv-1",
+          "conversation": {"speaker_a": "Ann", "speaker_b": "Bo",
+            "session_1": [{"speaker": "Ann", "dia_id": "D1:1", "text": "I paint."},
+                          {"speaker": "Bo", "dia_id": "D1:2", "text": "I run."}],
+            "session_2": [{"speaker": "Ann", "dia_id": "D2:1", "text": "Still painting."}]},
+          "observation": {
+            "session_1_observation": {"Ann": [["Ann paints.", "D1:1"]], "Bo": [["Bo runs.", "D1:2"]]},
+            "session_2_observation": {"Ann": [["Ann still paints.", ["D2:1"]]]}},
+          "qa": [{"question": "q", "answer": "paints", "category": 1}]}]
+        """);
+    var cases = SummarySurvivalSweep.locomo(file, Integer.MAX_VALUE);
+    assertThat(cases).singleElement();
+    var claims = cases.getFirst().claims();
+    assertThat(claims)
+        .extracting(SummarySurvivalSweep.Claim::subject, SummarySurvivalSweep.Claim::text)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple("Ann", "Ann paints."),
+            org.assertj.core.groups.Tuple.tuple("Bo", "Bo runs."),
+            org.assertj.core.groups.Tuple.tuple("Ann", "Ann still paints."));
+    assertThat(claims).extracting(SummarySurvivalSweep.Claim::id).doesNotHaveDuplicates();
+    // Each claim is dated within the case, before the question is asked.
+    assertThat(claims).allSatisfy(c -> assertThat(c.at()).isBefore(cases.getFirst().askedAt()));
+  }
+
+  @Test
+  void longMemEvalEvidenceTurnsAreLoadedAsClaims(
+      @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws java.io.IOException {
+    var file = dir.resolve("lme.json");
+    java.nio.file.Files.writeString(
+        file,
+        """
+        [{"question_id": "q1", "question_type": "single-session-user", "question": "where?",
+          "question_date": "2023/05/30 (Tue) 10:00", "answer": "Lisbon",
+          "answer_session_ids": ["s1"], "haystack_dates": ["2023/05/20 (Sat) 09:00"],
+          "haystack_session_ids": ["s1"],
+          "haystack_sessions": [[{"role": "user", "content": "I moved to Lisbon.", "has_answer": true},
+                                 {"role": "assistant", "content": "Nice city."}]]}]
+        """);
+    var cases = SummarySurvivalSweep.longMemEval(file, Integer.MAX_VALUE);
+    assertThat(cases).singleElement();
+    assertThat(cases.getFirst().claims())
+        .singleElement()
+        .satisfies(
+            c -> {
+              assertThat(c.subject()).isEqualTo("user");
+              assertThat(c.text()).isEqualTo("user: I moved to Lisbon.");
+              assertThat(c.id()).isNotEqualTo("s1#0");
+            });
+  }
 }
