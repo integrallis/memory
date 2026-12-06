@@ -1562,15 +1562,8 @@ public class MemoryApiController {
   }
 
   /**
-   * Fields that read as filters but that this server does not apply are refused when set away from
-   * the reference's default (review of #477). {@code includeRaptorSummaries} and {@code
-   * includeRaptorLeaves} default to true, and there are no RAPTOR tiers here, so true changes
-   * nothing and is reported in {@code Memory-Ignored-Fields}; false asks to exclude something and
-   * would be silently ignored, so it is a 400.
-   */
-  /**
    * A result's {@code explain} (#71): {@code signals}, each channel that ranked it (semantic,
-   * lexical, sourceSemantic, sourceLexical, temporalWindow, entity) and {@code fusion}, as {@code
+   * lexical, source-semantic, source-lexical, temporalWindow, entity) and {@code fusion}, as {@code
    * {rank, score}}; and {@code window}, the question's time window as {@code start/end}, when the
    * temporal channel read one.
    */
@@ -1588,6 +1581,13 @@ public class MemoryApiController {
     return explained;
   }
 
+  /**
+   * Fields that read as filters but that this server does not apply are refused when set away from
+   * the reference's default (review of #477). {@code includeRaptorSummaries} and {@code
+   * includeRaptorLeaves} default to true, and there are no RAPTOR tiers here, so true changes
+   * nothing and is reported in {@code Memory-Ignored-Fields}; false asks to exclude something and
+   * would be silently ignored, so it is a 400.
+   */
   private static void refuseUnappliedFilters(SearchRequest request) {
     var refused = new java.util.TreeSet<String>();
     if (Boolean.FALSE.equals(request.includeRaptorSummaries())) {

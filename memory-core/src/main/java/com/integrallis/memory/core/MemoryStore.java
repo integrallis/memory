@@ -7679,7 +7679,7 @@ public final class MemoryStore implements AutoCloseable {
       MemoryFilter scoped,
       int candidates,
       Instant now,
-      java.util.function.Predicate<MemoryRecord> readable) {
+      RecallAccess access) {
     var rankings = new ArrayList<List<ScoredId>>(2);
     var channels = new ArrayList<String>(2);
     var saturated = new boolean[1];
@@ -7708,11 +7708,11 @@ public final class MemoryStore implements AutoCloseable {
     if (settings.sourceChannel() && filter.typeIds().isEmpty()) {
       var sources = scoped.withTypeIds(com.integrallis.memory.api.model.SourceLayer.TYPE_ID);
       if (settings.semanticEnabled()) {
-        add.accept("sourceSemantic", semanticCandidates(queryEmbedding, candidates, sources));
+        add.accept("source-semantic", semanticCandidates(queryEmbedding, candidates, sources));
       }
       if (settings.lexicalEnabled()) {
         textIndex.ifPresent(
-            text -> add.accept("sourceLexical", text.search(queryText, candidates, sources)));
+            text -> add.accept("source-lexical", text.search(queryText, candidates, sources)));
       }
     }
     // #68 and #71: two further rankings, appended after the others, each read from the segment's
@@ -7730,12 +7730,22 @@ public final class MemoryStore implements AutoCloseable {
         // Only what the caller may read: an entity's spread (n) or a window's ranking must not
         // count another agent's private records, or a score would reveal they exist.
         if (scoped.matches(memory)
-            && readable.test(memory)
+            && access.readable(memory)
             && servable(memory, filter, now)
             && (filter.knownAt().isPresent() || memory.validity().isCurrentRecord())) {
           eligible.add(memory);
         }
       }
+      // A grant's cap bounds these channels as it bounds what recall serves (review of #603): a
+      // granted owner's records beyond the cap neither count toward an entity's spread nor take a
+      // place in the window's ranking. A fresh admitter, so no cap a served record spends is
+      // spent here; it is asked most recent event first, then by id, so the same records pass on
+      // every recall.
+      eligible.sort(
+          Comparator.comparing(
+                  (MemoryRecord memory) -> memory.validity().validFrom(), Comparator.reverseOrder())
+              .thenComparing(MemoryRecord::id));
+      eligible.removeIf(access.admitter().negate());
       if (window0.isPresent()) {
         window = window0;
         var inside = window0.get();
@@ -7916,8 +7926,7 @@ public final class MemoryStore implements AutoCloseable {
     java.util.function.Predicate<String> mayRead =
         id -> load.apply(id).map(access::readable).orElse(true);
     var retrieved =
-        retrieve(
-            scope, queryText, queryEmbedding, filter, scoped, candidates, now, access::readable);
+        retrieve(scope, queryText, queryEmbedding, filter, scoped, candidates, now, access);
     // One retriever needs no fusion, and fusing a single ranking would only add a rounding step.
     // The whole fused order is kept, and the cut to `wanted` happens at hydration after records the
     // caller will not be served are skipped (PR #451 review): cutting first let another agent's
@@ -7964,8 +7973,7 @@ public final class MemoryStore implements AutoCloseable {
               .flatMap(Optional::stream)
               .anyMatch(memory -> !narrowed.matches(memory))) {
         retrieved =
-            retrieve(
-                scope, queryText, queryEmbedding, filter, narrowed, depth, now, access::readable);
+            retrieve(scope, queryText, queryEmbedding, filter, narrowed, depth, now, access);
       }
       while (retrieved.saturated()
           && windowFilled(retrieved, wanted, filter, now, access, load) < wanted) {
@@ -7975,8 +7983,7 @@ public final class MemoryStore implements AutoCloseable {
         }
         depth = (int) Math.min(2L * depth, limit);
         retrieved =
-            retrieve(
-                scope, queryText, queryEmbedding, filter, narrowed, depth, now, access::readable);
+            retrieve(scope, queryText, queryEmbedding, filter, narrowed, depth, now, access);
       }
     }
     var rankings = new ArrayList<List<ScoredId>>(retrieved.rankings());
