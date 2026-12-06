@@ -347,11 +347,15 @@ class MemorySessionRepositoryTest {
     var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
     repository.save(owned("chat-1", "jordan"));
 
-    assertThat(repository.eraseSegment(MemoryScope.of("acme", "casey"), "guest", Instant.now()))
+    assertThat(
+            repository.eraseSegment(
+                MemoryScope.of("acme", "casey"), "guest", Instant.now(), Long.MAX_VALUE))
         .isZero();
     assertThat(store.compactions.get()).isZero();
 
-    assertThat(repository.eraseSegment(MemoryScope.of("acme", "jordan"), "guest", Instant.now()))
+    assertThat(
+            repository.eraseSegment(
+                MemoryScope.of("acme", "jordan"), "guest", Instant.now(), Long.MAX_VALUE))
         .isEqualTo(1);
     assertThat(store.compactions.get()).isEqualTo(1);
   }
@@ -443,7 +447,7 @@ class MemorySessionRepositoryTest {
 
     repository.delete("deleted");
     repository.deleteExpiredSessions(Instant.now());
-    repository.eraseSegment(MemoryScope.of("acme", "sam"), "guest", Instant.now());
+    repository.eraseSegment(MemoryScope.of("acme", "sam"), "guest", Instant.now(), Long.MAX_VALUE);
 
     assertThat(heard).containsExactly("deleted", "expired", "erased");
   }

@@ -514,6 +514,9 @@ public class ConfigController {
         String.valueOf(memory.followOnDerivationsDroppedByErasure()));
     config.put(
         "erasure.tierDerivationsDropped", String.valueOf(memory.tierDerivationsDroppedByErasure()));
+    // Restore-guard failures when the memory resumed its erasures (#445 review): each left its
+    // erasure uncertified, pending again or BEGUN, until a purge pass succeeds.
+    config.put("erasure.guardFailures", String.valueOf(memory.erasurePurge().guardFailures()));
     config.put(
         "erasure.journalLinesAwaitingWriter",
         String.valueOf(memory.engine().journalLinesAwaitingWriter()));

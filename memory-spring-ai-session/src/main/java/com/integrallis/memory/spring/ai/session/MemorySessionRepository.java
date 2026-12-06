@@ -196,16 +196,59 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     removalListeners.add(Objects.requireNonNull(listener, "listener"));
   }
 
-  private volatile boolean erasureRegistered;
+  /** The memories whose erasures reach this repository ({@link SessionErasure#register}). */
+  private final java.util.Set<Object> erasedBy =
+      java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
-  /** Marks that a memory's erasures reach this repository ({@link SessionErasure#register}). */
-  void markErasureRegistered() {
-    this.erasureRegistered = true;
+  /** The erasure epoch of a segment, from the memory whose erasures reach this repository. */
+  private volatile java.util.function.ToLongFunction<MemoryScope> epochs;
+
+  private volatile String defaultSubject;
+
+  /**
+   * Binds the repository to a built memory whose erasures reach it (fourth review): sessions are
+   * stamped from then on with their owner's segment epoch from {@code epochs}, a session that names
+   * no owner belonging to {@code defaultSubject}. {@link SessionErasure#register} calls it.
+   */
+  void attach(
+      Object memory, java.util.function.ToLongFunction<MemoryScope> epochs, String defaultSubject) {
+    synchronized (erasedBy) {
+      erasedBy.add(Objects.requireNonNull(memory, "memory"));
+    }
+    this.defaultSubject = Objects.requireNonNull(defaultSubject, "defaultSubject");
+    this.epochs = Objects.requireNonNull(epochs, "epochs");
   }
 
-  /** Whether a memory's erasures reach this repository: {@link SessionErasure#register} ran. */
-  public boolean erasureRegistered() {
-    return erasureRegistered;
+  /** Whether {@code memory}'s erasures reach this repository: it was registered for it. */
+  public boolean erasedBy(Object memory) {
+    synchronized (erasedBy) {
+      return erasedBy.contains(memory);
+    }
+  }
+
+  /** The current erasure epoch of the session owner's segment, or null when no memory is bound. */
+  private Long currentEpoch(Session session) {
+    var source = epochs;
+    var subject = defaultSubject;
+    if (source == null || subject == null) {
+      return null;
+    }
+    return source.applyAsLong(MemoryScope.of(tenant, principalName(session).orElse(subject)));
+  }
+
+  /**
+   * Whether a stored session predates an erasure: stamped below its epoch; a session stored before
+   * any memory was bound (no stamp) by this repository's clock against the erasure's instant.
+   */
+  private static boolean predates(Stored stored, Instant erasedAt, long segmentEpoch) {
+    return stored.epoch() != null
+        ? stored.epoch() < segmentEpoch
+        : !stored.storedAt().isAfter(erasedAt);
+  }
+
+  private static boolean sameOwner(Session before, Session after) {
+    return Objects.equals(
+        SessionAttributes.principalName(before), SessionAttributes.principalName(after));
   }
 
   /** The memory tenant every session of this repository belongs to. */
@@ -249,7 +292,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
               var existing = readSession(session.id());
               if (existing == null) {
                 removeLeftovers(session.id());
-                var created = new Stored(session, 0, 0, null);
+                var created = new Stored(session, 0, 0, null, null);
                 writeSession(created);
                 return created.session();
               }
@@ -261,7 +304,12 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                       .metadata(session.metadata())
                       .build();
               writeSession(
-                  new Stored(updated, existing.version(), existing.count(), existing.storedAt()));
+                  new Stored(
+                      updated,
+                      existing.version(),
+                      existing.count(),
+                      existing.storedAt(),
+                      sameOwner(existing.session(), updated) ? existing.epoch() : null));
               return readSession(session.id()).session();
             });
     compactIfDue();
@@ -278,7 +326,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
             return false;
           }
           removeLeftovers(session.id());
-          writeSession(new Stored(session, 0, 0, null));
+          writeSession(new Stored(session, 0, 0, null, null));
           return true;
         });
   }
@@ -417,7 +465,8 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                         stored.session(),
                         stored.version() + 1,
                         stored.count() + 1,
-                        stored.storedAt()));
+                        stored.storedAt(),
+                        stored.epoch()));
                 return null;
               });
         });
@@ -476,7 +525,9 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     for (var event : events) {
       writeEvent(sequence++, event);
     }
-    writeSession(new Stored(stored.session(), stored.version() + 1, sequence, stored.storedAt()));
+    writeSession(
+        new Stored(
+            stored.session(), stored.version() + 1, sequence, stored.storedAt(), stored.epoch()));
     return true;
   }
 
@@ -549,7 +600,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
    * repository first stored it, by its own clock (null for a record not yet written: now). Erasure
    * decides by that instant, never by the client-supplied {@code createdAt}.
    */
-  private record Stored(Session session, long version, long count, Instant storedAt) {}
+  private record Stored(Session session, long version, long count, Instant storedAt, Long epoch) {}
 
   private Stored readSession(String sessionId) {
     return documents.get(sessionKey(sessionId)).map(this::decodeSession).orElse(null);
@@ -567,6 +618,13 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     record.put("count", stored.count());
     record.put(
         "storedAt", (stored.storedAt() == null ? Instant.now() : stored.storedAt()).toString());
+    // The erasure epoch of the owner's segment when the session was first stored, or when its
+    // owner changed (fourth review): an erasure removes the sessions stamped below its own epoch,
+    // whatever any clock says, as the facade's own stores do.
+    var epoch = stored.epoch() != null ? stored.epoch() : currentEpoch(session);
+    if (epoch != null) {
+      record.put("epoch", epoch);
+    }
     documents.put(sessionKey(session.id()), codec.toJson(record));
   }
 
@@ -583,11 +641,13 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
             .metadata(metadata == null ? Map.of() : metadata)
             .build();
     var storedAt = (String) record.get("storedAt");
+    var epoch = record.get("epoch");
     return new Stored(
         session,
         number(record.get("version")),
         number(record.get("count")),
-        storedAt == null ? session.createdAt() : Instant.parse(storedAt));
+        storedAt == null ? session.createdAt() : Instant.parse(storedAt),
+        epoch == null ? null : ((Number) epoch).longValue());
   }
 
   /** Writes the event at {@code sequence} and its id's index record; the caller commits. */
@@ -680,7 +740,8 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
    *
    * @return how many sessions were deleted
    */
-  public int eraseSegment(MemoryScope segment, String defaultSubject, Instant erasedAt) {
+  public int eraseSegment(
+      MemoryScope segment, String defaultSubject, Instant erasedAt, long segmentEpoch) {
     Objects.requireNonNull(segment, "segment");
     Objects.requireNonNull(defaultSubject, "defaultSubject");
     Objects.requireNonNull(erasedAt, "erasedAt");
@@ -700,7 +761,7 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
                 }
                 var owner = principalName(stored.session()).orElse(defaultSubject);
                 if (!MemoryScope.of(tenant, owner).segment().equals(segment.segment())
-                    || stored.storedAt().isAfter(erasedAt)) {
+                    || !predates(stored, erasedAt, segmentEpoch)) {
                   return false;
                 }
                 remove(stored);

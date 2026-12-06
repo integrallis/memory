@@ -3474,6 +3474,19 @@ public final class Memory implements AutoCloseable {
       return this;
     }
 
+    private final java.util.List<java.util.function.Consumer<Memory>> onBuilt =
+        new java.util.ArrayList<>();
+
+    /**
+     * Called with the memory once it is built (fourth review): how a store beside the facade that
+     * registered an {@link #erasureStep} learns the memory whose erasure epochs it stamps its
+     * records with, so that it erases by epoch, as the facade's own stores do, never by a clock.
+     */
+    public Builder onBuilt(java.util.function.Consumer<Memory> hook) {
+      this.onBuilt.add(Objects.requireNonNull(hook, "hook"));
+      return this;
+    }
+
     /**
      * A rewrite every purge pass runs (#445 review), which must physically remove what erasure
      * steps deleted from its store and throw if it cannot: the pass then certifies nothing {@code
@@ -3651,7 +3664,16 @@ public final class Memory implements AutoCloseable {
             sessionStore = openedSessions;
           }
         }
-        return new Memory(this, lock);
+        var built = new Memory(this, lock);
+        try {
+          for (var hook : onBuilt) {
+            hook.accept(built);
+          }
+        } catch (RuntimeException | Error failure) {
+          built.close();
+          throw failure;
+        }
+        return built;
       } catch (RuntimeException | Error failure) {
         try {
           closeResources(openedSessions, openedDocuments, openedLedger, lock);

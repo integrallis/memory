@@ -1113,7 +1113,9 @@ public class MemoryServerConfig {
               + " purged-late="
               + resumed.purgedLate()
               + " pending="
-              + resumed.stillPending());
+              + resumed.stillPending()
+              + " guard-failures="
+              + memory.erasurePurge().guardFailures());
     };
   }
 
