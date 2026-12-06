@@ -706,4 +706,75 @@ class AblationTest {
     assertThat(recallTheMarchDinner(RetrievalSettings.defaults().withEntityBoost(true)))
         .containsExactly("march", "near");
   }
+
+  /**
+   * #282 (C14): the consolidation tier's section order is a switch whose every setting is
+   * observable: over the same out-of-order sources, arrival, event-time and session order each cut
+   * different sections.
+   */
+  @Test
+  void everyConsolidationOrderCutsDifferentSectionsFromTheSameSources() {
+    var day1 = T0;
+    var day3 = T0.plus(Duration.ofDays(2));
+    String[][] arrivals = {
+      {"a1", "3", "S3"}, {"b1", "1", "S1"}, {"c1", "1", "S2"}, {"b2", "1", "S1"}
+    };
+    var cut = new java.util.LinkedHashMap<Object, List<String>>();
+    for (var order : com.integrallis.memory.core.consolidation.Consolidation.Order.values()) {
+      try (var store =
+          new MemoryStore(
+              new InMemoryDocumentStore(),
+              new BruteForceVectorIndex(3),
+              new Bm25TextIndex(),
+              RetrievalSettings.defaults())) {
+        var tier =
+            com.integrallis.memory.core.consolidation.Consolidation.over(
+                store,
+                (texts, instruction) -> String.join(" | ", texts),
+                new com.integrallis.memory.api.inference.Embedder() {
+                  @Override
+                  public float[] embed(String text) {
+                    return new float[] {1, 0, 0};
+                  }
+
+                  @Override
+                  public int dimension() {
+                    return 3;
+                  }
+                },
+                SCOPE,
+                2,
+                2,
+                "consolidation");
+        tier.order(order);
+        for (var a : arrivals) {
+          var at = a[1].equals("1") ? day1 : day3;
+          store.remember(
+              MemoryRecord.create(
+                  a[0], SCOPE, MemoryType.EPISODIC, "turn " + a[0], Map.of("sessionId", a[2]), at),
+              new float[] {1, 0, 0});
+          tier.onSourceStored(a[0], NOW);
+        }
+        tier.flush(NOW);
+        cut.put(
+            order,
+            store.records(SCOPE).stream()
+                .filter(
+                    r ->
+                        r.typeId()
+                            .equals(
+                                com.integrallis.memory.core.consolidation.Consolidation
+                                    .SECTION_TYPE))
+                .map(
+                    r ->
+                        r.metadata()
+                            .get(
+                                com.integrallis.memory.core.consolidation.Consolidation
+                                    .DERIVED_FROM_KEY))
+                .sorted()
+                .toList());
+      }
+    }
+    assertThat(new java.util.HashSet<>(cut.values())).hasSize(cut.size());
+  }
 }
