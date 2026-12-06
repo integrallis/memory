@@ -299,8 +299,10 @@ of dropping it.
 **Over REST** the same fields are written under `metadata` on `POST /api/v1/memories` and the
 views are read under `GET /api/v1/views/...` ([rest-api.md](rest-api.md), "Agent types").
 
-**An edited identity statement is unverified.** The write path does not carry `verified` or
-`trust` over to a new reading, so `IdentityProfile` withholds it until it is checked again.
+**A verified identity statement is not the editor's to change.** A verified statement is held above
+`REPORTED` trust, so an edit of its file is refused and the file restored (#549), as a deletion is.
+An unverified one is edited like any record; the write path does not carry `verified` or `trust`
+over to a new reading, so `IdentityProfile` withholds the new reading until it is checked again.
 
 ## Spring AI `AutoMemoryTools` against a projection (#16)
 

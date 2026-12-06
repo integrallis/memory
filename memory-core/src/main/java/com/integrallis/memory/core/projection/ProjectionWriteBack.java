@@ -299,7 +299,6 @@ public final class ProjectionWriteBack {
       Caller caller)
       throws IOException {
     Objects.requireNonNull(caller, "caller");
-    var view = caller.view();
     Objects.requireNonNull(authority, "authority");
     if (com.integrallis.memory.api.provenance.EngineProvenance.isSystemAuthority(authority)) {
       // Only the engine may state a system authority (#562): an edit admitted as CONSOLIDATION
