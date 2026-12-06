@@ -1,0 +1,43 @@
+name: context-index-packing
+source: "#73: with memory.server.context.packing=index, POST /api/v1/memories/context packs recall as an index (id, type, first line) inside memory.server.context.budget-tokens, each entry opens by id through GET /api/v1/memories/{type}/{id}, and /api/v1/config reports contextPacking and contextBudgetTokens"
+story: >-
+  An agent keeps three long notes. Asked for its context under a 160-token budget, the server
+  answers with an index: each note's id, type and title line, and none of their bodies. The agent
+  opens the note it needs by the id the index gave it and reads all of it.
+# Synthetic functional fixture, not a benchmark: whether an index answers better than whole
+# memories is unmeasured. The same notes under greedy fill are scenario 215. The query shares the
+# checklist's words, so the checklist ranks first.
+server:
+  env:
+    MEMORY_CONTEXT_PACKING: index
+    MEMORY_CONTEXT_BUDGET_TOKENS: "160"
+  config:
+    embedder: gemma
+    facts: "false"
+    contextPacking: index
+    contextBudgetTokens: "160"
+steps:
+  - remember: {userId: packer, authority: AGENT, text: "Release checklist for the payments service\nStep one: freeze the branch and announce the freeze in the release channel. Step two: run the migration dry run against the staging copy and attach its log. Step three: page the on-call engineer before the deploy window opens, and keep the rollback script open in a second terminal until the canary is healthy."}
+    expect: {status: 201}
+  - remember: {userId: packer, authority: AGENT, text: "Jordan's travel preferences\nAisle seat, never a red-eye flight, trains for any trip under four hours, and refundable fares whenever the trip is for work. Hotels within walking distance of the office, a gym if possible, and no shared rooms at offsites under any circumstances. Expenses are filed within a week of returning home."}
+    expect: {status: 201}
+  - remember: {userId: packer, authority: AGENT, text: "Office wifi password rotation\nThe guest network password rotates on the first Monday of each month and is posted on the kitchen whiteboard by facilities. Staff use certificates, not the guest password; a laptop that cannot join should be taken to the IT desk on the third floor rather than connected to the guest network instead."}
+    expect: {status: 201}
+  - note: the index lists all three by id and title within the budget, and no body
+    request: {method: POST, path: /api/v1/memories/context, body: {userId: packer, query: "What is on the release checklist for the payments service?", limit: 5}}
+    expect:
+      status: 200
+      fields: {data.strategy: index, data.budgetTokens: "160", data.truncated: "false"}
+      count: {data.included: 3, data.dropped: 0}
+      contains: ["] (semantic) Release checklist for the payments service", "] (semantic) Jordan's travel preferences", "] (semantic) Office wifi password rotation", "memories listed]"]
+      excludes: ["Step one", "Aisle seat", "kitchen whiteboard"]
+    save: {first: data.included.0}
+  - note: open on demand, through the existing read route, by the id the index gave
+    get: {id: "${first}", userId: packer}
+    expect:
+      status: 200
+      fields: {data.id: "${first}"}
+      contains: ["Step one: freeze the branch"]
+  - config: {}
+    expect:
+      fields: {data.contextPacking: index, data.contextBudgetTokens: "160"}

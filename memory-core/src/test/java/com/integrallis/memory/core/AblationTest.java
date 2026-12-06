@@ -513,4 +513,73 @@ class AblationTest {
         .as("retire-exclusive: retired with its only source")
         .doesNotContain("summary", "source");
   }
+
+  /**
+   * The packing strategy (#73) is observable: at the same budget, over the same ranked memories,
+   * greedy fill injects whole memories and stops at the first that does not fit, while the index
+   * lists every memory by id and first line, bodies left to be opened by id. Both stay within the
+   * budget. Which strategy answers better is unmeasured.
+   */
+  @Test
+  void packingStrategyIsObservable() {
+    var ranked =
+        List.of(
+            MemoryRecord.create(
+                "checklist",
+                SCOPE,
+                MemoryType.SEMANTIC,
+                "Release checklist for the payments service\nStep one: freeze the branch. Step"
+                    + " two: run the migration dry run. Step three: page the on-call engineer"
+                    + " before the deploy window opens.",
+                Map.of(),
+                T0),
+            MemoryRecord.create(
+                "travel",
+                SCOPE,
+                MemoryType.SEMANTIC,
+                "Jordan's travel preferences\nAisle seat, no red-eye flights, trains under four"
+                    + " hours, and refundable fares when the trip is for work.",
+                Map.of(),
+                T0),
+            MemoryRecord.create(
+                "wifi",
+                SCOPE,
+                MemoryType.SEMANTIC,
+                "Office wifi password rotation\nThe guest network password rotates on the first"
+                    + " Monday of each month and is posted on the kitchen whiteboard.",
+                Map.of(),
+                T0));
+    var budget = 80;
+    var greedy =
+        com.integrallis.memory.core.packing.ContextAssembler.builder()
+            .header("Recalled:")
+            .budgetTokens(budget)
+            .build()
+            .assemble(ranked, "");
+    var index =
+        com.integrallis.memory.core.packing.ContextAssembler.builder()
+            .header("Recalled:")
+            .budgetTokens(budget)
+            .strategy(com.integrallis.memory.api.packing.PackingStrategy.INDEX)
+            .build()
+            .assemble(ranked, "");
+
+    assertThat(greedy.tokensUsed()).isLessThanOrEqualTo(budget);
+    assertThat(index.tokensUsed()).isLessThanOrEqualTo(budget);
+    assertThat(greedy.included().stream().map(MemoryRecord::id)).containsExactly("checklist");
+    assertThat(greedy.text()).contains("Step one: freeze the branch.");
+    assertThat(index.included().stream().map(MemoryRecord::id))
+        .containsExactly("checklist", "travel", "wifi");
+    assertThat(index.dropped()).isEmpty();
+    assertThat(index.text())
+        .contains("[checklist] (semantic) Release checklist for the payments service")
+        .contains("[travel] (semantic) Jordan's travel preferences")
+        .contains("[wifi] (semantic) Office wifi password rotation")
+        .contains(com.integrallis.memory.core.packing.ContextAssembler.INDEX_GUIDE)
+        .doesNotContain("Step one")
+        .doesNotContain("Aisle seat");
+    // The index entries are the records as stored, not their one-line projections.
+    assertThat(index.included().getFirst().content()).contains("Step one");
+    assertThat(index.text()).isNotEqualTo(greedy.text());
+  }
 }
