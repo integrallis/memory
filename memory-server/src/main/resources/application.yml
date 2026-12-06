@@ -211,6 +211,14 @@ memory:
       # claims it names (subject + predicate pattern) with a reason, journalled with the event as
       # cause, never deleted. Off by default: with it off the endpoint answers 409 and nothing changes.
       enabled: ${MEMORY_EVENTS_ENABLED:false}
+    claims:
+      # The most invalidation claims one record may hold (#503). The claim that would take a record
+      # past it is refused (409) and nothing changes; /api/v1/config reports the limit as
+      # claimsMaxPerRecord and the refusals since start as claimLimitRefusals. A record is normally
+      # closed by one claim. 64 is not a measured optimum: it leaves room for many independent
+      # invalidations and bounds the worst case (every claim retroactive) at a 1,793-byte _claims
+      # column in the vectors index, against about 280 KB at 10,000 claims when #503 was filed.
+      max-per-record: ${MEMORY_CLAIMS_MAX_PER_RECORD:64}
     isolation:
       # Agents as principals (#83). require-agent / require-session refuse a write (400) whose scope
       # lacks that component; agent-private keeps an agent's memories out of other agents' reads
