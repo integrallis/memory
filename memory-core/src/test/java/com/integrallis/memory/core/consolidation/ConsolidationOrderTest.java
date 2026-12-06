@@ -146,6 +146,44 @@ class ConsolidationOrderTest {
         .containsExactly(List.of("c1", "c2"), List.of("d1", "d2"));
   }
 
+  /** Offers the arrivals (fewer than a window) and then rebuilds the tier's pending sources. */
+  private List<List<String>> rebuild(Consolidation.Order order, String[][] arrivals) {
+    var tier = Consolidation.over(store, JOIN, EMBEDDER, SCOPE, 2, 2, "consolidation");
+    tier.order(order);
+    for (var a : arrivals) {
+      source(a[0], a[1].equals("1") ? DAY1 : DAY3, a[2]);
+      tier.onSourceStored(a[0], NOW);
+    }
+    assertThat(sections()).as("fewer than a window: nothing cut before the rebuild").isEmpty();
+    tier.rebuildPending(NOW);
+    return sections();
+  }
+
+  /**
+   * Review of #602: the rebuild path (#488) cut the whole pending window into one section under
+   * every order, so a section could hold up to {@code sectionSize x arcSize - 1} sources and cross
+   * sessions. It now cuts as the order does.
+   */
+  @Test
+  void aRebuildUnderEventTimeCutsSectionsOfTheSectionSizeInEventOrder() {
+    String[][] arrivals = {{"a1", "3", "S3"}, {"b1", "1", "S1"}, {"b2", "1", "S1"}};
+    assertThat(rebuild(Consolidation.Order.EVENT_TIME, arrivals))
+        .containsExactly(List.of("b1", "b2"), List.of("a1"));
+  }
+
+  @Test
+  void aRebuildUnderSessionNeverLetsASectionCrossASession() {
+    String[][] arrivals = {{"c1", "1", "S1"}, {"d1", "1", "S2"}, {"c2", "1", "S1"}};
+    assertThat(rebuild(Consolidation.Order.SESSION, arrivals))
+        .containsExactly(List.of("c1", "c2"), List.of("d1"));
+  }
+
+  @Test
+  void aRebuildUnderArrivalStillCondensesTheWholeTailInOneSection() {
+    String[][] arrivals = {{"a1", "3", "S3"}};
+    assertThat(rebuild(Consolidation.Order.ARRIVAL, arrivals)).containsExactly(List.of("a1"));
+  }
+
   @Test
   void theOrderParsesFromItsConfigNameAndRefusesAnUnknownOne() {
     for (var order : Consolidation.Order.values()) {
