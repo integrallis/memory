@@ -158,7 +158,7 @@ public final class Consolidation {
    * both: up to {@code sectionSize x arcSize - 1} sources wait unsummarised instead of {@code
    * sectionSize - 1}, and a source arriving after a later-dated section was cut cannot be placed
    * before it. Unmeasured beyond the deterministic leg of C14; arrival stays the default. {@link
-   * #rebuildPending} is not changed by the order.
+   * #rebuildPending} cuts what waits the same way under these two orders (review of #602).
    */
   public enum Order {
     ARRIVAL,
@@ -1008,8 +1008,9 @@ public final class Consolidation {
    * sources are condensed by the tier that owns them. The pending sources become one section, as a
    * flush makes of a tail; an arc and the global follow only at the tier's own cadence (when the
    * sections waiting reach the arc size), not forced as {@link #flush} forces them, so a rebuild
-   * costs one summariser call per tier in the common case. Derives nothing when no source is
-   * pending, so a second call writes nothing. Returns derived ids.
+   * costs one summariser call per tier in the common case. Under {@link Order#EVENT_TIME} and
+   * {@link Order#SESSION} the pending sources are cut as that order cuts them instead. Derives
+   * nothing when no source is pending, so a second call writes nothing. Returns derived ids.
    */
   public List<String> rebuildPending(Instant now) {
     Objects.requireNonNull(now, "now");
@@ -1021,6 +1022,20 @@ public final class Consolidation {
             return List.of();
           }
           var derived = new ArrayList<String>();
+          if (order != Order.ARRIVAL) {
+            // Under event-time or session (review of #602) the pending window is cut as the order
+            // cuts it: sections of at most sectionSize, in event order, never across a session
+            // under SESSION. One section of the whole window would hold up to
+            // sectionSize x arcSize - 1 sources and break both.
+            while (!pendingSources.isEmpty()) {
+              derived.add(deriveSection(nextOrderedSection(), now));
+              if (pendingSections.size() >= arcSize) {
+                derived.add(deriveArc(now));
+                derived.add(refreshGlobal(now));
+              }
+            }
+            return List.copyOf(derived);
+          }
           // The whole pending tail, as documented above (#488): one summariser call per tier.
           derived.add(deriveSection(now, pendingSources.size()));
           if (pendingSections.size() >= arcSize) {
