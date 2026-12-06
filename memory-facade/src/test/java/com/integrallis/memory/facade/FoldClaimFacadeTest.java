@@ -259,6 +259,91 @@ class FoldClaimFacadeTest {
   }
 
   /**
+   * Review of #564: {@code Memory.secured()} is public, so a library caller can hand {@code
+   * SecuredMemoryStore.invalidate} a claim it built: SUPERSEDED, caused by the section's content
+   * hash and naming the section, the exact shape of a fold. The secured store refuses a claim
+   * stating a cause hash, which only the engine writes; nothing is retired, and forgetting the
+   * Lisbon turn brings back nothing.
+   */
+  @ParameterizedTest
+  @EnumSource(
+      value = DerivedSourcePolicy.class,
+      names = {"FLAG", "RETIRE_EXCLUSIVE"})
+  void aFoldClaimACallerBuiltIsRefusedByTheSecuredStore(DerivedSourcePolicy policy) {
+    memory.engine().derivedSourcePolicy(policy);
+    var lisbonTurn = promote("I moved to Lisbon.", "I bought a red bike.");
+    advance();
+    var episodes = currentEpisodes();
+    var dropped = new java.util.ArrayList<java.lang.ref.WeakReference<Consolidation>>();
+    var sectionId = condenseInATierThenDropIt(episodes, dropped);
+    collect(dropped.getFirst());
+    var section = record(sectionId);
+    advance();
+    for (var episode : episodes) {
+      var built =
+          com.integrallis.memory.api.temporal.InvalidationClaim.causedBy(
+                  clock.now,
+                  InvalidationReason.SUPERSEDED,
+                  section.contentHash(),
+                  SELF.id(),
+                  clock.now)
+              .withProvenance(sectionId);
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> memory.secured().invalidate(SELF, JORDAN, episode.id(), built))
+          .as("a caller may not state a cause hash")
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThat(isCurrent(record(episode.id()))).as("nothing was retired").isTrue();
+    }
+    advance();
+
+    var result = forget(lisbonTurn);
+
+    assertThat(result.reinstated()).isEmpty();
+    assertThat(result.unfolded()).doesNotContain(sectionId);
+    assertThat(current())
+        .filteredOn(r -> r.metadata().containsKey(EngineProvenance.UNFOLDED_FROM))
+        .isEmpty();
+  }
+
+  /**
+   * Review of #564: a claim handed to the secured store names its writer; a caller may not write
+   * one in another writer's name (a fold's, the cascade's, another principal's). The facade's own
+   * paths all name the principal.
+   */
+  @ParameterizedTest
+  @EnumSource(
+      value = DerivedSourcePolicy.class,
+      names = {"FLAG", "RETIRE_EXCLUSIVE"})
+  void aClaimInAnotherWritersNameIsRefusedByTheSecuredStore(DerivedSourcePolicy policy) {
+    memory.engine().derivedSourcePolicy(policy);
+    promote("I moved to Lisbon.");
+    var episode = currentEpisodes().getFirst();
+    advance();
+    for (var writer : List.of("maintenance", "derivation", "someone-else")) {
+      var built =
+          com.integrallis.memory.api.temporal.InvalidationClaim.of(
+              clock.now, InvalidationReason.RETRACTED, writer, clock.now);
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> memory.secured().invalidate(SELF, JORDAN, episode.id(), built))
+          .as("a claim written as %s", writer)
+          .isInstanceOf(
+              com.integrallis.memory.security.SecuredMemoryStore.AccessDeniedException.class);
+    }
+    assertThat(isCurrent(record(episode.id()))).isTrue();
+    // The principal's own claim is accepted.
+    assertThat(
+            memory
+                .secured()
+                .invalidate(
+                    SELF,
+                    JORDAN,
+                    episode.id(),
+                    com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                        clock.now, InvalidationReason.RETRACTED, SELF.id(), clock.now)))
+        .isTrue();
+  }
+
+  /**
    * Compaction genuinely folded both episodes into a summary; the caller then also retracts the
    * bike episode citing that summary. Forgetting the Lisbon turn un-folds the summary, but the bike
    * was retracted by the caller as well as folded: it stays retracted.
