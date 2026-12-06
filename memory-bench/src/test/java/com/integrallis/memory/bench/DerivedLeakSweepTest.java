@@ -603,6 +603,7 @@ class DerivedLeakSweepTest {
       System.clearProperty("leak.budgetSeconds");
     }
     assertThat(out).doesNotExist();
+  }
 
   // --- C14 (#282): the tier's section order ----------------------------------------------
 
@@ -657,19 +658,6 @@ class DerivedLeakSweepTest {
     // The order changes the tier, not the forget: the ordered arm still stops nothing under off.
     assertThat(DerivedLeakSweep.measure(interleaved(), TIER, "off@event-time"))
         .containsEntry("leakAll", 1);
-  }
-
-  @Test
-  void theOrderingStopRuleEndsARunBeforeTheNextCell() {
-    var saved = DerivedLeakSweep.orderingDeadlineNanos;
-    try {
-      DerivedLeakSweep.orderingDeadlineNanos = System.nanoTime() - 1;
-      assertThatThrownBy(() -> DerivedLeakSweep.measure(interleaved(), TIER, "off@event-time"))
-          .isInstanceOf(IllegalStateException.class)
-          .hasMessageContaining("stop rule");
-    } finally {
-      DerivedLeakSweep.orderingDeadlineNanos = saved;
-    }
   }
 
   // --- C16 (#283): the section-size sweep -------------------------------------------------

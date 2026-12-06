@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # C14 (#282): DerivedLeakSweep with the tier cut in arrival, event-time and session order, policies
 # off and b-rederive, stage 0's tiers and sample. MEMORY_DATASETS names the memory-datasets
-# directory (default: beside the repository). Stop rule (README): the sweep stops itself before a
-# cell once 5,400 s have passed and writes no result; the Gradle client is killed at 5,700 s.
+# directory (default: beside the repository). Stop rule (README): the sweep stops itself once
+# 5,400 s have passed and writes no result (leak.budgetSeconds, checked per segment, which replaced
+# this record's own leak.wallSeconds when #278's budget landed on main); the Gradle client is
+# killed at 5,700 s.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -27,7 +29,7 @@ start=$(date +%s)
     -PleakOut=benchmark-results/2026-12-05-282-event-time-sections/raw \
     -PleakLabel=orders \
     -PleakPolicies=off,off@event-time,off@session,b-rederive,b-rederive@event-time,b-rederive@session \
-    -PleakWallSeconds=5400 \
+    -PleakBudgetSeconds=5400 \
     -PleakProtocol=benchmark-results/2026-12-05-282-event-time-sections/README.md) 2>&1 \
     | python3 "$ROOT/memory-bench/harness/home_paths.py" filter | tee "$RAW/run.log"
 status=${PIPESTATUS[0]}
