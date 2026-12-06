@@ -59,6 +59,13 @@ import org.springframework.ai.session.compaction.CompactionTrigger;
  * uses only the capture advisor, or session advisors on a service this does not decorate, is
  * captured by the advisor. On a failed model call the user turn captured from the log is marked
  * failed (#296).
+ *
+ * <p>A returned call is matched by the id Spring AI's session advisors store its message under,
+ * which they put in the call's context; a chain that carries no such id (a {@code
+ * SessionTurnAdvisor} without {@code SessionMemoryAdvisor}) and a failed call fall back to the
+ * conversation's latest capture since the call began, so two such calls on one conversation at once
+ * can still be told apart wrongly. What is remembered for the hand-off leaves with the session: on
+ * its delete, its expiry and its erasure ({@link MemorySessionRepository#onRemoved}).
  */
 public final class SessionEventCapture
     implements SessionServiceDecorator, ConversationCaptureAdvisor.CapturedElsewhere {
@@ -106,6 +113,9 @@ public final class SessionEventCapture
       Memory memory, MemorySessionRepository repository, String defaultSubject, Clock clock) {
     this.turns = new WorkingMemoryTurns(memory, repository, defaultSubject);
     this.clock = Objects.requireNonNull(clock, "clock");
+    // A session the repository removes (deleted, expired, erased) takes what was remembered of its
+    // turns with it (third review).
+    repository.onRemoved(removed -> prune(removed::equals));
   }
 
   @Override
@@ -216,7 +226,15 @@ public final class SessionEventCapture
     public int deleteExpiredSessions(Instant before) {
       var deleted = delegate.deleteExpiredSessions(before);
       if (deleted > 0) {
-        prune(id -> delegate.findById(id) == null);
+        // For a delegate whose repository does not report removals: look the sessions up first,
+        // never while holding the hand-off's monitor.
+        var gone = new java.util.HashSet<String>();
+        for (var id : java.util.List.copyOf(latest.keySet())) {
+          if (delegate.findById(id) == null) {
+            gone.add(id);
+          }
+        }
+        prune(gone::contains);
       }
       return deleted;
     }
