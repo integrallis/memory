@@ -192,7 +192,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
   settings. `PackingStrategy.INDEX` injects one line per memory (`[id] (type) first line`) instead
   of the body, to be opened by id through the existing read path; `GREEDY` (whole memories) stays
   the default, and the budget defaults to 0 (no ceiling). Reached through
-  `Memory.Builder.contextPacking` and `Memory.packContext`; the server's new
+  `Memory.Builder.contextPacking` and `Memory.packContext(who, ranked)`, which leaves out what `who` may not read (`mayRead`); the server's new
   `POST /api/v1/memories/context` (the `/search` page, packed) under `memory.server.context.packing`
   and `memory.server.context.budget-tokens`, reported on `/api/v1/config` as `contextPacking` and
   `contextBudgetTokens`; and the Spring AI starter's `integrallis.memory.recall.budget-tokens` and
