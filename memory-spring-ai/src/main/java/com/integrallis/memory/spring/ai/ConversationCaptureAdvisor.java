@@ -95,11 +95,26 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   /** A user turn this advisor recorded, and where, so a failed call can settle exactly it. */
   private record Recorded(MemoryScope scope, MemoryMessage message) {}
 
+  /**
+   * Says, from a request's context, that another path captures this call's turns, so this advisor
+   * records nothing for it (#446): Spring AI Session's event log, when memory-spring-ai-session
+   * captures from it, so that one turn is never captured twice. A call this answers {@code false}
+   * for is captured as before.
+   */
+  @FunctionalInterface
+  public interface CapturedElsewhere {
+    /** Whether the call whose request context this is has its turns captured by another path. */
+    boolean test(Map<String, Object> context);
+  }
+
+  private final CapturedElsewhere capturedElsewhere;
+
   private ConversationCaptureAdvisor(Builder builder) {
     this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
     this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
     this.clock = Objects.requireNonNull(builder.clock, "clock");
     this.order = builder.order;
+    this.capturedElsewhere = Objects.requireNonNull(builder.capturedElsewhere, "capturedElsewhere");
   }
 
   public static Builder builder() {
@@ -174,6 +189,9 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
 
   @Override
   public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
+    if (capturedElsewhere.test(response.context())) {
+      return response;
+    }
     var text = assistantText(response);
     if (!text.isBlank()) {
       record(response.context(), MemoryMessage.Role.ASSISTANT, text);
@@ -188,6 +206,9 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
    */
   @Override
   public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+    if (capturedElsewhere.test(request.context())) {
+      return chain.nextCall(request);
+    }
     var recorded = recordUser(request);
     ChatClientResponse response;
     try {
@@ -208,6 +229,9 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   @Override
   public Flux<ChatClientResponse> adviseStream(
       ChatClientRequest request, StreamAdvisorChain chain) {
+    if (capturedElsewhere.test(request.context())) {
+      return chain.nextStream(request);
+    }
     var recorded = recordUser(request);
     Flux<ChatClientResponse> responses;
     try {
@@ -230,6 +254,9 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   // ------------------------------------------------------------------
 
   private Optional<Recorded> recordUser(ChatClientRequest request) {
+    if (capturedElsewhere.test(request.context())) {
+      return Optional.empty();
+    }
     var text = latestUserText(request);
     if (text.isBlank()) {
       return Optional.empty();
@@ -294,6 +321,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     private Function<Map<String, Object>, MemoryScope> scopes;
     private Clock clock = Clock.systemUTC();
     private int order = DEFAULT_ORDER;
+    private CapturedElsewhere capturedElsewhere = context -> false;
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = sessions;
@@ -330,6 +358,15 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
      */
     public Builder order(int order) {
       this.order = order;
+      return this;
+    }
+
+    /**
+     * Calls whose turns another path captures, which this advisor then leaves alone (#446). By
+     * default none: every call is captured here.
+     */
+    public Builder capturedElsewhere(CapturedElsewhere capturedElsewhere) {
+      this.capturedElsewhere = Objects.requireNonNull(capturedElsewhere, "capturedElsewhere");
       return this;
     }
 

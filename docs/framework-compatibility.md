@@ -110,6 +110,13 @@ forgotten turn, or one from before an erasure, from coming back, and an erasure 
 principal's Spring AI sessions. The `CompactionForwarding` bean wraps a strategy where the application configures
 compaction: `SessionAdvisors.builder(service).compaction(trigger, forwarding.wrap(strategy))`.
 
+With `memory-spring-ai-session` and Spring AI's session auto-configuration, turns are captured from
+the session's event log rather than by `ConversationCaptureAdvisor` (#446): `SessionEventCapture`
+decorates the `SessionService` and appends every message event it records to working memory, and
+the capture advisor leaves every call that names a conversation, so a turn is captured once.
+Memory's recall and promotion are written into the log as `MEMORY.RECALL` and `MEMORY.ADMIT`
+events, which are not messages and so never enter the view a model is sent.
+
 ## A failed model call (#296)
 
 Both adapters capture the user's turn into working memory around a model call. When the call fails,

@@ -4,6 +4,26 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Spring AI Session: capture from the session event log; memory's actions as custom events
+  (#446). With `memory-spring-ai-session`, `SessionEventCapture` is a `SessionServiceDecorator`
+  that Spring AI's `SessionServiceAutoConfiguration` applies to the `SessionService` it builds:
+  every message event the service appends (messages, tool calls, tool results) is appended to the
+  session's working memory once the append succeeded, the event id as the turn id, so a compaction
+  forwarding (#445) never writes it again. The capture advisor is told to leave every call that
+  names a conversation once that decorator is in place
+  (`ConversationCaptureAdvisor.CapturedElsewhere`, a new builder option and auto-configured from
+  any such bean), so one path captures a call, never both; a call that names no conversation, or
+  an application that builds its own `SessionService`, stays with the advisor.
+  `integrallis.memory.session.capture.enabled=false` hands capture back to the advisor. Recall and
+  promotion are written into the session log as `MEMORY.RECALL` (query, segment, injected ids and
+  ranks; the secured recall API returns no scores) and `MEMORY.ADMIT` (the promotion's counts;
+  promotion reports no ids) events, which `getEvents` returns and `getActiveMessages` and the
+  model's prompt never hold. `MemoryRecallAdvisor.RecallListener` is a new builder option, called
+  once a call returns and auto-configured from any such bean; `SessionPromotion.promote(sessionId)`
+  is the integration's promotion entry point. Without those beans nothing changes for
+  `memory-spring-ai` users. `SessionCaptureTest`, `CaptureHandoffAndRecallListenerTest` (every
+  supported Spring AI line).
+
 - Spring AI Session: compaction forwards what it drops into working memory (#445).
   `ForwardingCompactionStrategy`, test-only since #43, is production code in
   `memory-spring-ai-session`: it delegates to the application's `CompactionStrategy` and appends

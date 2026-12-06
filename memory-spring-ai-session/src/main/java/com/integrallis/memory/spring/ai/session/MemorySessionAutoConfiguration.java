@@ -158,4 +158,35 @@ public class MemorySessionAutoConfiguration {
       }
     };
   }
+
+  /**
+   * Writes what the recall advisor put in front of the model for a session call into the session's
+   * log, as a {@code MEMORY.RECALL} event (#446). Installed on the auto-configured recall advisor.
+   */
+  @Bean
+  @ConditionalOnMissingBean
+  public SessionRecallEvents sessionRecallEvents(
+      org.springframework.beans.factory.ObjectProvider<
+              org.springframework.ai.session.SessionService>
+          service) {
+    return new SessionRecallEvents(service::getIfAvailable);
+  }
+
+  /**
+   * Promotes a session's working memory and logs the admission in the session as a {@code
+   * MEMORY.ADMIT} event (#446).
+   */
+  @Bean
+  @ConditionalOnBean({Memory.class, MemorySessionRepository.class})
+  @ConditionalOnMissingBean
+  public SessionPromotion sessionPromotion(
+      Memory memory,
+      MemorySessionRepository repository,
+      MemoryProperties properties,
+      org.springframework.beans.factory.ObjectProvider<
+              org.springframework.ai.session.SessionService>
+          service) {
+    return new SessionPromotion(
+        memory, repository, properties.getSubject(), service::getIfAvailable);
+  }
 }
