@@ -128,7 +128,7 @@ maintenance runs. `/api/v1/config` reports the setting as `profile.lifecycle.dec
 type's resulting constants as `type.<id>.ttl` and `type.<id>.forgetting`.
 
 Every value is unmeasured as a default. Under the reference constants, E119 measured episodic
-and workflow gold survival below 100 % on both datasets (`benchmark-results/EVIDENCE.md`,
+and workflow gold that did not all survive on either dataset (`benchmark-results/EVIDENCE.md`,
 `benchmark-results/2026-11-04-w3.8-gold-survival/`), which is why every built-in type ships
 timeless.
 
