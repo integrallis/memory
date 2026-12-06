@@ -363,6 +363,10 @@ class CliParityTest {
             List.of("config", "-o", "json"),
             List.of("config", "--show-source", "-o", "json"),
             List.of("config", "--local", "--show-source", "-o", "json"),
+            // #468: retrieval settings this server matches (its defaults) pass in remote mode and
+            // apply in embedded mode, so both report the same shape.
+            List.of(
+                "--fusion", "rrf", "--intent-gate", "off", "config", "--show-source", "-o", "json"),
             List.of("config", "-o", "ndjson"),
             List.of("config", "--bogus", "-o", "json")));
     cases.put("memory profile", List.of(List.of("profile", "-o", "json")));
@@ -795,6 +799,62 @@ class CliParityTest {
         run(remoteHome, List.of("--server", server, "recall", "242 canary", "-o", "json"));
     assertThat(recalled.exit()).isZero();
     assertThat(recalled.out()).doesNotContain("canary");
+  }
+
+  /**
+   * #468: the retrieval settings (fusion, rerank, the difficulty and intent gates) are the server's
+   * in remote mode, and memory-server reads the same environment variables, so a setting given with
+   * {@code --server}, from a flag, the environment or a profile, is checked against the server's
+   * /api/v1/config like a #242 policy variable: one that matches passes, one the server contradicts
+   * is a usage error naming it and what the server reports, before the command runs.
+   */
+  @Test
+  void aRetrievalSettingTheServerContradictsIsRefused() {
+    var server = "http://127.0.0.1:" + port;
+    var matching =
+        run(
+            remoteHome,
+            List.of(
+                "--server",
+                server,
+                "--fusion",
+                "rrf",
+                "--rerank=false",
+                "--intent-gate",
+                "off",
+                "config",
+                "-o",
+                "json"));
+    assertThat(matching.exit()).as(matching.err()).isZero();
+
+    var fusion =
+        run(
+            remoteHome,
+            List.of("--server", server, "--fusion", "additive", "recall", "x", "-o", "json"));
+    assertThat(fusion.exit()).isEqualTo(2);
+    assertThat(fusion.err()).contains("retrieval.fusion").contains("additive").contains("rrf");
+
+    var rerank =
+        run(
+            remoteHome,
+            List.of("--server", server, "recall", "x", "-o", "json"),
+            true,
+            Map.of("MEMORY_RERANK", "true"));
+    assertThat(rerank.exit()).isEqualTo(2);
+    assertThat(rerank.err()).contains("rerank.enabled").contains("MEMORY_RERANK");
+
+    var embedded =
+        run(
+            embeddedHome,
+            List.of(
+                "--store",
+                temp.resolve("retrieval-store").toString(),
+                "--fusion",
+                "additive",
+                "config",
+                "-o",
+                "json"));
+    assertThat(embedded.exit()).as(embedded.err()).isZero();
   }
 
   private Run run(Path home, List<String> args, boolean withToken) {
