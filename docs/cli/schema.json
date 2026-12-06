@@ -64,6 +64,18 @@
     "name" : "MEMORY_OUTPUT",
     "sets" : "-o"
   }, {
+    "name" : "MEMORY_RETRIEVAL_FUSION",
+    "sets" : "--fusion"
+  }, {
+    "name" : "MEMORY_RERANK",
+    "sets" : "--rerank"
+  }, {
+    "name" : "MEMORY_RERANK_DIFFICULTY_GATE",
+    "sets" : "--rerank-difficulty-gate"
+  }, {
+    "name" : "MEMORY_RETRIEVAL_INTENT_GATE",
+    "sets" : "--intent-gate"
+  }, {
     "name" : "MEMORY_TOKEN",
     "sets" : "remote: the server's API token, sent as Authorization: Bearer (else MEMORY_TOKEN_FILE, $MEMORY_HOME/token, ~/.memory/token, the last two to a loopback server only)"
   }, {
@@ -157,6 +169,32 @@
       "global" : true,
       "takesValue" : false,
       "description" : "Send a token named by MEMORY_TOKEN or MEMORY_TOKEN_FILE over plain http to a non-loopback server, which is refused otherwise (#253). A flag only: no profile or environment variable sets it."
+    }, {
+      "names" : [ "--fusion" ],
+      "global" : true,
+      "takesValue" : true,
+      "label" : "FUSION",
+      "values" : [ "rrf", "additive", "adaptive" ],
+      "description" : "Embedded recall: fuse the semantic and lexical rankings by rrf, additive, adaptive (env MEMORY_RETRIEVAL_FUSION, profile key retrieval.fusion; default rrf)."
+    }, {
+      "names" : [ "--rerank" ],
+      "global" : true,
+      "takesValue" : true,
+      "label" : "BOOL",
+      "description" : "Embedded recall: rerank after fusion with the MS MARCO MiniLM-L6 cross-encoder, fetched and verified on first use; --rerank=false turns it off (env MEMORY_RERANK, profile key rerank.enabled; default off)."
+    }, {
+      "names" : [ "--rerank-difficulty-gate" ],
+      "global" : true,
+      "takesValue" : true,
+      "label" : "COSINE",
+      "description" : "Embedded recall: skip the reranker when the best semantic score served is at or above COSINE, in [0, 1]; 0 is off and needs --rerank otherwise (env MEMORY_RERANK_DIFFICULTY_GATE, profile key rerank.difficulty-gate; default 0)."
+    }, {
+      "names" : [ "--intent-gate" ],
+      "global" : true,
+      "takesValue" : true,
+      "label" : "GATE",
+      "values" : [ "off", "heuristic" ],
+      "description" : "Embedded recall: off, heuristic; heuristic skips the reranker on a temporal or contradiction query and needs --rerank (env MEMORY_RETRIEVAL_INTENT_GATE, profile key retrieval.intent-gate; default off)."
     }, {
       "names" : [ "-h", "--help" ],
       "global" : false,
@@ -901,7 +939,7 @@
     "subcommands" : [ ]
   }, {
     "path" : "memory profile",
-    "description" : "Named connection settings: a backend (--store or --server) and an identity (--tenant, --user, --agent). Profiles are files under $MEMORY_HOME/profiles, readable by their owner only.",
+    "description" : "Named connection settings: a backend (--store or --server), an identity (--tenant, --user, --agent) and retrieval settings (--fusion, --rerank, --rerank-difficulty-gate, --intent-gate). Profiles are files under $MEMORY_HOME/profiles, readable by their owner only.",
     "options" : [ {
       "names" : [ "-h", "--help" ],
       "global" : false,
@@ -917,7 +955,7 @@
     "subcommands" : [ "create", "use", "list", "show" ]
   }, {
     "path" : "memory profile create",
-    "description" : "Save the connection flags given on this command line (--store or --server, --tenant, --user, --agent) as a profile. Flags not given are not saved; they resolve as usual when the profile is used.",
+    "description" : "Save the connection and retrieval flags given on this command line (--store or --server, --tenant, --user, --agent, --fusion, --rerank, --rerank-difficulty-gate, --intent-gate) as a profile. Flags not given are not saved; they resolve as usual when the profile is used.",
     "options" : [ {
       "names" : [ "--force" ],
       "global" : false,

@@ -1,0 +1,376 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.cli;
+
+import com.integrallis.memory.api.inference.IntentClassifier;
+import com.integrallis.memory.api.query.FusionType;
+import com.integrallis.memory.api.query.RetrievalSettings;
+import com.integrallis.memory.core.inference.HeuristicIntentClassifier;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.SortedMap;
+import java.util.function.Supplier;
+
+/**
+ * The retrieval switches the embedded backend reaches (#468): fusion, the reranker, the difficulty
+ * gate and the intent gate, named and validated as memory-server names and validates them.
+ *
+ * <p>Each is a setting like {@code tenant}: a global flag, an environment variable, a profile key,
+ * then a default, reported by {@code config} with where it came from. The profile keys are the
+ * server's property names without {@code memory.server.} ({@code retrieval.fusion}, {@code
+ * rerank.enabled}, {@code rerank.difficulty-gate}, {@code retrieval.intent-gate}) and the variables
+ * are the ones memory-server's {@code application.yml} reads for them, so one shell can configure
+ * both. The defaults are the server's: RRF, no reranker, gate 0 (off), intent gate off.
+ *
+ * <p>The server's rules, applied in embedded mode as usage errors naming the setting and its
+ * source: an unknown value is refused; a difficulty gate outside [0, 1] is refused; a difficulty
+ * gate or the heuristic intent gate without the reranker is refused, because the gate's only effect
+ * is skipping the reranker; {@code intent-gate=model} is refused, because no model-backed intent
+ * classifier exists. The server also refuses a non-default fusion over a single retriever and a
+ * difficulty gate over lexical-only retrieval; the embedded backend always retrieves hybrid (the
+ * CLI has no retrieval-mode setting), so neither configuration can arise here.
+ *
+ * <p>With {@code --server} the settings are the server's to apply. A setting given in that mode is
+ * an expectation, checked against the server's {@code /api/v1/config} as a #242 policy variable is
+ * ({@link #check}): one that matches passes, one that does not is a usage error before the command
+ * runs. The cross-setting rules are left to the server there, which enforces them on its own
+ * configuration: a lone {@code --rerank-difficulty-gate 0.5} is a fair expectation of a server
+ * whose reranker is on.
+ *
+ * @param fusion how the semantic and lexical rankings are fused
+ * @param rerank whether recall reranks after fusion
+ * @param difficultyGate the semantic score at or above which the reranker is skipped; 0 is off
+ * @param intentGate whether the heuristic intent gate is installed
+ */
+record RetrievalOptions(
+    FusionType fusion, boolean rerank, float difficultyGate, boolean intentGate) {
+
+  /** The fusion setting, as memory-server's {@code memory.server.retrieval.fusion}. */
+  static final String FUSION = "retrieval.fusion";
+
+  /** Whether to rerank, as memory-server's {@code memory.server.rerank.enabled}. */
+  static final String RERANK = "rerank.enabled";
+
+  /** The difficulty gate, as memory-server's {@code memory.server.rerank.difficulty-gate}. */
+  static final String GATE = "rerank.difficulty-gate";
+
+  /** The intent gate, as memory-server's {@code memory.server.retrieval.intent-gate}. */
+  static final String INTENT = "retrieval.intent-gate";
+
+  /** Each setting's environment variable, the one memory-server reads, in reporting order. */
+  static final Map<String, String> VARIABLES =
+      ordered(
+          FUSION, "MEMORY_RETRIEVAL_FUSION",
+          RERANK, "MEMORY_RERANK",
+          GATE, "MEMORY_RERANK_DIFFICULTY_GATE",
+          INTENT, "MEMORY_RETRIEVAL_INTENT_GATE");
+
+  /** Each setting's global flag. */
+  static final Map<String, String> FLAGS =
+      ordered(
+          FUSION, "--fusion",
+          RERANK, "--rerank",
+          GATE, "--rerank-difficulty-gate",
+          INTENT, "--intent-gate");
+
+  /** Each setting's default, memory-server's, normalised as a value given is. */
+  static final Map<String, String> DEFAULTS =
+      ordered(
+          FUSION, "rrf",
+          RERANK, "false",
+          GATE, "0.0",
+          INTENT, "off");
+
+  /**
+   * Candidates fetched per result for the reranker to order: memory-server's default {@code
+   * memory.server.rerank.over-fetch}. Not a CLI setting.
+   */
+  static final int RERANK_OVER_FETCH = 3;
+
+  private static Map<String, String> ordered(String... pairs) {
+    var map = new LinkedHashMap<String, String>();
+    for (var i = 0; i < pairs.length; i += 2) {
+      map.put(pairs[i], pairs[i + 1]);
+    }
+    return Collections.unmodifiableMap(map);
+  }
+
+  /** {@code --fusion}'s completion candidates. */
+  static final class FusionCandidates extends ArrayList<String> {
+    private static final long serialVersionUID = 1L;
+
+    FusionCandidates() {
+      super(List.of("rrf", "additive", "adaptive"));
+    }
+  }
+
+  /** {@code --intent-gate}'s completion candidates: the values accepted. */
+  static final class IntentCandidates extends ArrayList<String> {
+    private static final long serialVersionUID = 1L;
+
+    IntentCandidates() {
+      super(List.of("off", "heuristic"));
+    }
+  }
+
+  /**
+   * Normalises and validates the retrieval settings in {@code values}, in place. A value absent
+   * from {@code values} (null) is left alone: in remote mode an unset setting is the server's.
+   *
+   * @param values the settings, keyed as {@link #VARIABLES} keys them
+   * @param sources where each came from, for naming it in an error
+   * @param embedded whether the settings configure a store this process opens, which also applies
+   *     the rules that relate one setting to another
+   * @throws CliException usage, naming the setting and where it came from
+   */
+  static void validate(Map<String, String> values, Map<String, String> sources, boolean embedded) {
+    var fusion = values.get(FUSION);
+    if (fusion != null) {
+      values.put(FUSION, fusion(fusion, describe(FUSION, sources)).name().toLowerCase(Locale.ROOT));
+    }
+    var rerank = values.get(RERANK);
+    if (rerank != null) {
+      values.put(RERANK, String.valueOf(bool(rerank, describe(RERANK, sources))));
+    }
+    var gate = values.get(GATE);
+    if (gate != null) {
+      values.put(GATE, String.valueOf(gate(gate, describe(GATE, sources))));
+    }
+    var intent = values.get(INTENT);
+    if (intent != null) {
+      values.put(INTENT, intent(intent, describe(INTENT, sources)));
+    }
+    if (!embedded) {
+      return;
+    }
+    var reranks = Boolean.parseBoolean(values.get(RERANK));
+    if (!reranks && Float.parseFloat(values.get(GATE)) > 0.0f) {
+      throw CliException.usage(
+          GATE
+              + "="
+              + values.get(GATE)
+              + " ("
+              + describe(GATE, sources)
+              + ") needs "
+              + RERANK
+              + "=true ("
+              + FLAGS.get(RERANK)
+              + "): the gate only decides when to skip the reranker, so with no reranker it would"
+              + " do nothing");
+    }
+    if (!reranks && "heuristic".equals(values.get(INTENT))) {
+      throw CliException.usage(
+          INTENT
+              + "=heuristic ("
+              + describe(INTENT, sources)
+              + ") needs "
+              + RERANK
+              + "=true ("
+              + FLAGS.get(RERANK)
+              + "): the gate only decides when to skip the reranker, so with no reranker it would"
+              + " do nothing");
+    }
+  }
+
+  /**
+   * The validated options of embedded settings.
+   *
+   * @param settings resolved settings in embedded mode; a retrieval setting they do not hold takes
+   *     its default
+   */
+  static RetrievalOptions of(Settings settings) {
+    var values = settings.values();
+    java.util.function.Function<String, String> value =
+        key -> Optional.ofNullable(values.get(key)).orElse(DEFAULTS.get(key));
+    return new RetrievalOptions(
+        FusionType.valueOf(value.apply(FUSION).toUpperCase(Locale.ROOT)),
+        Boolean.parseBoolean(value.apply(RERANK)),
+        Float.parseFloat(value.apply(GATE)),
+        "heuristic".equals(value.apply(INTENT)));
+  }
+
+  /** {@code base} with this fusion and difficulty gate. */
+  RetrievalSettings applyTo(RetrievalSettings base) {
+    return base.withFusionType(fusion).withDifficultyGateThreshold(difficultyGate);
+  }
+
+  /** The intent classifier to install, or null for none. */
+  IntentClassifier intentClassifier() {
+    return intentGate ? new HeuristicIntentClassifier() : null;
+  }
+
+  /**
+   * The settings as memory-server's {@code /api/v1/config} reports them, under its keys: {@code
+   * fusion}, {@code rerank}, {@code rerankModel}, {@code rerankDifficultyGate} (blank with the
+   * reranker off, as the server's) and {@code intentGate}.
+   *
+   * @param rerankModel what reranks when rerank is on
+   */
+  Map<String, String> reported(String rerankModel) {
+    var reported = new LinkedHashMap<String, String>();
+    reported.put("fusion", fusion.name().toLowerCase(Locale.ROOT));
+    reported.put("intentGate", intentGate ? "heuristic" : "off");
+    reported.put("rerank", String.valueOf(rerank));
+    reported.put("rerankModel", rerankModel);
+    reported.put("rerankDifficultyGate", rerank ? String.valueOf(difficultyGate) : "");
+    return reported;
+  }
+
+  /**
+   * Checks every retrieval setting given (by a flag, the environment or a profile) against what the
+   * server reports, fetched once and only when one is given.
+   *
+   * @param settings the resolved settings in remote mode
+   * @param server the server, for the message
+   * @param reported the server's {@code /api/v1/config}
+   * @throws CliException a usage error naming each setting the server does not confirm
+   */
+  static void check(Settings settings, URI server, Supplier<SortedMap<String, String>> reported) {
+    var given =
+        VARIABLES.keySet().stream().filter(key -> settings.values().get(key) != null).toList();
+    if (given.isEmpty()) {
+      return;
+    }
+    var config = reported.get();
+    var mismatches = new ArrayList<String>();
+    for (var key : given) {
+      var expected = settings.values().get(key);
+      var actual = serverValue(key, config);
+      var named = key + "=" + expected + " (" + describe(key, settings.sources()) + ")";
+      if (actual.isEmpty()) {
+        mismatches.add(
+            named
+                + " cannot be confirmed: the server's /api/v1/config does not report "
+                + configKey(key));
+      } else if (!expected.equals(actual.get())) {
+        mismatches.add(
+            named + ", but the server reports " + configKey(key) + " '" + actual.get() + "'");
+      }
+    }
+    if (!mismatches.isEmpty()) {
+      throw CliException.usage(
+          String.join("; ", mismatches)
+              + ". With --server the retrieval settings are the server's to apply ("
+              + server
+              + "), so a setting given here is checked against it and every command is refused"
+              + " while one differs. Leave it out, or run `memory --server "
+              + server
+              + " config` to read what the server applies.");
+    }
+  }
+
+  private static String configKey(String key) {
+    return switch (key) {
+      case FUSION -> "fusion";
+      case RERANK -> "rerank";
+      case GATE -> "rerankDifficultyGate";
+      default -> "intentGate";
+    };
+  }
+
+  /** What the server reports for {@code key}, normalised as a value given here is. */
+  private static Optional<String> serverValue(String key, SortedMap<String, String> config) {
+    var raw = config.get(configKey(key));
+    if (raw == null) {
+      return Optional.empty();
+    }
+    var value = raw.strip();
+    return Optional.of(
+        switch (key) {
+          case FUSION, INTENT -> value.toLowerCase(Locale.ROOT);
+          // Blank when the server's reranker is off, which is the gate off.
+          case GATE -> value.isEmpty() ? "0.0" : value;
+          default -> value;
+        });
+  }
+
+  /** How a setting's source is named in an error: the flag, the variable, or the profile. */
+  private static String describe(String key, Map<String, String> sources) {
+    var source = sources.getOrDefault(key, "default");
+    return source.equals("flag") ? "flag " + FLAGS.get(key) : source;
+  }
+
+  private static FusionType fusion(String value, String source) {
+    return switch (value.strip().toLowerCase(Locale.ROOT)) {
+      case "rrf" -> FusionType.RRF;
+      case "additive" -> FusionType.ADDITIVE;
+      case "adaptive" -> FusionType.ADAPTIVE;
+      default ->
+          throw CliException.usage(
+              "unknown "
+                  + FUSION
+                  + " '"
+                  + value
+                  + "' ("
+                  + source
+                  + "): expected rrf, additive or adaptive");
+    };
+  }
+
+  /** A boolean in the spellings memory-server's configuration accepts. */
+  private static boolean bool(String value, String source) {
+    return switch (value.strip().toLowerCase(Locale.ROOT)) {
+      case "true", "on", "yes", "1" -> true;
+      case "false", "off", "no", "0" -> false;
+      default ->
+          throw CliException.usage(
+              RERANK
+                  + " ("
+                  + source
+                  + ") must be true or false (or on/off, yes/no, 1/0), not '"
+                  + value
+                  + "'");
+    };
+  }
+
+  private static float gate(String value, String source) {
+    float gate;
+    try {
+      gate = Float.parseFloat(value.strip());
+    } catch (NumberFormatException e) {
+      throw CliException.usage(
+          GATE + " (" + source + ") must be a number in [0, 1] (0 is off), not '" + value + "'");
+    }
+    if (!(gate >= 0.0f && gate <= 1.0f)) {
+      throw CliException.usage(
+          GATE + " (" + source + ") must be in [0, 1] (0 is off), not " + value.strip());
+    }
+    return gate;
+  }
+
+  private static String intent(String value, String source) {
+    var normalised = value.strip().toLowerCase(Locale.ROOT);
+    return switch (normalised) {
+      case "off", "heuristic" -> normalised;
+      case "model" ->
+          throw CliException.usage(
+              INTENT
+                  + "=model ("
+                  + source
+                  + "): no model-backed intent classifier exists yet (#391 item 3); use heuristic"
+                  + " or off");
+      default ->
+          throw CliException.usage(
+              "unknown " + INTENT + " '" + value + "' (" + source + "): expected off or heuristic");
+    };
+  }
+}

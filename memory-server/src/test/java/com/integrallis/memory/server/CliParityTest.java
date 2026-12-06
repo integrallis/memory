@@ -959,6 +959,10 @@ class CliParityTest {
   }
 
   private static boolean isBackendSetting(String path) {
+    // #468: a retrieval setting has its default embedded and is unset (the server's own) remotely.
+    if (path.startsWith("settings.retrieval.") || path.startsWith("settings.rerank.")) {
+      return true;
+    }
     return path.equals("settings.store")
         || path.equals("settings.server")
         || path.equals("sources.store")

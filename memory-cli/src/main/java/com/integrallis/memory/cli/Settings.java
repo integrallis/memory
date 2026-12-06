@@ -38,6 +38,10 @@ import java.util.TreeMap;
  * decides the mode, and a lower source naming the other is reported as overridden rather than
  * silently mixed in. One source naming both is a usage error.
  *
+ * <p>The retrieval settings ({@link RetrievalOptions}: fusion, rerank and its two gates) resolve
+ * the same way. In embedded mode an unset one takes memory-server's default; in remote mode it
+ * stays unset, because the server applies its own, and one given is checked against the server.
+ *
  * @param values every setting's value, in reporting order; an unset setting maps to null
  * @param sources where each value came from, in the same order
  */
@@ -128,6 +132,15 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
     };
   }
 
+  /** Where an unset retrieval setting comes from in remote mode. */
+  static final String SERVERS_OWN = "unset: the server's own setting applies";
+
+  /** The environment variable of a setting: a connection or output setting, or a retrieval one. */
+  private static String variableOf(String key) {
+    var variable = VARIABLES.get(key);
+    return variable != null ? variable : RetrievalOptions.VARIABLES.get(key);
+  }
+
   /**
    * The flags given on the command line; null where a flag was not given.
    *
@@ -139,6 +152,10 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
    * @param agent {@code --agent}
    * @param output {@code -o}
    * @param insecureToken {@code --insecure-token}; not a setting, so never saved to a profile
+   * @param fusion {@code --fusion}
+   * @param rerank {@code --rerank}, {@code true} or {@code false}
+   * @param difficultyGate {@code --rerank-difficulty-gate}
+   * @param intentGate {@code --intent-gate}
    */
   record Flags(
       String profile,
@@ -148,7 +165,11 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
       String user,
       String agent,
       String output,
-      boolean insecureToken) {
+      boolean insecureToken,
+      String fusion,
+      String rerank,
+      String difficultyGate,
+      String intentGate) {
 
     /** The connection settings given as flags, keyed as a profile keys them. */
     SortedMap<String, String> connection() {
@@ -161,9 +182,20 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
       return given;
     }
 
+    /** The retrieval settings given as flags, keyed as a profile keys them (#468). */
+    SortedMap<String, String> retrieval() {
+      var given = new TreeMap<String, String>();
+      putIfGiven(given, RetrievalOptions.FUSION, fusion);
+      putIfGiven(given, RetrievalOptions.RERANK, rerank);
+      putIfGiven(given, RetrievalOptions.GATE, difficultyGate);
+      putIfGiven(given, RetrievalOptions.INTENT, intentGate);
+      return given;
+    }
+
     private Map<String, String> all() {
       var given = new LinkedHashMap<String, String>(connection());
       putIfGiven(given, "output", output);
+      given.putAll(retrieval());
       return given;
     }
 
@@ -210,13 +242,15 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
     var layers = new ArrayList<Layer>();
     layers.add(new Layer(FLAG, flags.all()));
     var environment = new LinkedHashMap<String, String>();
-    VARIABLES.forEach(
+    java.util.function.BiConsumer<String, String> fromEnvironment =
         (key, variable) -> {
           var value = env.variables().get(variable);
           if (value != null && !value.isBlank()) {
             environment.put(key, value);
           }
-        });
+        };
+    VARIABLES.forEach(fromEnvironment);
+    RetrievalOptions.VARIABLES.forEach(fromEnvironment);
     layers.add(new Layer(ENV, environment));
     if (profile != null) {
       layers.add(new Layer("profile " + profile, profiles.read(profile)));
@@ -234,14 +268,27 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
       }
     }
 
+    var embedded = values.get("mode").equals("embedded");
+    for (var key : RetrievalOptions.VARIABLES.keySet()) {
+      var found = layers.stream().filter(l -> l.values().containsKey(key)).findFirst();
+      if (found.isPresent()) {
+        values.put(key, found.get().values().get(key));
+        sources.put(key, sourceOf(found.get(), key));
+      } else {
+        values.put(key, embedded ? RetrievalOptions.DEFAULTS.get(key) : null);
+        sources.put(key, embedded ? "default" : SERVERS_OWN);
+      }
+    }
+
     validate(values);
+    RetrievalOptions.validate(values, sources, embedded);
     values.put("principal", describe(new Settings(values, sources).principal()));
     sources.put("principal", "derived from tenant, user and agent");
     return new Settings(values, sources);
   }
 
   private static String sourceOf(Layer layer, String key) {
-    return layer.source().equals(ENV) ? "env " + VARIABLES.get(key) : layer.source();
+    return layer.source().equals(ENV) ? "env " + variableOf(key) : layer.source();
   }
 
   private static void resolveBackend(
@@ -300,7 +347,7 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
   private static String describeLayer(Layer layer, String key) {
     return switch (layer.source()) {
       case FLAG -> "--" + key;
-      case ENV -> VARIABLES.get(key);
+      case ENV -> variableOf(key);
       default -> layer.source() + " " + key;
     };
   }

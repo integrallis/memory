@@ -29,14 +29,15 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
-/** {@code memory profile}: named connection settings. */
+/** {@code memory profile}: named connection and retrieval settings. */
 @Command(
     name = "profile",
     mixinStandardHelpOptions = true,
     versionProvider = MemoryCli.Version.class,
     description = {
-      "Named connection settings: a backend (--store or --server) and an identity (--tenant,"
-          + " --user, --agent).",
+      "Named connection settings: a backend (--store or --server), an identity (--tenant,"
+          + " --user, --agent) and retrieval settings (--fusion, --rerank,"
+          + " --rerank-difficulty-gate, --intent-gate).",
       "Profiles are files under $MEMORY_HOME/profiles, readable by their owner only."
     },
     subcommands = {
@@ -56,14 +57,18 @@ final class ProfileCommand implements Callable<Integer> {
         spec.commandLine(), "a profile subcommand is required: create, use, list or show");
   }
 
-  /** {@code memory profile create NAME}: saves the connection flags given on this command line. */
+  /**
+   * {@code memory profile create NAME}: saves the connection and retrieval flags given on this
+   * command line.
+   */
   @Command(
       name = "create",
       mixinStandardHelpOptions = true,
       versionProvider = MemoryCli.Version.class,
       description = {
-        "Save the connection flags given on this command line (--store or --server, --tenant,"
-            + " --user, --agent) as a profile.",
+        "Save the connection and retrieval flags given on this command line (--store or"
+            + " --server, --tenant, --user, --agent, --fusion, --rerank, --rerank-difficulty-gate,"
+            + " --intent-gate) as a profile.",
         "Flags not given are not saved; they resolve as usual when the profile is used."
       })
   static final class Create extends SubCommand {
@@ -90,6 +95,12 @@ final class ProfileCommand implements Callable<Integer> {
           throw CliException.usage("--" + key + " must not be blank");
         }
       }
+      var retrieval = invocation.flags().retrieval();
+      var sources = new java.util.HashMap<String, String>();
+      retrieval.keySet().forEach(key -> sources.put(key, "flag"));
+      // Each value checked and normalised; how they combine is checked where they are used.
+      RetrievalOptions.validate(retrieval, sources, false);
+      settings.putAll(retrieval);
       profiles.write(name, settings, force);
       return document(profiles, name, settings);
     }

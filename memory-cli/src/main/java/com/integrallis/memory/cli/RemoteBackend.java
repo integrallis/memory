@@ -100,6 +100,8 @@ final class RemoteBackend implements Backend {
     // #242 (option C): an embedded policy variable set in this shell is an expectation of the
     // server's policy, checked against its /api/v1/config before the command runs.
     ServerPolicyCheck.check(env.variables(), server, this::reported, env.err());
+    // #468: a retrieval setting given in this mode is an expectation of the server, checked alike.
+    RetrievalOptions.check(settings, server, this::reported);
   }
 
   @Override

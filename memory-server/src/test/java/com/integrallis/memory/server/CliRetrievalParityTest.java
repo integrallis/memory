@@ -91,8 +91,8 @@ class CliRetrievalParityTest {
           Map.of(
               "falcon",
               new float[] {1, 0, 0, 0},
-              "When did the falcon arrive",
-              new float[] {1, 0, 0, 0},
+              "When did the wren arrive",
+              new float[] {0, 0.6f, 0, 0.8f},
               "wren",
               new float[] {0, 0.6f, 0, 0.8f},
               A,
@@ -211,7 +211,7 @@ class CliRetrievalParityTest {
     assertThat(before.get("intentGate").asString()).isEqualTo("heuristic");
 
     // Each query: what it recalls in both modes, and whether the reranker ran in each.
-    for (var query : List.of("falcon", "wren", "When did the falcon arrive")) {
+    for (var query : List.of("falcon", "wren", "When did the wren arrive")) {
       var calls = CALLS.get();
       var fromEmbedded = recall(embedded, query);
       var embeddedReranked = CALLS.get() - calls;
@@ -223,8 +223,10 @@ class CliRetrievalParityTest {
     }
 
     var after = serverConfig();
-    // falcon: confident (A at 1.0), skipped by the gate; wren: reranked; the temporal query:
-    // skipped by the intent gate. The embedded side made the same calls (asserted above).
+    // falcon: confident (A at 1.0), skipped by the difficulty gate; wren: uncertain (about 0.80),
+    // reranked; the temporal wren query: as uncertain, so past the difficulty gate (which the
+    // engine checks first), and skipped by the intent gate. The embedded side made the same calls
+    // (asserted above).
     assertThat(delta(before, after, "rerankSkippedByGate")).isEqualTo(1);
     assertThat(delta(before, after, "rerankRuns")).isEqualTo(1);
     assertThat(delta(before, after, "rerankSkippedByIntent")).isEqualTo(1);

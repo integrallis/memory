@@ -28,6 +28,12 @@ dependencies {
     runtimeOnly(
         "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2"
     )
+    // The reranker's marker (#468), the cross-encoder memory-server runs when its rerank stage is
+    // on. Only the marker ships: the weights are fetched and verified on first use, and only when
+    // rerank is turned on (it is off by default). Tests rerank with a fixture.
+    runtimeOnly(
+        "org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2"
+    )
     implementation("info.picocli:picocli:4.7.7")
     // picocli's annotation processor (Apache-2.0, compile time only) writes the reflection
     // configuration native-image needs for the command classes (#409): without it the native

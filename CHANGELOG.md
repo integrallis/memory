@@ -330,6 +330,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
   unsupported-platform exits and the `--sudo` plans. Its `ubuntu:latest` container test runs where
   a Docker daemon answers. `docs/install.md` documents the script; no GitHub Release exists yet, so
   there is nothing to download.
+- The CLI's embedded backend reaches fusion, the reranker, the difficulty-gated rerank and the
+  intent gate (#468). Four settings, resolved like `--tenant` (flag, environment, profile, default)
+  and reported by `memory config` with their source: `retrieval.fusion` (`--fusion`,
+  `MEMORY_RETRIEVAL_FUSION`), `rerank.enabled` (`--rerank`, `MEMORY_RERANK`),
+  `rerank.difficulty-gate` (`--rerank-difficulty-gate`, `MEMORY_RERANK_DIFFICULTY_GATE`) and
+  `retrieval.intent-gate` (`--intent-gate`, `MEMORY_RETRIEVAL_INTENT_GATE`): memory-server's property
+  names and variables. Defaults unchanged (rrf, no reranker, gate 0, intent gate off). The server's
+  rules are usage errors naming the setting: a gate without the reranker, `intent-gate=model`, an
+  unknown value, a gate outside [0, 1]. The reranker is memory-server's MS MARCO MiniLM-L6
+  cross-encoder (`RerankerSource`, `LazyReranker`); only its marker ships, and the weights are
+  fetched and verified on the first recall that reaches the rerank stage, never with rerank off.
+  Embedded `config` reports `fusion`, `intentGate`, `rerank`, `rerankModel` and
+  `rerankDifficultyGate` under the server's keys. With `--server` a setting given is checked
+  against the server's `/api/v1/config` as a #242 policy variable is, and refused (exit 2) when the
+  server differs. `docs/cli/schema.json` gains the four global flags and variables.
+  `RetrievalSwitchesTest`, `CliParityTest.aRetrievalSettingTheServerContradictsIsRefused`,
+  `CliRetrievalParityTest`; `RealRerankerCliTest` is opt-in (`-Pcli.realReranker=true`).
 - The agent types and predicate consolidation are reachable over REST (#40, #53, #54, #448).
   - `task`, `skill`, `decision` and `identity` records (registered with
     `memory.server.types.verticals`) take their fields through `POST /api/v1/memories` and `PUT

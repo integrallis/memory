@@ -71,6 +71,8 @@ final class SchemaCommand extends SubCommand {
     environment.add(variable(Settings.PROFILE_VARIABLE, "--profile"));
     Settings.VARIABLES.forEach(
         (key, name) -> environment.add(variable(name, key.equals("output") ? "-o" : "--" + key)));
+    RetrievalOptions.VARIABLES.forEach(
+        (key, name) -> environment.add(variable(name, RetrievalOptions.FLAGS.get(key))));
     environment.add(
         variable(
             ServerToken.TOKEN_VARIABLE,
