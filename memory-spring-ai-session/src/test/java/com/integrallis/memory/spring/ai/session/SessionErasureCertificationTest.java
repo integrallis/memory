@@ -408,4 +408,95 @@ class SessionErasureCertificationTest {
       assertThat(memory.erasurePurge().guardFailures()).isPositive();
     }
   }
+
+  // ------------------------------------------------------------------ fourth review (K1, K2, K4)
+
+  @Test
+  void k1AMemoryClockBehindTheWallStillErasesTheSession() {
+    var repository =
+        MemorySessionRepository.builder()
+            .documents(new InMemoryDocumentStore())
+            .tenant("acme")
+            .build();
+    var builder =
+        memoryWith(repository)
+            .clock(java.time.Clock.offset(java.time.Clock.systemUTC(), Duration.ofHours(-1)));
+    try (var memory = builder.build()) {
+      chat(repository, "jordan", "old", "My SSN is " + SSN + ".");
+
+      memory.erase(JORDAN, SEGMENT, "req-k1");
+      memory.purgePending();
+
+      assertThat(repository.findById("old")).isNull();
+    }
+  }
+
+  @Test
+  void k2AMemoryClockAheadOfTheWallKeepsASessionOpenedAfterTheErasure() {
+    var repository =
+        MemorySessionRepository.builder()
+            .documents(new InMemoryDocumentStore())
+            .tenant("acme")
+            .build();
+    var builder =
+        memoryWith(repository)
+            .clock(java.time.Clock.offset(java.time.Clock.systemUTC(), Duration.ofHours(1)));
+    try (var memory = builder.build()) {
+      memory.erase(JORDAN, SEGMENT, "req-k2");
+      chat(repository, "jordan", "new", "Book a table.");
+
+      memory.purgePending();
+
+      assertThat(repository.findById("new")).isNotNull();
+    }
+  }
+
+  @Test
+  void k4ARestoredBackupIsNeverServedUnderAPurgedCertificateWhenAGuardFailsOnStart(
+      @TempDir Path dir) throws Exception {
+    var memoryDir = dir.resolve("memory");
+    var log = dir.resolve("sessions.log");
+    var backup = dir.resolve("backup.log");
+    try (var store = new FileDocumentStore(log)) {
+      var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
+      try (var memory = memoryWith(repository).persistentIn(memoryDir).build()) {
+        chat(repository, "jordan", "old", "My SSN is " + SSN + ".");
+        store.compact();
+        Files.copy(log, backup);
+        memory.erase(JORDAN, SEGMENT, "req-k4");
+        memory.purgePending();
+        assertThat(status(memory, "req-k4")).isEqualTo(PurgeStatus.PURGED);
+      }
+    }
+    // The session log is restored from the backup; another store's guard fails on this start.
+    Files.copy(backup, log, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    var failing = new java.util.concurrent.atomic.AtomicBoolean(true);
+    try (var store = new FileDocumentStore(log)) {
+      var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
+      var builder =
+          Memory.builder()
+              .embedder(SessionFixtures.wordEmbedder())
+              .purgeScheduling(false)
+              .persistentIn(memoryDir);
+      builder.erasureStep(
+          certificate -> {
+            if (failing.get()) {
+              throw new IllegalStateException("transient");
+            }
+          });
+      SessionErasure.register(builder, repository, "anonymous");
+      try (var memory = builder.build()) {
+        // A failing guard does not skip the guards after it: the session guard ran.
+        assertThat(repository.findById("old")).isNull();
+        // And the erasure is not left certified while a guard could not check its store.
+        assertThat(status(memory, "req-k4")).isNotEqualTo(PurgeStatus.PURGED);
+
+        failing.set(false);
+        memory.purgePending();
+
+        assertThat(status(memory, "req-k4")).isEqualTo(PurgeStatus.PURGED);
+        assertThat(Files.readString(log)).doesNotContain(SSN);
+      }
+    }
+  }
 }
