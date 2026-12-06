@@ -69,7 +69,11 @@ import tools.jackson.databind.json.JsonMapper;
  * persistence}), and a profile's {@code settings}, which hold whichever backend was named. YAML is
  * the JSON document re-serialized by the same code, so the cases use JSON and NDJSON.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// The projection's write path is on (#15), so `memory sync` reaches the same route a server
+// operator turns on; with it off the remote mode answers 4 by design (ProjectionSyncOffHttpTest).
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = "memory.server.projection.write-back=true")
 @ActiveProfiles("test")
 class CliParityTest {
 
@@ -386,6 +390,21 @@ class CliParityTest {
     cases.put("memory up", List.of(List.of("up", "--boot-jar", "/nonexistent/server.jar")));
     cases.put("memory down", List.of(List.of("down", "--pid-file", "/tmp/no.pid")));
     cases.put("memory shell", List.of(List.of("shell")));
+    // The projection's write surface (#15, #18). {home} is the mode's own home, so each mode syncs
+    // its own directory: a first sync renders, a second finds nothing changed, and a directory
+    // holding a file a projection does not write is a conflict in both. init touches only files.
+    cases.put(
+        "memory sync",
+        List.of(
+            List.of("sync", "{home}/projection", "-o", "json"),
+            List.of("sync", "{home}/projection", "-o", "json"),
+            List.of("init", "--repo", "{home}/repo", "-o", "json"),
+            List.of("sync", "{home}/repo", "-o", "json")));
+    cases.put(
+        "memory init",
+        List.of(
+            List.of("init", "--repo", "{home}/repo2", "-o", "json"),
+            List.of("init", "--repo", "{home}/repo2", "--dir", "../outside", "-o", "json")));
     // OKF interchange (#19, #20). {home} is the mode's own home, so the two modes export to
     // different directories. The parity server's policy admits only HUMAN and AGENT, so an import
     // is refused in both modes; the round trip itself is CliInterchangeHttpTest.
