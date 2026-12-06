@@ -388,6 +388,52 @@ class LegacySummaryRebuildTest {
   }
 
   @Test
+  void aWriteTheBatchItselfMakesReArmsALaterSummarysRefusal() {
+    // Review of #622: retiring one summary in the batch can write a later summary of the same batch
+    // (a STALE_SOURCE cascade under the FLAG policy). That write re-arms the later summary's
+    // refusal in the same run, as it did when the journal was read per summary.
+    memory.engine().derivedSourcePolicy(com.integrallis.memory.api.model.DerivedSourcePolicy.FLAG);
+    consolidateWithPrivacyOff();
+    var legacy = mixed();
+    var order = memory.engine().records(TEAM).stream().map(MemoryRecord::id).toList();
+    MemoryRecord source = null;
+    MemoryRecord derived = null;
+    for (var r : legacy) {
+      for (var s : legacy) {
+        if (com.integrallis.memory.api.model.Derivation.sourceIdsOf(r).contains(s.id())
+            && order.indexOf(s.id()) < order.indexOf(r.id())) {
+          source = s;
+          derived = r;
+        }
+      }
+    }
+    assertThat(derived).as("a legacy summary derived from an earlier legacy summary").isNotNull();
+    for (var r : List.of(source, derived)) {
+      memory
+          .engine()
+          .remember(
+              r.withMetadata(LifecycleMaintenance.PINNED_KEY, "true"), EMBEDDER.embed(r.content()));
+    }
+    privacyOn();
+    memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+    memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+    memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+    var unpinned = memory.engine().get(TEAM, source.id()).orElseThrow();
+    memory
+        .engine()
+        .remember(
+            unpinned.withMetadata(LifecycleMaintenance.PINNED_KEY, "false"),
+            EMBEDDER.embed(unpinned.content()));
+    memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+    var derivedId = derived.id();
+    assertThat(lines)
+        .filteredOn(line -> line.recordId().equals(derivedId))
+        .filteredOn(line -> line.outcome() == AdmissionJournal.Outcome.REFUSED)
+        .as("the refusal is re-armed by the STALE_SOURCE write the same rebuild made")
+        .hasSize(3);
+  }
+
+  @Test
   void aKeptSummaryThatChangesIsJournalledAgain() {
     consolidateWithPrivacyOff();
     var pinned = mixed().getFirst();
