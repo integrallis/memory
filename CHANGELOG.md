@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- LangChain4j: `MemoryChatMemoryStore.replaceMessages(memoryId, messages)` replaces a
+  conversation's transcript with a window and keeps the session's staged memories, summary and data,
+  as the store's save did before #539 (#294, #555). Since #539 a window of new objects saved through
+  `updateMessages` adds to a conversation, and clearing first (`deleteMessages`) discards the staged
+  memories. It is an explicit replacement: turns other writers stored since the caller's last read
+  are replaced too. `StoreReplaceMessagesTest`, on 1.6.0, 1.17.2 and 1.23.0.
 - The server's consolidation tiers see every admission, not only REST writes (#561). With
   `memory.server.consolidation.enabled=true` (still off by default), episodes a session promotion
   admits and compaction summaries (`POST /api/v1/memories/maintenance`) now reach the segment's
@@ -338,7 +344,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   role and words, so reads `[q1, a1]` and `[q1, a1, q2]`, another writer's `q3`, and the window
   `[q1, q2, qM]` stored `[q1, q2, qM]`. It is now saved as a change to all of its reads: the turns
   any of them handed out and the window left out are evicted, its new messages are appended, and
-  staged memories stay, so the same window stores `[q1, q2, q3, qM]`. A regression test now pins
+  staged memories stay, so the same window stores `[q1, q2, q3, qM]`. Only a turn stored after the
+  newest read the window came from is sure to stay: a turn stored between two of its reads is
+  evicted when a later read handed it out and the window left it out. A regression test now pins
   #547 (two concurrent first exchanges carrying one system message store it once), which #539
   fixed.
 - #517 (answered questions marked failed on LangChain4j 1.6.0 under virtual-thread load) does not
