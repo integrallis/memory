@@ -145,6 +145,49 @@ public final class Consolidation {
     }
   }
 
+  /**
+   * The order sources are cut into sections (#282, ledger C14). {@link #ARRIVAL}, the default, cuts
+   * a section every {@code sectionSize} arrivals, as the tier always has. The other two hold a
+   * reorder window of {@code sectionSize x arcSize} sources: when the window is full it is sorted
+   * by event time ({@code validity().validFrom()}, ties by arrival) and the earliest sources become
+   * a section, so a section's sources lie close together in time even when they arrive out of date
+   * order; {@link #flush} cuts whatever waits the same way. {@link #SESSION} also keeps a section
+   * inside one session: the section takes, from the window's head, up to {@code sectionSize}
+   * sources of the head's session ({@code scope().sessionId()}, else the {@code sessionId} metadata
+   * the REST write path sets; a source with neither belongs to one "no session" group). The cost of
+   * both: up to {@code sectionSize x arcSize - 1} sources wait unsummarised instead of {@code
+   * sectionSize - 1}, and a source arriving after a later-dated section was cut cannot be placed
+   * before it. Unmeasured beyond the deterministic leg of C14; arrival stays the default. {@link
+   * #rebuildPending} is not changed by the order.
+   */
+  public enum Order {
+    ARRIVAL,
+    EVENT_TIME,
+    SESSION;
+
+    /** The name a configuration uses: {@code arrival}, {@code event-time} or {@code session}. */
+    public String configName() {
+      return name().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+    }
+
+    /** The order a configuration names; an unknown name is refused, never read as arrival. */
+    public static Order parse(String name) {
+      Objects.requireNonNull(name, "name");
+      for (var order : values()) {
+        if (order.configName().equals(name.trim())) {
+          return order;
+        }
+      }
+      throw new IllegalArgumentException(
+          "unknown consolidation order '" + name + "'; expected arrival, event-time or session");
+    }
+  }
+
+  /** The metadata key a source's session is read from when its scope names none (#282). */
+  public static final String SESSION_ID_KEY = "sessionId";
+
+  private volatile Order order = Order.ARRIVAL;
+
   private final Backend backend;
   private final Summarizer summarizer;
   private final MemoryScope scope;
@@ -793,6 +836,17 @@ public final class Consolidation {
     return background(() -> onSourceStoredLocked(memoryId, now));
   }
 
+  /** Sets the order sources are cut into sections (#282); {@link Order#ARRIVAL} by default. */
+  public Consolidation order(Order order) {
+    this.order = Objects.requireNonNull(order, "order");
+    return this;
+  }
+
+  /** The order sources are cut into sections. */
+  public Order order() {
+    return order;
+  }
+
   private List<String> onSourceStoredLocked(String memoryId, Instant now) {
     // Already pending: the record whose offer built this tier is in the store, so the rebuild
     // found it pending before the offer arrived. Adding it again condensed it twice. It still
@@ -812,6 +866,19 @@ public final class Consolidation {
         return List.of();
       }
       pendingSources.add(memoryId);
+    }
+    if (order != Order.ARRIVAL) {
+      // #282: a window of sectionSize x arcSize sources, cut in order.
+      dropStalePending();
+      var cut = new ArrayList<String>();
+      while (pendingSources.size() >= sectionSize * arcSize) {
+        cut.add(deriveSection(nextOrderedSection(), now));
+        if (pendingSections.size() >= arcSize) {
+          cut.add(deriveArc(now));
+          cut.add(refreshGlobal(now));
+        }
+      }
+      return List.copyOf(cut);
     }
     if (pendingSources.size() < sectionSize) {
       return List.of();
@@ -859,7 +926,20 @@ public final class Consolidation {
   }
 
   private List<String> flushLocked(Instant now) {
-    var derived = new ArrayList<String>(deriveFullSections(now));
+    var derived = new ArrayList<String>();
+    if (order == Order.ARRIVAL) {
+      derived.addAll(deriveFullSections(now));
+    } else {
+      // The window's tail, cut in order into sections of sectionSize (#282); arcs follow at the
+      // tier's cadence; what is left becomes an arc, and the global, below.
+      dropStalePending();
+      while (!pendingSources.isEmpty()) {
+        derived.add(deriveSection(nextOrderedSection(), now));
+        if (pendingSections.size() >= arcSize) {
+          derived.add(deriveArc(now));
+        }
+      }
+    }
     if (!pendingSources.isEmpty()) {
       derived.add(deriveSection(now, pendingSources.size()));
     }
@@ -939,19 +1019,59 @@ public final class Consolidation {
 
   /** Condenses the first {@code size} pending sources into one section. */
   private String deriveSection(Instant now, int size) {
-    var batch = List.copyOf(pendingSources.subList(0, Math.min(size, pendingSources.size())));
+    return deriveSection(
+        List.copyOf(pendingSources.subList(0, Math.min(size, pendingSources.size()))), now);
+  }
+
+  /** Derives a section over {@code members}, which leave the pending sources. */
+  private String deriveSection(List<String> members, Instant now) {
     var id =
         write(
             unusedId(idPrefix + "s", () -> ++sectionCount),
             SECTION_TYPE,
             "1",
-            batch,
+            members,
             SECTION_INSTRUCTION,
             now);
     pendingSections.add(id);
-    batch.forEach(source -> sectionOfSource.put(source, id));
-    pendingSources.subList(0, batch.size()).clear();
+    members.forEach(source -> sectionOfSource.put(source, id));
+    pendingSources.removeAll(members);
     return id;
+  }
+
+  /**
+   * The next section under {@link #order} (#282): the pending sources sorted by event time, ties by
+   * arrival, then the first {@code sectionSize} of them, or under {@link Order#SESSION} the first
+   * {@code sectionSize} of the head's session. A source the backend no longer reads sorts last.
+   */
+  private List<String> nextOrderedSection() {
+    var time = new java.util.HashMap<String, Instant>();
+    var session = new java.util.HashMap<String, String>();
+    for (var id : pendingSources) {
+      var record = backend.get(id);
+      time.put(id, record.map(r -> r.validity().validFrom()).orElse(Instant.MAX));
+      session.put(id, record.map(Consolidation::sessionOf).orElse(""));
+    }
+    var arrival = new java.util.HashMap<String, Integer>();
+    for (var i = 0; i < pendingSources.size(); i++) {
+      arrival.put(pendingSources.get(i), i);
+    }
+    var sorted = new ArrayList<>(pendingSources);
+    sorted.sort(
+        java.util.Comparator.comparing((String id) -> time.get(id)).thenComparing(arrival::get));
+    if (order != Order.SESSION) {
+      return List.copyOf(sorted.subList(0, Math.min(sectionSize, sorted.size())));
+    }
+    var head = session.get(sorted.getFirst());
+    return sorted.stream().filter(id -> session.get(id).equals(head)).limit(sectionSize).toList();
+  }
+
+  /** A source's session: its scope's, else its {@code sessionId} metadata, else none. */
+  static String sessionOf(MemoryRecord record) {
+    return record
+        .scope()
+        .sessionId()
+        .orElseGet(() -> record.metadata().getOrDefault(SESSION_ID_KEY, ""));
   }
 
   private String deriveArc(Instant now) {
