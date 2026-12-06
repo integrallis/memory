@@ -63,7 +63,9 @@ import org.springframework.ai.session.SessionRepository;
  * contract unmodified ({@code SemanticSearchDelegationContractTest}).
  *
  * <p>Each message's embedding is cached by session and event id (events never change), up to a
- * bound, least recently used first out.
+ * bound, least recently used first out, and dropped with its session: on delete, on an expiry
+ * sweep, and, over {@link MemorySessionRepository}, whenever the repository removes the session (an
+ * erasure included).
  */
 public final class SemanticSearchSessionRepository implements SessionRepository {
 
@@ -92,6 +94,23 @@ public final class SemanticSearchSessionRepository implements SessionRepository 
                 return size() > bound;
               }
             });
+    // An embedding is derived from a session's words: it leaves with the session (#443 review).
+    if (delegate instanceof MemorySessionRepository memory) {
+      memory.onRemoved(this::evict);
+    }
+  }
+
+  /** How many message embeddings are cached now. */
+  public int cachedEmbeddings() {
+    return vectors.size();
+  }
+
+  /** Drops the cached embeddings of a session. */
+  private void evict(String sessionId) {
+    var prefix = sessionId + '\u0000';
+    synchronized (vectors) {
+      vectors.keySet().removeIf(key -> key.startsWith(prefix));
+    }
   }
 
   public static Builder builder() {
@@ -208,11 +227,24 @@ public final class SemanticSearchSessionRepository implements SessionRepository 
   @Override
   public void delete(String sessionId) {
     delegate.delete(sessionId);
+    evict(sessionId);
   }
 
   @Override
   public int deleteExpiredSessions(Instant before) {
-    return delegate.deleteExpiredSessions(before);
+    var deleted = delegate.deleteExpiredSessions(before);
+    if (deleted > 0) {
+      // A repository that does not report removals: drop what belongs to sessions now gone.
+      var gone = new java.util.HashSet<String>();
+      synchronized (vectors) {
+        for (var key : vectors.keySet()) {
+          gone.add(key.substring(0, key.indexOf('\u0000')));
+        }
+      }
+      gone.removeIf(id -> delegate.findById(id) != null);
+      gone.forEach(this::evict);
+    }
+    return deleted;
   }
 
   @Override
