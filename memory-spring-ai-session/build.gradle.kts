@@ -14,6 +14,7 @@ val springBootSessionVersion = providers.gradleProperty("springBootSessionVersio
 dependencies {
     api(project(":memory-api"))
     api(project(":memory-spring-ai"))
+    implementation(project(":memory-core"))
     implementation(project(":memory-store-embedded"))
 
     compileOnly("org.springframework.ai:spring-ai-session:$springAiSessionVersion")
