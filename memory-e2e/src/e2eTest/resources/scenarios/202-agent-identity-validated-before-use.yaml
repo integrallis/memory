@@ -14,7 +14,7 @@ server:
 steps:
   - remember: {userId: noor, memoryType: identity, authority: HUMAN, text: "Noor works in Lisbon time.", metadata: {aspect: timezone}}
     expect: {status: 201}
-    save: {tz: data.id}
+    save: {tz: data.id, tzAt: data.createdAt}
   - remember: {userId: noor, memoryType: identity, authority: HUMAN, text: "Noor leads the storage team.", metadata: {aspect: role}}
     expect: {status: 201}
   - remember: {userId: noor, memoryType: identity, authority: AGENT, text: "Noor leads the query team.", metadata: {aspect: role}}
@@ -26,12 +26,12 @@ steps:
       fields: {data.all.2.aspect: timezone, data.all.2.standing: UNVERIFIED}
   - request: {method: GET, path: "/api/v1/views/identity/timezone?userId=noor"}
     expect: {status: 404}
-  - note: a verifier the deployment trusts at CORROBORATED checks the timezone
+  - note: a verifier the deployment trusts at CORROBORATED checks the timezone, as of when it was recorded (a check cannot predate the memory)
     request:
       method: POST
       path: /api/v1/audit/verify
       headers: {X-Trust-Credential: e2e-verifier-secret}
-      body: {tenantId: default, subjectId: noor, memoryId: "${tz}", at: "${scenarioStart}", conferred: CORROBORATED}
+      body: {tenantId: default, subjectId: noor, memoryId: "${tz}", at: "${tzAt}", conferred: CORROBORATED}
     expect: {status: 200}
   - request: {method: GET, path: "/api/v1/views/identity?userId=noor"}
     expect:
