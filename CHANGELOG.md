@@ -7,8 +7,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - `install.sh` verifies fail-closed, takes `--sudo`, and can be tested without a release (#404).
   A release with no `checksums.txt`, an artifact it does not list, or a host with no SHA-256 tool
   used to install with a warning; each now exits 1 before anything is written, as a mismatch did
-  (`openssl dgst -sha256` is accepted besides `sha256sum` and `shasum`). `--sudo` installs to
-  `/usr/local/bin` with sudo, and an unwritable install directory falls back there. Exit codes:
+  (`openssl dgst -sha256` is accepted besides `sha256sum` and `shasum`). `--sudo` installs into
+  the chosen directory with sudo (`--prefix DIR`, else `/usr/local`, since the default `~/.local`
+  never needs sudo). An install directory that is not writable without `--sudo` stops the install
+  with exit 3, naming the directory and suggesting `--sudo`; it never switches to another
+  directory. Exit codes:
   0 installed; 1 not verified; 2 unsupported OS or architecture (the message names the supported
   ones) or a bad option; 3 any other failure (a download, the install directory, sudo; these
   exited 2 before). A release counts as having no `checksums.txt` (exit 1) only when the server
