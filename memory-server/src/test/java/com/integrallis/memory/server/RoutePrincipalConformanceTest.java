@@ -188,6 +188,22 @@ class RoutePrincipalConformanceTest {
   private static Map<String, String> allowed() {
     var allowed = new TreeMap<String, String>();
     allowed.put(
+        "no-principal Memory#secured()Lsecurity/SecuredMemoryStore; at MemoryApiController#putClaim#1",
+        "secret redaction of a stated claim's subject and predicate before they are keyed (#463,"
+            + " review of #591): rewrites the caller's own text, reads no memory");
+    allowed.put(
+        "no-principal Memory#secured()Lsecurity/SecuredMemoryStore; at MemoryApiController#putClaim#2",
+        "secret redaction of a stated claim's subject and predicate before they are keyed (#463,"
+            + " review of #591): rewrites the caller's own text, reads no memory");
+    allowed.put(
+        "no-principal SecuredMemoryStore#redactAndCount(Ljava/lang/String;)Ljava/lang/String; at MemoryApiController#putClaim#1",
+        "secret redaction of a stated claim's subject and predicate before they are keyed (#463,"
+            + " review of #591): rewrites the caller's own text, reads no memory");
+    allowed.put(
+        "no-principal SecuredMemoryStore#redactAndCount(Ljava/lang/String;)Ljava/lang/String; at MemoryApiController#putClaim#2",
+        "secret redaction of a stated claim's subject and predicate before they are keyed (#463,"
+            + " review of #591): rewrites the caller's own text, reads no memory");
+    allowed.put(
         "no-principal MemoryStore#constructionHistory(Lapi/model/MemoryScope;)Ljava/util/List;"
             + " at ConfigController#config#1",
         "the configuration report: the fingerprint of the construction a named segment was built"

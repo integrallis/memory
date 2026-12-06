@@ -314,14 +314,66 @@ public final class WorkingMemorySessions {
     return out;
   }
 
-  /** A staged memory as it will be stored, its secrets counted. */
+  /**
+   * A staged memory as it will be stored, its secrets counted: its text and every metadata value
+   * (review of #591), since topics, entities and the rest are stored and read back too.
+   */
   private MemoryRecord written(MemoryRecord record) {
+    var secrets = 0;
+    var out = record;
     var redacted = turnRedactor.redact(record.content());
-    if (redacted.secrets() == 0) {
-      return record;
+    if (redacted.secrets() > 0) {
+      out = out.withContent(redacted.text());
+      secrets += redacted.secrets();
     }
-    turnRedactor.counted(redacted.secrets());
-    return record.withContent(redacted.text());
+    for (var entry : record.metadata().entrySet()) {
+      var value = turnRedactor.redact(entry.getValue());
+      if (value.secrets() > 0) {
+        out = out.withMetadata(entry.getKey(), value.text());
+        secrets += value.secrets();
+      }
+    }
+    if (secrets > 0) {
+      turnRedactor.counted(secrets);
+    }
+    return out;
+  }
+
+  /**
+   * A whole session as {@link #save} stores it (review of #591): its turns, its summary, its data
+   * values and its staged memories, each redacted and counted.
+   */
+  private WorkingMemory written(WorkingMemory memory) {
+    var out = memory.withMessages(memory.messages().stream().map(this::written).toList());
+    if (memory.summary().isPresent()) {
+      var summary = turnRedactor.redact(memory.summary().get());
+      if (summary.secrets() > 0) {
+        turnRedactor.counted(summary.secrets());
+        out = out.withSummary(summary.text());
+      }
+    }
+    for (var entry : memory.data().entrySet()) {
+      var value = turnRedactor.redact(entry.getValue());
+      if (value.secrets() > 0) {
+        turnRedactor.counted(value.secrets());
+        out = out.withData(entry.getKey(), value.text());
+      }
+    }
+    var staged = memory.staged().stream().map(this::written).toList();
+    if (!staged.equals(memory.staged())) {
+      out =
+          new WorkingMemory(
+              out.scope(),
+              out.messages(),
+              out.summary(),
+              staged,
+              out.data(),
+              out.maxTokens(),
+              out.ttl(),
+              out.createdAt(),
+              out.lastAccessedAt());
+    }
+    return out;
   }
 
   private static MemoryMessage withContent(MemoryMessage message, String content) {
@@ -1518,7 +1570,7 @@ public final class WorkingMemorySessions {
    */
   public void save(WorkingMemory given) {
     Objects.requireNonNull(given, "memory");
-    var memory = given.withMessages(given.messages().stream().map(this::written).toList());
+    var memory = written(given);
     serialized(
         memory.scope(),
         () -> {

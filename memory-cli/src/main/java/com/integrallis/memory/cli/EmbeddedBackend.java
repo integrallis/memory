@@ -294,12 +294,20 @@ final class EmbeddedBackend implements Backend {
         .ifPresent(
             subject ->
                 metadata.put(
-                    "subject", com.integrallis.memory.api.inference.ClaimSubject.key(subject)));
+                    "subject",
+                    // Redacted before keying lower-cases it (#463, review of #591).
+                    com.integrallis.memory.api.inference.ClaimSubject.key(
+                        memory.secured().redactAndCount(subject))));
     request
         .predicate()
         .ifPresent(
             predicate ->
-                metadata.put("predicate", memory.engine().predicateSchema().resolve(predicate)));
+                metadata.put(
+                    "predicate",
+                    memory
+                        .engine()
+                        .predicateSchema()
+                        .resolve(memory.secured().redactAndCount(predicate))));
     var now = Instant.now();
     var record =
         MemoryRecord.create(newId(), ownScope(), request.type(), request.text(), metadata, now);

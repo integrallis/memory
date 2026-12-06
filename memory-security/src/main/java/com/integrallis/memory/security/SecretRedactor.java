@@ -23,15 +23,24 @@ import java.util.regex.Pattern;
 
 /**
  * Finds secrets in text and replaces each with a typed placeholder, {@code [REDACTED:<type>]}
- * (#463; owner decision: redact on write). Applied to a memory's content and to a conversation turn
- * before either is stored, so nothing a reader is served can carry the secret.
+ * (#463; owner decision: redact on write). Applied to a memory's content and metadata and to a
+ * conversation turn before either is stored, so nothing a reader is served can carry the secret.
  *
  * <p>Pattern-based, on well-known shapes: AWS access key ids and named secret access keys, GitHub
- * tokens, Anthropic- and OpenAI-style {@code sk-} keys, PEM private key blocks, JWTs, and generic
- * high-entropy tokens. The generic rule fires only on a run of 32 or more token characters that
- * mixes upper case, lower case and digits and switches between them at least once every four
- * characters: random keys do, identifiers, paths, slugs, hex hashes and UUIDs do not. A low-entropy
- * password typed in prose is not detected. Where two findings overlap the longer wins, and on a tie
+ * tokens, Anthropic keys ({@code sk-ant-} plus 32 or more), OpenAI keys ({@code sk-proj-}, {@code
+ * sk-svcacct-}, {@code sk-admin-}, or {@code sk-} plus 32 or more base62), Stripe-style live and
+ * test keys, PEM private key blocks, JWTs, and generic high-entropy tokens.
+ *
+ * <p>The generic rule (review of #591) takes a run of 40 to 128 token characters, outside a {@code
+ * data:} URI and an {@code sha256-}/{@code sha384-}/{@code sha512-} integrity hash, that mixes
+ * upper case, lower case and digits, whose characters carry at least {@value #MIN_ENTROPY} bits
+ * each (Shannon), whose runs of one character class average under {@value #MAX_MEAN_RUN}
+ * characters, and less than half of which sits in word-like runs (a capital and two lower-case
+ * letters, or three lower-case letters). A random base62 key averages about 1.6 characters per
+ * class run and nearly 5 bits per character at 40 characters; a camel- or pascal-case identifier,
+ * digits or not, is made of words. Under 40 characters, playlist ids and wallet addresses (34) are
+ * left alone; over 128, long base64 text is. A low-entropy password typed in prose, and a
+ * lower-case hex key, are not detected. Where two findings overlap the longer wins, and on a tie
  * the more specific type (the order of {@link SecretType}).
  */
 public final class SecretRedactor {
@@ -44,6 +53,7 @@ public final class SecretRedactor {
     GITHUB_TOKEN("github-token"),
     ANTHROPIC_KEY("anthropic-key"),
     OPENAI_KEY("openai-key"),
+    STRIPE_KEY("stripe-key"),
     JWT("jwt"),
     HIGH_ENTROPY("high-entropy-token");
 
@@ -102,12 +112,19 @@ public final class SecretRedactor {
               Pattern.compile(
                   "\\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})"),
               0),
-          new Rule(SecretType.ANTHROPIC_KEY, Pattern.compile("\\bsk-ant-[A-Za-z0-9_-]{20,}"), 0),
-          // sk- then at least 16 key characters, one of them a digit: "sk-learn" is not a key.
+          new Rule(SecretType.ANTHROPIC_KEY, Pattern.compile("\\bsk-ant-[A-Za-z0-9_-]{32,}"), 0),
+          // The project/service-account/admin shapes, or the legacy sk- plus 32+ base62; never any
+          // sk- plus digits ("sk-2024-12-06-release" is a name).
           new Rule(
               SecretType.OPENAI_KEY,
               Pattern.compile(
-                  "\\bsk-(?!ant-)(?=[A-Za-z0-9_-]{16,})(?=[A-Za-z_-]*[0-9])[A-Za-z0-9_-]+"),
+                  "\\bsk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}"
+                      + "|[A-Za-z0-9]{32,}(?![A-Za-z0-9_-]))"),
+              0),
+          // sk_live_/sk-live-, rk_test_ and the like, with a digit in the key.
+          new Rule(
+              SecretType.STRIPE_KEY,
+              Pattern.compile("\\b[sr]k[-_](?:live|test)[-_](?=[A-Za-z]*[0-9])[A-Za-z0-9]{10,}"),
               0),
           new Rule(
               SecretType.JWT,
@@ -115,25 +132,57 @@ public final class SecretRedactor {
               0),
           new Rule(
               SecretType.HIGH_ENTROPY,
-              Pattern.compile("(?<![" + TOKEN + "])[" + TOKEN + "]{32,}(?![" + TOKEN + "])"),
+              Pattern.compile("(?<![" + TOKEN + "])[" + TOKEN + "]{40,}(?![" + TOKEN + "])"),
               0));
+
+  /** Spans the generic rule never fires inside: data URIs and SRI integrity hashes. */
+  private static final Pattern NOT_SECRETS =
+      Pattern.compile(
+          "data:[^\\s,;]*(?:;[^\\s,;]*)*;base64,[A-Za-z0-9+/=]*"
+              + "|\\bsha(?:256|384|512)-[A-Za-z0-9+/=]+");
+
+  static final double MIN_ENTROPY = 4.0;
+  static final double MAX_MEAN_RUN = 2.5;
+  static final int MAX_TOKEN = 128;
 
   /** Every secret found in {@code text}, in no particular order; overlaps included. */
   public List<Finding> inspect(String text) {
     Objects.requireNonNull(text, "text");
     var findings = new ArrayList<Finding>();
+    List<int[]> excluded = null;
     for (var rule : RULES) {
       var matcher = rule.pattern().matcher(text);
       while (matcher.find()) {
         var start = matcher.start(rule.group());
         var end = matcher.end(rule.group());
-        if (rule.type() == SecretType.HIGH_ENTROPY && !looksRandom(text, start, end)) {
-          continue;
+        if (rule.type() == SecretType.HIGH_ENTROPY) {
+          if (!looksRandom(text, start, end)) {
+            continue;
+          }
+          if (excluded == null) {
+            excluded = new ArrayList<>();
+            var spans = NOT_SECRETS.matcher(text);
+            while (spans.find()) {
+              excluded.add(new int[] {spans.start(), spans.end()});
+            }
+          }
+          if (overlaps(excluded, start, end)) {
+            continue;
+          }
         }
         findings.add(new Finding(rule.type(), start, end));
       }
     }
     return findings;
+  }
+
+  private static boolean overlaps(List<int[]> spans, int start, int end) {
+    for (var span : spans) {
+      if (start < span[1] && span[0] < end) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** {@code text} with every secret replaced by its placeholder, and the secrets replaced. */
@@ -165,36 +214,69 @@ public final class SecretRedactor {
   }
 
   /**
-   * Whether a run of token characters reads as a random key rather than a word, an identifier, a
-   * path or a hash: upper case, lower case and digits all present, and a change between them at
-   * least once every four characters (separators such as {@code /} and {@code -} are skipped).
+   * Whether a run of token characters reads as a random key rather than an identifier, a path, an
+   * encoded blob or a hash; see the class description for each condition.
    */
   static boolean looksRandom(CharSequence text, int start, int end) {
+    var length = end - start;
+    if (length > MAX_TOKEN) {
+      return false;
+    }
     boolean upper = false;
     boolean lower = false;
     boolean digit = false;
-    var changes = 0;
+    var counts = new java.util.HashMap<Character, Integer>();
+    var runs = 0;
+    var classChars = 0;
+    var wordChars = 0;
     var previous = -1;
-    for (var i = start; i < end; i++) {
-      var c = text.charAt(i);
-      int kind;
-      if (c >= 'A' && c <= 'Z') {
-        upper = true;
-        kind = 0;
-      } else if (c >= 'a' && c <= 'z') {
-        lower = true;
-        kind = 1;
-      } else if (c >= '0' && c <= '9') {
-        digit = true;
-        kind = 2;
-      } else {
-        continue; // a separator: a path's slashes or a slug's hyphens are not randomness
+    var runStart = start;
+    for (var i = start; i <= end; i++) {
+      var kind = i == end ? 4 : kindOf(text.charAt(i));
+      if (i < end) {
+        counts.merge(text.charAt(i), 1, Integer::sum);
+        upper |= kind == 0;
+        lower |= kind == 1;
+        digit |= kind == 2;
       }
-      if (previous >= 0 && kind != previous) {
-        changes++;
+      // A run of one class ends at a change of class or at a separator.
+      if (previous >= 0 && previous != 3 && kind != previous) {
+        var run = i - runStart;
+        runs++;
+        classChars += run;
+        if (previous == 1) {
+          var capitalised = runStart > start && kindOf(text.charAt(runStart - 1)) == 0;
+          if (run >= 3 || (capitalised && run >= 2)) {
+            wordChars += run + (capitalised ? 1 : 0);
+          }
+        }
+      }
+      if (kind != previous) {
+        runStart = i;
       }
       previous = kind;
     }
-    return upper && lower && digit && changes * 4 >= end - start;
+    if (!(upper && lower && digit) || runs == 0) {
+      return false;
+    }
+    var entropy = 0.0;
+    for (var count : counts.values()) {
+      var p = (double) count / length;
+      entropy -= p * (Math.log(p) / Math.log(2));
+    }
+    return entropy >= MIN_ENTROPY
+        && (double) classChars / runs < MAX_MEAN_RUN
+        && wordChars * 2 < classChars;
+  }
+
+  /** Upper case 0, lower case 1, digit 2, anything else (a separator) 3. */
+  private static int kindOf(char c) {
+    if (c >= 'A' && c <= 'Z') {
+      return 0;
+    }
+    if (c >= 'a' && c <= 'z') {
+      return 1;
+    }
+    return c >= '0' && c <= '9' ? 2 : 3;
   }
 }

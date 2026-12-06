@@ -178,7 +178,6 @@ com.integrallis.memory.api.model.PromotionResult#total  debt-2026-12-02 #448
 com.integrallis.memory.api.model.WorkingMemory#needsSummarization  debt-2026-12-02 #448
 com.integrallis.memory.api.model.WorkingMemory#tokenEstimate  debt-2026-12-02 #448
 com.integrallis.memory.api.model.WorkingMemory#withMessagesPersisted  debt-2026-12-02 #448
-com.integrallis.memory.api.model.WorkingMemory#withSummary  debt-2026-12-02 #448
 com.integrallis.memory.api.query.MemoryFilter#<init>  debt-2026-12-02 #448
 com.integrallis.memory.api.query.MemoryFilter#asOf  debt-2026-12-02 #448
 com.integrallis.memory.api.query.MemoryFilter#minImportance  debt-2026-12-02 #448

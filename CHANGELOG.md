@@ -185,6 +185,32 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - **Behaviour change: secrets are redacted on write, on by default** (#463; owner decision: redact
   on write, approved as a user-visible default). Before a memory or a conversation turn is stored,
   each secret `SecretRedactor` finds is replaced by a typed placeholder: `[REDACTED:aws-key]`,
+  `aws-secret-key` (named by `aws_secret_access_key=`), `github-token`, `anthropic-key`
+  (`sk-ant-` plus 32 or more), `openai-key` (`sk-proj-`/`sk-svcacct-`/`sk-admin-`, or `sk-` plus 32
+  or more base62), `stripe-key` (`sk_live_`/`sk-live-`/`rk_test_` and the like), `private-key` (a
+  PEM block, to its END line or to the end of the text), `jwt`, and `high-entropy-token` (40 to 128
+  token characters mixing upper case, lower case and digits, at least 4 bits of Shannon entropy per
+  character, class runs averaging under 2.5 characters, less than half in word-like runs; never
+  inside a `data:` URI or an `sha256-`/`sha384-`/`sha512-` integrity hash). Identifiers with digits,
+  long base64, object-store paths, playlist ids, wallet addresses, git SHAs, UUIDs, ULIDs and
+  ObjectIds are left alone (`SecretRedactorTest`). Until now a pasted key was stored at `INTERNAL`
+  and served verbatim by recall, get and records to every reader of the segment. The rewrite runs
+  where the PII policy runs (`SecuredMemoryStore`), on the content and on every metadata value
+  (subject, object, topics, entities, any caller metadata), before the text is embedded; a stated
+  claim's subject and predicate are redacted before they are keyed, since keying lower-cases them.
+  So REST, MCP, the CLI and the facade are covered. On the sessions tier
+  (`WorkingMemorySessions.turnRedactor`, installed by the facade) it covers turns over REST and MCP,
+  the Spring AI and LangChain4j adapters, a saved session's summary, data and staged memories, and
+  staged memories at promotion. An OKF import refuses a concept carrying a secret, as it refuses any
+  concept the admission checks would rewrite. Switch: `memory.server.secrets.redact`
+  (`MEMORY_SECRETS_REDACT`, default `true`) and `Memory.builder().secretRedaction(boolean)`.
+  `/api/v1/config` reports `credentialRedaction` (`on`/`off`) and `credentialsRedacted` (since
+  start; a turn a framework sends again in its next window is counted once). A low-entropy password
+  in prose, a lower-case hex key and a token over 128 characters are not detected. Text stored
+  before this change is not rewritten. `SecretRedactorTest`, `SecretRedactionFacadeTest`,
+  `SecretRedactionSwitchTest`, `SessionTurnRedactionConformanceTest`, `SecretRedactionHttpTest`,
+  `SecretRedactionOffHttpTest`, `SecretRedactionMcpTest`, `SecretRedactionCliTest`,
+  `SecretRedactionSpringAiTest`, `SecretRedactionLangChain4jTest`, scenarios 225 and 72-ent-13.
   `aws-secret-key` (named by `aws_secret_access_key=`), `github-token`, `anthropic-key`,
   `openai-key` (any `sk-` key with a digit, such as `sk-live-...`), `private-key` (a PEM block, to
   its END line or to the end of the text), `jwt`, and `high-entropy-token` (32 or more token
