@@ -583,6 +583,8 @@ public class ConfigController {
     // the moment an unrelated field is added to it. The assertion has to be robust or arms stop
     // using it.
     config.put("supersede", String.valueOf(memory.admissionSettings().contradictionDetection()));
+    // #39: the memory types supersession applies to; "all" when unscoped, the default.
+    config.put("supersedeTypes", profile.describeSupersedeTypes());
     // The supersession path and decision gate (#69) and the admission quota (#56).
     com.integrallis.memory.server.AdmissionWiring.report(
         config, memory, models, decisionGates.getIfAvailable());

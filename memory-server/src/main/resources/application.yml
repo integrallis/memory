@@ -107,6 +107,14 @@ memory:
         may-admit: ${MEMORY_ADMISSION_MAY_ADMIT:ALL}
         may-supersede: ${MEMORY_ADMISSION_MAY_SUPERSEDE:ALL}
         scopes: ${MEMORY_ADMISSION_SCOPE_POLICIES:}
+      # #39: the memory types supersession applies to, as a comma list of type ids
+      # (semantic,entity); a claim of any other type is stored beside the incumbent on its key
+      # instead of retiring it. Empty = every type, which is what every measurement used. Scoping
+      # is unmeasured: the AR/CR arms that would justify a default (E107: blanket supersession costs
+      # -2.60 on Accurate_Retrieval) have not run. An unregistered type stops the server, as does a
+      # scope with memory.server.admission.supersede=false. /api/v1/config reports supersedeTypes.
+      # A profile sets it as admission.supersede-types.
+      supersede-types: ${MEMORY_ADMISSION_SUPERSEDE_TYPES:}
       # Admission settings the server used to leave at the library default (#448). None has an
       # evidence row here, so each stays at that default; /api/v1/config reports them in `admission`.
       # The cosine at which semantic dedup reports (and stores) a near duplicate.

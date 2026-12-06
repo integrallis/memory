@@ -17,7 +17,7 @@ admission:
   # default: the setting E112 ran under (config-before.json above reports supersede=true). It is
   #   not a measured choice: E112 did not compare it against supersede=false, and E107 measured its
   #   cost off conflict-bearing data on Accurate_Retrieval (numbers in benchmark-results/EVIDENCE.md).
-  #   #39 (per-type scoping) is open.
+  #   #39 (per-type scoping, admission.supersede-types) is unmeasured and left unset.
   supersede: true
   # default: every authority may admit; in a harness the agent is the writer (segment-directions
   #   section 6.1). E112 predates the write policy (#22).

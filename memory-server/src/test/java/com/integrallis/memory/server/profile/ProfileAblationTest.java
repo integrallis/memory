@@ -258,6 +258,12 @@ class ProfileAblationTest {
               return String.valueOf(m.reviewItems(SELF, JORDAN, ReviewItem.Status.OPEN).size());
             }));
 
+    // #39: supersession scoped to a type the claims are not; they are then stored side by side.
+    cases.put(
+        "supersedeTypes",
+        new Case(
+            base, with(base, "supersedeTypes", "episodic"), ProfileAblationTest::contradiction));
+
     var fields =
         Arrays.stream(MemoryProfile.class.getRecordComponents())
             .map(c -> c.getName())

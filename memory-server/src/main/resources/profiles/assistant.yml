@@ -22,7 +22,7 @@ admission:
   #   correction can retire the claim it contradicts. Not compared against supersede=false on this
   #   segment; E107 measured its cost off conflict-bearing data on Accurate_Retrieval (numbers in
   #   benchmark-results/EVIDENCE.md), and
-  #   per-type scoping (#39) is open.
+  #   per-type scoping (#39, admission.supersede-types) is unmeasured and left unset.
   supersede: true
   # default: every authority may admit; extraction and the user both write.
   may-admit: "ALL"

@@ -9,8 +9,7 @@
 # validity closes on system-of-record events, and tenants and agents are isolated. Select with
 # memory.server.profile=enterprise.
 #
-# Not expressible in a profile yet, so not set here: supersession scoped to conflict-bearing types
-# (#39, open), the declared vocabulary, ttl and expiration, the 3-hop walk and temporal scoping
+# Not expressible in a profile yet, so not set here: the declared vocabulary, ttl and expiration, the 3-hop walk and temporal scoping
 # (retrieval properties), crypto-shred erasure (memory.server.erasure.*), and scheduled
 # condensation.
 name: enterprise
@@ -20,7 +19,8 @@ admission:
   #   (E110, benchmark-results/2026-10-31-w0-rebaseline/). It costs a little on
   #   Accurate_Retrieval, where conflicts are absent (E107). The numbers, with their intervals, are
   #   in benchmark-results/EVIDENCE.md, not repeated here by hand. Per-type scoping meant to avoid the
-  #   cost is #39, open, so this profile carries the blanket setting with that known cost.
+  #   cost (#39, admission.supersede-types) is unmeasured, so this profile leaves it unset and
+  #   carries the blanket setting with that known cost.
   supersede: true
   # default: every authority may admit. Agents' feedback is admitted as procedural memory
   #   (segment-directions section 6.1, enterprise row).

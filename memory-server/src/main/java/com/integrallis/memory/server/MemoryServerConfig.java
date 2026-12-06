@@ -651,7 +651,8 @@ public class MemoryServerConfig {
       @Value("${memory.server.validation.validator:none}") String validatorKind,
       @Value("${memory.server.validation.file-root:}") String validationRoot,
       @Value("${memory.server.events.enabled:false}") boolean eventsEnabled,
-      @Value("${memory.server.review.enabled:false}") boolean reviewQueue)
+      @Value("${memory.server.review.enabled:false}") boolean reviewQueue,
+      @Value("${memory.server.admission.supersede-types:}") String supersedeTypes)
       throws java.io.IOException {
     if (profileFile != null && !profileFile.isBlank()) {
       // A shipped profile by name (#41: swe, harness, enterprise, assistant), or a file.
@@ -678,7 +679,8 @@ public class MemoryServerConfig {
               validatorKind,
               validationRoot,
               eventsEnabled,
-              reviewQueue);
+              reviewQueue,
+              supersedeTypes);
       for (var property : profileOverridden) {
         LOG.warn(
             "{} is set to a value the profile '{}' overrides; the profile's value applies",
@@ -700,7 +702,8 @@ public class MemoryServerConfig {
         validatorKind,
         validationRoot,
         eventsEnabled,
-        reviewQueue);
+        reviewQueue,
+        supersedeTypes);
   }
 
   /**

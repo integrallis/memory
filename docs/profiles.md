@@ -46,8 +46,14 @@ here with a measured comparison behind it, and that comparison is for the enterp
 MemoryAgentBench conflict resolution (E91; E110 holds the cell on the current build) and costs a
 little on Accurate_Retrieval, where conflicts are absent (E107). The numbers, with their intervals,
 are in `benchmark-results/EVIDENCE.md` and the generated `docs/evidence.md`; they are not repeated
-here by hand. Per-type scoping is #39, which is open, so every profile carries the blanket setting and that
-cost. For harness and assistant it is the setting E112 and E113 ran under, and they did not compare
+here by hand. Per-type scoping (#39) is the optional key `admission.supersede-types`, a comma list
+of the memory types supersession applies to (`semantic,entity`); left out or empty, it is every
+type, as before, and a profile without it keeps its hash. A type the registry does not know stops
+the server, and so does a scope with `supersede: false`. `memory.server.admission.supersede-types`
+sets it without a profile, and `/api/v1/config` reports it as `supersedeTypes`. The arms that would
+justify scoping (Accurate_Retrieval against `supersede=false`, conflict resolution against the
+blanket setting, n=3) have not run, so no shipped profile sets it: every profile carries the
+blanket setting and that cost. For harness and assistant it is the setting E112 and E113 ran under, and they did not compare
 it against `false`.
 
 **swe is unmeasured.** No protocol exists for the coding segment (§6.3), so the file says so on its
@@ -63,7 +69,7 @@ The schema (`ProfileLoader`) carries admission, isolation, validation, events an
 §6.1 columns are not profile fields yet, and the files list them as not set: the unit and surface
 (the file projection layout), retrieval defaults (BM25-only, the 3-hop walk, the recall budget),
 the consolidation cadence (`memory.server.dreaming.*`, #30), expiry and TTL, per-store mounts
-(attachments, #23), supersession per type (#39), and the derived-source policy
+(attachments, #23), and the derived-source policy
 (`memory.server.derived.on-source-retired`, #267; a server property, off by default). That policy
 decides only what the store does to a derived record whose source is retired; the consolidation
 tier re-derives its summaries on a correction, a `PUT`, a `DELETE` or a forget under every value.
