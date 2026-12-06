@@ -132,6 +132,8 @@ tasks.withType<Test>().configureEach {
     systemProperty("memory.cli.jvmArgs", launcherJvmArgs.joinToString(" "))
     systemProperty("memory.install.script", rootProject.layout.projectDirectory.file("install.sh").asFile.absolutePath)
     inputs.dir(cliDocs).withPropertyName("cliDocs")
+    // InstallScriptTest runs this script: a change to it reruns the tests rather than reusing them.
+    inputs.file(rootProject.layout.projectDirectory.file("install.sh")).withPropertyName("installScript")
 }
 
 // Regenerates docs/cli/schema.json from the parser. The drift test fails until this is run after
