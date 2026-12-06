@@ -211,4 +211,43 @@ class MemorySessionAutoConfigurationTest {
         .withPropertyValues("integrallis.memory.enabled=false")
         .run(context -> assertThat(context).doesNotHaveBean(SessionRepository.class));
   }
+
+  @Configuration
+  static class WithOwnMemory {
+    @Bean(destroyMethod = "close")
+    Memory memory() {
+      return Memory.builder().embedder(new WithEmbedder().embedder()).build();
+    }
+  }
+
+  @Configuration
+  static class WithOwnMemoryThatRegistersSessionErasure {
+    @Bean(destroyMethod = "close")
+    Memory memory(MemorySessionRepository repository) {
+      var builder = Memory.builder().embedder(new WithEmbedder().embedder());
+      SessionErasure.register(builder, repository, "default");
+      return builder.build();
+    }
+  }
+
+  @Test
+  void j7bAnApplicationsOwnMemoryWithoutSessionErasureStopsTheContext() {
+    // Third review: its erasures would silently leave the Spring AI session log untouched.
+    runner
+        .withUserConfiguration(WithOwnMemory.class)
+        .run(
+            context -> {
+              assertThat(context).hasFailed();
+              assertThat(context.getStartupFailure())
+                  .rootCause()
+                  .hasMessageContaining("SessionErasure.register");
+            });
+  }
+
+  @Test
+  void anApplicationsOwnMemoryThatRegistersSessionErasureStarts() {
+    runner
+        .withUserConfiguration(WithOwnMemoryThatRegistersSessionErasure.class)
+        .run(context -> assertThat(context).hasNotFailed());
+  }
 }
