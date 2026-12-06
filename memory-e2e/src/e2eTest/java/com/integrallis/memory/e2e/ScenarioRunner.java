@@ -52,7 +52,9 @@ import java.util.regex.Pattern;
  * {@code headers} (name to {@code <present>} or a value). A {@code request} or {@code remember}
  * step may send extra request headers ({@code headers: {name: value}}; a remember step's are taken
  * out of its body), and a {@code save} entry may name a response header as {@code header:<Name>}.
- * Paths are dot-separated, with numbers for array indexes: {@code data.0.id}.
+ * Paths are dot-separated, with numbers for array indexes: {@code data.0.id}. A {@code save} of an
+ * object or array keeps it whole: a string that is exactly {@code ${name}} becomes a copy of it, so
+ * a step can send a document back (a recorded recall manifest, #523).
  *
  * <p>The {@code cli} step runs the {@code memory} command line as its own process in remote mode
  * against the server ({@link CliStep}): {@code cli: {args: [...], user: U, tenant: T, env: {...}}}.
@@ -109,6 +111,11 @@ final class ScenarioRunner {
   private final RunningServer server;
   private final java.util.function.Supplier<ServerClient> client;
   private final Map<String, String> variables = new ConcurrentHashMap<>();
+
+  /**
+   * Saved objects and arrays, substituted as themselves where a string is exactly {@code ${name}}.
+   */
+  private final Map<String, JsonNode> trees = new ConcurrentHashMap<>();
 
   ScenarioRunner(Scenario scenario, RunningServer server) {
     this(scenario, server, server::client);
@@ -826,7 +833,13 @@ final class ScenarioRunner {
                         List.of(new Assertion("save", statement, ""))),
                     statement + " in " + abbreviate(response.raw()));
               }
-              variables.put(e.getKey(), value.asText());
+              if (value.isContainerNode()) {
+                trees.put(e.getKey(), value.deepCopy());
+                variables.put(e.getKey(), value.toString());
+              } else {
+                trees.remove(e.getKey());
+                variables.put(e.getKey(), value.asText());
+              }
             });
   }
 
@@ -888,7 +901,22 @@ final class ScenarioRunner {
 
   /** Replaces {@code ${name}} in every string of a tree with a saved value. */
   private JsonNode substitute(JsonNode node) {
+    return substitute(node, variables, trees);
+  }
+
+  /**
+   * Replaces {@code ${name}} in every string of {@code node} with the value saved under that name.
+   * A string that is exactly {@code ${name}}, naming a saved object or array, becomes a copy of
+   * that object or array, so a step can send back a JSON document an earlier response returned (a
+   * recorded recall manifest, #523); anywhere else a saved tree is substituted as its JSON text.
+   */
+  static JsonNode substitute(
+      JsonNode node, Map<String, String> variables, Map<String, JsonNode> trees) {
     if (node.isTextual()) {
+      var whole = VARIABLE.matcher(node.asText());
+      if (whole.matches() && trees.containsKey(whole.group(1))) {
+        return trees.get(whole.group(1)).deepCopy();
+      }
       var matcher = VARIABLE.matcher(node.asText());
       var out = new StringBuilder();
       while (matcher.find()) {
@@ -904,12 +932,13 @@ final class ScenarioRunner {
     }
     if (node.isObject()) {
       var copy = JsonNodeFactory.instance.objectNode();
-      node.properties().forEach(e -> copy.set(e.getKey(), substitute(e.getValue())));
+      node.properties()
+          .forEach(e -> copy.set(e.getKey(), substitute(e.getValue(), variables, trees)));
       return copy;
     }
     if (node.isArray()) {
       var copy = JsonNodeFactory.instance.arrayNode();
-      node.forEach(each -> copy.add(substitute(each)));
+      node.forEach(each -> copy.add(substitute(each, variables, trees)));
       return copy;
     }
     return node;
