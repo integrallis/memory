@@ -3451,11 +3451,6 @@ public final class Memory implements AutoCloseable {
       return this;
     }
 
-    /**
-     * Whether {@link #build()} resumes the erasures the ledger holds (the restore guard, and a
-     * purge at once of anything past its deadline); on unless turned off. memory-server turns it
-     * off and resumes once its own stores have registered their purge steps.
-     */
     private final java.util.List<java.util.function.Consumer<ErasureCertificate>> erasureSteps =
         new java.util.ArrayList<>();
 
@@ -3468,7 +3463,11 @@ public final class Memory implements AutoCloseable {
      * alsoErase} runs for one; and it is the store's restore guard, so every purge pass re-runs it
      * before anything is compacted, a roll-forward of a {@code BEGUN} erasure re-runs it, and an
      * erasure resumed on build reaches it. A step that throws fails its erasure, which stays {@code
-     * BEGUN}, never certified, until a pass re-runs the step successfully. It must be idempotent.
+     * BEGUN}, never certified, until a pass re-runs the step successfully. It must be idempotent,
+     * and as a restore guard it runs for every erasure the ledger holds, old certified ones
+     * included, so it must remove only what the store held before {@code erasure.erasedAt()} (or
+     * below its epoch), never what was written after. One that fails on start is logged and counted
+     * ({@link ErasurePurge#guardFailures}) and does not stop the build.
      */
     public Builder erasureStep(java.util.function.Consumer<ErasureCertificate> step) {
       this.erasureSteps.add(Objects.requireNonNull(step, "step"));
@@ -3487,6 +3486,11 @@ public final class Memory implements AutoCloseable {
       return this;
     }
 
+    /**
+     * Whether {@link #build()} resumes the erasures the ledger holds (the restore guard, and a
+     * purge at once of anything past its deadline); on unless turned off. memory-server turns it
+     * off and resumes once its own stores have registered their purge steps.
+     */
     public Builder resumeErasuresOnBuild(boolean resume) {
       this.resumeErasuresOnBuild = resume;
       return this;

@@ -106,4 +106,35 @@ public class MemorySessionAutoConfiguration {
       MemorySessionRepository repository, MemoryProperties properties) {
     return builder -> SessionErasure.register(builder, repository, properties.getSubject());
   }
+
+  /**
+   * Refuses to start when a {@code Memory} bean exists whose erasures do not reach the session log
+   * (third review): an application that defines its own {@code Memory} bypasses the builder
+   * customizer, and its erasures would silently leave the principal's Spring AI sessions behind.
+   * Such an application calls {@code SessionErasure.register} on its builder.
+   */
+  @Bean
+  @ConditionalOnBean(MemorySessionRepository.class)
+  public org.springframework.beans.factory.SmartInitializingSingleton sessionErasureCheck(
+      MemorySessionRepository repository,
+      org.springframework.beans.factory.ObjectProvider<Memory> memory) {
+    return () -> {
+      var built = memory.getIfAvailable();
+      if (built != null && built.erasurePurge().guardFailures() > 0) {
+        System.getLogger(MemorySessionAutoConfiguration.class.getName())
+            .log(
+                System.Logger.Level.WARNING,
+                "{0} restore-guard failures when the memory resumed its erasures; those erasures"
+                    + " keep their state until a purge pass succeeds",
+                built.erasurePurge().guardFailures());
+      }
+      if (built != null && !repository.erasureRegistered()) {
+        throw new IllegalStateException(
+            "integrallis.memory.session.enabled=true, but the Memory bean was not built by the"
+                + " auto-configuration and its erasures do not reach the Spring AI session log:"
+                + " call SessionErasure.register(builder, memorySessionRepository, subject) on the"
+                + " builder of your Memory bean");
+      }
+    };
+  }
 }

@@ -23,8 +23,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `SessionErasure.register` puts `MemorySessionRepository.eraseSegment` (delete the erased
   principal's sessions, compact at once when any was removed) and `compactStore` there;
   memory-spring-ai's new `MemoryBuilderCustomizer` beans let the auto-configuration do it on the
-  `Memory` bean's builder. A session delete now compacts every 64 deletes rather than each time;
-  only session-record writes count towards the 50,000-write compaction.
+  `Memory` bean's builder. The erasure step removes only sessions the repository stored at or
+  before the erasure (its own clock, not the client's `createdAt`), so a session the principal
+  opens afterwards survives every later pass and restart. A restore guard that fails on start is
+  logged and counted (`ErasurePurge.guardFailures()`) instead of failing the build; the erasure
+  keeps its state. With the session module enabled, an application's own `Memory` bean that does
+  not call `SessionErasure.register` stops the context, naming it. A session delete compacts every
+  64 deletes (a count kept in the store) and on close rather than each time, so a plain delete is
+  not a privacy delete (erasure is); only session-record writes count towards the 50,000-write
+  compaction.
   `SessionScopes.principalOr` names the working-memory session: the session's principal in the
   repository's tenant, or `integrallis.memory.subject`. The `CompactionForwarding` bean wraps a
   strategy where the application configures compaction; nothing is wrapped on its own.

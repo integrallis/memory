@@ -383,15 +383,30 @@ public final class ErasurePurge implements AutoCloseable {
     var restored = 0;
     for (var entry : ledger.entries()) {
       if (entry.purgeStatus() == PurgeStatus.BEGUN) {
-        sessions.exclusive(
-            entry.segment(),
-            () -> {
-              rollForward(entry);
-              return null;
-            });
+        try {
+          sessions.exclusive(
+              entry.segment(),
+              () -> {
+                rollForward(entry);
+                return null;
+              });
+        } catch (RuntimeException failure) {
+          // One store that cannot be reached must not keep the memory from starting, or stop the
+          // guard for the other erasures (#445 review): this one stays BEGUN, never certified,
+          // and the next pass tries its roll-forward again.
+          guardFailed(entry, failure);
+        }
         continue;
       }
-      var removed = eraseBelowEpoch(entry);
+      Removed removed;
+      try {
+        removed = eraseBelowEpoch(entry);
+      } catch (RuntimeException failure) {
+        // Counted and logged; the entry keeps its state, and a pending one is certified only by a
+        // pass, whose backstop re-runs this guard and fails rather than certify.
+        guardFailed(entry, failure);
+        continue;
+      }
       if (removed.total() == 0) {
         continue;
       }
@@ -414,6 +429,32 @@ public final class ErasurePurge implements AutoCloseable {
       ledger.record(MemoryStore.pendingFrom(entry, deadline));
     }
     return restored;
+  }
+
+  private final java.util.concurrent.atomic.AtomicLong guardFailures =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * How many times the restore guard failed for an erasure on {@link #resume()} since this was
+   * built: each was logged, left the erasure's state as it was, and did not stop the resume.
+   */
+  public long guardFailures() {
+    return guardFailures.get();
+  }
+
+  private void guardFailed(ErasureCertificate entry, RuntimeException failure) {
+    guardFailures.incrementAndGet();
+    LOG.log(
+        System.Logger.Level.ERROR,
+        "erasure "
+            + entry.requestId()
+            + " of segment "
+            + entry.segment().tenantId()
+            + "/"
+            + entry.segment().scopeId()
+            + ": the restore guard failed on start; the erasure stays "
+            + entry.purgeStatus(),
+        failure);
   }
 
   /** What one erasure's epoch-based deletions removed, store by store. */
