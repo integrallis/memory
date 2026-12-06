@@ -105,7 +105,9 @@ Spring AI Session does not expose a post-compaction listener, but its `Compactio
 interceptable. `ForwardingCompactionStrategy` (production code in `memory-spring-ai-session` since
 #445, test-only before) delegates to the real strategy and appends the covered events (messages,
 tool calls and tool results) to the session's working memory, each event once, with the event id
-as the turn id. The `CompactionForwarding` bean wraps a strategy where the application configures
+as the turn id, through the facade's write checks; a persistent ledger keeps a cleared, folded or
+forgotten turn, or one from before an erasure, from coming back, and an erasure deletes the erased
+principal's Spring AI sessions. The `CompactionForwarding` bean wraps a strategy where the application configures
 compaction: `SessionAdvisors.builder(service).compaction(trigger, forwarding.wrap(strategy))`.
 
 ## A failed model call (#296)

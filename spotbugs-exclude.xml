@@ -72,7 +72,7 @@
         <!-- The Spring AI Session counterpart (#445): compacted events are forwarded into the same
              shared tier, for the same reason. -->
         <Class name="com.integrallis.memory.spring.ai.session.ForwardingCompactionStrategy$Builder"/>
-        <Method name="sessions"/>
+        <Method name="~memory|repository"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
     <Match>

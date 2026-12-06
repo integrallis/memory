@@ -132,13 +132,13 @@ class TranscriptReadersTest {
                   + " only to show the rejecting invocation its own rejected answer; the view LangChain4j"
                   + " is shown reads contextMessages()",
               "memory.contextMessages()"),
-          "memory-spring-ai-session/src/main/java/com/integrallis/memory/spring/ai/session/ForwardingCompactionStrategy.java",
+          "memory-spring-ai-session/src/main/java/com/integrallis/memory/spring/ai/session/WorkingMemoryTurns.java",
           new Reviewed(
               1,
               Kind.SESSION_LIFECYCLE,
               "reads only the ids of the turns a session holds, failed and hidden turns included, so"
-                  + " that a compacted Spring AI event is appended once (#445); no turn's text is"
-                  + " read or handed back",
+                  + " that a Spring AI event is appended once (#445); no turn's text is read or"
+                  + " handed back",
               "MemoryMessage::id"),
           "demos/src/main/java/com/integrallis/memory/demos/WorkbenchScenarios.java",
           new Reviewed(

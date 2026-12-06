@@ -119,6 +119,8 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   private final String sessionPrefix;
   private final String eventPrefix;
   private final String idPrefix;
+  private final String ledgerPrefix;
+  private final String ledgerEpochPrefix;
   private final AutoCloseable[] owned;
 
   private MemorySessionRepository(
@@ -147,6 +149,8 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     this.sessionPrefix = root + "s/";
     this.eventPrefix = root + "e/";
     this.idPrefix = root + "i/";
+    this.ledgerPrefix = root + "f/";
+    this.ledgerEpochPrefix = root + "fe/";
   }
 
   public static Builder builder() {
@@ -545,6 +549,95 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
     var sessionId = stored.session().id();
     documents.delete(sessionKey(sessionId));
     removeLeftovers(sessionId);
+    for (var key : documents.keysWithPrefix(ledgerPrefix + encode(sessionId) + "/")) {
+      documents.delete(key);
+    }
+    documents.delete(ledgerEpochPrefix + encode(sessionId));
+  }
+
+  // ---------------------------------------------------------------- erasure and the turn ledger
+
+  /**
+   * Deletes every session of this tenant that belongs to {@code segment}, and compacts the store,
+   * so their words leave a file-backed log (#445 review): a session belongs to the segment its
+   * owner names ({@link #scopeOf}), and a session that names no owner to {@code defaultSubject}'s.
+   * {@link SessionErasure} runs it inside every erasure of the memory.
+   *
+   * @return how many sessions were deleted
+   */
+  public int eraseSegment(MemoryScope segment, String defaultSubject) {
+    Objects.requireNonNull(segment, "segment");
+    Objects.requireNonNull(defaultSubject, "defaultSubject");
+    if (!tenant.equals(segment.tenantId())) {
+      return 0;
+    }
+    int deleted = 0;
+    for (var key : documents.keysWithPrefix(sessionPrefix)) {
+      var sessionId = decode(key.substring(sessionPrefix.length()));
+      boolean removed =
+          locked(
+              sessionId,
+              () -> {
+                var stored = readSession(sessionId);
+                if (stored == null) {
+                  return false;
+                }
+                var owner = principalName(stored.session()).orElse(defaultSubject);
+                if (!MemoryScope.of(tenant, owner).segment().equals(segment.segment())) {
+                  return false;
+                }
+                remove(stored);
+                return true;
+              });
+      if (removed) {
+        deleted++;
+      }
+    }
+    documents.compact();
+    return deleted;
+  }
+
+  /**
+   * What the turn ledger holds for a session (#445 review): the ids of the events memory has taken
+   * into working memory, or decided never to take, and the erasure epoch of the segment when it was
+   * last written; {@code epoch} is -1 for a session with no ledger yet.
+   */
+  record Ledger(java.util.Set<String> handled, long epoch) {}
+
+  /** The session's turn ledger; empty, with epoch -1, when nothing was recorded. */
+  Ledger ledger(String sessionId) {
+    return locked(
+        sessionId,
+        () -> {
+          var prefix = ledgerPrefix + encode(sessionId) + "/";
+          var handled = new HashSet<String>();
+          for (var key : documents.keysWithPrefix(prefix)) {
+            handled.add(decode(key.substring(prefix.length())));
+          }
+          var epoch =
+              documents.get(ledgerEpochPrefix + encode(sessionId)).map(Long::parseLong).orElse(-1L);
+          return new Ledger(java.util.Set.copyOf(handled), epoch);
+        });
+  }
+
+  /**
+   * Records event ids as handled and the segment's erasure epoch, for a session that still exists;
+   * a deleted session keeps no ledger.
+   */
+  void recordLedger(String sessionId, java.util.Collection<String> handled, long epoch) {
+    locked(
+        sessionId,
+        () -> {
+          if (readSession(sessionId) == null) {
+            return null;
+          }
+          var prefix = ledgerPrefix + encode(sessionId) + "/";
+          for (var id : handled) {
+            documents.put(prefix + encode(id), "");
+          }
+          documents.put(ledgerEpochPrefix + encode(sessionId), Long.toString(epoch));
+          return null;
+        });
   }
 
   /**

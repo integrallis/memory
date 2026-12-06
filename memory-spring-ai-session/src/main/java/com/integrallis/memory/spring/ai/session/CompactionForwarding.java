@@ -15,37 +15,37 @@
  */
 package com.integrallis.memory.spring.ai.session;
 
-import com.integrallis.memory.api.model.MemoryScope;
-import com.integrallis.memory.core.WorkingMemorySessions;
+import com.integrallis.memory.facade.Memory;
 import java.util.Objects;
-import java.util.function.Function;
-import org.springframework.ai.session.Session;
 import org.springframework.ai.session.compaction.CompactionStrategy;
 
 /**
  * Wraps compaction strategies so that what they drop reaches working memory (#445): the bean an
  * application uses where it configures compaction, for example {@code
  * SessionAdvisors.builder(service).compaction(trigger, forwarding.wrap(strategy))}. Every wrapped
- * strategy forwards into the same working memory under the same scope resolution; see {@link
+ * strategy forwards into the same memory, ledger and scope resolution; see {@link
  * ForwardingCompactionStrategy}.
  */
 public final class CompactionForwarding {
 
-  private final WorkingMemorySessions sessions;
-  private final Function<Session, MemoryScope> scopes;
+  private final Memory memory;
+  private final MemorySessionRepository repository;
+  private final String defaultSubject;
 
   public CompactionForwarding(
-      WorkingMemorySessions sessions, Function<Session, MemoryScope> scopes) {
-    this.sessions = Objects.requireNonNull(sessions, "sessions");
-    this.scopes = Objects.requireNonNull(scopes, "scopes");
+      Memory memory, MemorySessionRepository repository, String defaultSubject) {
+    this.memory = Objects.requireNonNull(memory, "memory");
+    this.repository = Objects.requireNonNull(repository, "repository");
+    this.defaultSubject = Objects.requireNonNull(defaultSubject, "defaultSubject");
   }
 
   /** {@code strategy}, forwarding what it covers into working memory before it is recorded. */
   public ForwardingCompactionStrategy wrap(CompactionStrategy strategy) {
     return ForwardingCompactionStrategy.builder()
         .delegate(Objects.requireNonNull(strategy, "strategy"))
-        .sessions(sessions)
-        .scopes(scopes)
+        .memory(memory)
+        .repository(repository)
+        .defaultSubject(defaultSubject)
         .build();
   }
 }

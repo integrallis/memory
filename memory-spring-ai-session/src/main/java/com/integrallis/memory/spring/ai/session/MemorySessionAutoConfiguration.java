@@ -90,7 +90,18 @@ public class MemorySessionAutoConfiguration {
   @ConditionalOnMissingBean
   public CompactionForwarding compactionForwarding(
       Memory memory, MemorySessionRepository repository, MemoryProperties properties) {
-    return new CompactionForwarding(
-        memory.sessions(), SessionScopes.principalOr(repository, properties.getSubject()));
+    return new CompactionForwarding(memory, repository, properties.getSubject());
+  }
+
+  /**
+   * Makes every erasure of the {@code Memory} bean delete the erased principal's sessions from this
+   * repository and compact them off the disk (#445 review).
+   */
+  @Bean
+  @ConditionalOnBean({Memory.class, MemorySessionRepository.class})
+  @ConditionalOnMissingBean
+  public SessionErasure sessionErasure(
+      Memory memory, MemorySessionRepository repository, MemoryProperties properties) {
+    return SessionErasure.install(memory, repository, properties.getSubject());
   }
 }
