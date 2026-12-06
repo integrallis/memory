@@ -18,11 +18,16 @@ package com.integrallis.memory.bench;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The #267 stage 0 arms on a fixture whose answer is known by hand, so each arm is shown to change
@@ -352,5 +357,168 @@ class DerivedLeakSweepTest {
                             false,
                             "retiredBy",
                             List.of("SOURCE_RETIRED"))))));
+  }
+
+  // --- dataset selection and MemoryAgentBench (#278, C12 collateral) ---------------------------
+
+  /**
+   * A MemoryAgentBench LongMemEval context as export_mab_lme_turns.py writes it: one context, six
+   * turns, three questions with their own gold turns, one question with no gold (an abstention).
+   */
+  private static Path mabFixture(Path dir) throws IOException {
+    var json =
+        """
+        {"dataset": "ai-hyz/MemoryAgentBench",
+         "revision": "7ea066982b140a19337e17e60d45d4076e042faf",
+         "split": "Accurate_Retrieval", "source": "longmemeval_s*",
+         "totals": {"contexts": 1, "metadataSessionsUnmatched": 0},
+         "contexts": [{"id": "ar17", "contextSha256": "x", "metadataSessionsUnmatched": 0,
+           "turns": [
+            {"id": "s0#0", "role": "user", "content": "my dog is called rexford",
+             "time": "2023/05/01 (Mon) 10:00"},
+            {"id": "s0#1", "role": "assistant", "content": "that is a fine name",
+             "time": "2023/05/01 (Mon) 10:00"},
+            {"id": "s1#0", "role": "user", "content": "I work at globex corporation",
+             "time": "2023/05/02 (Tue) 10:00"},
+            {"id": "s1#1", "role": "assistant", "content": "sounds interesting",
+             "time": "2023/05/02 (Tue) 10:00"},
+            {"id": "s2#0", "role": "user", "content": "I drive a blue volvo",
+             "time": "2023/05/03 (Wed) 10:00"},
+            {"id": "s2#1", "role": "assistant", "content": "a sturdy car",
+             "time": "2023/05/03 (Wed) 10:00"}],
+           "questions": [
+            {"id": "q1", "type": "single-session-user", "date": "2023/05/10 (Wed) 09:00",
+             "question": "dog?", "answer": "Rexford", "answersDistinct": 1, "gold": ["s0#0"]},
+            {"id": "q2", "type": "single-session-user", "date": "2023/05/10 (Wed) 09:00",
+             "question": "work?", "answer": "Globex", "answersDistinct": 1, "gold": ["s1#0"]},
+            {"id": "q3", "type": "single-session-user", "date": "2023/05/11 (Thu) 09:00",
+             "question": "car?", "answer": "volvo", "answersDistinct": 1, "gold": ["s2#0"]},
+            {"id": "q4_abs", "type": "single-session-user", "date": "2023/05/11 (Thu) 09:00",
+             "question": "cat?", "answer": "none", "answersDistinct": 1, "gold": []}]}]}
+        """;
+    var file = dir.resolve("mab-ar-lme-turns.json");
+    Files.writeString(file, json);
+    return file;
+  }
+
+  @Test
+  void withoutASelectionTheDatasetsAreTheRecordedPair() {
+    System.clearProperty("leak.datasets");
+    assertThat(DerivedLeakSweep.selectedDatasets()).containsExactly("longmemeval-s", "locomo10");
+  }
+
+  @Test
+  void aSelectionNamesItsDatasetsAndAnUnknownOneIsRefused() {
+    System.setProperty("leak.datasets", "mab-ar-lme,locomo10");
+    try {
+      assertThat(DerivedLeakSweep.selectedDatasets()).containsExactly("mab-ar-lme", "locomo10");
+      System.setProperty("leak.datasets", "memoryagentbench");
+      assertThatThrownBy(DerivedLeakSweep::selectedDatasets)
+          .isInstanceOf(IllegalArgumentException.class);
+      System.setProperty("leak.datasets", "");
+      assertThatThrownBy(DerivedLeakSweep::selectedDatasets)
+          .isInstanceOf(IllegalArgumentException.class);
+    } finally {
+      System.clearProperty("leak.datasets");
+    }
+  }
+
+  /** One segment per context, holding every question with gold: several per context. */
+  @Test
+  void theMabLoaderKeepsEveryQuestionOfAContextOnOneSegment(@TempDir Path dir) throws IOException {
+    var dataset =
+        DerivedLeakSweep.memoryAgentBench(mabFixture(dir), DerivedLeakSweep.Sampling.STAGE0);
+    assertThat(dataset.name()).isEqualTo("mab-ar-lme");
+    assertThat(dataset.notes())
+        .containsEntry("file", "mab-ar-lme-turns.json")
+        .containsEntry("revision", "7ea066982b140a19337e17e60d45d4076e042faf")
+        .containsEntry("contexts", 1)
+        .containsEntry("questions", 4)
+        .containsEntry("questionsWithoutGold", 1)
+        .containsEntry("eligible", 3)
+        .containsEntry("sampled", 1)
+        .containsKey("sha256");
+    var segment = dataset.segments().getFirst();
+    assertThat(segment.id()).isEqualTo("ar17");
+    assertThat(segment.texts()).hasSize(6).containsEntry("s0#0", "user: my dog is called rexford");
+    assertThat(segment.questions()).hasSize(1);
+    assertThat(segment.others()).hasSize(2);
+    assertThat(segment.askedAt()).isEqualTo(Instant.parse("2023-05-11T09:00:00Z"));
+  }
+
+  /**
+   * The point of the dataset: several questions per context give the session-facts arm a collateral
+   * population, which LongMemEval-S (one question per segment) cannot.
+   */
+  @Test
+  void theSessionFactsArmHasACollateralPopulationOnAMabContext(@TempDir Path dir)
+      throws IOException {
+    var dataset =
+        DerivedLeakSweep.memoryAgentBench(mabFixture(dir), DerivedLeakSweep.Sampling.STAGE0);
+    var on =
+        DerivedLeakSweep.measure(
+            dataset, TIER, DerivedLeakSweep.SESSION_FACTS + "retire-exclusive");
+    assertThat(on)
+        .containsEntry("sampled", 1)
+        .containsEntry("leakAllExclusive", 0)
+        .containsEntry("evidenceCollateralPopulation", 2)
+        .containsEntry("evidenceCollateralPresentBefore", 2)
+        .containsEntry("evidenceCollateralLossAll", 0);
+    var off = DerivedLeakSweep.measure(dataset, TIER, DerivedLeakSweep.SESSION_FACTS + "off");
+    assertThat(off).containsEntry("leakAllExclusive", 1);
+  }
+
+  /** The output names the datasets that ran, and an unselected dataset's file is never read. */
+  @Test
+  void theRunRecordsItsSelectionAndRunsOnlyTheSelectedDatasets(@TempDir Path dir)
+      throws IOException {
+    var out = dir.resolve("result.json");
+    System.setProperty("leak.datasets", "mab-ar-lme");
+    System.setProperty("leak.mabFile", mabFixture(dir).toString());
+    try {
+      DerivedLeakSweep.main(
+          new String[] {
+            out.toString(),
+            dir.resolve("absent-longmemeval.json").toString(),
+            dir.resolve("absent-locomo.json").toString(),
+            DerivedLeakSweep.SESSION_FACTS + "retire-exclusive",
+            "protocol.md"
+          });
+    } finally {
+      System.clearProperty("leak.datasets");
+      System.clearProperty("leak.mabFile");
+    }
+    var result = new ObjectMapper().readTree(out.toFile());
+    assertThat(result.path("datasetsSelected").toString()).isEqualTo("[\"mab-ar-lme\"]");
+    assertThat(result.path("datasets").size()).isEqualTo(1);
+    assertThat(result.path("datasets").path("mab-ar-lme").path("revision").asText())
+        .isEqualTo("7ea066982b140a19337e17e60d45d4076e042faf");
+  }
+
+  /** The stop rule: a run past its time budget stops and writes no result. */
+  @Test
+  void aRunPastItsBudgetStopsWithoutAResult(@TempDir Path dir) throws IOException {
+    var out = dir.resolve("result.json");
+    System.setProperty("leak.datasets", "mab-ar-lme");
+    System.setProperty("leak.mabFile", mabFixture(dir).toString());
+    System.setProperty("leak.budgetSeconds", "0");
+    try {
+      assertThatThrownBy(
+              () ->
+                  DerivedLeakSweep.main(
+                      new String[] {
+                        out.toString(),
+                        "absent-longmemeval.json",
+                        "absent-locomo.json",
+                        DerivedLeakSweep.SESSION_FACTS + "retire-exclusive"
+                      }))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("budget");
+    } finally {
+      System.clearProperty("leak.datasets");
+      System.clearProperty("leak.mabFile");
+      System.clearProperty("leak.budgetSeconds");
+    }
+    assertThat(out).doesNotExist();
   }
 }
