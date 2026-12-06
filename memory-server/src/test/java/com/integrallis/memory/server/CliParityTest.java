@@ -408,6 +408,12 @@ class CliParityTest {
         List.of(
             List.of("init", "--repo", "{home}/repo2", "-o", "json"),
             List.of("init", "--repo", "{home}/repo2", "--dir", "../outside", "-o", "json")));
+    // `memory mcp` (#46) serves an embedded store on stdio and is refused against a server, so
+    // only what is the same in both modes is compared here: its help, and an unknown option. The
+    // serving itself is McpCommandTest (memory-cli) and scenario 192.
+    cases.put(
+        "memory mcp",
+        List.of(List.of("mcp", "--help"), List.of("mcp", "--no-such-option", "-o", "json")));
     // OKF interchange (#19, #20). {home} is the mode's own home, so the two modes export to
     // different directories. The parity server's policy admits only HUMAN and AGENT, so an import
     // is refused in both modes; the round trip itself is CliInterchangeHttpTest.
