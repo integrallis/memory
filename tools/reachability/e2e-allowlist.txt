@@ -4,7 +4,6 @@ memory.server.admission.last-write-wins  debt-2026-12-02 #448
 memory.server.admission.policy.may-supersede  debt-2026-12-02 #448
 memory.server.admission.source-layer  debt-2026-12-02 #448
 memory.server.admission.supersede  debt-2026-12-02 #448
-memory.server.auth  debt-2026-12-02 #448
 memory.server.bind  debt-2026-12-02 #448
 memory.server.cantor.aliases  debt-2026-12-02 #448
 memory.server.cantor.beam-width  debt-2026-12-02 #448

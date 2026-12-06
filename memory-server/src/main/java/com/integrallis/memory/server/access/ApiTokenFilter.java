@@ -30,7 +30,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * liveness probes; a request without it, or with any other value, gets 401 with an empty body and a
  * {@code WWW-Authenticate: Bearer} header, and never reaches a controller, a body parser or a
  * validator. Route families with their own credentials ({@link RouteCredentials}) are checked
- * against those instead.
+ * against those instead. Who the credential names is the {@link IdentityResolver}'s answer, put on
+ * the request as its {@link CallerBinding} (#458 S1).
  *
  * <p>Deny by default rather than "protect /api/**": a path is open only when it is exactly one of
  * the {@link #OPEN} probes, in the raw request URI and in the container's decoded, normalized form
@@ -43,11 +44,15 @@ public final class ApiTokenFilter extends OncePerRequestFilter {
   public static final Set<String> OPEN =
       Set.of("/actuator/health", "/actuator/health/readiness", "/actuator/health/liveness");
 
-  private final ApiAccess access;
+  private final IdentityResolver identity;
   private final List<RouteCredentials> delegated;
 
-  public ApiTokenFilter(ApiAccess access, List<RouteCredentials> delegated) {
-    this.access = access;
+  /**
+   * @param identity who a credential names (#458 S1): the bootstrap token or the principals file
+   * @param delegated route families that check their own credentials instead
+   */
+  public ApiTokenFilter(IdentityResolver identity, List<RouteCredentials> delegated) {
+    this.identity = identity;
     this.delegated = List.copyOf(delegated);
   }
 
@@ -62,14 +67,23 @@ public final class ApiTokenFilter extends OncePerRequestFilter {
       return;
     }
     var authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-    var admitted = access.admits(authorization);
     for (var family : delegated) {
       if (raw.startsWith(family.prefix()) && normalized.startsWith(family.prefix())) {
-        admitted = family.admits().test(authorization);
-        break;
+        // The family's own account decides, and the route builds its principal from it; no
+        // binding is put on the request, so nothing on these routes can read one.
+        if (family.admits().test(authorization)) {
+          chain.doFilter(request, response);
+        } else {
+          refuse(response);
+        }
+        return;
       }
     }
-    if (admitted) {
+    var binding = identity.resolve(authorization);
+    if (binding.isPresent()) {
+      // The only place a credential is read (#458 S1): what it resolved to travels with the
+      // request, for RequestIdentity to narrow the request's fields against.
+      request.setAttribute(CallerBinding.ATTRIBUTE, binding.get());
       chain.doFilter(request, response);
     } else {
       refuse(response);

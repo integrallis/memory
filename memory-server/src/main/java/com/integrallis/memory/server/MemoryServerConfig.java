@@ -165,7 +165,12 @@ public class MemoryServerConfig {
   @Bean
   public com.integrallis.memory.mcp.MemoryTools memoryTools(
       Memory memory, @Value("${memory.server.tenant:default}") String tenant) {
-    return new com.integrallis.memory.mcp.MemoryTools(memory, tenant);
+    // Over HTTP a call acts as the request's credential says (#458 S1).
+    return new com.integrallis.memory.mcp.MemoryTools(
+        memory,
+        tenant,
+        java.time.Clock.systemUTC(),
+        com.integrallis.memory.server.access.RequestIdentity.TOOLS);
   }
 
   /**

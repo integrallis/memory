@@ -60,8 +60,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/tasks")
 public class TaskController {
 
-  private static final String DEFAULT_NAMESPACE = "default";
-
   private final Memory memory;
 
   public TaskController(Memory memory) {
@@ -249,7 +247,8 @@ public class TaskController {
       evidence =
           Optional.of(
               new TaskEvidence(
-                  WriteAuthority.parse(request.authority()),
+                  com.integrallis.memory.server.access.RequestIdentity.current()
+                      .authority(WriteAuthority.parse(request.authority())),
                   Optional.ofNullable(request.command()),
                   Optional.ofNullable(request.exitCode()),
                   Optional.ofNullable(request.reportHash())));
@@ -293,12 +292,16 @@ public class TaskController {
     if (userId == null || userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
     }
-    var tenant = namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
+    // Narrowed against the credential (#458 S1): its principal, its tenant, its agent.
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    var tenant = identity.tenant(namespace);
+    var who = identity.principal(tenant, userId, agentId);
+    var agent = identity.agent(agentId);
     var segment = MemoryScope.of(tenant, userId);
-    if (agentId == null || agentId.isBlank()) {
-      return new Caller(Principal.user(userId, tenant), segment);
+    if (agent == null || agent.isBlank()) {
+      return new Caller(who, segment);
     }
-    return new Caller(Principal.agent(agentId, tenant, userId), segment.withAgent(agentId));
+    return new Caller(who, segment.withAgent(agent));
   }
 
   @ExceptionHandler(IllegalArgumentException.class)

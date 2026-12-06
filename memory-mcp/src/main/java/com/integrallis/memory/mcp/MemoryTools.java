@@ -56,29 +56,46 @@ public final class MemoryTools {
   private final String tenant;
   private final Clock clock;
   private final boolean touch;
+  private final ToolCallers callers;
 
   public MemoryTools(Memory memory, String tenant) {
     this(memory, tenant, Clock.systemUTC());
   }
 
   public MemoryTools(Memory memory, String tenant, Clock clock) {
-    this(memory, tenant, clock, true);
+    this(memory, tenant, clock, ToolCallers.ASSERTED, true);
   }
 
-  private MemoryTools(Memory memory, String tenant, Clock clock, boolean touch) {
+  /**
+   * A catalog whose calls act as {@code callers} says (#458 S1): {@link ToolCallers#ASSERTED} over
+   * MCP stdio, the server's credential resolver on its HTTP route.
+   */
+  public MemoryTools(Memory memory, String tenant, Clock clock, ToolCallers callers) {
+    this(memory, tenant, clock, callers, true);
+  }
+
+  private MemoryTools(
+      Memory memory, String tenant, Clock clock, ToolCallers callers, boolean touch) {
     this.memory = Objects.requireNonNull(memory, "memory");
     this.tenant = requireText(tenant, "tenant");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.callers = Objects.requireNonNull(callers, "callers");
     this.touch = touch;
   }
 
   /**
    * These tools with searches that record no read (#46 review): {@code memory_search} and {@code
    * memory_source_search} recall with {@code touch} false, so a read-only host writes nothing to
-   * the store, not even the access-time write-back that recall otherwise makes.
+   * the store, not even the access-time write-back that recall otherwise makes. The callers stay
+   * the same (#458 S1).
    */
   public MemoryTools withoutReadWriteBack() {
-    return new MemoryTools(memory, tenant, clock, false);
+    return new MemoryTools(memory, tenant, clock, callers, false);
+  }
+
+  /** The tenant every call of this catalog acts in. */
+  public String tenant() {
+    return tenant;
   }
 
   /**
@@ -797,20 +814,19 @@ public final class MemoryTools {
         + "]";
   }
 
-  /** The user, or the agent acting for them when the call names one (#83). */
+  /**
+   * The user, or the agent acting for them when the call names one (#83); who that is, is the
+   * {@link ToolCallers}' answer (#458 S1).
+   */
   private Principal principal(Map<String, Object> args) {
-    var userId = text(args, "userId", null);
-    var agentId = text(args, "agentId", "");
-    return agentId.isEmpty()
-        ? Principal.user(userId, tenant)
-        : Principal.agent(agentId, tenant, userId);
+    return callers.principal(tenant, text(args, "userId", null), text(args, "agentId", ""));
   }
 
   /** The user's segment, narrowed to the calling agent when the call names one (#83). */
   private MemoryScope scopeOf(Map<String, Object> args) {
     var scope = MemoryScope.of(tenant, text(args, "userId", null));
-    var agentId = text(args, "agentId", "");
-    return agentId.isEmpty() ? scope : scope.withAgent(agentId);
+    var agentId = callers.agent(text(args, "agentId", ""));
+    return agentId == null || agentId.isEmpty() ? scope : scope.withAgent(agentId);
   }
 
   private MemoryScope session(Map<String, Object> args) {

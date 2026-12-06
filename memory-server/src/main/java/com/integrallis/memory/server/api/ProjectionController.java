@@ -78,8 +78,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/projection")
 public class ProjectionController {
 
-  private static final String DEFAULT_NAMESPACE = "default";
-
   /** A Windows drive prefix such as {@code C:}, refused like an absolute path. */
   private static final Pattern DRIVE = Pattern.compile("^[A-Za-z]:.*");
 
@@ -226,7 +224,10 @@ public class ProjectionController {
       @RequestParam(value = "agentId", required = false) String agentId) {
     var user = requireUser(userId);
     var files =
-        new MemoryResources(memory, namespaceOf(namespace))
+        new MemoryResources(
+                memory,
+                namespaceOf(namespace),
+                com.integrallis.memory.server.access.RequestIdentity.TOOLS)
             .list(user, agentId).stream()
                 .map(
                     spec -> {
@@ -251,7 +252,8 @@ public class ProjectionController {
     var file = relativePath(path);
     var user = requireUser(userId);
     var tenant = namespaceOf(namespace);
-    return new MemoryResources(memory, tenant)
+    return new MemoryResources(
+            memory, tenant, com.integrallis.memory.server.access.RequestIdentity.TOOLS)
         .read(MemoryResources.uriOf(tenant, user, file), user, agentId)
         .<ResponseEntity<?>>map(
             text ->
@@ -299,7 +301,7 @@ public class ProjectionController {
   }
 
   private static String namespaceOf(String namespace) {
-    return namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
+    return com.integrallis.memory.server.access.RequestIdentity.current().tenant(namespace);
   }
 
   @ExceptionHandler(IllegalArgumentException.class)

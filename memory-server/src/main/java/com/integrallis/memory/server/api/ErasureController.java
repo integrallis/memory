@@ -163,6 +163,10 @@ public class ErasureController {
       return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
     }
 
+    // The bearer credential must reach the segment (#458 S1): the tenant wall before the erasure
+    // authority is asked. Under the bootstrap token this checks nothing, as before.
+    com.integrallis.memory.server.access.RequestIdentity.requireSegment(
+        command.tenantId(), command.subjectId());
     var scope = MemoryScope.of(command.tenantId(), command.subjectId());
     // The human name for the segment, not MemoryScope.segmentKey(): that one joins the tenant and
     // subject with 0x1F, which is not a character an operator can type, paste into a ticket, or put
@@ -321,6 +325,7 @@ public class ErasureController {
     if (!enabled) {
       return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
     }
+    com.integrallis.memory.server.access.RequestIdentity.requireSegment(tenantId, subjectId);
     var scope = MemoryScope.of(tenantId, subjectId);
     var label = tenantId + "/" + subjectId;
     var decision =

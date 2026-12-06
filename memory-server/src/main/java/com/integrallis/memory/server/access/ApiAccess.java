@@ -34,17 +34,23 @@ public final class ApiAccess {
     /** A bearer token on every request; the default. */
     TOKEN,
     /** No authentication at all; an explicit opt-out that warns at every start. */
-    NONE;
+    NONE,
+    /**
+     * A per-principal token from {@code memory.server.principals.file} on every request (#458 S1):
+     * identity comes from the credential. The server token is not a credential in this mode.
+     */
+    PRINCIPALS;
 
-    /** Parses {@code memory.server.auth}, refusing anything but {@code token} and {@code none}. */
+    /** Parses {@code memory.server.auth}: {@code token}, {@code none} or {@code principals}. */
     public static Mode parse(String value) {
       var normalized = value == null ? "" : value.strip().toLowerCase(Locale.ROOT);
       return switch (normalized) {
         case "token" -> TOKEN;
         case "none" -> NONE;
+        case "principals" -> PRINCIPALS;
         default ->
             throw new IllegalArgumentException(
-                "memory.server.auth must be 'token' or 'none', not '" + value + "'");
+                "memory.server.auth must be 'token', 'none' or 'principals', not '" + value + "'");
       };
     }
 
@@ -82,6 +88,14 @@ public final class ApiAccess {
   }
 
   /**
+   * Admits no request on the server token: under {@code principals} only a principals-file entry is
+   * a credential ({@link IdentityResolver#principals}).
+   */
+  public static ApiAccess principals() {
+    return new ApiAccess(Mode.PRINCIPALS, new byte[0], "none");
+  }
+
+  /**
    * Whether a request carrying this {@code Authorization} header value may proceed.
    *
    * @param authorization the header value, or null when absent
@@ -90,6 +104,9 @@ public final class ApiAccess {
   public boolean admits(String authorization) {
     if (mode == Mode.NONE) {
       return true;
+    }
+    if (mode == Mode.PRINCIPALS) {
+      return false;
     }
     if (authorization == null
         || authorization.length() <= BEARER.length()
@@ -100,7 +117,7 @@ public final class ApiAccess {
     return MessageDigest.isEqual(digest, sha256(presented));
   }
 
-  /** {@code token} or {@code none}. */
+  /** {@code token}, {@code none} or {@code principals}. */
   public String mode() {
     return mode.label();
   }

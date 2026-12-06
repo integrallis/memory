@@ -67,8 +67,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/dreaming")
 public class DreamingController {
 
-  private static final String DEFAULT_NAMESPACE = "default";
-
   private final Memory memory;
 
   public DreamingController(Memory memory) {
@@ -244,9 +242,9 @@ public class DreamingController {
 
   /** The user, or an agent acting for them: the same rule the memory endpoints apply. */
   private static Principal principalFor(String userId, String tenant, String agentId) {
-    return agentId == null || agentId.isBlank()
-        ? Principal.user(userId, tenant)
-        : Principal.agent(agentId, tenant, userId);
+    // Under a credential, the credential's principal, the fields narrowed against it (#458 S1).
+    return com.integrallis.memory.server.access.RequestIdentity.current()
+        .principal(tenant, userId, agentId);
   }
 
   private static MemoryScope segmentOf(String userId, String tenant) {
@@ -257,7 +255,7 @@ public class DreamingController {
   }
 
   private static String namespaceOf(String namespace) {
-    return namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
+    return com.integrallis.memory.server.access.RequestIdentity.current().tenant(namespace);
   }
 
   /** The segment moved since the proposal's basis, or it was already decided: 409, current ETag. */

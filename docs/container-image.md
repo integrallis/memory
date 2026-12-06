@@ -88,6 +88,12 @@ To supply a token instead, pass `MEMORY_TOKEN` (at least 32 characters), for exa
 secret. `MEMORY_AUTH=none` turns authentication off: the server then logs a warning at every start
 and `/api/v1/config` reports `auth=none`. Do not use it on a port anyone else can reach.
 
+Because the image binds every interface, a server on the one token logs at every start that
+identity is asserted: whoever holds the token may name any user, agent and namespace (#458). For a
+server more than one person or agent reaches, mount a principals file and set
+`MEMORY_AUTH=principals` with `MEMORY_PRINCIPALS_FILE`, so that each caller acts only as its own
+credential allows ([rest-api.md](rest-api.md#credential-identity)).
+
 **Why the image binds 0.0.0.0.** Outside a container the server listens on `127.0.0.1` only
 (`memory.server.bind`, `MEMORY_BIND`). Inside a container, `127.0.0.1` is the container's own
 loopback interface: a port published with `-p` forwards to the container's network interface, and
