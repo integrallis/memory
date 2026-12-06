@@ -4,6 +4,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Native image (#509): the workflow builds and smoke-tests `darwin-x86_64` and `windows-x86_64`
+  beside `linux-x86_64` and `darwin-aarch64`, runs the smoke test against the image copied alone
+  into its own directory, and on a version tag attaches the four images to the GitHub release as
+  `memory-<tag>-<os>-<arch>` (`.exe` on Windows) with a `checksums.txt`, the names `install.sh`,
+  the Homebrew formula and the Scoop manifest download. `check-executable.py` reads Windows PE
+  headers too; `test_check_executable.py` shows each format's executable passing and its shared
+  library failing.
 - The consolidation tier's section order is a switch (#282, ledger C14):
   `memory.server.consolidation.order` = `arrival` (default, unchanged), `event-time` (the tier holds
   a window of section-size x arc-size sources and cuts the earliest by `occurredAt` first) or

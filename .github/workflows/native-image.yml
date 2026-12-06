@@ -40,7 +40,21 @@ jobs:
           - os: macos-latest
             arch: aarch64
             label: darwin-aarch64
+          # Intel macOS: the Homebrew formula names a darwin-x86_64 asset (#509).
+          - os: macos-13
+            arch: x86_64
+            label: darwin-x86_64
+          # Windows: the Scoop manifest names memory-${VERSION}-windows-x86_64.exe (#509). The models
+          # kernels ship windows-x86_64/jmodels_kernels.dll, so the embedded smoke step runs here too.
+          - os: windows-latest
+            arch: x86_64
+            label: windows-x86_64
+            exe: .exe
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        # Git Bash on Windows, so every step and smoke.sh run the same shell script on all three.
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -60,6 +74,9 @@ jobs:
       - name: set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: the executable check's own tests
+        run: python3 packaging/native/test_check_executable.py || python packaging/native/test_check_executable.py
+
       - name: build native image
         run: ./gradlew :memory-cli:nativeCompile --parallel
 
@@ -70,29 +87,36 @@ jobs:
           # versions (#509). It is first shown to tell the JDK's own executable from its shared
           # library, so a check that cannot fail does not pass the image.
           CHECK=packaging/native/check-executable.py
+          PY=$(command -v python3 || command -v python)
           case "$RUNNER_OS" in
-            Linux) LIB="$JAVA_HOME/lib/libjava.so" ;;
-            macOS) LIB="$JAVA_HOME/lib/libjava.dylib" ;;
+            Linux) LIB="$JAVA_HOME/lib/libjava.so"; JAVA="$JAVA_HOME/bin/java" ;;
+            macOS) LIB="$JAVA_HOME/lib/libjava.dylib"; JAVA="$JAVA_HOME/bin/java" ;;
+            Windows) LIB="$JAVA_HOME/bin/java.dll"; JAVA="$JAVA_HOME/bin/java.exe" ;;
           esac
-          python3 "$CHECK" "$JAVA_HOME/bin/java"
-          if python3 "$CHECK" "$LIB"; then
+          "$PY" "$CHECK" "$JAVA"
+          if "$PY" "$CHECK" "$LIB"; then
             echo "::error::the executable check passed a shared library ($LIB)"
             exit 1
           fi
-          EXE=memory-cli/build/native/nativeCompile/memory
+          EXE=memory-cli/build/native/nativeCompile/memory${{ matrix.exe }}
           ls -la memory-cli/build/native/nativeCompile
           if [ ! -f "$EXE" ] || [ ! -x "$EXE" ]; then
             echo "::error::no executable at $EXE (a shared library is not the CLI)"
             exit 1
           fi
-          python3 "$CHECK" "$EXE"
+          "$PY" "$CHECK" "$EXE"
 
       - name: smoke test
         run: |
           # Real commands, not only --version (#509): --help on every command, the schema against
           # docs/cli/schema.json, profiles in a temporary MEMORY_HOME, and an embedded remember and
           # recall with the shipped embedder, fetched on first use.
-          bash packaging/native/smoke.sh memory-cli/build/native/nativeCompile/memory docs/cli/schema.json
+          # Against a copy alone in its own directory: the release ships the image without whatever
+          # else nativeCompile wrote beside it, so a library it silently needs would fail here.
+          ALONE="$RUNNER_TEMP/alone"; mkdir -p "$ALONE"
+          cp memory-cli/build/native/nativeCompile/memory${{ matrix.exe }} "$ALONE/"
+          PYTHON=$(command -v python3 || command -v python) \
+            bash packaging/native/smoke.sh "$ALONE/memory${{ matrix.exe }}" docs/cli/schema.json
           echo "Smoke test passed for ${{ matrix.label }}"
 
       - name: smoke test (JVM launcher)
@@ -107,3 +131,41 @@ jobs:
         with:
           name: memory-${{ matrix.label }}
           path: memory-cli/build/native/nativeCompile/*
+
+  release-assets:
+    # On a version tag only: attach each platform's image to the GitHub release under the names
+    # install.sh, the Homebrew formula and the Scoop manifest download (memory-<tag>-<os>-<arch>,
+    # .exe on Windows), with checksums.txt, which install.sh requires and verifies against (#509,
+    # #404). Needs every build cell, so a platform that fails its smoke test blocks all assets rather
+    # than shipping a release with one missing.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+      - name: name the assets and write checksums.txt
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir assets
+          for label in linux-x86_64 darwin-aarch64 darwin-x86_64 windows-x86_64; do
+            ext=""; [ "$label" = windows-x86_64 ] && ext=".exe"
+            src="built/memory-$label/memory$ext"
+            [ -f "$src" ] || { echo "::error::no image for $label at $src"; exit 1; }
+            cp "$src" "assets/memory-$TAG-$label$ext"
+          done
+          (cd assets && sha256sum * > checksums.txt && cat checksums.txt)
+      - name: attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes "See CHANGELOG.md for $TAG."
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber assets/*

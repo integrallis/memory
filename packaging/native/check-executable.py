@@ -11,6 +11,8 @@ Reads the file's own header instead of the text `file` prints, which differs bet
   (a static PIE); an ET_DYN with neither is a shared library.
 - Mach-O (64-bit, either byte order): filetype MH_EXECUTE is an executable; MH_DYLIB and every
   other type are not. A universal (fat) file is an executable when every slice is.
+- PE (Windows): a PE32+ image whose COFF characteristics set IMAGE_FILE_EXECUTABLE_IMAGE and not
+  IMAGE_FILE_DLL is an executable; a DLL, a 32-bit image or an image not marked executable is not.
 
 Exit 0 with one line saying what the file is; exit 1 with the reason otherwise.
 """
@@ -86,6 +88,26 @@ def fat(data):
     return bool(whats), "universal file, every slice " + (whats[0] if whats else "absent")
 
 
+IMAGE_FILE_EXECUTABLE_IMAGE = 0x0002
+IMAGE_FILE_DLL = 0x2000
+
+
+def pe(data):
+    e_lfanew, = struct.unpack_from("<I", data, 0x3C)
+    if data[e_lfanew:e_lfanew + 4] != b"PE\0\0":
+        return False, "MZ header without a PE signature"
+    coff = e_lfanew + 4
+    characteristics, = struct.unpack_from("<H", data, coff + 18)
+    magic, = struct.unpack_from("<H", data, coff + 20)
+    if magic != 0x20B:
+        return False, "PE optional header magic 0x%x: not the 64-bit (PE32+) image the build produces" % magic
+    if characteristics & IMAGE_FILE_DLL:
+        return False, "PE32+ with IMAGE_FILE_DLL: a DLL"
+    if not characteristics & IMAGE_FILE_EXECUTABLE_IMAGE:
+        return False, "PE32+ without IMAGE_FILE_EXECUTABLE_IMAGE: not an executable"
+    return True, "PE32+ executable image"
+
+
 def main(path):
     with open(path, "rb") as f:
         data = f.read()
@@ -95,8 +117,10 @@ def main(path):
         ok, what = macho(data)
     elif data[:4] in (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"):
         ok, what = fat(data)
+    elif data[:2] == b"MZ":
+        ok, what = pe(data)
     else:
-        ok, what = False, "neither ELF nor 64-bit Mach-O (magic %s)" % data[:4].hex()
+        ok, what = False, "neither ELF, 64-bit Mach-O nor PE (magic %s)" % data[:4].hex()
     print("%s: %s" % (path, what))
     return 0 if ok else 1
 
