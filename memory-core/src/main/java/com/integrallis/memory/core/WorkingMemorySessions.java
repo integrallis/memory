@@ -235,6 +235,105 @@ public final class WorkingMemorySessions {
     sessionGone.add(Objects.requireNonNull(onGone, "onGone"));
   }
 
+  /**
+   * Rewrites the text of a turn, or of a staged memory, before it is stored (#463): the facade
+   * installs secret redaction here, so a secret pasted into a conversation is replaced by a typed
+   * placeholder before the transcript holds it. {@link #redact} answers the rewritten text and how
+   * many secrets it replaced; {@link #counted} is told how many were replaced in text actually
+   * written, once per turn: a turn a framework sends again in its next window is matched, not
+   * counted again.
+   */
+  public interface TurnRedactor {
+    /** Leaves every text as it is. */
+    TurnRedactor NONE =
+        new TurnRedactor() {
+          @Override
+          public Redacted redact(String text) {
+            return new Redacted(text, 0);
+          }
+
+          @Override
+          public void counted(int secrets) {}
+        };
+
+    /** A text as it will be stored, and how many secrets were replaced in it. */
+    record Redacted(String text, int secrets) {}
+
+    /** {@code text} with each secret replaced; idempotent, so stored text redacts to itself. */
+    Redacted redact(String text);
+
+    /** {@code secrets} were replaced in text that was written. */
+    void counted(int secrets);
+  }
+
+  private volatile TurnRedactor turnRedactor = TurnRedactor.NONE;
+
+  /**
+   * Installs the rewrite every turn and staged memory passes before it is stored (#463). Every
+   * public method that takes a turn or a staged memory applies it: the ones that write it, and the
+   * ones that find a stored turn by its words (so a turn named by its unredacted words still finds
+   * its stored, redacted copy). {@code SessionTurnRedactionConformanceTest} holds the list.
+   */
+  public void turnRedactor(TurnRedactor redactor) {
+    this.turnRedactor = Objects.requireNonNull(redactor, "redactor");
+  }
+
+  /** A turn as it will be stored, its secrets counted. */
+  private MemoryMessage written(MemoryMessage message) {
+    var redacted = turnRedactor.redact(message.content());
+    if (redacted.secrets() == 0) {
+      return message;
+    }
+    turnRedactor.counted(redacted.secrets());
+    return withContent(message, redacted.text());
+  }
+
+  /** A turn as it would be stored, to find its stored copy; nothing is counted. */
+  private MemoryMessage matched(MemoryMessage message) {
+    var redacted = turnRedactor.redact(message.content());
+    return redacted.secrets() == 0 ? message : withContent(message, redacted.text());
+  }
+
+  /**
+   * A window's turns as they would be stored, each with the secrets replaced in it, into {@code
+   * found}: counted by {@link #saveWindow} for the turns the save actually adds.
+   */
+  private List<MemoryMessage> windowed(
+      List<MemoryMessage> messages, Map<MemoryMessage, Integer> found) {
+    var out = new ArrayList<MemoryMessage>(messages.size());
+    for (var message : messages) {
+      var redacted = turnRedactor.redact(message.content());
+      if (redacted.secrets() == 0) {
+        out.add(message);
+      } else {
+        var stored = withContent(message, redacted.text());
+        found.put(stored, redacted.secrets());
+        out.add(stored);
+      }
+    }
+    return out;
+  }
+
+  /** A staged memory as it will be stored, its secrets counted. */
+  private MemoryRecord written(MemoryRecord record) {
+    var redacted = turnRedactor.redact(record.content());
+    if (redacted.secrets() == 0) {
+      return record;
+    }
+    turnRedactor.counted(redacted.secrets());
+    return record.withContent(redacted.text());
+  }
+
+  private static MemoryMessage withContent(MemoryMessage message, String content) {
+    return new MemoryMessage(
+        message.role(),
+        content,
+        message.createdAt(),
+        message.persistedAt(),
+        message.failed(),
+        message.id());
+  }
+
   /** With an observer on the working-memory boundary — the seam curation pipelines listen at. */
   public WorkingMemorySessions(
       DocumentStore documents, MemoryStore longTerm, WorkingMemoryListener listener) {
@@ -500,9 +599,9 @@ public final class WorkingMemorySessions {
    * Callers who assemble and {@link #save} a session directly bypass observation on purpose (bulk
    * import, replication).
    */
-  public WorkingMemory append(MemoryScope session, MemoryMessage message, Instant now) {
+  public WorkingMemory append(MemoryScope session, MemoryMessage given, Instant now) {
     Objects.requireNonNull(session, "session");
-    Objects.requireNonNull(message, "message");
+    var message = written(Objects.requireNonNull(given, "message"));
     return serialized(
         session,
         () -> {
@@ -533,11 +632,11 @@ public final class WorkingMemorySessions {
    */
   public MemoryMessage appendTurn(
       MemoryScope session,
-      MemoryMessage message,
+      MemoryMessage given,
       Instant now,
       java.util.function.BiFunction<MemoryMessage, WorkingMemory, Map<String, String>> data) {
     Objects.requireNonNull(session, "session");
-    Objects.requireNonNull(message, "message");
+    var message = written(Objects.requireNonNull(given, "message"));
     Objects.requireNonNull(data, "data");
     return serialized(
         session,
@@ -588,8 +687,8 @@ public final class WorkingMemorySessions {
    *
    * @return whether the session changed
    */
-  public boolean setSystemMessage(MemoryScope session, MemoryMessage system, Instant now) {
-    Objects.requireNonNull(system, "system");
+  public boolean setSystemMessage(MemoryScope session, MemoryMessage given, Instant now) {
+    var system = written(Objects.requireNonNull(given, "system"));
     if (system.role() != MemoryMessage.Role.SYSTEM) {
       throw new IllegalArgumentException("not a system message: " + system.role());
     }
@@ -684,8 +783,8 @@ public final class WorkingMemorySessions {
    * @return how many turns were newly hidden
    */
   public int hideTurns(
-      MemoryScope session, Collection<MemoryMessage> turns, boolean withdraw, Instant now) {
-    Objects.requireNonNull(turns, "turns");
+      MemoryScope session, Collection<MemoryMessage> given, boolean withdraw, Instant now) {
+    var turns = Objects.requireNonNull(given, "turns").stream().map(this::matched).toList();
     if (turns.isEmpty()) {
       return 0;
     }
@@ -753,8 +852,8 @@ public final class WorkingMemorySessions {
    * failed because its invocation went silent, and then saw the invocation succeed after all.
    * Answers whether a failed copy of the turn was found.
    */
-  public boolean unmarkTurnFailed(MemoryScope session, MemoryMessage turn, Instant now) {
-    Objects.requireNonNull(turn, "turn");
+  public boolean unmarkTurnFailed(MemoryScope session, MemoryMessage given, Instant now) {
+    var turn = matched(Objects.requireNonNull(given, "turn"));
     return serialized(
         session,
         () -> {
@@ -787,8 +886,8 @@ public final class WorkingMemorySessions {
    * Shows a hidden turn again (#349): its mark is removed, and it is offered to extraction if
    * extraction had not consumed it. Answers whether it was hidden.
    */
-  public boolean showTurn(MemoryScope session, MemoryMessage turn, Instant now) {
-    Objects.requireNonNull(turn, "turn");
+  public boolean showTurn(MemoryScope session, MemoryMessage given, Instant now) {
+    var turn = matched(Objects.requireNonNull(given, "turn"));
     return serialized(
         session,
         () -> {
@@ -1156,8 +1255,8 @@ public final class WorkingMemorySessions {
    * @return whether the turn was found; false when the session has expired or been cleared, or no
    *     unfailed copy of the turn is in it
    */
-  public boolean markTurnFailed(MemoryScope session, MemoryMessage turn, Instant now) {
-    Objects.requireNonNull(turn, "turn");
+  public boolean markTurnFailed(MemoryScope session, MemoryMessage given, Instant now) {
+    var turn = matched(Objects.requireNonNull(given, "turn"));
     return serialized(
         session,
         () -> {
@@ -1228,8 +1327,9 @@ public final class WorkingMemorySessions {
    * are announced to the listener as {@link #append} announces them.
    */
   public WorkingMemory recordExchange(
-      MemoryScope session, MemoryMessage question, MemoryMessage answer, Instant now) {
-    Objects.requireNonNull(question, "question");
+      MemoryScope session, MemoryMessage asked, MemoryMessage answered, Instant now) {
+    var question = written(Objects.requireNonNull(asked, "question"));
+    var answer = answered == null ? null : written(answered);
     return serialized(
         session,
         () -> {
@@ -1416,8 +1516,9 @@ public final class WorkingMemorySessions {
    * it read, so it reports {@link Discard#OVERWRITTEN} for a candidate staged by a concurrent
    * writer between its read and its save, and a turn appended in between is lost.
    */
-  public void save(WorkingMemory memory) {
-    Objects.requireNonNull(memory, "memory");
+  public void save(WorkingMemory given) {
+    Objects.requireNonNull(given, "memory");
+    var memory = given.withMessages(given.messages().stream().map(this::written).toList());
     serialized(
         memory.scope(),
         () -> {
@@ -1515,11 +1616,13 @@ public final class WorkingMemorySessions {
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite) {
     Objects.requireNonNull(messages, "messages");
-    var incoming = List.copyOf(messages);
+    var found = new IdentityHashMap<MemoryMessage, Integer>();
+    var incoming = windowed(messages, found);
     return saveWindow(
         scope,
         now,
         beforeWrite,
+        found,
         (current, transcript) -> {
           // A failed (#296) or hidden (#349) turn is never in a framework's window, so no message
           // of
@@ -1580,11 +1683,13 @@ public final class WorkingMemorySessions {
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite) {
     var gone = java.util.Set.copyOf(Objects.requireNonNull(evicted, "evicted"));
-    var incoming = List.copyOf(Objects.requireNonNull(added, "added"));
+    var found = new IdentityHashMap<MemoryMessage, Integer>();
+    var incoming = windowed(Objects.requireNonNull(added, "added"), found);
     return saveWindow(
         scope,
         now,
         beforeWrite,
+        found,
         (current, transcript) -> {
           var next = new ArrayList<MemoryMessage>(transcript.size() + incoming.size());
           var dropped = new ArrayList<MemoryMessage>();
@@ -1643,11 +1748,13 @@ public final class WorkingMemorySessions {
       List<MemoryMessage> messages,
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite) {
-    var incoming = List.copyOf(Objects.requireNonNull(messages, "messages"));
+    var found = new IdentityHashMap<MemoryMessage, Integer>();
+    var incoming = windowed(Objects.requireNonNull(messages, "messages"), found);
     return saveWindow(
         scope,
         now,
         beforeWrite,
+        found,
         (current, transcript) -> {
           var stored =
               transcript.stream()
@@ -1723,6 +1830,7 @@ public final class WorkingMemorySessions {
       MemoryScope scope,
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
+      Map<MemoryMessage, Integer> found,
       java.util.function.BiFunction<WorkingMemory, List<MemoryMessage>, WindowPlan> plan) {
     Objects.requireNonNull(beforeWrite, "beforeWrite");
     return serialized(
@@ -1744,6 +1852,14 @@ public final class WorkingMemorySessions {
           }
           beforeWrite.accept(List.copyOf(freshStored));
           write(updated);
+          // Secrets are counted for the turns this save adds (#463), not for a window's old turns.
+          var secrets = 0;
+          for (var message : planned.fresh()) {
+            secrets += found.getOrDefault(message, 0);
+          }
+          if (secrets > 0) {
+            turnRedactor.counted(secrets);
+          }
           for (var message : freshStored) {
             announce(() -> listener.messageAppended(scope, message));
           }
@@ -1910,8 +2026,8 @@ public final class WorkingMemorySessions {
    * @throws IllegalStateException when no live session is stored at {@code session}
    * @throws IllegalArgumentException when the record states engine provenance
    */
-  public WorkingMemory stage(MemoryScope session, MemoryRecord record, Instant now) {
-    Objects.requireNonNull(record, "record");
+  public WorkingMemory stage(MemoryScope session, MemoryRecord given, Instant now) {
+    var record = written(Objects.requireNonNull(given, "record"));
     engineProvenanceIn(record)
         .ifPresent(
             what -> {
@@ -2756,6 +2872,9 @@ public final class WorkingMemorySessions {
             promoted.withMetadata(
                 com.integrallis.memory.api.provenance.WriteAuthority.KEY, unstated.name());
       }
+      // Redacted before it is embedded (#463): a memory staged straight into the session, or saved
+      // with it, reaches the store with no secret in its text or its vector.
+      promoted = written(promoted);
       var decision =
           longTerm.admit(
               promoted,

@@ -182,6 +182,28 @@ Records what has changed in the codebase. Entries are factual and added as work 
   every type, because the date is the author's, per record. Library: `MemoryStore.excludeStale`.
   `AuthoredLifecycleTest`, `ExcludeStaleHttpTest`, `AuthoredLifecycleHttpTest`; e2e scenarios 230
   and 231.
+- **Behaviour change: secrets are redacted on write, on by default** (#463; owner decision: redact
+  on write, approved as a user-visible default). Before a memory or a conversation turn is stored,
+  each secret `SecretRedactor` finds is replaced by a typed placeholder: `[REDACTED:aws-key]`,
+  `aws-secret-key` (named by `aws_secret_access_key=`), `github-token`, `anthropic-key`,
+  `openai-key` (any `sk-` key with a digit, such as `sk-live-...`), `private-key` (a PEM block, to
+  its END line or to the end of the text), `jwt`, and `high-entropy-token` (32 or more token
+  characters mixing upper case, lower case and digits, switching between them at least every four
+  characters; hex hashes, UUIDs, paths and identifiers are left alone). Until now a pasted key was
+  stored at `INTERNAL` and served verbatim by recall, get and records to every reader of the
+  segment. The rewrite runs where the PII policy runs (`SecuredMemoryStore`), before the text is
+  embedded, so it covers REST, MCP, the CLI and the facade, and on the sessions tier
+  (`WorkingMemorySessions.turnRedactor`, installed by the facade), so it covers session turns over
+  REST and MCP, the Spring AI and LangChain4j adapters, and staged memories at promotion. An OKF
+  import refuses a concept carrying a secret, as it refuses any concept the admission checks would
+  rewrite. Switch: `memory.server.secrets.redact` (`MEMORY_SECRETS_REDACT`, default `true`) and
+  `Memory.builder().secretRedaction(boolean)`. `/api/v1/config` reports `secretRedaction`
+  (`on`/`off`) and `secretsRedacted` (since start; a turn a framework sends again in its next
+  window is counted once). A low-entropy password in prose is not detected. Text stored before
+  this change is not rewritten. `SecretRedactionFacadeTest`, `SecretRedactionSwitchTest`,
+  `SessionTurnRedactionConformanceTest`, `SecretRedactionHttpTest`, `SecretRedactionOffHttpTest`,
+  `SecretRedactionMcpTest`, `SecretRedactionCliTest`, `SecretRedactionSpringAiTest`,
+  `SecretRedactionLangChain4jTest`, scenarios 225 and 72-ent-13.
 - A record's invalidation claims are bounded (#503; owner decision: refuse the next claim). Each
   REST `DELETE` of a retired memory landed one more `RETRACTED` claim, and a library caller could
   keep adding retroactive claims, each growing the record and the vectors `_claims` column (about

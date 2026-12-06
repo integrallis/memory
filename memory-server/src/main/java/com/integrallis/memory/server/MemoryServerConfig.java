@@ -801,6 +801,7 @@ public class MemoryServerConfig {
                   + com.integrallis.memory.core.MemoryStore.DEFAULT_MAX_CLAIMS_PER_RECORD
                   + "}")
           int maxClaimsPerRecord,
+      @Value("${memory.server.secrets.redact:true}") boolean secretsRedact,
       @Value("${memory.server.admission.source-layer:false}") boolean sourceLayer,
       @Value("${memory.server.derived.on-source-retired:off}") String derivedOnSourceRetired,
       @Value("${memory.server.audit.journal:}") String journalFile,
@@ -864,6 +865,8 @@ public class MemoryServerConfig {
             // Packed recall context (#73), POST /api/v1/memories/context: greedy with no ceiling
             // unless set; /config reports contextPacking and contextBudgetTokens.
             .contextPacking(contextStrategy(contextPacking), contextBudget(contextBudgetTokens))
+            // #463: secrets are redacted on write unless switched off; /config reports it.
+            .secretRedaction(secretsRedact)
             // Erasure purges in the background, by erasedAt + the window (#317). Resumed once
             // every store has registered its purge step (erasureResume), not on build.
             .purgeWindow(java.time.Duration.parse(purgeWindow))
