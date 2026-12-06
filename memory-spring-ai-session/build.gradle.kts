@@ -1,0 +1,34 @@
+// memory-spring-ai-session — Spring AI Session (2.1) on memory's own store (#444): a
+// SessionRepository over memory-store-embedded's DocumentStore, so an application's session event
+// log and its long-term memory live in one store, and the auto-configuration that registers it.
+//
+// The Session API exists only from Spring AI 2.1, so this module compiles against that line and has
+// one compat cell; memory-spring-ai stays one artifact across 1.1/2.0/2.1. The same family rules
+// apply: framework dependencies are compileOnly so the application's BOM owns them at runtime
+// (verifyPomFrameworkGroups fails the build if one reaches the POM), and the versions come from
+// gradle.properties with no literal fallback, overridable for the matrix.
+
+val springAiSessionVersion = providers.gradleProperty("springAiSessionVersion").get()
+val springBootSessionVersion = providers.gradleProperty("springBootSessionVersion").get()
+
+dependencies {
+    api(project(":memory-api"))
+    api(project(":memory-spring-ai"))
+    implementation(project(":memory-store-embedded"))
+
+    compileOnly("org.springframework.ai:spring-ai-session:$springAiSessionVersion")
+    compileOnly("org.springframework.ai:spring-ai-client-chat:$springAiSessionVersion")
+    compileOnly("org.springframework.boot:spring-boot-autoconfigure:$springBootSessionVersion")
+
+    testImplementation("org.springframework.ai:spring-ai-session:$springAiSessionVersion")
+    testImplementation("org.springframework.ai:spring-ai-client-chat:$springAiSessionVersion")
+    testImplementation("org.springframework.ai:spring-ai-autoconfigure-model-session:$springAiSessionVersion")
+    testImplementation("org.springframework.boot:spring-boot-autoconfigure:$springBootSessionVersion")
+    testImplementation("org.springframework.boot:spring-boot-test:$springBootSessionVersion")
+    // The contract every SessionRepository must pass, run unmodified. Not transitive: the jar's
+    // other fixtures pull a servlet container, a mock web server and JUnit 6, none of which the
+    // contract class uses; it needs only spring-ai-session, JUnit Jupiter and AssertJ.
+    testImplementation("org.springframework.ai:spring-ai-test:$springAiSessionVersion") {
+        isTransitive = false
+    }
+}

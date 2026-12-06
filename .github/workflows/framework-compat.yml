@@ -38,6 +38,12 @@ jobs:
             label: Spring AI 2.1.0 / Boot 4.2.0
             props: -PspringAiVersion=2.1.0 -PspringBootVersion=4.2.0
             expect: spring-ai-client-chat requested=2.1.0 resolved=2.1.0
+          # #444: the Session API exists only from 2.1, so this module has one cell, the line
+          # that introduced it, and its own version properties.
+          - module: memory-spring-ai-session
+            label: Spring AI 2.1.0 / Boot 4.2.0
+            props: -PspringAiSessionVersion=2.1.0 -PspringBootSessionVersion=4.2.0
+            expect: spring-ai-session requested=2.1.0 resolved=2.1.0
           - module: memory-langchain4j
             label: LangChain4j 1.6.0
             props: -Plangchain4jVersion=1.6.0
