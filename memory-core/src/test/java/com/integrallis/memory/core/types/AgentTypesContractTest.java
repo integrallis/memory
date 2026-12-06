@@ -302,6 +302,18 @@ class AgentTypesContractTest {
               com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                   "test: writes the engine directly"));
 
+      var trust =
+          com.integrallis.memory.api.provenance.Trust.of(
+              store.get(SCOPE, type.primary()).orElseThrow().metadata());
+      if (trust.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) > 0) {
+        // A verified record (the identity case, CORROBORATED) is not the editor's to replace
+        // (#549): the edit is refused, the record stays current and the file is restored.
+        assertThat(report.of(ProjectionWriteBack.Kind.REFUSED)).hasSize(1);
+        assertThat(store.get(SCOPE, type.primary()).orElseThrow().validity().isOpenValidity())
+            .isTrue();
+        assertThat(Files.readString(path)).doesNotContain(" (revised)");
+        return;
+      }
       assertThat(report.of(ProjectionWriteBack.Kind.SUPERSEDED)).hasSize(1);
       var reading = type.read().apply(store, AFTER).orElseThrow();
       assertThat(reading).startsWith(type.primary() + "--");
