@@ -246,4 +246,133 @@ class ProjectionWriteBackSafetyTest {
               assertThat(change.detail()).contains("listed in index.md, file missing");
             });
   }
+
+  // ---------------------------------------------------------------- review round 2 (#606)
+
+  private void newNote(String name, String body) throws IOException {
+    Files.writeString(dir.resolve(name + ".md"), "---\ntype: \"semantic\"\n---\n" + body + "\n");
+  }
+
+  /**
+   * A planted {@code .<name>.md.tmp} link (committable, since the projection is committed) is never
+   * written through: the render's temporary files are created fresh, and a leftover one that is not
+   * a regular file is removed without being followed.
+   */
+  @Test
+  void aPlantedTemporaryFileLinkIsNeverWrittenThrough() throws IOException {
+    var victim = Files.writeString(root.resolve("victim.txt"), "VICTIM\n");
+    Files.createSymbolicLink(dir.resolve(".log.md.tmp"), victim);
+    Files.createSymbolicLink(dir.resolve(".new-note.md.tmp"), victim);
+    newNote("new-note", "A brand new note.");
+
+    apply();
+
+    assertThat(Files.readString(victim)).isEqualTo("VICTIM\n");
+    assertThat(Files.isSymbolicLink(dir.resolve("log.md"))).isFalse();
+    assertThat(Files.isSymbolicLink(dir.resolve("new-note.md"))).isFalse();
+    assertThat(dir.resolve(".log.md.tmp")).doesNotExist();
+  }
+
+  /** A FIFO at a temporary file's name neither hangs the render nor survives it. */
+  @Test
+  void aFifoAtATemporaryFilesNameDoesNotHangTheRender() throws Exception {
+    var fifo = dir.resolve(".log.md.tmp");
+    var made = new ProcessBuilder("mkfifo", fifo.toString()).start();
+    org.junit.jupiter.api.Assumptions.assumeTrue(made.waitFor() == 0, "mkfifo is available");
+    newNote("new-note", "A brand new note.");
+    var executor =
+        java.util.concurrent.Executors.newSingleThreadExecutor(
+            r -> {
+              var t = new Thread(r);
+              t.setDaemon(true);
+              return t;
+            });
+    var run =
+        executor.submit((java.util.concurrent.Callable<ProjectionWriteBack.Report>) () -> apply());
+    try {
+      run.get(20, java.util.concurrent.TimeUnit.SECONDS);
+    } catch (java.util.concurrent.TimeoutException hung) {
+      try (var in = Files.newInputStream(fifo)) {
+        in.readAllBytes();
+      }
+      throw new AssertionError("the render hung on a FIFO at .log.md.tmp", hung);
+    } finally {
+      executor.shutdownNow();
+    }
+    assertThat(Files.exists(fifo, java.nio.file.LinkOption.NOFOLLOW_LINKS)).isFalse();
+    assertThat(dir.resolve("new-note.md")).isRegularFile();
+  }
+
+  /** A regular leftover temporary file from an interrupted render is still removed. */
+  @Test
+  void aRegularLeftoverTemporaryFileIsRemoved() throws IOException {
+    Files.writeString(dir.resolve(".log.md.tmp"), "half a render");
+    Files.writeString(dir.resolve("history/.index.md.tmp"), "half a render");
+
+    apply();
+
+    assertThat(dir.resolve(".log.md.tmp")).doesNotExist();
+    assertThat(dir.resolve("history/.index.md.tmp")).doesNotExist();
+  }
+
+  /**
+   * A file swapped for a link after the directory was read is never read through: what is admitted
+   * is what the sync read, and the re-render leaves the link alone instead of failing.
+   */
+  @Test
+  void aLinkSwappedInAfterTheReadIsNeverReadThrough() throws IOException {
+    var secret = Files.writeString(root.resolve("credentials"), "aws_secret_access_key = abc123\n");
+    newNote("aaa", "First new note.");
+    newNote("zzz", "Second new note.");
+    var caller =
+        new ProjectionWriteBack.Caller(
+            record -> {
+              if (record.id().equals("aaa")) {
+                try {
+                  Files.delete(dir.resolve("zzz.md"));
+                  Files.createSymbolicLink(dir.resolve("zzz.md"), secret);
+                } catch (IOException e) {
+                  throw new java.io.UncheckedIOException(e);
+                }
+              }
+              return record;
+            },
+            record -> {},
+            MemoryStore.CandidateAccess.system("test: a link swapped in mid-sync"),
+            () ->
+                new ProjectionWriteBack.Snapshot(
+                    store.records(ProjectionScenario.SCOPE),
+                    store.journalEntries(ProjectionScenario.SCOPE),
+                    store.constructionOf(ProjectionScenario.SCOPE)));
+
+    apply(caller);
+
+    assertThat(store.get(ProjectionScenario.SCOPE, "zzz").map(MemoryRecord::content).orElse(""))
+        .doesNotContain("aws_secret");
+    assertThat(Files.readString(secret)).isEqualTo("aws_secret_access_key = abc123\n");
+    assertThat(Files.isSymbolicLink(dir.resolve("zzz.md"))).isTrue();
+  }
+
+  /** A hard link shares its contents with a file outside the projection: refused, never read. */
+  @Test
+  void aHardLinkedFileIsARefusedChangeAndIsNeverRead() throws IOException {
+    var secret = Files.writeString(root.resolve("secrets.txt"), "db_password = hunter2\n");
+    try {
+      Files.createLink(dir.resolve("creds.md"), secret);
+    } catch (UnsupportedOperationException noHardLinks) {
+      org.junit.jupiter.api.Assumptions.assumeTrue(false, "hard links are not supported here");
+    }
+
+    var report = apply();
+
+    assertThat(report.of(Kind.REFUSED))
+        .singleElement()
+        .satisfies(
+            change -> {
+              assertThat(change.path()).isEqualTo("creds.md");
+              assertThat(change.detail()).contains("hard link");
+            });
+    assertThat(store.get(ProjectionScenario.SCOPE, "creds")).isEmpty();
+    assertThat(Files.readString(secret)).isEqualTo("db_password = hunter2\n");
+  }
 }

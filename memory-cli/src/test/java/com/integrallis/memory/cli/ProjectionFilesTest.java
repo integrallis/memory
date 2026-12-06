@@ -119,4 +119,87 @@ class ProjectionFilesTest {
     }
     assertThat(ProjectionFiles.state(dir)).isEqualTo(before);
   }
+
+  // ---------------------------------------------------------------- review round 2 (#606)
+
+  @Test
+  void mirrorNeverWritesThroughAPlantedTemporaryFileLink() throws Exception {
+    var dir = projection();
+    var victim = Files.writeString(root.resolve("victim.txt"), "VICTIM\n");
+    Files.createSymbolicLink(dir.resolve(".a-note.md.tmp"), victim);
+    var sent = ProjectionFiles.read(dir);
+    var answer = new TreeMap<String, String>();
+    answer.put("index.md", "index");
+    answer.put("a-note.md", "server render\n");
+
+    ProjectionFiles.mirror(dir, answer, sent);
+
+    assertThat(Files.readString(victim)).isEqualTo("VICTIM\n");
+    assertThat(Files.isSymbolicLink(dir.resolve("a-note.md"))).isFalse();
+    assertThat(Files.readString(dir.resolve("a-note.md"))).isEqualTo("server render\n");
+  }
+
+  @Test
+  void aHardLinkedFileIsRefusedNamingIt() throws Exception {
+    var dir = projection();
+    var secret = Files.writeString(root.resolve("secrets.txt"), "db_password = hunter2\n");
+    Files.createLink(dir.resolve("creds.md"), secret);
+
+    assertThatThrownBy(() -> ProjectionFiles.read(dir))
+        .isInstanceOf(CliException.class)
+        .hasMessageContaining("creds.md")
+        .hasMessageContaining("hard link");
+  }
+
+  @Test
+  void anUnreadableFileRefusesASyncButNotTheWatchersState() throws Exception {
+    var dir = projection();
+    var locked = Files.writeString(dir.resolve("locked.md"), "locked");
+    Files.setPosixFilePermissions(locked, java.util.Set.of());
+    try {
+      var state = ProjectionFiles.state(dir);
+      assertThat(state).isNotBlank();
+      assertThatThrownBy(() -> ProjectionFiles.read(dir))
+          .isInstanceOf(CliException.class)
+          .hasMessageContaining("locked.md");
+    } finally {
+      Files.setPosixFilePermissions(
+          locked, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+    }
+  }
+
+  /**
+   * Files vanishing while the watcher walks the directory (vim's {@code 4913} write probe) never
+   * make {@code state} throw. A stress test: the walk is repeated while another thread creates and
+   * deletes files in the same directory.
+   */
+  @Test
+  void filesVanishingDuringTheWalkNeverMakeStateThrow() throws Exception {
+    var dir = projection();
+    var stop = new java.util.concurrent.atomic.AtomicBoolean();
+    var churn =
+        new Thread(
+            () -> {
+              var i = 0;
+              while (!stop.get()) {
+                var file = dir.resolve(i++ % 2 == 0 ? "4913" : "churn-" + (i % 7) + ".md");
+                try {
+                  Files.writeString(file, "x");
+                  Files.deleteIfExists(file);
+                } catch (java.io.IOException ignored) {
+                  // The walk may hold it; the next round tries again.
+                }
+              }
+            });
+    churn.start();
+    try {
+      var deadline = System.nanoTime() + java.time.Duration.ofSeconds(2).toNanos();
+      while (System.nanoTime() < deadline) {
+        ProjectionFiles.state(dir);
+      }
+    } finally {
+      stop.set(true);
+      churn.join();
+    }
+  }
 }
