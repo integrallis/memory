@@ -1,0 +1,37 @@
+# Scenario 236 (#36): a profile that sets the optional sections. The policy sections are at their
+# defaults; retrieval is keywords only, dreaming runs one stage every three turns, and the tool
+# catalog and the projection are not served.
+name: settings-e2e
+admission:
+  supersede: true
+  may-admit: ALL
+  may-supersede: ALL
+  scopes: ""
+isolation:
+  require-agent: false
+  require-session: false
+  agent-private: false
+  grants: ""
+validation:
+  validator: none
+  file-root: ""
+events:
+  enabled: false
+review:
+  enabled: false
+retrieval:
+  mode: lexical
+  graph-hops: 0
+  narrate-expansion: true
+  recency: "0.80"
+  source-channel: false
+  fusion: rrf
+dreaming:
+  every-turns: 3
+  every-admissions: 0
+  on-session-end: false
+  schedule: ""
+  stages: "duplicate-merge"
+surfaces:
+  tools: false
+  projection: false

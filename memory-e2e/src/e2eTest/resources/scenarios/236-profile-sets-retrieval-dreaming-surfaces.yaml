@@ -1,0 +1,72 @@
+name: profile-sets-retrieval-dreaming-surfaces
+source: "#36; MemoryProfile retrieval, dreaming and surfaces sections (ProfileLoader), memory.server.surfaces.tools and .projection (SurfaceGate), reported on /api/v1/config with profile.overridden (#245)"
+story: >-
+  A deployment boots on a profile file that sets keyword-only retrieval, a dreaming cadence and
+  stage, and serves neither the agent tool catalog nor the file projection. The surface properties
+  left on are overridden by the profile and named as such. Without the profile, two properties
+  switch the same surfaces off on their own while search goes back to hybrid; with neither, both
+  surfaces are served again.
+# Synthetic functional fixture, not a benchmark. "apples" is in one note and not in the other: the
+# embedding channel returns both notes (there is no similarity floor), keywords alone return one.
+# profile.overridden compares values, not presence (#245): every property whose value the profile
+# replaces is named, set or left at its default.
+server:
+  env:
+    MEMORY_PROFILE: "src/e2eTest/resources/profiles/settings-e2e.yml"
+    MEMORY_SURFACES_TOOLS: "true"
+    MEMORY_SURFACES_PROJECTION: "true"
+  config:
+    facts: "false"
+# The surface and profile keys change across the restarts, so they are asserted in config steps.
+steps:
+  - note: the profile's surfaces are off, and each answers 404 naming its switch
+    request: {path: /api/v1/memories/tools}
+    expect:
+      status: 404
+      contains: ["surfaces.tools"]
+  - projection.list: {userId: orchard}
+    expect:
+      status: 404
+      contains: ["surfaces.projection"]
+  - config: {}
+    expect:
+      fields:
+        data.profile: settings-e2e
+        data.profile.retrieval: profile
+        data.profile.retrieval.mode: lexical
+        data.profile.dreaming.stages: duplicate-merge
+        data.profile.surfaces.tools: "false"
+        data.profile.overridden: "memory.server.retrieval.mode,memory.server.dreaming.trigger.every-turns,memory.server.dreaming.stages.duplicate-merge,memory.server.surfaces.tools,memory.server.surfaces.projection"
+        data.surfaces.tools: "false"
+        data.surfaces.projection: "false"
+        data.dreaming.trigger.every-turns: "3"
+        data.dreaming.stages: duplicate-merge
+  - remember: {userId: orchard, authority: HUMAN, text: "Apples from the north orchard are red and crisp."}
+    expect: {status: 201}
+  - remember: {userId: orchard, authority: HUMAN, text: "The sky over the hills was blue at noon."}
+    expect: {status: 201}
+  - note: the profile's keyword-only retrieval returns the one note with the word
+    recall: {userId: orchard, query: "apples", limit: 10}
+    expect:
+      count: {data: 1}
+  - restart: {env: {MEMORY_PROFILE: "", MEMORY_SURFACES_TOOLS: "false", MEMORY_SURFACES_PROJECTION: "false"}}
+  - note: without the profile, the two properties switch the surfaces off and search is hybrid
+    request: {path: /api/v1/memories/tools}
+    expect: {status: 404}
+  - projection.list: {userId: orchard}
+    expect: {status: 404}
+  - recall: {userId: orchard, query: "apples", limit: 10}
+    expect:
+      count: {data: 2}
+  - config: {}
+    expect:
+      fields: {data.profile: adhoc, data.profile.surfaces: properties, data.profile.overridden: "", data.surfaces.tools: "false", data.surfaces.projection: "false", data.dreaming.stages: identity}
+  - restart: {env: {MEMORY_SURFACES_TOOLS: "", MEMORY_SURFACES_PROJECTION: ""}}
+  - note: with neither, both surfaces are served again
+    request: {path: /api/v1/memories/tools}
+    expect: {status: 200}
+  - projection.list: {userId: orchard}
+    expect: {status: 200}
+  - config: {}
+    expect:
+      fields: {data.surfaces.tools: "true", data.surfaces.projection: "true"}
