@@ -1,0 +1,36 @@
+# A test profile with the optional sections (#36): retrieval, dreaming and surfaces, each field set
+# away from the server's default. The policy sections are at their defaults.
+name: settings-test
+admission:
+  supersede: true
+  may-admit: ALL
+  may-supersede: ALL
+  scopes: ""
+isolation:
+  require-agent: false
+  require-session: false
+  agent-private: false
+  grants: ""
+validation:
+  validator: none
+  file-root: ""
+events:
+  enabled: false
+review:
+  enabled: false
+retrieval:
+  mode: lexical
+  graph-hops: 2
+  narrate-expansion: false
+  recency: "off"
+  source-channel: false
+  fusion: rrf
+dreaming:
+  every-turns: 5
+  every-admissions: 7
+  on-session-end: true
+  schedule: PT12H
+  stages: "duplicate-merge,pattern-notes"
+surfaces:
+  tools: false
+  projection: false
