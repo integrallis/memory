@@ -938,6 +938,29 @@ class AgentIsolationConformanceTest {
                 throw new java.io.UncheckedIOException(e);
               }
             }));
+    // #15: the projection's write path. A new file becomes a memory in the planner's scope through
+    // SecuredMemoryStore.admissible; the rendered files hold only what the caller may read.
+    f.add(
+        cell(
+            "Memory.syncProjection(Principal,MemoryScope,Path)",
+            (x, who) -> {
+              try {
+                var dir = java.nio.file.Files.createTempDirectory("sync-isolation-").resolve("p");
+                x.memory.syncProjection(who, PLANNER_SCOPE, dir);
+                var saw =
+                    java.nio.file.Files.readString(dir.resolve("MEMORY.md")).contains("Planner");
+                java.nio.file.Files.writeString(
+                    dir.resolve("planner-synced-note.md"), "Planner's synced note.\n");
+                var created =
+                    !x.memory
+                        .syncProjection(who, PLANNER_SCOPE, dir)
+                        .of(com.integrallis.memory.core.projection.ProjectionWriteBack.Kind.CREATED)
+                        .isEmpty();
+                return saw || created;
+              } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+              }
+            }));
     f.add(
         cell(
             "Memory.importOkf(Principal,MemoryScope,Path,Trust)",
