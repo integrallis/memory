@@ -154,6 +154,50 @@ class ProfileLoaderTest {
     }
   }
 
+  /**
+   * #39: which memory types supersession applies to is an admission key. It is optional, so a
+   * profile written without it loads unchanged, keeps its hash and means every type, as before.
+   */
+  @Test
+  void supersedeTypesIsAnOptionalAdmissionKeyThatKeepsOldHashes() throws Exception {
+    var unscoped = ProfileLoader.load(resource("harness-test.yml"), "harness-test.yml");
+    // The hash this file had before the key existed (origin/main 4249cc77).
+    assertThat(unscoped.hash()).isEqualTo("437097a8d171");
+    assertThat(unscoped.toYaml()).doesNotContain("supersede-types");
+    assertThat(unscoped.describe()).containsEntry("profile.admission.supersede-types", "all");
+
+    var scoped =
+        ProfileLoader.load(
+            resource("scoped-supersession-test.yml"), "scoped-supersession-test.yml");
+    assertThat(scoped.describe())
+        .containsEntry("profile.admission.supersede-types", "semantic,entity");
+    var reloaded = ProfileLoader.load(scoped.toYaml(), "dumped");
+    assertThat(reloaded).isEqualTo(scoped);
+    assertThat(reloaded.hash()).isEqualTo(scoped.hash());
+    var everyType =
+        ProfileLoader.load(
+            resource("scoped-supersession-test.yml")
+                .replace("  supersede-types: \"semantic,entity\"\n", ""),
+            "every-type.yml");
+    assertThat(everyType.hash()).as("scoping moves the hash").isNotEqualTo(scoped.hash());
+  }
+
+  @Test
+  void aSupersedeScopeThatCouldNotApplyStopsLoading() throws Exception {
+    var scoped = resource("scoped-supersession-test.yml");
+    // Supersession off: a scope over it would be reported and change nothing.
+    assertThatThrownBy(
+            () -> ProfileLoader.load(scoped.replace("supersede: true", "supersede: false"), "b"))
+        .hasMessageContaining("b:")
+        .hasMessageContaining("supersede-types")
+        .hasMessageContaining("supersede=false");
+    // An empty entry in the list.
+    assertThatThrownBy(
+            () -> ProfileLoader.load(scoped.replace("semantic,entity", "semantic,,entity"), "b"))
+        .hasMessageContaining("b:")
+        .hasMessageContaining("supersede-types");
+  }
+
   /** A copy of the profile with one record component replaced, by name. */
   private static MemoryProfile with(MemoryProfile base, String component, Object value)
       throws Exception {
