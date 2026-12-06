@@ -115,16 +115,16 @@ record re-run on the rebased commit; its `result.json` is byte-identical to the 
 the PR review re-ran the frozen sweep on a later rebased head with the same bytes again. Rebases
 rename commits, so every commit this record names is kept under `refs/records/` on the remote:
 
-| ref (`refs/records/2026-12-05-282-event-time-sections/…`) | commit | what it is | on the branch at the last rebase before merge |
+| ref (`refs/records/2026-12-05-282-event-time-sections/…`) | commit | what it is | on the branch as rebased onto main ea281ac6 |
 |---|---|---|---|
-| `run` | ffc1baf2 | `raw/run.commit`: the commit the committed run ran on | 6b769130 |
-| `first-run` | 034de3f1 | the first run's commit | d1885e96 |
-| `279-test-protocol` | 5e1c07aa | the #279 failing test, as the protocol cites it | f5fb0814 |
-| `279-fix-protocol` | 49f7694d | the #279 fix, as the protocol cites it | 0c2e6ae2 |
-| `279-test` | be94f0e7 | the #279 failing test after the first rebase | f5fb0814 |
-| `279-fix` | bbc944d7 | the #279 fix after the first rebase | 0c2e6ae2 |
+| `run` | ffc1baf2 | `raw/run.commit`: the commit the committed run ran on | 70d1a8cf |
+| `first-run` | 034de3f1 | the first run's commit | 95c2d031 |
+| `279-test-protocol` | 5e1c07aa | the #279 failing test, as the protocol cites it | 5275ac85 |
+| `279-fix-protocol` | 49f7694d | the #279 fix, as the protocol cites it | 94ed6e46 |
+| `279-test` | be94f0e7 | the #279 failing test after the first rebase | 5275ac85 |
+| `279-fix` | bbc944d7 | the #279 fix after the first rebase | 94ed6e46 |
 
-Fetch them with `git fetch origin 'refs/records/2026-12-05-282-event-time-sections/*:refs/records/2026-12-05-282-event-time-sections/*'`.
+The refs are the durable names; the last column changes with every rebase. Fetch them with `git fetch origin 'refs/records/2026-12-05-282-event-time-sections/*:refs/records/2026-12-05-282-event-time-sections/*'`.
 
 Changes after the run (review of #602), none on the sweep's path: `Consolidation.rebuildPending`
 now cuts the pending window as the order does (the protocol said it was unchanged; the sweep never
