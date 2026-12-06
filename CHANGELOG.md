@@ -9,13 +9,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   used to install with a warning; each now exits 1 before anything is written, as a mismatch did
   (`openssl dgst -sha256` is accepted besides `sha256sum` and `shasum`). `--sudo` installs to
   `/usr/local/bin` with sudo, and an unwritable install directory falls back there. Exit codes:
-  0 installed, 1 not verified, 2 unsupported OS or architecture (the message names the supported
-  ones) or a bad option, 3 any other failure (download, directory, sudo; these exited 2 before).
-  `MEMORY_INSTALL_BASE_URL` points it at another copy of the release (`file://` for a local
-  directory). A dry run no longer creates the install directory. `InstallScriptTest` serves a fake
-  release on loopback and covers the install with `memory --version` run, each fail-closed case,
-  both unsupported-platform exits and the `--sudo` plans; its `ubuntu:latest` container test runs
-  where a Docker daemon answers. `docs/install.md` documents it; no GitHub Release exists yet, so
+  0 installed; 1 not verified; 2 unsupported OS or architecture (the message names the supported
+  ones) or a bad option; 3 any other failure (a download, the install directory, sudo; these
+  exited 2 before). A release counts as having no `checksums.txt` (exit 1) only when the server
+  answers 404 or a `file://` release has no such file; any other HTTP status, a server that cannot
+  be reached, or a local file that cannot be read is a failed download (exit 3).
+  `MEMORY_INSTALL_BASE_URL` fetches the release assets from another base URL (`file://` for a
+  release copied to a local directory). A dry run no longer creates the install directory.
+  `InstallScriptTest` serves a fake release over loopback HTTP and covers the install (the
+  installed `memory --version` is run), each fail-closed case, the failed-download cases, both
+  unsupported-platform exits and the `--sudo` plans. Its `ubuntu:latest` container test runs where
+  a Docker daemon answers. `docs/install.md` documents the script; no GitHub Release exists yet, so
   there is nothing to download.
 - The agent types and predicate consolidation are reachable over REST (#40, #53, #54, #448).
   - `task`, `skill`, `decision` and `identity` records (registered with
