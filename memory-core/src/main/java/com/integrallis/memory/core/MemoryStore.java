@@ -5965,6 +5965,57 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Why a caller holding {@code editorTrust} may not replace {@code id}'s current reading with an
+   * edit of its own (#549), or null when it may: the pin and the trust gate a retirement passes
+   * ({@link #compactionKeeps}), since a supersession retires the reading it replaces. A refusal is
+   * journalled REFUSED naming the reason and writes nothing else. The answer holds only for the
+   * version {@code expectedHash} names, which the content hash ties to its pin and trust: a later
+   * supersession conditioned on the same hash cannot replace a version this check did not see.
+   *
+   * @param editorTrust the trust the editor holds: {@link
+   *     com.integrallis.memory.api.provenance.Trust#REPORTED} for a caller nothing authenticated
+   * @return null when the edit may proceed, or why it may not
+   * @throws StaleWriteException if the hash is stale or the memory is no longer current
+   * @throws java.util.NoSuchElementException if no memory has that id in the scope
+   */
+  public String editRefusal(
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      com.integrallis.memory.api.provenance.Trust editorTrust,
+      String writerId,
+      Instant now,
+      CandidateAccess access) {
+    Objects.requireNonNull(expectedHash, "expectedHash");
+    Objects.requireNonNull(authority, "authority");
+    Objects.requireNonNull(editorTrust, "editorTrust");
+    Objects.requireNonNull(access, "access");
+    synchronized (writeLock) {
+      var current = requireCurrent(scope, id, expectedHash, null, now, access);
+      var kept = compactionKeeps(current, editorTrust);
+      if (kept == null) {
+        return null;
+      }
+      var refusal =
+          kept == CompactionRetirement.KEPT_PINNED
+              ? "the memory is pinned; unpin it before editing it"
+              : "its trust "
+                  + com.integrallis.memory.api.provenance.Trust.of(current.metadata())
+                  + " is above the editor's "
+                  + editorTrust;
+      journalConsolidation(
+          current,
+          AdmissionJournal.Outcome.REFUSED,
+          null,
+          "edit by " + writerId + " refused: " + refusal,
+          authority,
+          now);
+      return refusal;
+    }
+  }
+
+  /**
    * The memory, if it is still the version the writer expected; otherwise a conflict naming the
    * current head (followed along {@link #SUPERSEDED_BY_KEY}) and a CONFLICT journal line.
    */

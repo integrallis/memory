@@ -352,6 +352,15 @@ memory:
     # larger one is answered 413 unread. Generous by default (32 MiB, above the import's own
     # max-bytes plus its JSON); /api/v1/config reports it as maxRequestBytes.
     max-request-bytes: ${MEMORY_MAX_REQUEST_BYTES:33554432}
+    projection:
+      # The projection's write path (#15), POST /api/v1/projection/sync: a caller's projection
+      # directory comes back with its edits, and each edit becomes an admission (FILE_EDIT, the
+      # file's path as writer) through the write policy, dedup, contradiction and the secured
+      # store's checks; a deleted file retires its record as RETRACTED. `memory sync` uses it in
+      # remote mode. Off: a directory of files becoming writes is a surface an operator opts into,
+      # and its effect is unmeasured. Off, the route answers 409 and writes nothing; the read-only
+      # GET routes are unchanged. /api/v1/config reports projection.writeBack.
+      write-back: ${MEMORY_PROJECTION_WRITE_BACK:false}
     okf:
       # How large one POST /api/v1/okf/import may be (#454 review): files, and bytes of text summed
       # over them. Every concept is embedded and admitted under the store's write lock, so the

@@ -283,6 +283,26 @@ final class RemoteBackend implements Backend {
     return fields(send("POST", "/api/v1/okf/import", body, trustHeaders(Map.of())).data());
   }
 
+  // ------------------------------------------------------------------ projection (#15)
+
+  /**
+   * {@code POST /api/v1/projection/sync} with the directory's files, then the directory written
+   * back as the server answers it: each file it returns written, each projection file it does not
+   * return removed. The server reads nothing of this machine but what is sent.
+   */
+  @Override
+  public Map<String, Object> syncProjection(java.nio.file.Path dir) {
+    var body = principalBody();
+    body.put("files", ProjectionFiles.read(dir));
+    var data = send("POST", "/api/v1/projection/sync", body, Map.of()).data();
+    var after = new java.util.TreeMap<String, String>();
+    data.get("files").properties().forEach(e -> after.put(e.getKey(), e.getValue().asString()));
+    ProjectionFiles.mirror(dir, after);
+    var fields = new LinkedHashMap<String, Object>();
+    fields.put("changes", JSON.treeToValue(data.get("changes"), List.class));
+    return fields;
+  }
+
   // ------------------------------------------------------------------ scoped forget (#85)
 
   /** {@code POST /api/v1/memories/forget/preview}, as the user: the route takes no agent. */

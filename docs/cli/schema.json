@@ -169,7 +169,7 @@
       "description" : "Print version information and exit."
     } ],
     "parameters" : [ ],
-    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "forget", "export", "import", "erase", "task", "config", "profile", "up", "down", "restore-floor", "schema", "shell", "completion" ]
+    "subcommands" : [ "remember", "recall", "get", "list", "update", "retract", "history", "log", "blame", "forget", "export", "import", "erase", "sync", "init", "task", "config", "profile", "up", "down", "restore-floor", "schema", "shell", "completion" ]
   }, {
     "path" : "memory remember",
     "description" : "Store a memory through admission: deduplicated, contradiction-checked, and judged by the write policy. Prints the admission decision and the memory it left in place. A refusal exits 3.",
@@ -626,6 +626,66 @@
       "global" : false,
       "takesValue" : false,
       "description" : "Report where the erasure made under --request-id stands (PENDING until its bytes are purged, then PURGED); erase nothing."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory sync",
+    "description" : "Sync the projection directory DIR (default .memory) with your memory: every change made to its files since the last sync becomes an admission with the authority FILE_EDIT and the file's path as its writer, then DIR is rendered again. An edited body supersedes the memory (the old reading moves to history/); a new file at the root is a new memory; a deleted file retires its memory as RETRACTED. A file the store refuses is reported with the reason and kept as you left it, except an edit or deletion of a pinned or more trusted memory, whose file is restored. A directory not yet rendered is rendered. With --watch it keeps running, syncing again whenever a file changes (compared every --interval milliseconds), and prints one document per sync that changed something. Against a server, the server must enable memory.server.projection.write-back (exit 4 otherwise).",
+    "options" : [ {
+      "names" : [ "--watch" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Keep running, and sync whenever a file changes."
+    }, {
+      "names" : [ "--interval" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "MILLIS",
+      "description" : "With --watch: how often the files are compared, in ms (default 1000)."
+    }, {
+      "names" : [ "-h", "--help" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Show this help message and exit."
+    }, {
+      "names" : [ "-V", "--version" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Print version information and exit."
+    } ],
+    "parameters" : [ {
+      "label" : "DIR",
+      "index" : "0",
+      "required" : false,
+      "description" : "The projection directory (default .memory)."
+    } ],
+    "subcommands" : [ ]
+  }, {
+    "path" : "memory init",
+    "description" : "Prepare a repository for in-repository memory: create the projection directory (default .memory), add the .gitignore line that keeps a render's temporary files out of commits, and write the AGENTS.md block that tells a coding agent where its memory lives and how edits to it are admitted. The block is generated from the projection's own rules and replaced, never duplicated, on a second run; text outside its markers is kept. Touches only files in the repository; run `memory sync DIR` to render the memory into the directory.",
+    "options" : [ {
+      "names" : [ "--repo" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "DIR",
+      "description" : "The repository's root (default: the current directory)."
+    }, {
+      "names" : [ "--dir" ],
+      "global" : false,
+      "takesValue" : true,
+      "label" : "PATH",
+      "description" : "The projection directory, relative to the repository (default .memory)."
     }, {
       "names" : [ "-h", "--help" ],
       "global" : false,

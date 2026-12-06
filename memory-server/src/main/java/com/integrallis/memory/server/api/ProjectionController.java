@@ -19,6 +19,11 @@ import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.mcp.MemoryResources;
 import com.integrallis.memory.security.SecuredMemoryStore;
 import com.integrallis.memory.server.api.dto.ApiResponse;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +34,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -52,6 +59,18 @@ import org.springframework.web.bind.annotation.RestController;
  * system. A path that climbs ({@code ..}), is absolute, carries a backslash or a drive letter, or
  * names nothing is still refused with 400 before anything renders: the answer to such a request is
  * a refusal, not "not found".
+ *
+ * <p>{@code POST /api/v1/projection/sync} (#15) is the write path, off unless {@code
+ * memory.server.projection.write-back} (409 and nothing written otherwise). Its body names {@code
+ * userId}, an optional {@code namespace} and {@code agentId}, and {@code files}: the caller's
+ * projection directory as it stands, each relative path ({@code name.md} or {@code
+ * history/name.md}) mapped to its text, empty for a directory not yet rendered. The files are
+ * written into a fresh temporary directory, synced by {@code Memory.syncProjection} as the
+ * principal the request names (every edit an admission with the authority {@code FILE_EDIT} and the
+ * file's path as its writer; see that method for the checks), and the answer is each changed file's
+ * outcome ({@code changes}) and the directory as it now stands ({@code files}), which the caller
+ * writes back over its own: a file absent from {@code files} is one the caller removes. Any other
+ * path is refused with 400 before anything is written.
  */
 @RestController
 @RequestMapping("/api/v1/projection")
@@ -62,10 +81,126 @@ public class ProjectionController {
   /** A Windows drive prefix such as {@code C:}, refused like an absolute path. */
   private static final Pattern DRIVE = Pattern.compile("^[A-Za-z]:.*");
 
-  private final Memory memory;
+  /** A file a projection holds: a root {@code .md} file, or one under {@code history/}. */
+  private static final Pattern PROJECTION_FILE =
+      Pattern.compile("^(history/)?[A-Za-z0-9_][A-Za-z0-9._-]*\\.md$");
 
-  public ProjectionController(Memory memory) {
+  private final Memory memory;
+  private final ProjectionWriteBackSwitch writeBack;
+
+  public ProjectionController(Memory memory, ProjectionWriteBackSwitch writeBack) {
     this.memory = memory;
+    this.writeBack = writeBack;
+  }
+
+  /**
+   * What a sync names.
+   *
+   * @param userId the user whose scope the projection renders
+   * @param namespace the tenant; {@code default} when absent
+   * @param agentId the agent syncing on the user's behalf, if any (#83): its new files become its
+   *     own memories
+   * @param files the caller's projection directory: relative path to text, empty when not rendered
+   */
+  public record SyncCommand(
+      String userId, String namespace, String agentId, Map<String, String> files) {}
+
+  /** The caller's projection directory synced with its scope (#15); see the class javadoc. */
+  @PostMapping("/sync")
+  public ResponseEntity<ApiResponse<Map<String, Object>>> sync(@RequestBody SyncCommand command) {
+    if (!writeBack.enabled()) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(
+              ApiResponse.error(
+                  "projection write-back is disabled ("
+                      + ProjectionWriteBackSwitch.PROPERTY
+                      + "=false)"));
+    }
+    var user = requireUser(command.userId());
+    var tenant = namespaceOf(command.namespace());
+    var files = command.files() == null ? Map.<String, String>of() : command.files();
+    for (var path : files.keySet()) {
+      if (path == null || !PROJECTION_FILE.matcher(path).matches()) {
+        throw new IllegalArgumentException(
+            "a projection file is name.md or history/name.md, not " + path);
+      }
+    }
+    var agentId = command.agentId();
+    var agent = agentId != null && !agentId.isBlank();
+    var who =
+        agent
+            ? com.integrallis.memory.api.security.Principal.agent(agentId, tenant, user)
+            : com.integrallis.memory.api.security.Principal.user(user, tenant);
+    var scope = com.integrallis.memory.api.model.MemoryScope.of(tenant, user);
+    if (agent) {
+      scope = scope.withAgent(agentId);
+    }
+    Path root;
+    try {
+      root = Files.createTempDirectory("projection-sync-");
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot create a directory for the projection", e);
+    }
+    try {
+      var dir = root.resolve("projection");
+      for (var file : files.entrySet()) {
+        var target = dir.resolve(file.getKey());
+        var parent = target.getParent();
+        if (parent != null) {
+          Files.createDirectories(parent);
+        }
+        Files.writeString(target, file.getValue() == null ? "" : file.getValue());
+      }
+      com.integrallis.memory.core.projection.ProjectionWriteBack.Report report;
+      try {
+        report = memory.syncProjection(who, scope, dir);
+      } catch (IllegalStateException notAProjection) {
+        // Files that are not a projection this format wrote (no index.md): nothing was written.
+        throw new IllegalArgumentException(notAProjection.getMessage(), notAProjection);
+      }
+      var changes =
+          report.changes().stream()
+              .map(
+                  change -> {
+                    var row = new LinkedHashMap<String, Object>();
+                    row.put("path", change.path());
+                    row.put("recordId", change.recordId());
+                    row.put("kind", change.kind().name());
+                    row.put("detail", change.detail());
+                    return (Map<String, Object>) row;
+                  })
+              .toList();
+      var after = new java.util.TreeMap<String, String>();
+      try (var walk = Files.walk(dir)) {
+        for (var file : walk.filter(Files::isRegularFile).toList()) {
+          var rel = dir.relativize(file).toString().replace('\\', '/');
+          if (rel.endsWith(".md")) {
+            after.put(rel, Files.readString(file, StandardCharsets.UTF_8));
+          }
+        }
+      }
+      var body = new LinkedHashMap<String, Object>();
+      body.put("changes", changes);
+      body.put("files", after);
+      return ResponseEntity.ok(
+          ApiResponse.success(
+              body, changes.size() + " changed files; " + after.size() + " files rendered"));
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot sync the projection", e);
+    } finally {
+      delete(root);
+    }
+  }
+
+  private static void delete(Path root) {
+    try (var walk = Files.walk(root)) {
+      for (var path : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+        Files.deleteIfExists(path);
+      }
+    } catch (IOException e) {
+      // The caller's own files, already synced; the OS clears its temporary directory.
+      root.toFile().deleteOnExit();
+    }
   }
 
   /** The projection's files as the caller may read them, in path order. */

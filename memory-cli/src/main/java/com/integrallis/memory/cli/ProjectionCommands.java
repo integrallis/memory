@@ -1,0 +1,217 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.cli;
+
+import com.integrallis.memory.core.projection.RepositoryMode;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+
+/**
+ * The projection's write surface on the command line: {@code memory init} prepares a repository for
+ * in-repository memory (#18), and {@code memory sync} turns edits to the projection's files into
+ * admissions (#15), once or, with {@code --watch}, whenever the files change (#26).
+ */
+final class ProjectionCommands {
+
+  private ProjectionCommands() {}
+
+  /** {@code memory sync [DIR] [--watch]}: the projection directory synced with the scope. */
+  @Command(
+      name = "sync",
+      mixinStandardHelpOptions = true,
+      versionProvider = MemoryCli.Version.class,
+      description = {
+        "Sync the projection directory DIR (default .memory) with your memory: every change made"
+            + " to its files since the last sync becomes an admission with the authority FILE_EDIT"
+            + " and the file's path as its writer, then DIR is rendered again. An edited body"
+            + " supersedes the memory (the old reading moves to history/); a new file at the root"
+            + " is a new memory; a deleted file retires its memory as RETRACTED. A file the store"
+            + " refuses is reported with the reason and kept as you left it, except an edit or"
+            + " deletion of a pinned or more trusted memory, whose file is restored. A directory"
+            + " not yet rendered is rendered.",
+        "With --watch it keeps running, syncing again whenever a file changes (compared every"
+            + " --interval milliseconds), and prints one document per sync that changed something."
+            + " Against a server, the server must enable memory.server.projection.write-back"
+            + " (exit 4 otherwise)."
+      })
+  static final class Sync extends SubCommand {
+
+    @Parameters(
+        index = "0",
+        arity = "0..1",
+        paramLabel = "DIR",
+        description = "The projection directory (default .memory).")
+    Path dir;
+
+    @Option(names = "--watch", description = "Keep running, and sync whenever a file changes.")
+    boolean watch;
+
+    @Option(
+        names = "--interval",
+        paramLabel = "MILLIS",
+        defaultValue = "1000",
+        description = "With --watch: how often the files are compared, in ms (default 1000).")
+    long interval;
+
+    @Override
+    CliDocument execute(Invocation invocation) {
+      if (interval < 1) {
+        throw CliException.usage("--interval must be at least 1 millisecond, not " + interval);
+      }
+      var target =
+          (dir == null ? Path.of(RepositoryMode.DEFAULT_DIR) : dir).toAbsolutePath().normalize();
+      var first = once(invocation, target);
+      if (!watch) {
+        return document(target, first);
+      }
+      // The state is taken as soon as the sync returns, before anything is printed, so an edit
+      // made once the document is out is always seen as a change.
+      var last = ProjectionFiles.state(target);
+      invocation.write(document(target, first));
+      var syncs = 1;
+      while (!Thread.currentThread().isInterrupted()) {
+        try {
+          Thread.sleep(interval);
+        } catch (InterruptedException stopped) {
+          Thread.currentThread().interrupt();
+          break;
+        }
+        var now = ProjectionFiles.state(target);
+        if (now.equals(last)) {
+          continue;
+        }
+        var result = once(invocation, target);
+        syncs++;
+        last = ProjectionFiles.state(target);
+        if (!changes(result).isEmpty()) {
+          invocation.write(document(target, result));
+        }
+      }
+      var fields = new LinkedHashMap<String, Object>();
+      fields.put("directory", target.toString());
+      fields.put("syncs", syncs);
+      return CliDocument.of(
+          "sync-stopped", fields, "stopped watching " + target + " after " + syncs + " syncs\n");
+    }
+
+    /**
+     * One sync, through a backend opened for it alone: a watcher holds no store lock between syncs,
+     * so other commands run on the store meanwhile.
+     */
+    private static Map<String, Object> once(Invocation invocation, Path target) {
+      try (var backend = Backend.open(invocation)) {
+        return backend.syncProjection(target);
+      }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> changes(Map<String, Object> result) {
+      return result.get("changes") instanceof List<?> list
+          ? (List<Map<String, Object>>) list
+          : List.of();
+    }
+
+    private static CliDocument document(Path target, Map<String, Object> result) {
+      var changes = changes(result);
+      var counts = new TreeMap<String, Integer>();
+      changes.forEach(change -> counts.merge(String.valueOf(change.get("kind")), 1, Integer::sum));
+      var fields = new LinkedHashMap<String, Object>();
+      fields.put("directory", target.toString());
+      fields.put("counts", counts);
+      fields.put("changes", changes);
+      var text = new StringBuilder();
+      text.append("synced ").append(target).append(": ");
+      text.append(changes.isEmpty() ? "no changes" : counts.toString()).append('\n');
+      for (var change : changes) {
+        text.append(change.get("kind"))
+            .append("  ")
+            .append(change.get("path"))
+            .append("  ")
+            .append(change.get("detail"))
+            .append('\n');
+      }
+      return CliDocument.of("synced", fields, text.toString());
+    }
+  }
+
+  /** {@code memory init}: a repository prepared for in-repository memory (#18). */
+  @Command(
+      name = "init",
+      mixinStandardHelpOptions = true,
+      versionProvider = MemoryCli.Version.class,
+      description = {
+        "Prepare a repository for in-repository memory: create the projection directory (default"
+            + " .memory), add the .gitignore line that keeps a render's temporary files out of"
+            + " commits, and write the AGENTS.md block that tells a coding agent where its memory"
+            + " lives and how edits to it are admitted. The block is generated from the"
+            + " projection's own rules and replaced, never duplicated, on a second run; text outside"
+            + " its markers is kept.",
+        "Touches only files in the repository; run `memory sync DIR` to render the memory into"
+            + " the directory."
+      })
+  static final class Init extends SubCommand {
+
+    @Option(
+        names = "--repo",
+        paramLabel = "DIR",
+        description = "The repository's root (default: the current directory).")
+    Path repo;
+
+    @Option(
+        names = "--dir",
+        paramLabel = "PATH",
+        defaultValue = RepositoryMode.DEFAULT_DIR,
+        description = "The projection directory, relative to the repository (default .memory).")
+    String dir;
+
+    @Override
+    CliDocument execute(Invocation invocation) {
+      var root = (repo == null ? Path.of("") : repo).toAbsolutePath().normalize();
+      RepositoryMode.InitReport report;
+      try {
+        report = RepositoryMode.init(root, dir);
+      } catch (IllegalArgumentException invalid) {
+        throw CliException.usage(invalid.getMessage());
+      } catch (IOException e) {
+        throw new UncheckedIOException("cannot prepare " + root, e);
+      }
+      var projection = dir.replace('\\', '/').replaceAll("/+$", "");
+      var fields = new LinkedHashMap<String, Object>();
+      fields.put("repository", root.toString());
+      fields.put("directory", projection);
+      fields.put("created", report.created());
+      fields.put("updated", report.updated());
+      fields.put("unchanged", report.unchanged());
+      fields.put("gitignore", RepositoryMode.gitignoreLine(projection));
+      var text = new StringBuilder();
+      text.append("prepared ").append(root).append(" for in-repository memory in ");
+      text.append(projection).append("/\n");
+      report.created().forEach(path -> text.append("created    ").append(path).append('\n'));
+      report.updated().forEach(path -> text.append("updated    ").append(path).append('\n'));
+      report.unchanged().forEach(path -> text.append("unchanged  ").append(path).append('\n'));
+      text.append("next: memory sync ").append(projection).append('\n');
+      return CliDocument.of("initialized", fields, text.toString());
+    }
+  }
+}

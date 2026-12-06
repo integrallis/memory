@@ -135,14 +135,39 @@ public final class Projection {
    */
   public static Report render(MemoryStore store, MemoryScope scope, Path dir, Set<String> keep)
       throws IOException {
-    Objects.requireNonNull(keep, "keep");
     Objects.requireNonNull(store, "store");
     Objects.requireNonNull(scope, "scope");
+    return render(
+        dir,
+        keep,
+        store.records(scope),
+        store.journalEntries(scope),
+        store.constructionOf(scope));
+  }
+
+  /**
+   * Renders these records and journal entries into {@code dir} as {@link #render(MemoryStore,
+   * MemoryScope, Path, Set)} does: the snapshot a caller may read (memory-facade passes the records
+   * and journal lines the principal may see, as its read-only projection does), so a render never
+   * writes a file its caller could not read.
+   *
+   * @param keep paths relative to {@code dir}, left exactly as they are
+   * @param construction the scope's construction revision (#55), written into {@code index.md} as
+   *     every render writes it
+   */
+  static Report render(
+      Path dir,
+      Set<String> keep,
+      List<MemoryRecord> records,
+      Optional<List<AdmissionJournal.Entry>> journal,
+      Optional<com.integrallis.memory.api.provenance.Construction.Revision> construction)
+      throws IOException {
+    Objects.requireNonNull(keep, "keep");
     Objects.requireNonNull(dir, "dir");
-    var records = store.records(scope);
-    var journal = store.journalEntries(scope);
-    var tree =
-        renderTree(records, journal, ProjectionPolicy.unlimited(), store.constructionOf(scope));
+    Objects.requireNonNull(records, "records");
+    Objects.requireNonNull(journal, "journal");
+    Objects.requireNonNull(construction, "construction");
+    var tree = renderTree(records, journal, ProjectionPolicy.unlimited(), construction);
 
     var existing = existingProjection(dir);
     Files.createDirectories(dir.resolve(HISTORY));
