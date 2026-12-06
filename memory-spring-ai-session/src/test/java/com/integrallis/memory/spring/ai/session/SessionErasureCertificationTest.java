@@ -343,6 +343,7 @@ class SessionErasureCertificationTest {
     try (var store = new FileDocumentStore(log)) {
       var repository = MemorySessionRepository.builder().documents(store).tenant("acme").build();
       try (var memory = memoryWith(repository).persistentIn(memoryDir).build()) {
+        assertThat(status(memory, "req-2")).isEqualTo(PurgeStatus.PURGED);
         assertThat(repository.findById("new")).isNotNull();
         assertThat(repository.findById("old")).isNull();
       }
