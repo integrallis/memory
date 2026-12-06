@@ -301,4 +301,22 @@ class SummarySurvivalSweepTest {
               assertThat(c.id()).isNotEqualTo("s1#0");
             });
   }
+
+  @Test
+  void theStopRuleEndsARunBetweenCases() {
+    var saved = SummarySurvivalSweep.deadlineNanos;
+    try {
+      SummarySurvivalSweep.deadlineNanos = System.nanoTime() - 1;
+      assertThatThrownBy(
+              () -> SummarySurvivalSweep.measureClaims("t", "claims", List.of(claimCase("q"))))
+          .isInstanceOf(SummarySurvivalSweep.StopRuleReached.class);
+      assertThatThrownBy(
+              () ->
+                  SummarySurvivalSweep.measure(
+                      "t", "extractive", List.of(caseOf("q", 3, "x")), null, 1500))
+          .isInstanceOf(SummarySurvivalSweep.StopRuleReached.class);
+    } finally {
+      SummarySurvivalSweep.deadlineNanos = saved;
+    }
+  }
 }
