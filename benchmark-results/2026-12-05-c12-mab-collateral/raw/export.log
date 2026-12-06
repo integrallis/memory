@@ -1,0 +1,4 @@
+dataset ai-hyz/MemoryAgentBench revision 7ea066982b140a19337e17e60d45d4076e042faf split Accurate_Retrieval source longmemeval_s*
+totals {"contexts": 5, "goldTurns": 546, "metadataSessions": 559, "metadataSessionsUnmatched": 1, "questions": 300, "questionsWithoutGold": 10, "sessions": 555, "turns": 6440}
+sha256 ecd9803d3de372f232b54769d52f9a7a370fdbacc937aad42201b36a10b20f2b
+export sha256 ecd9803d3de372f232b54769d52f9a7a370fdbacc937aad42201b36a10b20f2b

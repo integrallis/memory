@@ -362,6 +362,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
     frozen rule on one LoCoMo-10 question (`conv-26/qa12`) and passes the owner's amendment of
     2026-12-05, re-scored from the recorded artifacts (`rescore_amended.py`); LongMemEval-S's
     collateral population is 0 (no data), so #278 stays open for a sample that can measure it.
+  - `DerivedLeakSweep` selects its datasets (`leak.datasets`, Gradle `-PleakDatasets`; unset, the
+    recorded LongMemEval-S and LoCoMo-10 pair; the output's `datasetsSelected` names what ran), reads
+    MemoryAgentBench's LongMemEval contexts (`mab-ar-lme`, exported at the pinned revision by
+    `memory-bench/harness/export_mab_lme_turns.py`), and stops past a time budget
+    (`leak.budgetSeconds`) without writing a result. Its first run
+    (`benchmark-results/2026-12-05-c12-mab-collateral/`) was stopped by its 3600 s budget before
+    MemoryAgentBench finished: no verdict, and #278's collateral criterion is still unmeasured.
 - LangChain4j bound store: a window saved after an empty read no longer duplicates turns another
   writer stored since that read (#524, #546). `MemoryChatMemoryStore` (from
   `MemoryChatMemoryProvider.chatMemoryStore()`) saved every message of such a window as new, so an
