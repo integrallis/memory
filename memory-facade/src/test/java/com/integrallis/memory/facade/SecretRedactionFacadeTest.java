@@ -257,4 +257,68 @@ class SecretRedactionFacadeTest {
         .extracting(MemoryRecord::content)
         .noneMatch(content -> content.contains(AWS_KEY));
   }
+
+  /** A caller-chosen id of 40 random base62 characters: shaped like a key, but a link target. */
+  private static final String LONG_ID = "Q7xK2mP9vR4tL8nW3zB6" + "yC1dF5gH0jS2aE7uI4oT";
+
+  /**
+   * Review of #591, round 2: an id-bearing metadata value is a link, not text. Redacting it in
+   * derivedFrom while the record's own id stays as written broke the link, and the derived-source
+   * cascade never fired. Engine-owned and id-bearing keys are exempt.
+   */
+  @Test
+  void aLongIdInDerivedFromSurvivesAndTheCascadeStillFires() {
+    memory
+        .engine()
+        .derivedSourcePolicy(com.integrallis.memory.api.model.DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    memory.remember(
+        SELF,
+        MemoryRecord.create(
+            LONG_ID,
+            JORDAN,
+            "episodic",
+            "Jordan's locker is 12.",
+            Map.of("authority", "HUMAN"),
+            T0));
+    memory.remember(
+        SELF,
+        MemoryRecord.create(
+            "summary-1",
+            JORDAN,
+            "semantic",
+            "Locker 12.",
+            Map.of("authority", "HUMAN", "derivedFrom", LONG_ID),
+            T0));
+    assertThat(memory.get(SELF, JORDAN, "summary-1").orElseThrow().metadata())
+        .containsEntry("derivedFrom", LONG_ID);
+
+    memory.invalidate(
+        SELF, JORDAN, LONG_ID, com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED);
+
+    assertThat(memory.get(SELF, JORDAN, "summary-1").orElseThrow().validity().isOpenValidity())
+        .as("the derived summary is retired with its only source")
+        .isFalse();
+  }
+
+  @Test
+  void aLongIdInAStagedMemorysDerivedFromSurvivesPromotion() {
+    var session = JORDAN.withSession("s-1");
+    memory.append(session, MemoryMessage.user("Note it.", T0));
+    memory
+        .sessions()
+        .stage(
+            session,
+            MemoryRecord.create(
+                "staged-2",
+                session,
+                "semantic",
+                "Locker 12.",
+                Map.of("authority", "AGENT", "derivedFrom", LONG_ID),
+                T0),
+            Instant.now());
+
+    assertThat(memory.sessions().get(session, Instant.now()).orElseThrow().staged())
+        .singleElement()
+        .satisfies(r -> assertThat(r.metadata()).containsEntry("derivedFrom", LONG_ID));
+  }
 }
