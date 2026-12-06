@@ -1,0 +1,342 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.e2e;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntSupplier;
+import java.util.regex.Pattern;
+
+/**
+ * A deliberately broken server for the suite's own test (#186): an HTTP proxy in front of a {@link
+ * RunningServer} that forwards every request and answer unchanged except for the one named {@link
+ * Fault} it applies. The server process behind it is the real, unmodified bootJar; the fault lives
+ * only here, in test code, so no production setting exists whose purpose is to break the server.
+ *
+ * <p>The proxy follows the server across restarts (it reads the port from {@code targetPort} on
+ * every request), counts the requests it forwarded and the ones whose fault changed them, and is
+ * driven by an unmodified {@link ScenarioRunner} through {@link #client(Optional)}.
+ */
+final class FaultProxy implements AutoCloseable {
+
+  /** A by-id route: {@code /api/v1/memories/{type}/{id}} (MemoryApiController getMemory et al.). */
+  private static final Pattern BY_ID = Pattern.compile("^/api/v1/memories/[^/]+/([^/]+)$");
+
+  /** The write route whose answer names a new memory's id (MemoryApiController createMemory). */
+  private static final String WRITE = "/api/v1/memories";
+
+  /** Headers java.net.http refuses to set, or that describe one hop only. */
+  private static final Set<String> HOP_HEADERS =
+      Set.of("connection", "content-length", "expect", "host", "upgrade", "transfer-encoding");
+
+  /** One request as forwarded: its method, path, raw query (null when none) and body. */
+  record Request(String method, String path, String rawQuery, byte[] body) {}
+
+  /** The user (and namespace, absent for the default one) a memory was written for. */
+  record Owner(String userId, Optional<String> namespace) {}
+
+  /** The faults this proxy can apply, each a defect the suite must be able to see. */
+  enum Fault {
+    /** Nothing is changed: the control run, which must pass. */
+    NONE("no fault: every request and answer is forwarded unchanged") {
+      @Override
+      Request apply(Request request, Map<String, Owner> owners) {
+        return request;
+      }
+    },
+
+    /**
+     * The #175 defect: a by-id route ({@code GET}, {@code PUT}, {@code DELETE /api/v1/memories/
+     * {type}/{id}}) finds the record by its id alone, across every segment, and acts on it in its
+     * owner's segment whatever user and namespace the caller named. Simulated by rewriting the
+     * request's {@code userId} and {@code namespace} to those the memory was written with; the
+     * caller's {@code agentId} is kept.
+     */
+    BY_ID_IGNORES_CALLER(
+        "#175 reverted: GET/PUT/DELETE /api/v1/memories/{type}/{id} find the record by id alone and"
+            + " act in its owner's user and namespace, ignoring the caller's (the caller's agentId"
+            + " is kept)") {
+      @Override
+      Request apply(Request request, Map<String, Owner> owners) {
+        var matcher = BY_ID.matcher(request.path());
+        if (!matcher.matches()) {
+          return request;
+        }
+        var owner = owners.get(URLDecoder.decode(matcher.group(1), StandardCharsets.UTF_8));
+        if (owner == null) {
+          return request;
+        }
+        return switch (request.method()) {
+          case "GET", "DELETE" -> {
+            var query = asOwner(request.rawQuery(), owner);
+            yield query.equals(request.rawQuery() == null ? "" : request.rawQuery())
+                ? request
+                : new Request(request.method(), request.path(), query, request.body());
+          }
+          case "PUT" -> {
+            var body = asOwner(request.body(), owner);
+            yield body == null
+                ? request
+                : new Request(request.method(), request.path(), request.rawQuery(), body);
+          }
+          default -> request;
+        };
+      }
+    };
+
+    private final String description;
+
+    Fault(String description) {
+      this.description = description;
+    }
+
+    /** What the fault does, as the committed record states it. */
+    String description() {
+      return description;
+    }
+
+    /**
+     * The request as the faulty server would act on it; the same instance when the fault leaves it
+     * alone.
+     *
+     * @param owners each memory written through the proxy so far, by id
+     */
+    abstract Request apply(Request request, Map<String, Owner> owners);
+  }
+
+  /** A query's {@code userId} and {@code namespace} replaced by the owner's, order kept. */
+  private static String asOwner(String rawQuery, Owner owner) {
+    var params = new LinkedHashMap<String, String>();
+    if (rawQuery != null && !rawQuery.isEmpty()) {
+      for (var part : rawQuery.split("&")) {
+        var eq = part.indexOf('=');
+        var key = URLDecoder.decode(eq < 0 ? part : part.substring(0, eq), StandardCharsets.UTF_8);
+        var value = eq < 0 ? "" : URLDecoder.decode(part.substring(eq + 1), StandardCharsets.UTF_8);
+        params.put(key, value);
+      }
+    }
+    params.put("userId", owner.userId());
+    owner
+        .namespace()
+        .ifPresentOrElse(ns -> params.put("namespace", ns), () -> params.remove("namespace"));
+    var parts = new ArrayList<String>();
+    params.forEach(
+        (key, value) ->
+            parts.add(
+                URLEncoder.encode(key, StandardCharsets.UTF_8)
+                    + "="
+                    + URLEncoder.encode(value, StandardCharsets.UTF_8)));
+    return String.join("&", parts);
+  }
+
+  /**
+   * A JSON body's {@code userId} and {@code namespace} replaced; null when unchanged or not JSON.
+   */
+  private static byte[] asOwner(byte[] body, Owner owner) {
+    try {
+      var json = ServerClient.JSON.readTree(body);
+      if (!(json instanceof ObjectNode object)) {
+        return null;
+      }
+      var before = object.deepCopy();
+      object.put("userId", owner.userId());
+      owner
+          .namespace()
+          .ifPresentOrElse(ns -> object.put("namespace", ns), () -> object.remove("namespace"));
+      return object.equals(before) ? null : ServerClient.JSON.writeValueAsBytes(object);
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
+  /**
+   * The memory a successful write created and whom it was written for: the id from the answer's
+   * {@code data.id}, the user and namespace from the request body. Empty for anything else.
+   */
+  static Optional<Map.Entry<String, Owner>> ownerOf(Request request, int status, byte[] answer) {
+    if (!request.method().equals("POST") || !request.path().equals(WRITE) || status != 201) {
+      return Optional.empty();
+    }
+    try {
+      var body = ServerClient.JSON.readTree(request.body());
+      var id = ServerClient.JSON.readTree(answer).path("data").path("id").asText("");
+      var user = body.path("userId").asText("");
+      if (id.isEmpty() || user.isEmpty()) {
+        return Optional.empty();
+      }
+      var namespace = body.path("namespace").asText("");
+      return Optional.of(
+          Map.entry(
+              id,
+              new Owner(user, namespace.isEmpty() ? Optional.empty() : Optional.of(namespace))));
+    } catch (IOException e) {
+      return Optional.empty();
+    }
+  }
+
+  private final Fault fault;
+  private final IntSupplier targetPort;
+  private final HttpServer http;
+  private final ExecutorService executor;
+  private final HttpClient upstream =
+      HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+  private final Map<String, Owner> owners = new ConcurrentHashMap<>();
+  private final AtomicInteger forwarded = new AtomicInteger();
+  private final AtomicInteger rewritten = new AtomicInteger();
+
+  private FaultProxy(
+      Fault fault, IntSupplier targetPort, HttpServer http, ExecutorService executor) {
+    this.fault = fault;
+    this.targetPort = targetPort;
+    this.http = http;
+    this.executor = executor;
+  }
+
+  /**
+   * Starts a proxy on a free loopback port.
+   *
+   * @param fault the one fault it applies
+   * @param targetPort the server's current port, read on every request
+   */
+  static FaultProxy start(Fault fault, IntSupplier targetPort) {
+    try {
+      var http = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+      var executor = Executors.newVirtualThreadPerTaskExecutor();
+      var proxy = new FaultProxy(fault, targetPort, http, executor);
+      http.createContext("/", proxy::handle);
+      http.setExecutor(executor);
+      http.start();
+      System.out.printf(
+          "[e2e] fault proxy on port %d, fault %s: %s%n",
+          http.getAddress().getPort(), fault, fault.description());
+      return proxy;
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot start the fault proxy", e);
+    }
+  }
+
+  /** A client for the proxy, sending the server's token as the runner would. */
+  ServerClient client(Optional<String> token) {
+    return new ServerClient("http://127.0.0.1:" + http.getAddress().getPort(), token);
+  }
+
+  /** Requests forwarded to the server so far. */
+  int forwarded() {
+    return forwarded.get();
+  }
+
+  /** Requests the fault changed before forwarding. */
+  int rewritten() {
+    return rewritten.get();
+  }
+
+  private void handle(HttpExchange exchange) throws IOException {
+    try (exchange) {
+      var uri = exchange.getRequestURI();
+      var original =
+          new Request(
+              exchange.getRequestMethod(),
+              uri.getRawPath(),
+              uri.getRawQuery(),
+              exchange.getRequestBody().readAllBytes());
+      var request = fault.apply(original, Map.copyOf(owners));
+      if (request != original) {
+        rewritten.incrementAndGet();
+        System.out.printf(
+            "[e2e] fault %s rewrote %s %s?%s -> ?%s%n",
+            fault, original.method(), original.path(), original.rawQuery(), request.rawQuery());
+      }
+      var target =
+          "http://127.0.0.1:"
+              + targetPort.getAsInt()
+              + request.path()
+              + (request.rawQuery() == null || request.rawQuery().isEmpty()
+                  ? ""
+                  : "?" + request.rawQuery());
+      var builder = HttpRequest.newBuilder(URI.create(target)).timeout(Duration.ofMinutes(30));
+      exchange
+          .getRequestHeaders()
+          .forEach(
+              (name, values) -> {
+                if (!HOP_HEADERS.contains(name.toLowerCase(java.util.Locale.ROOT))) {
+                  values.forEach(value -> builder.header(name, value));
+                }
+              });
+      builder.method(
+          request.method(),
+          request.body().length == 0
+              ? HttpRequest.BodyPublishers.noBody()
+              : HttpRequest.BodyPublishers.ofByteArray(request.body()));
+      HttpResponse<byte[]> answer;
+      try {
+        answer = upstream.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        exchange.sendResponseHeaders(502, -1);
+        return;
+      } catch (IOException e) {
+        exchange.sendResponseHeaders(502, -1);
+        return;
+      }
+      forwarded.incrementAndGet();
+      ownerOf(request, answer.statusCode(), answer.body())
+          .ifPresent(entry -> owners.put(entry.getKey(), entry.getValue()));
+      answer
+          .headers()
+          .map()
+          .forEach(
+              (name, values) -> {
+                if (!name.startsWith(":")
+                    && !HOP_HEADERS.contains(name.toLowerCase(java.util.Locale.ROOT))) {
+                  exchange.getResponseHeaders().put(name, values);
+                }
+              });
+      var body = answer.body();
+      exchange.sendResponseHeaders(answer.statusCode(), body.length == 0 ? -1 : body.length);
+      if (body.length > 0) {
+        exchange.getResponseBody().write(body);
+      }
+    }
+  }
+
+  @Override
+  public void close() {
+    http.stop(0);
+    executor.close();
+  }
+}

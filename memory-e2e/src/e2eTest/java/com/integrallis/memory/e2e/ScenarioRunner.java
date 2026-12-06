@@ -88,6 +88,11 @@ import java.util.regex.Pattern;
  * calls one tool with the MCP SDK's client, and starts the server again ({@link McpStep}). Its
  * status is 0 for an answer and 1 for an answer flagged {@code isError}; its body is {@code
  * {isError, text, tools}}.
+ *
+ * <p>A runner built with {@link #ScenarioRunner(Scenario, RunningServer, ServerClient)} sends every
+ * request through that client instead of the server's own, while starts, restarts, the data
+ * directory and the {@code server.config} check stay with the server: how {@link BrokenServerTest}
+ * runs an unchanged scenario through a {@link FaultProxy} in front of the real server (#186).
  */
 final class ScenarioRunner {
 
@@ -98,15 +103,30 @@ final class ScenarioRunner {
 
   private final Scenario scenario;
   private final RunningServer server;
+  private final java.util.function.Supplier<ServerClient> client;
   private final Map<String, String> variables = new ConcurrentHashMap<>();
 
   ScenarioRunner(Scenario scenario, RunningServer server) {
+    this(scenario, server, server::client);
+  }
+
+  /**
+   * A runner whose requests all go through {@code via}, for example a {@link FaultProxy} in front
+   * of {@code server}; the server is still the one started, restarted and configured.
+   */
+  ScenarioRunner(Scenario scenario, RunningServer server, ServerClient via) {
+    this(scenario, server, () -> via);
+  }
+
+  private ScenarioRunner(
+      Scenario scenario, RunningServer server, java.util.function.Supplier<ServerClient> client) {
     this.scenario = scenario;
     this.server = server;
+    this.client = client;
     variables.put("scenarioStart", Instant.now().toString());
     variables.put("dataDir", server.dataDir().toString());
     // The server's token, so a scenario can assert that no answer ever carries it (#187).
-    server.client().token().ifPresent(token -> variables.put("token", token));
+    client.get().token().ifPresent(token -> variables.put("token", token));
     variables.put(
         "cliDir",
         server.dataDir().resolveSibling("cli-files-" + server.dataDir().getFileName()).toString());
@@ -370,7 +390,7 @@ final class ScenarioRunner {
   }
 
   private ServerClient.Response execute(String kind, JsonNode args) {
-    var http = server.client();
+    var http = client.get();
     return switch (kind) {
       // MemoryApiController.java:160 createMemory. memoryType defaults to semantic here only to
       // keep the scenarios short; the server itself requires it.
