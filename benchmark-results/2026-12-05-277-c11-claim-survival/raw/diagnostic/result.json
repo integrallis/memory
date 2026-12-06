@@ -1,0 +1,60 @@
+{
+  "protocol" : "benchmark-results/2026-12-05-277-c11-claim-survival/README.md",
+  "summarizer" : "verbatim",
+  "wmTokens" : 1500,
+  "arms" : [ "claims", "claims:spo-episodic", "claims:bare-episodic" ],
+  "caseIds" : {
+    "longmemeval-s" : [ "2133c1b5", "gpt4_2f56ae70", "gpt4_6ed717ea", "gpt4_78cf46a3", "gpt4_5dcc0aab", "gpt4_2f584639", "a3045048", "gpt4_2312f94c", "gpt4_65aabe59", "c9f37c46", "gpt4_1a1dc16d" ]
+  },
+  "cells" : [ ],
+  "claimsProbe" : {
+    "dimension" : 256,
+    "k" : 10
+  },
+  "claimCells" : [ {
+    "dataset" : "longmemeval-s",
+    "arm" : "claims",
+    "cases" : 11,
+    "claims" : 23,
+    "current" : 6,
+    "retrievableBefore" : 6,
+    "retrievableAfter" : 6,
+    "lostToPass" : 0,
+    "summariesCitingClaims" : 0,
+    "episodesFolded" : 2081,
+    "summaries" : 10,
+    "seconds" : 27.6,
+    "invalidated" : 0,
+    "notYetValid" : 17
+  }, {
+    "dataset" : "longmemeval-s",
+    "arm" : "claims:spo-episodic",
+    "cases" : 11,
+    "claims" : 23,
+    "current" : 6,
+    "retrievableBefore" : 6,
+    "retrievableAfter" : 6,
+    "lostToPass" : 0,
+    "summariesCitingClaims" : 0,
+    "episodesFolded" : 2081,
+    "summaries" : 10,
+    "seconds" : 23.1,
+    "invalidated" : 0,
+    "notYetValid" : 17
+  }, {
+    "dataset" : "longmemeval-s",
+    "arm" : "claims:bare-episodic",
+    "cases" : 11,
+    "claims" : 23,
+    "current" : 0,
+    "retrievableBefore" : 6,
+    "retrievableAfter" : 0,
+    "lostToPass" : 6,
+    "summariesCitingClaims" : 5,
+    "episodesFolded" : 2087,
+    "summaries" : 10,
+    "seconds" : 22.5,
+    "invalidated" : 6,
+    "notYetValid" : 17
+  } ]
+}
