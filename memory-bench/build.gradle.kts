@@ -494,7 +494,7 @@ tasks.register<JavaExec>("summarySurvivalSweep") {
     // -Psurvival.caseIds=<id,id,..>  or  -Psurvival.sample=<n>:<seed>
     // -Psurvival.arms=claims,claims:spo-episodic,claims:bare-episodic (C11, #277; verbatim only)
     // -Psurvival.protocol=benchmark-results/<record>/README.md
-    listOf("arms", "limit", "datasets", "summarizer", "wmTokens", "caseIds", "sample", "protocol").forEach { key ->
+    listOf("arms", "limit", "datasets", "summarizer", "wmTokens", "caseIds", "sample", "protocol", "wallSeconds").forEach { key ->
         providers.gradleProperty("survival.$key").orNull?.let { systemProperty("memory.bench.survival.$key", it) }
     }
     val datasets =
