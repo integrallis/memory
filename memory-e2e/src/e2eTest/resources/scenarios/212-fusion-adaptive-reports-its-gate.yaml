@@ -1,0 +1,46 @@
+name: fusion-adaptive-reports-its-gate
+source: "#12; memory.server.retrieval.fusion=adaptive (AdaptiveFusion): the gate's inputs in RetrievalSettings.describe() and /api/v1/config fusion.gate.* (MemoryStore.fusionGate)"
+story: >-
+  With adaptive fusion on, each recall weighs the semantic and keyword channels by how far each
+  channel's first result stands from its second, against its whole range. An operator reading
+  /config sees the rule, how many recalls were fused, the mean and spread of each channel's weight,
+  and the last recall's inputs: each channel's top, second and lowest score, its size, its
+  separation and the weight that gave. With fusion back at rrf, /config says the gate is off.
+# Synthetic functional fixture, not a benchmark: it checks what is reported, not which order wins.
+# The query word is in two of the notes, so both channels return a ranking and are fused.
+server:
+  env:
+    MEMORY_RETRIEVAL_FUSION: adaptive
+    MEMORY_RECENCY: "off"
+  config:
+    facts: "false"
+    rerank: "false"
+# fusion and fusion.gate change across the restart, so they are asserted in config steps.
+steps:
+  - note: before any recall the rule is reported and nothing has been fused
+    config: {}
+    expect:
+      fields:
+        data.fusion: adaptive
+        data.fusion.gate: "separation (top-second)/(top-min) per channel"
+        data.fusion.gate.fusions: "0"
+      contains: ["fusion=adaptive gate=separation"]
+  - remember: {userId: dana, authority: HUMAN, text: "Orange marmalade on hot buttered toast at breakfast."}
+  - remember: {userId: dana, authority: HUMAN, text: "Dana named her ginger cat Marmalade."}
+  - remember: {userId: dana, authority: HUMAN, text: "The night train to Glasgow leaves at eleven."}
+  - recall: {userId: dana, query: "marmalade", limit: 3}
+    expect:
+      count: {data: 3}
+  - note: after one recall, its gate inputs and weights are on /config
+    config: {}
+    expect:
+      fields:
+        data.fusion.gate.fusions: "1"
+        data.fusion.gate.weight.semantic.mean: <present>
+        data.fusion.gate.weight.lexical.mean: <present>
+        data.fusion.gate.weight.semantic.stddev: "0.000"
+      contains: ["semantic top=", "lexical top=", "second=", "min=", "separation=", "weight="]
+  - restart: {env: {MEMORY_RETRIEVAL_FUSION: rrf}}
+  - config: {}
+    expect:
+      fields: {data.fusion: rrf, data.fusion.gate: "off (fusion=rrf)", data.fusion.gate.fusions: <absent>}

@@ -573,6 +573,28 @@ class RetrievalKnobsHttpTest {
               .getContentAsString();
       assertThat(json.readTree(body).path("data").size()).isEqualTo(4);
       assertThat(body).contains("zebra crossing").contains("zebra herd");
+
+      // #12: /config reports the gate's inputs and the weights they gave. BM25's two hits tie,
+      // so the lexical channel's separation is 0 and it was weighted 0.
+      var config =
+          json.readTree(
+                  mvc.perform(get("/api/v1/config"))
+                      .andExpect(status().isOk())
+                      .andReturn()
+                      .getResponse()
+                      .getContentAsString())
+              .path("data");
+      assertThat(config.path("retrieval").asString()).contains("fusion=adaptive gate=separation");
+      assertThat(config.path("fusion.gate").asString())
+          .isEqualTo("separation (top-second)/(top-min) per channel");
+      assertThat(config.path("fusion.gate.fusions").asString()).isEqualTo("1");
+      assertThat(config.path("fusion.gate.channelZeroed").asString()).isEqualTo("1");
+      assertThat(config.path("fusion.gate.weight.lexical.mean").asString()).isEqualTo("0.000");
+      assertThat(config.path("fusion.gate.weight.semantic.mean").asString()).isEqualTo("1.000");
+      assertThat(config.path("fusion.gate.last").asString())
+          .contains("semantic top=0.900 second=0.500")
+          .contains("lexical")
+          .contains("separation=0.000 weight=0.000");
     }
   }
 
