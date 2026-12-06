@@ -1,0 +1,29 @@
+# The first 20 temporal-reasoning questions of LongMemEval-S (Wu et al., ICLR 2025; MIT licence;
+# longmemeval_s_cleaned.json, sha256 d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442),
+# in the order they appear in the committed run record
+# benchmark-results/2026-11-01-w1.2-longmemeval-judged/raw/floor-ccx33/results_LongMemEval-S_20261101_080116.json
+# (rows where question_type is temporal-reasoning; selection rule: the first 20, nothing skipped).
+# question_id, question_date and question are copied verbatim. expected_start and expected_end are
+# hand-checked against TimeWindowParser's documented rules (UTC; "-" where the question names no
+# window): they test the parser's rules, they are not LongMemEval gold.
+# question_id	question_date	question	expected_start	expected_end
+gpt4_59149c77	2023/02/01 (Wed) 10:20	How many days passed between my visit to the Museum of Modern Art (MoMA) and the 'Ancient Civilizations' exhibit at the Metropolitan Museum of Art?	-	-
+gpt4_f49edff3	2023/03/22 (Wed) 21:49	Which three events happened in the order from first to last: the day I helped my friend prepare the nursery, the day I helped my cousin pick out stuff for her baby shower, and the day I ordered a customized phone case for my friend's birthday?	-	-
+71017276	2023/04/01 (Sat) 08:09	How many weeks ago did I meet up with my aunt and receive the crystal chandelier?	-	-
+b46e15ed	2023/04/18 (Tue) 03:31	How many months have passed since I participated in two charity events in a row, on consecutive days?	-	-
+gpt4_fa19884c	2023/04/05 (Wed) 09:11	How many days passed between the day I started playing along to my favorite songs on my old keyboard and the day I discovered a bluegrass band?	-	-
+0bc8ad92	2023/03/25 (Sat) 17:18	How many months have passed since I last visited a museum with a friend?	-	-
+af082822	2022/12/01 (Thu) 21:26	How many weeks ago did I attend the friends and family sale at Nordstrom?	-	-
+gpt4_4929293a	2023/10/01 (Sun) 07:41	Which event happened first, my cousin's wedding or Michael's engagement party?	-	-
+gpt4_b5700ca9	2023/04/10 (Mon) 10:28	How many days ago did I attend the Maundy Thursday service at the Episcopal Church?	-	-
+9a707b81	2022/04/15 (Fri) 18:46	How many days ago did I attend a baking class at a local culinary school when I made my friend's birthday cake?	-	-
+gpt4_1d4ab0c9	2023/04/18 (Tue) 10:43	How many days passed between the day I started watering my herb garden and the day I harvested my first batch of fresh herbs?	-	-
+gpt4_e072b769	2023/05/06 (Sat) 09:18	How many weeks ago did I start using the cashback app 'Ibotta'?	-	-
+0db4c65d	2023/02/10 (Fri) 18:44	How many days had passed since I finished reading 'The Seven Husbands of Evelyn Hugo' when I attended the book reading event at the local library, where the author of 'The Silent Patient' is discussing her latest thriller novel?	-	-
+gpt4_1d80365e	2023/06/01 (Thu) 17:17	How many days did I spend on my solo camping trip to Yosemite National Park?	-	-
+gpt4_7f6b06db	2023/06/01 (Thu) 03:56	What is the order of the three trips I took in the past three months, from earliest to latest?	2023-03-01T00:00:00Z	2023-06-02T00:00:00Z
+gpt4_6dc9b45b	2021/10/02 (Sat) 03:56	How many months ago did I attend the Seattle International Film Festival?	-	-
+gpt4_8279ba02	2023/03/25 (Sat) 02:46	How many days ago did I buy a smoker?	-	-
+gpt4_18c2b244	2023/05/10 (Wed) 21:38	What is the order of the three events: 'I signed up for the rewards program at ShopRite', 'I used a Buy One Get One Free coupon on Luvs diapers at Walmart', and 'I redeemed $12 cashback for a $10 Amazon gift card from Ibotta'?	-	-
+gpt4_a1b77f9c	2022/04/30 (Sat) 13:22	How many weeks in total do I spent on reading 'The Nightingale' and listening to 'Sapiens: A Brief History of Humankind' and 'The Power'?	-	-
+gpt4_1916e0ea	2023/03/18 (Sat) 00:06	How many days passed between the day I cancelled my FarmFresh subscription and the day I did my online grocery shopping from Instacart?	-	-

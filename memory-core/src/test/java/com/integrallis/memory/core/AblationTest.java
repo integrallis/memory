@@ -584,4 +584,56 @@ class AblationTest {
     assertThat(index.included().getFirst().content()).contains("Step one");
     assertThat(index.text()).isNotEqualTo(greedy.text());
   }
+
+  /**
+   * Two memories, the one nearer the query neither dated in March nor naming Marco; the other is
+   * both. With one switch on, its ranking overtakes the nearer memory; with both off, it does not.
+   */
+  private List<String> recallTheMarchDinner(RetrievalSettings settings) {
+    try (var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(3),
+            new Bm25TextIndex(),
+            settings.semanticOnly().withoutRecency())) {
+      store.remember(
+          MemoryRecord.create("near", SCOPE, MemoryType.EPISODIC, "a dinner", Map.of(), NOW)
+              .withValidity(
+                  com.integrallis.memory.api.temporal.TemporalValidity.startingAt(
+                      T0.minus(Duration.ofDays(40)), NOW)),
+          new float[] {1, 0, 0});
+      store.remember(
+          MemoryRecord.create(
+                  "march", SCOPE, MemoryType.EPISODIC, "a dinner", Map.of("entities", "Marco"), NOW)
+              .withValidity(
+                  com.integrallis.memory.api.temporal.TemporalValidity.startingAt(
+                      T0.plus(Duration.ofDays(10)), NOW)),
+          new float[] {0.8f, 0.6f, 0});
+      return store
+          .recall(
+              SCOPE,
+              "What did Marco and I eat in March 2026?",
+              new float[] {1, 0, 0},
+              2,
+              MemoryFilter.any(),
+              NOW,
+              false)
+          .stream()
+          .map(MemoryRecord::id)
+          .toList();
+    }
+  }
+
+  @Test
+  void theTemporalWindowSwitchChangesWhatLeads() {
+    assertThat(recallTheMarchDinner(RetrievalSettings.defaults())).containsExactly("near", "march");
+    assertThat(recallTheMarchDinner(RetrievalSettings.defaults().withTemporalWindow(true)))
+        .containsExactly("march", "near");
+  }
+
+  @Test
+  void theEntityBoostSwitchChangesWhatLeads() {
+    assertThat(recallTheMarchDinner(RetrievalSettings.defaults().withEntityBoost(true)))
+        .containsExactly("march", "near");
+  }
 }

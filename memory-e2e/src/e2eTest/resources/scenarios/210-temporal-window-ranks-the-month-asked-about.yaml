@@ -1,0 +1,41 @@
+name: temporal-window-ranks-the-month-asked-about
+source: "#68; memory.server.retrieval.temporal-window (MemoryServerConfig.retrievalSettings), TimeWindowParser, MemoryStore.temporalRanking; the off arm is 211-temporal-window-off"
+story: >-
+  With the temporal window on, a question naming a month fuses one more ranking: the memories that
+  happened in that month. The one meal cooked in March 2026 leads the answer to "what did I cook in
+  March 2026", and explain says the window it was read from; a question naming no window adds
+  nothing.
+# Semantic retrieval only and recency off, so the only rankings are the semantic one and the window.
+# Under rank fusion (k=1) a memory first in the window's ranking scores at least 1/2 + 1/(1+r) and
+# every other memory at most 1/2, so the March memory leads whatever rank meaning gives it.
+server:
+  env:
+    MEMORY_RETRIEVAL_TEMPORAL_WINDOW: "true"
+    MEMORY_RETRIEVAL: semantic
+    MEMORY_RECENCY: "off"
+  config:
+    embedder: gemma
+    facts: "false"
+    temporalWindow: "true"
+    entityBoost: "false"
+    retrieval: "semantic *"
+steps:
+  - remember: {userId: dana, authority: HUMAN, type: episodic, text: "I cooked a big pot of chili for dinner.", occurredAt: "2026-02-10T19:00:00Z"}
+  - remember: {userId: dana, authority: HUMAN, type: episodic, text: "Made mushroom risotto at home.", occurredAt: "2026-03-14T19:00:00Z"}
+  - remember: {userId: dana, authority: HUMAN, type: episodic, text: "I cooked pancakes for breakfast.", occurredAt: "2026-01-05T09:00:00Z"}
+  - note: the window's ranking puts the March risotto first, and explain names the window
+    recall: {userId: dana, query: "What did I cook in March 2026?", limit: 3, touch: false, explain: true}
+    expect:
+      top: {k: 1, text: "Made mushroom risotto at home."}
+      fields:
+        data.0.explain.window: "2026-03-01T00:00:00Z/2026-04-01T00:00:00Z"
+        data.0.explain.signals.temporalWindow.rank: "1"
+        data.0.explain.signals.fusion.rank: "1"
+        data.1.explain.signals.temporalWindow: <absent>
+  - note: a question naming no window adds no ranking
+    recall: {userId: dana, query: "What did I cook?", limit: 3, touch: false, explain: true}
+    expect:
+      fields:
+        data.0.explain.window: <absent>
+        data.0.explain.signals.temporalWindow: <absent>
+        data.0.explain.signals.semantic.rank: "1"
