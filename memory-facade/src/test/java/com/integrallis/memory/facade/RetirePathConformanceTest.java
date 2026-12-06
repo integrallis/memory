@@ -92,9 +92,10 @@ class RetirePathConformanceTest {
         "compaction gate: requireMayConsolidate and compactionRefusal under CONSOLIDATION first,"
             + " then the trust of the summary's sources and the pin per summary (#488)");
     paths.put(
-        "Compaction#consolidateOlderThan -> MemoryStore#retireByCompaction",
-        "compaction gate: compactionRefusal (and the summary's admission check) first, then the"
-            + " summary's trust ceiling and the pin per record (#268)");
+        "Compaction#foldOwner -> MemoryStore#retireByCompaction",
+        "compaction gate: compactionRefusal (and the summary's admission check) first, over the"
+            + " pass's scope and, folding per owner, the owner's (#574); then the summary's trust"
+            + " ceiling and the pin per record (#268)");
     paths.put(
         "Consolidation$1#invalidate -> MemoryStore#invalidate",
         "own derivation: the store-backed tier's backend, called only for summaries the tier"

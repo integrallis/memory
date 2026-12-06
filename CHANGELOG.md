@@ -4,6 +4,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A user-level compaction fold under agent privacy folds per owner (#574). With
+  `memory.server.isolation.agent-private=true`, `POST /api/v1/memories/maintenance` with
+  `consolidateType` (and `Memory.consolidate`) selected every episode in the segment and wrote one
+  summary in the user's scope, so several agents' private episodes were restated in a record no
+  agent owned and each agent's own view was left without them. Each agent's episodes now fold into
+  a summary in that agent's scope carrying their access policy, episodes no agent wrote into a
+  summary of their own, and an owner with fewer than `minimumToFold` episodes is not folded; the
+  stand-in journalled for a kept source is its own owner's summary, and the owner's scope passes
+  the write-policy check too. `Compaction.consolidateOlderThan` takes `perOwner`; without agent
+  privacy the segment folds as one owner, as before. `CompactionFoldsPerAgentHttpTest`,
+  `CompactionPerOwnerTest`, memory-e2e scenarios 240 and 241.
 - A recall can say what it served and why each other candidate was left out (#519).
   `POST /api/v1/memories/search/explain` takes the `/search` body and answers with `results` (as
   `/search` returns them) and a `manifest`: each record served with its id, type, owner, the
