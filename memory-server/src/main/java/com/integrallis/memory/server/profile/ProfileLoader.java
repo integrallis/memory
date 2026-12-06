@@ -28,10 +28,12 @@ import org.yaml.snakeyaml.nodes.Node;
 import org.yaml.snakeyaml.nodes.ScalarNode;
 
 /**
- * Reads a {@link MemoryProfile} from YAML (#36), strictly: every section must be present, every key
- * must be known, every value must be in range, and a violation names the file and line. An unknown
- * key is a startup failure rather than a shrug, because a profile that silently dropped a setting
- * would behave like the defaults while reading as configured.
+ * Reads a {@link MemoryProfile} from YAML (#36), strictly: every policy section must be present, a
+ * section that is present must carry every key, every key must be known, every value must be in
+ * range, and a violation names the file and line. The retrieval, dreaming and surfaces sections are
+ * optional; one left out leaves its {@code memory.server.*} properties in force. An unknown key is
+ * a startup failure rather than a shrug, because a profile that silently dropped a setting would
+ * behave like the defaults while reading as configured.
  */
 public final class ProfileLoader {
 
@@ -44,6 +46,13 @@ public final class ProfileLoader {
     SECTIONS.put("validation", List.of("validator", "file-root"));
     SECTIONS.put("events", List.of("enabled"));
     SECTIONS.put("review", List.of("enabled"));
+    SECTIONS.put(
+        "retrieval",
+        List.of("mode", "graph-hops", "narrate-expansion", "recency", "source-channel", "fusion"));
+    SECTIONS.put(
+        "dreaming",
+        List.of("every-turns", "every-admissions", "on-session-end", "schedule", "stages"));
+    SECTIONS.put("surfaces", List.of("tools", "projection"));
   }
 
   /**
@@ -51,6 +60,13 @@ public final class ProfileLoader {
    * written, so a profile written before them loads and means what it did.
    */
   private static final Map<String, String> OPTIONAL_KEYS = Map.of("admission.supersede-types", "");
+
+  /**
+   * The sections a profile may leave out (#36): their {@code memory.server.*} properties then
+   * apply, so a profile written before the sections existed loads and means what it did. A section
+   * that is present must still carry every key.
+   */
+  private static final Set<String> OPTIONAL = Set.of("retrieval", "dreaming", "surfaces");
 
   /**
    * The profiles shipped as resources under {@code profiles/<name>.yml} (#41), in the order the
@@ -164,7 +180,7 @@ public final class ProfileLoader {
       throw new IllegalArgumentException(source + ": missing 'name'");
     }
     for (var section : SECTIONS.keySet()) {
-      if (!seen.contains(section)) {
+      if (!seen.contains(section) && !OPTIONAL.contains(section)) {
         throw new IllegalArgumentException(source + ": missing section '" + section + "'");
       }
     }
@@ -183,7 +199,19 @@ public final class ProfileLoader {
           values.get("validation.file-root"),
           bool(values, lines, "events.enabled", source),
           bool(values, lines, "review.enabled", source),
-          values.getOrDefault("admission.supersede-types", ""));
+          values.getOrDefault("admission.supersede-types", ""),
+          seen.contains("retrieval")
+              ? java.util.Optional.of(retrieval(values, lines, source))
+              : java.util.Optional.empty(),
+          seen.contains("dreaming")
+              ? java.util.Optional.of(dreaming(values, lines, source))
+              : java.util.Optional.empty(),
+          seen.contains("surfaces")
+              ? java.util.Optional.of(
+                  new MemoryProfile.Surfaces(
+                      bool(values, lines, "surfaces.tools", source),
+                      bool(values, lines, "surfaces.projection", source)))
+              : java.util.Optional.empty());
     } catch (IllegalArgumentException e) {
       if (e.getMessage() != null && e.getMessage().startsWith(source)) {
         throw e;
@@ -201,6 +229,73 @@ public final class ProfileLoader {
             .sorted()
             .toList();
     return optional.isEmpty() ? "" : " and optionally " + optional;
+  }
+
+  private static MemoryProfile.Retrieval retrieval(
+      Map<String, String> values, Map<String, Integer> lines, String source) {
+    var mode = checked(values, lines, "retrieval.mode", source, MemoryProfile.Retrieval.MODES);
+    var hops = integer(values, lines, "retrieval.graph-hops", source);
+    var narrate = bool(values, lines, "retrieval.narrate-expansion", source);
+    var sourceChannel = bool(values, lines, "retrieval.source-channel", source);
+    var fusion =
+        checked(values, lines, "retrieval.fusion", source, MemoryProfile.Retrieval.FUSIONS);
+    return at(
+        lines,
+        "retrieval.mode",
+        source,
+        () ->
+            new MemoryProfile.Retrieval(
+                mode, hops, narrate, values.get("retrieval.recency"), sourceChannel, fusion));
+  }
+
+  private static MemoryProfile.Dreaming dreaming(
+      Map<String, String> values, Map<String, Integer> lines, String source) {
+    var turns = integer(values, lines, "dreaming.every-turns", source);
+    var admissions = integer(values, lines, "dreaming.every-admissions", source);
+    var onSessionEnd = bool(values, lines, "dreaming.on-session-end", source);
+    return at(
+        lines,
+        "dreaming.every-turns",
+        source,
+        () ->
+            new MemoryProfile.Dreaming(
+                turns,
+                admissions,
+                onSessionEnd,
+                values.get("dreaming.schedule"),
+                MemoryProfile.Dreaming.stageList(values.get("dreaming.stages"))));
+  }
+
+  /** Builds a section, naming the section's first line when its own checks refuse a value. */
+  private static <T> T at(
+      Map<String, Integer> lines,
+      String path,
+      String source,
+      java.util.function.Supplier<T> build) {
+    try {
+      return build.get();
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException(source + ":" + lines.get(path) + ": " + e.getMessage(), e);
+    }
+  }
+
+  private static int integer(
+      Map<String, String> values, Map<String, Integer> lines, String path, String source) {
+    var value = values.get(path);
+    try {
+      return Integer.parseInt(value.strip());
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException(
+          source
+              + ":"
+              + lines.get(path)
+              + ": "
+              + path
+              + " must be a whole number, not '"
+              + value
+              + "'",
+          e);
+    }
   }
 
   private static boolean bool(

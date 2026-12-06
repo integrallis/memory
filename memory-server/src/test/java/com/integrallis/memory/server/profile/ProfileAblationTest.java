@@ -86,10 +86,7 @@ class ProfileAblationTest {
   }
 
   private static <T> T run(MemoryProfile profile, Function<Memory, T> scenario) {
-    try (var memory =
-        ProfileApplier.afterBuild(
-            ProfileApplier.beforeBuild(Memory.builder().embedder(EMBEDDER), profile).build(),
-            profile)) {
+    try (var memory = BuiltWithProfile.build(EMBEDDER, profile)) {
       return scenario.apply(memory);
     }
   }
@@ -263,6 +260,46 @@ class ProfileAblationTest {
         "supersedeTypes",
         new Case(
             base, with(base, "supersedeTypes", "episodic"), ProfileAblationTest::contradiction));
+    // #36: the optional sections. Retrieval: keywords alone find the one note with the word, where
+    // hybrid also finds the other (every text embeds alike here). Dreaming: the cadence and the
+    // stages the built job runs. Surfaces: what the server's gate answers on each surface.
+    cases.put(
+        "retrieval",
+        new Case(
+            base,
+            with(
+                base,
+                "retrieval",
+                java.util.Optional.of(
+                    new MemoryProfile.Retrieval("lexical", 0, true, "0.80", false, "rrf"))),
+            m -> {
+              m.remember(SELF, record(JORDAN, "a", "Apples are red.", Map.of(), T0));
+              m.remember(SELF, record(JORDAN, "b", "The sky is blue.", Map.of(), T0));
+              return String.valueOf(m.recall(SELF, JORDAN, "apples", 10).size());
+            }));
+    cases.put(
+        "dreaming",
+        new Case(
+            base,
+            with(
+                base,
+                "dreaming",
+                java.util.Optional.of(
+                    new MemoryProfile.Dreaming(
+                        3, 0, false, "", java.util.List.of("duplicate-merge")))),
+            m -> m.dreaming().triggers().describe() + " " + m.dreaming().dreamStages()));
+    cases.put(
+        "surfaces",
+        new Case(
+            base,
+            with(base, "surfaces", java.util.Optional.of(new MemoryProfile.Surfaces(false, false))),
+            m -> {
+              try {
+                return BuiltWithProfile.surfaceStatuses(ProfileAblationTest.current);
+              } catch (Exception e) {
+                throw new IllegalStateException(e);
+              }
+            }));
 
     var fields =
         Arrays.stream(MemoryProfile.class.getRecordComponents())

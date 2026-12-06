@@ -37,6 +37,11 @@ import java.util.Objects;
  * <p>{@code supersedeTypes} (#39) is the comma list of memory types supersession applies to; empty
  * is every type, the behaviour before the field existed. Empty is left out of the canonical YAML,
  * so a profile written without it keeps its hash.
+ *
+ * <p>The retrieval defaults, the dreaming cadence and stages, and the HTTP surfaces are optional
+ * sections: empty means the profile does not set them and their {@code memory.server.*} properties
+ * apply, as they did before the sections existed. An empty section is not part of the canonical
+ * YAML, so a profile written without them keeps the hash it had.
  */
 public record MemoryProfile(
     String name,
@@ -52,7 +57,10 @@ public record MemoryProfile(
     String fileRoot,
     boolean eventsEnabled,
     boolean reviewQueue,
-    String supersedeTypes) {
+    String supersedeTypes,
+    java.util.Optional<Retrieval> retrieval,
+    java.util.Optional<Dreaming> dreaming,
+    java.util.Optional<Surfaces> surfaces) {
 
   /**
    * The validators a profile may name (#25, #59), in a stable order for messages: none, the file
@@ -63,7 +71,10 @@ public record MemoryProfile(
           new java.util.TreeSet<>(
               java.util.List.of("none", "file-citation", "attested-computation", "source-span")));
 
-  /** A profile whose supersession applies to every type (#39's default). */
+  /**
+   * A profile that sets the policy sections only: supersession on every type (#39), and retrieval,
+   * dreaming and surfaces unset (#36).
+   */
   public MemoryProfile(
       String name,
       boolean supersede,
@@ -92,7 +103,49 @@ public record MemoryProfile(
         fileRoot,
         eventsEnabled,
         reviewQueue,
-        "");
+        "",
+        java.util.Optional.empty(),
+        java.util.Optional.empty(),
+        java.util.Optional.empty());
+  }
+
+  /**
+   * A profile that sets the policy sections and the supersession scope (#39), with retrieval,
+   * dreaming and surfaces unset (#36): what the individual properties build.
+   */
+  public MemoryProfile(
+      String name,
+      boolean supersede,
+      String mayAdmit,
+      String maySupersede,
+      String scopes,
+      boolean requireAgent,
+      boolean requireSession,
+      boolean agentPrivate,
+      String grants,
+      String validator,
+      String fileRoot,
+      boolean eventsEnabled,
+      boolean reviewQueue,
+      String supersedeTypes) {
+    this(
+        name,
+        supersede,
+        mayAdmit,
+        maySupersede,
+        scopes,
+        requireAgent,
+        requireSession,
+        agentPrivate,
+        grants,
+        validator,
+        fileRoot,
+        eventsEnabled,
+        reviewQueue,
+        supersedeTypes,
+        java.util.Optional.empty(),
+        java.util.Optional.empty(),
+        java.util.Optional.empty());
   }
 
   public MemoryProfile {
@@ -105,6 +158,9 @@ public record MemoryProfile(
               + " scopes supersession, and admission.supersede=false switches it off; with"
               + " supersede=false the scope would change nothing (leave supersede-types empty)");
     }
+    retrieval = retrieval == null ? java.util.Optional.empty() : retrieval;
+    dreaming = dreaming == null ? java.util.Optional.empty() : dreaming;
+    surfaces = surfaces == null ? java.util.Optional.empty() : surfaces;
     mayAdmit = blankToDefault(mayAdmit, "ALL");
     maySupersede = blankToDefault(maySupersede, "ALL");
     scopes = scopes == null ? "" : scopes.trim();
@@ -198,7 +254,10 @@ public record MemoryProfile(
         + "review:\n"
         + "  enabled: "
         + reviewQueue
-        + "\n";
+        + "\n"
+        + retrieval.map(Retrieval::yaml).orElse("")
+        + dreaming.map(Dreaming::yaml).orElse("")
+        + surfaces.map(Surfaces::yaml).orElse("");
   }
 
   /**
@@ -241,6 +300,14 @@ public record MemoryProfile(
     out.put("profile.validation.file-root", fileRoot);
     out.put("profile.events.enabled", String.valueOf(eventsEnabled));
     out.put("profile.review.enabled", String.valueOf(reviewQueue));
+    // The optional sections (#36): "profile" when this profile sets them, then every field;
+    // "properties" when it does not, so the memory.server.* properties apply.
+    out.put("profile.retrieval", retrieval.isPresent() ? "profile" : "properties");
+    retrieval.ifPresent(r -> r.describe().forEach((k, v) -> out.put("profile.retrieval." + k, v)));
+    out.put("profile.dreaming", dreaming.isPresent() ? "profile" : "properties");
+    dreaming.ifPresent(d -> d.describe().forEach((k, v) -> out.put("profile.dreaming." + k, v)));
+    out.put("profile.surfaces", surfaces.isPresent() ? "profile" : "properties");
+    surfaces.ifPresent(s -> s.describe().forEach((k, v) -> out.put("profile.surfaces." + k, v)));
     return out;
   }
 
@@ -328,6 +395,351 @@ public record MemoryProfile(
       out.add(type);
     }
     return java.util.List.copyOf(out);
+  }
+
+  /**
+   * The retrieval, dreaming and surface properties whose values this profile discards (#245, #36):
+   * for each section the profile sets, every property whose value differs from the profile's. A
+   * section the profile leaves unset discards nothing, since its properties apply.
+   *
+   * @param properties the three sections as the {@code memory.server.*} properties set them
+   */
+  public java.util.List<String> overriddenBy(PropertySettings properties) {
+    var out = new java.util.ArrayList<String>();
+    retrieval.ifPresent(
+        r -> {
+          var p = properties.retrieval();
+          var at = "memory.server.retrieval.";
+          differs(out, at + "mode", r.mode(), p.mode());
+          differs(out, at + "graph-hops", r.graphHops(), p.graphHops());
+          differs(out, at + "narrate-expansion", r.narrateExpansion(), p.narrateExpansion());
+          differs(out, at + "recency", r.recency(), p.recency());
+          differs(out, at + "source-channel", r.sourceChannel(), p.sourceChannel());
+          differs(out, at + "fusion", r.fusion(), p.fusion());
+        });
+    dreaming.ifPresent(
+        d -> {
+          var p = properties.dreaming();
+          var at = "memory.server.dreaming.trigger.";
+          differs(out, at + "every-turns", d.everyTurns(), p.everyTurns());
+          differs(out, at + "every-admissions", d.everyAdmissions(), p.everyAdmissions());
+          differs(out, at + "on-session-end", d.onSessionEnd(), p.onSessionEnd());
+          differs(out, at + "schedule", d.schedule(), p.schedule());
+          for (var stage : com.integrallis.memory.core.dreaming.DreamStages.NAMES) {
+            differs(
+                out,
+                "memory.server.dreaming.stages." + stage,
+                d.stages().contains(stage),
+                p.stages().contains(stage));
+          }
+        });
+    surfaces.ifPresent(
+        s -> {
+          var p = properties.surfaces();
+          differs(out, "memory.server.surfaces.tools", s.tools(), p.tools());
+          differs(out, "memory.server.surfaces.projection", s.projection(), p.projection());
+        });
+    return java.util.List.copyOf(out);
+  }
+
+  /** The retrieval defaults this profile sets, or else the ones the properties set. */
+  public Retrieval retrievalOr(PropertySettings properties) {
+    return retrieval.orElse(properties.retrieval());
+  }
+
+  /** The dreaming cadence and stages this profile sets, or else the ones the properties set. */
+  public Dreaming dreamingOr(PropertySettings properties) {
+    return dreaming.orElse(properties.dreaming());
+  }
+
+  /** The HTTP surfaces this profile serves, or else the ones the properties serve. */
+  public Surfaces surfacesOr(PropertySettings properties) {
+    return surfaces.orElse(properties.surfaces());
+  }
+
+  /**
+   * The three optional sections as the {@code memory.server.*} properties set them: what applies
+   * where a profile leaves a section unset, and what {@link #overriddenBy(PropertySettings)}
+   * compares against where it sets one.
+   */
+  public record PropertySettings(Retrieval retrieval, Dreaming dreaming, Surfaces surfaces) {
+    public PropertySettings {
+      Objects.requireNonNull(retrieval, "retrieval");
+      Objects.requireNonNull(dreaming, "dreaming");
+      Objects.requireNonNull(surfaces, "surfaces");
+    }
+
+    /** Every property at its default, as {@code application.yml} binds it. */
+    public static PropertySettings defaults() {
+      return new PropertySettings(Retrieval.defaults(), Dreaming.defaults(), Surfaces.defaults());
+    }
+  }
+
+  /**
+   * Retrieval defaults (#36): the {@code memory.server.retrieval.*} properties that build the
+   * server's {@link com.integrallis.memory.api.query.RetrievalSettings}, one key each. The values
+   * are checked by building the settings, so a section that loads is one the server can apply.
+   *
+   * @param mode {@code hybrid}, {@code semantic} or {@code lexical}
+   * @param graphHops claim edges a result walk may cross; 0 retrieves flat
+   * @param narrateExpansion whether an expansion is narrated or listed
+   * @param recency the weight on relevance against recency in [0, 1], or {@code off}
+   * @param sourceChannel whether source text is fused into text recall (#266)
+   * @param fusion {@code rrf}, {@code additive} or {@code adaptive} (#71, #12)
+   */
+  public record Retrieval(
+      String mode,
+      int graphHops,
+      boolean narrateExpansion,
+      String recency,
+      boolean sourceChannel,
+      String fusion) {
+
+    /** The retrieval modes, in a stable order for messages. */
+    public static final java.util.SortedSet<String> MODES =
+        java.util.Collections.unmodifiableSortedSet(
+            new java.util.TreeSet<>(java.util.List.of("hybrid", "semantic", "lexical")));
+
+    /** The fusion algorithms, in a stable order for messages. */
+    public static final java.util.SortedSet<String> FUSIONS =
+        java.util.Collections.unmodifiableSortedSet(
+            new java.util.TreeSet<>(java.util.List.of("rrf", "additive", "adaptive")));
+
+    public Retrieval {
+      mode = lower(mode, "hybrid");
+      fusion = lower(fusion, "rrf");
+      recency = recency(recency);
+      if (!MODES.contains(mode)) {
+        throw new IllegalArgumentException(
+            "unknown retrieval mode '" + mode + "' -- expected hybrid, semantic or lexical");
+      }
+      if (graphHops < 0) {
+        throw new IllegalArgumentException(
+            "retrieval graph-hops must not be negative: " + graphHops);
+      }
+      // Every remaining check, including fusion against mode, is the one the settings make.
+      fusionType(fusion, mode, sourceChannel);
+    }
+
+    /** The server's defaults, as {@code application.yml} sets them. */
+    public static Retrieval defaults() {
+      return new Retrieval("hybrid", 0, true, "0.80", false, "rrf");
+    }
+
+    /** The settings these defaults build; the server builds its {@code RetrievalSettings} here. */
+    public com.integrallis.memory.api.query.RetrievalSettings settings() {
+      var base = com.integrallis.memory.api.query.RetrievalSettings.defaults();
+      var settings =
+          switch (mode) {
+            case "semantic" -> base.semanticOnly();
+            case "lexical" -> base.lexicalOnly();
+            default -> base.hybrid();
+          };
+      settings = settings.withGraphHops(graphHops).withNarratedExpansion(narrateExpansion);
+      settings = settings.withFusionType(fusionType(fusion, mode, sourceChannel));
+      if (sourceChannel) {
+        settings = settings.withSourceChannel(true);
+      }
+      return "off".equals(recency)
+          ? settings.withoutRecency()
+          : settings.withRecency(Double.parseDouble(recency));
+    }
+
+    /**
+     * The fusion type, checked against what it fuses. One ranking is never fused (MemoryStore
+     * recall caps it as it stands), so a non-default fusion over a single retriever would be
+     * reported on /config and change nothing. The source channel adds a second ranking, so with it
+     * on a fusion choice does apply.
+     */
+    public static com.integrallis.memory.api.query.FusionType fusionType(
+        String fusion, String mode, boolean sourceChannel) {
+      var type =
+          switch (fusion.strip().toLowerCase(java.util.Locale.ROOT)) {
+            case "rrf" -> com.integrallis.memory.api.query.FusionType.RRF;
+            case "additive" -> com.integrallis.memory.api.query.FusionType.ADDITIVE;
+            case "adaptive" -> com.integrallis.memory.api.query.FusionType.ADAPTIVE;
+            default ->
+                throw new IllegalArgumentException(
+                    "unknown memory.server.retrieval.fusion '"
+                        + fusion
+                        + "' -- expected rrf, additive or adaptive");
+          };
+      if (type != com.integrallis.memory.api.query.FusionType.RRF
+          && !"hybrid".equals(mode)
+          && !sourceChannel) {
+        throw new IllegalArgumentException(
+            "memory.server.retrieval.fusion="
+                + fusion.strip()
+                + " fuses rankings, and memory.server.retrieval.mode="
+                + mode
+                + " produces one (set mode=hybrid or source-channel=true, or leave fusion at rrf)");
+      }
+      return type;
+    }
+
+    /** {@code off}, or the weight as a canonical decimal; refused outside [0, 1]. */
+    private static String recency(String value) {
+      var v = lower(value, "0.80");
+      if (v.equals("off")) {
+        return v;
+      }
+      double weight;
+      try {
+        weight = Double.parseDouble(v);
+      } catch (NumberFormatException e) {
+        throw new IllegalArgumentException(
+            "retrieval recency must be off or a number in [0, 1]: '" + value + "'", e);
+      }
+      if (!(weight >= 0.0 && weight <= 1.0)) {
+        throw new IllegalArgumentException(
+            "retrieval recency must be off or a number in [0, 1]: '" + value + "'");
+      }
+      return String.valueOf(weight);
+    }
+
+    Map<String, String> describe() {
+      var out = new LinkedHashMap<String, String>();
+      out.put("mode", mode);
+      out.put("graph-hops", String.valueOf(graphHops));
+      out.put("narrate-expansion", String.valueOf(narrateExpansion));
+      out.put("recency", recency);
+      out.put("source-channel", String.valueOf(sourceChannel));
+      out.put("fusion", fusion);
+      return out;
+    }
+
+    String yaml() {
+      return "retrieval:\n"
+          + "  mode: "
+          + quote(mode)
+          + "\n  graph-hops: "
+          + graphHops
+          + "\n  narrate-expansion: "
+          + narrateExpansion
+          + "\n  recency: "
+          + quote(recency)
+          + "\n  source-channel: "
+          + sourceChannel
+          + "\n  fusion: "
+          + quote(fusion)
+          + "\n";
+    }
+  }
+
+  /**
+   * When dreaming runs without being asked and which built-in stages a run calls (#30, #28): the
+   * {@code memory.server.dreaming.trigger.*} and {@code memory.server.dreaming.stages.*}
+   * properties.
+   *
+   * @param everyTurns run every N turns; 0 is off
+   * @param everyAdmissions run every M admitted memories; 0 is off
+   * @param onSessionEnd run when a session ends
+   * @param schedule an ISO-8601 period such as {@code PT24H}; empty (or {@code off}) is off
+   * @param stages the stages a run calls, in {@code DreamStages.NAMES} order; empty is none
+   */
+  public record Dreaming(
+      int everyTurns,
+      int everyAdmissions,
+      boolean onSessionEnd,
+      String schedule,
+      java.util.List<String> stages) {
+
+    public Dreaming {
+      schedule = schedule == null ? "" : schedule.strip();
+      if (schedule.equalsIgnoreCase("off")) {
+        schedule = "";
+      }
+      var names = com.integrallis.memory.core.dreaming.DreamStages.NAMES;
+      for (var stage : stages) {
+        if (!names.contains(stage)) {
+          throw new IllegalArgumentException(
+              "no dreaming stage is named '" + stage + "'; the stages are " + names);
+        }
+      }
+      // Run order, without repeats: the order a job runs them, whatever order they were written.
+      stages = names.stream().filter(stages::contains).toList();
+      // The cadence's own range checks, on the parameters: in a compact constructor the fields are
+      // not assigned yet, so triggers() would check the defaults.
+      com.integrallis.memory.core.dreaming.DreamTriggers.parse(
+          everyTurns, everyAdmissions, onSessionEnd, schedule);
+    }
+
+    /** Every trigger and every stage off: the server's defaults. */
+    public static Dreaming defaults() {
+      return new Dreaming(0, 0, false, "", java.util.List.of());
+    }
+
+    /** A comma list of stage names, as a profile writes it; blank is none. */
+    public static java.util.List<String> stageList(String commaList) {
+      if (commaList == null || commaList.isBlank()) {
+        return java.util.List.of();
+      }
+      return java.util.Arrays.stream(commaList.split(",")).map(String::strip).toList();
+    }
+
+    /** The triggers the server installs. */
+    public com.integrallis.memory.core.dreaming.DreamTriggers triggers() {
+      return com.integrallis.memory.core.dreaming.DreamTriggers.parse(
+          everyTurns, everyAdmissions, onSessionEnd, schedule);
+    }
+
+    Map<String, String> describe() {
+      var out = new LinkedHashMap<String, String>();
+      out.put("every-turns", String.valueOf(everyTurns));
+      out.put("every-admissions", String.valueOf(everyAdmissions));
+      out.put("on-session-end", String.valueOf(onSessionEnd));
+      out.put("schedule", schedule);
+      out.put("stages", String.join(",", stages));
+      return out;
+    }
+
+    String yaml() {
+      return "dreaming:\n"
+          + "  every-turns: "
+          + everyTurns
+          + "\n  every-admissions: "
+          + everyAdmissions
+          + "\n  on-session-end: "
+          + onSessionEnd
+          + "\n  schedule: "
+          + quote(schedule)
+          + "\n  stages: "
+          + quote(String.join(",", stages))
+          + "\n";
+    }
+  }
+
+  /**
+   * The HTTP surfaces served beside the memory API (#36): the agent tool catalog at {@code
+   * /api/v1/memories/tools} and the file projection at {@code /api/v1/projection}. A surface that
+   * is off answers 404 naming its switch. Both are on by default, as they always were.
+   *
+   * @param tools whether the tool catalog is served
+   * @param projection whether the projection is served
+   */
+  public record Surfaces(boolean tools, boolean projection) {
+
+    /** Both served: the server's defaults. */
+    public static Surfaces defaults() {
+      return new Surfaces(true, true);
+    }
+
+    Map<String, String> describe() {
+      var out = new LinkedHashMap<String, String>();
+      out.put("tools", String.valueOf(tools));
+      out.put("projection", String.valueOf(projection));
+      return out;
+    }
+
+    String yaml() {
+      return "surfaces:\n  tools: " + tools + "\n  projection: " + projection + "\n";
+    }
+  }
+
+  private static String lower(String value, String fallback) {
+    return value == null || value.isBlank()
+        ? fallback
+        : value.strip().toLowerCase(java.util.Locale.ROOT);
   }
 
   private static void differs(
