@@ -113,3 +113,81 @@ as a backstop. A stopped run is reported as stopped, with no number.
 
     benchmark-results/2026-12-05-283-section-size-sweep/run.sh
     python3 benchmark-results/2026-12-05-283-section-size-sweep/summarize.py
+
+## Result (added after the run; nothing above is changed)
+
+Run: commit `c2249fc0`, i7-9750H laptop shared with other work (`raw/machine.txt`), wall 4,421 s
+of the 7,200 s limit, exit 0 (`raw/run.log`). No model, no network, no spend. The tables and
+verdicts below are the output of `summarize.py` over `raw/result.json`, pasted unedited.
+
+seed 267, sample 0.1, k 10; summariser verbatim (join with newline); embedder feature hashing, 256 dimensions; removal forget
+
+| dataset | tier (section/arc) | arm | sampled | leak k=all | exclusive | leak k=10 | collateral k=all | collateral k=10 | build calls | calls per 1,000 sources | arm calls per forgotten question | sections / arcs / globals | mean section input words |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| longmemeval-s | fine (2/6) | off | 16 | 16 | 0 | 16 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 5271 | 668.9 | 0.00 | 3946 / 662 / 16 | 320.3 |
+| longmemeval-s | fine (2/6) | retire-exclusive | 16 | 16 | 0 | 16 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 5271 | 668.9 | 0.00 | 3946 / 662 / 16 | 320.3 |
+| longmemeval-s | fine (2/6) | b-rederive | 16 | 0 | 0 | 0 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 5271 | 668.9 | 4.38 | 3946 / 662 / 16 | 320.3 |
+| longmemeval-s | section4 (4/6) | off | 16 | 16 | 0 | 16 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 2648 | 336.0 | 0.00 | 1977 / 335 / 16 | 639.2 |
+| longmemeval-s | section4 (4/6) | retire-exclusive | 16 | 16 | 0 | 16 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 2648 | 336.0 | 0.00 | 1977 / 335 / 16 | 639.2 |
+| longmemeval-s | section4 (4/6) | b-rederive | 16 | 0 | 0 | 0 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 2648 | 336.0 | 4.31 | 1977 / 335 / 16 | 639.2 |
+| longmemeval-s | server (8/6) | off | 16 | 16 | 0 | 15 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 1337 | 169.7 | 0.00 | 992 / 172 / 16 | 1274.0 |
+| longmemeval-s | server (8/6) | retire-exclusive | 16 | 16 | 0 | 15 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 1337 | 169.7 | 0.00 | 992 / 172 / 16 | 1274.0 |
+| longmemeval-s | server (8/6) | b-rederive | 16 | 0 | 0 | 0 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 1337 | 169.7 | 4.31 | 992 / 172 / 16 | 1274.0 |
+| longmemeval-s | section16 (16/6) | off | 16 | 16 | 0 | 14 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 683 | 86.7 | 0.00 | 500 / 91 / 16 | 2527.6 |
+| longmemeval-s | section16 (16/6) | retire-exclusive | 16 | 16 | 0 | 14 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 683 | 86.7 | 0.00 | 500 / 91 / 16 | 2527.6 |
+| longmemeval-s | section16 (16/6) | b-rederive | 16 | 0 | 0 | 0 | 0 of 0 (n/a (0 of 0)) | 0 of 0 | 683 | 86.7 | 4.25 | 500 / 91 / 16 | 2527.6 |
+| locomo10 | fine (2/6) | off | 48 | 48 | 0 | 41 | 0 of 431 (0.00 %) | 0 of 401 | 3935 | 669.0 | 0.00 | 2945 / 495 / 10 | 47.4 |
+| locomo10 | fine (2/6) | retire-exclusive | 48 | 48 | 0 | 41 | 0 of 431 (0.00 %) | 0 of 401 | 3935 | 669.0 | 0.00 | 2945 / 495 / 10 | 47.4 |
+| locomo10 | fine (2/6) | b-rederive | 48 | 0 | 0 | 0 | 7 of 431 (1.62 %) | 8 of 401 | 3935 | 669.0 | 2.27 | 2945 / 495 / 10 | 47.4 |
+| locomo10 | section4 (4/6) | off | 48 | 48 | 0 | 43 | 0 of 431 (0.00 %) | 0 of 382 | 1977 | 336.1 | 0.00 | 1475 / 251 / 10 | 94.7 |
+| locomo10 | section4 (4/6) | retire-exclusive | 48 | 48 | 0 | 43 | 0 of 431 (0.00 %) | 0 of 382 | 1977 | 336.1 | 0.00 | 1475 / 251 / 10 | 94.7 |
+| locomo10 | section4 (4/6) | b-rederive | 48 | 0 | 0 | 0 | 7 of 431 (1.62 %) | 7 of 382 | 1977 | 336.1 | 2.25 | 1475 / 251 / 10 | 94.7 |
+| locomo10 | server (8/6) | off | 48 | 48 | 0 | 38 | 0 of 431 (0.00 %) | 0 of 379 | 996 | 169.3 | 0.00 | 740 / 128 / 10 | 188.7 |
+| locomo10 | server (8/6) | retire-exclusive | 48 | 48 | 0 | 38 | 0 of 431 (0.00 %) | 0 of 379 | 996 | 169.3 | 0.00 | 740 / 128 / 10 | 188.7 |
+| locomo10 | server (8/6) | b-rederive | 48 | 0 | 0 | 0 | 7 of 431 (1.62 %) | 12 of 379 | 996 | 169.3 | 2.10 | 740 / 128 / 10 | 188.7 |
+| locomo10 | section16 (16/6) | off | 48 | 48 | 0 | 38 | 0 of 431 (0.00 %) | 0 of 373 | 508 | 86.4 | 0.00 | 374 / 67 / 10 | 373.4 |
+| locomo10 | section16 (16/6) | retire-exclusive | 48 | 48 | 0 | 38 | 0 of 431 (0.00 %) | 0 of 373 | 508 | 86.4 | 0.00 | 374 / 67 / 10 | 373.4 |
+| locomo10 | section16 (16/6) | b-rederive | 48 | 0 | 0 | 0 | 7 of 431 (1.62 %) | 12 of 373 | 508 | 86.4 | 1.98 | 374 / 67 / 10 | 373.4 |
+
+```text
+reproduction gate: server and fine equal stage 0 in every gated column
+fine: does not advance
+section4: does not advance
+section16: advances to the survival leg
+not flat: longmemeval-s off leakTopK ranges 14..16 over ['fine', 'section4', 'server', 'section16']
+not flat: longmemeval-s retire-exclusive leakTopK ranges 14..16 over ['fine', 'section4', 'server', 'section16']
+not flat: locomo10 off leakTopK ranges 38..43 over ['fine', 'section4', 'server', 'section16']
+not flat: locomo10 retire-exclusive leakTopK ranges 38..43 over ['fine', 'section4', 'server', 'section16']
+kill (flat): does not fire
+```
+
+**What it says.**
+
+- **Forget-safety at k=all does not move with section size.** Under `off` and under
+  `retire-exclusive`, every sampled question leaks at every size (16/16 LongMemEval-S, 48/48
+  LoCoMo-10), and no leaking summary is exclusive at any size from 2 to 16, so the shipped
+  cascade's strongest policy retires nothing anywhere in the range. A section always holds at least
+  two sources, and the arcs and the global hold many more, so a forgotten turn always shares its
+  summaries with live turns. The hypothesis that smaller fan-in improves forget-safety is not
+  supported on this metric.
+- **Leak at k=10 falls as sections grow** (LongMemEval-S 16, 16, 15, 14; LoCoMo-10 41, 43, 38, 38
+  at 2, 4, 8, 16). Under this retriever (BM25 plus 256-d feature hashing over verbatim text) a
+  larger summary is a longer document and ranks lower for any question, so this measures summaries
+  dropping out of the top 10, not summaries forgetting. The same effect would cost recall of what
+  should be found; this record does not measure that. It is the reason `section16` passes the
+  frozen "advance" rule, and it is reported as that, not as evidence that 16 is safer.
+- **`b-rederive`'s collateral is 7 of 431 (1.62 %) at every size**, the same seven losses stage 0
+  found at 8/6 and 2/6; its re-derivation calls per forgotten question are 2.0 to 4.4, nearly flat.
+- **Cost scales as expected.** Build calls per 1,000 sources halve with each doubling (669, 336,
+  170, 87). What one section call reads doubles: on LoCoMo-10 about 47, 95, 189 and 373 words;
+  LongMemEval-S turns are long, so even a two-turn section reads about 320 words. Against E51's
+  knee (64 to 256 tokens, words standing in for tokens): on LoCoMo-10 only sizes 2 and 4 keep the
+  section input inside it, 8 is near its top, and 16 is past it. This is input to a summariser, not
+  the length of a real summary (the instruction caps those).
+- **Reproduction gate passed**: the `server` and `fine` cells equal stage 0's in every gated column.
+
+**Verdict under the frozen rule.** The kill (flat) does not fire, because leak at k=10 varies by
+more than one question. `section16` advances to the survival leg and `fine` and `section4` do not.
+Per the rule, nothing changes the 8/6 default here. Before any survival run is bought for
+`section16`, its advance should be read with the k=10 caveat above. Forget-safety at k=all is flat
+across the range, and that is the finding for C16's forget-safety half.
