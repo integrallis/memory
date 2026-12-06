@@ -54,6 +54,12 @@ def refused(server_config):
     return False
 
 
+def uncommented(source):
+    """The source with every whole-line and trailing # comment removed (strings holding a # are rare
+    enough in these runners that a line-level strip is sufficient for this check)."""
+    return re.sub(r"(?m)(^|\s)#.*$", r"\1", source)
+
+
 def main():
     record = rmb.construction_record(SERVER_CONFIG, CHUNKING)
     assert record["status"] == "recorded" and record["fingerprint"] == FINGERPRINT, record
@@ -119,8 +125,12 @@ def main():
     run_source = inspect.getsource(rmb.run)
     for needle in ('"construction": construction', "record_scope_construction(", "close_construction_record("):
         assert needle in run_source, f"run_memory_bench.run() lost {needle}"
+    # A commented-out block is no block: the needles are matched on the source without comments.
+    assert not re.search(r'"construction": bench\.construction_record\(\s*server_config',
+                         uncommented('    # "construction": bench.construction_record(server_config=x, client_chunking={}),')), \
+        "a commented-out construction block must not satisfy the check"
     for module in (run_locomo, run_longmemeval, run_beam, run_longsession):
-        source = inspect.getsource(module)
+        source = uncommented(inspect.getsource(module))
         assert re.search(r'"construction": bench\.construction_record\(\s*server_config', source), module.__name__
         assert "bench.close_construction_record(" in source, module.__name__
 

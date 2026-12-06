@@ -1,9 +1,9 @@
 ---
 okf_version: "0.2"
 memory.projection: 1
-memory.construction: none
+memory.construction.fingerprint: "none"
 memory.construction.revision: 0
-memory.construction.since: none
+memory.construction.since: "none"
 ---
 # Memory
 

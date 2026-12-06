@@ -141,8 +141,8 @@ public final class Projection {
     Objects.requireNonNull(dir, "dir");
     var records = store.records(scope);
     var journal = store.journalEntries(scope);
-    var tree = renderTree(records, journal);
-    tree.put(INDEX, withConstruction(tree.get(INDEX), store.constructionOf(scope)));
+    var tree =
+        renderTree(records, journal, ProjectionPolicy.unlimited(), store.constructionOf(scope));
 
     var existing = existingProjection(dir);
     Files.createDirectories(dir.resolve(HISTORY));
@@ -181,6 +181,26 @@ public final class Projection {
   public static SortedMap<String, String> renderTree(
       List<MemoryRecord> records, Optional<List<AdmissionJournal.Entry>> journal) {
     return renderTree(records, journal, ProjectionPolicy.unlimited());
+  }
+
+  /**
+   * The projection's files for these records and journal entries, with the root index naming the
+   * construction the scope was last built under (#55; empty for a scope built under none). This is
+   * what {@link #render} writes and what a server serves, so both routes give one scope the same
+   * {@code index.md}. Pure, like {@link #renderTree(List, Optional, ProjectionPolicy)}.
+   *
+   * @param construction the scope's latest construction revision ({@code
+   *     MemoryStore.constructionOf(scope)})
+   */
+  public static SortedMap<String, String> renderTree(
+      List<MemoryRecord> records,
+      Optional<List<AdmissionJournal.Entry>> journal,
+      ProjectionPolicy policy,
+      Optional<com.integrallis.memory.api.provenance.Construction.Revision> construction) {
+    Objects.requireNonNull(construction, "construction");
+    var tree = renderTree(records, journal, policy);
+    tree.put(INDEX, withConstruction(tree.get(INDEX), construction));
+    return tree;
   }
 
   /**
@@ -316,30 +336,35 @@ public final class Projection {
 
   /**
    * The root index with the construction the scope was last built under (#55) added to its front
-   * matter: {@code memory.construction} (the fingerprint, or {@code none} for a scope built while
-   * no construction was installed), its revision number ({@code 0} with none) and the instant it
-   * took effect ({@code none} with none). A navigation file, so write-back never reads it back.
+   * matter: {@code memory.construction.fingerprint} (the fingerprint, or {@code "none"} for a scope
+   * built while no construction was installed), {@code memory.construction.revision} ({@code 0}
+   * with none) and {@code memory.construction.since} (the instant the revision took effect, or
+   * {@code "none"}). String values are double-quoted, as every string in this format is, so a YAML
+   * reader yields strings rather than dates or numbers. A navigation file, so write-back never
+   * reads it back.
    */
   static String withConstruction(
       String index,
       Optional<com.integrallis.memory.api.provenance.Construction.Revision> revision) {
-    var line = new StringBuilder("memory.construction: ");
-    revision.ifPresentOrElse(
-        r ->
-            line.append(r.construction().fingerprint())
-                .append("\nmemory.construction.revision: ")
-                .append(r.number())
-                .append("\nmemory.construction.since: ")
-                .append(r.since()),
-        () ->
-            line.append("none\nmemory.construction.revision: 0\nmemory.construction.since: none"));
+    var fingerprint = revision.map(r -> r.construction().fingerprint()).orElse("none");
+    var number =
+        revision.map(com.integrallis.memory.api.provenance.Construction.Revision::number).orElse(0);
+    var since = revision.map(r -> r.since().toString()).orElse("none");
+    var lines =
+        "memory.construction.fingerprint: \""
+            + fingerprint
+            + "\"\nmemory.construction.revision: "
+            + number
+            + "\nmemory.construction.since: \""
+            + since
+            + "\"\n";
     var marker = PROJECTION_MARKER + FORMAT_VERSION + "\n";
     var at = index.indexOf(marker);
     if (at < 0) {
       throw new IllegalStateException("root index has no " + PROJECTION_MARKER.strip() + " line");
     }
     var end = at + marker.length();
-    return index.substring(0, end) + line + "\n" + index.substring(end);
+    return index.substring(0, end) + lines + index.substring(end);
   }
 
   private static String rootIndex(List<MemoryRecord> current) {
