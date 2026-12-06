@@ -145,7 +145,10 @@
       "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
     "2026-12-05-277-c11-claim-survival": {
-      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
+      "steps": [
+        {"run": ["python3", "summarize.py"], "stdout_in": "README.md"},
+        {"run": ["python3", "summarize_diagnostic.py"], "stdout_in": "README.md"}
+      ]
     },
     "2026-12-04-c12-session-facts": {
       "steps": [
