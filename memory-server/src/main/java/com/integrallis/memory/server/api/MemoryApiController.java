@@ -422,8 +422,12 @@ public class MemoryApiController {
       }
       return false;
     }
-    var subjectKey = com.integrallis.memory.api.inference.ClaimSubject.key(subject);
-    var predicateKey = predicates.resolve(predicate);
+    // Redacted before keying (#463, review of #591): keying lower-cases, which hides a secret's
+    // shape from the store's own redaction.
+    var subjectKey =
+        com.integrallis.memory.api.inference.ClaimSubject.key(
+            memory.secured().redactAndCount(subject));
+    var predicateKey = predicates.resolve(memory.secured().redactAndCount(predicate));
     if (subjectKey.isBlank() || predicateKey.isBlank()) {
       throw new IllegalArgumentException(
           "subject and predicate must not be blank once normalised: '"

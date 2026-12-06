@@ -184,6 +184,17 @@ public final class SecuredMemoryStore {
         : new SecretRedactor.Redaction(text, java.util.List.of());
   }
 
+  /**
+   * {@code text} with its secrets replaced, counted as written (#463): for a surface that derives a
+   * stored key from a caller's text (a claim's subject is lower-cased before it is stored, which
+   * hides a key's shape), so it redacts before it keys.
+   */
+  public String redactAndCount(String text) {
+    var redacted = redactSecrets(text);
+    countRedacted(redacted.findings().size());
+    return redacted.text();
+  }
+
   /** Counts {@code count} secrets replaced in text that was written (#463). */
   public void countRedacted(int count) {
     if (count > 0) {
@@ -1867,13 +1878,24 @@ public final class SecuredMemoryStore {
     // version's metadata, and a note about text the update removed would be false.
     var candidate =
         raw.withoutMetadata(PII_METADATA_KEY).withoutMetadata(PII_SENSITIVITY_METADATA_KEY);
-    // Secrets first (#463): replaced before PII is inspected, embedded or stored.
+    // Secrets first (#463): replaced before PII is inspected, embedded or stored, in the content
+    // and in every metadata value, since a caller's structured fields (subject, object, topics,
+    // entities, any metadata it sends) are served back as well (review of #591).
+    var secrets = 0;
     var redacted = redactSecrets(candidate.content());
     if (!redacted.findings().isEmpty()) {
       candidate = candidate.withContent(redacted.text());
-      if (written) {
-        countRedacted(redacted.findings().size());
+      secrets += redacted.findings().size();
+    }
+    for (var entry : candidate.metadata().entrySet()) {
+      var value = redactSecrets(entry.getValue());
+      if (!value.findings().isEmpty()) {
+        candidate = candidate.withMetadata(entry.getKey(), value.text());
+        secrets += value.findings().size();
       }
+    }
+    if (written) {
+      countRedacted(secrets);
     }
     var findings = pii.inspect(candidate.content());
     if (findings.isEmpty()) {
