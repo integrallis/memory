@@ -54,12 +54,15 @@ final class ConfigCommand extends SubCommand {
     }
     Map<String, Object> backendFields = null;
     if (!local) {
-      try (var backend = Backend.open(invocation)) {
-        backendFields = new LinkedHashMap<>();
-        backendFields.put("mode", backend.mode());
-        backendFields.put("location", backend.location());
-        backendFields.put("reported", backend.reported());
-      }
+      backendFields =
+          invocation.withBackend(
+              backend -> {
+                var described = new LinkedHashMap<String, Object>();
+                described.put("mode", backend.mode());
+                described.put("location", backend.location());
+                described.put("reported", backend.reported());
+                return described;
+              });
       fields.put("backend", backendFields);
     }
     return CliDocument.of("config", fields, human(settings, backendFields));

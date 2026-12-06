@@ -40,7 +40,19 @@ public final class MemoryCli {
    * @return the exit code
    */
   public static int run(CliEnvironment env, String... args) {
-    var line = commandLine(env);
+    return run(env, Optional.empty(), args);
+  }
+
+  /**
+   * Runs one command line inside {@code memory shell}, on the backend the shell holds open (#402).
+   *
+   * @param env the process environment and streams
+   * @param held the shell's backend, or empty for a single-shot command
+   * @param args the arguments
+   * @return the exit code
+   */
+  static int run(CliEnvironment env, Optional<HeldBackend> held, String... args) {
+    var line = commandLine(env, held);
     var root = (MemoryCommand) line.getCommandSpec().userObject();
     line.setParameterExceptionHandler(
         (invalid, arguments) -> {
@@ -79,7 +91,11 @@ public final class MemoryCli {
    * @return the command line
    */
   public static CommandLine commandLine(CliEnvironment env) {
-    var line = new CommandLine(new MemoryCommand(env));
+    return commandLine(env, Optional.empty());
+  }
+
+  private static CommandLine commandLine(CliEnvironment env, Optional<HeldBackend> held) {
+    var line = new CommandLine(new MemoryCommand(env, held));
     line.setOut(new PrintWriter(env.out(), true, StandardCharsets.UTF_8));
     line.setErr(new PrintWriter(env.err(), true, StandardCharsets.UTF_8));
     var footer = new ArrayList<String>();

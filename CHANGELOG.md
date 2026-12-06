@@ -80,6 +80,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   1.6.0, 1.17.2 and 1.23.0), `LangChain4jAdaptersTest.aBoundListenerNeverCapturesIntoAnotherTenantsSession`,
   `ConversationScopeIsolationTest` (Spring AI, through a `ChatClient` and the auto-configured
   advisor).
+- `memory shell` keeps one backend open for the session (#402). It opened a backend at start and
+  then ran every line through a fresh single-shot invocation that opened (and closed) its own, so
+  the embedder loaded again for every command; it now opens the backend once, runs each command on
+  it and closes it on exit. Embedded, the shell creates the store directory if missing and holds the
+  store lock for the session (another `memory` process on that store exits busy, 5, meanwhile). A
+  line is split by JLine's parser, so quoted text reaches a command as one argument (it was split on
+  whitespace); tab completes each command's options and option values from the picocli parser (it
+  offered only command names and global options); a line naming another backend or principal than
+  the shell's is refused as a usage error, and so is `shell` inside the shell. `ShellCommandTest` drives the
+  real shell through a headless JLine terminal: remember and recall, completion, history across a
+  restart, one embedder open for the session. The under-2-s warm start is not measured.
 - Removals reach the server's consolidation tiers after a restart, and deduplication and
   maintenance retirements reach them at all (#566, #567). Tiers are built on a segment's first
   admission, so after a restart a `DELETE`, a forgotten turn, a forget apply or a compaction fold

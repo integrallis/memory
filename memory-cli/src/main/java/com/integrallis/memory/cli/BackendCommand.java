@@ -37,9 +37,7 @@ abstract class BackendCommand extends SubCommand {
 
   @Override
   final CliDocument execute(Invocation invocation) {
-    try (var backend = Backend.open(invocation)) {
-      return run(backend);
-    }
+    return invocation.withBackend(this::run);
   }
 
   /**
