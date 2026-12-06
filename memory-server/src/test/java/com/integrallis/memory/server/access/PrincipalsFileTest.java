@@ -142,4 +142,99 @@ class PrincipalsFileTest {
     assertThat(binding.allowsPartition("opsx")).isFalse();
     assertThat(binding.allowsPartition("leadership")).isFalse();
   }
+
+  /** Longer than the interval between two checks of the file. */
+  private static void pastTheCheckInterval() throws InterruptedException {
+    Thread.sleep(1_100);
+  }
+
+  /** Replaces the file in one rename, as an operator's tooling does, with the given mode. */
+  private void swap(Path file, String entries, String mode) throws Exception {
+    var partial = temp.resolve("swap.partial");
+    Files.deleteIfExists(partial);
+    Files.writeString(partial, "{\"principals\": [" + entries + "]}");
+    Files.setPosixFilePermissions(partial, PosixFilePermissions.fromString(mode));
+    Files.move(
+        partial,
+        file,
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+  }
+
+  @Test
+  void aSwapRefusedForItsPermissionsCanOnlyTakeAwayAndAChmodLoadsIt() throws Exception {
+    var file = file(entry("annKey000001", "") + "," + entry("carolKey0001", ""));
+    var table = PrincipalsFile.open(file, NOW);
+    assertThat(table.authenticate("mem_carolKey0001_" + SECRET)).isPresent();
+
+    // Under the default umask the swapped-in file is 0644: refused, and it revokes Carol and adds
+    // Dan. Neither may take effect as a widening: Carol is denied, Dan is not admitted.
+    swap(
+        file,
+        entry("annKey000001", "")
+            + ","
+            + entry("carolKey0001", ", \"revoked\": true")
+            + ","
+            + entry("danKey000001", ""),
+        "rw-r--r--");
+    pastTheCheckInterval();
+    assertThat(table.authenticate("mem_carolKey0001_" + SECRET))
+        .as("revoked by a refused file")
+        .isEmpty();
+    assertThat(table.authenticate("mem_danKey000001_" + SECRET))
+        .as("added by a refused file")
+        .isEmpty();
+    assertThat(table.authenticate("mem_annKey000001_" + SECRET))
+        .as("unchanged in the refused file")
+        .isPresent();
+
+    // chmod changes neither the modification time nor the size.
+    Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+    pastTheCheckInterval();
+    assertThat(table.authenticate("mem_danKey000001_" + SECRET))
+        .as("loaded after chmod")
+        .isPresent();
+    assertThat(table.authenticate("mem_carolKey0001_" + SECRET)).isEmpty();
+  }
+
+  @Test
+  void aChangeThatDoesNotParseRefusesEveryTokenUntilOneThatLoads() throws Exception {
+    var file = file(entry("annKey000001", ""));
+    var table = PrincipalsFile.open(file, NOW);
+    Files.writeString(file, "{ not json");
+    pastTheCheckInterval();
+    assertThat(table.authenticate("mem_annKey000001_" + SECRET))
+        .as("an unreadable change may hide a revocation")
+        .isEmpty();
+    swap(file, entry("annKey000001", ""), "rw-------");
+    pastTheCheckInterval();
+    assertThat(table.authenticate("mem_annKey000001_" + SECRET)).isPresent();
+  }
+
+  @Test
+  void revokedAndTheInstantsTakeStrictJsonTypesAndNoKeyTwice() throws Exception {
+    for (var loose : java.util.List.of("\"True\"", "\"yes\"", "\"1\"", "1", "\"true\"", "null")) {
+      assertThatIllegalStateException()
+          .as("revoked: " + loose)
+          .isThrownBy(
+              () ->
+                  PrincipalsFile.open(file(entry("annKey000001", ", \"revoked\": " + loose)), NOW))
+          .withMessageContaining("revoked");
+    }
+    assertThatIllegalStateException()
+        .as("a duplicate key")
+        .isThrownBy(
+            () ->
+                PrincipalsFile.open(
+                    file(entry("annKey000001", ", \"revoked\": true, \"revoked\": false")), NOW))
+        .withMessageContaining("revoked");
+    for (var loose : java.util.List.of("1767225600", "\"2026-01-01\"", "true", "null")) {
+      assertThatIllegalStateException()
+          .as("notAfter: " + loose)
+          .isThrownBy(
+              () ->
+                  PrincipalsFile.open(file(entry("annKey000001", ", \"notAfter\": " + loose)), NOW))
+          .withMessageContaining("notAfter");
+    }
+  }
 }

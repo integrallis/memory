@@ -463,6 +463,7 @@ class CredentialIdentityHttpTest {
     assertThat(me.path("keyId").asString()).isEqualTo("aliceKey0001");
     assertThat(me.path("tenants").toString()).isEqualTo("[\"acme\"]");
     assertThat(me.path("agents").toString()).isEqualTo("[\"alice-assistant\"]");
+    assertThat(me.path("roles").toString()).isEqualTo("[]");
     assertThat(whoami.body()).doesNotContain(ALICE.token().substring(17));
     assertThat(whoami.body()).doesNotContain((String) ALICE.fields().get("secretSha256"));
 
@@ -477,10 +478,41 @@ class CredentialIdentityHttpTest {
     assertThat(config.body()).doesNotContain(ALICE.token().substring(17));
   }
 
-  @Test
-  void aRevokedEntryIsRefusedWithoutARestartAndABrokenFileKeepsThePreviousTable() throws Exception {
-    assertThat(send("GET", "/api/v1/whoami", null, CAROL.token()).statusCode()).isEqualTo(200);
+  /**
+   * Polls until a request answers {@code expected}, for at most five seconds: the server re-reads
+   * the principals file at most once per check interval, so a change shows on a later request.
+   */
+  int eventually(String token, int expected) throws Exception {
+    var deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+    int status;
+    do {
+      status = send("GET", "/api/v1/whoami", null, token).statusCode();
+      if (status == expected) {
+        return status;
+      }
+      Thread.sleep(100);
+    } while (System.nanoTime() < deadline);
+    return status;
+  }
 
+  /** {@code identityReloadError} on {@code /config}, polled until it satisfies {@code test}. */
+  String reloadError(java.util.function.Predicate<String> test) throws Exception {
+    var deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+    String value;
+    do {
+      value =
+          data(send("GET", "/api/v1/config", null, ALICE.token()))
+              .path("identityReloadError")
+              .asString();
+      if (test.test(value)) {
+        return value;
+      }
+      Thread.sleep(100);
+    } while (System.nanoTime() < deadline);
+    return value;
+  }
+
+  static List<Map<String, Object>> withCarolRevoked() {
     var revoked = new ArrayList<Map<String, Object>>();
     for (var e : ALL) {
       var copy = new LinkedHashMap<>(e.fields());
@@ -489,37 +521,94 @@ class CredentialIdentityHttpTest {
       }
       revoked.add(copy);
     }
-    write(file, revoked);
-    assertThat(send("GET", "/api/v1/whoami", null, CAROL.token()).statusCode())
-        .as("revoked in the file, no restart")
-        .isEqualTo(401);
+    return revoked;
+  }
+
+  @Test
+  void aRevokedEntryIsRefusedWithoutARestartAndABrokenFileRefusesEveryToken() throws Exception {
+    assertThat(send("GET", "/api/v1/whoami", null, CAROL.token()).statusCode()).isEqualTo(200);
+
+    write(file, withCarolRevoked());
+    assertThat(eventually(CAROL.token(), 401)).as("revoked in the file, no restart").isEqualTo(401);
 
     Files.writeString(file, "{ not json");
-    assertThat(send("GET", "/api/v1/whoami", null, ALICE.token()).statusCode())
-        .as("a file that does not parse keeps the previous table")
-        .isEqualTo(200);
-    assertThat(send("GET", "/api/v1/whoami", null, CAROL.token()).statusCode())
-        .as("and never falls back to admitting")
+    assertThat(eventually(ALICE.token(), 401))
+        .as("a change that does not parse may hide a revocation: every token is refused")
         .isEqualTo(401);
+    assertThat(send("GET", "/api/v1/whoami", null, CAROL.token()).statusCode()).isEqualTo(401);
 
     write(file, fields(ALL));
-    assertThat(send("GET", "/api/v1/whoami", null, CAROL.token()).statusCode())
-        .as("restored")
-        .isEqualTo(200);
+    assertThat(eventually(CAROL.token(), 200)).as("restored").isEqualTo(200);
+    assertThat(send("GET", "/api/v1/whoami", null, ALICE.token()).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void aSwapThatIsRefusedForItsPermissionsStillRevokesAndAChmodLoadsIt() throws Exception {
+    assertThat(eventually(CAROL.token(), 200)).isEqualTo(200);
+    // The atomic swap an operator's tooling does, under the default umask: a 0644 temp file
+    // renamed over the 0600 one, revoking Carol.
+    var partial = file.resolveSibling("swap.partial");
+    Files.deleteIfExists(partial);
+    Files.writeString(partial, JSON.writeValueAsString(Map.of("principals", withCarolRevoked())));
+    Files.setPosixFilePermissions(partial, PosixFilePermissions.fromString("rw-r--r--"));
+    Files.move(
+        partial,
+        file,
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+
+    assertThat(eventually(CAROL.token(), 401))
+        .as("a refused file that revokes Carol does not leave her live")
+        .isEqualTo(401);
+    assertThat(reloadError(e -> e.contains("rw-r--r--")))
+        .as("the refusal is on /config, to a credential the refused file does not touch")
+        .contains("rw-r--r--");
+
+    Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+    assertThat(reloadError(e -> e.equals("none"))).as("chmod 600 loads the file").isEqualTo("none");
+    assertThat(send("GET", "/api/v1/whoami", null, CAROL.token()).statusCode()).isEqualTo(401);
+
+    write(file, fields(ALL));
+    assertThat(eventually(CAROL.token(), 200)).as("restored").isEqualTo(200);
   }
 
   @Test
   void theToolCatalogIsNarrowedLikeAnyOtherRoute() throws Exception {
-    var answer =
+    var bobs =
         send(
             "POST",
             "/api/v1/memories/tools/memory_search",
             Map.of("userId", "bob", "query", "locker code"),
             ALICE.token());
-    assertThat(answer.statusCode())
+    assertThat(bobs.statusCode())
         .as("a tool call naming Bob with Alice's credential")
         .isEqualTo(403);
-    assertThat(answer.body()).doesNotContain("4417");
+    assertThat(bobs.body()).contains("partition").doesNotContain("4417");
+
+    var own =
+        send(
+            "POST",
+            "/api/v1/memories/tools/memory_search",
+            Map.of("userId", "alice", "query", "tea"),
+            ALICE.token());
+    assertThat(own.statusCode())
+        .as("the caller's own partition, in the credential's tenant (acme, not the server's)")
+        .isEqualTo(200);
+
+    var foreignAgent =
+        send(
+            "POST",
+            "/api/v1/memories/tools/memory_search",
+            Map.of("userId", "alice", "agentId", "bob-assistant", "query", "tea"),
+            ALICE.token());
+    assertThat(foreignAgent.statusCode()).isEqualTo(403);
+    assertThat(foreignAgent.body()).contains("agent");
+  }
+
+  @Test
+  void outsideAnyRequestThePrincipalsModeRefusesRatherThanAsserting() {
+    assertThatThrownBy(com.integrallis.memory.server.access.RequestIdentity::current)
+        .isInstanceOf(com.integrallis.memory.server.access.IdentityRefused.class);
   }
 
   @Test
