@@ -63,6 +63,7 @@ public class ConsolidationService {
   private final boolean enabled;
   private final int sectionSize;
   private final int arcSize;
+  private final com.integrallis.memory.core.consolidation.Consolidation.Order order;
   private final ObjectProvider<Memory> memory;
   private final Summarizer summarizer;
 
@@ -84,6 +85,7 @@ public class ConsolidationService {
       @Value("${memory.server.consolidation.enabled:false}") boolean enabled,
       @Value("${memory.server.consolidation.section-size:8}") int sectionSize,
       @Value("${memory.server.consolidation.arc-size:6}") int arcSize,
+      @Value("${memory.server.consolidation.order:arrival}") String order,
       @Value("${memory.server.consolidation.model:}") String removedModelSetting,
       com.integrallis.memory.server.StageModels models,
       com.integrallis.memory.server.LocalModels localModels,
@@ -101,6 +103,9 @@ public class ConsolidationService {
     this.enabled = enabled;
     this.sectionSize = sectionSize;
     this.arcSize = arcSize;
+    // #282: how the tier cuts sections; an unknown name stops the server rather than reading as
+    // arrival.
+    this.order = com.integrallis.memory.core.consolidation.Consolidation.Order.parse(order);
     var provided = summarizer.getIfAvailable();
     this.summarizer =
         provided != null
@@ -111,12 +116,22 @@ public class ConsolidationService {
                 : null);
     if (enabled) {
       System.out.println(
-          "[memory-server] consolidation: ON section=" + sectionSize + " arc=" + arcSize);
+          "[memory-server] consolidation: ON section="
+              + sectionSize
+              + " arc="
+              + arcSize
+              + " order="
+              + this.order.configName());
     }
   }
 
   public boolean enabled() {
     return enabled;
+  }
+
+  /** How the tiers cut sections (#282), reported on {@code /config} as consolidationOrder. */
+  public com.integrallis.memory.core.consolidation.Consolidation.Order order() {
+    return order;
   }
 
   /**
@@ -307,19 +322,23 @@ public class ConsolidationService {
     return tiers.computeIfAbsent(
         new TierKey(segment.segmentKey(), agent),
         unused ->
-            engine.consolidation(
-                agent
-                    .map(id -> Principal.agent(id, segment.tenantId(), segment.scopeId()))
-                    .orElseGet(
-                        () ->
-                            Principal.agent("consolidation", segment.tenantId(), segment.scopeId()))
-                    // The system's view of its owner's records: cleared for every sensitivity so
-                    // a CONFIDENTIAL source is summarised rather than refused, and the summary
-                    // inherits that sensitivity (Consolidation.write) so readers are unchanged.
-                    .withClearance(com.integrallis.memory.api.security.Sensitivity.RESTRICTED),
-                agent.map(segment::withAgent).orElse(segment),
-                summarizer,
-                sectionSize,
-                arcSize));
+            engine
+                .consolidation(
+                    agent
+                        .map(id -> Principal.agent(id, segment.tenantId(), segment.scopeId()))
+                        .orElseGet(
+                            () ->
+                                Principal.agent(
+                                    "consolidation", segment.tenantId(), segment.scopeId()))
+                        // The system's view of its owner's records: cleared for every sensitivity
+                        // so
+                        // a CONFIDENTIAL source is summarised rather than refused, and the summary
+                        // inherits that sensitivity (Consolidation.write) so readers are unchanged.
+                        .withClearance(com.integrallis.memory.api.security.Sensitivity.RESTRICTED),
+                    agent.map(segment::withAgent).orElse(segment),
+                    summarizer,
+                    sectionSize,
+                    arcSize)
+                .order(order));
   }
 }

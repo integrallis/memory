@@ -4,6 +4,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The consolidation tier's section order is a switch (#282, ledger C14):
+  `memory.server.consolidation.order` = `arrival` (default, unchanged), `event-time` (the tier holds
+  a window of section-size x arc-size sources and cuts the earliest by `occurredAt` first) or
+  `session` (as event-time, and a section never crosses a session, read from the record's scope or
+  its `sessionId` metadata). `Consolidation.order(Order)`; reported as `consolidationOrder` on
+  `/api/v1/config`. Measured only by the deterministic leg
+  (`benchmark-results/2026-12-05-282-event-time-sections`); the judged leg is not run.
+  `ConsolidationOrderTest`, `AblationTest`, `ConsolidationOrderHttpTest`, e2e
+  `171-consolidation-event-time-order`.
+- A consolidation tier offered an instant earlier than its current global's no longer throws when
+  it supersedes that global (#279, #282): the revision is written at the later instant.
+  `ConsolidationTest.aGlobalRefreshAtAnEarlierInstantSupersedesWithoutThrowing`.
 - The legacy summary rebuild retires its summaries as one batch (#581): one hold of the write lock and
   one read of the journal, however many summaries it keeps. Before, the refusal check read the whole
   journal once per kept summary while holding the write lock. A kept summary's refusal is now also
