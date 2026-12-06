@@ -1,0 +1,45 @@
+name: stale-memory-excluded-at-recall
+source: "#58 owner decision (read-time + one setting): memory.server.retrieval.exclude-stale applies an authored staleAfter at read time; recall leaves a stale memory out with no write (MemoryStore.excludeStale), a stale memory read by id is marked stale, maintenance still journals the STALE closure, /api/v1/config reports excludeStale"
+story: >-
+  I wrote a note with a review date that has passed and another whose date is still ahead. With
+  the server set to apply stale dates when reading, recall answers only with the note that is
+  still current, without my running maintenance. Reading the stale note by id still works and
+  says it is stale. When maintenance runs, it records why the note closed.
+# Synthetic functional fixture, not a benchmark. No generation model; the dates are fixed far in
+# the past and the future so the outcome does not depend on the day the suite runs. The codes use
+# z, q, x and v, which no id or timestamp can contain, so `excludes` cannot match by accident.
+server:
+  env:
+    MEMORY_RETRIEVAL_EXCLUDE_STALE: "true"
+  config:
+    facts: "false"
+    excludeStale: "true"
+steps:
+  - remember: {userId: hale, authority: HUMAN, text: "The lobby door code is zqxv1111.", staleAfter: "2000-01-01"}
+    save: {stale: data.id}
+  - remember: {userId: hale, authority: HUMAN, text: "The lobby door code is zqxv2222.", staleAfter: "2099-01-01"}
+    save: {current: data.id}
+  - note: the stale note is left out of recall, with no maintenance run
+    recall: {userId: hale, query: "What is the lobby door code?", limit: 5}
+    expect:
+      contains: ["zqxv2222", "${current}"]
+      excludes: ["zqxv1111", "${stale}"]
+  - note: excluded at read time only; read by id it is still open, unclaimed and marked stale
+    get: {type: semantic, id: "${stale}", userId: hale}
+    expect:
+      fields: {data.stale: "true", data.staleAfter: "2000-01-01"}
+      count: {data.invalidations: 0}
+  - get: {type: semantic, id: "${current}", userId: hale}
+    expect:
+      fields: {data.stale: "false"}
+  - note: maintenance still closes it under STALE, now in the journal
+    request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: hale, deduplicate: "false"}}
+    expect:
+      fields: {data.stale: "1"}
+  - get: {type: semantic, id: "${stale}", userId: hale}
+    expect:
+      fields: {data.invalidations.0.reason: STALE}
+  - config: {}
+    expect:
+      fields: {data.excludeStale: "true"}
+      contains: ["recall=excludes-stale-at-read"]

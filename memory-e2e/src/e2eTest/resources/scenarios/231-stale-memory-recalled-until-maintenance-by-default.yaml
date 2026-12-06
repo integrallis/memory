@@ -1,0 +1,30 @@
+name: stale-memory-recalled-until-maintenance-by-default
+source: "#58: with memory.server.retrieval.exclude-stale at its default (false), an authored staleAfter takes effect only when maintenance runs; until then recall still serves the stale memory and no record is marked, so the switch in 230 is observable"
+story: >-
+  On a server left at its defaults, a note whose review date has passed keeps answering recall
+  until maintenance runs, and then it stops.
+# Synthetic functional fixture, not a benchmark. No generation model. Same codes as 230.
+server:
+  env:
+    MEMORY_RETRIEVAL_EXCLUDE_STALE: "false"
+  config:
+    facts: "false"
+    excludeStale: "false"
+steps:
+  - remember: {userId: hale, authority: HUMAN, text: "The lobby door code is zqxv1111.", staleAfter: "2000-01-01"}
+    save: {stale: data.id}
+  - note: off, the passed date does not stop recall
+    recall: {userId: hale, query: "What is the lobby door code?", limit: 5}
+    expect:
+      contains: ["zqxv1111", "${stale}"]
+      excludes: ["\"stale\":"]
+  - request: {method: POST, path: /api/v1/memories/maintenance, body: {userId: hale, deduplicate: "false"}}
+    expect:
+      fields: {data.stale: "1"}
+  - recall: {userId: hale, query: "What is the lobby door code?", limit: 5}
+    expect:
+      excludes: ["zqxv1111", "${stale}"]
+  - config: {}
+    expect:
+      fields: {data.excludeStale: "false"}
+      excludes: ["recall=excludes-stale-at-read"]

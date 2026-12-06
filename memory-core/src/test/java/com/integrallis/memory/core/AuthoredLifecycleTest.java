@@ -296,6 +296,79 @@ class AuthoredLifecycleTest {
     assertThat(recalled(DUE_AT)).isEmpty();
   }
 
+  // ---- read time: one switch, off by default (#58, owner decision "read-time + one setting") ----
+
+  @Test
+  void byDefaultAPassedDateStillRecallsUntilMaintenanceRuns() {
+    store.remember(memory("freeze", "semantic", authored(null, "2026-06-01")), VECTOR);
+
+    assertThat(store.excludeStale()).isFalse();
+    assertThat(recalled(DUE_AT.plusSeconds(86_400))).containsExactly("freeze");
+  }
+
+  @Test
+  void withExcludeStaleRecallLeavesAStaleMemoryOutFromItsDateAndWritesNothing() {
+    store.remember(memory("freeze", "semantic", authored(null, "2026-06-01")), VECTOR);
+    store.remember(memory("later", "semantic", authored(null, "2026-09-01")), VECTOR);
+    store.remember(memory("undated", "semantic", authored("stable", null)), VECTOR);
+    store.excludeStale(true);
+
+    assertThat(recalled(DUE_AT.minusSeconds(1))).containsExactlyInAnyOrder("freeze", "later", "undated");
+    assertThat(recalled(DUE_AT)).containsExactlyInAnyOrder("later", "undated");
+
+    // A read, not a retirement: no claim, the record still open, nothing deleted.
+    var record = store.get(SCOPE, "freeze").orElseThrow();
+    assertThat(record.validity().invalidations()).isEmpty();
+    assertThat(record.validity().isOpenValidity()).isTrue();
+    // Maintenance still journals the STALE closure when it runs, at the authored instant.
+    assertThat(maintenance.maintain(store, SCOPE, DUE_AT.plusSeconds(60)).stale()).isEqualTo(1);
+    assertThat(store.get(SCOPE, "freeze").orElseThrow().validity().invalidations())
+        .singleElement()
+        .satisfies(claim -> assertThat(claim.at()).isEqualTo(DUE_AT));
+  }
+
+  @Test
+  void withExcludeStaleARecallAsOfBeforeTheDateStillServesIt() {
+    store.remember(memory("freeze", "semantic", authored(null, "2026-06-01")), VECTOR);
+    store.excludeStale(true);
+    var later = DUE_AT.plusSeconds(10 * 86_400L);
+
+    var asOf =
+        store.recall(SCOPE, VECTOR, 10, MemoryFilter.any().validAt(DUE_AT.minusSeconds(1)), later);
+
+    // The same instant a STALE claim would close it at: before it the memory held.
+    assertThat(asOf).extracting(MemoryRecord::id).containsExactly("freeze");
+    assertThat(recalled(later)).isEmpty();
+  }
+
+  @Test
+  void withExcludeStaleAReaffirmedReadingRecallsAndTheStaleOneDoesNot() {
+    admit(memory("freeze", "semantic", authored("stable", "2026-06-01")), T0);
+    store.excludeStale(true);
+    var reaffirmedAt = Instant.parse("2026-06-04T08:00:00Z");
+    admit(
+        MemoryRecord.create(
+            "freeze-2",
+            SCOPE,
+            "semantic",
+            "The billing service does not deploy on Fridays.",
+            authored("stable", "2026-12-01"),
+            reaffirmedAt),
+        reaffirmedAt);
+
+    assertThat(recalled(reaffirmedAt)).containsExactly("freeze-2");
+  }
+
+  @Test
+  void theConfigDescriptionNamesTheReadTimeRuleOnlyWhenItIsOn() {
+    assertThat(LifecycleMaintenance.describeAuthoredLifecycle(false))
+        .isEqualTo(LifecycleMaintenance.describeAuthoredLifecycle())
+        .doesNotContain("recall=");
+    assertThat(LifecycleMaintenance.describeAuthoredLifecycle(true))
+        .contains("when=maintenance")
+        .contains("recall=excludes-stale-at-read");
+  }
+
   // ---- status is surfaced, not filtered ----
 
   @Test

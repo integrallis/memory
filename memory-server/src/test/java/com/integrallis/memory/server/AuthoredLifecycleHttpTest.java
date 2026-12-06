@@ -175,6 +175,47 @@ class AuthoredLifecycleHttpTest {
     mvc.perform(get("/api/v1/config"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.authoredLifecycle", containsString("status=surfaced")))
-        .andExpect(jsonPath("$.data.authoredLifecycle", containsString("reason=STALE")));
+        .andExpect(jsonPath("$.data.authoredLifecycle", containsString("reason=STALE")))
+        // #58 read time: off by default, and the description says nothing of it.
+        .andExpect(jsonPath("$.data.excludeStale").value("false"))
+        .andExpect(
+            jsonPath(
+                "$.data.authoredLifecycle",
+                org.hamcrest.Matchers.not(containsString("recall="))));
+  }
+
+  /**
+   * #58, the default: with {@code memory.server.retrieval.exclude-stale} off, a passed {@code
+   * staleAfter} keeps recalling until maintenance runs, and no record is marked.
+   */
+  @Test
+  void byDefaultAPassedDateRecallsUntilMaintenanceAndNothingIsMarked() throws Exception {
+    var response =
+        store(
+                Map.of(
+                    "userId", "lifecycle-e",
+                    "memoryType", "semantic",
+                    "text", "The lobby door code rotates monthly.",
+                    "staleAfter", "2000-01-01"))
+            .andExpect(status().isCreated())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.not(containsString("\"stale\":"))))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    var id = json.readTree(response).path("data").path("id").asString();
+
+    mvc.perform(
+            post("/api/v1/memories/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of("userId", "lifecycle-e", "query", "lobby door code"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].id").value(id))
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.not(containsString("\"stale\":"))));
+    mvc.perform(get("/api/v1/memories/semantic/" + id).param("userId", "lifecycle-e"))
+        .andExpect(status().isOk())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(org.hamcrest.Matchers.not(containsString("\"stale\":"))));
   }
 }
