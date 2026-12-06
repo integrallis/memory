@@ -39,8 +39,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * #282 (C14): the tier's section order switch. Arrival cuts a section every {@code sectionSize}
- * arrivals; event-time holds a window of {@code sectionSize x arcSize} sources and cuts the earliest
- * by event time; session does the same and never lets a section cross a session.
+ * arrivals; event-time holds a window of {@code sectionSize x arcSize} sources and cuts the
+ * earliest by event time; session does the same and never lets a section cross a session.
  */
 class ConsolidationOrderTest {
 
