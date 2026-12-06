@@ -122,10 +122,12 @@ import java.util.concurrent.atomic.AtomicLong;
  * landed.
  *
  * <p>Which session a turn lands in is resolved from the memory id with a {@link
- * MemoryChatMemoryStore.ConversationScope}. The default reads {@code tenant/subject/session} when
- * the id has that shape and otherwise treats it as the session of a configured tenant and subject;
- * an invocation without a {@code @MemoryId} is LangChain4j's {@value #DEFAULT_CONVERSATION_ID}
- * conversation, the same default the Spring AI adapter assumes.
+ * MemoryChatMemoryStore.ConversationScope}. The default treats it as the session of a configured
+ * tenant and subject, and accepts an id shaped {@code tenant/subject/session} only when it names
+ * that tenant and subject; a turn whose id names another is not written and is counted in {@link
+ * #failures()} (#577, {@link MemoryChatMemoryStore#defaultScopes}); an invocation without a
+ * {@code @MemoryId} is LangChain4j's {@value #DEFAULT_CONVERSATION_ID} conversation, the same
+ * default the Spring AI adapter assumes.
  */
 public final class ConversationCaptureListener {
 
