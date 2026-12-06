@@ -253,8 +253,12 @@ class LangChain4jAdaptersTest {
     assertThat(discards).containsExactly(WorkingMemoryListener.Discard.CLEARED);
   }
 
+  /** A multi-tenant store opts into full-scope ids it trusts (#577); the default store refuses. */
   @Test
   void conversationsAreScopedNotGlobal() {
+    var store =
+        new MemoryChatMemoryStore(
+            sessions, MemoryChatMemoryStore.trustedScopeIds("acme", "jordan"));
     store.updateMessages("acme/jordan/s1", List.of(UserMessage.from("Jordan's turn.")));
     store.updateMessages("globex/kim/s1", List.of(UserMessage.from("Kim's turn.")));
 
@@ -695,12 +699,14 @@ class LangChain4jAdaptersTest {
   @ParameterizedTest
   @MethodSource("modes")
   void sessionsFollowTheMemoryIdLangChain4jAlreadyUses(Mode mode) {
-    var capture = capture(mode).build();
+    // Full-scope ids naming other tenants are an explicit, trusted-ids-only opt-in (#577).
+    var capture =
+        capture(mode).scopes(MemoryChatMemoryStore.trustedScopeIds("acme", "jordan")).build();
     var model = new ScriptedModel().answering("ok", "ok", "ok", "ok");
     var assistant = assistant(capture, model);
 
-    // The explicit form addresses a tenant and subject directly, so two tenants using the same
-    // session name do not collide.
+    // With trusted ids the explicit form addresses a tenant and subject directly, so two tenants
+    // using the same session name do not collide.
     assistant.chat("acme/jordan/s1", "Jordan's turn.");
     assistant.chat("globex/kim/s1", "Kim's turn.");
     // A plain id becomes a session of the configured tenant and subject.

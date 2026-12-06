@@ -339,7 +339,11 @@ AiServices.builder(Assistant.class)
 ```
 
 The memory id resolves to the same session as before (`defaultScopes`), so an existing session is
-read as it is. Windowing moves from LangChain4j to this library: `messages()` hands the model the
+read as it is. A binding to a tenant and subject never leaves them (#577): an id shaped
+`tenant/subject/session` naming another tenant or subject is refused with an
+`IllegalArgumentException`. A multi-tenant application whose memory ids it builds itself (never
+from end users) passes `MemoryChatMemoryStore.trustedScopeIds(defaultTenant, defaultSubject)` to
+`scopes(...)`; Spring AI's equivalent is `ConversationCaptureAdvisor.trustedConversationIds`. Windowing moves from LangChain4j to this library: `messages()` hands the model the
 view described above, without evicting anything from working memory (compaction bounds the
 transcript). An application that called `clear()` to erase a conversation calls
 `MemoryChatMemory.forget()`. Do not register an unbound

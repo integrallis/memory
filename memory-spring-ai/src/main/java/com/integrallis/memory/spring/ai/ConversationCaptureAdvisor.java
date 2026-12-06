@@ -64,8 +64,9 @@ import reactor.core.publisher.Flux;
  * <p>Which session a turn lands in is resolved from the request context. The default reads the same
  * {@value #CONVERSATION_ID} key Spring AI's own chat-memory advisors read, so an application that
  * already names its conversations keeps naming them once, and maps it onto this library's {@code
- * (tenant, subject, session)} scope — either literally, when the id has the shape {@code
- * tenant/subject/session}, or under a configured tenant and subject otherwise. Applications with
+ * (tenant, subject, session)} scope as a session of a configured tenant and subject. An id shaped
+ * {@code tenant/subject/session} is accepted only when it names that tenant and subject; one naming
+ * another is refused (#577, see {@link #conversationScoped(String, String)}). Applications with
  * real principals should supply their own mapping rather than encode identity in a string.
  */
 public final class ConversationCaptureAdvisor implements BaseAdvisor {
@@ -106,22 +107,63 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   }
 
   /**
-   * The default scope resolution: the context's conversation id, read as {@code
-   * tenant/subject/session} when it has that shape, otherwise as the session of the given tenant
-   * and subject.
+   * The default scope resolution: sessions of one tenant and subject, which nothing it resolves can
+   * leave (#577). The context's conversation id is a session of {@code tenant}/{@code subject}; an
+   * id shaped {@code tenant/subject/session} is accepted only when it names this tenant and
+   * subject, and is then the same session as its plain {@code session} part. An id of that shape
+   * naming any other tenant or subject is refused with an {@link IllegalArgumentException} before
+   * the model is called, so a conversation id taken from a request cannot write into another
+   * tenant's or subject's conversation. An application that serves many tenants through one
+   * advisor, from ids it builds itself, uses {@link #trustedConversationIds} instead.
    */
   public static Function<Map<String, Object>, MemoryScope> conversationScoped(
       String tenant, String subject) {
-    Objects.requireNonNull(tenant, "tenant");
-    Objects.requireNonNull(subject, "subject");
+    var bound = MemoryScope.of(tenant, subject);
     return context -> {
-      var id = context.get(CONVERSATION_ID);
-      var conversationId = id == null ? DEFAULT_CONVERSATION_ID : id.toString();
+      var conversationId = conversationIdOf(context);
+      var parts = conversationId.split("/", 3);
+      if (parts.length != 3) {
+        return bound.withSession(conversationId);
+      }
+      if (!parts[0].equals(bound.tenantId()) || !parts[1].equals(bound.scopeId())) {
+        throw new IllegalArgumentException(
+            "Conversation id '"
+                + conversationId
+                + "' names a conversation outside this advisor's tenant and subject ("
+                + bound.tenantId()
+                + "/"
+                + bound.scopeId()
+                + "). Use the session alone, or ConversationCaptureAdvisor.trustedConversationIds"
+                + " when the application, not a request, builds every conversation id (#577).");
+      }
+      return bound.withSession(parts[2]);
+    };
+  }
+
+  /**
+   * <b>Trusted ids only.</b> An explicit multi-tenant resolution: a conversation id shaped {@code
+   * tenant/subject/session} is that scope, <em>whatever tenant and subject it names</em>, and any
+   * other id is a session of {@code defaultTenant}/{@code defaultSubject}. This is the resolution
+   * {@link #conversationScoped(String, String)} had before #577. Every conversation id it is given
+   * must come from the application itself, never from an end user or a request: whoever controls
+   * the id writes turns into any tenant's conversation. Opt-in only; the auto-configuration and the
+   * builder's {@code conversationScoped} never use it.
+   */
+  public static Function<Map<String, Object>, MemoryScope> trustedConversationIds(
+      String defaultTenant, String defaultSubject) {
+    var fallback = MemoryScope.of(defaultTenant, defaultSubject);
+    return context -> {
+      var conversationId = conversationIdOf(context);
       var parts = conversationId.split("/", 3);
       return parts.length == 3
           ? MemoryScope.of(parts[0], parts[1]).withSession(parts[2])
-          : MemoryScope.of(tenant, subject).withSession(conversationId);
+          : fallback.withSession(conversationId);
     };
+  }
+
+  private static String conversationIdOf(Map<String, Object> context) {
+    var id = context.get(CONVERSATION_ID);
+    return id == null ? DEFAULT_CONVERSATION_ID : id.toString();
   }
 
   @Override

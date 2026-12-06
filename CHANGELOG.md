@@ -4,6 +4,30 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- **Breaking (security, #577):** an adapter bound to a tenant and subject never resolves to a
+  scope outside them. `MemoryChatMemoryStore.defaultScopes(tenant, subject)` (and so
+  `conversationScoped(tenant, subject)` on `MemoryChatMemoryProvider` and
+  `ConversationCaptureListener`) and Spring AI's `ConversationCaptureAdvisor.conversationScoped`
+  (and so the auto-configured advisor, bound to `integrallis.memory.tenant`/`subject`) read any id
+  shaped `tenant/subject/session` as that scope, so a store configured for acme/jordan read,
+  overwrote and deleted globex/mallory's conversation through `getMessages`, `updateMessages`,
+  `deleteMessages`, `replaceMessages` and the `*Async` forms, a provider's chat memory did the same, and the
+  listener and advisor wrote turns into it. Such an id is now accepted only when it names the
+  binding's own tenant and subject (it is then the same session as its plain `session` part);
+  otherwise it is refused with an `IllegalArgumentException` (the store, chat memory and advisor
+  throw it to the caller before anything is read or written; the listener, which never throws
+  into an invocation, writes nothing and counts it in `failures()`). Applications that served
+  several tenants through one binding from full-scope ids must opt in explicitly:
+  `MemoryChatMemoryStore.trustedScopeIds(defaultTenant, defaultSubject)` (pass it to
+  `scopes(...)` or a store constructor) or
+  `ConversationCaptureAdvisor.trustedConversationIds(defaultTenant, defaultSubject)`, both
+  documented as trusted-ids-only: the previous resolution, for ids the application builds itself,
+  never ids from end users. Plain ids, and full ids naming the binding's own tenant and subject,
+  resolve as before. `StoreScopeIsolationTest` (every store method, constructor- and
+  provider-built, LangChain4j's `MessageWindowChatMemory` and the provider's chat memory, on
+  1.6.0, 1.17.2 and 1.23.0), `LangChain4jAdaptersTest.aBoundListenerNeverCapturesIntoAnotherTenantsSession`,
+  `ConversationScopeIsolationTest` (Spring AI, through a `ChatClient` and the auto-configured
+  advisor).
 - Removals reach the server's consolidation tiers after a restart, and deduplication and
   maintenance retirements reach them at all (#566, #567). Tiers are built on a segment's first
   admission, so after a restart a `DELETE`, a forgotten turn, a forget apply or a compaction fold

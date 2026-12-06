@@ -66,8 +66,11 @@ import java.util.concurrent.Executor;
  *
  * <p>LangChain4j identifies a conversation with an arbitrary {@code Object} id. This library scopes
  * memory by {@code (tenant, subject, session)}, so ids are mapped through a {@link
- * ConversationScope}; the default parses {@code "tenant/subject/session"} and otherwise treats the
- * id as a session under a configured tenant and subject.
+ * ConversationScope}. The default ({@link #defaultScopes}) treats the id as a session of a
+ * configured tenant and subject, and accepts an id shaped {@code "tenant/subject/session"} only
+ * when it names that tenant and subject: a store bound to one tenant and subject never resolves to
+ * a scope outside them (#577). A multi-tenant application whose ids it builds itself opts into
+ * {@link #trustedScopeIds}.
  *
  * <p>{@code updateMessages} replaces the stored transcript when the window is a change to a read
  * this store recognises, because that is the contract LangChain4j defines — it hands back the whole
@@ -130,16 +133,55 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     this.executor = provider.executor();
   }
 
-  /** {@code "tenant/subject/session"} when the id has that shape, else the given tenant/subject. */
+  /**
+   * Sessions of one tenant and subject, which nothing this resolves can leave (#577). A memory id
+   * is the session of {@code tenant}/{@code subject}; an id shaped {@code "tenant/subject/session"}
+   * is accepted only when it names this tenant and subject, and is then the same session as its
+   * plain {@code session} part. An id of that shape naming any other tenant or subject is refused
+   * with an {@link IllegalArgumentException}, so a memory id taken from an end user (a chat id,
+   * say) cannot reach another tenant's or subject's conversation. An application that serves many
+   * tenants through one store, from ids it builds itself, uses {@link #trustedScopeIds} instead.
+   */
   public static ConversationScope defaultScopes(String tenant, String subject) {
-    Objects.requireNonNull(tenant, "tenant");
-    Objects.requireNonNull(subject, "subject");
+    var bound = MemoryScope.of(tenant, subject);
+    return memoryId -> {
+      var id = String.valueOf(memoryId);
+      var parts = id.split("/", 3);
+      if (parts.length != 3) {
+        return bound.withSession(id);
+      }
+      if (!parts[0].equals(bound.tenantId()) || !parts[1].equals(bound.scopeId())) {
+        throw new IllegalArgumentException(
+            "Memory id '"
+                + id
+                + "' names a conversation outside this store's tenant and subject ("
+                + bound.tenantId()
+                + "/"
+                + bound.scopeId()
+                + "). Use the session alone, or MemoryChatMemoryStore.trustedScopeIds when the"
+                + " application, not an end user, builds every memory id (#577).");
+      }
+      return bound.withSession(parts[2]);
+    };
+  }
+
+  /**
+   * <b>Trusted ids only.</b> An explicit multi-tenant resolution: a memory id shaped {@code
+   * "tenant/subject/session"} is that scope, <em>whatever tenant and subject it names</em>, and any
+   * other id is a session of {@code defaultTenant}/{@code defaultSubject}. This is the resolution
+   * {@link #defaultScopes} had before #577. Every id it is given must come from the application
+   * itself, never from an end user or a request: whoever controls the id reads, overwrites and
+   * deletes any tenant's conversation through every method of the store, chat memory or listener it
+   * is given to. Opt-in only; nothing in this library uses it by default.
+   */
+  public static ConversationScope trustedScopeIds(String defaultTenant, String defaultSubject) {
+    var fallback = MemoryScope.of(defaultTenant, defaultSubject);
     return memoryId -> {
       var id = String.valueOf(memoryId);
       var parts = id.split("/", 3);
       return parts.length == 3
           ? MemoryScope.of(parts[0], parts[1]).withSession(parts[2])
-          : MemoryScope.of(tenant, subject).withSession(id);
+          : fallback.withSession(id);
     };
   }
 

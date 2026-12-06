@@ -223,12 +223,13 @@ class SpringAiAdaptersTest {
     var capture =
         ConversationCaptureAdvisor.builder()
             .sessions(sessions)
-            .conversationScoped("acme", "jordan")
+            // Full-scope ids naming other tenants are an explicit, trusted-ids-only opt-in (#577).
+            .scopes(ConversationCaptureAdvisor.trustedConversationIds("acme", "jordan"))
             .clock(CLOCK)
             .build();
 
-    // The explicit form addresses a tenant and subject directly — multi-tenancy is structural
-    // here, so two tenants using the same session name must not collide.
+    // With trusted ids the explicit form addresses a tenant and subject directly, so two tenants
+    // using the same session name must not collide.
     capture.before(requestSaying("Jordan's turn.", "acme/jordan/s1"), null);
     capture.before(requestSaying("Kim's turn.", "globex/kim/s1"), null);
     // A plain id becomes a session of the configured tenant and subject.
