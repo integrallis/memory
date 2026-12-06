@@ -4433,7 +4433,8 @@ public final class MemoryStore implements AutoCloseable {
                               .PREDICATE_CONSOLIDATION)
               .filter(i -> i.candidateId().equals(plan.id()))
               .findFirst();
-      queuedPlans.putIfAbsent(plan.id(), plan);
+      // One plan id is one fingerprint under one signal: a second copy is the same plan.
+      queuedPlans.put(plan.id(), plan);
       if (existing.isPresent()) {
         return existing.get();
       }
