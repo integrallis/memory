@@ -140,6 +140,10 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
   private final String ledgerEpochPrefix;
   private final AutoCloseable[] owned;
 
+  /** Told the id of every session removed: deleted, expired or erased (third review). */
+  private final List<java.util.function.Consumer<String>> removalListeners =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
+
   private MemorySessionRepository(
       DocumentStore documents,
       String tenant,
@@ -181,6 +185,15 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
 
   public static Builder builder() {
     return new Builder();
+  }
+
+  /**
+   * Adds a listener told the id of every session this repository removes, however it is removed:
+   * {@link #delete}, an expiry sweep, or an erasure ({@link #eraseSegment}). For what is derived
+   * from a session's words and kept beside it, which must leave with the session.
+   */
+  public void onRemoved(java.util.function.Consumer<String> listener) {
+    removalListeners.add(Objects.requireNonNull(listener, "listener"));
   }
 
   private volatile boolean erasureRegistered;
@@ -647,6 +660,9 @@ public final class MemorySessionRepository implements SessionRepository, AutoClo
       documents.delete(key);
     }
     documents.delete(ledgerEpochPrefix + encode(sessionId));
+    for (var listener : removalListeners) {
+      listener.accept(sessionId);
+    }
   }
 
   // ---------------------------------------------------------------- erasure and the turn ledger
