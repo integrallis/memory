@@ -105,9 +105,15 @@ result and exits non-zero (`leak.wallSeconds`); `run.sh` also kills the Gradle c
 
 ## Result (added after the run; nothing above is changed)
 
-Run 2026-12-05 on the i7-9750H laptop (`raw/machine.txt`), commit in `raw/run.commit`, wall
-4,603 s (`raw/run.log`), exit 0, inside the 5,400 s stop rule. Local, deterministic, no model, no
+Run 2026-12-06 on the i7-9750H laptop (`raw/machine.txt`), commit in `raw/run.commit`, wall
+1,577 s (`raw/run.log`), exit 0, inside the 5,400 s stop rule. Local, deterministic, no model, no
 spend. The tables below are the output of `summarize.py` over `raw/result.json`, pasted verbatim.
+
+Rebase note: a first run (2026-12-05, commit 034de3f1, 4,603 s on a loaded laptop) finished
+before main moved under the tier (#561, review of #565 changed `Consolidation`). The branch was
+rebased and the record re-run on the rebased commit; its `result.json` is byte-identical to the
+first run's. The rebase renamed the commits the protocol cites: the #279 failing test 5e1c07aa is
+now be94f0e7 and the fix 49f7694d is now bbc944d7.
 
 ```
 seed 267, sample 0.1, k 10; summariser verbatim (join with newline); embedder feature hashing, 256 dimensions
