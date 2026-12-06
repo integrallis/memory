@@ -48,10 +48,17 @@ public final class MemoryResources {
 
   private final Memory memory;
   private final String tenant;
+  private final ToolCallers callers;
 
   public MemoryResources(Memory memory, String tenant) {
+    this(memory, tenant, ToolCallers.ASSERTED);
+  }
+
+  /** Resources read as {@code callers} says (#458 S1); see {@link ToolCallers}. */
+  public MemoryResources(Memory memory, String tenant, ToolCallers callers) {
     this.memory = Objects.requireNonNull(memory, "memory");
     this.tenant = Objects.requireNonNull(tenant, "tenant");
+    this.callers = Objects.requireNonNull(callers, "callers");
   }
 
   /** The user's projection as resources, in path order, as the user may read it. */
@@ -130,9 +137,7 @@ public final class MemoryResources {
   }
 
   private Principal principalOf(String userId, String agentId) {
-    return agentId == null || agentId.isBlank()
-        ? Principal.user(userId, tenant)
-        : Principal.agent(agentId, tenant, userId);
+    return callers.principal(tenant, userId, agentId);
   }
 
   /** The uri of a projection file. */

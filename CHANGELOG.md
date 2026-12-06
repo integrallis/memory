@@ -431,6 +431,27 @@ Records what has changed in the codebase. Entries are factual and added as work 
   the write-policy check too. `Compaction.consolidateOlderThan` takes `perOwner`; without agent
   privacy the segment folds as one owner, as before. `CompactionFoldsPerAgentHttpTest`,
   `CompactionPerOwnerTest`, memory-e2e scenarios 240 and 241.
+- Credential-bound identity, slice S1 of #458 (docs/proposals/credential-identity.md). New
+  `memory.server.auth=principals` (`MEMORY_AUTH`) reads a per-principal token file,
+  `memory.server.principals.file` (`MEMORY_PRINCIPALS_FILE`, JSON, mode `0600`): a token
+  `mem_<keyId>_<secret>` resolves to its entry's principal, tenants, partitions, agents, sources
+  and authorities, and request fields may narrow that and never widen it. A credential for one user
+  cannot act as another by changing `userId` or `agentId`, reach another tenant by naming its
+  `namespace`, or write under a `source` or `authority` its entry does not list: each is 403 before
+  anything is read or written. The file is re-read when it changes, so revocation needs no restart;
+  a change that does not load keeps the previous entries. New `GET /api/v1/whoami`; `/api/v1/config`
+  reports `identity`, `identityPrincipalsFile`, `callerPrincipal`, `callerKeyId` and
+  `callerTenants`. `memory.server.identity` (`MEMORY_IDENTITY`) is checked against the mode. With
+  `auth=token` on a bind address that is not loopback the server warns at every start that identity
+  is asserted (owner decision D1). Every route builds its principal through one resolver
+  (`RequestIdentity`), and `RoutePrincipalConformanceTest` refuses a principal minted from request
+  fields anywhere else. `MemoryTools` and `MemoryResources` take a `ToolCallers` so the HTTP tool
+  route narrows the same way. Not changed: `auth=token` (the default) and `auth=none` behave as
+  before, with asserted identity, and embedded, MCP stdio and CLI use are unaffected; no breaking
+  change. Not in this slice: `scope`/`actingFor` (S2), membership of shared partitions (#459, S3),
+  author stamping (S4), OIDC (S7), and a command that issues tokens. `CredentialIdentityHttpTest`,
+  `AssertedIdentityHttpTest`, e2e scenarios 180-184, and a Globex step in `62-ent-03`.
+
 - A recall can say what it served and why each other candidate was left out (#519).
   `POST /api/v1/memories/search/explain` takes the `/search` body and answers with `results` (as
   `/search` returns them) and a `manifest`: each record served with its id, type, owner, the

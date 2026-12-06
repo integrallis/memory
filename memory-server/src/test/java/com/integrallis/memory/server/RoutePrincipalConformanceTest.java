@@ -103,10 +103,17 @@ import org.junit.jupiter.api.Test;
  * built at run time; an implementation outside the adapter code reached through an interface (a
  * library calling back into a store); instance methods of classes outside the adapter code that are
  * neither the facade nor one of its stores (such a call is checked against the rules above, its
- * body is not walked); and a call passing the <em>wrong</em> principal. Before credential identity
- * (S1, #458) a route's principal is built from the request's {@code userId}, so whether it is the
- * right one is a question of identity, not of this graph; the guard checks that a principal is
- * passed and that operator routes do not act as the subject, not whose it is.
+ * body is not walked).
+ *
+ * <p><b>Whose principal</b> (#458 S1): {@code request-principal} refuses, on any route that is not
+ * an operator route, a {@code Principal} factory ({@code user}, {@code agent}, {@code service})
+ * called anywhere but {@code RequestIdentity}, the resolver that builds a route's principal from
+ * the credential's binding and narrows the request's fields against it. A route minting its
+ * principal from what the request names is therefore found the moment it is compiled; the few
+ * principals that are credential-bound some other way (a trust credential's reviewer or verifier, a
+ * structured account, the consolidation job's own) are keyed in {@link #ALLOWED} with that reason.
+ * That every acting route reaches the resolver at all is {@link
+ * #routesThatActForACallerReachTheResolver}.
  */
 class RoutePrincipalConformanceTest {
 
@@ -190,6 +197,21 @@ class RoutePrincipalConformanceTest {
   private static final String ISOLATION =
       "the server's isolation policy (agentPrivate), read to pick the consolidation tier's own"
           + " principal; configuration, no segment's data";
+  private static final String RESOLVER_PRINCIPAL =
+      "the credential's own principal (#458 S1), assembled in the resolver from the CallerBinding"
+          + " ApiTokenFilter resolved from the presented credential: id, type and clearance from the"
+          + " principals file, never the request; actsFor is the partition the request named, after"
+          + " requirePartition checked it against the credential's partitions";
+  private static final String TOOL_CALLERS =
+      "MCP stdio's asserted callers (ToolCallers.ASSERTED: the stdio server binds one user with"
+          + " --user and refuses a call naming another). On the server's HTTP routes the catalog and"
+          + " the projection are built with RequestIdentity.TOOLS (MemoryServerConfig#memoryTools,"
+          + " ProjectionController), so this override is reached only because the walk follows every"
+          + " implementation of the interface";
+  private static final String CONSOLIDATION_TIER =
+      "the consolidation tier's own principal (#473): the server's job writes a summary as itself,"
+          + " an agent id from the server's isolation configuration or 'consolidation', in the"
+          + " segment the caller's own principal already reached; nothing from the request names it";
   private static final String STRUCTURED =
       "a configured structured/guarded/CANTOR account's principal, built from the account the"
           + " route's own bearer credential matched (RouteCredentials): credential-bound, the one"
@@ -312,6 +334,39 @@ class RoutePrincipalConformanceTest {
             + "Ljava/lang/String;Ljava/util/Set;Lapi/security/Sensitivity;)V"
             + " at StructuredServerSettings$Account#principal#1",
         STRUCTURED);
+    allowed.put(
+        "principal-constructed Principal#<init>(Ljava/lang/String;Lapi/security/PrincipalType;"
+            + "Ljava/lang/String;Ljava/util/Set;Lapi/security/Sensitivity;)V"
+            + " at RequestIdentity#principal#1",
+        RESOLVER_PRINCIPAL);
+    for (var lambda :
+        List.of("ConsolidationService#lambda$tier$1#1", "ConsolidationService#lambda$tier$2#1")) {
+      allowed.put(
+          "request-principal Principal#agent(Ljava/lang/String;Ljava/lang/String;"
+              + "Ljava/lang/String;)Lapi/security/Principal; at "
+              + lambda,
+          CONSOLIDATION_TIER);
+    }
+    allowed.put(
+        "request-principal Principal#agent(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)"
+            + "Lapi/security/Principal; at ToolCallers$Asserted#principal#1",
+        TOOL_CALLERS);
+    allowed.put(
+        "request-principal Principal#user(Ljava/lang/String;Ljava/lang/String;)"
+            + "Lapi/security/Principal; at ToolCallers$Asserted#principal#1",
+        TOOL_CALLERS);
+    allowed.put(
+        "request-principal Principal#service(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)"
+            + "Lapi/security/Principal; at AuditController#verify#1",
+        "the verifier its X-Trust-Credential resolved (TrustCredentials.verifier, #504 review):"
+            + " credential-bound, and the bearer credential's tenant and partition are checked first"
+            + " (#458 S1)");
+    allowed.put(
+        "request-principal Principal#service(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)"
+            + "Lapi/security/Principal; at ReviewController#lambda$resolve$0#1",
+        "the reviewer its X-Trust-Credential resolved (TrustCredentials.reviewer, #518):"
+            + " credential-bound, and the bearer credential's tenant and partition are checked first"
+            + " (#458 S1)");
     // The configuration report's server-wide readings, each keyed on its call site (re-review of
     // #489: only MemoryStore counters and store accessors are filtered; everything else is listed).
     for (var entry :

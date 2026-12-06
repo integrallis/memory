@@ -17,7 +17,6 @@ package com.integrallis.memory.server.api;
 
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.security.AccessMode;
-import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.security.SecuredMemoryStore;
 import com.integrallis.memory.server.api.dto.ApiResponse;
@@ -42,8 +41,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/attachments")
 public class AttachmentController {
 
-  private static final String DEFAULT_NAMESPACE = "default";
-
   private final Memory memory;
 
   public AttachmentController(Memory memory) {
@@ -58,11 +55,12 @@ public class AttachmentController {
     var userId = require(request, "userId");
     var scopeOwner = require(request, "scope");
     var mode = AccessMode.valueOf(require(request, "mode").toUpperCase(Locale.ROOT));
-    var tenant = request.getOrDefault("namespace", DEFAULT_NAMESPACE);
-    if (tenant == null || tenant.isBlank()) {
-      tenant = DEFAULT_NAMESPACE;
-    }
-    var who = Principal.user(userId, tenant);
+    // Under a credential the attached principal is the credential's own, so an attachment still
+    // only narrows the caller itself (#458 S1); naming who else to attach is slice S2.
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    var tenant = identity.tenant(request.get("namespace"));
+    identity.requirePartition(scopeOwner);
+    var who = identity.principal(tenant, userId, null);
     memory.attach(who, MemoryScope.of(tenant, scopeOwner), mode);
     // The caller's attachments only (#489 review): never every tenant's.
     return ResponseEntity.ok(ApiResponse.success(memory.attachments(who), "attached " + mode));
@@ -79,9 +77,10 @@ public class AttachmentController {
     if (userId == null || userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
     }
-    var tenant = namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    var tenant = identity.tenant(namespace);
     return ResponseEntity.ok(
-        ApiResponse.success(memory.attachments(Principal.user(userId, tenant))));
+        ApiResponse.success(memory.attachments(identity.principal(tenant, userId, null))));
   }
 
   private static String require(Map<String, String> request, String key) {

@@ -57,8 +57,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/memories/predicates")
 public class PredicateConsolidationController {
 
-  private static final String DEFAULT_NAMESPACE = "default";
-
   /** The one named signal besides the installed equivalence: #53's object-domain agreement. */
   static final String DOMAIN_AGREEMENT = "domain-agreement";
 
@@ -131,15 +129,17 @@ public class PredicateConsolidationController {
     return ResponseEntity.ok(ApiResponse.success(body));
   }
 
-  /** The user, or an agent acting for them; 400 without a user. */
+  /**
+   * The user, or an agent acting for them, narrowed against the request's credential (#458 S1);
+   * 400 without a user.
+   */
   private static Principal principal(String userId, String namespace, String agentId) {
     if (userId == null || userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
     }
-    var tenant = namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
-    return agentId == null || agentId.isBlank()
-        ? Principal.user(userId, tenant)
-        : Principal.agent(agentId, tenant, userId);
+    // Narrowed against the credential (#458 S1).
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    return identity.principal(identity.tenant(namespace), userId, agentId);
   }
 
   /**

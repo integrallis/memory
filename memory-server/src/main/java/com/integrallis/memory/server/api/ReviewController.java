@@ -76,8 +76,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/review")
 public class ReviewController {
 
-  private static final String DEFAULT_NAMESPACE = "default";
-
   private final Memory memory;
   private final com.integrallis.memory.api.provenance.TrustPolicy trustPolicy;
   private final com.integrallis.memory.server.access.TrustCredentials trustCredentials;
@@ -98,7 +96,7 @@ public class ReviewController {
       @RequestParam(required = false) String agentId,
       @RequestParam(defaultValue = "OPEN") String status,
       @RequestParam(required = false) String olderThan) {
-    var tenant = namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
+    var tenant = com.integrallis.memory.server.access.RequestIdentity.current().tenant(namespace);
     var who = principalFor(userId, tenant, agentId);
     var scope = MemoryScope.of(tenant, userId);
     var state = ReviewItem.Status.valueOf(status.toUpperCase(Locale.ROOT));
@@ -128,8 +126,10 @@ public class ReviewController {
           @RequestBody
           Map<String, String> request) {
     var userId = require(request, "userId");
-    var named = request.getOrDefault("namespace", DEFAULT_NAMESPACE);
-    var tenant = named == null || named.isBlank() ? DEFAULT_NAMESPACE : named;
+    // Narrowed against the credential (#458 S1): its tenant, and a partition it reaches.
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    var tenant = identity.tenant(request.get("namespace"));
+    identity.requirePartition(userId);
     // Who vouches for the resolution is a credential's to say, never the body's (#518): with a
     // reviewer credential (verifier or operator role) the resolution runs as that reviewer, a
     // service acting for the subject, at the trust the deployment gives its id; without one it is
@@ -164,7 +164,7 @@ public class ReviewController {
             MemoryScope.of(tenant, userId),
             id,
             ReviewResolution.Action.valueOf(require(request, "action").toUpperCase(Locale.ROOT)),
-            WriteAuthority.parse(require(request, "authority")),
+            identity.authority(WriteAuthority.parse(require(request, "authority"))),
             vouched,
             request.getOrDefault("reason", ""));
     return ResponseEntity.ok(ApiResponse.success(resolved, "resolved"));
@@ -179,9 +179,9 @@ public class ReviewController {
 
   /** The user, or an agent acting for them: the same rule the memory endpoints apply. */
   private static Principal principalFor(String userId, String tenant, String agentId) {
-    return agentId == null || agentId.isBlank()
-        ? Principal.user(userId, tenant)
-        : Principal.agent(agentId, tenant, userId);
+    // Under a credential, the credential's principal, the fields narrowed against it (#458 S1).
+    return com.integrallis.memory.server.access.RequestIdentity.current()
+        .principal(tenant, userId, agentId);
   }
 
   private static java.time.Duration durationOf(String text) {

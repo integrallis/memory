@@ -32,8 +32,12 @@ import org.springframework.core.Ordered;
  * Secure by default (#187): the API token and the filter that requires it.
  *
  * <ul>
- *   <li>{@code memory.server.auth} ({@code MEMORY_AUTH}): {@code token}, the default, or {@code
- *       none}, which serves every endpoint to anyone and logs a warning at every start.
+ *   <li>{@code memory.server.auth} ({@code MEMORY_AUTH}): {@code token}, the default; {@code none},
+ *       which serves every endpoint to anyone and logs a warning at every start; or {@code
+ *       principals}, a per-principal token from {@code memory.server.principals.file} ({@code
+ *       MEMORY_PRINCIPALS_FILE}) on every request, identity bound to the credential (#458 S1).
+ *   <li>{@code memory.server.identity} ({@code MEMORY_IDENTITY}): {@code asserted} or {@code
+ *       credential}, checked against the mode ({@link #identityResolver}).
  *   <li>{@code memory.server.token} ({@code MEMORY_TOKEN}): the token, when supplied; otherwise
  *       {@link ApiTokens} reads or generates {@code <data-dir>/token} or {@code ~/.memory/token}.
  *   <li>{@code memory.server.bind} ({@code MEMORY_BIND}): the address the server listens on, {@code
@@ -102,6 +106,16 @@ public class ApiAccessConfiguration {
       @Value("${memory.server.data-dir:}") String dataDir,
       Bind bind) {
     var mode = ApiAccess.Mode.parse(auth);
+    if (mode == ApiAccess.Mode.PRINCIPALS) {
+      if (token != null && !token.isBlank()) {
+        throw new IllegalArgumentException(
+            "memory.server.auth=principals and memory.server.token are both set: choose one. The"
+                + " server token is not a credential when identity comes from the principals"
+                + " file, and a token that is configured and then refused reads as access that is"
+                + " not there.");
+      }
+      return ApiAccess.principals();
+    }
     if (mode == ApiAccess.Mode.NONE) {
       if (token != null && !token.isBlank()) {
         throw new IllegalArgumentException(
@@ -121,8 +135,82 @@ public class ApiAccessConfiguration {
     return ApiAccess.token(resolved.token(), resolved.source());
   }
 
+  /**
+   * Who a credential names (#458 S1): the bootstrap token's asserted identity under {@code token}
+   * and {@code none}, or the principals file's entries under {@code principals}.
+   *
+   * <p>{@code memory.server.identity} ({@code MEMORY_IDENTITY}) records which, and is checked
+   * against the mode: {@code asserted} with {@code token} or {@code none}, {@code credential} with
+   * {@code principals}; unset means the mode's own. A contradiction stops the server, as does a
+   * principals file named in a mode that would not read it. In {@code token} mode on an address
+   * other than loopback the server warns at every start that identity is asserted (owner decision
+   * D1).
+   */
   @Bean
-  ApiTokenFilter apiTokenFilter(ApiAccess access, ObjectProvider<RouteCredentials> delegated) {
-    return new ApiTokenFilter(access, delegated.orderedStream().toList());
+  IdentityResolver identityResolver(
+      ApiAccess access,
+      @Value("${memory.server.principals.file:}") String principalsFile,
+      @Value("${memory.server.identity:}") String identity,
+      Bind bind) {
+    var mode = ApiAccess.Mode.parse(access.mode());
+    var declared = identity == null ? "" : identity.strip().toLowerCase(java.util.Locale.ROOT);
+    if (!declared.isEmpty() && !declared.equals("asserted") && !declared.equals("credential")) {
+      throw new IllegalArgumentException(
+          "memory.server.identity must be 'asserted' or 'credential', not '" + identity + "'");
+    }
+    if (mode == ApiAccess.Mode.PRINCIPALS) {
+      if (declared.equals("asserted")) {
+        throw new IllegalArgumentException(
+            "memory.server.identity=asserted contradicts memory.server.auth=principals, whose"
+                + " identity is the credential's");
+      }
+      if (principalsFile == null || principalsFile.isBlank()) {
+        throw new IllegalArgumentException(
+            "memory.server.auth=principals needs memory.server.principals.file: the file of"
+                + " per-principal tokens");
+      }
+      var file = PrincipalsFile.open(Path.of(principalsFile.strip()), java.time.Clock.systemUTC());
+      log.info(
+          "Credential identity: {} entries in {} (send 'Authorization: Bearer mem_<keyId>_<secret>')",
+          file.size(),
+          file.file());
+      return IdentityResolver.principals(file);
+    }
+    if (declared.equals("credential")) {
+      throw new IllegalArgumentException(
+          "memory.server.identity=credential needs memory.server.auth=principals; under "
+              + access.mode()
+              + " the request names its own principal");
+    }
+    if (principalsFile != null && !principalsFile.isBlank()) {
+      throw new IllegalArgumentException(
+          "memory.server.principals.file is set but memory.server.auth is "
+              + access.mode()
+              + ", which does not read it: set memory.server.auth=principals or remove the file"
+              + " setting");
+    }
+    if (mode == ApiAccess.Mode.TOKEN && !loopback(bind.address())) {
+      log.warn(
+          "memory.server.auth=token on {}, which is not loopback: identity is asserted, so whoever"
+              + " holds the server token may name any user, agent and namespace. Issue"
+              + " per-principal credentials with memory.server.auth=principals"
+              + " (docs/rest-api.md, Credential identity).",
+          bind.address());
+    }
+    return IdentityResolver.bootstrap(access);
+  }
+
+  private static boolean loopback(String address) {
+    try {
+      return InetAddress.getByName(address).isLoopbackAddress();
+    } catch (UnknownHostException e) {
+      return false;
+    }
+  }
+
+  @Bean
+  ApiTokenFilter apiTokenFilter(
+      IdentityResolver identity, ObjectProvider<RouteCredentials> delegated) {
+    return new ApiTokenFilter(identity, delegated.orderedStream().toList());
   }
 }

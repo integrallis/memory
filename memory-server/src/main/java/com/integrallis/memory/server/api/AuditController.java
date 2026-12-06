@@ -78,6 +78,16 @@ public class AuditController {
    * <p>Ordered by transaction time — the order the system learned things, which is what an incident
    * review reconstructs. A fact recorded late about an early event belongs where it was recorded.
    */
+  /**
+   * Who an audit read acts as: the subject, under asserted identity; under a credential, the
+   * credential's principal, with {@code tenantId} read as the namespace and {@code subjectId} as
+   * the partition (#458 S1, proposal section 4.3).
+   */
+  private static Principal subject(String tenantId, String subjectId) {
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    return identity.principal(identity.tenant(tenantId), subjectId, null);
+  }
+
   @GetMapping("/history")
   public ResponseEntity<ApiResponse<List<Map<String, Object>>>> history(
       @RequestParam String tenantId,
@@ -85,7 +95,7 @@ public class AuditController {
       @RequestParam String subject,
       @RequestParam String predicate) {
     var scope = MemoryScope.of(tenantId, subjectId);
-    var who = Principal.user(subjectId, tenantId);
+    var who = subject(tenantId, subjectId);
     var versions = memory.history(who, scope, subject, predicate).stream().map(this::describe);
     return ResponseEntity.ok(ApiResponse.success(versions.toList()));
   }
@@ -100,7 +110,7 @@ public class AuditController {
       @RequestParam String tenantId, @RequestParam String subjectId, @RequestParam String id) {
     var history =
         memory.journalHistory(
-            Principal.user(subjectId, tenantId), MemoryScope.of(tenantId, subjectId), id);
+            subject(tenantId, subjectId), MemoryScope.of(tenantId, subjectId), id);
     if (history.isEmpty()) {
       return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
           .body(
@@ -120,8 +130,7 @@ public class AuditController {
       @RequestParam String tenantId, @RequestParam String subjectId, @RequestParam String id) {
     var events =
         memory
-            .verifications(
-                Principal.user(subjectId, tenantId), MemoryScope.of(tenantId, subjectId), id)
+            .verifications(subject(tenantId, subjectId), MemoryScope.of(tenantId, subjectId), id)
             .stream()
             .map(
                 v -> {
@@ -155,7 +164,7 @@ public class AuditController {
           .body(ApiResponse.error("'at' must be an ISO-8601 instant, e.g. 2026-09-07T00:00:00Z"));
     }
     var scope = MemoryScope.of(tenantId, subjectId);
-    var who = Principal.user(subjectId, tenantId);
+    var who = subject(tenantId, subjectId);
     var changed = memory.since(who, scope, transactionTime).stream().map(this::describe);
     return ResponseEntity.ok(ApiResponse.success(changed.toList()));
   }
@@ -199,6 +208,10 @@ public class AuditController {
     }
 
     var scope = MemoryScope.of(command.tenantId(), command.subjectId());
+    // The bearer credential must reach the segment (#458 S1) before the verifier's is consulted.
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    identity.tenant(command.tenantId());
+    identity.requirePartition(command.subjectId());
     // Only a verifier the deployment credentialed may record a verification, and it confers no
     // more trust than the deployment gives its own id (#504 review, owner decision "restrict
     // first"). The server token proves only API access, which every writer has, so without the

@@ -17,7 +17,6 @@ package com.integrallis.memory.server.api;
 
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.WriteAuthority;
-import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.temporal.InvalidationEvent;
 import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.facade.Memory;
@@ -48,8 +47,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/events")
 public class EventController {
-
-  private static final String DEFAULT_NAMESPACE = "default";
 
   /** The fields an event body may carry; anything else is a 400 (#244). */
   private static final java.util.Set<String> FIELDS =
@@ -97,10 +94,11 @@ public class EventController {
                   "invalidation events are disabled (memory.server.events.enabled=false)"));
     }
     var userId = require(request, "userId");
-    var tenant = request.getOrDefault("namespace", DEFAULT_NAMESPACE);
-    if (tenant == null || tenant.isBlank()) {
-      tenant = DEFAULT_NAMESPACE;
-    }
+    // Narrowed against the credential (#458 S1): tenant, partition, agent, source and authority.
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    var tenant = identity.tenant(request.get("namespace"));
+    var caller = identity.principal(tenant, userId, request.get("agentId"));
+    identity.source(java.util.Optional.of(require(request, "source")), userId);
     var now = Instant.now();
     var occurredAt =
         request.get("occurredAt") == null || request.get("occurredAt").isBlank()
@@ -114,15 +112,10 @@ public class EventController {
             InvalidationReason.valueOf(require(request, "reason").toUpperCase(Locale.ROOT)),
             occurredAt,
             now,
-            WriteAuthority.parse(require(request, "authority")),
+            identity.authority(WriteAuthority.parse(require(request, "authority"))),
             request.getOrDefault("reference", ""));
     // The caller is the user, or the agent acting for them when the request names one (#83), so
     // an agent's read-only attachment (#23) and clearance hold on this path as on every other.
-    var agentId = request.get("agentId");
-    var caller =
-        agentId == null || agentId.isBlank()
-            ? Principal.user(userId, tenant)
-            : Principal.agent(agentId, tenant, userId);
     var closed = memory.applyEvent(caller, MemoryScope.of(tenant, userId), event);
     return ResponseEntity.ok(
         ApiResponse.success(

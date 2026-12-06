@@ -22,7 +22,6 @@ import com.integrallis.memory.api.erasure.ForgetSelector;
 import com.integrallis.memory.api.erasure.StaleForgetException;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.WriteAuthority;
-import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.security.SecuredMemoryStore;
 import com.integrallis.memory.server.api.dto.ApiResponse;
@@ -57,8 +56,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/memories/forget")
 public class ForgetController {
 
-  private static final String DEFAULT_NAMESPACE = "default";
-
   /**
    * The fields each route reads. Anything else is refused (#231): a dropped narrowing field widens
    * what is previewed, and a misnamed {@code ids} on apply retires the whole preview.
@@ -85,7 +82,8 @@ public class ForgetController {
     var userId =
         text(request, "userId")
             .orElseThrow(() -> new IllegalArgumentException("userId is required"));
-    var tenant = text(request, "namespace").orElse(DEFAULT_NAMESPACE);
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    var tenant = identity.tenant(text(request, "namespace").orElse(null));
     var selector =
         new ForgetSelector(
             text(request, "type"),
@@ -94,7 +92,7 @@ public class ForgetController {
             text(request, "to").map(Instant::parse));
     var preview =
         memory.forgetPreview(
-            Principal.user(userId, tenant), MemoryScope.of(tenant, userId), selector);
+            identity.principal(tenant, userId, null), MemoryScope.of(tenant, userId), selector);
     return ResponseEntity.ok(
         ApiResponse.success(preview, preview.total() + " matched; nothing retired"));
   }
@@ -109,23 +107,25 @@ public class ForgetController {
     var userId =
         text(request, "userId")
             .orElseThrow(() -> new IllegalArgumentException("userId is required"));
-    var tenant = text(request, "namespace").orElse(DEFAULT_NAMESPACE);
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    var tenant = identity.tenant(text(request, "namespace").orElse(null));
     var previewId =
         text(request, "previewId")
             .orElseThrow(
                 () -> new IllegalStateException("previewId is required: preview the forget first"));
     var authority =
-        WriteAuthority.parse(
-            text(request, "authority")
-                .orElseThrow(
-                    () -> new SecuredMemoryStore.MissingWriteAuthorityException("(forget)")));
+        identity.authority(
+            WriteAuthority.parse(
+                text(request, "authority")
+                    .orElseThrow(
+                        () -> new SecuredMemoryStore.MissingWriteAuthorityException("(forget)"))));
     var ids =
         request.get("ids") instanceof List<?> list
             ? list.stream().map(String::valueOf).toList()
             : null;
     var certificate =
         memory.forgetApply(
-            Principal.user(userId, tenant),
+            identity.principal(tenant, userId, null),
             MemoryScope.of(tenant, userId),
             previewId,
             ids,

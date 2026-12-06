@@ -60,8 +60,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/memories/task-revert")
 public class TaskRevertController {
 
-  private static final String DEFAULT_NAMESPACE = "default";
-
   /** The fields each route reads; anything else is refused (#231). */
   private static final Set<String> PREVIEW_FIELDS =
       Set.of("userId", "namespace", "agentId", "writerAgentId", "sessionId", "since", "until");
@@ -91,8 +89,13 @@ public class TaskRevertController {
       var userId =
           text(request, "userId")
               .orElseThrow(() -> new IllegalArgumentException("userId is required"));
-      var tenant = text(request, "namespace").orElse(DEFAULT_NAMESPACE);
-      var agentId = text(request, "agentId");
+      // Narrowed against the credential (#458 S1).
+      var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+      var tenant = identity.tenant(text(request, "namespace").orElse(null));
+      var who = identity.principal(tenant, userId, text(request, "agentId").orElse(null));
+      var agentId =
+          Optional.ofNullable(identity.agent(text(request, "agentId").orElse(null)))
+              .filter(a -> !a.isBlank());
       var since =
           text(request, "since")
               .map(Task::instant)
@@ -112,10 +115,6 @@ public class TaskRevertController {
       if (sessionId.isPresent()) {
         writer = writer.withSession(sessionId.get());
       }
-      var who =
-          agentId.isPresent()
-              ? Principal.agent(agentId.get(), tenant, userId)
-              : Principal.user(userId, tenant);
       return new Task(who, writer, since, until);
     }
 
@@ -164,10 +163,14 @@ public class TaskRevertController {
                     new IllegalArgumentException(
                         "fingerprint is required: preview the task revert first"));
     var authority =
-        WriteAuthority.parse(
-            text(request, "authority")
-                .orElseThrow(
-                    () -> new SecuredMemoryStore.MissingWriteAuthorityException("(task revert)")));
+        com.integrallis.memory.server.access.RequestIdentity.current()
+            .authority(
+                WriteAuthority.parse(
+                    text(request, "authority")
+                        .orElseThrow(
+                            () ->
+                                new SecuredMemoryStore.MissingWriteAuthorityException(
+                                    "(task revert)"))));
     var outcome =
         memory.applyTaskRevert(
             task.who(), task.writer(), task.since(), task.until(), fingerprint, authority);

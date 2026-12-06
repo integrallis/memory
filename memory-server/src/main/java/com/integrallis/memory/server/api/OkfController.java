@@ -81,8 +81,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/okf")
 public class OkfController {
 
-  private static final String DEFAULT_NAMESPACE = "default";
-
   /** The source the server's TrustPolicy is asked about for an import (#454 review). */
   static final String IMPORT_SOURCE = "okf-import";
 
@@ -148,6 +146,10 @@ public class OkfController {
     }
     limits.requireWithin(command.files());
     var tenant = namespaceOf(command.namespace());
+    // An import admits with the IMPORT authority: a credential that may not write with it may not
+    // import (#458 S1); under asserted identity this checks nothing.
+    com.integrallis.memory.server.access.RequestIdentity.current()
+        .authority(com.integrallis.memory.api.provenance.WriteAuthority.IMPORT);
     // Trust is the receiver's to assign (#454 review), and raised trust is bound to the
     // credential presented (#504 review): when the import source is trusted above REPORTED, only
     // its own X-Trust-Credential may import, and anyone else is refused before anything is read.
@@ -162,8 +164,10 @@ public class OkfController {
             .trust();
     var who = principalOf(command.userId(), tenant, command.agentId());
     var scope = MemoryScope.of(tenant, command.userId());
-    if (command.agentId() != null && !command.agentId().isBlank()) {
-      scope = scope.withAgent(command.agentId());
+    var agent =
+        com.integrallis.memory.server.access.RequestIdentity.current().agent(command.agentId());
+    if (agent != null && !agent.isBlank()) {
+      scope = scope.withAgent(agent);
     }
     Path bundle;
     try {
@@ -190,13 +194,13 @@ public class OkfController {
   }
 
   private static Principal principalOf(String userId, String tenant, String agentId) {
-    return agentId == null || agentId.isBlank()
-        ? Principal.user(userId, tenant)
-        : Principal.agent(agentId, tenant, userId);
+    // Under a credential, the credential's principal, the fields narrowed against it (#458 S1).
+    return com.integrallis.memory.server.access.RequestIdentity.current()
+        .principal(tenant, userId, agentId);
   }
 
   private static String namespaceOf(String namespace) {
-    return namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
+    return com.integrallis.memory.server.access.RequestIdentity.current().tenant(namespace);
   }
 
   private static void delete(Path root) {

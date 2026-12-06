@@ -31,6 +31,7 @@ import com.integrallis.memory.core.LifecycleMaintenance;
 import com.integrallis.memory.core.types.TypeRegistry;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.security.SecuredMemoryStore;
+import com.integrallis.memory.server.access.RequestIdentity;
 import com.integrallis.memory.server.api.dto.ApiResponse;
 import com.integrallis.memory.server.api.dto.MemoryRequest;
 import com.integrallis.memory.server.api.dto.MemoryResponse;
@@ -90,7 +91,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class MemoryApiController {
 
   private static final Logger log = LoggerFactory.getLogger(MemoryApiController.class);
-  private static final String DEFAULT_NAMESPACE = "default";
 
   /**
    * How many known relations to offer the extractor. Enough to cover a corpus's working vocabulary
@@ -205,7 +205,12 @@ public class MemoryApiController {
             ? java.util.Optional.<String>empty()
             : java.util.Optional.of(request.source());
     trustCredentials
-        .trustFor(trustPolicy, tenant, named, request.userId(), trustCredential)
+        .trustFor(
+            trustPolicy,
+            tenant,
+            named,
+            RequestIdentity.current().source(named, request.userId()),
+            trustCredential)
         .putInto(metadata);
     putCsv(metadata, "topics", request.topics());
     putCsv(metadata, "entities", request.entities());
@@ -761,7 +766,11 @@ public class MemoryApiController {
       // A record held below REPORTED stays held: the new text keeps the lower trust (#529).
       trustCredentials
           .trustFor(
-              trustPolicy, tenant, java.util.Optional.empty(), request.userId(), trustCredential)
+              trustPolicy,
+              tenant,
+              java.util.Optional.empty(),
+              RequestIdentity.current().source(java.util.Optional.empty(), request.userId()),
+              trustCredential)
           .over(com.integrallis.memory.api.provenance.Trust.of(old.metadata()))
           .putInto(metadata);
     }
@@ -1438,6 +1447,23 @@ public class MemoryApiController {
       throw new IllegalArgumentException(
           "unknown fields " + unknown + "; tool " + name + " takes " + declared);
     }
+    // Narrowed against the credential before the tool runs (#458 S1), so a widening field is a
+    // 403 like on every other route rather than a message in a 200. The catalog writes with the
+    // AGENT_TOOL authority, so a credential that may not write with it may not call the catalog.
+    var caller = RequestIdentity.current();
+    if (!caller.asserted()) {
+      caller.authority(WriteAuthority.AGENT_TOOL);
+      var userId = arguments.get("userId");
+      if (userId != null && !String.valueOf(userId).isBlank()) {
+        var agentId = arguments.get("agentId");
+        caller.principal(
+            tools.tenant(),
+            String.valueOf(userId),
+            agentId == null ? null : String.valueOf(agentId));
+      } else {
+        caller.tenant(tools.tenant());
+      }
+    }
     return ResponseEntity.ok(ApiResponse.success(spec.get().call(arguments)));
   }
 
@@ -1500,7 +1526,8 @@ public class MemoryApiController {
     if (request.authority() == null || request.authority().isBlank()) {
       throw new SecuredMemoryStore.MissingWriteAuthorityException("(request)");
     }
-    return WriteAuthority.parse(request.authority());
+    // Only an authority the credential lists (#458 S1); any under asserted identity.
+    return RequestIdentity.current().authority(WriteAuthority.parse(request.authority()));
   }
 
   /** A strong ETag over a content hash. */
@@ -1804,15 +1831,17 @@ public class MemoryApiController {
     }
   }
 
+  /** Who the request acts as, naming no agent (#458 S1: the credential's, under one). */
   private static Principal principalOf(String userId, String tenant) {
-    return Principal.user(userId, tenant);
+    return RequestIdentity.current().principal(tenant, userId, null);
   }
 
-  /** The user, or the agent acting for them when the request names one (#83). */
+  /**
+   * The user, or the agent acting for them when the request names one (#83); under a credential,
+   * the credential's principal, the request's fields narrowed against it (#458 S1).
+   */
   private static Principal principalFor(String userId, String tenant, String agentId) {
-    return agentId == null || agentId.isBlank()
-        ? Principal.user(userId, tenant)
-        : Principal.agent(agentId, tenant, userId);
+    return RequestIdentity.current().principal(tenant, userId, agentId);
   }
 
   /**
@@ -1821,7 +1850,12 @@ public class MemoryApiController {
    * be satisfied (#232); reads are unaffected, since a filter naming no session matches any.
    */
   private static MemoryScope scopeFor(
-      String tenant, String userId, String agentId, String sessionId) {
+      String tenant, String userId, String requestedAgent, String sessionId) {
+    // Under a credential the partition is checked before anything reads it, and an agent
+    // credential's writes carry its own agent whether or not the request names it (#458 S1).
+    var caller = RequestIdentity.current();
+    caller.requirePartition(userId);
+    var agentId = caller.agent(requestedAgent);
     var scope = MemoryScope.of(tenant, userId);
     if (agentId != null && !agentId.isBlank()) {
       scope = scope.withAgent(agentId);
@@ -1829,8 +1863,9 @@ public class MemoryApiController {
     return sessionId == null || sessionId.isBlank() ? scope : scope.withSession(sessionId);
   }
 
+  /** The tenant the request names; under a credential, one of the credential's (#458 S1). */
   private static String namespaceOf(String namespace) {
-    return namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
+    return RequestIdentity.current().tenant(namespace);
   }
 
   private static void putCsv(Map<String, String> metadata, String key, List<String> values) {

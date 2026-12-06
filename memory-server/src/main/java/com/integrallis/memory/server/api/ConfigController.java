@@ -63,9 +63,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class ConfigController {
 
   /** The namespace a request without one is stored under, as on the memories API. */
-  private static final String DEFAULT_NAMESPACE = "default";
-
   private final RetrievalSettings retrieval;
+
   private final TypeRegistry types;
   private final String embedder;
   private final SessionCounters sessionCounters;
@@ -101,6 +100,9 @@ public class ConfigController {
 
   @org.springframework.beans.factory.annotation.Autowired
   private com.integrallis.memory.server.access.ApiAccess access;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.integrallis.memory.server.access.IdentityResolver identity;
 
   @org.springframework.beans.factory.annotation.Autowired
   private ObjectProvider<com.integrallis.memory.api.admission.TypedDecisionGate> decisionGates;
@@ -298,6 +300,17 @@ public class ConfigController {
                     .append("** by ")
                     .append(family.credentials()));
     config.put("authDelegated", delegated.isEmpty() ? "none" : delegated.toString());
+    // Credential identity (#458 S1): what a request's identity rests on, the principals file read
+    // when it rests on a credential, and who this request's credential resolved to (never its
+    // secret): "asserted" when each request names its own principal.
+    config.put("identity", identity.identity());
+    config.put(
+        "identityPrincipalsFile",
+        identity.principals().map(f -> f.file().toString()).orElse("none"));
+    var caller = com.integrallis.memory.server.access.RequestIdentity.current().binding();
+    config.put("callerPrincipal", caller.principal().orElse("asserted"));
+    config.put("callerKeyId", caller.keyId().orElse("none"));
+    config.put("callerTenants", String.join(",", new java.util.TreeSet<>(caller.tenants())));
     config.put("retrieval", retrieval.describe());
     config.put("graphHops", String.valueOf(retrieval.graphHops()));
     config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));
@@ -583,9 +596,9 @@ public class ConfigController {
                     .append(scopes));
     config.put("constructionScopes", census.isEmpty() ? "none" : census.toString());
     if (userId != null && !userId.isBlank()) {
-      var scope =
-          MemoryScope.of(
-              namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace, userId);
+      var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+      identity.requirePartition(userId);
+      var scope = MemoryScope.of(identity.tenant(namespace), userId);
       var history = engine.constructionHistory(scope);
       config.put(
           "scopeConstruction",

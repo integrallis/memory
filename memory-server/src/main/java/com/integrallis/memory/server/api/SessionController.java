@@ -67,8 +67,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/sessions")
 public class SessionController {
 
-  private static final String DEFAULT_NAMESPACE = "default";
-
   private final Memory memory;
   private final ObjectProvider<Summarizer> summarizers;
   private final SessionCounters counters;
@@ -330,18 +328,16 @@ public class SessionController {
     if (userId == null || userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
     }
-    var tenant = namespaceOf(namespace);
+    // Narrowed against the credential (#458 S1): its principal, its tenant, its agent.
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    var tenant = identity.tenant(namespace);
+    var who = identity.principal(tenant, userId, agentId);
+    var agent = identity.agent(agentId);
     var segment = MemoryScope.of(tenant, userId);
-    if (agentId == null || agentId.isBlank()) {
-      return new Caller(Principal.user(userId, tenant), segment.withSession(sessionId));
+    if (agent == null || agent.isBlank()) {
+      return new Caller(who, segment.withSession(sessionId));
     }
-    return new Caller(
-        Principal.agent(agentId, tenant, userId),
-        segment.withAgent(agentId).withSession(sessionId));
-  }
-
-  private static String namespaceOf(String namespace) {
-    return namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
+    return new Caller(who, segment.withAgent(agent).withSession(sessionId));
   }
 
   private static MemoryMessage.Role roleOf(String role) {
