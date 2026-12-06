@@ -129,7 +129,10 @@ Fetch them with `git fetch origin 'refs/records/2026-12-05-282-event-time-sectio
 Changes after the run (review of #602), none on the sweep's path: `Consolidation.rebuildPending`
 now cuts the pending window as the order does (the protocol said it was unchanged; the sweep never
 calls it); an unknown `memory.server.consolidation.order` names the property when it stops the
-server; `run.sh` refuses a dirty working tree.
+server; `run.sh` refuses a dirty working tree. When #278 landed a stop rule on the same harness
+(`leak.budgetSeconds`, checked per segment), this record's own `leak.wallSeconds` was folded into
+it: `run.sh` now passes the same 5,400 s as `-PleakBudgetSeconds`. The committed run ran under
+`leak.wallSeconds` and finished in 1,577 s, well inside either.
 
 ```
 seed 267, sample 0.1, k 10; summariser verbatim (join with newline); embedder feature hashing, 256 dimensions
