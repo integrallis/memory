@@ -1,0 +1,108 @@
+name: recall-replay-after-writes-and-erasure
+source: "#523; POST /api/v1/memories/search/replay re-runs a search at its recorded manifest's valid-time, known-at and evaluation instants without touching, and names each difference with its cause (RecallReplay, Memory.replay)"
+story: >-
+  Lea asks for the two notes that best answer a question about the release and keeps the
+  manifest. Replayed at once, the recall is identical. After a new note, a correction to the first
+  note and a retraction of the second, the replay still serves the two notes as they were known
+  then, and says the first one's version moved because the correction wrote into it in place.
+  After her data is erased, the replay serves nothing and says each note is missing because it
+  was erased.
+# Synthetic functional fixture, not a benchmark. No generation model is involved. Every read is
+# touch: false, so no step moves a later ranking by writing access times back.
+server:
+  env:
+    MEMORY_SERVER_ERASURE_ENABLED: "true"
+    MEMORY_SERVER_ERASURE_SHARED_SECRET: e2e-erasure-secret
+  config:
+    facts: "false"
+    erasure: enabled
+steps:
+  - remember: {userId: lea, authority: HUMAN, text: "The release ships on Friday."}
+  - remember: {userId: lea, authority: HUMAN, text: "The release notes are drafted."}
+  - remember: {userId: lea, authority: HUMAN, text: "The release owner is Dana."}
+  - note: the recall Lea keeps the manifest of
+    request:
+      method: POST
+      path: /api/v1/memories/search/explain
+      body: {userId: lea, query: "When does the release ship?", limit: 2, touch: false}
+    expect:
+      status: 200
+      count: {data.manifest.admitted: 2}
+    save: {manifest: data.manifest, first: data.manifest.admitted.0.id, second: data.manifest.admitted.1.id}
+  - note: replayed at once, it is identical
+    request:
+      method: POST
+      path: /api/v1/memories/search/replay
+      body:
+        request: {userId: lea, query: "When does the release ship?", limit: 2, touch: false}
+        manifest: "${manifest}"
+    expect:
+      status: 200
+      fields: {data.identical: "true", data.results.0.id: "${first}", data.results.1.id: "${second}"}
+      count: {data.differences: 0}
+  - note: a replay of another request is refused, not answered
+    request:
+      method: POST
+      path: /api/v1/memories/search/replay
+      body:
+        request: {userId: lea, query: "Who owns the release?", limit: 2, touch: false}
+        manifest: "${manifest}"
+    expect:
+      status: 400
+      contains: ["request hash"]
+  - note: a later note, a correction of the first and a retraction of the second
+    remember: {userId: lea, authority: HUMAN, text: "The release, the release: when does the release ship? Today."}
+    save: {later: data.id}
+  - request:
+      method: PUT
+      path: "/api/v1/memories/semantic/${first}"
+      body: {userId: lea, memoryType: semantic, authority: HUMAN, text: "The release ships on Thursday."}
+    expect:
+      status: 200
+    save: {correction: data.id}
+  - request:
+      method: DELETE
+      path: "/api/v1/memories/semantic/${second}?userId=lea"
+    expect:
+      status: 200
+  - note: the replay reads as known then, so it serves the same two notes, not the later ones
+    request:
+      method: POST
+      path: /api/v1/memories/search/replay
+      body:
+        request: {userId: lea, query: "When does the release ship?", limit: 2, touch: false}
+        manifest: "${manifest}"
+    expect:
+      status: 200
+      fields:
+        data.results.0.id: "${first}"
+        data.results.1.id: "${second}"
+        data.results.0.metadata.supersededBy: "${correction}"
+      contains: ["VERSION_CHANGED", "WRITTEN_IN_PLACE"]
+      excludes: ["${later}", "Thursday", "MISSING", "ADDED"]
+  - note: Lea's data is erased
+    request:
+      method: POST
+      path: /api/v1/admin/erasure
+      headers: {X-Erasure-Credential: e2e-erasure-secret}
+      body: {tenantId: default, subjectId: lea, requestId: dsar-523, issuedBy: privacy-operator, confirmSegment: default/lea, dryRun: false}
+    expect:
+      status: 200
+  - note: the replay serves nothing erased and says why each note is missing
+    request:
+      method: POST
+      path: /api/v1/memories/search/replay
+      body:
+        request: {userId: lea, query: "When does the release ship?", limit: 2, touch: false}
+        manifest: "${manifest}"
+    expect:
+      status: 200
+      count: {data.results: 0, data.differences: 2, data.manifest.admitted: 0, data.manifest.excluded: 0}
+      fields:
+        data.identical: "false"
+        data.manifest.unreadable: "0"
+        data.differences.0.kind: MISSING
+        data.differences.0.cause: ERASED
+        data.differences.1.kind: MISSING
+        data.differences.1.cause: ERASED
+      excludes: ["Friday", "drafted", "Dana"]
