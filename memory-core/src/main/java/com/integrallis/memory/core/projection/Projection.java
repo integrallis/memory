@@ -178,11 +178,6 @@ public final class Projection {
         removed);
   }
 
-  public static SortedMap<String, String> renderTree(
-      List<MemoryRecord> records, Optional<List<AdmissionJournal.Entry>> journal) {
-    return renderTree(records, journal, ProjectionPolicy.unlimited());
-  }
-
   /**
    * The projection's files for these records and journal entries, with the root index naming the
    * construction the scope was last built under (#55; empty for a scope built under none). This is

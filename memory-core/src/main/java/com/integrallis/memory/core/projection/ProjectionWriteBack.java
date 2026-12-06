@@ -214,7 +214,12 @@ public final class ProjectionWriteBack {
       return new Report(List.of(), Projection.render(store, scope, dir));
     }
     var records = store.records(scope);
-    var expected = Projection.renderTree(records, store.journalEntries(scope));
+    var expected =
+        Projection.renderTree(
+            records,
+            store.journalEntries(scope),
+            ProjectionPolicy.unlimited(),
+            store.constructionOf(scope));
     var byPath = new TreeMap<String, MemoryRecord>();
     for (var record : records) {
       byPath.put(Projection.pathOf(record), record);

@@ -124,7 +124,12 @@ public final class ProjectionRenderSweep {
         var tree = new ArrayList<Long>();
         for (var trial = 0; trial < WARMUPS + TRIALS; trial++) {
           var start = System.nanoTime();
-          var built = Projection.renderTree(store.records(SCOPE), store.journalEntries(SCOPE));
+          var built =
+              Projection.renderTree(
+                  store.records(SCOPE),
+                  store.journalEntries(SCOPE),
+                  com.integrallis.memory.core.projection.ProjectionPolicy.unlimited(),
+                  store.constructionOf(SCOPE));
           var elapsed = System.nanoTime() - start;
           if (built.size() != size + 5) {
             throw new IllegalStateException("tree has " + built.size() + " files");
