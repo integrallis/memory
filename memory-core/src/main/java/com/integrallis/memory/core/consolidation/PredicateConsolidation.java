@@ -88,6 +88,7 @@ public final class PredicateConsolidation {
 
   private static final String SUBJECT = "subject";
   private static final String PREDICATE = "predicate";
+  private static final String OBJECT = "object";
   private static final String REVIEW_KEY = "review";
 
   private PredicateConsolidation() {}
@@ -331,6 +332,30 @@ public final class PredicateConsolidation {
     var subject = record.metadata().get(SUBJECT);
     var predicate = record.metadata().get(PREDICATE);
     return subject != null && !subject.isBlank() && predicate != null && !predicate.isBlank();
+  }
+
+  /**
+   * Each relation's object domain over the claims of {@code records} a plan considers (#53): the
+   * objects its claims assert, trimmed and lower-cased. This is what {@link
+   * PredicateEquivalence#fromDomainAgreement} compares; a claim stating no object contributes
+   * nothing, so a relation whose claims carry none has an empty domain and widens to nothing.
+   */
+  public static Map<String, Set<String>> objectDomains(List<MemoryRecord> records) {
+    Objects.requireNonNull(records, "records");
+    var domains = new TreeMap<String, Set<String>>();
+    for (var record : records) {
+      if (!isLiveClaim(record) || isUnderReview(record)) {
+        continue;
+      }
+      var object = record.metadata().get(OBJECT);
+      if (object == null || object.isBlank()) {
+        continue;
+      }
+      domains
+          .computeIfAbsent(predicateOf(record), k -> new TreeSet<>())
+          .add(object.strip().toLowerCase(java.util.Locale.ROOT));
+    }
+    return domains;
   }
 
   /** A claim that has not been re-keyed away: the version planning and application act on. */

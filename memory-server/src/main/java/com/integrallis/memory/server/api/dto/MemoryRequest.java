@@ -85,7 +85,13 @@ public record MemoryRequest(
     // Refused when present (#193): cardinality is the relation's, declared once in the vocabulary,
     // and admission reads nothing else (MemoryStore#isMultiValued). Bound only so that a client
     // sending it is told so, rather than having it accepted and ignored.
-    Boolean singleValued) {
+    Boolean singleValued,
+    // The fields of an agent type (#40), stored as metadata its typed view reads: task (taskId,
+    // status, blockedBy, blocks), skill (skill, trigger), decision (rationale, derivedFrom) and
+    // identity (aspect). Accepted only for those four types and only with that type's keys; any
+    // other key, or metadata on any other type, is a 400 naming it. On an update the old version's
+    // fields are kept and these replace them one by one; an empty value removes one.
+    java.util.Map<String, String> metadata) {
 
   /** Jackson 3 refuses to map a missing field into a primitive; absent means unpinned. */
   public boolean isPinned() {

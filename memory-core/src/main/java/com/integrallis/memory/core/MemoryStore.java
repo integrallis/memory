@@ -1632,6 +1632,9 @@ public final class MemoryStore implements AutoCloseable {
           reviews++;
         }
       }
+      // Plans queued for review (#54) restate the segment's subjects and relations, and were read
+      // under an epoch this raise makes stale: they go with the segment's review items.
+      queuedPlans.values().removeIf(plan -> plan.scope().segmentKey().equals(segmentKey));
       if (!removed.isEmpty()) {
         // Only this segment's entries (#496): record ids are unique within a segment, not across
         // them, so another tenant may hold the same bare id and must keep its lookups. No part of a
@@ -4350,6 +4353,211 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Proposes predicate merges under #53's object-domain signal, writing nothing: two relations
+   * stand for one another when the Jaccard overlap of the objects their claims in this segment
+   * assert is at least {@code threshold} ({@link PredicateEquivalence#fromDomainAgreement}). The
+   * domains are read from the same read of the segment the plan is computed from, so the plan's
+   * fingerprint covers the evidence the signal used.
+   *
+   * <p>A dry run only: it installs nothing, so admission keeps the installed equivalence. #53's
+   * labelled must-merge / must-not-merge sweep has not run, so no threshold is endorsed and the
+   * caller must name one.
+   *
+   * @param threshold the Jaccard floor in [0, 1]
+   */
+  public com.integrallis.memory.core.consolidation.PredicateConsolidationPlan
+      proposePredicateConsolidationByDomainAgreement(MemoryScope scope, double threshold) {
+    Objects.requireNonNull(scope, "scope");
+    if (!(threshold >= 0.0 && threshold <= 1.0)) {
+      throw new IllegalArgumentException("threshold must be in [0, 1]: " + threshold);
+    }
+    var readEpoch = erasureEpoch(scope);
+    var records = segmentRecords(scope);
+    var domains =
+        com.integrallis.memory.core.consolidation.PredicateConsolidation.objectDomains(records);
+    var signal =
+        PredicateEquivalence.fromDomainAgreement(
+            predicate -> domains.getOrDefault(predicate, java.util.Set.of()), threshold);
+    return com.integrallis.memory.core.consolidation.PredicateConsolidation.plan(
+        scope,
+        records,
+        signal,
+        "domain-agreement threshold=" + threshold,
+        this::isMultiValuedRelation,
+        readEpoch);
+  }
+
+  /**
+   * Plans queued for review (#54), by plan id. Kept in memory, as dreamed proposals are: a store
+   * reopened by a new process holds none, and an item naming one it does not hold can only be
+   * dismissed.
+   */
+  private final java.util.concurrent.ConcurrentHashMap<
+          String, com.integrallis.memory.core.consolidation.PredicateConsolidationPlan>
+      queuedPlans = new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * Queues a dry-run plan for a person to decide (#54, #84): opens a {@link
+   * com.integrallis.memory.api.review.ReviewItem.Kind#PREDICATE_CONSOLIDATION
+   * PREDICATE_CONSOLIDATION} review item whose candidate is the plan id and whose {@code
+   * derivedFrom} lists the claims it would move, and holds the plan until the item is settled.
+   *
+   * <p>Writes the item and nothing else: no record and no journal line, so the plan's fingerprint
+   * does not move and queueing it cannot make it stale. Idempotent: a plan with an open item gets
+   * that item back.
+   *
+   * @throws IllegalArgumentException when the plan proposes nothing: there is nothing to review
+   * @throws StaleErasureEpochException when the segment was erased since the plan was read
+   */
+  public com.integrallis.memory.api.review.ReviewItem queuePredicateConsolidation(
+      com.integrallis.memory.core.consolidation.PredicateConsolidationPlan plan, Instant now) {
+    Objects.requireNonNull(plan, "plan");
+    Objects.requireNonNull(now, "now");
+    if (plan.isEmpty()) {
+      throw new IllegalArgumentException(
+          "predicate consolidation plan "
+              + plan.id()
+              + " under "
+              + plan.signal()
+              + " proposes nothing; there is nothing to review");
+    }
+    var scope = plan.scope();
+    synchronized (writeLock) {
+      requireEpoch(scope, plan.erasureEpoch());
+      var existing =
+          reviewItems(scope, com.integrallis.memory.api.review.ReviewItem.Status.OPEN).stream()
+              .filter(
+                  i ->
+                      i.kind()
+                          == com.integrallis.memory.api.review.ReviewItem.Kind
+                              .PREDICATE_CONSOLIDATION)
+              .filter(i -> i.candidateId().equals(plan.id()))
+              .findFirst();
+      queuedPlans.putIfAbsent(plan.id(), plan);
+      if (existing.isPresent()) {
+        return existing.get();
+      }
+      var moved =
+          plan.moves().stream()
+              .map(
+                  com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.KeyMove
+                      ::recordId)
+              .distinct()
+              .toList();
+      var merges =
+          plan.merges().stream()
+              .map(
+                  merge ->
+                      String.join(
+                              ", ",
+                              merge.members().stream()
+                                  .map(
+                                      com.integrallis.memory.core.consolidation
+                                              .PredicateConsolidationPlan.Member
+                                          ::predicate)
+                                  .toList())
+                          + " -> "
+                          + merge.target())
+              .toList();
+      var item =
+          new com.integrallis.memory.api.review.ReviewItem(
+              "review-" + java.util.UUID.randomUUID(),
+              scope.segment(),
+              com.integrallis.memory.api.review.ReviewItem.Kind.PREDICATE_CONSOLIDATION,
+              plan.id(),
+              java.util.Optional.empty(),
+              moved,
+              "predicate consolidation "
+                  + plan.id()
+                  + " under "
+                  + plan.signal()
+                  + ": "
+                  + String.join("; ", merges)
+                  + "; "
+                  + plan.moves().size()
+                  + " claims move key, "
+                  + plan.newlyFiring().size()
+                  + " supersessions start firing, "
+                  + plan.stoppedFiring().size()
+                  + " stop",
+              com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+              now,
+              java.util.Optional.empty());
+      putReviewAt(reviewKeyOf(scope, item.id()), ReviewItemCodec.encode(item), plan.erasureEpoch());
+      return item;
+    }
+  }
+
+  /**
+   * Settles a {@link com.integrallis.memory.api.review.ReviewItem.Kind#PREDICATE_CONSOLIDATION
+   * PREDICATE_CONSOLIDATION} item (#54). ACCEPT_CANDIDATE applies the plan through {@link
+   * #applyPredicateConsolidation}, its compare-and-set included: a segment that moved since the
+   * plan refuses it with {@link StaleWriteException}, and an authority the scope's policy does not
+   * let re-key is refused with {@link IllegalStateException} (journalled REFUSED); in both cases
+   * nothing is written and the item stays open. DISMISS and KEEP_INCUMBENT discard the plan and
+   * write no record and no journal line. KEEP_BOTH does not apply to a plan.
+   *
+   * @throws java.util.NoSuchElementException when no open item of this kind has the id, or (on
+   *     acceptance) the plan it names is no longer held, as after a restart; dismiss it then
+   */
+  public com.integrallis.memory.api.review.ReviewItem resolvePredicateConsolidation(
+      MemoryScope scope,
+      String itemId,
+      com.integrallis.memory.api.review.ReviewResolution.Action action,
+      String by,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      String reason,
+      Instant now) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(itemId, "itemId");
+    Objects.requireNonNull(action, "action");
+    Objects.requireNonNull(by, "by");
+    Objects.requireNonNull(authority, "authority");
+    Objects.requireNonNull(now, "now");
+    synchronized (writeLock) {
+      var item =
+          reviewItem(scope, itemId)
+              .filter(i -> i.status() == com.integrallis.memory.api.review.ReviewItem.Status.OPEN)
+              .filter(
+                  i ->
+                      i.kind()
+                          == com.integrallis.memory.api.review.ReviewItem.Kind
+                              .PREDICATE_CONSOLIDATION)
+              .orElseThrow(
+                  () ->
+                      new java.util.NoSuchElementException(
+                          "no open predicate consolidation review item " + itemId));
+      if (action == com.integrallis.memory.api.review.ReviewResolution.Action.KEEP_BOTH) {
+        throw new IllegalArgumentException(
+            "review "
+                + itemId
+                + " is a predicate consolidation plan: accept it (ACCEPT_CANDIDATE) or discard it"
+                + " (DISMISS, KEEP_INCUMBENT); KEEP_BOTH does not apply");
+      }
+      if (action == com.integrallis.memory.api.review.ReviewResolution.Action.ACCEPT_CANDIDATE) {
+        var plan = queuedPlans.get(item.candidateId());
+        if (plan == null) {
+          throw new java.util.NoSuchElementException(
+              "predicate consolidation plan "
+                  + item.candidateId()
+                  + " is no longer held (the server restarted since it was queued); dismiss"
+                  + " review "
+                  + itemId
+                  + " and queue the plan again");
+        }
+        applyPredicateConsolidation(plan, by, authority, now);
+      }
+      queuedPlans.remove(item.candidateId());
+      var resolved =
+          item.resolvedBy(
+              new com.integrallis.memory.api.review.ReviewResolution(
+                  action, by, authority, now, reason));
+      putReview(reviewKeyOf(scope, resolved.id()), ReviewItemCodec.encode(resolved));
+      return resolved;
+    }
+  }
+
+  /**
    * Applies a dry-run plan (#54): an explicit, separate call, never a side effect of proposing.
    *
    * <p>A compare-and-set on the scope: the plan's fingerprint must still match every claim in it,
@@ -6816,6 +7024,15 @@ public final class MemoryStore implements AutoCloseable {
             "review "
                 + itemId
                 + " is a dreamed proposal: resolve it through ProposalReview (Memory.resolve)");
+      }
+      if (item.kind()
+          == com.integrallis.memory.api.review.ReviewItem.Kind.PREDICATE_CONSOLIDATION) {
+        // Settling it here would close it without applying or discarding the plan (#54).
+        throw new IllegalArgumentException(
+            "review "
+                + itemId
+                + " is a predicate consolidation plan: resolve it through"
+                + " resolvePredicateConsolidation (Memory.resolve)");
       }
       var candidate =
           get(scope, item.candidateId())

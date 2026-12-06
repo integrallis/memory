@@ -64,6 +64,13 @@ import org.springframework.web.bind.annotation.RestController;
  * rejects it, KEEP_BOTH is 400. Acceptance answers as {@code /api/v1/dreaming} does: a segment that
  * moved since the proposal is 409 with the current state hash as the ETag, a proposal refused
  * before any write or applied only in part is 409, and in each refused case the item stays open.
+ *
+ * <p>A predicate consolidation plan queued for review (#54, {@code POST
+ * /api/v1/memories/predicates/consolidation/review}) is an item of kind {@code
+ * PREDICATE_CONSOLIDATION} whose {@code candidateId} is the plan id. ACCEPT_CANDIDATE applies it as
+ * a compare-and-set: a segment that moved since the plan is 409 and the item stays open, an
+ * authority the scope may not re-key with is 403. KEEP_INCUMBENT and DISMISS discard it, KEEP_BOTH
+ * is 400, and a plan no longer held (the server restarted) is 404 on acceptance.
  */
 @RestController
 @RequestMapping("/api/v1/review")
@@ -181,6 +188,18 @@ public class ReviewController {
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .eTag("\"" + e.currentState() + "\"")
         .body(ApiResponse.error(e.getMessage()));
+  }
+
+  /**
+   * A predicate consolidation plan (#54) whose segment moved since it was computed: nothing
+   * applied, the item stays open, and the current fingerprint is the ETag.
+   */
+  @ExceptionHandler(com.integrallis.memory.api.admission.StaleWriteException.class)
+  public ResponseEntity<ApiResponse<Void>> stalePlan(
+      com.integrallis.memory.api.admission.StaleWriteException e) {
+    var response = ResponseEntity.status(HttpStatus.CONFLICT);
+    e.currentHash().ifPresent(hash -> response.eTag("\"" + hash + "\""));
+    return response.body(ApiResponse.error(e.getMessage()));
   }
 
   /** A proposal refused before any write, or applied only in part; as on the dreaming paths. */

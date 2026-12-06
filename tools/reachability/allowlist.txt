@@ -93,7 +93,6 @@ com.integrallis.memory.store.embedded.InMemoryDocumentStore#entryCount  debt-202
 com.integrallis.memory.store.embedded.InMemoryDocumentStore#purgeExpired  debt-2026-12-02 #448
 
 # WP2 admission
-com.integrallis.memory.core.consolidation.PredicateConsolidationPlan$Outcome  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.StaleWriteException#currentId  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.StaleWriteException#expectedHash  debt-2026-12-02 #448
 com.integrallis.memory.api.admission.StaleWriteException#recordId  debt-2026-12-02 #448
@@ -103,16 +102,13 @@ com.integrallis.memory.api.extraction.ExtractedMemory#semantic  debt-2026-12-02 
 com.integrallis.memory.api.inference.FactExtractor$Fact#single  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.PredicateEquivalence#combined  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.PredicateEquivalence#discover  debt-2026-12-02 #448
-com.integrallis.memory.api.inference.PredicateEquivalence#fromDomainAgreement  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.PredicateResolver#inverse  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.PredicateResolver#passthrough  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.PredicateVocabulary$Term#of  debt-2026-12-02 #448
 com.integrallis.memory.api.provenance.TrustPolicy#stripDeclaredTrust  debt-2026-12-02 #448
 com.integrallis.memory.core.InMemoryAdmissionQuota#count  test and embedder accessor; the server reports the quota via describe() and each refusal as a REFUSED journal line
 com.integrallis.memory.core.MemoryStore#applyEvent  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#applyPredicateConsolidation  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#constructionOf  debt-2026-12-02 #448
-com.integrallis.memory.core.MemoryStore#revertPredicateConsolidation  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#typedDecisionGate  library overload: installs a gate at the default 0.7 thresholds; the server installs through the three-argument overload (memory.server.admission.decision-gate.*)
 com.integrallis.memory.inference.GroundedExtractor#<init>  debt-2026-12-02 #448
 com.integrallis.memory.inference.GroundedExtractor#skippedLines  debt-2026-12-02 #448
@@ -145,12 +141,6 @@ com.integrallis.memory.facade.coding.GitLogSeeder#seed  debt-2026-12-02 #448
 # WP8 agent types, type policies, lifecycle, graph
 com.integrallis.memory.api.model.Relation  debt-2026-12-02 #448
 com.integrallis.memory.api.provenance.ComputationContract  debt-2026-12-02 #448
-com.integrallis.memory.core.types.AgentTypes$Problem  debt-2026-12-02 #448
-com.integrallis.memory.core.types.DecisionLog$Decision  debt-2026-12-02 #448
-com.integrallis.memory.core.types.DecisionLog$Evidence  debt-2026-12-02 #448
-com.integrallis.memory.core.types.IdentityProfile$Identity  debt-2026-12-02 #448
-com.integrallis.memory.core.types.SkillIndex$Skill  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TaskGraph$Task  debt-2026-12-02 #448
 com.integrallis.memory.api.provenance.Verification#latest  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.StaleAfter#isStaleAt  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.StructuredGuardContract#<init>  debt-2026-12-02 #448
@@ -174,32 +164,6 @@ com.integrallis.memory.core.graph.ClaimGraph#central  debt-2026-12-02 #448
 com.integrallis.memory.core.graph.ClaimGraph#rankedFrom  debt-2026-12-02 #448
 com.integrallis.memory.core.graph.ClaimGraph#reachableFrom  debt-2026-12-02 #448
 com.integrallis.memory.core.graph.ClaimTrunk#compact  debt-2026-12-02 #448
-com.integrallis.memory.core.types.AgentTypes#ids  debt-2026-12-02 #448
-com.integrallis.memory.core.types.DecisionLog#assemble  debt-2026-12-02 #448
-com.integrallis.memory.core.types.DecisionLog#decision  debt-2026-12-02 #448
-com.integrallis.memory.core.types.DecisionLog#decisions  debt-2026-12-02 #448
-com.integrallis.memory.core.types.DecisionLog#evidenceOf  debt-2026-12-02 #448
-com.integrallis.memory.core.types.DecisionLog#of  debt-2026-12-02 #448
-com.integrallis.memory.core.types.DecisionLog#problems  debt-2026-12-02 #448
-com.integrallis.memory.core.types.IdentityProfile#all  debt-2026-12-02 #448
-com.integrallis.memory.core.types.IdentityProfile#assemble  debt-2026-12-02 #448
-com.integrallis.memory.core.types.IdentityProfile#of  debt-2026-12-02 #448
-com.integrallis.memory.core.types.IdentityProfile#problems  debt-2026-12-02 #448
-com.integrallis.memory.core.types.IdentityProfile#validated  debt-2026-12-02 #448
-com.integrallis.memory.core.types.SkillIndex#assemble  debt-2026-12-02 #448
-com.integrallis.memory.core.types.SkillIndex#lines  debt-2026-12-02 #448
-com.integrallis.memory.core.types.SkillIndex#of  debt-2026-12-02 #448
-com.integrallis.memory.core.types.SkillIndex#problems  debt-2026-12-02 #448
-com.integrallis.memory.core.types.SkillIndex#skill  debt-2026-12-02 #448
-com.integrallis.memory.core.types.SkillIndex#skills  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TaskGraph#assemble  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TaskGraph#of  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TaskGraph#openBlockersOf  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TaskGraph#problems  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TaskGraph#ready  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TaskGraph#task  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TaskGraph#tasks  debt-2026-12-02 #448
-com.integrallis.memory.core.types.TaskGraph$Status#declared  debt-2026-12-02 #448
 com.integrallis.memory.core.types.TypeRegistry#override  debt-2026-12-02 #448
 com.integrallis.memory.core.types.TypeRegistry#referenceEpisodicForgetting  debt-2026-12-02 #448
 com.integrallis.memory.core.types.TypeRegistry#referenceEpisodicTtl  debt-2026-12-02 #448
@@ -233,7 +197,6 @@ com.integrallis.memory.api.security.AccessPolicy#withGrant  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.TemporalValidity#holdsAt  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.TemporalValidity#invalidate  debt-2026-12-02 #448
 com.integrallis.memory.api.temporal.TemporalValidity#of  debt-2026-12-02 #448
-com.integrallis.memory.api.temporal.TemporalValidity#supersede  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#<init>  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#decodeStored  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#invalidate  debt-2026-12-02 #448

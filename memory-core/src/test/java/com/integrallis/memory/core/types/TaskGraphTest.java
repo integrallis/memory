@@ -94,7 +94,7 @@ class TaskGraphTest {
   void readyIsTheFrontierOfTheFixtureAndNothingElse() {
     seedFixture();
 
-    var graph = TaskGraph.assemble(store, SCOPE, NOW);
+    var graph = TaskGraph.of(store.records(SCOPE), NOW);
 
     assertThat(graph.ready())
         .extracting(TaskGraph.Task::taskId)
@@ -105,7 +105,7 @@ class TaskGraphTest {
   void blockersAreReportedPerTaskInBothDirections() {
     seedFixture();
 
-    var graph = TaskGraph.assemble(store, SCOPE, NOW);
+    var graph = TaskGraph.of(store.records(SCOPE), NOW);
 
     assertThat(graph.openBlockersOf("t-2")).containsExactly("t-1");
     assertThat(graph.openBlockersOf("t-5")).containsExactly("t-2");
@@ -120,7 +120,7 @@ class TaskGraphTest {
   void aCycleTerminatesIsNeverReadyAndIsReported() {
     seedFixture();
 
-    var graph = TaskGraph.assemble(store, SCOPE, NOW);
+    var graph = TaskGraph.of(store.records(SCOPE), NOW);
 
     assertThat(graph.ready()).extracting(TaskGraph.Task::taskId).doesNotContain("t-7", "t-8");
     assertThat(graph.problems())
@@ -131,7 +131,7 @@ class TaskGraphTest {
   void aSelfBlockingTaskIsACycleOfOne() {
     task("t-1", "Chase my own tail", "blockedBy", "t-1");
 
-    var graph = TaskGraph.assemble(store, SCOPE, NOW);
+    var graph = TaskGraph.of(store.records(SCOPE), NOW);
 
     assertThat(graph.ready()).isEmpty();
     assertThat(graph.problems()).anySatisfy(p -> assertThat(p.reason()).contains("cycle"));
@@ -141,7 +141,7 @@ class TaskGraphTest {
   void aDanglingBlockerBlocksAndIsReported() {
     seedFixture();
 
-    var graph = TaskGraph.assemble(store, SCOPE, NOW);
+    var graph = TaskGraph.of(store.records(SCOPE), NOW);
 
     assertThat(graph.problems())
         .anySatisfy(
@@ -155,8 +155,8 @@ class TaskGraphTest {
   void aRetiredTaskIsNotOnTheBoardButWasAsOfBeforeItsRetirement() {
     seedFixture();
 
-    assertThat(TaskGraph.assemble(store, SCOPE, NOW).task("t-12")).isEmpty();
-    assertThat(TaskGraph.assemble(store, SCOPE, T0).task("t-12")).isPresent();
+    assertThat(TaskGraph.of(store.records(SCOPE), NOW).task("t-12")).isEmpty();
+    assertThat(TaskGraph.of(store.records(SCOPE), T0).task("t-12")).isPresent();
   }
 
   @Test
@@ -185,11 +185,11 @@ class TaskGraphTest {
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
             "test: writes the engine directly"));
 
-    assertThat(TaskGraph.assemble(store, SCOPE, NOW).ready())
+    assertThat(TaskGraph.of(store.records(SCOPE), NOW).ready())
         .extracting(TaskGraph.Task::taskId)
         .containsExactly("tests");
     // As of before the change, the frontier was CI itself.
-    assertThat(TaskGraph.assemble(store, SCOPE, T0).ready())
+    assertThat(TaskGraph.of(store.records(SCOPE), T0).ready())
         .extracting(TaskGraph.Task::taskId)
         .containsExactly("ci");
   }
@@ -199,7 +199,7 @@ class TaskGraphTest {
     task("t-1", "Set up CI", "status", "blocked");
     task("t-2", "Write the integration tests", "blockedBy", "t-1");
 
-    var graph = TaskGraph.assemble(store, SCOPE, NOW);
+    var graph = TaskGraph.of(store.records(SCOPE), NOW);
 
     assertThat(graph.ready()).isEmpty();
     assertThat(graph.task("t-1")).isEmpty();
@@ -217,7 +217,7 @@ class TaskGraphTest {
     task("t-1b", "Set up CI on the new runner", "taskId", "ci", "status", "done");
     task("t-2", "Write the integration tests", "blockedBy", "ci");
 
-    var graph = TaskGraph.assemble(store, SCOPE, NOW);
+    var graph = TaskGraph.of(store.records(SCOPE), NOW);
 
     assertThat(graph.ready()).isEmpty();
     assertThat(graph.openBlockersOf("t-2")).containsExactly("ci");
@@ -249,7 +249,7 @@ class TaskGraphTest {
                 "test: writes the engine directly"));
 
     assertThat(report.of(ProjectionWriteBack.Kind.SUPERSEDED)).hasSize(1);
-    var graph = TaskGraph.assemble(store, SCOPE, NOW.plus(Duration.ofHours(2)));
+    var graph = TaskGraph.of(store.records(SCOPE), NOW.plus(Duration.ofHours(2)));
     assertThat(graph.ready()).extracting(TaskGraph.Task::taskId).containsExactly("t-2");
     assertThat(graph.task("t-1").orElseThrow().status()).isEqualTo(TaskGraph.Status.DONE);
     assertThat(graph.task("t-1").orElseThrow().record().id()).startsWith("t-1--");

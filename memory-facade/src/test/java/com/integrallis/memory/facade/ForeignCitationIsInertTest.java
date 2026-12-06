@@ -155,7 +155,7 @@ class ForeignCitationIsInertTest {
 
   @Test
   void theDecisionLogReportsTheForeignCitationAsMissing() {
-    var log = DecisionLog.assemble(memory.engine(), JORDAN, T0);
+    var log = memory.decisionLog(JORDAN_SELF, JORDAN, T0);
     var decision = log.decision("summary").orElseThrow();
     var evidence = log.evidenceOf(decision);
     assertThat(evidence.missing()).containsExactly("theirs");

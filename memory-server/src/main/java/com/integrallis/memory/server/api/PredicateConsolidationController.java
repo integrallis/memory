@@ -28,6 +28,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,15 +43,24 @@ import org.springframework.web.bind.annotation.RestController;
  * supersessions that would start or stop firing. It writes nothing, touches no access time and
  * journals nothing; with no vocabulary the plan is empty.
  *
- * <p>Applying a plan is not offered: it is a write that retires and re-keys claims, and #54 routes
- * it through a person ({@code PredicateConsolidationPlan.render()} shown first), for which no
- * review flow exists yet.
+ * <p>{@code signal=domain-agreement&threshold=t} computes the plan under #53's object-domain signal
+ * instead ({@code PredicateEquivalence.fromDomainAgreement} over the segment's own claim objects).
+ * The threshold has no default: #53's labelled sweep has not run, so none is endorsed. Without
+ * {@code signal} the plan is the installed equivalence's, as before.
+ *
+ * <p>Applying goes through a person (#54): {@code POST .../consolidation/review} queues the plan as
+ * a {@code PREDICATE_CONSOLIDATION} review item, and resolving that item with ACCEPT_CANDIDATE on
+ * {@code /api/v1/review/{id}/resolve} applies it as a compare-and-set. {@code POST
+ * .../consolidation/{planId}/revert} undoes an applied plan by writing more history.
  */
 @RestController
 @RequestMapping("/api/v1/memories/predicates")
 public class PredicateConsolidationController {
 
   private static final String DEFAULT_NAMESPACE = "default";
+
+  /** The one named signal besides the installed equivalence: #53's object-domain agreement. */
+  static final String DOMAIN_AGREEMENT = "domain-agreement";
 
   private final Memory memory;
 
@@ -61,17 +73,115 @@ public class PredicateConsolidationController {
   public ResponseEntity<ApiResponse<Map<String, Object>>> preview(
       @RequestParam(value = "userId", required = false) String userId,
       @RequestParam(value = "namespace", required = false) String namespace,
-      @RequestParam(value = "agentId", required = false) String agentId) {
+      @RequestParam(value = "agentId", required = false) String agentId,
+      @RequestParam(value = "signal", required = false) String signal,
+      @RequestParam(value = "threshold", required = false) String threshold) {
+    var who = principal(userId, namespace, agentId);
+    var plan = plan(who, MemoryScope.of(who.tenantId(), userId), signal, threshold);
+    return ResponseEntity.ok(ApiResponse.success(toBody(plan)));
+  }
+
+  /**
+   * Computes the dry-run plan, as {@code GET /consolidation} does, and queues it for review (#54):
+   * 201 with the open item and the plan. A plan that proposes nothing is a 400; queueing it is
+   * refused (403) as curating the segment is.
+   */
+  @PostMapping("/consolidation/review")
+  public ResponseEntity<ApiResponse<Map<String, Object>>> queue(
+      @com.integrallis.memory.server.api.RequestKeys({
+            "userId",
+            "namespace",
+            "agentId",
+            "signal",
+            "threshold"
+          })
+          @RequestBody
+          Map<String, String> request) {
+    var userId = request.get("userId");
+    var who = principal(userId, request.get("namespace"), request.get("agentId"));
+    var scope = MemoryScope.of(who.tenantId(), userId);
+    var plan = plan(who, scope, request.get("signal"), request.get("threshold"));
+    var item = memory.queuePredicateConsolidation(who, scope, plan);
+    var body = new LinkedHashMap<String, Object>();
+    body.put("item", item);
+    body.put("plan", toBody(plan));
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(ApiResponse.success(body, "queued for review as " + item.id()));
+  }
+
+  /** Reverts an applied plan (#54): the versions written, plan version id to restored id. */
+  @PostMapping("/consolidation/{planId}/revert")
+  public ResponseEntity<ApiResponse<Map<String, Object>>> revert(
+      @PathVariable String planId,
+      @com.integrallis.memory.server.api.RequestKeys({
+            "userId",
+            "namespace",
+            "agentId",
+            "authority"
+          })
+          @RequestBody
+          Map<String, String> request) {
+    var userId = request.get("userId");
+    var who = principal(userId, request.get("namespace"), request.get("agentId"));
+    var authority = request.get("authority");
+    if (authority == null || authority.isBlank()) {
+      throw new IllegalArgumentException("authority is required");
+    }
+    var outcome =
+        memory.revertPredicateConsolidation(
+            who,
+            MemoryScope.of(who.tenantId(), userId),
+            planId,
+            com.integrallis.memory.api.provenance.WriteAuthority.parse(authority));
+    var body = new LinkedHashMap<String, Object>();
+    body.put("planId", outcome.planId());
+    body.put("versions", outcome.versions());
+    body.put("supersessionsFired", outcome.supersessionsFired());
+    return ResponseEntity.ok(ApiResponse.success(body));
+  }
+
+  /** The user, or an agent acting for them; 400 without a user. */
+  private static Principal principal(String userId, String namespace, String agentId) {
     if (userId == null || userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
     }
     var tenant = namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
-    var who =
-        agentId == null || agentId.isBlank()
-            ? Principal.user(userId, tenant)
-            : Principal.agent(agentId, tenant, userId);
-    var plan = memory.previewPredicateConsolidation(who, MemoryScope.of(tenant, userId));
-    return ResponseEntity.ok(ApiResponse.success(toBody(plan)));
+    return agentId == null || agentId.isBlank()
+        ? Principal.user(userId, tenant)
+        : Principal.agent(agentId, tenant, userId);
+  }
+
+  /**
+   * The plan under the named signal: absent, the installed equivalence; {@code domain-agreement},
+   * #53's object-domain signal at the given threshold, which is required. Anything else is a 400.
+   */
+  private com.integrallis.memory.core.consolidation.PredicateConsolidationPlan plan(
+      Principal who, MemoryScope scope, String signal, String threshold) {
+    if (signal == null || signal.isBlank()) {
+      if (threshold != null && !threshold.isBlank()) {
+        throw new IllegalArgumentException("threshold applies only with signal=domain-agreement");
+      }
+      return memory.previewPredicateConsolidation(who, scope);
+    }
+    if (!DOMAIN_AGREEMENT.equals(signal)) {
+      throw new IllegalArgumentException(
+          "unknown signal '"
+              + signal
+              + "'; known: "
+              + DOMAIN_AGREEMENT
+              + " (or none, for the installed equivalence)");
+    }
+    if (threshold == null || threshold.isBlank()) {
+      throw new IllegalArgumentException(
+          "signal=domain-agreement needs a threshold in [0, 1]; none is endorsed (#53)");
+    }
+    double value;
+    try {
+      value = Double.parseDouble(threshold.strip());
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException("threshold must be a number in [0, 1]: " + threshold, e);
+    }
+    return memory.previewPredicateConsolidationByDomainAgreement(who, scope, value);
   }
 
   /** The plan as plain JSON: every field, and its {@code render()} for a person. */
@@ -149,8 +259,20 @@ public class PredicateConsolidationController {
     return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
   }
 
-  @ExceptionHandler(SecuredMemoryStore.AccessDeniedException.class)
-  public ResponseEntity<ApiResponse<Void>> denied(SecuredMemoryStore.AccessDeniedException e) {
+  @ExceptionHandler({
+    SecuredMemoryStore.AccessDeniedException.class,
+    SecuredMemoryStore.ReadOnlyAttachmentException.class,
+    IllegalStateException.class
+  })
+  public ResponseEntity<ApiResponse<Void>> denied(RuntimeException e) {
+    // IllegalStateException: the scope's write policy does not let the authority re-key
+    // (MemoryStore.revertPredicateConsolidation, journalled REFUSED).
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
+  }
+
+  /** The segment was erased since the plan was read (#317, #340): nothing queued. */
+  @ExceptionHandler(com.integrallis.memory.core.MemoryStore.StaleErasureEpochException.class)
+  public ResponseEntity<ApiResponse<Void>> erased(RuntimeException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(e.getMessage()));
   }
 }

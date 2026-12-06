@@ -73,7 +73,15 @@ public record ReviewItem(
      * the derived record, {@code derivedFrom} its sources; accepting or keeping it clears the mark,
      * dismissing it retires it.
      */
-    STALE_SOURCE
+    STALE_SOURCE,
+    /**
+     * A predicate consolidation plan (#54): relations proposed to be folded under one key, computed
+     * as a dry run against one fingerprint of the segment. The candidate is the plan id, {@code
+     * derivedFrom} the claims it would move. ACCEPT_CANDIDATE applies it as a compare-and-set (a
+     * segment that moved since refuses it and the item stays open); DISMISS and KEEP_INCUMBENT
+     * discard it, writing nothing; KEEP_BOTH does not apply.
+     */
+    PREDICATE_CONSOLIDATION
   }
 
   /** Whether the item still awaits a decision. */

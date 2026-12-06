@@ -4,6 +4,26 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The agent types and predicate consolidation are reachable over REST (#40, #53, #54, #448).
+  - `task`, `skill`, `decision` and `identity` records (registered with
+    `memory.server.types.verticals`) take their fields through `POST /api/v1/memories` and `PUT
+    /api/v1/memories/{type}/{id}` under a new `metadata` body field, accepted only for those four
+    types and only with each type's own keys (`AgentTypes.fieldsOf`); anything else is 400. Their
+    views are read under `GET /api/v1/views/tasks` (with `/ready`), `/skills`, `/decisions` and
+    `/identity`, assembled through access control (`Memory.taskGraph`, `skillIndex`,
+    `decisionLog`, `identityProfile`). The unsecured `assemble(MemoryStore, ...)` factories are
+    removed; `of(records, at)` remains. No MCP tool is added.
+  - `GET /api/v1/memories/predicates/consolidation?signal=domain-agreement&threshold=t` runs the
+    dry run under `PredicateEquivalence.fromDomainAgreement` over the segment's own claim objects
+    (`MemoryStore.proposePredicateConsolidationByDomainAgreement`). A dry run only: admission keeps
+    the installed equivalence, and the threshold has no default (#53's labelled sweep has not run).
+  - `POST /api/v1/memories/predicates/consolidation/review` queues a plan as a new review item kind,
+    `PREDICATE_CONSOLIDATION`; `ACCEPT_CANDIDATE` on `/api/v1/review/{id}/resolve` applies it as a
+    compare-and-set (409 when the segment moved, the item staying open), `DISMISS` and
+    `KEEP_INCUMBENT` discard it, `KEEP_BOTH` is 400. `POST .../consolidation/{planId}/revert` undoes
+    an applied plan. Queued plans are held in memory like dreamed proposals and discarded by a
+    segment erasure. `AgentTypeViewsHttpTest`, `PredicateConsolidationReviewHttpTest`, e2e
+    scenarios 200-204.
 - A user-level compaction fold under agent privacy folds per owner (#574). With
   `memory.server.isolation.agent-private=true`, `POST /api/v1/memories/maintenance` with
   `consolidateType` (and `Memory.consolidate`) selected every episode in the segment and wrote one

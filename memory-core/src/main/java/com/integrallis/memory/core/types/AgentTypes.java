@@ -73,6 +73,27 @@ public final class AgentTypes {
   }
 
   /**
+   * The metadata keys {@code typeId}'s view reads: the fields a write may set on a record of that
+   * type ({@code docs/projection-format.md}, "Agent types in memory.metadata"). Empty for any type
+   * that is not one of the four, which has no fields of its own.
+   */
+  public static List<String> fieldsOf(String typeId) {
+    Objects.requireNonNull(typeId, "typeId");
+    return switch (typeId) {
+      case TASK ->
+          List.of(
+              TaskGraph.TASK_ID_KEY,
+              TaskGraph.STATUS_KEY,
+              TaskGraph.BLOCKED_BY_KEY,
+              TaskGraph.BLOCKS_KEY);
+      case SKILL -> List.of(SkillIndex.SKILL_KEY, SkillIndex.TRIGGER_KEY);
+      case DECISION -> List.of(DecisionLog.RATIONALE_KEY, DecisionLog.DERIVED_FROM_KEY);
+      case IDENTITY -> List.of(IdentityProfile.ASPECT_KEY);
+      default -> List.of();
+    };
+  }
+
+  /**
    * Something a view could not read, and why.
    *
    * @param recordId the record the problem is about, or the key when several records share it

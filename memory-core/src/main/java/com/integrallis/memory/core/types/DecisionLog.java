@@ -17,8 +17,6 @@ package com.integrallis.memory.core.types;
 
 import com.integrallis.memory.api.model.Derivation;
 import com.integrallis.memory.api.model.MemoryRecord;
-import com.integrallis.memory.api.model.MemoryScope;
-import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.types.AgentTypes.Problem;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -106,13 +104,6 @@ public final class DecisionLog {
     this.segment = segment;
     this.believedAt = believedAt;
     this.problems = problems;
-  }
-
-  /** The log of {@code scope} as believed at {@code believedAt}. */
-  public static DecisionLog assemble(MemoryStore store, MemoryScope scope, Instant believedAt) {
-    Objects.requireNonNull(store, "store");
-    Objects.requireNonNull(scope, "scope");
-    return of(store.records(scope), believedAt);
   }
 
   /**
