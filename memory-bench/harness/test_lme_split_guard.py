@@ -160,3 +160,34 @@ def test_the_grandfathered_list_only_shrinks():
     assert ces.stale_grandfathered(text) == []
     # a grandfathered row rewritten to name its split must leave the list
     assert "E2" in ces.stale_grandfathered("| E2 | k=1 on LongMemEval-S. | x |\n")
+
+
+# --- review 2026-12-06: an unlabelled LongMemEval-S cell is an S row -----------------------------------
+
+def cell(label, competency, split=None):
+    r = row(label, split)
+    r["competency"] = competency
+    return r
+
+
+def test_an_unlabelled_longmemeval_s_cell_is_refused_beside_an_oracle_cell():
+    # Every LongMemEval-S cell on the evidence page predates the split label; reading "no label" as
+    # "no split" let the guard accept them beside the oracle control.
+    with pytest.raises(SystemExit):
+        sr.require_one_split([cell("s-arm", "LongMemEval-S"), cell("oracle", "LongMemEval", "oracle")],
+                             "fixture table")
+
+
+def test_unlabelled_rows_of_other_benchmarks_are_not_a_split():
+    rows = [cell("locomo", "LoCoMo-10"), cell("cr", "Conflict_Resolution"), cell("s", "LongMemEval-S")]
+    assert sr.require_one_split(rows, "fixture table") == rows
+
+
+def test_with_the_routing_disabled_the_evidence_page_refuses_to_build(monkeypatch):
+    # The guard, not the routing, is what keeps the oracle control out of the S table: route every cell
+    # to the headline table and the page must refuse.
+    module = load_regenerate_table()
+    monkeypatch.setattr(module, "split_controls", lambda cells: (list(cells), []))
+    with pytest.raises(SystemExit) as refused:
+        module.evidence_page()
+    assert "oracle" in str(refused.value)
