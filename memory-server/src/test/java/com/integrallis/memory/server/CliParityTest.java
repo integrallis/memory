@@ -663,7 +663,8 @@ class CliParityTest {
           .as(mode.toString())
           .isEqualTo("The ferry leaves at noon.");
       var signals = item.path("explain").path("signals");
-      assertThat(signals.path("semantic").path("rank").asInt()).as(mode + " semantic").isEqualTo(1);
+      // The toy embedder puts unrelated texts on orthogonal axes, so keywords rank here.
+      assertThat(signals.path("lexical").path("rank").asInt()).as(mode + " lexical").isEqualTo(1);
       assertThat(signals.path("fusion").path("rank").asInt()).as(mode + " fusion").isEqualTo(1);
       assertThat(signals.path("fusion").path("score").isNumber()).as(mode.toString()).isTrue();
       assertThat(item.path("explain").has("window")).as(mode + ": no window named").isFalse();

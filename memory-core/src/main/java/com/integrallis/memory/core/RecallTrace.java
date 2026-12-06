@@ -136,6 +136,27 @@ public final class RecallTrace {
     return signals;
   }
 
+  /**
+   * Record {@code id}'s {@code explain} as every surface reports it (REST, the CLI, MCP): {@code
+   * signals}, each channel that ranked it then {@code fusion}, as {@code {rank, score}}; and {@code
+   * window}, the question's time window as {@code start/end}, when the temporal channel read one.
+   */
+  public Map<String, Object> explanation(String id) {
+    var signals = new LinkedHashMap<String, Object>();
+    explain(id)
+        .forEach(
+            (name, signal) -> {
+              var place = new LinkedHashMap<String, Object>();
+              place.put("rank", signal.rank());
+              place.put("score", signal.score());
+              signals.put(name, place);
+            });
+    var explained = new LinkedHashMap<String, Object>();
+    explained.put("signals", signals);
+    window().ifPresent(read -> explained.put("window", read.toString()));
+    return explained;
+  }
+
   private static Optional<Signal> place(List<ScoredId> ranking, String id) {
     for (var i = 0; i < ranking.size(); i++) {
       if (ranking.get(i).id().equals(id)) {

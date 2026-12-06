@@ -309,6 +309,39 @@ final class EmbeddedBackend implements Backend {
   @Override
   public List<CliRecord> recall(Recall request) {
     var memory = open(false, true);
+    return memory
+        .recall(
+            principal(),
+            segment(),
+            request.query(),
+            request.k(),
+            filterOf(request),
+            request.touch())
+        .stream()
+        .map(CliRecord::of)
+        .toList();
+  }
+
+  /** As memory-server's search with {@code explain: true} (#71): the same recall, traced. */
+  @Override
+  public List<Explained> recallExplained(Recall request) {
+    var memory = open(false, true);
+    var trace = new com.integrallis.memory.core.RecallTrace();
+    return memory
+        .recall(
+            principal(),
+            segment(),
+            request.query(),
+            request.k(),
+            filterOf(request),
+            request.touch(),
+            trace)
+        .stream()
+        .map(record -> new Explained(CliRecord.of(record), trace.explanation(record.id())))
+        .toList();
+  }
+
+  private static MemoryFilter filterOf(Recall request) {
     var filter = MemoryFilter.any();
     if (request.type().isPresent()) {
       filter = filter.withTypeIds(request.type().get());
@@ -319,11 +352,7 @@ final class EmbeddedBackend implements Backend {
     if (request.knownAt().isPresent()) {
       filter = filter.knownAt(request.knownAt().get());
     }
-    return memory
-        .recall(principal(), segment(), request.query(), request.k(), filter, request.touch())
-        .stream()
-        .map(CliRecord::of)
-        .toList();
+    return filter;
   }
 
   @Override

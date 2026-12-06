@@ -59,7 +59,8 @@ public record MemoryToolSpec(
    * A tool parameter.
    *
    * @param name argument key
-   * @param type JSON-schema type name ({@code string}, {@code integer}, {@code array})
+   * @param type JSON-schema type name ({@code string}, {@code integer}, {@code array}, {@code
+   *     boolean})
    * @param description what it means
    * @param required whether the tool refuses without it
    */

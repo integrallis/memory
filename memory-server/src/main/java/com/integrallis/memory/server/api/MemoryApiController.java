@@ -970,7 +970,7 @@ public class MemoryApiController {
             record ->
                 searched.trace() == null
                     ? toResponse(record)
-                    : toResponse(record).withExplain(explanation(searched.trace(), record.id())))
+                    : toResponse(record).withExplain(searched.trace().explanation(record.id())))
         .toList();
   }
 
@@ -1562,26 +1562,6 @@ public class MemoryApiController {
       throw new IllegalArgumentException("userId is required");
     }
     return userId;
-  }
-
-  /**
-   * A result's {@code explain} (#71): {@code signals}, each channel that ranked it (semantic,
-   * lexical, source-semantic, source-lexical, temporalWindow, entity) and {@code fusion}, as {@code
-   * {rank, score}}; and {@code window}, the question's time window as {@code start/end}, when the
-   * temporal channel read one.
-   */
-  private static Map<String, Object> explanation(
-      com.integrallis.memory.core.RecallTrace trace, String id) {
-    var signals = new java.util.LinkedHashMap<String, Object>();
-    trace
-        .explain(id)
-        .forEach(
-            (name, signal) ->
-                signals.put(name, Map.of("rank", signal.rank(), "score", signal.score())));
-    var explained = new java.util.LinkedHashMap<String, Object>();
-    explained.put("signals", signals);
-    trace.window().ifPresent(window -> explained.put("window", window.toString()));
-    return explained;
   }
 
   /**

@@ -255,6 +255,11 @@
       "takesValue" : false,
       "description" : "Record each read (off by default)."
     }, {
+      "names" : [ "--explain" ],
+      "global" : false,
+      "takesValue" : false,
+      "description" : "Report what each signal contributed to each result's rank: every ranking that placed it, then fusion, as rank and score (off by default)."
+    }, {
       "names" : [ "-h", "--help" ],
       "global" : false,
       "takesValue" : false,
