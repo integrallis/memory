@@ -179,4 +179,48 @@ class UnfoldReachesTierFacadeTest {
         .extracting(MemoryRecord::content)
         .anyMatch(c -> c.contains("red bike") && c.contains("chess"));
   }
+
+  /**
+   * Review of #558: the tier condensed only the forgotten turn's episode and an unrelated memory.
+   * The un-fold reinstates the other two episodes, which the tier never held, so it is not handed
+   * them: it drops the forgotten turn and keeps the unrelated memory, and condenses nothing new.
+   */
+  @org.junit.jupiter.api.Test
+  void aTierIsOfferedOnlyTheReinstatedVersionsOfWhatItHeld() {
+    memory.engine().derivedSourcePolicy(DerivedSourcePolicy.FLAG);
+    memory.append(SELF, SESSION, MemoryMessage.user("I moved to Lisbon.", T0));
+    memory.append(SELF, SESSION, MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)));
+    memory.append(SELF, SESSION, MemoryMessage.user("I play chess on Fridays.", T0.plusSeconds(2)));
+    memory.extract(SELF, SESSION, new TurnExtractor());
+    memory.promote(SELF, SESSION);
+    var lisbonTurn = memory.session(SELF, SESSION).orElseThrow().messages().get(0).turnId();
+    advance();
+    memory.remember(
+        SELF,
+        MemoryRecord.create(
+            "parking",
+            JORDAN,
+            "semantic",
+            "Jordan parks on level 3.",
+            Map.of("authority", "HUMAN"),
+            clock.now));
+    for (var record : current()) {
+      if (record.content().contains("Lisbon") || record.id().equals("parking")) {
+        tier.onSourceStored(record.id(), clock.now);
+      }
+    }
+    tier.flush(clock.now);
+    advance();
+    memory.consolidate(SELF, JORDAN, "episodic", Duration.ZERO, 2, JOINING);
+    advance();
+
+    var result = memory.forgetTurn(SELF, SESSION, lisbonTurn);
+    tier.flush(clock.now);
+
+    assertThat(result.reinstated()).hasSize(2);
+    assertThat(currentTierText())
+        .noneMatch(c -> c.contains("Lisbon"))
+        .noneMatch(c -> c.contains("red bike") || c.contains("chess"))
+        .anyMatch(c -> c.contains("level 3"));
+  }
 }
