@@ -187,19 +187,31 @@ public class MemoryAutoConfiguration {
   @ConditionalOnProperty(name = "integrallis.memory.recall.enabled", havingValue = "true")
   @ConditionalOnMissingBean
   public MemoryRecallAdvisor memoryRecallAdvisor(
-      Memory memory, Embedder embedder, MemoryProperties properties) {
-    return MemoryRecallAdvisor.builder()
-        .store(memory.secured())
-        .actingAs(
-            Principal.user(properties.getSubject(), properties.getTenant()),
-            MemoryScope.of(properties.getTenant(), properties.getSubject()))
-        .embedder(embedder)
-        .limit(properties.getRecall().getLimit())
-        // #73: the injected context's ceiling and packing, enforced by the library.
-        .budgetTokens(properties.getRecall().getBudgetTokens())
-        .packing(
-            com.integrallis.memory.api.packing.PackingStrategy.parse(
-                properties.getRecall().getPacking()))
-        .build();
+      Memory memory,
+      Embedder embedder,
+      MemoryProperties properties,
+      org.springframework.beans.factory.ObjectProvider<MemoryRecallAdvisor.RecallListener>
+          listeners) {
+    var builder =
+        MemoryRecallAdvisor.builder()
+            .store(memory.secured())
+            .actingAs(
+                Principal.user(properties.getSubject(), properties.getTenant()),
+                MemoryScope.of(properties.getTenant(), properties.getSubject()))
+            .embedder(embedder)
+            .limit(properties.getRecall().getLimit())
+            // #73: the injected context's ceiling and packing, enforced by the library.
+            .budgetTokens(properties.getRecall().getBudgetTokens())
+            .packing(
+                com.integrallis.memory.api.packing.PackingStrategy.parse(
+                    properties.getRecall().getPacking()));
+    // Told what each call recalled (memory-spring-ai-session logs it in the session, #446).
+    var all = listeners.orderedStream().toList();
+    if (!all.isEmpty()) {
+      builder.listener(
+          (context, scope, query, injected) ->
+              all.forEach(listener -> listener.recalled(context, scope, query, injected)));
+    }
+    return builder.build();
   }
 }

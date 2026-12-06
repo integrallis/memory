@@ -81,6 +81,30 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
   private final Clock clock;
   private final ProfileLayer profileLayer;
   private final com.integrallis.memory.core.packing.ContextAssembler assembler;
+  private final RecallListener listener;
+
+  /**
+   * Told what a call recalled into its prompt, once the call has returned (#446): the request's
+   * context, the segment recalled from, the query, and the memories put in front of the model, in
+   * the order they were. memory-spring-ai-session writes it into the Spring AI session's log. A
+   * listener's failure is logged and never fails the call.
+   */
+  @FunctionalInterface
+  public interface RecallListener {
+    void recalled(
+        java.util.Map<String, Object> context,
+        MemoryScope scope,
+        String query,
+        List<MemoryRecord> injected);
+  }
+
+  /** What one call recalled, carried in its context from {@code before} to its end. */
+  private record Recalled(MemoryScope scope, String query, List<MemoryRecord> injected) {}
+
+  /** The context key a call's recall travels under, from {@code before} to its end. */
+  private static final String RECALLED = MemoryRecallAdvisor.class.getName() + ".recalled";
+
+  private static final System.Logger LOG = System.getLogger(MemoryRecallAdvisor.class.getName());
 
   private MemoryRecallAdvisor(Builder builder) {
     this.store = Objects.requireNonNull(builder.store, "store");
@@ -101,6 +125,7 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
             .header(builder.header)
             .profileHeader(builder.profileHeader)
             .build();
+    this.listener = builder.listener;
   }
 
   public static Builder builder() {
@@ -149,14 +174,32 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
     }
     var messages = new java.util.ArrayList<>(request.prompt().getInstructions());
     appendRecalledContext(messages, packed.text());
-    return request.mutate().prompt(new Prompt(messages, request.prompt().getOptions())).build();
+    var advised = request.mutate().prompt(new Prompt(messages, request.prompt().getOptions()));
+    if (listener != null) {
+      advised.context(
+          RECALLED, new Recalled(scopes.apply(request), query, List.copyOf(packed.included())));
+    }
+    return advised.build();
   }
 
   @Override
   public ChatClientResponse after(ChatClientResponse response, AdvisorChain chain) {
     // Reading is this advisor's whole job: what is worth remembering goes through admission, on
     // purpose, not through a silent write on every turn.
+    notifyRecalled(response.context());
     return response;
+  }
+
+  /** Tells the listener what the call recalled, if it recalled anything; never throws. */
+  private void notifyRecalled(java.util.Map<String, Object> context) {
+    if (listener == null || !(context.get(RECALLED) instanceof Recalled recalled)) {
+      return;
+    }
+    try {
+      listener.recalled(context, recalled.scope(), recalled.query(), recalled.injected());
+    } catch (RuntimeException failure) {
+      LOG.log(System.Logger.Level.WARNING, "A recall listener failed", failure);
+    }
   }
 
   /**
@@ -172,7 +215,9 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
     return Mono.just(request)
         .publishOn(getScheduler())
         .map(advised -> before(advised, chain))
-        .flatMapMany(chain::nextStream);
+        .flatMapMany(
+            advised ->
+                chain.nextStream(advised).doOnComplete(() -> notifyRecalled(advised.context())));
   }
 
   @Override
@@ -222,6 +267,7 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
     private ContextPacker packer;
     private TokenEstimator estimator = new CharactersPerTokenEstimator();
     private PackingStrategy packing = PackingStrategy.GREEDY;
+    private RecallListener listener;
 
     public Builder store(SecuredMemoryStore store) {
       this.store = store;
@@ -330,6 +376,12 @@ public final class MemoryRecallAdvisor implements BaseAdvisor {
      */
     public Builder packing(PackingStrategy packing) {
       this.packing = Objects.requireNonNull(packing, "packing");
+      return this;
+    }
+
+    /** Told what each call recalled, once it returns (#446); none by default. */
+    public Builder listener(RecallListener listener) {
+      this.listener = listener;
       return this;
     }
 

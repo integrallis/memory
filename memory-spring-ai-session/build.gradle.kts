@@ -20,6 +20,9 @@ dependencies {
     compileOnly("org.springframework.ai:spring-ai-session:$springAiSessionVersion")
     compileOnly("org.springframework.ai:spring-ai-client-chat:$springAiSessionVersion")
     compileOnly("org.springframework.boot:spring-boot-autoconfigure:$springBootSessionVersion")
+    // SessionServiceDecorator, through which capture from the session log is applied (#446); the
+    // capture auto-configuration is conditional on it being present.
+    compileOnly("org.springframework.ai:spring-ai-autoconfigure-model-session:$springAiSessionVersion")
 
     testImplementation("org.springframework.ai:spring-ai-session:$springAiSessionVersion")
     testImplementation("org.springframework.ai:spring-ai-client-chat:$springAiSessionVersion")
