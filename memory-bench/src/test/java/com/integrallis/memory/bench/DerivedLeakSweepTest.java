@@ -495,6 +495,89 @@ class DerivedLeakSweepTest {
         .isEqualTo("7ea066982b140a19337e17e60d45d4076e042faf");
   }
 
+  // --- tier and segment selection (#278, C12 MemoryAgentBench re-run) --------------------------
+
+  /** Unset, every tier runs; a selection names its tiers and an unknown one is refused. */
+  @Test
+  void aTierSelectionNamesItsTiersAndAnUnknownOneIsRefused() {
+    System.clearProperty("leak.tiers");
+    assertThat(DerivedLeakSweep.selectedTiers()).containsExactly("server", "fine");
+    System.setProperty("leak.tiers", "server");
+    try {
+      assertThat(DerivedLeakSweep.selectedTiers()).containsExactly("server");
+      System.setProperty("leak.tiers", "coarse");
+      assertThatThrownBy(DerivedLeakSweep::selectedTiers)
+          .isInstanceOf(IllegalArgumentException.class);
+      System.setProperty("leak.tiers", "");
+      assertThatThrownBy(DerivedLeakSweep::selectedTiers)
+          .isInstanceOf(IllegalArgumentException.class);
+    } finally {
+      System.clearProperty("leak.tiers");
+    }
+  }
+
+  /**
+   * A run restricted to one tier and one segment writes only that tier's cells and records both
+   * selections, so a pilot cannot be mistaken for a full run.
+   */
+  @Test
+  void aRunRestrictedToOneTierAndOneSegmentRecordsBoth(@TempDir Path dir) throws IOException {
+    var out = dir.resolve("result.json");
+    System.setProperty("leak.datasets", "mab-ar-lme");
+    System.setProperty("leak.mabFile", mabFixture(dir).toString());
+    System.setProperty("leak.tiers", "server");
+    System.setProperty("leak.segments", "ar17");
+    try {
+      DerivedLeakSweep.main(
+          new String[] {
+            out.toString(),
+            "absent-longmemeval.json",
+            "absent-locomo.json",
+            DerivedLeakSweep.SESSION_FACTS + "retire-exclusive",
+            "protocol.md"
+          });
+    } finally {
+      System.clearProperty("leak.datasets");
+      System.clearProperty("leak.mabFile");
+      System.clearProperty("leak.tiers");
+      System.clearProperty("leak.segments");
+    }
+    var result = new ObjectMapper().readTree(out.toFile());
+    assertThat(result.path("tiersSelected").toString()).isEqualTo("[\"server\"]");
+    assertThat(result.path("segmentsSelected").toString()).isEqualTo("[\"ar17\"]");
+    var cells = result.path("datasets").path("mab-ar-lme").path("cells");
+    assertThat(cells.size()).isEqualTo(1);
+    assertThat(cells.path("server").path("session-facts:retire-exclusive").path("sampled").asInt())
+        .isEqualTo(1);
+  }
+
+  /** A selected segment that is absent, or has no sampled question, is refused, never skipped. */
+  @Test
+  void aSelectedSegmentThatWouldNotRunIsRefused(@TempDir Path dir) throws IOException {
+    var out = dir.resolve("result.json");
+    System.setProperty("leak.datasets", "mab-ar-lme");
+    System.setProperty("leak.mabFile", mabFixture(dir).toString());
+    System.setProperty("leak.segments", "ar99");
+    try {
+      assertThatThrownBy(
+              () ->
+                  DerivedLeakSweep.main(
+                      new String[] {
+                        out.toString(),
+                        "absent-longmemeval.json",
+                        "absent-locomo.json",
+                        DerivedLeakSweep.SESSION_FACTS + "retire-exclusive"
+                      }))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("ar99");
+    } finally {
+      System.clearProperty("leak.datasets");
+      System.clearProperty("leak.mabFile");
+      System.clearProperty("leak.segments");
+    }
+    assertThat(out).doesNotExist();
+  }
+
   /** The stop rule: a run past its time budget stops and writes no result. */
   @Test
   void aRunPastItsBudgetStopsWithoutAResult(@TempDir Path dir) throws IOException {
