@@ -158,8 +158,10 @@ class RecallManifestTest {
       assertThat(excluded.get("r-new").reason()).contains("review");
       assertThat(manifest.budget()).isEqualTo(1);
 
-      // The planner's private note was a candidate (it matches best), and is only counted.
-      assertThat(manifest.unreadable()).isEqualTo(1);
+      // The planner's private note was a candidate (it matches best). An agent is not told even how
+      // many candidates it may not read (owner decision 2026-12-06): that count would let it probe
+      // whether other agents hold matching memories.
+      assertThat(manifest.unreadable()).isEmpty();
       assertThat(manifest.toString()).doesNotContain("p-secret");
       assertThat(excluded).doesNotContainKey("p-secret");
     }
@@ -172,13 +174,45 @@ class RecallManifestTest {
           memory
               .recallWithManifest(USER, JORDAN, QUERY, 1, MemoryFilter.any(), false, "")
               .manifest();
-      assertThat(manifest.unreadable()).isZero();
+      assertThat(manifest.unreadable()).hasValue(0);
       var named =
           java.util.stream.Stream.concat(
                   manifest.admitted().stream().map(RecallManifest.Admitted::id),
                   manifest.excluded().stream().map(RecallManifest.Excluded::id))
               .toList();
       assertThat(named).contains("p-secret");
+    }
+  }
+
+  @Test
+  void aUserIsToldHowManyCandidatesItMayNotReadAndAnAgentIsNot() {
+    try (var memory = seeded()) {
+      // A note an HR service keeps private in Jordan's segment: a candidate Jordan may not read.
+      var hr = Principal.service("hr", TENANT, "jordan");
+      memory.remember(
+          hr,
+          MemoryRecord.create(
+                  "u-conf",
+                  JORDAN,
+                  MemoryType.SEMANTIC,
+                  "HR: the release bonus is confidential.",
+                  Map.of(WriteAuthority.KEY, WriteAuthority.HUMAN.name()),
+                  T0)
+              .withAccess(com.integrallis.memory.api.security.AccessPolicy.ownedBy("hr")));
+      assertThat(memory.engine().get(JORDAN, "u-conf")).as("stored").isPresent();
+      // A budget of five: every note is a candidate on the keywords.
+      var user =
+          memory
+              .recallWithManifest(USER, JORDAN, QUERY, 5, MemoryFilter.any(), false, "")
+              .manifest();
+      assertThat(user.unreadable()).hasValue(1);
+      assertThat(user.toString()).doesNotContain("u-conf");
+
+      var agent =
+          memory
+              .recallWithManifest(CODER, JORDAN, QUERY, 5, MemoryFilter.any(), false, "")
+              .manifest();
+      assertThat(agent.unreadable()).isEmpty();
     }
   }
 
@@ -277,7 +311,7 @@ class RecallManifestTest {
               .manifest();
       assertThat(after.admitted()).isEmpty();
       assertThat(after.excluded()).isEmpty();
-      assertThat(after.unreadable()).isZero();
+      assertThat(after.unreadable()).hasValue(0);
       assertThat(after.erasureEpoch()).isGreaterThan(before.erasureEpoch());
     }
   }

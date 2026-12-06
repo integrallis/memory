@@ -145,7 +145,9 @@ class RecallManifestHttpTest {
         .isEqualTo(data.path("results").get(0).path("contentHash").asString());
     var other = served.equals(friday) ? notes : friday;
     assertThat(excludedRules(manifest)).containsEntry(other, "BUDGET");
-    assertThat(manifest.path("unreadable").asInt()).isEqualTo(1);
+    // An agent is not told how many candidates it may not read (owner decision 2026-12-06): the
+    // field is absent, not 0.
+    assertThat(manifest.has("unreadable")).isFalse();
     assertThat(raw.toString()).doesNotContain(secret);
     assertThat(manifest.path("requestHash").asString()).hasSize(64);
     assertThat(manifest.path("evaluatedAt").asString()).isNotBlank();
@@ -171,6 +173,20 @@ class RecallManifestHttpTest {
     assertThat(excludedRules(paged.path("manifest"))).containsEntry(served, "BUDGET");
     assertThat(paged.path("manifest").path("requestHash").asString())
         .isNotEqualTo(manifest.path("requestHash").asString());
+  }
+
+  @Test
+  void aUserIsToldTheUnreadableCount() throws Exception {
+    write("manifest-user", null, "The release ships Friday.");
+    write("manifest-user", "planner", "Planner: the release slips to Monday.");
+    var request = new HashMap<String, Object>();
+    request.put("query", "When does the release ship?");
+    request.put("userId", "manifest-user");
+    request.put("limit", 2);
+    request.put("touch", false);
+    var manifest = explain(request).path("data").path("manifest");
+    assertThat(manifest.has("unreadable")).isTrue();
+    assertThat(manifest.path("unreadable").asInt()).isZero();
   }
 
   @Test
