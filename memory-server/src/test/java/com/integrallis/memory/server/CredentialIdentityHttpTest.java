@@ -1,0 +1,561 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Credential-bound identity, slice S1 of #458 (docs/proposals/credential-identity.md, sections 3.1,
+ * 4.2 and 4.3), over a real socket against the server booted as it is packaged.
+ *
+ * <p>With {@code memory.server.auth=principals} the caller is whoever the presented credential
+ * names in the principals file. Request fields may narrow what the credential grants and never
+ * widen it: a credential for Alice cannot act as Bob by naming {@code userId: bob}, cannot borrow
+ * an agent it was not given by naming {@code agentId}, cannot reach another tenant by naming its
+ * {@code namespace}, and cannot write under a trust source or write authority its entry does not
+ * list. Revocation takes effect without a restart. The bootstrap token is not a credential in this
+ * mode.
+ *
+ * <p>Only HTTP is used, so this test reads the same on a server without the slice: there the mode
+ * is refused at start.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class CredentialIdentityHttpTest {
+
+  private static final JsonMapper JSON = JsonMapper.builder().build();
+  private static final HttpClient HTTP =
+      HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+
+  /** One principals-file entry and the token that presents it. */
+  record Entry(String token, Map<String, Object> fields) {}
+
+  static Entry entry(String keyId, String id, String type, Map<String, Object> more) {
+    var secret = "s1-" + id + "-secret-0123456789abcdefghijklmnopqrstuvwxyz";
+    var fields = new LinkedHashMap<String, Object>();
+    fields.put("keyId", keyId);
+    fields.put("secretSha256", sha256(secret));
+    fields.put("id", id);
+    fields.put("type", type);
+    fields.putAll(more);
+    return new Entry("mem_" + keyId + "_" + secret, fields);
+  }
+
+  static String sha256(String value) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  static final Entry ALICE =
+      entry(
+          "aliceKey0001",
+          "alice",
+          "user",
+          Map.of(
+              "tenants",
+              List.of("acme"),
+              "agents",
+              List.of("alice-assistant"),
+              "authorities",
+              List.of("HUMAN", "AGENT_TOOL")));
+  static final Entry BOB =
+      entry(
+          "bobKey000001",
+          "bob",
+          "user",
+          Map.of("tenants", List.of("acme"), "authorities", List.of("HUMAN")));
+  static final Entry ASSISTANT =
+      entry(
+          "assistKey001",
+          "alice-assistant",
+          "agent",
+          Map.of(
+              "tenants",
+              List.of("acme"),
+              "partitions",
+              List.of("alice"),
+              "authorities",
+              List.of("AGENT")));
+  static final Entry GINA =
+      entry(
+          "ginaKey00001",
+          "gina",
+          "user",
+          Map.of("tenants", List.of("globex"), "authorities", List.of("HUMAN")));
+  static final Entry SLACK =
+      entry(
+          "slackKey0001",
+          "slack-connector",
+          "service",
+          Map.of(
+              "tenants",
+              List.of("acme"),
+              "partitions",
+              List.of("ch-*"),
+              "sources",
+              List.of("slack"),
+              "authorities",
+              List.of("HUMAN")));
+  static final Entry MULTI =
+      entry(
+          "multiKey0001",
+          "mo",
+          "user",
+          Map.of("tenants", List.of("acme", "globex"), "authorities", List.of("HUMAN")));
+  static final Entry CAROL =
+      entry(
+          "carolKey0001",
+          "carol",
+          "user",
+          Map.of("tenants", List.of("acme"), "authorities", List.of("HUMAN")));
+  static final Entry EXPIRED =
+      entry(
+          "daveKey00001",
+          "dave",
+          "user",
+          Map.of(
+              "tenants",
+              List.of("acme"),
+              "authorities",
+              List.of("HUMAN"),
+              "notAfter",
+              "2020-01-01T00:00:00Z"));
+
+  static final List<Entry> ALL = List.of(ALICE, BOB, ASSISTANT, GINA, SLACK, MULTI, CAROL, EXPIRED);
+
+  @TempDir static Path temp;
+
+  private Path file;
+  private ConfigurableApplicationContext app;
+
+  static ConfigurableApplicationContext boot(String... args) {
+    var all = new ArrayList<>(List.of("--server.port=0", "--memory.server.index=brute"));
+    all.addAll(List.of(args));
+    return new SpringApplicationBuilder(
+            MemoryServerApplication.class,
+            StructuredServerIntegrationTest.DeterministicInference.class)
+        .profiles("test")
+        .run(all.toArray(String[]::new));
+  }
+
+  /** Writes the principals file atomically, owner-only, as an operator's tooling would. */
+  static void write(Path file, List<Map<String, Object>> entries) throws Exception {
+    var partial = file.resolveSibling(file.getFileName() + ".partial");
+    Files.deleteIfExists(partial);
+    Files.createFile(
+        partial,
+        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+    Files.writeString(partial, JSON.writeValueAsString(Map.of("principals", entries)));
+    Files.move(
+        partial,
+        file,
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+  }
+
+  static List<Map<String, Object>> fields(List<Entry> entries) {
+    return entries.stream().map(Entry::fields).toList();
+  }
+
+  @BeforeAll
+  void start() throws Exception {
+    file = temp.resolve("principals.json");
+    write(file, fields(ALL));
+    app =
+        boot(
+            "--memory.server.token=",
+            "--memory.server.auth=principals",
+            "--memory.server.principals.file=" + file,
+            "--memory.server.data-dir=" + temp.resolve("data"));
+  }
+
+  @AfterAll
+  void stop() {
+    if (app != null) {
+      app.close();
+    }
+  }
+
+  HttpResponse<String> send(String method, String path, Object body, String token)
+      throws Exception {
+    var port = ((WebServerApplicationContext) app).getWebServer().getPort();
+    var builder =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .timeout(Duration.ofSeconds(60));
+    if (token != null) {
+      builder.header("Authorization", "Bearer " + token);
+    }
+    if (body == null) {
+      builder.method(method, HttpRequest.BodyPublishers.noBody());
+    } else {
+      builder
+          .header("Content-Type", "application/json")
+          .method(method, HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
+    }
+    return HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  static JsonNode data(HttpResponse<String> response) {
+    return JSON.readTree(response.body()).path("data");
+  }
+
+  static Map<String, Object> remember(String userId, String text, Object... more) {
+    var body = new LinkedHashMap<String, Object>();
+    body.put("userId", userId);
+    body.put("memoryType", "semantic");
+    body.put("text", text);
+    body.put("authority", "HUMAN");
+    for (var i = 0; i < more.length; i += 2) {
+      body.put((String) more[i], more[i + 1]);
+    }
+    return body;
+  }
+
+  @Test
+  void aCredentialForAliceCannotActAsBobByNamingHisUserId() throws Exception {
+    var bobs =
+        send(
+            "POST", "/api/v1/memories", remember("bob", "Bob's locker code is 4417."), BOB.token());
+    assertThat(bobs.statusCode()).as(bobs.body()).isEqualTo(201);
+    assertThat(data(bobs).path("namespace").asString())
+        .as("no namespace named: the credential's one tenant")
+        .isEqualTo("acme");
+
+    var own =
+        send("POST", "/api/v1/memories", remember("alice", "Alice prefers tea."), ALICE.token());
+    assertThat(own.statusCode()).as(own.body()).isEqualTo(201);
+
+    var write =
+        send("POST", "/api/v1/memories", remember("bob", "Bob quit the team."), ALICE.token());
+    assertThat(write.statusCode()).as("writing as Bob with Alice's credential").isEqualTo(403);
+
+    var search =
+        send(
+            "POST",
+            "/api/v1/memories/search",
+            Map.of("userId", "bob", "query", "locker code", "limit", 5),
+            ALICE.token());
+    assertThat(search.statusCode())
+        .as("reading Bob's segment with Alice's credential")
+        .isEqualTo(403);
+    assertThat(search.body()).doesNotContain("4417");
+
+    var records = send("GET", "/api/v1/records?userId=bob", null, ALICE.token());
+    assertThat(records.statusCode()).isEqualTo(403);
+    assertThat(records.body()).doesNotContain("4417");
+
+    var bobReads =
+        send(
+            "POST",
+            "/api/v1/memories/search",
+            Map.of("userId", "bob", "query", "locker code", "limit", 5),
+            BOB.token());
+    assertThat(bobReads.statusCode()).isEqualTo(200);
+    assertThat(bobReads.body()).contains("4417");
+  }
+
+  @Test
+  void anAgentIdTheCredentialWasNotGivenIsRefused() throws Exception {
+    var borrowed =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("alice", "Borrowed agent.", "agentId", "bob-assistant"),
+            ALICE.token());
+    assertThat(borrowed.statusCode()).as("an agent outside Alice's allowlist").isEqualTo(403);
+
+    var delegated =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("alice", "Delegated agent.", "agentId", "alice-assistant"),
+            ALICE.token());
+    assertThat(delegated.statusCode()).as(delegated.body()).isEqualTo(201);
+
+    var asOther =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember(
+                "alice",
+                "Agent naming another agent.",
+                "agentId",
+                "bob-assistant",
+                "authority",
+                "AGENT"),
+            ASSISTANT.token());
+    assertThat(asOther.statusCode()).as("an agent credential naming another agent").isEqualTo(403);
+
+    var implicit =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("alice", "The agent's own note.", "authority", "AGENT"),
+            ASSISTANT.token());
+    assertThat(implicit.statusCode()).as(implicit.body()).isEqualTo(201);
+    assertThat(data(implicit).path("agentId").asString())
+        .as("an agent credential writes as itself without naming agentId")
+        .isEqualTo("alice-assistant");
+
+    var outside =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("bob", "The agent reaching Bob.", "authority", "AGENT"),
+            ASSISTANT.token());
+    assertThat(outside.statusCode()).as("a partition outside the agent's allowlist").isEqualTo(403);
+  }
+
+  @Test
+  void aCredentialReachesOnlyItsTenants() throws Exception {
+    var cross =
+        send(
+            "POST",
+            "/api/v1/memories/search",
+            Map.of("userId", "gina", "namespace", "acme", "query", "anything", "limit", 5),
+            GINA.token());
+    assertThat(cross.statusCode()).as("a Globex credential naming acme").isEqualTo(403);
+
+    var own =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("gina", "Gina runs Globex payroll."),
+            GINA.token());
+    assertThat(own.statusCode()).as(own.body()).isEqualTo(201);
+    assertThat(data(own).path("namespace").asString()).isEqualTo("globex");
+
+    var ambiguous =
+        send("POST", "/api/v1/memories", remember("mo", "Mo works for both."), MULTI.token());
+    assertThat(ambiguous.statusCode())
+        .as("no namespace named by a credential holding two tenants")
+        .isEqualTo(400);
+    var named =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("mo", "Mo works for both.", "namespace", "globex"),
+            MULTI.token());
+    assertThat(named.statusCode()).as(named.body()).isEqualTo(201);
+  }
+
+  @Test
+  void sourceAndAuthorityAreBoundToTheCredential() throws Exception {
+    var claimed =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("alice", "From Slack, says Alice.", "source", "slack"),
+            ALICE.token());
+    assertThat(claimed.statusCode()).as("a source Alice's entry does not list").isEqualTo(403);
+
+    var connector =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("ch-general", "Standup moved to 10:00.", "source", "slack"),
+            SLACK.token());
+    assertThat(connector.statusCode()).as(connector.body()).isEqualTo(201);
+
+    var outside =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("alice", "The connector writing Alice's segment.", "source", "slack"),
+            SLACK.token());
+    assertThat(outside.statusCode()).as("a partition outside the connector's ch-*").isEqualTo(403);
+
+    var authority =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("bob", "Bob as a verifier.", "authority", "VERIFIER"),
+            BOB.token());
+    assertThat(authority.statusCode()).as("an authority Bob's entry does not list").isEqualTo(403);
+  }
+
+  @Test
+  void authorFieldsAreRefused() throws Exception {
+    for (var key : List.of("author", "writer", "authorRoles")) {
+      var answer =
+          send(
+              "POST",
+              "/api/v1/memories",
+              remember("alice", "Attributed by the request.", key, "mallory"),
+              ALICE.token());
+      assertThat(answer.statusCode()).as(key).isEqualTo(400);
+    }
+  }
+
+  @Test
+  void onlyALiveEntryOfThePrincipalsFileAuthenticates() throws Exception {
+    assertThat(send("GET", "/api/v1/config", null, null).statusCode()).isEqualTo(401);
+    assertThat(
+            send("GET", "/api/v1/config", null, "memory-server-test-token-0123456789abcdef")
+                .statusCode())
+        .as("the bootstrap token is not a credential in principals mode")
+        .isEqualTo(401);
+    assertThat(
+            send("GET", "/api/v1/config", null, ALICE.token().replace("-secret-", "-guess-"))
+                .statusCode())
+        .as("the right key id with the wrong secret")
+        .isEqualTo(401);
+    assertThat(send("GET", "/api/v1/config", null, "mem_nokey").statusCode()).isEqualTo(401);
+    assertThat(send("GET", "/api/v1/config", null, EXPIRED.token()).statusCode())
+        .as("an entry past its notAfter")
+        .isEqualTo(401);
+    var refused = send("GET", "/api/v1/whoami", null, EXPIRED.token());
+    assertThat(refused.body()).as("a refusal says nothing").isEmpty();
+  }
+
+  @Test
+  void whoamiAndConfigReportTheResolvedBindingWithoutTheSecret() throws Exception {
+    var whoami = send("GET", "/api/v1/whoami", null, ALICE.token());
+    assertThat(whoami.statusCode()).as(whoami.body()).isEqualTo(200);
+    var me = data(whoami);
+    assertThat(me.path("identity").asString()).isEqualTo("credential");
+    assertThat(me.path("principal").asString()).isEqualTo("alice");
+    assertThat(me.path("type").asString()).isEqualTo("USER");
+    assertThat(me.path("keyId").asString()).isEqualTo("aliceKey0001");
+    assertThat(me.path("tenants").toString()).isEqualTo("[\"acme\"]");
+    assertThat(me.path("agents").toString()).isEqualTo("[\"alice-assistant\"]");
+    assertThat(whoami.body()).doesNotContain(ALICE.token().substring(17));
+    assertThat(whoami.body()).doesNotContain((String) ALICE.fields().get("secretSha256"));
+
+    var config = send("GET", "/api/v1/config", null, ALICE.token());
+    assertThat(config.statusCode()).isEqualTo(200);
+    var reported = data(config);
+    assertThat(reported.path("auth").asString()).isEqualTo("principals");
+    assertThat(reported.path("identity").asString()).isEqualTo("credential");
+    assertThat(reported.path("identityPrincipalsFile").asString()).isEqualTo(file.toString());
+    assertThat(reported.path("callerPrincipal").asString()).isEqualTo("alice");
+    assertThat(reported.path("callerTenants").asString()).isEqualTo("acme");
+    assertThat(config.body()).doesNotContain(ALICE.token().substring(17));
+  }
+
+  @Test
+  void aRevokedEntryIsRefusedWithoutARestartAndABrokenFileKeepsThePreviousTable() throws Exception {
+    assertThat(send("GET", "/api/v1/whoami", null, CAROL.token()).statusCode()).isEqualTo(200);
+
+    var revoked = new ArrayList<Map<String, Object>>();
+    for (var e : ALL) {
+      var copy = new LinkedHashMap<>(e.fields());
+      if (e == CAROL) {
+        copy.put("revoked", true);
+      }
+      revoked.add(copy);
+    }
+    write(file, revoked);
+    assertThat(send("GET", "/api/v1/whoami", null, CAROL.token()).statusCode())
+        .as("revoked in the file, no restart")
+        .isEqualTo(401);
+
+    Files.writeString(file, "{ not json");
+    assertThat(send("GET", "/api/v1/whoami", null, ALICE.token()).statusCode())
+        .as("a file that does not parse keeps the previous table")
+        .isEqualTo(200);
+    assertThat(send("GET", "/api/v1/whoami", null, CAROL.token()).statusCode())
+        .as("and never falls back to admitting")
+        .isEqualTo(401);
+
+    write(file, fields(ALL));
+    assertThat(send("GET", "/api/v1/whoami", null, CAROL.token()).statusCode())
+        .as("restored")
+        .isEqualTo(200);
+  }
+
+  @Test
+  void theToolCatalogIsNarrowedLikeAnyOtherRoute() throws Exception {
+    var answer =
+        send(
+            "POST",
+            "/api/v1/memories/tools/memory_search",
+            Map.of("userId", "bob", "query", "locker code"),
+            ALICE.token());
+    assertThat(answer.statusCode())
+        .as("a tool call naming Bob with Alice's credential")
+        .isEqualTo(403);
+    assertThat(answer.body()).doesNotContain("4417");
+  }
+
+  @Test
+  void principalsModeRefusesToStartWithoutAUsableFile() throws Exception {
+    assertThatThrownBy(
+            () -> boot("--memory.server.token=", "--memory.server.auth=principals").close())
+        .hasStackTraceContaining("memory.server.principals.file");
+
+    var open = temp.resolve("open.json");
+    write(open, fields(List.of(ALICE)));
+    Files.setPosixFilePermissions(open, PosixFilePermissions.fromString("rw-r--r--"));
+    assertThatThrownBy(
+            () ->
+                boot(
+                        "--memory.server.token=",
+                        "--memory.server.auth=principals",
+                        "--memory.server.principals.file=" + open)
+                    .close())
+        .hasStackTraceContaining("rw-r--r--");
+
+    assertThatThrownBy(
+            () ->
+                boot("--memory.server.auth=principals", "--memory.server.principals.file=" + file)
+                    .close())
+        .as("a bootstrap token configured beside principals")
+        .hasStackTraceContaining("memory.server.token");
+
+    assertThatThrownBy(
+            () ->
+                boot(
+                        "--memory.server.token=",
+                        "--memory.server.auth=principals",
+                        "--memory.server.principals.file=" + file,
+                        "--memory.server.identity=asserted")
+                    .close())
+        .as("asserted identity contradicts principals")
+        .hasStackTraceContaining("memory.server.identity");
+  }
+}

@@ -121,6 +121,16 @@ class RoutePrincipalConformanceTest {
   private static final String PRINCIPAL = "Lcom/integrallis/memory/api/security/Principal;";
   private static final String PRINCIPAL_CLASS = "com/integrallis/memory/api/security/Principal";
   private static final String OPERATOR = "/api/v1/admin/";
+
+  /**
+   * The one place a route's principal is made (#458 S1): from the credential's binding, with the
+   * request's fields narrowed against it. Any other factory call on a route is a finding.
+   */
+  private static final String RESOLVER = SERVER + "access/RequestIdentity";
+
+  /** The {@code Principal} factories, each of which names whoever its arguments say. */
+  private static final Set<String> FACTORIES = Set.of("user", "agent", "service");
+
   private static final String APPROVAL =
       "com/integrallis/memory/api/erasure/ErasureAuthority$Decision$Allowed";
 
@@ -587,6 +597,34 @@ class RoutePrincipalConformanceTest {
   }
 
   /**
+   * The resolver is on the path of every route that acts for a caller (#458 S1): a walk from the
+   * memories, sessions, records and tool routes reaches {@code RequestIdentity}, so the rule above
+   * is checking routes that do go through it rather than passing because nothing does.
+   */
+  @Test
+  void routesThatActForACallerReachTheResolver() {
+    var graph = new Graph();
+    var routes = graph.routes();
+    for (var route :
+        List.of(
+            "MemoryApiController#createMemory",
+            "MemoryApiController#searchMemories",
+            "MemoryApiController#callTool",
+            "SessionController#append",
+            "RecordController#records",
+            "TaskController#begin",
+            "EventController#apply",
+            "ForgetController#preview",
+            "DreamingController#run",
+            "OkfController#export",
+            "ReviewController#list")) {
+      assertThat(routes).as(route).containsKey(route);
+      var reached = graph.walk(routes.get(route)).reached().stream().map(MethodRef::toString);
+      assertThat(reached).as(route + " reaches the resolver").contains("RequestIdentity#principal");
+    }
+  }
+
+  /**
    * The negative control: the defects this guard exists for, written as a route would write them,
    * are each found. {@link Bypass#workingMemory} is #157 (the unchecked facade forms), {@link
    * Bypass#consolidate} is #473 (a service's unchecked twin of a checked method), and {@link
@@ -630,6 +668,16 @@ class RoutePrincipalConformanceTest {
                     owner, "erase", "(Lcom/integrallis/memory/facade/Memory;" + SCOPE + ")V"),
                 true));
     assertFound(erase, "subject-as-operator Principal#user");
+
+    var asserted =
+        graph.walk(
+            new Route(
+                new MethodRef(
+                    owner,
+                    "asserted",
+                    "(Lcom/integrallis/memory/facade/Memory;" + SCOPE + "Ljava/lang/String;)V"),
+                false));
+    assertFound(asserted, "request-principal Principal#user", "request-principal Principal#agent");
 
     var fixture = graph.routesIn(FIXTURE + "AdminRouteFixture");
     assertThat(fixture.get("AdminRouteFixture#forgedApproval").operator())
@@ -788,6 +836,20 @@ class RoutePrincipalConformanceTest {
 
     private List<String> flush(com.integrallis.memory.api.model.MemoryScope scope) {
       return List.of(scope.segmentKey());
+    }
+
+    /** A route minting its principal from the request's userId and agentId (#458). */
+    void asserted(
+        com.integrallis.memory.facade.Memory memory,
+        com.integrallis.memory.api.model.MemoryScope scope,
+        String agentId) {
+      var who =
+          agentId == null
+              ? com.integrallis.memory.api.security.Principal.user(
+                  scope.scopeId(), scope.tenantId())
+              : com.integrallis.memory.api.security.Principal.agent(
+                  agentId, scope.tenantId(), scope.scopeId());
+      memory.clearSession(who, scope);
     }
 
     void erase(
@@ -1013,6 +1075,14 @@ class RoutePrincipalConformanceTest {
           && callee.owner().equals(PRINCIPAL_CLASS)
           && (callee.name().equals("user") || callee.name().equals("agent"))) {
         found.putIfAbsent("subject-as-operator " + call, at.toString());
+      }
+      if (!operatorRoute
+          && callee.owner().equals(PRINCIPAL_CLASS)
+          && FACTORIES.contains(callee.name())
+          && !at.owner().equals(RESOLVER)) {
+        // A principal minted from what the request names (#458 S1): who the caller is comes from
+        // the credential, through RequestIdentity, and nowhere else on a route.
+        found.putIfAbsent("request-principal " + call, at.toString());
       }
       var returns =
           MethodTypeDesc.ofDescriptor(callee.descriptor()).returnType().descriptorString();

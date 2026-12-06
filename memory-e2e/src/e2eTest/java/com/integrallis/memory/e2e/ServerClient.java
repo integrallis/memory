@@ -52,6 +52,11 @@ final class ServerClient {
     return base;
   }
 
+  /** A client to the same server that sends {@code token} instead (a scenario actor, #458). */
+  ServerClient withToken(String token) {
+    return new ServerClient(base, Optional.of(token));
+  }
+
   /** The token this client sends, when it has one. */
   Optional<String> token() {
     return token;

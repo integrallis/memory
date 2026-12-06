@@ -86,7 +86,7 @@ class ScenarioTest {
         .filter(reason -> !E2eSettings.slowMode().runs(scenario))
         .ifPresent(
             reason -> Assumptions.abort("slow, run with -Pe2e.slow=true to include it: " + reason));
-    try (var server = RunningServer.start(scenario.name(), scenario.env())) {
+    try (var server = RunningServer.start(scenario.name(), scenario.env(), scenario.principals())) {
       try {
         var expected = scenario.expectedToFail();
         if (expected.isPresent()) {

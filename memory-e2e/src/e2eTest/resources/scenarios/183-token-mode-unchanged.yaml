@@ -1,0 +1,37 @@
+name: token-mode-unchanged
+source: "#458 S1 (docs/proposals/credential-identity.md sections 3.4 and 10.5, ent-25); the default stays auth=token with asserted identity"
+story: >-
+  A single-user install upgraded past credential identity behaves exactly as before: the one server
+  token is accepted, the request's userId, agentId and namespace name who is acting, and the server
+  says its identity is asserted.
+# Synthetic functional fixture, not a benchmark. No model is involved.
+server:
+  config:
+    auth: token
+    identity: asserted
+    identityPrincipalsFile: none
+    facts: "false"
+steps:
+  - remember: {userId: alice, namespace: acme, agentId: alice-assistant, source: slack, authority: HUMAN, text: "The cutover is on Saturday."}
+    expect:
+      status: 201
+      fields: {data.namespace: acme, data.agentId: alice-assistant}
+  - remember: {userId: bob, authority: HUMAN, text: "Bob takes the late shift."}
+    expect:
+      status: 201
+      fields: {data.namespace: default}
+  - recall: {userId: alice, namespace: acme, query: "When is the cutover?", limit: 5}
+    expect:
+      status: 200
+      contains: ["Saturday"]
+  - recall: {userId: bob, query: "Who takes the late shift?", limit: 5}
+    expect:
+      status: 200
+      contains: ["late shift"]
+  - request: {method: GET, path: /api/v1/whoami}
+    expect:
+      status: 200
+      fields: {data.identity: asserted, data.tenants.0: "*", data.principal: "<absent>"}
+  - request: {method: GET, path: /api/v1/config}
+    expect:
+      fields: {data.callerPrincipal: asserted}
