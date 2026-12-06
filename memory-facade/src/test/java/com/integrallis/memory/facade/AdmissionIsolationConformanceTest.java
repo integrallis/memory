@@ -381,6 +381,8 @@ class AdmissionIsolationConformanceTest {
           "Memory.recall(Principal,MemoryScope,String,int)",
           "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter)",
           "Memory.recall(Principal,MemoryScope,String,int,MemoryFilter,boolean)",
+          // #519: the recall above, with its manifest; reads only.
+          "Memory.recallWithManifest(Principal,MemoryScope,String,int,MemoryFilter,boolean,String)",
           "Memory.rejectProposal(Principal,MemoryScope,String)",
           // A check only: refuses a caller who may not curate the segment, and writes nothing.
           "Memory.requireMayConsolidate(Principal,MemoryScope)",
@@ -413,6 +415,7 @@ class AdmissionIsolationConformanceTest {
           "SecuredMemoryStore.permits(Principal,MemoryRecord,Permission)",
           "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,Instant)",
           "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,Instant,boolean)",
+          "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,Instant,boolean,RecallTrace)",
           "SecuredMemoryStore.recall(Principal,MemoryScope,float[],int,MemoryFilter,Instant)",
           "SecuredMemoryStore.requireNotIsolatedAgent(Principal,MemoryScope,String)",
           "SecuredMemoryStore.requireOwnsOrShared(Principal,MemoryScope,String)",

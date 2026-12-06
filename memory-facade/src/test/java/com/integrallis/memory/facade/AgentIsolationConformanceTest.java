@@ -416,6 +416,19 @@ class AgentIsolationConformanceTest {
                     x.memory.recall(who, JORDAN, "release", 20, MemoryFilter.any(), false))));
     f.add(
         cell(
+            "Memory.recallWithManifest(Principal,MemoryScope,String,int,MemoryFilter,boolean,String)",
+            (x, who) -> {
+              var recalled =
+                  x.memory.recallWithManifest(
+                      who, JORDAN, "release", 20, MemoryFilter.any(), false, "");
+              var named =
+                  recalled.manifest().admitted().stream().anyMatch(a -> a.owner().equals("planner"))
+                      || recalled.manifest().excluded().stream()
+                          .anyMatch(e -> e.id().startsWith("p") || e.id().startsWith("r-"));
+              return mentionsPlanner(recalled.records()) || named;
+            }));
+    f.add(
+        cell(
             "Memory.versions(Principal,MemoryScope,String)",
             (x, who) -> !x.memory.versions(who, JORDAN, "p1").isEmpty()));
     f.add(
@@ -747,6 +760,29 @@ class AgentIsolationConformanceTest {
                             MemoryFilter.any(),
                             later(),
                             false))));
+    f.add(
+        cell(
+            "SecuredMemoryStore.recall(Principal,MemoryScope,String,float[],int,MemoryFilter,"
+                + "Instant,boolean,RecallTrace)",
+            (x, who) -> {
+              var trace = new com.integrallis.memory.core.RecallTrace();
+              var served =
+                  x.memory
+                      .secured()
+                      .recall(
+                          who,
+                          JORDAN,
+                          "release",
+                          EMBEDDER.embed(SECRET),
+                          20,
+                          MemoryFilter.any(),
+                          later(),
+                          false,
+                          trace);
+              return mentionsPlanner(served)
+                  || trace.excluded().stream()
+                      .anyMatch(e -> e.id().startsWith("p") || e.id().startsWith("r-"));
+            }));
     f.add(
         cell(
             "SecuredMemoryStore.history(Principal,MemoryScope,String,String)",
