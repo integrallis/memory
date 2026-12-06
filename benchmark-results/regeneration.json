@@ -150,6 +150,9 @@
         {"run": ["python3", "summarize_diagnostic.py"], "stdout_in": "README.md"}
       ]
     },
+    "2026-12-05-283-section-size-sweep": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
+    },
     "2026-12-04-c12-session-facts": {
       "steps": [
         {"run": ["python3", "summarize.py"], "stdout_in": "README.md"},
