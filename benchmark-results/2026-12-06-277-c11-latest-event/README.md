@@ -94,7 +94,9 @@ run reports the stop and no number. No hosted model, no box, no spend.
 
 ## Result (added after the run; nothing above is changed)
 
-**PASS under the frozen rule.** Run at commit `2ec8e810` (`raw/run.commit`) on the shared i7-9750H
+**PASS under the frozen rule**, with a limit on what it shows (see the review note below): on
+LongMemEval-S the evidence of survival through the fold is the 179 claims the pass saw, as in #605,
+and the 17 late claims are no data on that question. Run at commit `2ec8e810` (`raw/run.commit`) on the shared i7-9750H
 laptop (`raw/machine.txt`), exit 0 after 568 s wall of the 7,200 s limit (`raw/run.log`). No model,
 no network, no spend. Dataset hashes match the frozen ones (`raw/datasets.sha256`), and the
 LongMemEval-S case ids equal #605's. The block below is the output of `summarize.py` over
@@ -121,12 +123,16 @@ longmemeval-s: sensitivity arm left 17 of 196 claims current, invalidated 179, 1
 decision rule: PASS
 ```
 
-- In arms `claims` and `claims:spo-episodic`, every claim on both datasets is current after the
-  pass. No claim the probe found before the pass is lost, and no summary cites a claim. The pass
-  invalidated none.
-- No claim is dated after its read instant in any cell, so the switch brought every claim into
-  scope. It moved 20 LongMemEval-S cases (any case with a turn or a claim dated after its question,
-  not only the 11 with late evidence) and no LoCoMo-10 case.
+- In arms `claims` and `claims:spo-episodic`, every claim on both datasets is current when read
+  after its case's latest event. No claim the probe found before the pass is lost, and no summary
+  cites a claim. The pass invalidated none.
+- **What that shows, and what it does not.** On LoCoMo-10 every claim went through the pass. On
+  LongMemEval-S, 179 claims did, as in #605. The pass runs at the question time and never offers the
+  17 late claims to the fold, so for them this record is no data on survival through the fold. It
+  shows only that they are current and retrievable when read after the case's last event.
+- The switch moved 20 LongMemEval-S cases (any case with a turn or a claim dated after its question,
+  not only the 11 with late evidence) and no LoCoMo-10 case. The evidence that every claim is in
+  scope of the read is current = 196 of 196 and `casesReadLater` = 20.
 - The sensitivity arm retired every claim it could see: all 2,541 on LoCoMo-10 and 179 of 196 on
   LongMemEval-S. The 17 it leaves current are the late claims that the pass, still run at the
   question time, never sees ("What this cannot say"). The run is not VOID.
@@ -139,3 +145,17 @@ decision rule: PASS
 The project merges by rebase, so the branch sha does not survive the merge. The commit that ran is
 kept at `refs/records/2026-12-06-277-c11-latest-event` (`git fetch origin
 'refs/records/*:refs/records/*'`).
+
+## Review note (2026-12-06; wording only, no number changed, nothing re-scored)
+
+- **The headline was overstated.** As first published, the result said every claim on both datasets
+  is current "after the pass", and that the switch brought every claim "into scope". Corrected
+  above: on LongMemEval-S the fold evidence is the 179 claims the pass saw, and the 17 late claims
+  are no data on survival through the fold.
+- **The `notYetValid` VOID check cannot fire under `latest-event`.** The sweep counts a claim as not
+  yet valid when `claim.at().isAfter(after)`, and under `latest-event` the read instant `after` is
+  at least every claim's time plus 1 s. So the check is 0 by construction, and it did not test the
+  switch. The evidence that the claims are in scope is current = 196 of 196 in the guarded arms and
+  `casesReadLater` = 20. The check is left as frozen; this note records the weakness.
+- **#277 is not answered for the late claims.** Answering it needs a new pre-registered record whose
+  pass cutoff is also at the latest event, so that the fold is offered every claim.
