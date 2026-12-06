@@ -49,11 +49,12 @@ step "--version and --help"
 grep -q "remember" "$WORK/help.txt" || fail "--help does not list remember"
 
 step "--help on every command in $SCHEMA"
+# tr below: Python writes CRLF to a redirected stdout on Windows; a trailing CR would end up in the path.
 "$PYTHON" -I -c '
 import json, sys
 for command in json.load(open(sys.argv[1]))["commands"]:
     print(command["path"])
-' "$SCHEMA" >"$WORK/paths.txt"
+' "$SCHEMA" | tr -d '\r' >"$WORK/paths.txt"
 count=0
 while IFS= read -r path; do
   # "memory task begin" -> task begin
@@ -92,7 +93,7 @@ STORE="$WORK/store"
 cat "$WORK/remembered.json"
 grep -q '"decision" : "ADMITTED"' "$WORK/remembered.json" || fail "remember was not admitted"
 ID=$("$PYTHON" -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["memory"]["id"])' \
-  "$WORK/remembered.json")
+  "$WORK/remembered.json" | tr -d '\r')
 "$EXE" --store "$STORE" recall "where is the spare key" -o json >"$WORK/recall.json"
 cat "$WORK/recall.json"
 "$PYTHON" -I -c '
