@@ -115,6 +115,14 @@ between them is in the harness: `wrk --version` exits 1, which stopped the first
 - Before the full run, a 2 s / 3 s smoke of the harness ran on the same box. Its `raw/` was deleted
   and is not part of this record.
 
+After the run, the branch was rebased onto a newer `main`, so the shas above are the pre-rebase ones,
+as `raw/run.commit` records them:
+- `2c5b65d7` is now `f9b2d709`;
+- `d9dc7e48` is now `6584a5f0`.
+
+The code under test is unchanged by the rebase. The bootJar that was measured is identified by
+`raw/bootjar.sha256`.
+
 `summarize.py` prints:
 
 ```
