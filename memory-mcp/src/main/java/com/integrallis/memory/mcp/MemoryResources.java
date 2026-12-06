@@ -103,8 +103,10 @@ public final class MemoryResources {
    * always the principal the surface is bound to, never whoever the uri names (#610): a uri naming
    * another user or tenant reads as nothing, whatever files that user has.
    *
+   * @param uri the resource uri, {@code memory://<tenant>/<user>/<path>}
    * @param userId the user the surface acts for
    * @param agentId the agent acting for that user, or null
+   * @return the file's text, or empty when the uri names another tenant or user, or no file
    */
   public Optional<String> read(String uri, String userId, String agentId) {
     Objects.requireNonNull(uri, "uri");

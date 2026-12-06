@@ -8,7 +8,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   and a resource uri naming another user or tenant reads as nothing. It used to take the user from
   the uri. memory-mcp-server passes its bound user, the REST projection route the user it resolved,
   and memory-mcp's multi-user `McpMemoryServer` reads each resource only as the user it registered
-  it for. **Breaking** for library callers: `read(uri)` and `read(uri, agentId)` are replaced by
+  it for. That server still registers several users in one unbound process, so any of its clients
+  reads them all; it remains a multi-user fixture (#610 stays open for it). **Breaking** for library callers: `read(uri)` and `read(uri, agentId)` are replaced by
   `read(uri, userId, agentId)`.
 - **Security fix:** a write under the id of a record the writer may not reach no longer replaces
   that record (#613). The store keys a record by its segment and id only, and admission compared
