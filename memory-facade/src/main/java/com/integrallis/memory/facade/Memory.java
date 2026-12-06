@@ -1258,6 +1258,11 @@ public final class Memory implements AutoCloseable {
    * and no tier condenses it beside the episodes it restates. It carries {@code CONSOLIDATION}
    * authority, so it does not count toward the dreaming admissions trigger.
    *
+   * <p>While agent memories are private the pass folds per owner (#574): each agent's episodes into
+   * a summary that agent owns, carrying their scope and access policy, and the episodes no agent
+   * wrote into a summary of their own; an owner with fewer than {@code minimumToFold} episodes is
+   * not folded.
+   *
    * @throws IllegalArgumentException when {@code typeId} is not {@code episodic}
    */
   public Compaction.CompactionStats consolidate(
@@ -1293,7 +1298,11 @@ public final class Memory implements AutoCloseable {
             tier.onFolded(folded, summary.id(), now);
           }
           governor.onAdmission(new AdmissionDecision.Admitted(summary));
-        });
+        },
+        // Under agent privacy each agent's episodes fold into a summary that agent owns, and
+        // those no agent wrote into one no agent owns (#574): a user-level pass must not restate
+        // several agents' private memories in one record none of them owns.
+        secured.isolation().agentPrivate());
   }
 
   /** Runs each type's lifecycle over the segment; outcomes are claims, never deletions. */

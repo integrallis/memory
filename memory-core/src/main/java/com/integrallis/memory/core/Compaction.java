@@ -366,7 +366,8 @@ public final class Compaction {
    * As above, telling {@code onWritten} of each summary once it is stored and the sources it folds
    * are retired (#561): a compaction summary is written directly, past admission, so this is how a
    * host hands it to what observes admissions, such as a consolidation tier that condenses it.
-   * {@code onWritten} runs on the calling thread, holding no lock of the store.
+   * {@code onWritten} runs on the calling thread, holding no lock of the store. Folds the segment
+   * as one owner; see the form taking {@code perOwner}.
    */
   public CompactionStats consolidateOlderThan(
       MemoryStore store,
@@ -379,6 +380,43 @@ public final class Compaction {
       Instant now,
       int maxFanIn,
       java.util.function.Consumer<MemoryRecord> onWritten) {
+    return consolidateOlderThan(
+        store,
+        scope,
+        typeId,
+        olderThan,
+        minimumToFold,
+        summarizer,
+        embed,
+        now,
+        maxFanIn,
+        onWritten,
+        false);
+  }
+
+  /**
+   * As above, folding per owner when {@code perOwner} is set (#574), as a host does while agent
+   * memories are private. The foldable memories are then partitioned by the agent that owns them
+   * (none for a memory no agent wrote) and by access policy, and each partition folds on its own:
+   * into summaries in the scope of the pass narrowed to that agent (or to no agent), carrying the
+   * partition's access policy, and only when the partition alone reaches {@code minimumToFold}. No
+   * summary restates one agent's private memories in a record another owner holds, and an agent's
+   * episodes stay readable to it through its own summary. Trust ceiling, pins and the stand-in for
+   * what a pass kept back are each settled within the partition. Without it the segment folds as
+   * one owner, into summaries in the scope of the pass with the default access policy, as before.
+   */
+  public CompactionStats consolidateOlderThan(
+      MemoryStore store,
+      MemoryScope scope,
+      String typeId,
+      Duration olderThan,
+      int minimumToFold,
+      Summarizer summarizer,
+      Function<String, float[]> embed,
+      Instant now,
+      int maxFanIn,
+      java.util.function.Consumer<MemoryRecord> onWritten,
+      boolean perOwner) {
     Objects.requireNonNull(onWritten, "onWritten");
     Objects.requireNonNull(typeId, "typeId");
     requireEpisodic(typeId);
@@ -400,7 +438,7 @@ public final class Compaction {
             .filter(record -> record.typeId().equals(typeId))
             .filter(record -> record.validity().recordedAt().isBefore(cutoff))
             .filter(record -> !isClaim(record))
-            .sorted(Comparator.comparing(record -> record.validity().recordedAt()))
+            .sorted(FOLD_ORDER)
             .toList();
     if (old.size() < minimumToFold) {
       return CompactionStats.none(old.size());
@@ -408,7 +446,116 @@ public final class Compaction {
     if (store.compactionRefusal(scope, "consolidate", true, now) != null) {
       return CompactionStats.refused(old.size());
     }
+    var owners = new LinkedHashMap<Owner, List<MemoryRecord>>();
+    for (var record : old) {
+      var owner =
+          perOwner
+              ? new Owner(
+                  new MemoryScope(
+                      scope.tenantId(),
+                      scope.scopeId(),
+                      record.scope().agentId(),
+                      scope.sessionId()),
+                  record.access())
+              : new Owner(scope, null);
+      owners.computeIfAbsent(owner, unused -> new ArrayList<>()).add(record);
+    }
+    var tally = new Tally();
+    for (var entry : owners.entrySet()) {
+      var erased =
+          foldOwner(
+              store,
+              scope,
+              entry.getKey(),
+              entry.getValue(),
+              typeId,
+              minimumToFold,
+              summarizer,
+              embed,
+              now,
+              maxFanIn,
+              onWritten,
+              readEpoch,
+              tally);
+      if (erased) {
+        return new CompactionStats(
+            old.size(),
+            0,
+            tally.folded,
+            tally.written,
+            tally.refusedByPolicy,
+            tally.keptPinned,
+            tally.keptByTrust,
+            true);
+      }
+    }
+    return new CompactionStats(
+        old.size(),
+        0,
+        tally.folded,
+        tally.written,
+        tally.refusedByPolicy,
+        tally.keptPinned,
+        tally.keptByTrust);
+  }
 
+  /**
+   * The order a pass folds in: recorded order, then valid order, and episodes recorded and valid at
+   * one instant (a session promotion admits its turns at one instant) by their text and then id, so
+   * a summariser is handed the same input for the same episodes in every run rather than the
+   * store's iteration order (#574's test fixture surfaced it).
+   */
+  private static final Comparator<MemoryRecord> FOLD_ORDER =
+      Comparator.<MemoryRecord, Instant>comparing(record -> record.validity().recordedAt())
+          .thenComparing(record -> record.validity().validFrom())
+          .thenComparing(MemoryRecord::content)
+          .thenComparing(MemoryRecord::id);
+
+  /**
+   * Whose summary a partition folds into (#574): the scope it is written in and, when folding per
+   * owner, the access policy it carries ({@code null}: the default, as before #574).
+   */
+  private record Owner(
+      MemoryScope scope, com.integrallis.memory.api.security.AccessPolicy access) {}
+
+  /** What the partitions of one pass did, summed. */
+  private static final class Tally {
+    int folded;
+    int written;
+    int keptPinned;
+    int keptByTrust;
+    boolean refusedByPolicy;
+  }
+
+  /**
+   * Folds one owner's memories ({@code old}, oldest first) into summaries in {@code owner}'s scope,
+   * adding what it did to {@code tally}.
+   *
+   * @return whether the summary was refused because the segment was erased while it was computed
+   *     (#317), so the pass stops
+   */
+  private boolean foldOwner(
+      MemoryStore store,
+      MemoryScope scope,
+      Owner owner,
+      List<MemoryRecord> old,
+      String typeId,
+      int minimumToFold,
+      Summarizer summarizer,
+      Function<String, float[]> embed,
+      Instant now,
+      int maxFanIn,
+      java.util.function.Consumer<MemoryRecord> onWritten,
+      long readEpoch,
+      Tally tally) {
+    // The pass was checked against the scope it runs over; the summary is written in the owner's
+    // scope, so that scope's write policy must let CONSOLIDATION admit and retire there too. The
+    // same scope when not folding per owner, where the pass already passed it.
+    if (!owner.scope().equals(scope)
+        && store.compactionRefusal(owner.scope(), "consolidate", true, now) != null) {
+      tally.refusedByPolicy = true;
+      return false;
+    }
     // What the summary may retire is settled before it is written, so it derives only from what it
     // replaces (#268). Pins go first; the summary's trust is then the ceiling of what is left (the
     // weakest source, as Consolidation computes it along derivedFrom), and anything above that
@@ -424,10 +571,10 @@ public final class Compaction {
         unpinned.stream()
             .filter(record -> MemoryStore.compactionKeeps(record, replacementTrust) == null)
             .toList();
-    var keptPinned = old.size() - unpinned.size();
-    var keptByTrust = unpinned.size() - fold.size();
+    tally.keptPinned += old.size() - unpinned.size();
+    tally.keptByTrust += unpinned.size() - fold.size();
     if (fold.size() < minimumToFold) {
-      return new CompactionStats(old.size(), 0, 0, 0, false, keptPinned, keptByTrust);
+      return false;
     }
 
     var chunks = new ArrayList<List<MemoryRecord>>();
@@ -440,7 +587,6 @@ public final class Compaction {
     }
     var written = new ArrayList<MemoryRecord>(chunks.size());
     var retired = new java.util.HashSet<String>();
-    var folded = 0;
     for (var chunk : chunks) {
       var texts = chunk.stream().map(MemoryRecord::content).toList();
       var summary = summarizer.summarize(texts, EPISODE_SUMMARY_INSTRUCTION);
@@ -459,17 +605,19 @@ public final class Compaction {
       // nothing unique, so two segments, or one segment twice, consolidating a type within one
       // millisecond wrote the same id, and the second summary replaced the first. The type is the
       // record's own typeId; the sources are in derivedFrom.
-      var consolidated =
+      var created =
           MemoryRecord.create(
-              "mem-" + java.util.UUID.randomUUID(), scope, typeId, summary, metadata, now);
+              "mem-" + java.util.UUID.randomUUID(), owner.scope(), typeId, summary, metadata, now);
+      // Folding per owner (#574), the summary is readable exactly as its sources are.
+      var consolidated = owner.access() == null ? created : created.withAccess(owner.access());
       try {
         store.remember(consolidated, embed.apply(summary), readEpoch);
       } catch (MemoryStore.StaleErasureEpochException erased) {
         // The sources were erased while the summary was computed: dropped, nothing folded.
-        return new CompactionStats(
-            old.size(), 0, folded, written.size(), false, keptPinned, keptByTrust, true);
+        return true;
       }
       written.add(consolidated);
+      tally.written++;
       for (var record : chunk) {
         var outcome =
             store.retireByCompaction(
@@ -488,18 +636,18 @@ public final class Compaction {
                 consolidated.id());
         retired.add(record.id());
         if (outcome == MemoryStore.CompactionRetirement.RETIRED) {
-          folded++;
+          tally.folded++;
         }
       }
       onWritten.accept(consolidated);
     }
     if (written.isEmpty()) {
-      return new CompactionStats(old.size(), 0, 0, 0, false, keptPinned, keptByTrust);
+      return false;
     }
     // The candidates kept back before any summary (pinned, or above the trust ceiling) still go
     // through the store's gate, so each is a REFUSED journal line naming a summary: the last one
-    // written stands in for the pass. A chunk whose summariser failed is not among them: its
-    // sources stay current, untouched.
+    // written for the same owner stands in for the pass. A chunk whose summariser failed is not
+    // among them: its sources stay current, untouched.
     var foldable = new java.util.HashSet<String>();
     fold.forEach(record -> foldable.add(record.id()));
     var last = written.getLast();
@@ -516,8 +664,7 @@ public final class Compaction {
           replacementTrust,
           last.id());
     }
-    return new CompactionStats(
-        old.size(), 0, folded, written.size(), false, keptPinned, keptByTrust);
+    return false;
   }
 
   /**
