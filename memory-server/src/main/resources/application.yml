@@ -54,8 +54,10 @@ memory:
     principals:
       # The principals file auth=principals reads (#458 S1): JSON, mode 0600, one entry per token
       # (keyId, secretSha256, id, type, tenants, partitions, agents, sources, authorities, ...).
-      # Re-read when it changes, so a revocation needs no restart; a change that does not load
-      # keeps the previous entries. Empty, the default, is required with every other auth mode.
+      # Checked at most once a second and re-read when it changes (permissions included), so a
+      # revocation needs no restart. A change that does not load fails closed: a refused file can
+      # only take away, one that does not parse refuses every token until one loads. Empty, the
+      # default, is required with every other auth mode.
       file: ${MEMORY_PRINCIPALS_FILE:}
     # Where memories live between restarts; empty = in-memory only.
     data-dir: ${MEMORY_DATA_DIR:}

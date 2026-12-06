@@ -307,6 +307,9 @@ public class ConfigController {
     config.put(
         "identityPrincipalsFile",
         identity.principals().map(f -> f.file().toString()).orElse("none"));
+    // Why the last change to the principals file did not load, until one loads (it fails closed).
+    config.put(
+        "identityReloadError", identity.principals().flatMap(f -> f.reloadError()).orElse("none"));
     var caller = com.integrallis.memory.server.access.RequestIdentity.current().binding();
     config.put("callerPrincipal", caller.principal().orElse("asserted"));
     config.put("callerKeyId", caller.keyId().orElse("none"));

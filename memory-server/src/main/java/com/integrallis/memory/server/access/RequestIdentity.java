@@ -74,7 +74,24 @@ public final class RequestIdentity {
           var agent = current().agent(agentId);
           return agent == null ? "" : agent;
         }
+
+        @Override
+        public String tenant(String configured) {
+          return current().toolTenant(configured);
+        }
       };
+
+  /**
+   * Whether a call outside any HTTP request is refused rather than served as asserted: true while a
+   * principals-mode server runs ({@link IdentityResolver#principals}), so nothing in such a server
+   * can reach a route's principal without a credential.
+   */
+  private static volatile boolean refuseOutsideRequests;
+
+  /** Set by the principals resolver while it is in force, and cleared when it closes. */
+  static void setRefuseOutsideRequests(boolean refuse) {
+    refuseOutsideRequests = refuse;
+  }
 
   private final CallerBinding binding;
 
@@ -101,6 +118,10 @@ public final class RequestIdentity {
   private static CallerBinding currentBinding() {
     var attributes = RequestContextHolder.getRequestAttributes();
     if (attributes == null) {
+      if (refuseOutsideRequests) {
+        throw new IdentityRefused(
+            "no request, and identity comes from credentials (memory.server.auth=principals)");
+      }
       return CallerBinding.ASSERTED;
     }
     var binding = attributes.getAttribute(CallerBinding.ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
@@ -171,6 +192,31 @@ public final class RequestIdentity {
     }
     requireTenant(binding, named);
     return named;
+  }
+
+  /**
+   * The tenant the tool catalog acts in (proposal section 4.4: the tenant comes from the binding).
+   * Under asserted identity, the server's configured {@code memory.server.tenant}; under a
+   * credential, its one tenant, or the configured one when it holds several and that is among them.
+   *
+   * @throws IllegalArgumentException when a credential holds several tenants, none the configured
+   */
+  public String toolTenant(String configured) {
+    if (binding.asserted()) {
+      return configured;
+    }
+    var named = binding.tenants().stream().filter(t -> !t.equals(CallerBinding.ANY)).toList();
+    if (named.size() == 1 && !binding.tenants().contains(CallerBinding.ANY)) {
+      return named.getFirst();
+    }
+    if (CallerBinding.allows(binding.tenants(), configured)) {
+      return configured;
+    }
+    throw new IllegalArgumentException(
+        "this credential reaches several tenants and the tool catalog acts in one; none is the"
+            + " server's memory.server.tenant ("
+            + configured
+            + ")");
   }
 
   /**
