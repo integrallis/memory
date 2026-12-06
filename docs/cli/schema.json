@@ -1060,7 +1060,7 @@
     "subcommands" : [ ]
   }, {
     "path" : "memory shell",
-    "description" : "Start an interactive shell with the backend kept open. Commands are the same as the single-shot CLI. Type 'exit' or 'quit' to leave.",
+    "description" : "Start an interactive shell with the backend kept open. Commands are the same as the single-shot CLI, and take the shell's global options as their defaults. Type 'exit' or 'quit' to leave. Words are split as a POSIX shell splits them: quotes group words and a backslash escapes the next character, so quote a Windows path or double its backslashes. Exits 0 when every line succeeded, else with the last failing line's code.",
     "options" : [ {
       "names" : [ "-h", "--help" ],
       "global" : false,

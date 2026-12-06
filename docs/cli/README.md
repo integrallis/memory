@@ -548,16 +548,20 @@ read in code (`ObjectStoreFloor.restoreAt`); the CLI does not carry the AWS SDK.
 An interactive REPL that keeps the backend open. The shell opens the backend once, when it starts,
 runs every command on it and closes it on exit. Embedded, the store directory is created if missing
 and the store lock is held for the whole session, so another `memory` process on the same store
-exits busy (5) until the shell exits; the embedder loads once, on first use.
+exits busy (7) until the shell exits; the embedder loads once, on first use.
 
 JLine 3 provides history (saved to `$MEMORY_HOME/shell-history`, and loaded by the next shell),
 line editing, and tab-completion of commands, options and option values, generated from the same
 parser as the single-shot commands. A line is split into words as a shell would: single and double
-quotes group words (`remember "the deploy key rotates on Fridays"`) and a backslash escapes. A line
-whose `--store`, `--server`, `--profile`, `--tenant`, `--user`, `--agent` or `--insecure-token`
-would select another backend or principal than the shell's is refused as a usage error, and the
-shell carries on (start another shell for that backend); `--output` may differ per line. Type `exit` or `quit` (or `Ctrl-D`) to leave; `Ctrl-C`
-discards the line being typed. The prompt shows `tenant/user(agent)> `.
+quotes group words (`remember "the deploy key rotates on Fridays"`), `""` is an empty argument,
+and a backslash escapes the next character, so quote a Windows path or double its backslashes. A
+line with an unclosed quote is a usage error and is not run. Each line takes the global options
+the shell was started with as its defaults. A line whose `--store`, `--server`, `--profile`,
+`--tenant`, `--user`, `--agent` or `--insecure-token` would select another backend or principal
+than the shell's is refused as a usage error, and the shell carries on (start another shell for
+that backend); `--output` may differ per line. Type `exit` or `quit` (or `Ctrl-D`) to leave;
+`Ctrl-C` discards the line being typed. The shell exits 0 when every line succeeded, otherwise
+with the last failing line's exit code. The prompt shows `tenant/user(agent)> `.
 
 ### `memory schema`
 

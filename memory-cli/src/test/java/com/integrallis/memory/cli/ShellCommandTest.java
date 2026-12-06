@@ -271,7 +271,7 @@ class ShellCommandTest {
 
       assertThat(session.err()).isEmpty();
       assertThat(session.code()).isZero();
-      assertThat(session.out()).contains("\"mode\":\"remote\"").contains("0.0.1-shell");
+      assertThat(session.out()).contains("\"mode\" : \"remote\"").contains("0.0.1-shell");
       assertThat(paths).contains("/api/v1/config");
       // Nothing was opened embedded.
       assertThat(home.resolve("store")).doesNotExist();
@@ -289,6 +289,19 @@ class ShellCommandTest {
     // The shell hands the command the same arguments, so it answers as the single shot did.
     assertThat(session.err()).isEqualTo(single.err());
     assertThat(session.err()).doesNotContain("Missing required");
+  }
+
+  @Test
+  void splitsLikeAPosixShell() {
+    assertThat(ShellCommand.split("remember 'it''s' \"a \\\"b\\\" c\" d\\ e \"\""))
+        .containsExactly("remember", "its", "a \"b\" c", "d e", "");
+    // A Windows path: quoted (double quotes keep a backslash before other characters) or doubled.
+    assertThat(ShellCommand.split("import \"C:\\Users\\me\""))
+        .containsExactly("import", "C:\\Users\\me");
+    assertThat(ShellCommand.split("import 'C:\\Users\\me'"))
+        .containsExactly("import", "C:\\Users\\me");
+    assertThat(ShellCommand.split("import C:\\\\Users")).containsExactly("import", "C:\\Users");
+    assertThat(ShellCommand.split("   ")).isEmpty();
   }
 
   @Test

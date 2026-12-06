@@ -40,13 +40,22 @@ import picocli.CommandLine.Command;
  * <p>The shell opens the backend its settings select once, when it starts, and every command it
  * runs uses that backend; it closes it on exit. Embedded, that means the store directory is created
  * if missing and the store lock is held for the whole session, so another {@code memory} process on
- * the same store exits busy (5) until the shell exits; the embedder is loaded once, on first use.
+ * the same store exits busy (7) until the shell exits; the embedder is loaded once, on first use.
  *
- * <p>Each line is split into words by JLine's parser, which honours single and double quotes and
- * backslash escapes, and is then parsed by the same picocli parser as a single-shot command, so
- * nothing drifts. Tab completes command names, options and option values from that parser. History
- * is kept in {@code $MEMORY_HOME/shell-history}. The REPL loops until {@code exit}, {@code quit} or
- * end of input ({@code Ctrl-D}); {@code Ctrl-C} discards the line being typed.
+ * <p>Each line takes the shell's global options as its defaults (see {@link HeldBackend}), is split
+ * into words by {@link #split(String)}, and is then parsed by the same picocli parser as a
+ * single-shot command, so nothing drifts. Splitting follows the POSIX shell's quoting: whitespace
+ * separates words; inside single quotes nothing is special; inside double quotes a backslash
+ * escapes only {@code "} and itself; elsewhere a backslash escapes the next character, so a Windows
+ * path is quoted or written with doubled backslashes. An empty quoted word ({@code ""}) is an
+ * argument. A line with an unclosed quote, or ending in a backslash, is a usage error and is not
+ * run.
+ *
+ * <p>The shell exits 0 when every line it ran succeeded; otherwise it reports how many failed and
+ * exits with the last failure's code, so a refused or mistyped line is not hidden from a script
+ * that pipes lines into it. Tab completes command names, options and option values from that
+ * parser. History is kept in {@code $MEMORY_HOME/shell-history}. The REPL loops until {@code exit},
+ * {@code quit} or end of input ({@code Ctrl-D}); {@code Ctrl-C} discards the line being typed.
  */
 @Command(
     name = "shell",
@@ -54,7 +63,11 @@ import picocli.CommandLine.Command;
     versionProvider = MemoryCli.Version.class,
     description = {
       "Start an interactive shell with the backend kept open.",
-      "Commands are the same as the single-shot CLI. Type 'exit' or 'quit' to leave."
+      "Commands are the same as the single-shot CLI, and take the shell's global options as"
+          + " their defaults. Type 'exit' or 'quit' to leave.",
+      "Words are split as a POSIX shell splits them: quotes group words and a backslash escapes"
+          + " the next character, so quote a Windows path or double its backslashes.",
+      "Exits 0 when every line succeeded, else with the last failing line's code."
     })
 final class ShellCommand extends SubCommand {
 
@@ -76,8 +89,7 @@ final class ShellCommand extends SubCommand {
       if (backend instanceof EmbeddedBackend embedded) {
         embedded.openForSession();
       }
-      var held =
-          Optional.of(new HeldBackend(backend, settings, invocation.flags().insecureToken()));
+      var held = Optional.of(new HeldBackend(backend, settings, invocation.flags()));
       var reader =
           LineReaderBuilder.builder()
               .terminal(terminal)
@@ -85,8 +97,12 @@ final class ShellCommand extends SubCommand {
               .variable(LineReader.HISTORY_FILE, historyFile)
               .history(new DefaultHistory())
               .completer(new Completion(env))
+              // "!" is text in a memory, not a history event to expand.
+              .option(LineReader.Option.DISABLE_EVENT_EXPANSION, true)
               .build();
 
+      var failed = 0;
+      var lastFailure = ExitCode.OK.code();
       while (true) {
         String line;
         try {
@@ -100,7 +116,19 @@ final class ShellCommand extends SubCommand {
           break;
         }
 
-        var words = words(reader.getParsedLine());
+        List<String> words;
+        try {
+          words = split(line);
+        } catch (CliException unparsable) {
+          CliDocument.writeError(
+              ExitCode.USAGE,
+              unparsable.getMessage() + "; the line was not run",
+              invocation.outputFormatOrHuman(),
+              env.err());
+          failed++;
+          lastFailure = ExitCode.USAGE.code();
+          continue;
+        }
         if (words.isEmpty()) {
           continue;
         }
@@ -113,12 +141,21 @@ final class ShellCommand extends SubCommand {
           continue;
         }
         var exitCode = MemoryCli.run(env, held, words.toArray(String[]::new));
-        if (exitCode == ExitCode.BUSY.code()) {
-          env.err().println("Store is locked by another process; retry when it finishes.");
+        if (exitCode != ExitCode.OK.code()) {
+          failed++;
+          lastFailure = exitCode;
         }
       }
 
       reader.getHistory().save();
+      if (failed > 0) {
+        throw new CliException(
+            exitCode(lastFailure),
+            failed
+                + (failed == 1 ? " line" : " lines")
+                + " in the shell failed; the last exited "
+                + lastFailure);
+      }
     } catch (IOException e) {
       throw new CliException(ExitCode.ERROR, "terminal error: " + e.getMessage());
     }
@@ -128,17 +165,82 @@ final class ShellCommand extends SubCommand {
     return CliDocument.of("shell", fields, "goodbye");
   }
 
-  /** The words of an accepted line, quotes removed; a blank line has none. */
-  private static List<String> words(ParsedLine parsed) {
+  /**
+   * Splits a line into words as a POSIX shell does (see the class description).
+   *
+   * @param line the line as typed
+   * @return its words; a blank line has none
+   * @throws CliException usage when a quote is not closed or the line ends in a backslash
+   */
+  static List<String> split(String line) {
     var words = new ArrayList<String>();
-    if (parsed != null) {
-      for (var word : parsed.words()) {
-        if (!word.isEmpty()) {
-          words.add(word);
+    var word = new StringBuilder();
+    var inWord = false;
+    var i = 0;
+    while (i < line.length()) {
+      var c = line.charAt(i);
+      if (Character.isWhitespace(c)) {
+        if (inWord) {
+          words.add(word.toString());
+          word.setLength(0);
+          inWord = false;
         }
+        i++;
+      } else if (c == '\\') {
+        if (i + 1 >= line.length()) {
+          throw CliException.usage("the line ends in a backslash");
+        }
+        word.append(line.charAt(i + 1));
+        inWord = true;
+        i += 2;
+      } else if (c == '\'' || c == '"') {
+        var close = c == '\'' ? line.indexOf('\'', i + 1) : closingDoubleQuote(line, i + 1);
+        if (close < 0) {
+          throw CliException.usage("missing closing quote (" + c + ")");
+        }
+        for (var j = i + 1; j < close; j++) {
+          var q = line.charAt(j);
+          // Inside double quotes a backslash escapes only a double quote and itself.
+          if (c == '"' && q == '\\' && (line.charAt(j + 1) == '"' || line.charAt(j + 1) == '\\')) {
+            j++;
+            q = line.charAt(j);
+          }
+          word.append(q);
+        }
+        inWord = true;
+        i = close + 1;
+      } else {
+        word.append(c);
+        inWord = true;
+        i++;
       }
     }
+    if (inWord) {
+      words.add(word.toString());
+    }
     return words;
+  }
+
+  /** The index of the double quote closing one opened before {@code from}, or -1. */
+  private static int closingDoubleQuote(String line, int from) {
+    for (var i = from; i < line.length(); i++) {
+      if (line.charAt(i) == '\\') {
+        i++;
+      } else if (line.charAt(i) == '"') {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** The exit code with this number. */
+  private static ExitCode exitCode(int code) {
+    for (var candidate : ExitCode.values()) {
+      if (candidate.code() == code) {
+        return candidate;
+      }
+    }
+    return ExitCode.ERROR;
   }
 
   /** Builds a prompt like "acme/jordan> ". */
