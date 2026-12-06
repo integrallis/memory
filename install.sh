@@ -14,9 +14,12 @@
 #
 # Exit codes:
 #   0  installed (or, with --dry-run, the plan printed)
-#   1  the artifact could not be verified (checksum mismatch, or no way to check it)
+#   1  the artifact could not be verified: a checksum mismatch, a release without checksums.txt
+#      (HTTP 404, or no such file under a file:// URL), an artifact checksums.txt does not list,
+#      or no SHA-256 tool
 #   2  this OS or architecture is not supported, or the command line is wrong
-#   3  any other failure: a download, the install directory, sudo
+#   3  any other failure: a download that failed (any other HTTP status, a server that cannot be
+#      reached, a local file that cannot be read), the install directory, sudo
 #
 # Environment:
 #   PREFIX                    the install prefix when --prefix is not given (default ~/.local)
@@ -54,7 +57,7 @@ while [ "$#" -gt 0 ]; do
       [ "$#" -ge 2 ] || fail 2 "--version needs a release tag"
       VERSION="$2"; shift 2 ;;
     -h|--help)
-      sed -n '2,27p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true
+      sed -n '2,30p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true
       exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -107,17 +110,32 @@ fi
 TARGET="$BINDIR/$TARGET_NAME"
 
 fetch() {
-  # fetch URL FILE: writes the asset at URL to FILE; a nonzero status when it cannot.
+  # fetch URL FILE: writes the asset at URL to FILE. Status 0 when fetched; 1 when the release
+  # does not have it (HTTP 404, or no such file under a file:// URL); 2 for any other failure
+  # (another HTTP status, a server that cannot be reached, a local file that cannot be read).
   case "$1" in
-    file://*) cp "${1#file://}" "$2" 2>/dev/null ;;
+    file://*)
+      [ -e "${1#file://}" ] || return 1
+      cp "${1#file://}" "$2" 2>/dev/null || return 2 ;;
     *)
       if command -v curl >/dev/null 2>&1; then
-        curl -fsSL -o "$2" "$1"
+        http_status=$(curl -sSL -o "$2" -w '%{http_code}' "$1") || http_status="000"
       elif command -v wget >/dev/null 2>&1; then
-        wget -qO "$2" "$1"
+        if wget -q -S -O "$2" "$1" 2>"$2.response"; then
+          http_status="200"
+        elif grep -q 'HTTP/[0-9.]* 404' "$2.response" 2>/dev/null; then
+          http_status="404"
+        else
+          http_status="000"
+        fi
       else
         fail 3 "curl or wget is required to download $1"
-      fi ;;
+      fi
+      case "$http_status" in
+        2??) return 0 ;;
+        404) return 1 ;;
+        *) return 2 ;;
+      esac ;;
   esac
 }
 
@@ -157,15 +175,27 @@ trap 'exit 3' HUP INT TERM
 
 echo "Downloading memory $VERSION for $OS/$ARCH..."
 
-fetch "$DOWNLOAD_URL/checksums.txt" "$WORK/checksums.txt" \
-  || fail 1 "cannot verify the download: the release has no checksums.txt at $DOWNLOAD_URL; nothing was installed"
+status=0
+fetch "$DOWNLOAD_URL/checksums.txt" "$WORK/checksums.txt" || status=$?
+if [ "$status" -eq 1 ]; then
+  fail 1 "cannot verify the download: the release has no checksums.txt at $DOWNLOAD_URL; nothing was installed"
+elif [ "$status" -ne 0 ]; then
+  fail 3 "download failed: could not fetch checksums.txt from $DOWNLOAD_URL; nothing was installed"
+fi
 
 ASSET="$BINARY"
-if ! fetch "$DOWNLOAD_URL/$BINARY" "$WORK/asset"; then
+status=0
+fetch "$DOWNLOAD_URL/$BINARY" "$WORK/asset" || status=$?
+if [ "$status" -eq 1 ]; then
   echo "No native image $BINARY in $VERSION; trying the JVM jar..." >&2
   ASSET="$FALLBACK"
-  fetch "$DOWNLOAD_URL/$FALLBACK" "$WORK/asset" \
-    || fail 3 "could not download $BINARY or $FALLBACK from $DOWNLOAD_URL"
+  status=0
+  fetch "$DOWNLOAD_URL/$FALLBACK" "$WORK/asset" || status=$?
+fi
+if [ "$status" -eq 1 ]; then
+  fail 3 "download failed: the release has neither $BINARY nor $FALLBACK at $DOWNLOAD_URL"
+elif [ "$status" -ne 0 ]; then
+  fail 3 "download failed: could not fetch $ASSET from $DOWNLOAD_URL"
 fi
 
 # The checksum checksums.txt lists for the asset: lines are "HASH  NAME" (or "HASH *NAME").
