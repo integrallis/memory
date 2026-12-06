@@ -217,6 +217,11 @@ public final class MemoryStore implements AutoCloseable {
   private final VectorIndex index;
   private final Optional<TextIndex> textIndex;
   private final Fusion fusion;
+
+  /** What adaptive fusion's gate saw and decided, per channel, across recalls (#12). */
+  private final com.integrallis.memory.core.retrieval.AdaptiveGateLog adaptiveGates =
+      new com.integrallis.memory.core.retrieval.AdaptiveGateLog();
+
   private final RecencyModel recency = RecencyModel.defaults();
   private final RetrievalSettings settings;
 
@@ -585,6 +590,22 @@ public final class MemoryStore implements AutoCloseable {
       throw new IllegalArgumentException("rerankOverFetch must be at least 1");
     }
     this.rerankOverFetch = rerankOverFetch;
+  }
+
+  /**
+   * Adaptive fusion's gate as recalls have exercised it (#12), for {@code /api/v1/config}: the
+   * rule, how many recalls were fused, how many zeroed a channel or found every channel flat, each
+   * channel's mean and standard deviation of weight, and the last fusion's inputs (each channel's
+   * top, second and lowest score, its size, its separation and its weight). Only {@code gate = off
+   * (fusion=<type>)} under any other fusion. Counts since this store was opened.
+   */
+  public java.util.Map<String, String> fusionGate() {
+    if (!(fusion instanceof AdaptiveFusion)) {
+      return java.util.Map.of(
+          "gate",
+          "off (fusion=" + settings.fusionType().name().toLowerCase(java.util.Locale.ROOT) + ")");
+    }
+    return adaptiveGates.describe();
   }
 
   /**
@@ -8069,7 +8090,18 @@ public final class MemoryStore implements AutoCloseable {
           ranking -> ranking.stream().filter(hit -> mayRead.test(hit.id())).toList());
     }
     var pool = Math.max(1, rankings.stream().mapToInt(List::size).sum());
-    var fused = rankings.size() == 1 ? rankings.getFirst() : fusion.fuse(rankings, pool);
+    List<ScoredId> fused;
+    if (rankings.size() == 1) {
+      fused = rankings.getFirst();
+    } else if (fusion instanceof AdaptiveFusion adaptive) {
+      // #12: the gate's inputs for this query, recorded beside the channels they came from, so
+      // /config reports what the weights were derived from and what they were.
+      var gate = AdaptiveFusion.gate(rankings);
+      adaptiveGates.record(retrieved.channels(), gate);
+      fused = adaptive.fuse(rankings, pool, gate);
+    } else {
+      fused = fusion.fuse(rankings, pool);
+    }
     // #71's explain: each channel's ranking as it entered fusion, after unreadable records left
     // it, and the fused order, on the trace a caller asked for (the one #519's manifest uses).
     var signals = access.trace();

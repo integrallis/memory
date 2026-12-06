@@ -750,10 +750,15 @@ public record RetrievalSettings(
     var quota = trustQuota < 1.0 ? " trustQuota=" + trustQuota : "";
     var profile =
         profileCapTokens > 0 ? " profile=" + profileCapTokens + " cadence=" + profileCadence : "";
+    // Adaptive fusion (#12) weighs each channel per query from that channel's own scores: its top,
+    // second and lowest. The gate takes no setting, so this names the inputs; the per-query values
+    // and the weights they gave are reported beside it (/api/v1/config fusion.gate.*).
     var fusion =
-        fusionType != FusionType.RRF
-            ? " fusion=" + fusionType.name().toLowerCase(java.util.Locale.ROOT)
-            : "";
+        switch (fusionType) {
+          case RRF -> "";
+          case ADAPTIVE -> " fusion=adaptive gate=separation(top,second,min)";
+          default -> " fusion=" + fusionType.name().toLowerCase(java.util.Locale.ROOT);
+        };
     // The smoothing constant belongs to rank fusion: printed for RRF only, where it applies.
     var rrfK = fusionType == FusionType.RRF ? " rrfK=" + fusionSmoothing : "";
     return "%s floor=%.2f overFetch=%d%s recency=%s diversity=%s"

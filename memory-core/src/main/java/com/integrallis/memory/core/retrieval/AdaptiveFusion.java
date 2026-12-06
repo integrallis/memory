@@ -39,6 +39,36 @@ import java.util.Objects;
  */
 public final class AdaptiveFusion implements Fusion {
 
+  /** The gate's rule, as {@code /api/v1/config} names it. */
+  public static final String RULE = "separation (top-second)/(top-min) per channel";
+
+  /**
+   * One channel's gate inputs for one query, and what they gave.
+   *
+   * @param size how many candidates the channel returned
+   * @param top its best score
+   * @param second its second-best score; {@code NaN} when it returned fewer than two
+   * @param min its lowest score
+   * @param separation {@code (top - second) / (top - min)}: 0 for a flat or empty channel, and for
+   *     a single candidate, which has no range
+   * @param weight the separation normalised over the channels, or the equal share when every
+   *     channel is flat
+   */
+  public record Channel(
+      int size, double top, double second, double min, double separation, double weight) {}
+
+  /**
+   * The gate for one query: each channel's inputs and weight, in the order the rankings came.
+   *
+   * @param channels one per ranking
+   * @param allFlat every channel's separation was 0, so the non-empty channels share equally
+   */
+  public record Gate(List<Channel> channels, boolean allFlat) {
+    public Gate {
+      channels = List.copyOf(channels);
+    }
+  }
+
   /**
    * Fuses {@code rankings} into the {@code k} best candidates.
    *
@@ -47,17 +77,28 @@ public final class AdaptiveFusion implements Fusion {
   @Override
   public List<ScoredId> fuse(List<List<ScoredId>> rankings, int k) {
     Objects.requireNonNull(rankings, "rankings");
-    if (k <= 0) {
-      throw new IllegalArgumentException("k must be positive: " + k);
-    }
+    return fuse(rankings, k, gate(rankings));
+  }
 
-    // Compute per-channel weight from score separation.
-    var weights = new double[rankings.size()];
+  /**
+   * Each channel's weight from its own score separation for this query: {@code (top - second) /
+   * (top - min)}, normalised to sum to 1; a flat or empty channel gets 0, as does a single
+   * candidate (it has no range), and when every channel is flat the non-empty ones share equally.
+   */
+  public static Gate gate(List<List<ScoredId>> rankings) {
+    Objects.requireNonNull(rankings, "rankings");
+    var separations = new double[rankings.size()];
+    var tops = new double[rankings.size()];
+    var seconds = new double[rankings.size()];
+    var mins = new double[rankings.size()];
     double totalWeight = 0.0;
     for (int i = 0; i < rankings.size(); i++) {
       var ranking = rankings.get(i);
+      tops[i] = Double.NaN;
+      seconds[i] = Double.NaN;
+      mins[i] = Double.NaN;
       if (ranking == null || ranking.isEmpty()) {
-        weights[i] = 0.0;
+        separations[i] = 0.0;
         continue;
       }
       var sorted =
@@ -67,21 +108,28 @@ public final class AdaptiveFusion implements Fusion {
               .toList();
       double top = sorted.get(0).score();
       double min = sorted.stream().mapToDouble(ScoredId::score).min().orElse(top);
+      tops[i] = top;
+      mins[i] = min;
       double range = top - min;
-      if (range == 0.0 || sorted.size() == 1) {
-        // Degenerate (all equal) or single-item: the latter is fully discriminating.
-        weights[i] = range == 0.0 ? 0.0 : 1.0;
-      } else {
-        double second = sorted.get(1).score();
-        weights[i] = (top - second) / range;
+      if (sorted.size() > 1) {
+        seconds[i] = sorted.get(1).score();
       }
-      totalWeight += weights[i];
+      if (range == 0.0 || sorted.size() == 1) {
+        // Degenerate (all equal) or single-item. A single item has no range either, so it is
+        // weighted 0 too, as this fusion has always done.
+        separations[i] = range == 0.0 ? 0.0 : 1.0;
+      } else {
+        separations[i] = (top - seconds[i]) / range;
+      }
+      totalWeight += separations[i];
     }
 
     // Normalise weights so they sum to 1; if every weight is 0, fall back to equal weights.
-    if (totalWeight > 0.0) {
+    var weights = new double[rankings.size()];
+    var allFlat = totalWeight == 0.0;
+    if (!allFlat) {
       for (int i = 0; i < weights.length; i++) {
-        weights[i] /= totalWeight;
+        weights[i] = separations[i] / totalWeight;
       }
     } else {
       int nonEmpty = 0;
@@ -99,6 +147,38 @@ public final class AdaptiveFusion implements Fusion {
         }
       }
     }
+    var channels = new ArrayList<Channel>(rankings.size());
+    for (int i = 0; i < rankings.size(); i++) {
+      var ranking = rankings.get(i);
+      channels.add(
+          new Channel(
+              ranking == null ? 0 : ranking.size(),
+              tops[i],
+              seconds[i],
+              mins[i],
+              separations[i],
+              weights[i]));
+    }
+    return new Gate(channels, allFlat);
+  }
+
+  /**
+   * Fuses {@code rankings} into the {@code k} best candidates under a gate computed for them by
+   * {@link #gate}.
+   *
+   * @throws IllegalArgumentException if {@code k} is not positive, or the gate is for a different
+   *     number of rankings
+   */
+  public List<ScoredId> fuse(List<List<ScoredId>> rankings, int k, Gate gate) {
+    Objects.requireNonNull(rankings, "rankings");
+    Objects.requireNonNull(gate, "gate");
+    if (k <= 0) {
+      throw new IllegalArgumentException("k must be positive: " + k);
+    }
+    if (gate.channels().size() != rankings.size()) {
+      throw new IllegalArgumentException(
+          "a gate for " + gate.channels().size() + " rankings, given " + rankings.size());
+    }
 
     // Weighted additive fusion using min-max normalisation per channel.
     Map<String, Double> fused = new HashMap<>();
@@ -110,6 +190,7 @@ public final class AdaptiveFusion implements Fusion {
       if (ranking == null || ranking.isEmpty()) {
         continue;
       }
+      var weight = gate.channels().get(i).weight();
       var min = ranking.stream().mapToDouble(ScoredId::score).min().orElse(0.0);
       var max = ranking.stream().mapToDouble(ScoredId::score).max().orElse(1.0);
       var range = max - min;
@@ -118,7 +199,7 @@ public final class AdaptiveFusion implements Fusion {
         var id = scored.id();
         if (counted.add(id)) {
           var norm = range == 0.0 ? 1.0 : (scored.score() - min) / range;
-          fused.merge(id, norm * weights[i], Double::sum);
+          fused.merge(id, norm * weight, Double::sum);
         }
       }
     }
