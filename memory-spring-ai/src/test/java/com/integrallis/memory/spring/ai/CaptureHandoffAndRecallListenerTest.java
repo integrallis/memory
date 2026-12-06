@@ -54,7 +54,6 @@ class CaptureHandoffAndRecallListenerTest {
   private static final MemoryScope JORDAN = MemoryScope.of("acme", "jordan");
   private static final MemoryScope SESSION = JORDAN.withSession("s1");
   private static final Principal SELF = Principal.user("jordan", "acme");
-  private static final String ELSEWHERE = "captured-elsewhere";
 
   private static final Embedder EMBEDDER =
       new Embedder() {
@@ -103,38 +102,171 @@ class CaptureHandoffAndRecallListenerTest {
         }
       };
 
+  /** The context key under which a test call asks the other path to capture it. */
+  private static final String CLAIM = "other-path-captures";
+
+  /** What the other path captured, by call: the user turn it wrote and when. */
+  private final java.util.concurrent.ConcurrentHashMap<String, MemoryMessage> claimed =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * Another capture path inside the chain, as Spring AI Session's turn advisor on a decorated
+   * service is (#446 review): when a call asks it to, it writes the user turn into working memory
+   * itself, before the model runs.
+   */
+  final class OtherPath
+      implements org.springframework.ai.chat.client.advisor.api.CallAdvisor,
+          org.springframework.ai.chat.client.advisor.api.StreamAdvisor {
+    @Override
+    public org.springframework.ai.chat.client.ChatClientResponse adviseCall(
+        org.springframework.ai.chat.client.ChatClientRequest request,
+        org.springframework.ai.chat.client.advisor.api.CallAdvisorChain chain) {
+      writeIfAsked(request);
+      return chain.nextCall(request);
+    }
+
+    @Override
+    public Flux<org.springframework.ai.chat.client.ChatClientResponse> adviseStream(
+        org.springframework.ai.chat.client.ChatClientRequest request,
+        org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain chain) {
+      writeIfAsked(request);
+      return chain.nextStream(request);
+    }
+
+    private void writeIfAsked(org.springframework.ai.chat.client.ChatClientRequest request) {
+      if (request.context().containsKey(CLAIM)) {
+        var text = request.prompt().getUserMessage().getText();
+        var turn = MemoryMessage.user(text, Instant.now()).withId("other-" + text);
+        sessions.append(SESSION, turn, Instant.now());
+        claimed.put(text, turn);
+      }
+    }
+
+    @Override
+    public String getName() {
+      return "other-path";
+    }
+
+    @Override
+    public int getOrder() {
+      return ConversationCaptureAdvisor.DEFAULT_ORDER + 50;
+    }
+  }
+
+  /** The hand-off the session module installs, for the test's other path. */
+  private final ConversationCaptureAdvisor.CapturedElsewhere handOff =
+      new ConversationCaptureAdvisor.CapturedElsewhere() {
+        @Override
+        public boolean mayCapture(Map<String, Object> context, List<String> advisorsAhead) {
+          return advisorsAhead.contains(OtherPath.class.getName());
+        }
+
+        @Override
+        public java.util.Optional<ConversationCaptureAdvisor.CapturedElsewhere.Captured> captured(
+            Map<String, Object> context, Instant since) {
+          return claimed.values().stream()
+              .filter(turn -> !turn.createdAt().isBefore(since))
+              .findFirst()
+              .map(
+                  turn -> new ConversationCaptureAdvisor.CapturedElsewhere.Captured(SESSION, turn));
+        }
+      };
+
   private ConversationCaptureAdvisor capture() {
     return ConversationCaptureAdvisor.builder()
         .sessions(sessions)
         .session(SESSION)
-        .capturedElsewhere(context -> context.containsKey(ELSEWHERE))
+        .capturedElsewhere(handOff)
         .build();
   }
 
+  private List<MemoryMessage> turns() {
+    return sessions.get(SESSION, Instant.now()).map(m -> m.messages()).orElse(List.of());
+  }
+
   private List<String> transcript() {
-    return sessions.get(SESSION, Instant.now()).map(m -> m.messages()).orElse(List.of()).stream()
-        .map(MemoryMessage::content)
-        .toList();
+    return turns().stream().map(MemoryMessage::content).toList();
   }
 
   @Test
-  void aCallCapturedElsewhereIsLeftAloneAndAnyOtherIsCaptured() {
-    var client = ChatClient.builder(model).defaultAdvisors(capture()).build();
+  void aCallTheOtherPathCapturedIsLeftToItByCallAndByStream() {
+    var client = ChatClient.builder(model).defaultAdvisors(capture(), new OtherPath()).build();
 
-    client
-        .prompt()
-        .user("by call, elsewhere")
-        .advisors(a -> a.param(ELSEWHERE, true))
-        .call()
-        .content();
-    client.prompt().user("by stream, elsewhere").advisors(a -> a.param(ELSEWHERE, true)).stream()
+    client.prompt().user("by call").advisors(a -> a.param(CLAIM, true)).call().content();
+    claimed.clear();
+    client.prompt().user("by stream").advisors(a -> a.param(CLAIM, true)).stream()
         .content()
         .blockLast();
-    assertThat(transcript()).isEmpty();
+
+    // Only the other path's user turns: the advisor wrote neither turn of either call.
+    assertThat(turns())
+        .extracting(MemoryMessage::id)
+        .containsExactly("other-by call", "other-by stream");
+  }
+
+  @Test
+  void whenTheOtherPathIsInTheChainButDidNotCaptureTheAdvisorCapturesOnce() {
+    // A chain that holds the other path, which did not capture this call (Spring AI's session
+    // advisors on a service memory does not decorate): the advisor must, once.
+    var client = ChatClient.builder(model).defaultAdvisors(capture(), new OtherPath()).build();
 
     client.prompt().user("by call").call().content();
     client.prompt().user("by stream").stream().content().blockLast();
+
     assertThat(transcript()).containsExactly("by call", "Ack.", "by stream", "Ack.");
+  }
+
+  @Test
+  void aChainWithoutTheOtherPathIsCapturedAsAlways() {
+    var client = ChatClient.builder(model).defaultAdvisors(capture()).build();
+
+    client.prompt().user("by call").advisors(a -> a.param(CLAIM, true)).call().content();
+
+    assertThat(transcript()).containsExactly("by call", "Ack.");
+  }
+
+  /** A model whose every call fails. */
+  private final ChatModel failing =
+      new ChatModel() {
+        @Override
+        public ChatResponse call(Prompt prompt) {
+          throw new IllegalStateException("model down");
+        }
+      };
+
+  @Test
+  void aFailedCallMarksTheTurnTheOtherPathCapturedFailed() {
+    var client = ChatClient.builder(failing).defaultAdvisors(capture(), new OtherPath()).build();
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                client.prompt().user("asked").advisors(a -> a.param(CLAIM, true)).call().content())
+        .hasMessageContaining("model down");
+
+    assertThat(turns())
+        .singleElement()
+        .satisfies(
+            turn -> {
+              assertThat(turn.id()).isEqualTo("other-asked");
+              assertThat(turn.isFailed()).isTrue();
+            });
+  }
+
+  @Test
+  void aFailedCallTheOtherPathDidNotCaptureIsRecordedFailedByTheAdvisor() {
+    var client = ChatClient.builder(failing).defaultAdvisors(capture(), new OtherPath()).build();
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> client.prompt().user("asked").call().content())
+        .hasMessageContaining("model down");
+
+    assertThat(turns())
+        .singleElement()
+        .satisfies(
+            turn -> {
+              assertThat(turn.content()).isEqualTo("asked");
+              assertThat(turn.isFailed()).isTrue();
+            });
   }
 
   @Test
