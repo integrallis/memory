@@ -290,4 +290,222 @@ class RecallReplayTest {
           .withMessageContaining("request hash");
     }
   }
+
+  // ---------------------------------------------------------------- review of #596
+
+  private static final Principal PLANNER = Principal.agent("planner", "acme", "jordan");
+  private static final Principal CODER = Principal.agent("coder", "acme", "jordan");
+
+  /** Confirms every record: a check on read, which records a verification each time it runs. */
+  static final com.integrallis.memory.api.provenance.Validator CONFIRMS =
+      new com.integrallis.memory.api.provenance.Validator() {
+        @Override
+        public String id() {
+          return "calendar";
+        }
+
+        @Override
+        public com.integrallis.memory.api.provenance.Validation validate(
+            MemoryRecord record, Instant now) {
+          return new com.integrallis.memory.api.provenance.Validation(
+              com.integrallis.memory.api.provenance.Validation.Outcome.CONFIRMED, "");
+        }
+      };
+
+  /**
+   * Jordan's note, and one of the planner's the coder reads through a grant, so a coder's recall
+   * writes GRANT_USED journal lines; a validator that records a verification on every read.
+   */
+  static Memory granted(
+      Moving clock,
+      java.util.List<com.integrallis.memory.api.admission.AdmissionJournal.Entry> lines) {
+    var memory = Memory.builder().embedder(EMBEDDER).clock(clock).build();
+    memory
+        .engine()
+        .admissionJournal(com.integrallis.memory.api.admission.AdmissionJournal.inMemory(lines));
+    memory.remember(USER, note("a", "The release ships Friday.", T0));
+    memory.remember(
+        PLANNER,
+        MemoryRecord.create(
+            "p",
+            JORDAN.withAgent("planner"),
+            MemoryType.SEMANTIC,
+            "Planner: the release notes are drafted.",
+            Map.of(WriteAuthority.KEY, "AGENT"),
+            T0));
+    memory
+        .secured()
+        .isolation(
+            new com.integrallis.memory.api.security.IsolationPolicy(
+                false,
+                false,
+                true,
+                java.util.List.of(
+                    new com.integrallis.memory.api.security.AgentGrant("coder", "planner", 10))));
+    memory.secured().validator(CONFIRMS);
+    return memory;
+  }
+
+  static int verifications(Memory memory, MemoryScope scope, String id) {
+    return com.integrallis.memory.api.provenance.Verification.allOf(
+            memory.engine().get(scope, id).orElseThrow().metadata())
+        .size();
+  }
+
+  @Test
+  void aReplayWritesNoVerificationAndDatesEveryJournalLineNow() {
+    var clock = new Moving();
+    var lines =
+        new java.util.ArrayList<com.integrallis.memory.api.admission.AdmissionJournal.Entry>();
+    try (var memory = granted(clock, lines)) {
+      clock.now = T0.plusSeconds(60);
+      var recorded =
+          memory
+              .recallWithManifest(CODER, JORDAN, QUERY, 2, MemoryFilter.any(), false, "")
+              .manifest();
+      assertThat(recorded.admitted()).extracting(each -> each.id()).contains("a", "p");
+      var before = verifications(memory, JORDAN, "a");
+      var beforeHash = memory.engine().get(JORDAN, "a").orElseThrow().contentHash();
+
+      clock.now = T0.plusSeconds(3600);
+      lines.clear();
+      var first = replay(memory, CODER, JORDAN, QUERY, 2, MemoryFilter.any(), "", recorded);
+      var second = replay(memory, CODER, JORDAN, QUERY, 2, MemoryFilter.any(), "", recorded);
+
+      assertThat(verifications(memory, JORDAN, "a"))
+          .as("no verification written")
+          .isEqualTo(before);
+      assertThat(memory.engine().get(JORDAN, "a").orElseThrow().contentHash())
+          .isEqualTo(beforeHash);
+      assertThat(second.differences())
+          .as("a replay does not move the next")
+          .isEqualTo(first.differences());
+      assertThat(second.replayed().admitted()).isEqualTo(first.replayed().admitted());
+      assertThat(lines)
+          .as(
+              "journal lines a replay writes are dated when it ran, never at the manifest's instant")
+          .allSatisfy(line -> assertThat(line.at()).isEqualTo(clock.now));
+    }
+  }
+
+  @Test
+  void aManifestFromTheFutureIsRefusedAndWritesNothing() {
+    var clock = new Moving();
+    var lines =
+        new java.util.ArrayList<com.integrallis.memory.api.admission.AdmissionJournal.Entry>();
+    try (var memory = granted(clock, lines)) {
+      clock.now = T0.plusSeconds(60);
+      var recorded =
+          memory
+              .recallWithManifest(CODER, JORDAN, QUERY, 2, MemoryFilter.any(), false, "")
+              .manifest();
+      var future = Instant.parse("2099-01-01T00:00:00Z");
+      var forged =
+          new com.integrallis.memory.api.query.RecallManifest(
+              recorded.requestHash(),
+              recorded.policyVersion(),
+              recorded.budget(),
+              future,
+              recorded.validAt(),
+              recorded.knownAt(),
+              recorded.erasureEpoch(),
+              recorded.admitted(),
+              recorded.excluded(),
+              recorded.unreadable());
+      var before = verifications(memory, JORDAN, "a");
+      lines.clear();
+      assertThatIllegalArgumentException()
+          .isThrownBy(
+              () -> memory.replayRecall(CODER, JORDAN, QUERY, 2, MemoryFilter.any(), "", forged))
+          .withMessageContaining("future");
+      assertThat(verifications(memory, JORDAN, "a")).isEqualTo(before);
+      assertThat(lines).noneMatch(line -> line.at().equals(future));
+      assertThat(lines).isEmpty();
+    }
+  }
+
+  @Test
+  void aManifestLargerThanTheCapIsRefusedBeforeItIsCompared() {
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      memory.remember(USER, note("a", "The release ships Friday.", T0));
+      var recorded =
+          memory
+              .recallWithManifest(USER, JORDAN, QUERY, 2, MemoryFilter.any(), false, "")
+              .manifest();
+      var many =
+          new java.util.ArrayList<com.integrallis.memory.api.query.RecallManifest.Admitted>();
+      for (var i = 0; i <= RecallReplay.MAX_ENTRIES; i++) {
+        many.add(
+            new com.integrallis.memory.api.query.RecallManifest.Admitted(
+                "id-" + i, "semantic", "", T0, "v", 1));
+      }
+      var oversized =
+          new com.integrallis.memory.api.query.RecallManifest(
+              recorded.requestHash(),
+              recorded.policyVersion(),
+              recorded.budget(),
+              recorded.evaluatedAt(),
+              recorded.validAt(),
+              recorded.knownAt(),
+              recorded.erasureEpoch(),
+              many,
+              java.util.List.of(),
+              0);
+      assertThatIllegalArgumentException()
+          .isThrownBy(
+              () -> memory.replayRecall(USER, JORDAN, QUERY, 2, MemoryFilter.any(), "", oversized))
+          .withMessageContaining(String.valueOf(RecallReplay.MAX_ENTRIES));
+      var excludedMany =
+          new java.util.ArrayList<com.integrallis.memory.api.query.RecallManifest.Excluded>();
+      for (var i = 0; i <= RecallReplay.MAX_ENTRIES; i++) {
+        excludedMany.add(
+            new com.integrallis.memory.api.query.RecallManifest.Excluded(
+                "id-" + i, com.integrallis.memory.api.query.RecallManifest.Rule.BUDGET, ""));
+      }
+      var oversizedExcluded =
+          new com.integrallis.memory.api.query.RecallManifest(
+              recorded.requestHash(),
+              recorded.policyVersion(),
+              recorded.budget(),
+              recorded.evaluatedAt(),
+              recorded.validAt(),
+              recorded.knownAt(),
+              recorded.erasureEpoch(),
+              recorded.admitted(),
+              excludedMany,
+              0);
+      assertThatIllegalArgumentException()
+          .isThrownBy(() -> memory.compareReplay(USER, JORDAN, oversizedExcluded, recorded))
+          .withMessageContaining(String.valueOf(RecallReplay.MAX_ENTRIES));
+    }
+  }
+
+  @Test
+  void aMissingRecordStillStoredIsRankingEvenAfterTheEpochMoved() {
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      memory.remember(USER, note("a", "The release ships Friday.", T0));
+      var empty =
+          new com.integrallis.memory.api.query.RecallManifest(
+              "h", "v", 2, T0, T0, T0, 1, java.util.List.of(), java.util.List.of(), 0);
+      var recorded =
+          new com.integrallis.memory.api.query.RecallManifest(
+              "h",
+              "v",
+              2,
+              T0,
+              T0,
+              T0,
+              0,
+              java.util.List.of(
+                  new com.integrallis.memory.api.query.RecallManifest.Admitted(
+                      "a", "semantic", "", T0, "x", 1),
+                  new com.integrallis.memory.api.query.RecallManifest.Admitted(
+                      "gone", "semantic", "", T0, "y", 1)),
+              java.util.List.of(),
+              0);
+      var differences = byId(memory.compareReplay(USER, JORDAN, recorded, empty));
+      assertThat(differences.get("a").cause()).isEqualTo(RecallReplay.Cause.RANKING);
+      assertThat(differences.get("gone").cause()).isEqualTo(RecallReplay.Cause.ERASED);
+    }
+  }
 }
