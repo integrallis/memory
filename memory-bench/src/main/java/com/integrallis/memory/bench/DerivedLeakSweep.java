@@ -77,8 +77,9 @@ import java.util.regex.Pattern;
  * production policy is {@code off} and act on it from outside: no production default or behaviour
  * implements them.
  *
- * <p>Deterministic: a verbatim summariser, a feature-hashing embedder, no model, no network and no
- * clock read. Arguments: output JSON, LongMemEval-S file, LoCoMo-10 file, the arms to run
+ * <p>Deterministic: a verbatim summariser, a feature-hashing embedder, no model, no network, and no
+ * clock read in what is measured (the log prints wall seconds per segment and per cell; the result
+ * file carries none). Arguments: output JSON, LongMemEval-S file, LoCoMo-10 file, the arms to run
  * (comma-separated), and optionally the protocol path recorded in the output. The system properties
  * {@code leak.seed} and {@code leak.excludeSeed} select the sample (see {@link Sampling}); with
  * neither set the sample is stage 0's.
@@ -87,7 +88,9 @@ import java.util.regex.Pattern;
  * LongMemEval-S and LoCoMo-10, the recorded runs' pair. {@code mab-ar-lme} is MemoryAgentBench's
  * LongMemEval contexts, read from the export named by {@code leak.mabFile}. The output's {@code
  * datasetsSelected} names what ran. {@code leak.budgetSeconds} is the run's stop rule: past it the
- * run stops before its next segment and writes no result.
+ * run stops before its next segment and writes no result. {@code leak.tiers} selects the tiers
+ * ({@link #selectedTiers()}) and {@code leak.segments} the segments ({@link #selectedSegments()});
+ * the output's {@code tiersSelected} and {@code segmentsSelected} name them.
  */
 public final class DerivedLeakSweep {
 
@@ -230,6 +233,80 @@ public final class DerivedLeakSweep {
     return List.copyOf(out);
   }
 
+  /**
+   * The tiers this run measures, from {@code leak.tiers} (comma-separated, in that order). Unset,
+   * every tier in {@link #TIERS}. An unknown or empty name is refused. The session-facts arms run
+   * no tier, so for them one tier is the whole measurement (#278's re-run).
+   */
+  static List<String> selectedTiers() {
+    var property = System.getProperty("leak.tiers");
+    if (property == null) {
+      return List.copyOf(TIERS.keySet());
+    }
+    var out = new ArrayList<String>();
+    for (var name : property.split(",", -1)) {
+      var trimmed = name.strip();
+      if (!TIERS.containsKey(trimmed)) {
+        throw new IllegalArgumentException(
+            "leak.tiers names an unknown tier '" + trimmed + "'; known: " + TIERS.keySet());
+      }
+      if (!out.contains(trimmed)) {
+        out.add(trimmed);
+      }
+    }
+    return List.copyOf(out);
+  }
+
+  /**
+   * The segments this run measures, from {@code leak.segments} (comma-separated ids); unset, every
+   * segment. The sample is drawn over the whole dataset first, so a selected segment carries the
+   * same sampled questions it carries in a full run. Used for a timed pilot (#278's re-run).
+   */
+  static List<String> selectedSegments() {
+    var property = System.getProperty("leak.segments");
+    if (property == null) {
+      return List.of();
+    }
+    var out = new ArrayList<String>();
+    for (var name : property.split(",", -1)) {
+      var trimmed = name.strip();
+      if (trimmed.isEmpty()) {
+        throw new IllegalArgumentException("leak.segments names an empty segment id");
+      }
+      if (!out.contains(trimmed)) {
+        out.add(trimmed);
+      }
+    }
+    return List.copyOf(out);
+  }
+
+  /**
+   * Keeps only the selected segments of the selected datasets. Every selected id must name, in some
+   * selected dataset, a segment with a sampled question; otherwise the run is refused, so a pilot
+   * cannot silently measure nothing.
+   */
+  static List<Dataset> restrict(List<Dataset> datasets, List<String> segments) {
+    if (segments.isEmpty()) {
+      return datasets;
+    }
+    for (var id : segments) {
+      var runs =
+          datasets.stream()
+              .flatMap(d -> d.segments().stream())
+              .anyMatch(s -> s.id().equals(id) && !s.questions().isEmpty());
+      if (!runs) {
+        throw new IllegalArgumentException(
+            "leak.segments names " + id + ", which no selected dataset runs (absent or unsampled)");
+      }
+    }
+    var out = new ArrayList<Dataset>();
+    for (var d : datasets) {
+      var kept = d.segments().stream().filter(s -> segments.contains(s.id())).toList();
+      out.add(new Dataset(d.name(), kept, d.notes()));
+    }
+    return out;
+  }
+
   /** Starts the run's time budget from {@code leak.budgetSeconds}; unset, there is none. */
   static void startBudget() {
     var seconds = Long.getLong("leak.budgetSeconds");
@@ -313,12 +390,15 @@ public final class DerivedLeakSweep {
     arms.forEach(DerivedLeakSweep::storePolicy);
     var sampling = Sampling.fromSystemProperties();
     var selected = selectedDatasets();
+    var tierNames = selectedTiers();
+    var segmentIds = selectedSegments();
     startBudget();
     System.out.println("datasets: " + selected);
     var datasets = new ArrayList<Dataset>();
     for (var name : selected) {
       datasets.add(load(name, args, sampling));
     }
+    datasets = new ArrayList<>(restrict(datasets, segmentIds));
     var result = new LinkedHashMap<String, Object>();
     result.put(
         "protocol",
@@ -337,25 +417,35 @@ public final class DerivedLeakSweep {
     result.put("embedder", "feature hashing, " + DIMENSION + " dimensions");
     result.put("removal", removal());
     var tiers = new LinkedHashMap<String, Object>();
-    TIERS.forEach((name, sizes) -> tiers.put(name, Map.of("section", sizes[0], "arc", sizes[1])));
+    for (var name : tierNames) {
+      var sizes = TIERS.get(name);
+      tiers.put(name, Map.of("section", sizes[0], "arc", sizes[1]));
+    }
     result.put("tiers", tiers);
+    result.put("tiersSelected", tierNames);
+    if (!segmentIds.isEmpty()) {
+      result.put("segmentsSelected", segmentIds);
+    }
     var data = new LinkedHashMap<String, Object>();
     for (var dataset : datasets) {
       var row = new LinkedHashMap<String, Object>(dataset.notes());
       var cells = new LinkedHashMap<String, Object>();
-      for (var tier : TIERS.entrySet()) {
+      for (var tierName : tierNames) {
         var byArm = new LinkedHashMap<String, Object>();
         for (var arm : arms) {
-          byArm.put(arm, measure(dataset, tier.getValue(), arm));
+          var t0 = System.nanoTime();
+          byArm.put(arm, measure(dataset, TIERS.get(tierName), arm));
+          System.out.printf(
+              Locale.ROOT, "%-14s %-7s %-17s %s%n", dataset.name(), tierName, arm, byArm.get(arm));
           System.out.printf(
               Locale.ROOT,
-              "%-14s %-7s %-17s %s%n",
+              "cell seconds %s %s %s %.1f%n",
               dataset.name(),
-              tier.getKey(),
+              tierName,
               arm,
-              byArm.get(arm));
+              (System.nanoTime() - t0) / 1e9);
         }
-        cells.put(tier.getKey(), byArm);
+        cells.put(tierName, byArm);
       }
       row.put("cells", cells);
       data.put(dataset.name(), row);
@@ -576,7 +666,15 @@ public final class DerivedLeakSweep {
     for (var segment : dataset.segments()) {
       if (!segment.questions().isEmpty()) {
         checkBudget(dataset.name() + " " + arm + " segment " + segment.id());
+        var t0 = System.nanoTime();
         measureSessionSegment(segment, policy, counts, losses);
+        System.out.printf(
+            Locale.ROOT,
+            "segment seconds %s %s %s %.1f%n",
+            dataset.name(),
+            arm,
+            segment.id(),
+            (System.nanoTime() - t0) / 1e9);
       }
     }
     var cell = new LinkedHashMap<String, Object>();
