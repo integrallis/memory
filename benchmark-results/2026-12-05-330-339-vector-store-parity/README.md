@@ -208,6 +208,28 @@ Rankings sha256 per cell (first 12 hex; equal prefixes in a row mean byte-identi
 - ranking parity pre-516 vs post-516 vs main, every cell: PASS
 - bytes grown per write lower than pre-516 in post-516 and main, every cell: PASS
 
+Ratios (from the tables above):
+- #330 fixture size cut by dropping text, pre-379 to post-379: 24.3 % to 35.5 % over 8 cells
+- #339 bytes grown per write, pre-516 over post-516, 10^3 records: 959x to 1,051x over 4 cells
+- #339 bytes grown per write, pre-516 over main, 10^3 records: 959x to 1,051x over 4 cells
+- #339 bytes grown per write, pre-516 over post-516, about 10^4 records: 9,152x to 9,625x over 4 cells
+- #339 bytes grown per write, pre-516 over main, about 10^4 records: 9,150x to 9,624x over 4 cells
+
+Rankings against E129's recorded rankings for the same cell (E129 raw/after/<cell>/run.json):
+
+| cell | E129 sha256 | this record, every arm | equal | positions differing (pre-379 vs E129) |
+|---|---|---|---|---|
+| longmemeval-s-1000-write | 8df04c442ffd | 68baa603e108 | no | 5 |
+| longmemeval-s-1000-recall | 2f4896683517 | 2f4896683517 | yes | 0 |
+| longmemeval-s-10000-write | 95d9ef8fd735 | 1b7cf99033fc | no | 8 |
+| longmemeval-s-10000-recall | d03292f5d57d | 4929de2739fd | no | 48 |
+| hotpotqa-1000-write | 050601b52639 | 050601b52639 | yes | 0 |
+| hotpotqa-1000-recall | 962304fd63da | 7976f65521d2 | no | 3 |
+| hotpotqa-9500-write | e6881ccb7e0c | e6881ccb7e0c | yes | 0 |
+| hotpotqa-9500-recall | 4d8c7785024d | 9a7470aa73f8 | no | 3 |
+
+E129 agreement: 3 of 8 cells byte-identical
+
 ---
 
 **Both frozen rules pass.**
@@ -215,19 +237,36 @@ Rankings sha256 per cell (first 12 hex; equal prefixes in a row mean byte-identi
 - **#330, text.** Before PR #379 every sampled stored text was on disk in every cell (170 to 200
   of 170 to 200 sampled); from PR #379 on, none in any cell of any of the four later arms. The scan
   is not blind: it finds what the pre-379 build wrote.
-- **#330, size.** Dropping the text cut the collection by 24 to 36 %: fixture 2.71 to 1.77 MB and
+- **#330, size.** Dropping the text cut the collection by the share the "Ratios" block prints: fixture 2.71 to 1.77 MB and
   27.40 to 17.67 MB on LongMemEval-S, 2.40 to 1.81 MB and 22.69 to 17.17 MB on HotpotQA; settled
   bytes by the same proportion (table above, `fixtureBytes` and `settledBytes` in each
   `run.json`).
 - **#339, writes.** Before PR #516 every write wrote one whole generation: 1.8 to 2.0 MB per write
   at 10^3 records and 17.6 to 18.2 MB at about 10^4. With the write log, a write added 1,892 to
   1,918 bytes to the directory and created no generation in 200 operations, whatever the store
-  size: about 960 to 1,050 times less at 10^3 and 9,150 to 9,620 times less at about 10^4. Settled
+  size, by the factors the "Ratios" block prints. Settled
   bytes halved in every cell. No log fold
   happened within 200 operations, so a fold's cost is not in these means.
 - **Parity.** Every cell's `rankings.tsv` is byte-identical across all five arms: 816 recall
-  rankings, 0 differing, across vectors 0.1.32 and 0.1.36. The sha256 prefixes match E129's
-  recorded rankings for the same cells (for example `050601b52639` for HotpotQA 1,000 write in
-  `2026-11-09-vector-commit-cadence/raw/after/hotpotqa-1000-write/run.json`).
+  rankings, 0 differing, across vectors 0.1.32 and 0.1.36.
+- **Against E129: 3 of 8 cells match, the other 5 differ (corrected 2026-12-06).** As first
+  published this said the sha256 prefixes match E129's recorded rankings for the same cells. They
+  match in only 3 of 8 (the E129 table above). In the other 5, 3 to 48 recall lines differ from
+  E129's `rankings.tsv`, by swaps between near-tied neighbours (for example positions 8 and 9).
+  E129 ran the same harness at `df3fb0ae`; the earliest arm here is `1a02e476`, 196 commits later.
+  Something in those commits changed the order of near ties. **This divergence is unexplained**:
+  it is not localised to a commit, and it does not affect either rule, which compares arms of this
+  record with each other, all run under one harness.
 - **Not measured: latency.** #339's "latency reduced by a stated amount" is still open and needs a
   dedicated box; the `smoke*Ms` fields in `run.json` are laptop smoke values, not results.
+
+## Run commits (added 2026-12-06)
+
+The project merges by rebase, so a branch commit's sha does not survive the merge.
+- **The harness every arm ran.** It came from this branch's `b93f7351` (`harness-from` in each
+  `raw/<arm>/machine.txt`). That commit is kept at the durable ref
+  `refs/records/2026-12-05-330-339-vector-store-parity` (`git fetch origin
+  'refs/records/*:refs/records/*'`). On main it becomes the rebased commit "#330/#339: the
+  record's runner, with the protocol's stop rule enforced", with the same subject and change.
+- **The five arm commits.** `1a02e476`, `35f41b33`, `44ea3ddd`, `4b5cccc1` and `4249cc77` are
+  already on main and need no ref.
