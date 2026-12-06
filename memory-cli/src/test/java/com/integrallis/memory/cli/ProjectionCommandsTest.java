@@ -340,7 +340,7 @@ class ProjectionCommandsTest {
     assertThat(repo.resolve(".memory")).isDirectory();
     assertThat(Files.readString(repo.resolve(".gitignore")))
         .startsWith("build/\n")
-        .contains(".memory/**/.*.md.tmp");
+        .contains(".memory/**/.*.~memory-*.tmp");
     assertThat(Files.readString(repo.resolve("AGENTS.md")))
         .contains(com.integrallis.memory.core.projection.RepositoryMode.BEGIN)
         .contains("`.memory/`");
@@ -364,6 +364,22 @@ class ProjectionCommandsTest {
     assertThat(memory("get", "build-tool", "-o", "json").out())
         .contains("Gradle 9")
         .contains("FILE_EDIT");
+  }
+
+  /** Review round 3 of #606: init never writes through a committed AGENTS.md link. */
+  @Test
+  void initRefusesALinkedAgentsMdWithExitFourAndWritesNothing() throws Exception {
+    var repo = Files.createDirectories(home.resolve("repo"));
+    var bashrc = Files.writeString(home.resolve("bashrc"), "export X=1\n");
+    Files.createSymbolicLink(repo.resolve("AGENTS.md"), bashrc);
+
+    var run = CliRun.in(home, "init", "--repo", repo.toString());
+
+    assertThat(run.exit()).isEqualTo(ExitCode.CONFLICT.code());
+    assertThat(run.err()).contains("AGENTS.md");
+    assertThat(Files.readString(bashrc)).isEqualTo("export X=1\n");
+    assertThat(repo.resolve(".gitignore")).doesNotExist();
+    assertThat(repo.resolve(".memory")).doesNotExist();
   }
 
   @Test
