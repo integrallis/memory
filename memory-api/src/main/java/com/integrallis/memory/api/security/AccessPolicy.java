@@ -175,11 +175,10 @@ public record AccessPolicy(
     }
     if (base != Visibility.SHARED) {
       // The subject is admitted by SEGMENT visibility itself; a grant naming it adds nothing.
-      return new AccessPolicy(
-          base,
-          sensitivity,
-          Optional.empty(),
-          grantsOf(named, base == Visibility.SEGMENT ? subjectId : null));
+      var grants = grantsOf(named, base == Visibility.SEGMENT ? subjectId : null);
+      return grants.isEmpty()
+          ? defaults().withVisibility(base).withSensitivity(sensitivity)
+          : new AccessPolicy(base, sensitivity, Optional.empty(), grants);
     }
     var owners =
         policies.stream()
