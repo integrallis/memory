@@ -1,20 +1,20 @@
 class Memory < Formula
   desc "Long-term memory from the command line, embedded or against a memory-server"
   homepage "https://github.com/integrallis/memory"
-  url "https://github.com/integrallis/memory/releases/download/${VERSION}/memory-${VERSION}-${OS}-${ARCH}"
-  sha256 "${SHA256}"
-  license "Apache-2.0"
-
+  # Filled by packaging/render_templates.py from the release's checksums.txt (#615).
   # macOS only, Apple Silicon only: no GraalVM 25 release builds Intel macOS (#509). Linux users
   # use install.sh.
+  url "https://github.com/integrallis/memory/releases/download/${TAG}/memory-${TAG}-darwin-aarch64"
+  version "${VERSION}"
+  sha256 "${SHA256_DARWIN_AARCH64}"
+  license "Apache-2.0"
+
   depends_on arch: :arm64
-  if OS.mac?
-    url "https://github.com/integrallis/memory/releases/download/${VERSION}/memory-${VERSION}-darwin-aarch64"
-    sha256 "${SHA256_DARWIN_AARCH64}"
-  end
+  depends_on :macos
 
   def install
-    bin.install "memory"
+    # The download keeps the release asset's name; the command is memory.
+    bin.install "memory-${TAG}-darwin-aarch64" => "memory"
   end
 
   test do

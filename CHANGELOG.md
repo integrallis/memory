@@ -4,6 +4,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Homebrew and Scoop install the published asset as `memory` (#615). The formula installed `memory`
+  from a download named `memory-<tag>-darwin-aarch64`, and the manifest's `bin` named `memory.exe`
+  for a download named `memory-<tag>-windows-x86_64.exe`; Scoop's autoupdate URL dropped the tag's
+  `v`. The formula now installs the asset under `memory`, the manifest saves the download as
+  `memory.exe` (`#/memory.exe`), and autoupdate fetches `v$version` with its hash from that
+  release's `checksums.txt`. `packaging/render_templates.py` fills both templates from a tag and
+  `checksums.txt`, refusing a missing asset or an unfilled placeholder;
+  `packaging/test/test_templates.py` checks the result against the asset names the native-image
+  workflow publishes, and runs in the packaging workflow, now also on pull requests that touch
+  packaging. The jsvml/sleef library nativeCompile writes beside the image is not shipped: the image
+  is built with Vector API intrinsics off, so nothing calls it, and a failed load falls back to Java
+  (`packaging/native/README.md`); the test fails if the intrinsics are turned on without shipping it.
 - Compaction folds no longer widen access (#611). Without per-owner folding (the default while
   agent memories are not private), `consolidateOlderThan` folded episodes of different access
   policies into one summary written with the default policy (SEGMENT, INTERNAL, no owner): three

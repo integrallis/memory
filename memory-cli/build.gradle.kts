@@ -79,6 +79,9 @@ graalvmNative {
             // for Arena.ofShared ... is not available with Vector API support"). VectorAPISupport
             // defaults to on from 25.1 and was off on 25.0.4, so turning it off keeps the image's
             // Vector API code where it was on 25.0.4. The JVM build is unaffected.
+            // It is also why the release ships the image without the jsvml/sleef library
+            // nativeCompile writes beside it: with the intrinsics off nothing calls that library
+            // (packaging/native/README.md; packaging/test/test_templates.py fails if this goes).
             buildArgs.add("-H:-VectorAPISupport")
             // The embedder's FFM downcalls (Models' NativeKernelLibrary) are registered in
             // src/main/resources/META-INF/native-image/com.integrallis/memory-cli/
