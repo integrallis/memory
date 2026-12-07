@@ -71,6 +71,7 @@ class RetirePathConformanceTest {
           "supersede",
           "retireSelected",
           "retireByCompaction",
+          "retireByCompactionOnce",
           "applyEvent",
           "resolve",
           "retireInFavourOf",
@@ -88,7 +89,7 @@ class RetirePathConformanceTest {
         "compaction gate: compactionRefusal under CONSOLIDATION first, then the survivor's trust"
             + " and the pin per record (#268)");
     paths.put(
-        "Memory#rebuildLegacySummaries -> MemoryStore#retireByCompaction",
+        "Memory#rebuildLegacySummaries -> MemoryStore#retireByCompactionOnce",
         "compaction gate: requireMayConsolidate and compactionRefusal under CONSOLIDATION first,"
             + " then the trust of the summary's sources and the pin per summary (#488)");
     paths.put(
