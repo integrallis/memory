@@ -80,7 +80,9 @@ echo "help ok for $count commands"
 step "schema -o json against $SCHEMA"
 # tr: a Windows image ends its lines with CRLF; the published schema uses LF.
 "$EXE" schema -o json | tr -d '\r' >"$WORK/schema.json"
-diff -u "$SCHEMA" "$WORK/schema.json" || fail "schema -o json differs from $SCHEMA"
+# The Windows checkout carries CRLF (core.autocrlf), so normalise the committed file too.
+tr -d '\r' <"$SCHEMA" >"$WORK/expected.json"
+diff -u "$WORK/expected.json" "$WORK/schema.json" || fail "schema -o json differs from $SCHEMA"
 
 step "profile create and list in MEMORY_HOME=$MEMORY_HOME"
 "$EXE" profile create smoke -o json >"$WORK/profile.json"
