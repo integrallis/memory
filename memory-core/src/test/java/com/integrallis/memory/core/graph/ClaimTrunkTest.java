@@ -376,6 +376,7 @@ class ClaimTrunkTest {
             java.util.List.of("c2"),
             at,
             "test",
+            record -> true,
             record ->
                 store.admit(
                     record,
@@ -444,6 +445,7 @@ class ClaimTrunkTest {
             java.util.List.of("c3"),
             at,
             "test",
+            record -> true,
             record ->
                 store.admit(
                     record,

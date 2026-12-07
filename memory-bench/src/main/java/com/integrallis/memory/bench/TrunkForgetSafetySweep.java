@@ -545,6 +545,8 @@ public final class TrunkForgetSafetySweep {
             ids,
             p.removeAt(),
             WRITER,
+            // The engine itself writes here, as the facade's caller-checked admission is absent.
+            record -> true,
             record ->
                 p.store()
                     .admit(

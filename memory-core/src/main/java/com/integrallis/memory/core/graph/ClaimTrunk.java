@@ -292,7 +292,7 @@ public final class ClaimTrunk {
    * @param retiredForEndTime how many of {@code retired} are the second kind
    * @param written the trunks written in their place and admitted
    * @param notAdmitted re-derived trunks the store did not admit (an exact duplicate of a current
-   *     trunk, or a refusal)
+   *     trunk, or a refusal), or left out because the caller may not write them
    * @param claimsRead claim records read to re-derive
    */
   public record Rederived(
@@ -332,6 +332,8 @@ public final class ClaimTrunk {
    * @param ids the memories just closed; the ones not removed are ignored
    * @param at when the removal happened: the retirement's time and the narration's "now"
    * @param writerId who the retirement claims name
+   * @param mayWrite whether the caller may write a re-derived trunk; one it may not is left out and
+   *     counted as not admitted (review 2 of #630)
    * @param admit how a re-derived trunk is stored (the facade's secured admission)
    */
   public static Rederived rederiveCiting(
@@ -340,6 +342,7 @@ public final class ClaimTrunk {
       java.util.Collection<String> ids,
       Instant at,
       String writerId,
+      java.util.function.Predicate<MemoryRecord> mayWrite,
       java.util.function.Function<
               MemoryRecord, com.integrallis.memory.api.admission.AdmissionDecision>
           admit) {
@@ -348,6 +351,7 @@ public final class ClaimTrunk {
     Objects.requireNonNull(ids, "ids");
     Objects.requireNonNull(at, "at");
     Objects.requireNonNull(admit, "admit");
+    Objects.requireNonNull(mayWrite, "mayWrite");
     var removedIds = new ArrayList<String>();
     for (var id : ids) {
       store.get(scope, id).filter(ClaimTrunk::removed).ifPresent(r -> removedIds.add(r.id()));
@@ -415,6 +419,13 @@ public final class ClaimTrunk {
                     "trunk-" + java.util.UUID.randomUUID(),
                     at)
                 .withAccess(access);
+        if (!mayWrite.test(replacement)) {
+          // A group the caller may not write (a trunk from before #630 over its claims and
+          // another owner's): left out, counted as not admitted, never refused part way. The
+          // trunk citing the removed claim is still retired, since it restates what was removed.
+          notAdmitted++;
+          continue;
+        }
         if (admit.apply(replacement)
             instanceof com.integrallis.memory.api.admission.AdmissionDecision.Admitted) {
           written.add(replacement.id());
