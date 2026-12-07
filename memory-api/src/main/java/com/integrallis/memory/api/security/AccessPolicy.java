@@ -118,7 +118,8 @@ public record AccessPolicy(
    *       so it is taken to give nothing: the meet errs narrow, never wide. This is why another
    *       owner's PRIVATE source met with a SEGMENT one is readable by no one: the owner could be
    *       an agent acting for someone else.
-   *   <li>Encoding: TENANT or SEGMENT visibility with the named principals as grants; below that,
+   *   <li>Encoding: TENANT visibility with no grants (it admits everyone everything); SEGMENT
+   *       visibility with the named principals other than the subject as grants; below that,
    *       PRIVATE to the owner when one id is the owner of every PRIVATE source and keeps every
    *       permission, the rest as grants; otherwise SHARED with the named principals as grants.
    * </ul>
@@ -174,8 +175,13 @@ public record AccessPolicy(
       base = narrower(base, policyBase);
     }
     if (base != Visibility.SHARED) {
-      // The subject is admitted by SEGMENT visibility itself; a grant naming it adds nothing.
-      var grants = grantsOf(named, base == Visibility.SEGMENT ? subjectId : null);
+      // TENANT admits everyone everything, so no grant adds to it; SEGMENT admits the subject, so
+      // a grant naming it adds nothing. Dropping both keeps the meet of one policy the same as
+      // the meet of that policy repeated (review 2 of #630), which the tier files groups by.
+      var grants =
+          base == Visibility.TENANT
+              ? List.<AccessGrant>of()
+              : grantsOf(named, base == Visibility.SEGMENT ? subjectId : null);
       return grants.isEmpty()
           ? defaults().withVisibility(base).withSensitivity(sensitivity)
           : new AccessPolicy(base, sensitivity, Optional.empty(), grants);
@@ -243,13 +249,15 @@ public record AccessPolicy(
 
   private static List<AccessGrant> grantsOf(
       java.util.Map<String, java.util.EnumSet<Permission>> named, String owner) {
+    // By grantee id, so policies that differ only in the order of their grants meet in one.
     var grants = new java.util.ArrayList<AccessGrant>();
-    named.forEach(
-        (id, permissions) -> {
-          if (!id.equals(owner)) {
-            grants.add(new AccessGrant(id, permissions));
-          }
-        });
+    new java.util.TreeMap<>(named)
+        .forEach(
+            (id, permissions) -> {
+              if (!id.equals(owner)) {
+                grants.add(new AccessGrant(id, permissions));
+              }
+            });
     return grants;
   }
 }
