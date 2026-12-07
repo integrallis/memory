@@ -406,12 +406,12 @@ class ClaimTrunkTest {
   }
 
   /**
-   * #628: when what a re-derived trunk keeps meets in no reader (kim's PRIVATE claim beside a
-   * segment claim), no replacement is written; the claims stay readable on their own, and the skip
-   * is counted as not admitted.
+   * Review of #630 (F2): what a re-derived trunk keeps is partitioned by access, as a rebuild
+   * partitions it, so kim's PRIVATE claim and a segment claim are narrated in two trunks, each
+   * carrying its own claims' access, rather than in one no one could read.
    */
   @Test
-  void aReDerivedTrunkWhoseClaimsMeetInNoReaderIsNotWritten() {
+  void aReDerivedTrunkIsWrittenOncePerAccessGroupOfWhatItKeeps() {
     claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
     claim(
         "c2",
@@ -455,11 +455,21 @@ class ClaimTrunkTest {
                         "test: writes the engine directly")));
 
     assertThat(done.retired()).containsExactly("t1");
-    assertThat(done.written()).isEmpty();
-    assertThat(done.notAdmitted()).isEqualTo(1);
-    assertThat(store.records(SCOPE))
-        .filteredOn(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
-        .noneMatch(r -> r.validity().isValidAt(NOW));
+    assertThat(done.written()).hasSize(2);
+    assertThat(done.notAdmitted()).isZero();
+    var current =
+        store.records(SCOPE).stream()
+            .filter(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
+            .filter(r -> r.validity().isValidAt(NOW))
+            .toList();
+    assertThat(current)
+        .extracting(r -> com.integrallis.memory.api.model.Derivation.sourceIdsOf(r))
+        .containsExactlyInAnyOrder(java.util.List.of("c1"), java.util.List.of("c2"));
+    assertThat(current)
+        .extracting(MemoryRecord::access)
+        .containsExactlyInAnyOrder(
+            com.integrallis.memory.api.security.AccessPolicy.defaults(),
+            com.integrallis.memory.api.security.AccessPolicy.ownedBy("kim"));
   }
 
   private void remove(String id, InvalidationReason reason) {

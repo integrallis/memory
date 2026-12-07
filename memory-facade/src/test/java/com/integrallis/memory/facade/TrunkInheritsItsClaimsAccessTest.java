@@ -27,6 +27,7 @@ import com.integrallis.memory.api.security.Visibility;
 import com.integrallis.memory.core.graph.ClaimTrunk;
 import com.integrallis.memory.core.graph.TrunkStrategy;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -138,6 +139,89 @@ class TrunkInheritsItsClaimsAccessTest {
                   com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk).contains("mine")
                       && com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk)
                           .contains("open"));
+    }
+  }
+
+  private static List<MemoryRecord> currentTrunks(Memory memory, java.time.Instant at) {
+    return memory.engine().records(JORDAN).stream()
+        .filter(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
+        .filter(r -> r.validity().isValidAt(at))
+        .toList();
+  }
+
+  private static List<String> sources(MemoryRecord trunk) {
+    return com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk);
+  }
+
+  @Test
+  void oneRestrictedClaimDoesNotDropTheEntitysOpenClaimsFromTheirTrunk() {
+    // Review of #630 (F2): claims are partitioned by access before they are narrated, as the tier
+    // splits by access, so kim's private claim gets a trunk of its own (if the curator may write
+    // it) and the open claims about the same entity keep theirs, readable by the segment.
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      memory.remember(USER, claim("open", "Acme is based in Leeds.", "based-in", "Leeds"));
+      memory.remember(USER, claim("open2", "Acme employs Bob.", "employs", "Bob"));
+      memory.remember(
+          Principal.agent("kim", "acme", "jordan"),
+          claim("mine", "Acme is negotiating to acquire Globex.", "acquiring", "Globex")
+              .withAccess(AccessPolicy.ownedBy("kim")));
+
+      memory.rebuildTrunks(USER, JORDAN, TrunkStrategy.fixed(1), 1, 50, T0);
+
+      var trunks = currentTrunks(memory, T0);
+      assertThat(trunks)
+          .anySatisfy(
+              trunk -> {
+                assertThat(sources(trunk)).contains("open", "open2").doesNotContain("mine");
+                assertThat(trunk.access()).isEqualTo(AccessPolicy.defaults());
+              });
+      assertThat(trunks)
+          .allSatisfy(
+              trunk ->
+                  assertThat(
+                          sources(trunk).stream()
+                              .map(id -> memory.engine().get(JORDAN, id).orElseThrow().access())
+                              .distinct())
+                      .hasSize(1));
+    }
+  }
+
+  @Test
+  void aTrunkTheCuratorMayNotWriteIsSkippedAndTheRebuildCompletes() {
+    // Review of #630 (F4): all of an entity's claims are kim's, so its trunk is readable (by kim)
+    // but the curator may not write it. The rebuild used to throw at that trunk after retiring the
+    // others, leaving them retired with no replacement.
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      var kim = Principal.agent("kim", "acme", "jordan");
+      memory.remember(
+          USER,
+          MemoryRecord.create(
+              "w1",
+              JORDAN,
+              "semantic",
+              "Widgets are blue.",
+              Map.of(
+                  "authority",
+                  "AGENT",
+                  "subject",
+                  "widgets",
+                  "predicate",
+                  "color",
+                  "object",
+                  "blue"),
+              T0));
+      memory.rebuildTrunks(USER, JORDAN, TrunkStrategy.fixed(1), 1, 50, T0);
+      memory.remember(
+          kim,
+          claim("k1", "Acme is acquiring Globex.", "acquiring", "Globex")
+              .withAccess(AccessPolicy.ownedBy("kim")));
+      var later = T0.plusSeconds(10);
+
+      memory.rebuildTrunks(USER, JORDAN, TrunkStrategy.fixed(1), 1, 50, later);
+
+      var trunks = currentTrunks(memory, later.plusSeconds(1));
+      assertThat(trunks).anySatisfy(trunk -> assertThat(sources(trunk)).containsExactly("w1"));
+      assertThat(trunks).noneMatch(trunk -> sources(trunk).contains("k1"));
     }
   }
 }
