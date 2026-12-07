@@ -308,7 +308,9 @@ class CompactionPerOwnerTest {
           folded(summary).stream()
               .map(id -> store.get(SEGMENT, id).orElseThrow().access())
               .toList();
-      assertThat(summary.access()).as(summary.id()).isEqualTo(AccessPolicy.narrowest(sources));
+      assertThat(summary.access())
+          .as(summary.id())
+          .isEqualTo(AccessPolicy.narrowest(sources, SEGMENT.scopeId()));
     }
   }
 
