@@ -385,17 +385,23 @@ public final class ClaimTrunk {
         continue;
       }
       var anchor = key(trunk.metadata().getOrDefault(ANCHOR_KEY, ""));
-      // The re-derived trunk restates the claims it keeps: their narrowest access, the rule
-      // summaries use (AccessPolicy.narrowest, #477, #451).
+      // The re-derived trunk restates the claims it keeps: their meet (AccessPolicy.narrowest,
+      // #477, #451, #628). Claims meeting in no reader are not narrated together; counted as not
+      // admitted, as a refused replacement is.
+      var access =
+          com.integrallis.memory.api.security.AccessPolicy.narrowest(
+              kept.stream().map(MemoryRecord::access).toList());
+      if (access.admitsNoOne()) {
+        notAdmitted++;
+        continue;
+      }
       var replacement =
           toRecord(
                   describe(anchor, kept, at, claim -> shownEnd(store, claim)),
                   trunk.scope(),
                   "trunk-" + java.util.UUID.randomUUID(),
                   at)
-              .withAccess(
-                  com.integrallis.memory.api.security.AccessPolicy.narrowest(
-                      kept.stream().map(MemoryRecord::access).toList()));
+              .withAccess(access);
       if (admit.apply(replacement)
           instanceof com.integrallis.memory.api.admission.AdmissionDecision.Admitted) {
         written.add(replacement.id());

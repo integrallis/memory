@@ -112,4 +112,32 @@ class TrunkInheritsItsClaimsAccessTest {
       trunks.forEach(t -> assertThat(t.access()).isEqualTo(AccessPolicy.defaults()));
     }
   }
+
+  @Test
+  void claimsWhoseAccessMeetsInNobodyAreNotNarratedTogether() {
+    // #628: kim's PRIVATE claim and a segment claim meet in a policy no one can read (kim may be
+    // an agent acting for someone else, who cannot read the segment claim). A trunk over both
+    // would be invisible to every reader, so the rebuild narrates neither into it.
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      memory.remember(USER, claim("open", "Acme is based in Leeds.", "based-in", "Leeds"));
+      memory.remember(
+          Principal.agent("kim", "acme", "jordan"),
+          claim("mine", "Acme is negotiating to acquire Globex.", "acquiring", "Globex")
+              .withAccess(AccessPolicy.ownedBy("kim")));
+
+      memory.rebuildTrunks(USER, JORDAN, TrunkStrategy.fixed(1), 1, 50, T0);
+
+      var trunks =
+          memory.engine().records(JORDAN).stream()
+              .filter(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
+              .toList();
+      assertThat(trunks).noneMatch(trunk -> trunk.access().admitsNoOne());
+      assertThat(trunks)
+          .noneMatch(
+              trunk ->
+                  com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk).contains("mine")
+                      && com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk)
+                          .contains("open"));
+    }
+  }
 }

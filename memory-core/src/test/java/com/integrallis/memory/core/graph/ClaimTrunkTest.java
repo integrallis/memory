@@ -62,6 +62,24 @@ class ClaimTrunkTest {
 
   private void claim(
       String id, String subject, String predicate, String object, String text, Instant at) {
+    claim(
+        id,
+        subject,
+        predicate,
+        object,
+        text,
+        at,
+        com.integrallis.memory.api.security.AccessPolicy.defaults());
+  }
+
+  private void claim(
+      String id,
+      String subject,
+      String predicate,
+      String object,
+      String text,
+      Instant at,
+      com.integrallis.memory.api.security.AccessPolicy access) {
     var metadata = new LinkedHashMap<String, String>();
     metadata.put(ClaimGraph.SUBJECT_KEY, subject);
     metadata.put(ClaimGraph.PREDICATE_KEY, predicate);
@@ -71,7 +89,7 @@ class ClaimTrunkTest {
     var vector = new float[16];
     vector[axis++ % 16] = 1.0f;
     store.admit(
-        MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, text, metadata, at),
+        MemoryRecord.create(id, SCOPE, MemoryType.SEMANTIC, text, metadata, at).withAccess(access),
         vector,
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
@@ -385,6 +403,63 @@ class ClaimTrunkTest {
                   .contains("spouse: Olga of Kiev [not current]")
                   .doesNotContain("[until", "Nadia");
             });
+  }
+
+  /**
+   * #628: when what a re-derived trunk keeps meets in no reader (kim's PRIVATE claim beside a
+   * segment claim), no replacement is written; the claims stay readable on their own, and the skip
+   * is counted as not admitted.
+   */
+  @Test
+  void aReDerivedTrunkWhoseClaimsMeetInNoReaderIsNotWritten() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim(
+        "c2",
+        "igor-of-kiev",
+        "born-in",
+        "Kiev",
+        "Igor was born in Kiev.",
+        T0,
+        com.integrallis.memory.api.security.AccessPolicy.ownedBy("kim"));
+    assertThat(store.get(SCOPE, "c2").orElseThrow().access().ownerId()).contains("kim");
+    claim("c3", "igor-of-kiev", "title", "Prince", "Igor was a prince.", T0);
+    var metadata = new LinkedHashMap<String, String>();
+    metadata.put(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, "c1,c2,c3");
+    metadata.put(ClaimTrunk.ANCHOR_KEY, "igor-of-kiev");
+    store.admit(
+        MemoryRecord.create("t1", SCOPE, ClaimTrunk.TRUNK_TYPE, "igor of kiev", metadata, T0),
+        new float[16],
+        AdmissionSettings.defaults().withoutSemanticDedup(),
+        MemoryGovernor.none(),
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
+    remove("c3", InvalidationReason.RETRACTED);
+    var at = NOW.minus(Duration.ofDays(1));
+
+    var done =
+        ClaimTrunk.rederiveCiting(
+            store,
+            SCOPE,
+            java.util.List.of("c3"),
+            at,
+            "test",
+            record ->
+                store.admit(
+                    record,
+                    new float[16],
+                    AdmissionSettings.defaults().withoutSemanticDedup(),
+                    MemoryGovernor.none(),
+                    at,
+                    com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                        "test: writes the engine directly")));
+
+    assertThat(done.retired()).containsExactly("t1");
+    assertThat(done.written()).isEmpty();
+    assertThat(done.notAdmitted()).isEqualTo(1);
+    assertThat(store.records(SCOPE))
+        .filteredOn(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
+        .noneMatch(r -> r.validity().isValidAt(NOW));
   }
 
   private void remove(String id, InvalidationReason reason) {

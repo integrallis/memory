@@ -1361,11 +1361,17 @@ public final class Memory implements AutoCloseable {
       // A trunk restates its claims, so it is readable only as widely as the narrowest of them, by
       // the rule summaries use (AccessPolicy.narrowest, #477): highest sensitivity, narrowest
       // visibility (PR #451 final check).
+      var access =
+          com.integrallis.memory.api.security.AccessPolicy.narrowest(
+              trunk.claims().stream().map(MemoryRecord::access).toList());
+      if (access.admitsNoOne()) {
+        // Claims whose access meets in no reader (#628) are not narrated together: the trunk
+        // would be invisible to everyone, and each claim stays readable on its own.
+        continue;
+      }
       var record =
           ClaimTrunk.toRecord(trunk, scope, "trunk-" + java.util.UUID.randomUUID(), now)
-              .withAccess(
-                  com.integrallis.memory.api.security.AccessPolicy.narrowest(
-                      trunk.claims().stream().map(MemoryRecord::access).toList()));
+              .withAccess(access);
       var decision =
           secured.admitDerived(
               engineToken,
