@@ -600,7 +600,7 @@ public final class Compaction {
       var consolidated =
           created.withAccess(
               com.integrallis.memory.api.security.AccessPolicy.narrowest(
-                  chunk.stream().map(MemoryRecord::access).toList()));
+                  chunk.stream().map(MemoryRecord::access).toList(), created.scope().scopeId()));
       try {
         store.remember(consolidated, embed.apply(summary), readEpoch);
       } catch (MemoryStore.StaleErasureEpochException erased) {
