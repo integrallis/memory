@@ -183,6 +183,23 @@ class AccessPolicyMeetTest {
   }
 
   @Test
+  void theMeetOfAMeetIsTheSamePolicy() {
+    // The tier finds a summary's access group from its stored access (#630): a summary's policy,
+    // met again, must be the policy it was written with, or a restarted tier files it elsewhere.
+    var moved = new ArrayList<String>();
+    for (var a : POLICIES) {
+      for (var b : POLICIES) {
+        var meet = AccessPolicy.narrowest(List.of(a, b));
+        var again = AccessPolicy.narrowest(List.of(meet));
+        if (!again.equals(meet)) {
+          moved.add(meet + " -> " + again);
+        }
+      }
+    }
+    assertThat(moved).isEmpty();
+  }
+
+  @Test
   void aMeetNobodyCanReadSaysSo() {
     var twoOwners =
         AccessPolicy.narrowest(List.of(AccessPolicy.ownedBy("kim"), AccessPolicy.ownedBy("lee")));
