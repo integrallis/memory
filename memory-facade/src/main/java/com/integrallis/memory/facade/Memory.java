@@ -1355,23 +1355,48 @@ public final class Memory implements AutoCloseable {
     // Captured before the claims are read (#317, #340): a trunk is refused if the segment is
     // erased while the rebuild runs.
     var readEpoch = engine.erasureEpoch(scope);
-    for (var trunk :
-        ClaimTrunk.compact(
-            engine, scope, strategy, maxHops, maxClaims, now, shared.and(ClaimTrunk::notRemoved))) {
-      // A trunk restates its claims, so it is readable only as widely as the narrowest of them, by
-      // the rule summaries use (AccessPolicy.narrowest, #477): highest sensitivity, narrowest
-      // visibility (PR #451 final check).
+    // Claims are narrated per access group (review of #630), as the consolidation tier condenses
+    // per group: one restricted claim gets a trunk of its own and never takes its entity's open
+    // claims out of theirs. A trunk restates its claims, so it carries their access (the meet of
+    // one group's policy, #477, #628).
+    var eligible = shared.and(ClaimTrunk::notRemoved);
+    var groups = new java.util.LinkedHashSet<com.integrallis.memory.api.security.AccessPolicy>();
+    for (var record : engine.records(scope)) {
+      if (!ClaimTrunk.TRUNK_TYPE.equals(record.typeId()) && eligible.test(record)) {
+        groups.add(accessGroupOf(record, scope));
+      }
+    }
+    var trunks = new java.util.ArrayList<ClaimTrunk.Trunk>();
+    for (var group : groups) {
+      trunks.addAll(
+          ClaimTrunk.compact(
+              engine,
+              scope,
+              strategy,
+              maxHops,
+              maxClaims,
+              now,
+              eligible.and(record -> accessGroupOf(record, scope).equals(group))));
+    }
+    for (var trunk : trunks) {
       var access =
           com.integrallis.memory.api.security.AccessPolicy.narrowest(
               trunk.claims().stream().map(MemoryRecord::access).toList(), scope.scopeId());
       if (access.admitsNoOne()) {
-        // Claims whose access meets in no reader (#628) are not narrated together: the trunk
-        // would be invisible to everyone, and each claim stays readable on its own.
+        // A group no one can read (a PRIVATE policy with no owner): a trunk of it would be
+        // invisible to everyone.
         continue;
       }
       var record =
           ClaimTrunk.toRecord(trunk, scope, "trunk-" + java.util.UUID.randomUUID(), now)
               .withAccess(access);
+      if (!secured.permits(who, record, com.integrallis.memory.api.security.Permission.WRITE)) {
+        // A trunk the curator may not write (all of an entity's claims private to another owner)
+        // is skipped, never refused part way through the rebuild (review of #630): the refusal
+        // threw after other trunks were retired and left them with no replacement. The curator
+        // could not retire a trunk of this access either, so its earlier trunk stays current.
+        continue;
+      }
       var decision =
           secured.admitDerived(
               engineToken,
@@ -1388,6 +1413,13 @@ public final class Memory implements AutoCloseable {
               : record.id());
     }
     return List.copyOf(written);
+  }
+
+  /** A record's access group: its own policy as a derived record over it alone would carry it. */
+  private static com.integrallis.memory.api.security.AccessPolicy accessGroupOf(
+      MemoryRecord record, MemoryScope scope) {
+    return com.integrallis.memory.api.security.AccessPolicy.narrowest(
+        List.of(record.access()), scope.scopeId());
   }
 
   /**
