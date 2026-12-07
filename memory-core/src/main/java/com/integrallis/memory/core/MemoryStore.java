@@ -527,6 +527,7 @@ public final class MemoryStore implements AutoCloseable {
   /** Claims refused because their record was at {@link #maxClaimsPerRecord} (#503). */
   private final java.util.concurrent.atomic.AtomicLong claimLimitRefusals =
       new java.util.concurrent.atomic.AtomicLong();
+
   /** Whether admission counts exact repetitions on the memory they repeat (#85); off by default. */
   private volatile boolean repetitionCounter;
 
