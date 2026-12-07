@@ -29,7 +29,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   every trunk that cites the removed claim, since it restates what was removed. It leaves out a
   replacement the caller may not write (only a trunk from before this change, over open claims and
   another owner's, has one) and counts it as not admitted, rather than refusing part way after the
-  caller's removal succeeded. Records written with the old,
+  caller's removal succeeded. It names each one in its result (`Rederived.leftOut`), and the
+  facade logs it at WARN. Records written with the old,
   wider meet before this change are not migrated here; that is #629. Tests:
   `AccessPolicyMeetTest` (18 policies against 14 principals, every pair and triple, all four
   permissions; the subject's own records; the meet of a meet is itself; `admitsNoOne` is exact),
@@ -51,7 +52,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   writes nothing new. At start, a tier sweeps any current section, arc or global whose sources span
   access groups, or whose access is wider than they share, as a tier before this change wrote with
   main's meet: it is retired, and what it held is condensed again within its own groups, in arrival
-  order. A store holding such summaries pays that summariser work once. A summary stored narrower
+  order. A summary is judged by the sources under it, followed down through the summaries it
+  names even when those are no longer current. The sweep retires the highest level first, so one
+  that stops part way never leaves an arc or global over a summary it retired, and the next start
+  finishes it. A swept summary closes at the latest instant the store recorded anything, never at
+  a record's future valid-from. A store holding such summaries pays that summariser work once. A summary stored narrower
   than its group (its own text raised its sensitivity) is kept. `globalSummaryId()` answers one
   global however the tier was built: a group the segment reads before one it does not, then the
   lower sensitivity. Behaviour change:
