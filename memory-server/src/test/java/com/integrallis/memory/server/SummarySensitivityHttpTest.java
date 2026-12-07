@@ -90,8 +90,11 @@ class SummarySensitivityHttpTest {
 
   @Test
   void aSummaryOfAConfidentialRecordIsConfidential() throws Exception {
+    // Both records carry a phone number, so both are CONFIDENTIAL and share one access group: the
+    // tier condenses only records of one access policy (#630), and a plain record beside them
+    // would be summarised on its own, readable at the default clearance as it should be.
     for (var text :
-        new String[] {"Page the on-call at 415-555-0192.", "The rota changes Monday."}) {
+        new String[] {"Page the on-call at 415-555-0192.", "The rota desk is 415-555-0144."}) {
       send(
               "/api/v1/memories",
               Map.of("userId", "ss", "memoryType", "semantic", "text", text, "authority", "HUMAN"))
