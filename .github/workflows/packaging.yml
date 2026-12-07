@@ -3,6 +3,13 @@ name: packaging
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - 'packaging/**'
+      - 'install.sh'
+      - '.github/workflows/packaging.yml'
+      - '.github/workflows/native-image.yml'
+      - 'memory-cli/build.gradle.kts'
   workflow_dispatch:
 
 permissions:
@@ -23,6 +30,9 @@ jobs:
         run: |
           python3 -c "import json; json.load(open('packaging/scoop/memory.json.template'))"
           echo "Scoop manifest JSON OK"
+
+      - name: the templates install the published assets as memory (#615)
+        run: python3 packaging/test/test_templates.py -v
 
       - name: validate install.sh
         run: |
