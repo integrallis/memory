@@ -991,14 +991,12 @@ public class MemoryApiController {
   public ResponseEntity<ApiResponse<Replayed>> replaySearch(
       @Valid @RequestBody ReplayRequest replay) {
     var searched = search(replay.request(), true, replay.manifest());
-    var page = searched.page().stream().map(this::toResponse).toList();
-    var who =
-        principalFor(
-            replay.request().userId(),
-            namespaceOf(replay.request().namespace()),
-            replay.request().agentId());
+    // As /search answers the request (#71's explain with it when asked), so a replay of an
+    // explained search explains what it serves.
+    var page = responses(searched);
     var compared =
-        memory.compareReplay(who, searched.scope(), replay.manifest(), searched.manifest());
+        memory.compareReplay(
+            searched.who(), searched.scope(), replay.manifest(), searched.manifest());
     return ResponseEntity.ok()
         .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
         .body(
@@ -1098,7 +1096,11 @@ public class MemoryApiController {
     if (explain) {
       var recalled =
           recorded != null
-              ? memory.replayRecall(who, scope, request.query(), fetch, filter, context, recorded)
+              ? (trace == null
+                  ? memory.replayRecall(
+                      who, scope, request.query(), fetch, filter, context, recorded)
+                  : memory.replayRecall(
+                      who, scope, request.query(), fetch, filter, context, recorded, trace))
               : trace == null
                   ? memory.recallWithManifest(
                       who, scope, request.query(), fetch, filter, request.effectiveTouch(), context)

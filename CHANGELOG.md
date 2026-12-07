@@ -277,7 +277,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   verification), never touches, and refuses a manifest whose `evaluatedAt` is
   in the future or which holds more than `RecallReplay.MAX_ENTRIES` (10,000) admitted or excluded
   entries (400). A record missing after the erasure epoch moved is `ERASED` only if it is no
-  longer stored. Java:
+  longer stored. A replayed request that asks for `explain` (#71) explains each result it
+  serves, as `/search` does. Java:
   `Memory.replayRecall`, `Memory.compareReplay`, `RecallReplay`. The e2e runner can send a
   saved object back whole (`SavedTreeStepTest`). `RecallReplayTest`, `RecallReplayHttpTest`, e2e
   scenario 187.
