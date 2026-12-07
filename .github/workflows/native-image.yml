@@ -43,7 +43,7 @@ jobs:
           # No Intel macOS cell: no GraalVM 25 release (Oracle or Community) builds darwin-x86_64,
           # and the 25.0.x line fails the image build (see the GraalVM step below). Owner decision 2026-12-06: the
           # native CLI is Apple Silicon only on macOS (#509).
-          # Windows: the Scoop manifest names memory-${VERSION}-windows-x86_64.exe (#509). The models
+          # Windows: the Scoop manifest downloads memory-<tag>-windows-x86_64.exe (#509, #615). The models
           # kernels ship windows-x86_64/jmodels_kernels.dll, so the embedded smoke step runs here too.
           - os: windows-latest
             arch: x86_64

@@ -13,9 +13,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `checksums.txt`, refusing a missing asset or an unfilled placeholder;
   `packaging/test/test_templates.py` checks the result against the asset names the native-image
   workflow publishes, and runs in the packaging workflow, now also on pull requests that touch
-  packaging. The jsvml/sleef library nativeCompile writes beside the image is not shipped: the image
-  is built with Vector API intrinsics off, so nothing calls it, and a failed load falls back to Java
-  (`packaging/native/README.md`); the test fails if the intrinsics are turned on without shipping it.
+  packaging. The renderer is not yet part of the release; publishing is #405 and #406. The
+  jsvml/sleef library nativeCompile writes beside the image stays unshipped: no caller reaches a
+  transcendental lane-wise operation, a failed load would fall back to Java, and the image is built
+  with Vector API intrinsics off (`packaging/native/README.md`, which also says what is untested); the
+  test fails if the effective intrinsics setting is not off while the image ships alone.
 - Compaction folds no longer widen access (#611). Without per-owner folding (the default while
   agent memories are not private), `consolidateOlderThan` folded episodes of different access
   policies into one summary written with the default policy (SEGMENT, INTERNAL, no owner): three

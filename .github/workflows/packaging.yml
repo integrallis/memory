@@ -10,6 +10,7 @@ on:
       - '.github/workflows/packaging.yml'
       - '.github/workflows/native-image.yml'
       - 'memory-cli/build.gradle.kts'
+      - 'memory-cli/src/main/resources/META-INF/native-image/**'
   workflow_dispatch:
 
 permissions:
