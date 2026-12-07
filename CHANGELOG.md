@@ -10,21 +10,31 @@ Records what has changed in the codebase. Entries are factual and added as work 
   SEGMENT one kept its owner or grantees, who need not act for the segment's subject: an agent
   named in a grant, or an agent with the owner's id acting for someone else, could read the
   segment sources' text through the derived record. The meet takes the highest sensitivity
-  (PUBLIC no longer rounds up to INTERNAL) and the narrowest of tenant, segment and nobody. It keeps
-  a named principal only with the permissions every source gives that id, and treats a segment
-  source as giving an id nothing, because an id alone does not say whom it acts for. The meet of
-  identical policies admits exactly who the policy admits. Behaviour change: an owner's PRIVATE
-  record met with a segment record is now readable by no one (it was PRIVATE to the owner). The
-  new `AccessPolicy.admitsNoOne()` reports such a meet. A trunk rebuild or re-derivation whose
-  claims meet in no reader narrates them in no trunk (re-derivation counts it as not admitted),
-  where the rebuild used to fail writing it. Tests: `AccessPolicyMeetTest` (every pair and triple
-  of 14 policies against 14 principals, all four permissions; the meet of a meet is itself),
+  (PUBLIC no longer rounds up to INTERNAL) and the narrowest of tenant, segment and nobody. It
+  keeps a named principal only with the permissions every source gives that id. A segment source
+  gives the subject every permission and gives any other id nothing, since an id alone does not
+  say whom it acts for. `narrowest` now takes the segment's subject
+  (`narrowest(policies, scopeId)`), and every source must lie in the derived record's tenant and
+  segment. The meet of identical policies admits exactly who the policy admits. Another owner's
+  PRIVATE record met with a segment record is readable by no one, and the new
+  `AccessPolicy.admitsNoOne()` reports that. Claim trunks are narrated per access group, the
+  same rule as the tier below, in both `Memory.rebuildTrunks` and
+  `ClaimTrunk.rederiveCiting`. One restricted claim therefore gets a trunk of its own and never
+  takes its entity's open claims out of theirs. A rebuild skips a trunk the curator may not write
+  (an entity whose claims are all private to another owner). It used to throw at that trunk after
+  retiring the others, leaving them retired with no replacement. Records written with the old,
+  wider meet before this change are not migrated here; that is #629. Tests:
+  `AccessPolicyMeetTest` (18 policies against 14 principals, every pair and triple, all four
+  permissions; the subject's own records; the meet of a meet is itself; `admitsNoOne` is exact),
+  `AccessPolicyMeetExhaustiveTest` (480 policies against 194 principals: every pair and 20,000
+  sampled triples to quintuples never widen; the meet of one policy is exact),
   `TrunkInheritsItsClaimsAccessTest`, `ClaimTrunkTest`.
 - The consolidation tier condenses by access group (#630, owner decision). A section condenses
   only sources that share one access policy, an arc only sections of one group, and each group has
   its own global summary, as compaction folds split by access after #611. One owner-private
-  episode among a segment's episodes used to share a section with them, and that section, its arc
-  and the global were then readable by no one (#628). Now the segment's sections, arcs and global
+  episode among a segment's episodes used to share a section with them. That section, its arc and
+  the global were PRIVATE to the episode's owner, and under the meet above they would be readable
+  by no one. Now the segment's sections, arcs and global
   stay readable by the segment, and the private episode is condensed only with records of its own
   policy. The section size, the order (#282) and the session rule apply within each group. Removal
   paths keep the grouping: a re-derived section or arc keeps only its own group's members. A mixed
@@ -35,7 +45,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   a segment with records of several access policies now has one global per policy rather than one
   overall. Tests: `TierSplitsByAccessTest` (all levels readable with one private episode,
   retirement within a group, no churn on a second flush or a restart, session order within a group,
-  a mixed legacy section and a mixed legacy arc), `SummaryAccessTest`.
+  a mixed legacy section and a mixed legacy arc), `SummaryAccessTest` (one owner-private record
+  among 64 leaves no level readable by no one).
 - Homebrew and Scoop install the published asset as `memory` (#615). The formula installed `memory`
   from a download named `memory-<tag>-darwin-aarch64`, and the manifest's `bin` named `memory.exe`
   for a download named `memory-<tag>-windows-x86_64.exe`; Scoop's autoupdate URL dropped the tag's
