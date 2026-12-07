@@ -130,8 +130,8 @@ public class PredicateConsolidationController {
   }
 
   /**
-   * The user, or an agent acting for them, narrowed against the request's credential (#458 S1);
-   * 400 without a user.
+   * The user, or an agent acting for them, narrowed against the request's credential (#458 S1); 400
+   * without a user.
    */
   private static Principal principal(String userId, String namespace, String agentId) {
     if (userId == null || userId.isBlank()) {

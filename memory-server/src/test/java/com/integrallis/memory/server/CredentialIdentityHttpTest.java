@@ -166,7 +166,16 @@ class CredentialIdentityHttpTest {
               "notAfter",
               "2020-01-01T00:00:00Z"));
 
-  static final List<Entry> ALL = List.of(ALICE, BOB, ASSISTANT, GINA, SLACK, MULTI, CAROL, EXPIRED);
+  /** A user whose credential may edit projection files and write with no other authority. */
+  static final Entry FRAN =
+      entry(
+          "franKey00001",
+          "fran",
+          "user",
+          Map.of("tenants", List.of("acme"), "authorities", List.of("FILE_EDIT")));
+
+  static final List<Entry> ALL =
+      List.of(ALICE, BOB, ASSISTANT, GINA, SLACK, MULTI, CAROL, EXPIRED, FRAN);
 
   @TempDir static Path temp;
 
@@ -211,7 +220,10 @@ class CredentialIdentityHttpTest {
             "--memory.server.token=",
             "--memory.server.auth=principals",
             "--memory.server.principals.file=" + file,
-            "--memory.server.data-dir=" + temp.resolve("data"));
+            "--memory.server.data-dir=" + temp.resolve("data"),
+            // On, so the projection's write path (#15) reaches its identity check rather than
+            // answering 409 for every caller.
+            "--memory.server.projection.write-back=true");
   }
 
   @AfterAll
@@ -604,6 +616,126 @@ class CredentialIdentityHttpTest {
             ALICE.token());
     assertThat(foreignAgent.statusCode()).isEqualTo(403);
     assertThat(foreignAgent.body()).contains("agent");
+  }
+
+  /**
+   * The projection's write path (#15, {@code POST /api/v1/projection/sync}) is narrowed like every
+   * other route: its user, agent and namespace against the credential, and its {@code FILE_EDIT}
+   * authority, which every edit it admits carries, against the credential's authorities.
+   */
+  @Test
+  void theProjectionSyncIsNarrowedLikeAnyOtherRoute() throws Exception {
+    var asBob =
+        send(
+            "POST",
+            "/api/v1/projection/sync",
+            Map.of("userId", "bob", "files", Map.of()),
+            FRAN.token());
+    assertThat(asBob.statusCode())
+        .as("syncing Bob's projection with Fran's credential")
+        .isEqualTo(403);
+
+    var foreignAgent =
+        send(
+            "POST",
+            "/api/v1/projection/sync",
+            Map.of("userId", "fran", "agentId", "bob-assistant", "files", Map.of()),
+            FRAN.token());
+    assertThat(foreignAgent.statusCode()).isEqualTo(403);
+
+    var otherTenant =
+        send(
+            "POST",
+            "/api/v1/projection/sync",
+            Map.of("userId", "fran", "namespace", "globex", "files", Map.of()),
+            FRAN.token());
+    assertThat(otherTenant.statusCode()).isEqualTo(403);
+
+    var noFileEdit =
+        send(
+            "POST",
+            "/api/v1/projection/sync",
+            Map.of("userId", "alice", "files", Map.of()),
+            ALICE.token());
+    assertThat(noFileEdit.statusCode())
+        .as("Alice's credential lists no FILE_EDIT authority")
+        .isEqualTo(403);
+    assertThat(noFileEdit.body()).contains("FILE_EDIT");
+
+    var own =
+        send(
+            "POST",
+            "/api/v1/projection/sync",
+            Map.of("userId", "fran", "files", Map.of()),
+            FRAN.token());
+    assertThat(own.statusCode()).as(own.body()).isEqualTo(200);
+  }
+
+  /** The agent-type views (#40, {@code /api/v1/views/*}) are narrowed like every other route. */
+  @Test
+  void theAgentTypeViewsAreNarrowedLikeAnyOtherRoute() throws Exception {
+    for (var view : List.of("tasks", "tasks/ready", "skills", "decisions", "identity")) {
+      var asBob = send("GET", "/api/v1/views/" + view + "?userId=bob", null, ALICE.token());
+      assertThat(asBob.statusCode()).as(view + " as Bob with Alice's credential").isEqualTo(403);
+      var foreignAgent =
+          send(
+              "GET",
+              "/api/v1/views/" + view + "?userId=alice&agentId=bob-assistant",
+              null,
+              ALICE.token());
+      assertThat(foreignAgent.statusCode()).as(view + " through another's agent").isEqualTo(403);
+      var otherTenant =
+          send(
+              "GET",
+              "/api/v1/views/" + view + "?userId=alice&namespace=globex",
+              null,
+              ALICE.token());
+      assertThat(otherTenant.statusCode()).as(view + " in another tenant").isEqualTo(403);
+      var own = send("GET", "/api/v1/views/" + view + "?userId=alice", null, ALICE.token());
+      assertThat(own.statusCode()).as(view + ": " + own.body()).isEqualTo(200);
+    }
+  }
+
+  /**
+   * The predicate consolidation routes (#54) are narrowed like every other route, and a revert,
+   * which writes under the user's own authority ({@code HUMAN}), needs a credential that lists it.
+   */
+  @Test
+  void thePredicateConsolidationRoutesAreNarrowedLikeAnyOtherRoute() throws Exception {
+    var base = "/api/v1/memories/predicates/consolidation";
+    assertThat(send("GET", base + "?userId=bob", null, ALICE.token()).statusCode())
+        .as("Bob's plan with Alice's credential")
+        .isEqualTo(403);
+    assertThat(
+            send("GET", base + "?userId=alice&namespace=globex", null, ALICE.token()).statusCode())
+        .isEqualTo(403);
+    assertThat(
+            send("GET", base + "?userId=alice&agentId=bob-assistant", null, ALICE.token())
+                .statusCode())
+        .isEqualTo(403);
+    var own = send("GET", base + "?userId=alice", null, ALICE.token());
+    assertThat(own.statusCode()).as(own.body()).isEqualTo(200);
+
+    assertThat(send("POST", base + "/review", Map.of("userId", "bob"), ALICE.token()).statusCode())
+        .as("queueing Bob's plan with Alice's credential")
+        .isEqualTo(403);
+    assertThat(
+            send("POST", base + "/no-such-plan/revert", Map.of("userId", "bob"), ALICE.token())
+                .statusCode())
+        .as("reverting in Bob's segment with Alice's credential")
+        .isEqualTo(403);
+
+    var noHuman =
+        send("POST", base + "/no-such-plan/revert", Map.of("userId", "fran"), FRAN.token());
+    assertThat(noHuman.statusCode())
+        .as("Fran's credential lists no HUMAN authority: refused before the plan is looked up")
+        .isEqualTo(403);
+    assertThat(noHuman.body()).contains("HUMAN");
+    assertThat(
+            send("POST", base + "/no-such-plan/revert", Map.of("userId", "alice"), ALICE.token())
+                .statusCode())
+        .as("Alice may revert in her own segment; no record carries the plan id")
+        .isEqualTo(404);
   }
 
   @Test
