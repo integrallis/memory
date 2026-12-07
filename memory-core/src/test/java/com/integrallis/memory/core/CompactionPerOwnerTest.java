@@ -233,4 +233,82 @@ class CompactionPerOwnerTest {
               assertThat(folded(s)).hasSize(6);
             });
   }
+
+  @Test
+  void withoutPerOwnerConfidentialEpisodesNeverFoldIntoADefaultAccessSummary() {
+    // #611: three CONFIDENTIAL episodes and one default episode folded into one summary written
+    // SEGMENT/INTERNAL with no owner, readable by anyone without the clearance.
+    var confidential = AccessPolicy.defaults().withSensitivity(Sensitivity.CONFIDENTIAL);
+    for (var i = 0; i < 3; i++) {
+      episode("c" + i, null, confidential, Map.of());
+    }
+    episode("d0", null);
+
+    var stats = fold(false);
+
+    assertThat(stats.summariesWritten()).isEqualTo(1);
+    assertThat(summaries())
+        .singleElement()
+        .satisfies(
+            s -> {
+              assertThat(s.scope()).isEqualTo(SEGMENT);
+              assertThat(folded(s)).containsExactly("c0", "c1", "c2");
+              assertThat(s.access()).isEqualTo(confidential);
+            });
+    // The default episode, alone below the minimum, is not folded into the confidential summary.
+    assertThat(store.get(SEGMENT, "d0").orElseThrow().validity().isValidAt(NOW)).isTrue();
+  }
+
+  @Test
+  void withoutPerOwnerPrivateEpisodesFoldIntoASummaryOnlyTheirOwnerReads() {
+    // #611: three episodes PRIVATE to kim folded into a SEGMENT/INTERNAL summary.
+    var kims = AccessPolicy.ownedBy("kim");
+    for (var i = 0; i < 3; i++) {
+      episode("k" + i, null, kims, Map.of());
+    }
+
+    var stats = fold(false);
+
+    assertThat(stats.summariesWritten()).isEqualTo(1);
+    assertThat(summaries())
+        .singleElement()
+        .satisfies(
+            s -> {
+              assertThat(folded(s)).containsExactly("k0", "k1", "k2");
+              assertThat(s.access()).isEqualTo(kims);
+            });
+  }
+
+  @Test
+  void noSummaryIsReadableMoreWidelyThanAnyOfItsSources() {
+    // The invariant over a mixed segment, in both modes: every summary's access is the narrowest of
+    // its sources' (AccessPolicy.narrowest, the rule every derived record follows).
+    var policies =
+        List.of(
+            AccessPolicy.defaults(),
+            AccessPolicy.defaults().withSensitivity(Sensitivity.CONFIDENTIAL),
+            AccessPolicy.ownedBy("kim"),
+            AccessPolicy.ownedBy("lee"),
+            AccessPolicy.defaults()
+                .withVisibility(com.integrallis.memory.api.security.Visibility.TENANT));
+    for (var perOwner : List.of(false, true)) {
+      var n = 0;
+      for (var policy : policies) {
+        for (var i = 0; i < 3; i++) {
+          episode("m" + perOwner + "-" + n++, perOwner ? "alpha" : null, policy, Map.of());
+        }
+      }
+      fold(perOwner);
+    }
+
+    // One summary per policy in each mode.
+    assertThat(summaries()).hasSize(policies.size() * 2);
+    for (var summary : summaries()) {
+      var sources =
+          folded(summary).stream()
+              .map(id -> store.get(SEGMENT, id).orElseThrow().access())
+              .toList();
+      assertThat(summary.access()).as(summary.id()).isEqualTo(AccessPolicy.narrowest(sources));
+    }
+  }
 }
