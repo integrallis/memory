@@ -65,7 +65,10 @@ while IFS= read -r path; do
     cat "$WORK/sub.err"
     fail "'$path --help' failed"
   fi
-  grep -q "^Usage: $path" "$WORK/sub.txt" || {
+  # picocli counts Git Bash on Windows as a pseudo-terminal (OSTYPE/TERM) and colours even redirected
+  # output; strip the escapes before matching.
+  sed $'s/\x1b\\[[0-9;]*m//g' "$WORK/sub.txt" >"$WORK/sub.plain"
+  grep -q "^Usage: $path" "$WORK/sub.plain" || {
     cat "$WORK/sub.txt"
     fail "'$path --help' printed no usage line for $path"
   }
