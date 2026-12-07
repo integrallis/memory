@@ -220,6 +220,29 @@ class ShellCommandTest {
     assertThat(session.code()).isEqualTo(ExitCode.USAGE.code());
   }
 
+  /**
+   * #468's retrieval options are global options like {@code --store}: a shell started with one runs
+   * every line under it, and a line naming another value is refused, since the held backend was
+   * opened with the shell's.
+   */
+  @Test
+  void aShellStartedWithARetrievalSettingRunsEveryLineUnderItAndRefusesAnother()
+      throws IOException {
+    var session =
+        shell(
+            STUB_EMBEDDER,
+            "remember alpha\nrecall alpha\nconfig\n--fusion rrf recall alpha\n",
+            "--fusion",
+            "additive");
+
+    assertThat(session.out()).contains("current  semantic  alpha").contains("additive");
+    assertThat(session.err())
+        .contains("cannot change that inside the shell")
+        .contains("--fusion")
+        .doesNotContain("Exception");
+    assertThat(session.code()).isEqualTo(ExitCode.USAGE.code());
+  }
+
   @Test
   void aShellStartedWithStoreRunsEveryLineOnThatStore() throws IOException {
     var custom = home.resolve("custom-store");
