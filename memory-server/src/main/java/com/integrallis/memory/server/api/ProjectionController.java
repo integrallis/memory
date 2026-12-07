@@ -98,7 +98,8 @@ public class ProjectionController {
    * What a sync names.
    *
    * @param userId the user whose scope the projection renders
-   * @param namespace the tenant; {@code default} when absent
+   * @param namespace the tenant; when absent, {@code default} under asserted identity and the
+   *     credential's only tenant under a credential (#458 S1)
    * @param agentId the agent syncing on the user's behalf, if any (#83): its new files become its
    *     own memories
    * @param files the caller's projection directory: relative path to text, empty when not rendered
