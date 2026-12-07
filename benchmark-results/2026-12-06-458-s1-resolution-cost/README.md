@@ -168,9 +168,9 @@ commit: d9dc7e48c52404a572e2b00bee89800959d6d701
 | records | p99 | 1.465 | 1.435 | 0.980 | 13.0 % | no cost resolvable at this noise |
 ```
 
-## Re-run on the merged code (2026-12-07): the result for PR #586
+## Re-run on head 4466198d (2026-12-07)
 
-**This is the result for the code PR #586 merges.** The first run (`raw/`, above) measured the
+**Superseded:** the PR was rebased again and re-measured; see the last section. The first run (`raw/`, above) measured the
 pre-rebase bootJar. The PR was then rebased onto a newer `main`, which added routes that now
 resolve through `RequestIdentity`, and the review added test-only guards. So the same frozen
 protocol was run again on the PR head `4466198d`.
@@ -229,4 +229,69 @@ commit: 4466198d4e06d675af19645f8be2eb7226780996
 | records | rps | 52886.1 | 52947.4 | 1.001 | 5.9 % | no cost resolvable at this noise |
 | records | p50 | 0.581 | 0.583 | 1.005 | 5.9 % | no cost resolvable at this noise |
 | records | p99 | 1.475 | 1.545 | 1.047 | 24.4 % | no cost resolvable at this noise |
+```
+
+## Re-run on head 2e8cc5f5 (2026-12-07): the result for PR #586
+
+**This is the result for the code PR #586 merges.** The PR was rebased onto `main` twice more.
+`MemoryTools` conflicted with main's read-write-back switch; both were kept. The same frozen
+protocol was then run on the rebased head `2e8cc5f5`.
+- Box: one ccx33 in fsn1, server id 179425928, created 16:30:52Z and deleted 17:05:15Z.
+- Raw files are in `raw-2e8cc5f5/`.
+
+**Again a null.** On both workloads and all three metrics, the principals arm is within the A/A
+spread of the token arm.
+
+| workload | requests/s | p50 | p99 |
+|---|---|---|---|
+| whoami, principals / token | 0.960 | 1.046 | 1.080 |
+| whoami, A/A spread | 6.2 % | 7.4 % | 13.8 % |
+| records, principals / token | 0.973 | 1.028 | 1.065 |
+| records, A/A spread | 4.8 % | 3.9 % | 16.3 % |
+
+On this run every ratio leans the same way: principals is slower, by 2.7 % to 8 %. Each lean is
+inside its metric's spread, so under the frozen rule none is a measured cost. The two earlier runs
+leaned both ways.
+
+Absolute requests/s differs from the earlier runs on both arms. That is newer code on `main` and a
+different box instance; each run's arms are compared only with each other.
+
+`summarize.py raw-2e8cc5f5` prints:
+
+```
+machine: Linux 6.8.0-155-generic x86_64 | CPU(s):                                  8 | Model name:                              AMD EPYC-Milan Processor
+bootJar sha256: 9a3473f3fde64bdb3e3dc333db9d0a4e6947ea21fc76cb1a05d5c6f8fd239dd3
+commit: 2e8cc5f5eff70e456ad966d6e47c2e13a5aef1c8
+
+| workload | fork | arm | requests/s | p50 ms | p99 ms | requests |
+|---|---|---|---|---|---|---|
+| whoami | aa1 | token | 52264.2 | 0.594 | 1.910 | 3141060 |
+| whoami | aa2 | token | 49812.9 | 0.632 | 1.770 | 2993735 |
+| whoami | f1 | token | 52712.1 | 0.591 | 1.680 | 3167970 |
+| whoami | f2 | principals | 49057.9 | 0.638 | 2.010 | 2948342 |
+| whoami | f3 | token | 50571.5 | 0.618 | 1.860 | 3039325 |
+| whoami | f4 | principals | 52101.1 | 0.599 | 1.820 | 3131269 |
+| whoami | f5 | token | 49971.2 | 0.628 | 1.660 | 3003268 |
+| whoami | f6 | principals | 49631.4 | 0.633 | 1.910 | 2982844 |
+| whoami | f7 | token | 53010.8 | 0.587 | 1.900 | 3185917 |
+| whoami | f8 | principals | 49049.3 | 0.635 | 2.230 | 2947823 |
+| records | aa1 | token | 38467.0 | 0.809 | 1.540 | 2311881 |
+| records | aa2 | token | 37199.2 | 0.841 | 1.530 | 2235665 |
+| records | f1 | token | 38346.8 | 0.820 | 1.450 | 2304637 |
+| records | f2 | principals | 36984.8 | 0.848 | 1.620 | 2222789 |
+| records | f3 | token | 39035.7 | 0.809 | 1.400 | 2346048 |
+| records | f4 | principals | 38879.8 | 0.804 | 1.460 | 2336654 |
+| records | f5 | token | 37859.1 | 0.824 | 1.530 | 2275323 |
+| records | f6 | principals | 37716.9 | 0.832 | 1.660 | 2266788 |
+| records | f7 | token | 38491.4 | 0.814 | 1.650 | 2313286 |
+| records | f8 | principals | 36274.7 | 0.860 | 1.640 | 2180082 |
+
+| workload | metric | token median | principals median | principals / token | A/A spread (token forks) | verdict |
+|---|---|---|---|---|---|---|
+| whoami | rps | 51417.8 | 49344.7 | 0.960 | 6.2 % | no cost resolvable at this noise |
+| whoami | p50 | 0.606 | 0.634 | 1.046 | 7.4 % | no cost resolvable at this noise |
+| whoami | p99 | 1.815 | 1.960 | 1.080 | 13.8 % | no cost resolvable at this noise |
+| records | rps | 38406.9 | 37350.8 | 0.973 | 4.8 % | no cost resolvable at this noise |
+| records | p50 | 0.817 | 0.840 | 1.028 | 3.9 % | no cost resolvable at this noise |
+| records | p99 | 1.530 | 1.630 | 1.065 | 16.3 % | no cost resolvable at this noise |
 ```
