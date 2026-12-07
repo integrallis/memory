@@ -171,4 +171,40 @@ class SummaryAccessTest {
         .extracting(AccessPolicy::visibility)
         .containsExactlyInAnyOrder(Visibility.TENANT, Visibility.SEGMENT);
   }
+
+  @Test
+  void oneOwnerPrivateRecordAmongSixtyFourLeavesEverySegmentLevelReadable() {
+    // The review of #630's probe: one ownedBy("planner") record at position 9 of 64 made 8 of 9
+    // globals readable by no one before the tier split by access. Now no section, arc or global is
+    // readable by no one, and the segment's globals stay readable by the segment.
+    var backend = new MapBackend();
+    var tier =
+        new Consolidation(
+            backend, (texts, instruction) -> "DIGEST of " + texts.size(), SCOPE, 4, 2, "tier");
+    for (var i = 0; i < 64; i++) {
+      var id = "src" + i;
+      var access = i == 9 ? AccessPolicy.ownedBy("planner") : AccessPolicy.defaults();
+      backend.records.put(
+          id,
+          MemoryRecord.create(
+                  id, SCOPE, MemoryType.SEMANTIC, "note " + i, Map.of(), T0.plusSeconds(i))
+              .withAccess(access));
+      tier.onSourceStored(id, T0.plusSeconds(i));
+    }
+    tier.flush(T0.plusSeconds(65));
+
+    var summaries =
+        backend.records.values().stream()
+            .filter(record -> record.typeId().startsWith("summary."))
+            .toList();
+    assertThat(summaries).isNotEmpty().noneMatch(record -> record.access().admitsNoOne());
+    var globals =
+        summaries.stream()
+            .filter(record -> record.typeId().equals(Consolidation.GLOBAL_TYPE))
+            .map(MemoryRecord::access)
+            .toList();
+    assertThat(globals).contains(AccessPolicy.defaults(), AccessPolicy.ownedBy("planner"));
+    assertThat(globals.stream().filter(AccessPolicy.defaults()::equals).count())
+        .isGreaterThanOrEqualTo(globals.size() - 1L);
+  }
 }
