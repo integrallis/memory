@@ -163,11 +163,7 @@ public record AccessPolicy(
       base = narrower(base, policyBase);
     }
     if (base != Visibility.SHARED) {
-      var meet = defaults().withVisibility(base).withSensitivity(sensitivity);
-      for (var grant : grantsOf(named, null)) {
-        meet = meet.withGrant(grant);
-      }
-      return meet;
+      return new AccessPolicy(base, sensitivity, Optional.empty(), grantsOf(named, null));
     }
     var owners =
         policies.stream()
