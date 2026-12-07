@@ -1,0 +1,13 @@
+Running 30s test @ http://127.0.0.1:18080/api/v1/whoami
+  4 threads and 32 connections
+  Thread Stats   Avg      Stdev     Max   +/- Stdev
+    Latency     2.12ms    7.42ms 158.76ms   94.50%
+    Req/Sec    14.46k     6.91k   20.85k    73.42%
+  Latency Distribution
+     50%  413.00us
+     75%  589.00us
+     90%    2.54ms
+     99%   35.61ms
+  1725691 requests in 30.00s, 689.88MB read
+Requests/sec:  57520.21
+Transfer/sec:     22.99MB

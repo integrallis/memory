@@ -1,0 +1,10 @@
+Linux 6.8.0-155-generic x86_64
+CPU(s):                                  8
+Model name:                              AMD EPYC-Milan Processor
+BIOS Model name:                         NotSpecified  CPU @ 2.0GHz
+Thread(s) per core:                      2
+Core(s) per socket:                      4
+openjdk version "25.0.5.1" 2026-11-17 LTS
+OpenJDK Runtime Environment Temurin-25.0.5.1+2 (build 25.0.5.1+2-LTS)
+OpenJDK 64-Bit Server VM Temurin-25.0.5.1+2 (build 25.0.5.1+2-LTS, mixed mode, sharing)
+wrk debian/4.1.0-4build2 [epoll] Copyright (C) 2012 Will Glozer

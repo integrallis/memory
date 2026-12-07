@@ -167,3 +167,66 @@ commit: d9dc7e48c52404a572e2b00bee89800959d6d701
 | records | p50 | 0.690 | 0.685 | 0.993 | 5.7 % | no cost resolvable at this noise |
 | records | p99 | 1.465 | 1.435 | 0.980 | 13.0 % | no cost resolvable at this noise |
 ```
+
+## Re-run on the merged code (2026-12-07): the result for PR #586
+
+**This is the result for the code PR #586 merges.** The first run (`raw/`, above) measured the
+pre-rebase bootJar. The PR was then rebased onto a newer `main`, which added routes that now
+resolve through `RequestIdentity`, and the review added test-only guards. So the same frozen
+protocol was run again on the PR head `4466198d`.
+- Box: one ccx33 in fsn1, server id 179337663, created 04:42:58Z and deleted 05:17:18Z.
+- Its raw files are in `raw-4466198d/`.
+- The only change between the protocol and this run is in the harness: `run.sh` takes an out-dir
+  and `summarize.py` takes a raw-dir. Nothing above was changed.
+
+An earlier attempt was aborted after fork f2, when guard fixes were requested before the
+measurement. That was server 179336360, on head `003be087`. None of its raw files were copied
+back, and it is not part of this record.
+
+**Again a null.** On both workloads and all three metrics, the principals arm is within the A/A
+spread of the token arm:
+- whoami: principals / token is 0.970 on requests/s and 1.035 on p50, against 5.6 % and 7.1 %.
+- records: 1.001 and 1.005, against 5.9 % and 5.9 %.
+
+Requests/s is higher than in the first run on both arms. That is the newer code and a different box
+instance, not a comparison this record makes; each run's arms are compared only with each other.
+
+`summarize.py raw-4466198d` prints:
+
+```
+machine: Linux 6.8.0-155-generic x86_64 | CPU(s):                                  8 | Model name:                              AMD EPYC-Milan Processor
+bootJar sha256: cb438e719c33fbf414c7f4a440da703f1e8d278fd36c69d4b6387c9c34a0cd3f
+commit: 4466198d4e06d675af19645f8be2eb7226780996
+
+| workload | fork | arm | requests/s | p50 ms | p99 ms | requests |
+|---|---|---|---|---|---|---|
+| whoami | aa1 | token | 75272.6 | 0.395 | 1.780 | 4523855 |
+| whoami | aa2 | token | 75819.1 | 0.392 | 1.730 | 4549167 |
+| whoami | f1 | token | 73993.5 | 0.402 | 1.650 | 4446998 |
+| whoami | f2 | principals | 71241.2 | 0.419 | 1.420 | 4281539 |
+| whoami | f3 | token | 75060.4 | 0.396 | 1.490 | 4511078 |
+| whoami | f4 | principals | 70260.1 | 0.425 | 1.460 | 4222620 |
+| whoami | f5 | token | 71613.0 | 0.420 | 1.290 | 4303922 |
+| whoami | f6 | principals | 74597.7 | 0.400 | 1.820 | 4483282 |
+| whoami | f7 | token | 75548.2 | 0.392 | 1.560 | 4540388 |
+| whoami | f8 | principals | 74903.3 | 0.397 | 1.630 | 4501655 |
+| records | aa1 | token | 51968.2 | 0.592 | 1.590 | 3123289 |
+| records | aa2 | token | 54402.8 | 0.564 | 1.620 | 3269574 |
+| records | f1 | token | 53097.6 | 0.577 | 1.580 | 3191146 |
+| records | f2 | principals | 52039.2 | 0.592 | 1.490 | 3127556 |
+| records | f3 | token | 54976.7 | 0.561 | 1.340 | 3304086 |
+| records | f4 | principals | 52455.8 | 0.590 | 1.580 | 3152578 |
+| records | f5 | token | 51862.8 | 0.595 | 1.260 | 3116940 |
+| records | f6 | principals | 53451.4 | 0.577 | 1.520 | 3212430 |
+| records | f7 | token | 52674.7 | 0.584 | 1.370 | 3165741 |
+| records | f8 | principals | 53438.9 | 0.576 | 1.570 | 3211662 |
+
+| workload | metric | token median | principals median | principals / token | A/A spread (token forks) | verdict |
+|---|---|---|---|---|---|---|
+| whoami | rps | 75166.5 | 72919.5 | 0.970 | 5.6 % | no cost resolvable at this noise |
+| whoami | p50 | 0.396 | 0.409 | 1.035 | 7.1 % | no cost resolvable at this noise |
+| whoami | p99 | 1.605 | 1.545 | 0.963 | 30.5 % | no cost resolvable at this noise |
+| records | rps | 52886.1 | 52947.4 | 1.001 | 5.9 % | no cost resolvable at this noise |
+| records | p50 | 0.581 | 0.583 | 1.005 | 5.9 % | no cost resolvable at this noise |
+| records | p99 | 1.475 | 1.545 | 1.047 | 24.4 % | no cost resolvable at this noise |
+```
