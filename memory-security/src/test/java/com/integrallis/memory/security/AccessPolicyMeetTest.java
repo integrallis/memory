@@ -93,7 +93,21 @@ class AccessPolicyMeetTest {
           AccessPolicy.ownedBy("lee"),
           AccessPolicy.ownedBy("kim").withGrant(grant("lee", Permission.READ)),
           AccessPolicy.ownedBy("kim").withSensitivity(Sensitivity.CONFIDENTIAL),
-          AccessPolicy.ownedBy("jordan"));
+          AccessPolicy.ownedBy("jordan"),
+          // Shapes the review of #630 found missing: an owner on a SHARED policy (the evaluator
+          // ignores it), grants on TENANT, PRIVATE with no owner, and a grant to the subject.
+          new AccessPolicy(
+              Visibility.SHARED,
+              Sensitivity.INTERNAL,
+              Optional.of("kim"),
+              List.of(grant("lee", Permission.READ))),
+          new AccessPolicy(
+              Visibility.TENANT,
+              Sensitivity.INTERNAL,
+              Optional.empty(),
+              List.of(grant("kim", Permission.READ))),
+          new AccessPolicy(Visibility.PRIVATE, Sensitivity.INTERNAL, Optional.empty(), List.of()),
+          AccessPolicy.defaults().withGrant(grant("jordan", Permission.READ)));
 
   private static boolean permits(Principal who, AccessPolicy policy, Permission permission) {
     var record =
@@ -183,6 +197,18 @@ class AccessPolicyMeetTest {
   }
 
   @Test
+  void theSubjectsOwnPrivateRecordMetWithASegmentRecordStaysReadableByTheSubject() {
+    // Review of #630 (F1): a SEGMENT source admits whoever acts for the subject, and a principal
+    // whose id is the subject always does, so the meet must not drop the subject's own records.
+    var jordan = Principal.user("jordan", "acme");
+    var sources = List.of(AccessPolicy.ownedBy("jordan"), AccessPolicy.defaults());
+    var meet = AccessPolicy.narrowest(sources);
+
+    assertThat(sources).allMatch(source -> permits(jordan, source, Permission.READ));
+    assertThat(permits(jordan, meet, Permission.READ)).as("jordan reads " + meet).isTrue();
+  }
+
+  @Test
   void theMeetOfAMeetIsTheSamePolicy() {
     // The tier finds a summary's access group from its stored access (#630): a summary's policy,
     // met again, must be the policy it was written with, or a restarted tier files it elsewhere.
@@ -206,6 +232,10 @@ class AccessPolicyMeetTest {
 
     assertThat(twoOwners.admitsNoOne()).isTrue();
     assertThat(PRINCIPALS).noneMatch(who -> permits(who, twoOwners, Permission.READ));
-    assertThat(POLICIES).noneMatch(AccessPolicy::admitsNoOne);
+    for (var policy : POLICIES) {
+      assertThat(policy.admitsNoOne())
+          .as(policy.toString())
+          .isEqualTo(PRINCIPALS.stream().noneMatch(who -> permits(who, policy, Permission.READ)));
+    }
   }
 }
