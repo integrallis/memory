@@ -739,6 +739,33 @@ class CredentialIdentityHttpTest {
   }
 
   @Test
+  void theProjectionIsNarrowedLikeAnyOtherRoute() throws Exception {
+    var stored =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("alice", "Alice reads on Sundays."),
+            ALICE.token());
+    assertThat(stored.statusCode()).as(stored.body()).isEqualTo(201);
+
+    for (var path : List.of("/api/v1/projection", "/api/v1/projection/MEMORY.md")) {
+      var bobs = send("GET", path + "?userId=bob", null, ALICE.token());
+      assertThat(bobs.statusCode()).as(path + " naming Bob").isEqualTo(403);
+      assertThat(bobs.body()).doesNotContain("4417");
+
+      var foreignAgent =
+          send("GET", path + "?userId=alice&agentId=bob-assistant", null, ALICE.token());
+      assertThat(foreignAgent.statusCode()).as(path + " through Bob's agent").isEqualTo(403);
+
+      var foreignTenant = send("GET", path + "?userId=alice&namespace=globex", null, ALICE.token());
+      assertThat(foreignTenant.statusCode()).as(path + " in another tenant").isEqualTo(403);
+
+      var own = send("GET", path + "?userId=alice", null, ALICE.token());
+      assertThat(own.statusCode()).as(path + " of the caller's own partition").isEqualTo(200);
+    }
+  }
+
+  @Test
   void theToolCatalogRefusesACredentialOfSeveralTenantsNoneTheServers() throws Exception {
     // Mo holds acme and globex; the server's memory.server.tenant is the default, "default".
     var answer =
