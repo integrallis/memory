@@ -224,4 +224,97 @@ class TrunkInheritsItsClaimsAccessTest {
       assertThat(trunks).noneMatch(trunk -> sources(trunk).contains("k1"));
     }
   }
+
+  /** A trunk written straight to the engine, as an earlier rebuild or main's meet left it. */
+  private static void legacyTrunk(
+      Memory memory, List<String> sources, AccessPolicy access, String id) {
+    var template =
+        memory.engine().records(JORDAN).stream()
+            .filter(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
+            .findFirst()
+            .orElseThrow();
+    var metadata = new java.util.LinkedHashMap<>(template.metadata());
+    metadata.put(
+        com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, String.join(",", sources));
+    var record =
+        MemoryRecord.create(
+                id,
+                JORDAN,
+                ClaimTrunk.TRUNK_TYPE,
+                template.content() + " " + id,
+                metadata,
+                T0.plusSeconds(1))
+            .withAccess(access);
+    memory
+        .engine()
+        .admit(
+            record,
+            EMBEDDER.embed(record.content()),
+            com.integrallis.memory.api.admission.AdmissionSettings.defaults()
+                .withoutSemanticDedup(),
+            com.integrallis.memory.api.admission.MemoryGovernor.none(),
+            T0.plusSeconds(1),
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system("test: a legacy trunk"));
+  }
+
+  @Test
+  void
+      aRebuildLeavesATrunkTheCuratorReadsButMayNotWriteCurrentAndRetiresNothingWithoutAReplacement() {
+    // Review 2 of #630 (F3): the retirement loop ran before any write check, and retiring a trunk
+    // the curator reads (through a grant) but may not write threw, after the open trunk was
+    // already retired with no replacement.
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      memory.remember(USER, claim("open", "Acme is based in Leeds.", "based-in", "Leeds"));
+      memory.rebuildTrunks(USER, JORDAN, TrunkStrategy.fixed(1), 1, 50, T0);
+      var access =
+          new AccessPolicy(
+              Visibility.PRIVATE,
+              Sensitivity.INTERNAL,
+              java.util.Optional.of("kim"),
+              List.of(
+                  new com.integrallis.memory.api.security.AccessGrant(
+                      "jordan",
+                      java.util.Set.of(com.integrallis.memory.api.security.Permission.READ))));
+      memory.remember(
+          Principal.agent("kim", "acme", "jordan"),
+          claim("k1", "Acme is acquiring Globex.", "acquiring", "Globex").withAccess(access));
+      legacyTrunk(memory, List.of("k1"), access, "trunk-kim");
+      var later = T0.plusSeconds(10);
+
+      memory.rebuildTrunks(USER, JORDAN, TrunkStrategy.fixed(1), 1, 50, later);
+
+      var trunks = currentTrunks(memory, later.plusSeconds(1));
+      assertThat(trunks).anySatisfy(trunk -> assertThat(sources(trunk)).containsExactly("open"));
+      assertThat(trunks).extracting(MemoryRecord::id).contains("trunk-kim");
+    }
+  }
+
+  @Test
+  void deletingAClaimALegacyMixedTrunkCitesNeverThrowsAndReDerivesWhatTheCallerMayWrite() {
+    // Review 2 of #630 (F3): rederiveCiting had no write check, so the replacement for kim's group
+    // of a trunk main's meet wrote over open claims and kim's threw at the caller's admission,
+    // after the caller's own deletion had succeeded.
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      memory.remember(USER, claim("open", "Acme is based in Leeds.", "based-in", "Leeds"));
+      memory.remember(USER, claim("open2", "Acme employs Bob.", "employs", "Bob"));
+      memory.rebuildTrunks(USER, JORDAN, TrunkStrategy.fixed(1), 1, 50, T0);
+      memory.remember(
+          Principal.agent("kim", "acme", "jordan"),
+          claim("k1", "Acme is acquiring Globex.", "acquiring", "Globex")
+              .withAccess(AccessPolicy.ownedBy("kim")));
+      legacyTrunk(memory, List.of("open", "open2", "k1"), AccessPolicy.ownedBy("kim"), "trunk-old");
+
+      assertThat(
+              memory.invalidate(
+                  USER,
+                  JORDAN,
+                  "open",
+                  com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED))
+          .isTrue();
+
+      var trunks = currentTrunks(memory, java.time.Instant.now().plusSeconds(60));
+      assertThat(trunks).noneMatch(trunk -> sources(trunk).contains("open"));
+      assertThat(trunks).anySatisfy(trunk -> assertThat(sources(trunk)).containsExactly("open2"));
+    }
+  }
 }
