@@ -73,7 +73,8 @@ class SummaryAccessTest {
     }
   }
 
-  private static AccessPolicy summaryOf(AccessPolicy first, AccessPolicy second) {
+  /** The access of every section the tier derives over two sources, after a flush. */
+  private static List<AccessPolicy> sectionsOf(AccessPolicy first, AccessPolicy second) {
     var backend = new MapBackend();
     var tier =
         new Consolidation(
@@ -89,64 +90,85 @@ class SummaryAccessTest {
       tier.onSourceStored(id, T0.plusSeconds(i));
       i++;
     }
+    tier.flush(T0.plusSeconds(10));
     return backend.records.values().stream()
         .filter(record -> record.typeId().equals(Consolidation.SECTION_TYPE))
-        .findFirst()
-        .orElseThrow()
-        .access();
+        .map(MemoryRecord::access)
+        .toList();
   }
 
   @Test
   void aSummaryOfAnAgentsPrivateRecordsIsPrivateToThatAgent() {
-    var access =
-        summaryOf(
+    var sections = sectionsOf(AccessPolicy.ownedBy("planner"), AccessPolicy.ownedBy("planner"));
+
+    assertThat(sections)
+        .singleElement()
+        .satisfies(
+            access -> {
+              assertThat(access.visibility()).isEqualTo(Visibility.PRIVATE);
+              assertThat(access.ownerId()).contains("planner");
+            });
+  }
+
+  @Test
+  void recordsOfDifferentSensitivityAreCondensedApart() {
+    // #630: one access policy per section, so a CONFIDENTIAL record never shares a section with
+    // an INTERNAL one; each section carries its own records' sensitivity.
+    var sections =
+        sectionsOf(
             AccessPolicy.ownedBy("planner"),
             AccessPolicy.ownedBy("planner").withSensitivity(Sensitivity.CONFIDENTIAL));
 
-    assertThat(access.visibility()).isEqualTo(Visibility.PRIVATE);
-    assertThat(access.ownerId()).contains("planner");
-    assertThat(access.sensitivity()).isEqualTo(Sensitivity.CONFIDENTIAL);
+    assertThat(sections)
+        .extracting(AccessPolicy::sensitivity)
+        .containsExactlyInAnyOrder(Sensitivity.INTERNAL, Sensitivity.CONFIDENTIAL);
   }
 
   @Test
-  void onePrivateSourceAmongSegmentOnesMakesASummaryNoOneCanRead() {
-    // #628: PRIVATE to planner was wider than the meet. planner by id need not act for the
-    // segment's subject, and an agent named planner acting for someone else could read the
-    // segment source's text through the summary. The tier's sections are additive (their sources
-    // stay current and readable), so the section is written, readable by no one.
-    var access = summaryOf(AccessPolicy.defaults(), AccessPolicy.ownedBy("planner"));
+  void onePrivateSourceAmongSegmentOnesIsCondensedApartAndEverySectionIsReadable() {
+    // #628 made a section over both readable by no one; #630 condenses them apart.
+    var sections = sectionsOf(AccessPolicy.defaults(), AccessPolicy.ownedBy("planner"));
 
-    assertThat(access.admitsNoOne()).isTrue();
+    assertThat(sections)
+        .containsExactlyInAnyOrder(AccessPolicy.defaults(), AccessPolicy.ownedBy("planner"));
+    assertThat(sections).noneMatch(AccessPolicy::admitsNoOne);
   }
 
   @Test
-  void privateSourcesOfTwoOwnersAreReadableByNeither() {
-    var access = summaryOf(AccessPolicy.ownedBy("planner"), AccessPolicy.ownedBy("coder"));
+  void privateSourcesOfTwoOwnersAreCondensedApartEachForItsOwner() {
+    var sections = sectionsOf(AccessPolicy.ownedBy("planner"), AccessPolicy.ownedBy("coder"));
 
-    assertThat(access.visibility()).isEqualTo(Visibility.SHARED);
-    assertThat(access.grants()).isEmpty();
+    assertThat(sections)
+        .containsExactlyInAnyOrder(AccessPolicy.ownedBy("planner"), AccessPolicy.ownedBy("coder"));
   }
 
   @Test
-  void aGrantSurvivesOnlyWhenEverySourceCarriesIt() {
+  void aGrantSurvivesOnlyOnTheSectionOfTheRecordsThatCarryIt() {
     var reader = new AccessGrant("auditor", java.util.Set.of(Permission.READ));
     var both =
-        summaryOf(
+        sectionsOf(
             AccessPolicy.ownedBy("planner").withGrant(reader),
             AccessPolicy.ownedBy("planner").withGrant(reader));
     var one =
-        summaryOf(
+        sectionsOf(
             AccessPolicy.ownedBy("planner").withGrant(reader), AccessPolicy.ownedBy("planner"));
 
-    assertThat(both.grantAllows("auditor", Permission.READ)).isTrue();
-    assertThat(one.grantAllows("auditor", Permission.READ)).isFalse();
+    assertThat(both)
+        .singleElement()
+        .satisfies(a -> assertThat(a.grantAllows("auditor", Permission.READ)).isTrue());
+    assertThat(one)
+        .extracting(a -> a.grantAllows("auditor", Permission.READ))
+        .containsExactlyInAnyOrder(true, false);
   }
 
   @Test
   void sourcesVisibleToTheTenantGiveATenantVisibleSummary() {
     var tenant = AccessPolicy.defaults().withVisibility(Visibility.TENANT);
-    assertThat(summaryOf(tenant, tenant).visibility()).isEqualTo(Visibility.TENANT);
-    assertThat(summaryOf(tenant, AccessPolicy.defaults()).visibility())
-        .isEqualTo(Visibility.SEGMENT);
+    assertThat(sectionsOf(tenant, tenant))
+        .singleElement()
+        .satisfies(a -> assertThat(a.visibility()).isEqualTo(Visibility.TENANT));
+    assertThat(sectionsOf(tenant, AccessPolicy.defaults()))
+        .extracting(AccessPolicy::visibility)
+        .containsExactlyInAnyOrder(Visibility.TENANT, Visibility.SEGMENT);
   }
 }
