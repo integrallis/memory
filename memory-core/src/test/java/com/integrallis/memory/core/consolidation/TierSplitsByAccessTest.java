@@ -466,4 +466,42 @@ class TierSplitsByAccessTest {
     assertThat(after).isEqualTo(before);
     assertThat(store.get(SCOPE, before).orElseThrow().access()).isEqualTo(AccessPolicy.defaults());
   }
+
+  @Test
+  void aSectionOfOneGroupStoredWiderThanItsSourcesIsSweptAndOneStoredNarrowerIsKept() {
+    // Review 2 of #630 (F2): a summary readable more widely than the group it condenses is swept;
+    // one stored narrower (its own text raised its sensitivity, as the PII policy does) is kept,
+    // filed under its sources' group, so a restart does not condense it again every time.
+    storeOnly("p1", PLANNER, 1);
+    storeOnly("p2", PLANNER, 2);
+    storeOnly("p3", PLANNER, 3);
+    storeOnly("p4", PLANNER, 4);
+    legacySummary(
+        "sum-s1", Consolidation.SECTION_TYPE, "1", List.of("p1", "p2"), 5, AccessPolicy.defaults());
+    legacySummary(
+        "sum-s2",
+        Consolidation.SECTION_TYPE,
+        "1",
+        List.of("p3", "p4"),
+        6,
+        PLANNER.withSensitivity(com.integrallis.memory.api.security.Sensitivity.CONFIDENTIAL));
+    tier = tier();
+    var before = store.records(SCOPE).size();
+
+    tier = tier();
+
+    assertThat(currentSummaries()).extracting(MemoryRecord::id).containsExactly("sum-s2");
+    assertThat(store.records(SCOPE)).hasSize(before);
+    tier.flush(T0.plusSeconds(10));
+    var sections = current(Consolidation.SECTION_TYPE);
+    assertThat(sections).extracting(MemoryRecord::id).contains("sum-s2");
+    assertThat(sections)
+        .filteredOn(r -> !r.id().equals("sum-s2"))
+        .singleElement()
+        .satisfies(
+            r -> {
+              assertThat(leafIds(r)).containsExactly("p1", "p2");
+              assertThat(r.access()).isEqualTo(PLANNER);
+            });
+  }
 }
