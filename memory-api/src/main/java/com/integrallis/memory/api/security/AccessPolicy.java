@@ -79,6 +79,21 @@ public record AccessPolicy(
   }
 
   /**
+   * Whether no principal at all may read under this policy: neither visibility nor any grant admits
+   * anyone (#628). A derived record whose sources meet in such a policy would be invisible to every
+   * reader, so a caller that would replace its sources with it does not condense them instead.
+   */
+  public boolean admitsNoOne() {
+    var byVisibility =
+        switch (visibility) {
+          case TENANT, SEGMENT -> true;
+          case PRIVATE -> ownerId.isPresent();
+          case SHARED -> false;
+        };
+    return !byVisibility && grants.stream().noneMatch(grant -> grant.allows(Permission.READ));
+  }
+
+  /**
    * The access policy of a record that restates records with these policies: a summary (review of
    * #477) or a claim trunk (#451). It is readable only by those who could read every one of them;
    * the one rule for every derived record that carries its sources' text.
