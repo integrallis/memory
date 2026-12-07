@@ -806,7 +806,6 @@ public class MemoryServerConfig {
                   + com.integrallis.memory.core.MemoryStore.DEFAULT_MAX_CLAIMS_PER_RECORD
                   + "}")
           int maxClaimsPerRecord,
-      @Value("${memory.server.secrets.redact:true}") boolean secretsRedact,
       @Value("${memory.server.admission.source-layer:false}") boolean sourceLayer,
       @Value("${memory.server.derived.on-source-retired:off}") String derivedOnSourceRetired,
       @Value("${memory.server.audit.journal:}") String journalFile,
