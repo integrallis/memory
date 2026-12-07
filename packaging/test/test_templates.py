@@ -48,8 +48,19 @@ def published_asset(tag, label):
     assert label in labels.group(1).split(), f"release-assets does not publish {label}"
     pattern = re.search(r'assets/(memory-\$TAG-\$label\$ext)"', text)
     assert pattern, "release-assets no longer names assets memory-$TAG-$label$ext"
-    ext = ".exe" if label.startswith("windows") else ""
-    return pattern.group(1).replace("$TAG", tag).replace("$label", label).replace("$ext", ext)
+    return (
+        pattern.group(1)
+        .replace("$TAG", tag)
+        .replace("$label", label)
+        .replace("$ext", workflow_suffix(text, label)))
+
+
+def workflow_suffix(text, label):
+    """The $ext release-assets gives a label: "" unless the workflow sets it for that label."""
+    default = re.search(r'\bext="([^"]*)";', text)
+    assert default, "release-assets no longer sets a default $ext"
+    special = dict(re.findall(r'\[ "\$label" = ([a-z0-9_-]+) \] && ext="([^"]*)"', text))
+    return special.get(label, default.group(1))
 
 
 class RenderedPackages(unittest.TestCase):
@@ -107,21 +118,86 @@ class RenderedPackages(unittest.TestCase):
         with self.assertRaises(SystemExit):
             render_templates.render(TAG, partial, Path(tempfile.mkdtemp()))
 
+    def test_a_checksum_that_is_not_64_hex_digits_is_refused(self):
+        bad = self.out / "bad.txt"
+        bad.write_text("".join(
+            f"{'z' * 64 if name.endswith('.exe') else sha}  {name}\n" for name, sha in CHECKSUMS.items()))
+        with self.assertRaises(SystemExit):
+            render_templates.render(TAG, bad, Path(tempfile.mkdtemp()))
+
+    def test_a_pre_release_tag_is_refused(self):
+        # Scoop's checkver reads the latest GitHub release and its version parser does not order
+        # pre-releases; a manifest is only rendered for a final release.
+        pre = self.out / "pre.txt"
+        pre.write_text("".join(
+            f"{sha}  {name.replace('v1.2.3', 'v1.2.3-rc.1')}\n" for name, sha in CHECKSUMS.items()))
+        with self.assertRaises(SystemExit):
+            render_templates.render("v1.2.3-rc.1", pre, Path(tempfile.mkdtemp()))
+
     def test_a_tag_without_a_v_is_refused(self):
         with self.assertRaises(SystemExit):
             render_templates.render("1.2.3", self.out / "checksums.txt", Path(tempfile.mkdtemp()))
 
 
+class PublishedNames(unittest.TestCase):
+    def test_each_platform_has_the_name_the_packages_expect(self):
+        text = WORKFLOW.read_text()
+        self.assertEqual(published_asset(TAG, "linux-x86_64"), "memory-v1.2.3-linux-x86_64")
+        self.assertEqual(published_asset(TAG, "darwin-aarch64"), "memory-v1.2.3-darwin-aarch64")
+        self.assertEqual(published_asset(TAG, "windows-x86_64"), "memory-v1.2.3-windows-x86_64.exe")
+        self.assertEqual(workflow_suffix(text, "windows-x86_64"), ".exe")
+
+
+def vector_api_support(build_text, properties_texts=()):
+    """The image's effective VectorAPISupport setting: "+", "-" or None when nothing sets it.
+
+    Comments do not count, and the last setting wins, as on native-image's command line; Args in
+    META-INF/native-image/**/native-image.properties come after the build's own buildArgs.
+    """
+    settings = []
+    for line in build_text.splitlines():
+        code = line.split("//", 1)[0]
+        settings += re.findall(r'buildArgs\.add\("-H:([+-])VectorAPISupport"\)', code)
+    for text in properties_texts:
+        for line in text.splitlines():
+            if not line.lstrip().startswith("#"):
+                settings += re.findall(r"-H:([+-])VectorAPISupport\b", line)
+    return settings[-1] if settings else None
+
+
+def image_properties():
+    root = ROOT / "memory-cli" / "src" / "main" / "resources" / "META-INF" / "native-image"
+    return [p.read_text() for p in sorted(root.rglob("native-image.properties"))] if root.exists() else []
+
+
 class ShippedAlone(unittest.TestCase):
+    def test_the_flag_reader_takes_only_the_last_uncommented_setting(self):
+        self.assertEqual(vector_api_support('buildArgs.add("-H:-VectorAPISupport")'), "-")
+        self.assertIsNone(vector_api_support('// buildArgs.add("-H:-VectorAPISupport")'))
+        self.assertEqual(
+            vector_api_support(
+                'buildArgs.add("-H:-VectorAPISupport")\nbuildArgs.add("-H:+VectorAPISupport")'),
+            "+")
+        self.assertEqual(
+            vector_api_support(
+                'buildArgs.add("-H:-VectorAPISupport")', ["Args = -H:+VectorAPISupport"]), "+")
+        self.assertEqual(
+            vector_api_support(
+                'buildArgs.add("-H:-VectorAPISupport")', ["# Args = -H:+VectorAPISupport"]), "-")
+
     def test_the_image_ships_alone_only_while_its_vector_api_intrinsics_are_off(self):
         # The release ships the image without the jsvml/sleef library nativeCompile writes beside it
-        # (packaging/native/README.md). That holds because the image is built with
-        # -H:-VectorAPISupport: nothing calls the library then. Turning the intrinsics on means
-        # shipping the library, so this fails until release-assets does.
+        # (packaging/native/README.md); that rests on the image being built with
+        # -H:-VectorAPISupport. GraalVM also refuses SharedArenaSupport together with
+        # VectorAPISupport (GR-65162), which the embedded store needs, so turning the intrinsics on
+        # is a larger change than this flag: it must come with shipping the library.
         build = (ROOT / "memory-cli" / "build.gradle.kts").read_text()
-        workflow = WORKFLOW.read_text()
-        if '"-H:-VectorAPISupport"' not in build:
-            self.assertRegex(workflow, r"jsvml|sleef", "Vector API intrinsics on, library not shipped")
+        setting = vector_api_support(build, image_properties())
+        if setting != "-":
+            self.assertRegex(
+                WORKFLOW.read_text(), r"jsvml|sleef",
+                f"VectorAPISupport is {setting or 'unset (on by default from 25.1)'}"
+                " and the release does not ship the vector math library")
 
 
 if __name__ == "__main__":
