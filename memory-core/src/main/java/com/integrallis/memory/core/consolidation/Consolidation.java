@@ -380,18 +380,18 @@ public final class Consolidation {
   private void rebuildFromStore() {
     var records = new ArrayList<>(backend.records());
     records.sort(IN_ORDER);
-    var sections = new ArrayList<MemoryRecord>();
-    var arcs = new ArrayList<MemoryRecord>();
-    var globals = new ArrayList<MemoryRecord>();
+    var allSections = new ArrayList<MemoryRecord>();
+    var allArcs = new ArrayList<MemoryRecord>();
+    var allGlobals = new ArrayList<MemoryRecord>();
     var sources = new ArrayList<MemoryRecord>();
     for (var record : records) {
       if (!isCurrent(record)) {
         continue;
       }
       switch (record.typeId()) {
-        case SECTION_TYPE -> sections.add(record);
-        case ARC_TYPE -> arcs.add(record);
-        case GLOBAL_TYPE -> globals.add(record);
+        case SECTION_TYPE -> allSections.add(record);
+        case ARC_TYPE -> allArcs.add(record);
+        case GLOBAL_TYPE -> allGlobals.add(record);
         default -> {
           if (!record.typeId().startsWith("summary.")) {
             sources.add(record);
@@ -399,8 +399,17 @@ public final class Consolidation {
         }
       }
     }
-    // Each record goes to the lane of its own access group (#630): a source by its policy, a
-    // summary by the policy it was written with, which is its sources' group.
+    // Each summary is filed under its sources' access group (#630), worked out from what it
+    // condenses, never from the access it was written with: that may be narrower (a summary whose
+    // own text raised its sensitivity), or, from a tier before #630, wider. A summary whose
+    // sources span groups, or whose access is wider than they share, is swept: retired, and what
+    // it held condensed again within its own groups (review 2 of #630).
+    var keyOf = new java.util.HashMap<String, com.integrallis.memory.api.security.AccessPolicy>();
+    var swept = new ArrayList<MemoryRecord>();
+    var sections = keep(allSections, keyOf, swept, true);
+    var arcs = keep(allArcs, keyOf, swept, false);
+    var globals = keep(allGlobals, keyOf, swept, false);
+    sweep(swept, records);
     var condensedSources = namedBy(sections);
     for (var source : sources) {
       if (!condensedSources.contains(source.id())) {
@@ -409,7 +418,7 @@ public final class Consolidation {
     }
     var arcedSections = namedBy(arcs);
     for (var section : sections) {
-      var lane = laneFor(section);
+      var lane = lane(keyOf.get(section.id()));
       laneOf.put(section.id(), lane);
       if (!arcedSections.contains(section.id())) {
         lane.pendingSections.add(section.id());
@@ -418,20 +427,21 @@ public final class Consolidation {
     // Each lane's global is its newest current one (records are in order, so the last wins).
     var globalOf = new LinkedHashMap<Lane, MemoryRecord>();
     for (var global : globals) {
-      globalOf.put(laneFor(global), global);
+      globalOf.put(lane(keyOf.get(global.id())), global);
     }
     globalOf.forEach(
         (lane, global) -> {
           lane.globalId = global.id();
           laneOf.put(global.id(), lane);
           for (var arcId : derivedFrom(global)) {
-            if (arcs.stream().anyMatch(arc -> arc.id().equals(arcId) && laneFor(arc) == lane)) {
+            if (arcs.stream()
+                .anyMatch(arc -> arc.id().equals(arcId) && lane(keyOf.get(arc.id())) == lane)) {
               lane.arcIds.add(arcId);
             }
           }
         });
     for (var arc : arcs) {
-      var lane = laneFor(arc);
+      var lane = lane(keyOf.get(arc.id()));
       laneOf.put(arc.id(), lane);
       if (!lane.arcIds.contains(arc.id())) {
         lane.arcIds.add(arc.id());
@@ -447,10 +457,90 @@ public final class Consolidation {
 
   /** The lane of a record's access group, made when the tier first meets that group (#630). */
   private Lane laneFor(MemoryRecord record) {
-    var group =
-        com.integrallis.memory.api.security.AccessPolicy.narrowest(
-            List.of(record.access()), scope.scopeId());
+    return lane(groupOf(record.access()));
+  }
+
+  private Lane lane(com.integrallis.memory.api.security.AccessPolicy group) {
     return lanes.computeIfAbsent(group, Lane::new);
+  }
+
+  /** A policy's access group: its meet with itself, as a summary over it alone carries it. */
+  private com.integrallis.memory.api.security.AccessPolicy groupOf(
+      com.integrallis.memory.api.security.AccessPolicy access) {
+    return com.integrallis.memory.api.security.AccessPolicy.narrowest(
+        List.of(access), scope.scopeId());
+  }
+
+  /**
+   * The summaries of one level that hold one access group and are no wider than it, each filed in
+   * {@code keyOf} under that group; the rest go to {@code swept}. A section's group is its sources'
+   * (read from the store); an arc's or a global's is the one group of its members of the level
+   * below, and a member that was swept sweeps it too. Members the store no longer holds are left
+   * out; a summary none of whose members it holds keeps the group of its own access.
+   */
+  private ArrayList<MemoryRecord> keep(
+      List<MemoryRecord> summaries,
+      Map<String, com.integrallis.memory.api.security.AccessPolicy> keyOf,
+      List<MemoryRecord> swept,
+      boolean overSources) {
+    var sweptIds = new java.util.HashSet<String>();
+    swept.forEach(record -> sweptIds.add(record.id()));
+    var kept = new ArrayList<MemoryRecord>();
+    for (var summary : summaries) {
+      var groups = new java.util.LinkedHashSet<com.integrallis.memory.api.security.AccessPolicy>();
+      var mixed = false;
+      for (var member : derivedFrom(summary)) {
+        if (overSources) {
+          backend.get(member).ifPresent(source -> groups.add(groupOf(source.access())));
+        } else if (sweptIds.contains(member)) {
+          mixed = true;
+        } else if (keyOf.containsKey(member)) {
+          groups.add(keyOf.get(member));
+        }
+      }
+      var group = groups.size() == 1 ? groups.getFirst() : groupOf(summary.access());
+      // Wider than the group: meeting it with the group narrows it.
+      var stored = groupOf(summary.access());
+      var wider =
+          !com.integrallis.memory.api.security.AccessPolicy.narrowest(
+                  List.of(summary.access(), group), scope.scopeId())
+              .equals(stored);
+      if (mixed || groups.size() > 1 || wider) {
+        swept.add(summary);
+      } else {
+        keyOf.put(summary.id(), group);
+        kept.add(summary);
+      }
+    }
+    return kept;
+  }
+
+  /**
+   * Retires the summaries {@link #keep} swept, at the latest instant the store holds (never before
+   * a summary opened, #279), so none stays current beside what replaces it.
+   */
+  private void sweep(List<MemoryRecord> swept, List<MemoryRecord> records) {
+    if (swept.isEmpty()) {
+      return;
+    }
+    var latest = Instant.EPOCH;
+    for (var record : records) {
+      for (var at : List.of(record.validity().recordedAt(), record.validity().validFrom())) {
+        if (at.isAfter(latest)) {
+          latest = at;
+        }
+      }
+    }
+    for (var summary : swept) {
+      var at =
+          latest.isBefore(summary.validity().validFrom()) ? summary.validity().validFrom() : latest;
+      backend.invalidate(
+          summary.id(),
+          InvalidationClaim.of(at, InvalidationReason.CORRECTED, writerId, at)
+              .withProvenance(
+                  "condensed records of more than one access group, or was readable more widely"
+                      + " than they share (#630); condensed again within each group"));
+    }
   }
 
   /** The lane holding {@code memoryId} pending, or null when no lane does. */
@@ -700,6 +790,8 @@ public final class Consolidation {
     }
     // Old section id -> its replacement, or null when nothing of its group is left to condense.
     var replaced = new LinkedHashMap<String, String>();
+    // Lanes a retired mixed summary returned sources to: a full section there is condensed now.
+    var repended = new java.util.LinkedHashSet<Lane>();
     for (var sectionId : affected) {
       var lane = laneOfSummary(sectionId);
       var live = sourcesOf(sectionId).stream().filter(this::isCurrent).toList();
@@ -727,7 +819,14 @@ public final class Consolidation {
       } else {
         for (var source : live) {
           sectionOfSource.remove(source);
-          backend.get(source).map(this::laneFor).ifPresent(own -> own.pendingSources.add(source));
+          backend
+              .get(source)
+              .map(this::laneFor)
+              .ifPresent(
+                  own -> {
+                    insertInOrder(own.pendingSources, source);
+                    repended.add(own);
+                  });
         }
       }
     }
@@ -736,6 +835,9 @@ public final class Consolidation {
     }
     for (var lane : lanes.values()) {
       replaceAll(lane.pendingSections, replaced);
+    }
+    for (var lane : repended) {
+      derived.addAll(deriveReady(lane, now));
     }
     // The arcs over a replaced section, in the order each lane holds them.
     var arcsAffected = new java.util.HashSet<String>();
@@ -778,7 +880,7 @@ public final class Consolidation {
             arcOfSection.remove(section);
             var own = laneOfSummary(section);
             if (own != null) {
-              own.pendingSections.add(section);
+              insertInOrder(own.pendingSections, section);
             }
           }
         }
@@ -1032,6 +1134,15 @@ public final class Consolidation {
       lane = laneFor(record.get());
       lane.pendingSources.add(memoryId);
     }
+    return deriveReady(lane, now);
+  }
+
+  /**
+   * Condenses what a lane holds ready: under {@link Order#ARRIVAL} every full section, under the
+   * other orders every full window of sectionSize x arcSize sources (#282), each followed by an arc
+   * and the global when the sections waiting reach the arc size.
+   */
+  private List<String> deriveReady(Lane lane, Instant now) {
     if (order != Order.ARRIVAL) {
       // #282: a window of sectionSize x arcSize sources, cut in order.
       dropStalePending(lane);
@@ -1049,6 +1160,24 @@ public final class Consolidation {
       return List.of();
     }
     return List.copyOf(deriveFullSections(lane, now));
+  }
+
+  /** Inserts {@code id} where arrival order puts it ({@link #IN_ORDER}), not at the end. */
+  private void insertInOrder(List<String> ids, String id) {
+    var record = backend.get(id).orElse(null);
+    if (record == null) {
+      ids.add(id);
+      return;
+    }
+    var at = ids.size();
+    for (var i = 0; i < ids.size(); i++) {
+      var other = backend.get(ids.get(i)).orElse(null);
+      if (other != null && IN_ORDER.compare(record, other) < 0) {
+        at = i;
+        break;
+      }
+    }
+    ids.add(at, id);
   }
 
   /**
@@ -1197,18 +1326,30 @@ public final class Consolidation {
   }
 
   /**
-   * The current global summary's id, if one has been derived: with records of several access
-   * policies (#630), the global of the access group the tier met first.
+   * The current global summary's id, if one has been derived. With records of several access
+   * policies (#630) there is a global per policy, and this is the same one however the tier was
+   * built (review 2 of #630): a group the segment reads (TENANT or SEGMENT visibility) before one
+   * it does not, then the lower sensitivity, then the policy's text.
    */
   public String globalSummaryId() {
     return locked(
         () ->
             lanes.values().stream()
+                .filter(lane -> lane.globalId != null)
+                .min(LANE_ORDER)
                 .map(lane -> lane.globalId)
-                .filter(Objects::nonNull)
-                .findFirst()
                 .orElse(null));
   }
+
+  private static final java.util.Comparator<Lane> LANE_ORDER =
+      java.util.Comparator.<Lane>comparingInt(
+              lane ->
+                  switch (lane.access.visibility()) {
+                    case TENANT, SEGMENT -> 0;
+                    case PRIVATE, SHARED -> 1;
+                  })
+          .thenComparingInt(lane -> lane.access.sensitivity().ordinal())
+          .thenComparing(lane -> lane.access.toString());
 
   /** Condenses the first {@code size} of a lane's pending sources into one section. */
   private String deriveSection(Lane lane, Instant now, int size) {
