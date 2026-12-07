@@ -233,7 +233,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
     - `/api/v1/config` reports `profile.lifecycle.decay` and each type's `type.<id>.ttl` and
       `type.<id>.forgetting`.
     - Tests: `TypeDecayTest`, `ProfileLoaderTest`, `LifecycleDecayHttpTest`,
-      `LifecycleDecayDefaultHttpTest`; e2e 236.
+      `LifecycleDecayDefaultHttpTest`; e2e 251.
   - **"Strengthen on repetition" as an admission counter.** Set with
     `memory.server.admission.repetition-counter` (`MEMORY_ADMISSION_REPETITION_COUNTER`, off by
     default; library `MemoryStore.repetitionCounter`).
