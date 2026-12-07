@@ -294,20 +294,24 @@ public final class ClaimTrunk {
    * @param notAdmitted re-derived trunks the store did not admit (an exact duplicate of a current
    *     trunk, or a refusal), or left out because the caller may not write them
    * @param claimsRead claim records read to re-derive
+   * @param leftOut one line per re-derived trunk left out because the caller may not write it,
+   *     naming the retired trunk, the claims of the group and their access (review 3 of #630)
    */
   public record Rederived(
       List<String> retired,
       int retiredForEndTime,
       List<String> written,
       int notAdmitted,
-      int claimsRead) {
+      int claimsRead,
+      List<String> leftOut) {
 
     /** Nothing cited a removed claim. */
-    public static final Rederived NONE = new Rederived(List.of(), 0, List.of(), 0, 0);
+    public static final Rederived NONE = new Rederived(List.of(), 0, List.of(), 0, 0, List.of());
 
     public Rederived {
       retired = List.copyOf(retired);
       written = List.copyOf(written);
+      leftOut = List.copyOf(leftOut);
     }
   }
 
@@ -376,6 +380,7 @@ public final class ClaimTrunk {
             source -> "compacted claim " + source + " lost the end time a removed claim gave it");
     retired.addAll(forEndTime);
     var written = new ArrayList<String>();
+    var leftOut = new ArrayList<String>();
     var notAdmitted = 0;
     var claimsRead = 0;
     for (var trunkId : retired) {
@@ -420,6 +425,14 @@ public final class ClaimTrunk {
                     at)
                 .withAccess(access);
         if (!mayWrite.test(replacement)) {
+          leftOut.add(
+              "trunk "
+                  + trunkId
+                  + ": claims "
+                  + group.stream().map(MemoryRecord::id).toList()
+                  + " of access "
+                  + access
+                  + " got no replacement, since the caller may not write that access");
           // A group the caller may not write (a trunk from before #630 over its claims and
           // another owner's): left out, counted as not admitted, never refused part way. The
           // trunk citing the removed claim is still retired, since it restates what was removed.
@@ -434,7 +447,7 @@ public final class ClaimTrunk {
         }
       }
     }
-    return new Rederived(retired, forEndTime.size(), written, notAdmitted, claimsRead);
+    return new Rederived(retired, forEndTime.size(), written, notAdmitted, claimsRead, leftOut);
   }
 
   /**

@@ -474,6 +474,60 @@ class ClaimTrunkTest {
             com.integrallis.memory.api.security.AccessPolicy.ownedBy("kim"));
   }
 
+  /**
+   * Review 3 of #630 (F3): what a re-derivation leaves out because the caller may not write it is
+   * named in the result, so the facade can say so rather than drop it silently.
+   */
+  @Test
+  void aGroupTheCallerMayNotWriteIsNamedAsLeftOut() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim(
+        "c2",
+        "igor-of-kiev",
+        "born-in",
+        "Kiev",
+        "Igor was born in Kiev.",
+        T0,
+        com.integrallis.memory.api.security.AccessPolicy.ownedBy("kim"));
+    claim("c3", "igor-of-kiev", "title", "Prince", "Igor was a prince.", T0);
+    var metadata = new LinkedHashMap<String, String>();
+    metadata.put(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, "c1,c2,c3");
+    metadata.put(ClaimTrunk.ANCHOR_KEY, "igor-of-kiev");
+    store.admit(
+        MemoryRecord.create("t1", SCOPE, ClaimTrunk.TRUNK_TYPE, "igor of kiev", metadata, T0),
+        new float[16],
+        AdmissionSettings.defaults().withoutSemanticDedup(),
+        MemoryGovernor.none(),
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
+    remove("c3", InvalidationReason.RETRACTED);
+    var at = NOW.minus(Duration.ofDays(1));
+
+    var done =
+        ClaimTrunk.rederiveCiting(
+            store,
+            SCOPE,
+            java.util.List.of("c3"),
+            at,
+            "test",
+            record -> record.access().ownerId().isEmpty(),
+            record ->
+                store.admit(
+                    record,
+                    new float[16],
+                    AdmissionSettings.defaults().withoutSemanticDedup(),
+                    MemoryGovernor.none(),
+                    at,
+                    com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                        "test: writes the engine directly")));
+
+    assertThat(done.written()).hasSize(1);
+    assertThat(done.leftOut())
+        .singleElement()
+        .satisfies(line -> assertThat(line).contains("t1", "c2", "kim"));
+  }
+
   private void remove(String id, InvalidationReason reason) {
     var at = NOW.minus(Duration.ofDays(1));
     assertThat(store.invalidate(SCOPE, id, InvalidationClaim.of(at, reason, "test", at))).isTrue();
