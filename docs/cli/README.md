@@ -455,7 +455,9 @@ read, is reported on stderr and the watcher keeps running; the next change, such
 file, is synced. It holds the
 store only while a sync runs. In remote mode it uses `POST /api/v1/projection/sync`, which a server
 enables with `memory.server.projection.write-back` (exit 4 otherwise), and writes the server's
-answer back over DIR.
+answer back over DIR. Against a server in `memory.server.auth=principals` mode, the credential in
+`MEMORY_TOKEN` must list `FILE_EDIT` in its `authorities`, since every edit the sync admits carries
+that authority.
 
 ### `memory init`
 
