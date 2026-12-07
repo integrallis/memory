@@ -118,7 +118,7 @@ class AccessPolicyMeetTest {
 
   /** Every way the meet admits someone a source does not, as readable lines. */
   private static List<String> widenings(List<AccessPolicy> sources) {
-    var meet = AccessPolicy.narrowest(sources);
+    var meet = AccessPolicy.narrowest(sources, "jordan");
     var found = new ArrayList<String>();
     for (var who : PRINCIPALS) {
       for (var permission : Permission.values()) {
@@ -144,7 +144,7 @@ class AccessPolicyMeetTest {
             Optional.empty(),
             List.of(grant("lee", Permission.READ)));
     var lee = Principal.agent("lee", "acme", "someone-else");
-    var meet = AccessPolicy.narrowest(List.of(shared, AccessPolicy.defaults()));
+    var meet = AccessPolicy.narrowest(List.of(shared, AccessPolicy.defaults()), "jordan");
 
     assertThat(permits(lee, shared, Permission.READ)).isTrue();
     assertThat(permits(lee, AccessPolicy.defaults(), Permission.READ)).isFalse();
@@ -155,7 +155,8 @@ class AccessPolicyMeetTest {
   void anOwnerOutsideTheSegmentDoesNotReadAMeetWithASegmentSource() {
     var kim = Principal.agent("kim", "acme", "someone-else");
     var meet =
-        AccessPolicy.narrowest(List.of(AccessPolicy.ownedBy("kim"), AccessPolicy.defaults()));
+        AccessPolicy.narrowest(
+            List.of(AccessPolicy.ownedBy("kim"), AccessPolicy.defaults()), "jordan");
 
     assertThat(permits(kim, AccessPolicy.ownedBy("kim"), Permission.READ)).isTrue();
     assertThat(permits(kim, AccessPolicy.defaults(), Permission.READ)).isFalse();
@@ -183,7 +184,7 @@ class AccessPolicyMeetTest {
     var lost = new ArrayList<String>();
     for (var policy : POLICIES) {
       for (var sources : List.of(List.of(policy), List.of(policy, policy))) {
-        var meet = AccessPolicy.narrowest(sources);
+        var meet = AccessPolicy.narrowest(sources, "jordan");
         for (var who : PRINCIPALS) {
           for (var permission : Permission.values()) {
             if (permits(who, policy, permission) != permits(who, meet, permission)) {
@@ -202,7 +203,7 @@ class AccessPolicyMeetTest {
     // whose id is the subject always does, so the meet must not drop the subject's own records.
     var jordan = Principal.user("jordan", "acme");
     var sources = List.of(AccessPolicy.ownedBy("jordan"), AccessPolicy.defaults());
-    var meet = AccessPolicy.narrowest(sources);
+    var meet = AccessPolicy.narrowest(sources, "jordan");
 
     assertThat(sources).allMatch(source -> permits(jordan, source, Permission.READ));
     assertThat(permits(jordan, meet, Permission.READ)).as("jordan reads " + meet).isTrue();
@@ -215,8 +216,8 @@ class AccessPolicyMeetTest {
     var moved = new ArrayList<String>();
     for (var a : POLICIES) {
       for (var b : POLICIES) {
-        var meet = AccessPolicy.narrowest(List.of(a, b));
-        var again = AccessPolicy.narrowest(List.of(meet));
+        var meet = AccessPolicy.narrowest(List.of(a, b), "jordan");
+        var again = AccessPolicy.narrowest(List.of(meet), "jordan");
         if (!again.equals(meet)) {
           moved.add(meet + " -> " + again);
         }
@@ -228,7 +229,8 @@ class AccessPolicyMeetTest {
   @Test
   void aMeetNobodyCanReadSaysSo() {
     var twoOwners =
-        AccessPolicy.narrowest(List.of(AccessPolicy.ownedBy("kim"), AccessPolicy.ownedBy("lee")));
+        AccessPolicy.narrowest(
+            List.of(AccessPolicy.ownedBy("kim"), AccessPolicy.ownedBy("lee")), "jordan");
 
     assertThat(twoOwners.admitsNoOne()).isTrue();
     assertThat(PRINCIPALS).noneMatch(who -> permits(who, twoOwners, Permission.READ));

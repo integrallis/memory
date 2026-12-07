@@ -155,7 +155,7 @@ class TierSplitsByAccessTest {
   }
 
   private static AccessPolicy groupOf(MemoryRecord record) {
-    return AccessPolicy.narrowest(List.of(record.access()));
+    return AccessPolicy.narrowest(List.of(record.access()), SCOPE.scopeId());
   }
 
   /** Every current summary restates one access group and carries exactly that group's access. */
@@ -169,7 +169,9 @@ class TierSplitsByAccessTest {
           .hasSize(1);
       assertThat(summary.access())
           .as(summary.id())
-          .isEqualTo(AccessPolicy.narrowest(leaves.stream().map(MemoryRecord::access).toList()));
+          .isEqualTo(
+              AccessPolicy.narrowest(
+                  leaves.stream().map(MemoryRecord::access).toList(), SCOPE.scopeId()));
       assertThat(summary.access().admitsNoOne()).as(summary.id()).isFalse();
     }
   }
@@ -278,7 +280,7 @@ class TierSplitsByAccessTest {
                     Consolidation.LEVEL_KEY,
                     level),
                 at)
-            .withAccess(AccessPolicy.narrowest(accesses)),
+            .withAccess(AccessPolicy.narrowest(accesses, SCOPE.scopeId())),
         EMBEDDER.embed(content),
         AdmissionSettings.defaults().withoutSemanticDedup(),
         MemoryGovernor.none(),

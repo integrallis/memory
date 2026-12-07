@@ -1363,7 +1363,7 @@ public final class Memory implements AutoCloseable {
       // visibility (PR #451 final check).
       var access =
           com.integrallis.memory.api.security.AccessPolicy.narrowest(
-              trunk.claims().stream().map(MemoryRecord::access).toList());
+              trunk.claims().stream().map(MemoryRecord::access).toList(), scope.scopeId());
       if (access.admitsNoOne()) {
         // Claims whose access meets in no reader (#628) are not narrated together: the trunk
         // would be invisible to everyone, and each claim stays readable on its own.
