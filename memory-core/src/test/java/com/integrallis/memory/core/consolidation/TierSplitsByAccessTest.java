@@ -504,4 +504,128 @@ class TierSplitsByAccessTest {
               assertThat(r.access()).isEqualTo(PLANNER);
             });
   }
+
+  /**
+   * A tier over the store whose backend throws at the {@code crashAt}-th invalidation (0-based).
+   */
+  private Consolidation tierCrashingAt(int crashAt) {
+    var invalidations = new java.util.concurrent.atomic.AtomicInteger();
+    var backend =
+        new Consolidation.Backend() {
+          @Override
+          public java.util.Optional<MemoryRecord> get(String id) {
+            return store.get(SCOPE, id);
+          }
+
+          @Override
+          public long erasureEpoch() {
+            return store.erasureEpoch(SCOPE);
+          }
+
+          @Override
+          public String admit(MemoryRecord record, long readEpoch) {
+            store.admit(
+                record,
+                EMBEDDER.embed(record.content()),
+                AdmissionSettings.defaults(),
+                MemoryGovernor.none(),
+                record.validity().recordedAt(),
+                readEpoch,
+                MemoryStore.CandidateAccess.system("test: the tier's own summaries"));
+            return record.id();
+          }
+
+          @Override
+          public void invalidate(String id, InvalidationClaim claim) {
+            if (invalidations.getAndIncrement() == crashAt) {
+              throw new IllegalStateException("crashed before invalidating " + id);
+            }
+            store.invalidate(SCOPE, id, claim);
+          }
+
+          @Override
+          public List<MemoryRecord> records() {
+            return store.records(SCOPE);
+          }
+        };
+    return new Consolidation(backend, verbatim, SCOPE, 2, 2, "consolidation");
+  }
+
+  private static final AccessPolicy LEE =
+      new AccessPolicy(
+          Visibility.SHARED,
+          com.integrallis.memory.api.security.Sensitivity.INTERNAL,
+          java.util.Optional.empty(),
+          List.of(
+              new com.integrallis.memory.api.security.AccessGrant(
+                  "lee",
+                  java.util.EnumSet.allOf(com.integrallis.memory.api.security.Permission.class))));
+
+  @Test
+  void aSweepThatStopsPartWayIsFinishedAtTheNextStartAndLeavesNothingWiderCurrent() {
+    // Review 3 of #630 (F1): main's meet gave SEGMENT + SHARED(lee) the policy SHARED(lee). A
+    // sweep that threw after retiring the section left the arc and global over it current, and a
+    // later start filed them under their own access, since their member was no longer current:
+    // lee kept reading d1 and d2 through them for good.
+    storeOnly("d1", AccessPolicy.defaults(), 1);
+    storeOnly("d2", AccessPolicy.defaults(), 2);
+    storeOnly("x1", LEE, 3);
+    legacySummary("sum-s1", Consolidation.SECTION_TYPE, "1", List.of("d1", "d2", "x1"), 4, LEE);
+    legacySummary("sum-a1", Consolidation.ARC_TYPE, "2", List.of("sum-s1"), 5, LEE);
+    legacySummary("sum-g1-1", Consolidation.GLOBAL_TYPE, "3", List.of("sum-a1"), 6, LEE);
+    try {
+      tierCrashingAt(1);
+    } catch (IllegalStateException crashed) {
+      // The start that stopped part way.
+    }
+
+    tier = tier();
+    tier.flush(T0.plusSeconds(100));
+    var at = T0.plusSeconds(200);
+    store.invalidate(
+        SCOPE, "d1", InvalidationClaim.of(at, InvalidationReason.RETRACTED, "test", at));
+    tier.onSourcesRetired(List.of("d1"), at);
+    tier = tier();
+
+    assertThat(currentSummaries())
+        .extracting(MemoryRecord::id)
+        .doesNotContain("sum-s1", "sum-a1", "sum-g1-1");
+    assertEveryLevelIsOneAccessGroupAndReadable();
+    assertThat(currentSummaries())
+        .filteredOn(r -> leafIds(r).contains("d2"))
+        .allSatisfy(
+            r ->
+                assertThat(
+                        r.access()
+                            .grantAllows(
+                                "lee", com.integrallis.memory.api.security.Permission.READ))
+                    .isFalse());
+  }
+
+  @Test
+  void aSweptSummaryClosesAtTheLatestRecordingNotAtAFutureValidFrom() {
+    // Review 3 of #630 (F2): the sweep closed a swept summary at the latest recordedAt or validFrom
+    // of every record, so one record valid from next year kept it valid, and recalled, until then.
+    storeOnly("d1", AccessPolicy.defaults(), 1);
+    storeOnly("d2", AccessPolicy.defaults(), 2);
+    storeOnly("x1", LEE, 3);
+    legacySummary("sum-s1", Consolidation.SECTION_TYPE, "1", List.of("d1", "d2", "x1"), 4, LEE);
+    var future = T0.plusSeconds(365L * 86400);
+    var content = "A meeting is planned for next year.";
+    store.admit(
+        MemoryRecord.create("f1", SCOPE, MemoryType.EPISODIC, content, Map.of(), T0.plusSeconds(5))
+            .withValidity(
+                com.integrallis.memory.api.temporal.TemporalValidity.startingAt(
+                    future, T0.plusSeconds(5))),
+        EMBEDDER.embed(content),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0.plusSeconds(5),
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+
+    tier = tier();
+
+    assertThat(store.get(SCOPE, "sum-s1").orElseThrow().validity().isValidAt(T0.plusSeconds(100)))
+        .isFalse();
+  }
 }
