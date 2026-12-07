@@ -15,14 +15,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
   gives the subject every permission and gives any other id nothing, since an id alone does not
   say whom it acts for. `narrowest` now takes the segment's subject
   (`narrowest(policies, scopeId)`), and every source must lie in the derived record's tenant and
-  segment. The meet of identical policies admits exactly who the policy admits. Another owner's
+  segment. A tenant-wide meet carries no grants, since it already admits everyone everything, and
+  grants are ordered by grantee, so the meet of one policy is the meet of that policy repeated
+  and policies that differ only in grant order meet in one. The meet of identical policies admits
+  exactly who the policy admits. Another owner's
   PRIVATE record met with a segment record is readable by no one, and the new
   `AccessPolicy.admitsNoOne()` reports that. Claim trunks are narrated per access group, the
   same rule as the tier below, in both `Memory.rebuildTrunks` and
   `ClaimTrunk.rederiveCiting`. One restricted claim therefore gets a trunk of its own and never
-  takes its entity's open claims out of theirs. A rebuild skips a trunk the curator may not write
-  (an entity whose claims are all private to another owner). It used to throw at that trunk after
-  retiring the others, leaving them retired with no replacement. Records written with the old,
+  takes its entity's open claims out of theirs. A rebuild neither retires nor writes a trunk the
+  curator may not write, so such a trunk stays current; it used to throw at that trunk after
+  retiring others, leaving them with no replacement. Re-deriving after a removal still retires
+  every trunk that cites the removed claim, since it restates what was removed. It leaves out a
+  replacement the caller may not write (only a trunk from before this change, over open claims and
+  another owner's, has one) and counts it as not admitted, rather than refusing part way after the
+  caller's removal succeeded. Records written with the old,
   wider meet before this change are not migrated here; that is #629. Tests:
   `AccessPolicyMeetTest` (18 policies against 14 principals, every pair and triple, all four
   permissions; the subject's own records; the meet of a meet is itself; `admitsNoOne` is exact),
@@ -40,12 +47,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
   paths keep the grouping: a re-derived section or arc keeps only its own group's members. A mixed
   section or arc that a store holds from before this change is retired when a source under it is,
   and what it held is condensed again within its own groups. Restoring a tier from the store files
-  each summary under the access it was written with, so a restart writes nothing new.
-  `globalSummaryId()` answers the global of the access group the tier met first. Behaviour change:
+  each summary under its sources' access group, worked out from what it condenses, so a restart
+  writes nothing new. At start, a tier sweeps any current section, arc or global whose sources span
+  access groups, or whose access is wider than they share, as a tier before this change wrote with
+  main's meet: it is retired, and what it held is condensed again within its own groups, in arrival
+  order. A store holding such summaries pays that summariser work once. A summary stored narrower
+  than its group (its own text raised its sensitivity) is kept. `globalSummaryId()` answers one
+  global however the tier was built: a group the segment reads before one it does not, then the
+  lower sensitivity. Behaviour change:
   a segment with records of several access policies now has one global per policy rather than one
   overall. Tests: `TierSplitsByAccessTest` (all levels readable with one private episode,
   retirement within a group, no churn on a second flush or a restart, session order within a group,
-  a mixed legacy section and a mixed legacy arc), `SummaryAccessTest` (one owner-private record
+  a mixed legacy section and a mixed legacy arc; summaries written with main's meet; one group stored
+  wider or narrower; a tenant policy with grants across a restart; `globalSummaryId()` across a
+  restart), `SummaryAccessTest` (one owner-private record
   among 64 leaves no level readable by no one).
 - Homebrew and Scoop install the published asset as `memory` (#615). The formula installed `memory`
   from a download named `memory-<tag>-darwin-aarch64`, and the manifest's `bin` named `memory.exe`
