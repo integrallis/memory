@@ -311,4 +311,46 @@ class CompactionPerOwnerTest {
       assertThat(summary.access()).as(summary.id()).isEqualTo(AccessPolicy.narrowest(sources));
     }
   }
+
+  @Test
+  void aPinnedRecordInAPartitionTooSmallToFoldIsNotCountedAsKept() {
+    // Review of #627: keptPinned counts records the pass would have retired and kept, each backed
+    // by a journal line. A lone pinned CONFIDENTIAL episode sits in its own partition, which never
+    // reaches the minimum, so the pass would never have retired it.
+    for (var i = 0; i < 3; i++) {
+      episode("d" + i, null);
+    }
+    episode(
+        "p0",
+        null,
+        AccessPolicy.defaults().withSensitivity(Sensitivity.CONFIDENTIAL),
+        Map.of(LifecycleMaintenance.PINNED_KEY, "true"));
+    var before = lines.size();
+
+    var stats = fold(false);
+
+    assertThat(stats.summariesWritten()).isEqualTo(1);
+    assertThat(stats.keptPinned()).isZero();
+    assertThat(lines.subList(before, lines.size()))
+        .noneMatch(line -> line.toString().contains("p0"));
+  }
+
+  @Test
+  void rerunningAPassOverMixedAccessWritesAndJournalsNothingNew() {
+    var confidential = AccessPolicy.defaults().withSensitivity(Sensitivity.CONFIDENTIAL);
+    for (var i = 0; i < 3; i++) {
+      episode("c" + i, null, confidential, Map.of());
+      episode("d" + i, null);
+    }
+    episode("k0", null, AccessPolicy.ownedBy("kim"), Map.of());
+    var first = fold(false);
+    var afterFirst = lines.size();
+
+    var second = fold(false);
+
+    assertThat(first.summariesWritten()).isEqualTo(2);
+    assertThat(second.summariesWritten()).isZero();
+    assertThat(second.consolidated()).isZero();
+    assertThat(lines).hasSize(afterFirst);
+  }
 }
