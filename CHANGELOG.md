@@ -17,10 +17,25 @@ Records what has changed in the codebase. Entries are factual and added as work 
   record met with a segment record is now readable by no one (it was PRIVATE to the owner). The
   new `AccessPolicy.admitsNoOne()` reports such a meet. A trunk rebuild or re-derivation whose
   claims meet in no reader narrates them in no trunk (re-derivation counts it as not admitted),
-  where the rebuild used to fail writing it. The consolidation tier still writes such a section,
-  since its sources stay current and readable, and it is readable by no one. Tests:
-  `AccessPolicyMeetTest` (every pair and triple of 14 policies against 14 principals, all four
-  permissions), `TrunkInheritsItsClaimsAccessTest`, `ClaimTrunkTest`, `SummaryAccessTest`.
+  where the rebuild used to fail writing it. Tests: `AccessPolicyMeetTest` (every pair and triple
+  of 14 policies against 14 principals, all four permissions; the meet of a meet is itself),
+  `TrunkInheritsItsClaimsAccessTest`, `ClaimTrunkTest`.
+- The consolidation tier condenses by access group (#630, owner decision). A section condenses
+  only sources that share one access policy, an arc only sections of one group, and each group has
+  its own global summary, as compaction folds split by access after #611. One owner-private
+  episode among a segment's episodes used to share a section with them, and that section, its arc
+  and the global were then readable by no one (#628). Now the segment's sections, arcs and global
+  stay readable by the segment, and the private episode is condensed only with records of its own
+  policy. The section size, the order (#282) and the session rule apply within each group. Removal
+  paths keep the grouping: a re-derived section or arc keeps only its own group's members. A mixed
+  section or arc that a store holds from before this change is retired when a source under it is,
+  and what it held is condensed again within its own groups. Restoring a tier from the store files
+  each summary under the access it was written with, so a restart writes nothing new.
+  `globalSummaryId()` answers the global of the access group the tier met first. Behaviour change:
+  a segment with records of several access policies now has one global per policy rather than one
+  overall. Tests: `TierSplitsByAccessTest` (all levels readable with one private episode,
+  retirement within a group, no churn on a second flush or a restart, session order within a group,
+  a mixed legacy section and a mixed legacy arc), `SummaryAccessTest`.
 - Homebrew and Scoop install the published asset as `memory` (#615). The formula installed `memory`
   from a download named `memory-<tag>-darwin-aarch64`, and the manifest's `bin` named `memory.exe`
   for a download named `memory-<tag>-windows-x86_64.exe`; Scoop's autoupdate URL dropped the tag's

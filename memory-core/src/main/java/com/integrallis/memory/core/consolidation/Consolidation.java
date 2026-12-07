@@ -44,6 +44,14 @@ import java.util.Objects;
  * the arcs whenever they change, its previous revision retiring under a SUPERSEDED claim — so the
  * global understanding is versioned, time-travelable, and never overwritten.
  *
+ * <p>The hierarchy is kept per access group (owner decision on #630): a section condenses only
+ * sources that share one access policy, an arc only sections of one group, and each group has its
+ * own global. A summary restates its sources, so it is readable only by whoever could read every
+ * one of them ({@link com.integrallis.memory.api.security.AccessPolicy#narrowest}, #628); one
+ * owner-private record among a segment's records would otherwise make every level above it readable
+ * by no one. Within a group, the section size, the order ({@link Order}, #282) and the session rule
+ * apply as before.
+ *
  * <p>Every derived record names its sources in {@code derivedFrom} metadata (CSV of memory ids).
  * That derivation trail is what makes the tier auditable ("which chunks say this?"), and it is the
  * hook a verifying pipeline attaches to: a summary that cites its sources can be checked against
@@ -202,9 +210,31 @@ public final class Consolidation {
    */
   private final String idPrefix;
 
-  private final List<String> pendingSources = new ArrayList<>();
-  private final List<String> pendingSections = new ArrayList<>();
-  private final List<String> arcIds = new ArrayList<>();
+  /**
+   * One access group's chain (owner decision on #630): the sources waiting for a section, the
+   * sections waiting for an arc, the arcs, and the global over them. The tier condenses only
+   * records that share one access policy, at every level, as compaction folds do after #627, so a
+   * single owner-private record never meets the segment's records in a summary no one can read
+   * (#628), and each group's summaries stay readable by whoever reads that group.
+   */
+  private static final class Lane {
+    final com.integrallis.memory.api.security.AccessPolicy access;
+    final List<String> pendingSources = new ArrayList<>();
+    final List<String> pendingSections = new ArrayList<>();
+    final List<String> arcIds = new ArrayList<>();
+    String globalId;
+
+    Lane(com.integrallis.memory.api.security.AccessPolicy access) {
+      this.access = access;
+    }
+  }
+
+  /** The access groups in the order the tier first met them. */
+  private final Map<com.integrallis.memory.api.security.AccessPolicy, Lane> lanes =
+      new LinkedHashMap<>();
+
+  /** The lane of each section, arc and global the tier holds. */
+  private final Map<String, Lane> laneOf = new java.util.HashMap<>();
 
   /**
    * The current section that condensed each source, and the current arc over each section: what a
@@ -217,7 +247,6 @@ public final class Consolidation {
   private final Map<String, String> arcOfSection = new java.util.HashMap<>();
   private int sectionCount;
   private int arcCount;
-  private String globalId;
 
   private static final System.Logger LOG = System.getLogger(Consolidation.class.getName());
 
@@ -294,14 +323,12 @@ public final class Consolidation {
   /** Drops the tier's state and reads it back from the store. Called holding the lock. */
   private void reset() {
     resetPending = false;
-    pendingSources.clear();
-    pendingSections.clear();
-    arcIds.clear();
+    lanes.clear();
+    laneOf.clear();
     sectionOfSource.clear();
     arcOfSection.clear();
     sectionCount = 0;
     arcCount = 0;
-    globalId = null;
     // Read back from the store as a new tier would: nothing after a completed erasure, and the
     // segment as it still stands if the erasure failed part way.
     rebuildFromStore();
@@ -355,7 +382,7 @@ public final class Consolidation {
     records.sort(IN_ORDER);
     var sections = new ArrayList<MemoryRecord>();
     var arcs = new ArrayList<MemoryRecord>();
-    MemoryRecord global = null;
+    var globals = new ArrayList<MemoryRecord>();
     var sources = new ArrayList<MemoryRecord>();
     for (var record : records) {
       if (!isCurrent(record)) {
@@ -364,7 +391,7 @@ public final class Consolidation {
       switch (record.typeId()) {
         case SECTION_TYPE -> sections.add(record);
         case ARC_TYPE -> arcs.add(record);
-        case GLOBAL_TYPE -> global = record;
+        case GLOBAL_TYPE -> globals.add(record);
         default -> {
           if (!record.typeId().startsWith("summary.")) {
             sources.add(record);
@@ -372,29 +399,42 @@ public final class Consolidation {
         }
       }
     }
+    // Each record goes to the lane of its own access group (#630): a source by its policy, a
+    // summary by the policy it was written with, which is its sources' group.
     var condensedSources = namedBy(sections);
     for (var source : sources) {
       if (!condensedSources.contains(source.id())) {
-        pendingSources.add(source.id());
+        laneFor(source).pendingSources.add(source.id());
       }
     }
     var arcedSections = namedBy(arcs);
     for (var section : sections) {
+      var lane = laneFor(section);
+      laneOf.put(section.id(), lane);
       if (!arcedSections.contains(section.id())) {
-        pendingSections.add(section.id());
+        lane.pendingSections.add(section.id());
       }
     }
-    if (global != null) {
-      globalId = global.id();
-      for (var arcId : derivedFrom(global)) {
-        if (arcs.stream().anyMatch(arc -> arc.id().equals(arcId))) {
-          arcIds.add(arcId);
-        }
-      }
+    // Each lane's global is its newest current one (records are in order, so the last wins).
+    var globalOf = new LinkedHashMap<Lane, MemoryRecord>();
+    for (var global : globals) {
+      globalOf.put(laneFor(global), global);
     }
+    globalOf.forEach(
+        (lane, global) -> {
+          lane.globalId = global.id();
+          laneOf.put(global.id(), lane);
+          for (var arcId : derivedFrom(global)) {
+            if (arcs.stream().anyMatch(arc -> arc.id().equals(arcId) && laneFor(arc) == lane)) {
+              lane.arcIds.add(arcId);
+            }
+          }
+        });
     for (var arc : arcs) {
-      if (!arcIds.contains(arc.id())) {
-        arcIds.add(arc.id());
+      var lane = laneFor(arc);
+      laneOf.put(arc.id(), lane);
+      if (!lane.arcIds.contains(arc.id())) {
+        lane.arcIds.add(arc.id());
       }
     }
     for (var section : sections) {
@@ -403,6 +443,27 @@ public final class Consolidation {
     for (var arc : arcs) {
       derivedFrom(arc).forEach(section -> arcOfSection.put(section, arc.id()));
     }
+  }
+
+  /** The lane of a record's access group, made when the tier first meets that group (#630). */
+  private Lane laneFor(MemoryRecord record) {
+    var group =
+        com.integrallis.memory.api.security.AccessPolicy.narrowest(List.of(record.access()));
+    return lanes.computeIfAbsent(group, Lane::new);
+  }
+
+  /** The lane holding {@code memoryId} pending, or null when no lane does. */
+  private Lane pendingLaneOf(String memoryId) {
+    for (var lane : lanes.values()) {
+      if (lane.pendingSources.contains(memoryId)) {
+        return lane;
+      }
+    }
+    return null;
+  }
+
+  private boolean isPending(String memoryId) {
+    return pendingLaneOf(memoryId) != null;
   }
 
   /** Oldest first, then by id with its trailing number compared as a number. */
@@ -575,14 +636,14 @@ public final class Consolidation {
     // in their place (#532, #567).
     var standIns = new java.util.LinkedHashSet<String>();
     for (var id : memoryIds) {
-      if (pendingSources.contains(id) || sectionOfSource.containsKey(id)) {
+      if (isPending(id) || sectionOfSource.containsKey(id)) {
         currentSurvivorOf(id).ifPresent(standIns::add);
       }
     }
     var derived = new ArrayList<>(retireSources(memoryIds, now));
     for (var survivor : standIns) {
       if (!memoryIds.contains(survivor)
-          && !pendingSources.contains(survivor)
+          && !isPending(survivor)
           && !sectionOfSource.containsKey(survivor)) {
         derived.addAll(onSourceStoredLocked(survivor, now));
       }
@@ -610,12 +671,20 @@ public final class Consolidation {
         : java.util.Optional.empty();
   }
 
-  /** Retires sources as {@link #onSourcesRetired} describes, the stand-ins aside. */
+  /**
+   * Retires sources as {@link #onSourcesRetired} describes, the stand-ins aside, within each access
+   * group (#630). A section is re-derived only from live sources of its own group, and an arc only
+   * from sections of its own group; a summary a store wrote before the tier split by access, whose
+   * live sources span groups, is retired instead and what it held goes back to the lanes of its own
+   * groups, pending, so it is condensed again only with its own kind.
+   */
   private List<String> retireSources(java.util.Collection<String> memoryIds, Instant now) {
     var retired = new java.util.LinkedHashSet<>(memoryIds);
     // Only what is no longer current: a source still current is not retired by being named.
     retired.removeIf(this::isCurrent);
-    pendingSources.removeAll(retired);
+    for (var lane : lanes.values()) {
+      lane.pendingSources.removeAll(retired);
+    }
     if (retired.isEmpty()) {
       return List.of();
     }
@@ -628,32 +697,46 @@ public final class Consolidation {
         affected.add(section);
       }
     }
-    // Old section id -> its replacement, or null when nothing current is left to condense.
+    // Old section id -> its replacement, or null when nothing of its group is left to condense.
     var replaced = new LinkedHashMap<String, String>();
     for (var sectionId : affected) {
+      var lane = laneOfSummary(sectionId);
       var live = sourcesOf(sectionId).stream().filter(this::isCurrent).toList();
-      var replacement =
-          live.isEmpty()
-              ? null
-              : write(
-                  unusedId(idPrefix + "s", () -> ++sectionCount),
-                  SECTION_TYPE,
-                  "1",
-                  live,
-                  SECTION_INSTRUCTION,
-                  now);
+      var ownGroup =
+          live.stream()
+              .allMatch(source -> backend.get(source).map(this::laneFor).orElse(null) == lane);
+      String replacement = null;
+      if (!live.isEmpty() && ownGroup) {
+        replacement =
+            write(
+                unusedId(idPrefix + "s", () -> ++sectionCount),
+                SECTION_TYPE,
+                "1",
+                live,
+                SECTION_INSTRUCTION,
+                now);
+        laneOf.put(replacement, lane);
+      }
       retire(sectionId, replacement, now);
       replaced.put(sectionId, replacement);
       if (replacement != null) {
         derived.add(replacement);
-        live.forEach(source -> sectionOfSource.put(source, replacement));
+        var held = replacement;
+        live.forEach(source -> sectionOfSource.put(source, held));
+      } else {
+        for (var source : live) {
+          sectionOfSource.remove(source);
+          backend.get(source).map(this::laneFor).ifPresent(own -> own.pendingSources.add(source));
+        }
       }
     }
     if (replaced.isEmpty()) {
       return List.copyOf(derived);
     }
-    replaceAll(pendingSections, replaced);
-    // The arcs over a replaced section, in the order the global names them.
+    for (var lane : lanes.values()) {
+      replaceAll(lane.pendingSections, replaced);
+    }
+    // The arcs over a replaced section, in the order each lane holds them.
     var arcsAffected = new java.util.HashSet<String>();
     for (var sectionId : replaced.keySet()) {
       var arc = arcOfSection.remove(sectionId);
@@ -661,43 +744,72 @@ public final class Consolidation {
         arcsAffected.add(arc);
       }
     }
-    var arcsReplaced = new LinkedHashMap<String, String>();
-    for (var arcId : arcIds) {
-      if (!arcsAffected.contains(arcId)) {
-        continue;
-      }
-      var rewritten = new ArrayList<>(sourcesOf(arcId));
-      replaceAll(rewritten, replaced);
-      var replacement =
-          rewritten.isEmpty()
-              ? null
-              : write(
+    var lanesTouched = new java.util.LinkedHashSet<Lane>();
+    for (var lane : List.copyOf(lanes.values())) {
+      var arcsReplaced = new LinkedHashMap<String, String>();
+      for (var arcId : lane.arcIds) {
+        if (!arcsAffected.contains(arcId)) {
+          continue;
+        }
+        var rewritten = new ArrayList<>(sourcesOf(arcId));
+        replaceAll(rewritten, replaced);
+        var ownGroup = rewritten.stream().allMatch(section -> laneOfSummary(section) == lane);
+        String replacement = null;
+        if (!rewritten.isEmpty() && ownGroup) {
+          replacement =
+              write(
                   unusedId(idPrefix + "a", () -> ++arcCount),
                   ARC_TYPE,
                   "2",
                   rewritten,
                   ARC_INSTRUCTION,
                   now);
-      retire(arcId, replacement, now);
-      arcsReplaced.put(arcId, replacement);
-      if (replacement != null) {
-        derived.add(replacement);
-        rewritten.forEach(section -> arcOfSection.put(section, replacement));
+          laneOf.put(replacement, lane);
+        }
+        retire(arcId, replacement, now);
+        arcsReplaced.put(arcId, replacement);
+        if (replacement != null) {
+          derived.add(replacement);
+          var held = replacement;
+          rewritten.forEach(section -> arcOfSection.put(section, held));
+        } else {
+          for (var section : rewritten) {
+            arcOfSection.remove(section);
+            var own = laneOfSummary(section);
+            if (own != null) {
+              own.pendingSections.add(section);
+            }
+          }
+        }
+      }
+      if (!arcsReplaced.isEmpty()) {
+        replaceAll(lane.arcIds, arcsReplaced);
+        lanesTouched.add(lane);
       }
     }
-    if (arcsReplaced.isEmpty()) {
-      return List.copyOf(derived);
-    }
-    replaceAll(arcIds, arcsReplaced);
-    if (arcIds.isEmpty()) {
-      if (globalId != null) {
-        retire(globalId, null, now);
-        globalId = null;
+    for (var lane : lanesTouched) {
+      if (lane.arcIds.isEmpty()) {
+        if (lane.globalId != null) {
+          retire(lane.globalId, null, now);
+          lane.globalId = null;
+        }
+      } else {
+        derived.add(refreshGlobal(lane, now, freshGlobalId()));
       }
-    } else {
-      derived.add(refreshGlobal(now, freshGlobalId()));
     }
     return List.copyOf(derived);
+  }
+
+  /**
+   * The lane of a section or arc: the one the tier filed it in, else the lane of the access it was
+   * written with, or null when the store no longer reads it.
+   */
+  private Lane laneOfSummary(String summaryId) {
+    var lane = laneOf.get(summaryId);
+    if (lane != null) {
+      return lane;
+    }
+    return backend.get(summaryId).map(this::laneFor).orElse(null);
   }
 
   /**
@@ -722,8 +834,7 @@ public final class Consolidation {
           var held =
               !folded.isEmpty()
                   && folded.stream()
-                      .allMatch(
-                          id -> pendingSources.contains(id) || sectionOfSource.containsKey(id));
+                      .allMatch(id -> isPending(id) || sectionOfSource.containsKey(id));
           var derived = new ArrayList<>(onSourcesRetiredLocked(folded, now));
           if (held && isCurrent(summaryId)) {
             derived.addAll(onSourceStoredLocked(summaryId, now));
@@ -799,7 +910,7 @@ public final class Consolidation {
       if (!seen.add(id)) {
         continue;
       }
-      if (pendingSources.contains(id) || sectionOfSource.containsKey(id)) {
+      if (isPending(id) || sectionOfSource.containsKey(id)) {
         return true;
       }
       backend
@@ -907,34 +1018,36 @@ public final class Consolidation {
     if (sectionOfSource.containsKey(memoryId)) {
       return List.of();
     }
-    if (!pendingSources.contains(memoryId)) {
+    var lane = pendingLaneOf(memoryId);
+    if (lane == null) {
       // A source the backend cannot read (absent, or outside the reading principal's reach, which
       // the backend answers as absent) is not pending (#469 review): a summary over it would carry
       // nothing of it but its id, naming a memory the principal may not know exists.
-      if (backend.get(memoryId).isEmpty()) {
+      var record = backend.get(memoryId);
+      if (record.isEmpty()) {
         return List.of();
       }
-      pendingSources.add(memoryId);
+      // It waits in its own access group's lane (#630), and is condensed only with that group.
+      lane = laneFor(record.get());
+      lane.pendingSources.add(memoryId);
     }
     if (order != Order.ARRIVAL) {
       // #282: a window of sectionSize x arcSize sources, cut in order.
-      dropStalePending();
+      dropStalePending(lane);
       var cut = new ArrayList<String>();
-      while (pendingSources.size() >= sectionSize * arcSize) {
-        cut.add(deriveSection(nextOrderedSection(), now));
-        if (pendingSections.size() >= arcSize) {
-          cut.add(deriveArc(now));
-          cut.add(refreshGlobal(now));
+      while (lane.pendingSources.size() >= sectionSize * arcSize) {
+        cut.add(deriveSection(lane, nextOrderedSection(lane), now));
+        if (lane.pendingSections.size() >= arcSize) {
+          cut.add(deriveArc(lane, now));
+          cut.add(refreshGlobal(lane, now));
         }
       }
       return List.copyOf(cut);
     }
-    if (pendingSources.size() < sectionSize) {
+    if (lane.pendingSources.size() < sectionSize) {
       return List.of();
     }
-    var derived = new ArrayList<String>();
-    derived.addAll(deriveFullSections(now));
-    return List.copyOf(derived);
+    return List.copyOf(deriveFullSections(lane, now));
   }
 
   /**
@@ -944,14 +1057,14 @@ public final class Consolidation {
    * when it is built after a promotion admitted several records, otherwise put the whole backlog
    * into one section. Sources no longer current are dropped first ({@link #dropStalePending}).
    */
-  private List<String> deriveFullSections(Instant now) {
-    dropStalePending();
+  private List<String> deriveFullSections(Lane lane, Instant now) {
+    dropStalePending(lane);
     var derived = new ArrayList<String>();
-    while (pendingSources.size() >= sectionSize) {
-      derived.add(deriveSection(now, sectionSize));
-      if (pendingSections.size() >= arcSize) {
-        derived.add(deriveArc(now));
-        derived.add(refreshGlobal(now));
+    while (lane.pendingSources.size() >= sectionSize) {
+      derived.add(deriveSection(lane, now, sectionSize));
+      if (lane.pendingSections.size() >= arcSize) {
+        derived.add(deriveArc(lane, now));
+        derived.add(refreshGlobal(lane, now));
       }
     }
     return derived;
@@ -962,8 +1075,8 @@ public final class Consolidation {
    * tier was not told of, they would be condensed beside whatever replaced them, such as a
    * compaction summary that already restates them.
    */
-  private void dropStalePending() {
-    pendingSources.removeIf(source -> !isCurrent(source));
+  private void dropStalePending(Lane lane) {
+    lane.pendingSources.removeIf(source -> !isCurrent(source));
   }
 
   /**
@@ -976,27 +1089,30 @@ public final class Consolidation {
 
   private List<String> flushLocked(Instant now) {
     var derived = new ArrayList<String>();
-    if (order == Order.ARRIVAL) {
-      derived.addAll(deriveFullSections(now));
-    } else {
-      // The window's tail, cut in order into sections of sectionSize (#282); arcs follow at the
-      // tier's cadence; what is left becomes an arc, and the global, below.
-      dropStalePending();
-      while (!pendingSources.isEmpty()) {
-        derived.add(deriveSection(nextOrderedSection(), now));
-        if (pendingSections.size() >= arcSize) {
-          derived.add(deriveArc(now));
+    // Each access group flushes on its own (#630): its tail, its arc, its global.
+    for (var lane : List.copyOf(lanes.values())) {
+      if (order == Order.ARRIVAL) {
+        derived.addAll(deriveFullSections(lane, now));
+      } else {
+        // The window's tail, cut in order into sections of sectionSize (#282); arcs follow at the
+        // tier's cadence; what is left becomes an arc, and the global, below.
+        dropStalePending(lane);
+        while (!lane.pendingSources.isEmpty()) {
+          derived.add(deriveSection(lane, nextOrderedSection(lane), now));
+          if (lane.pendingSections.size() >= arcSize) {
+            derived.add(deriveArc(lane, now));
+          }
         }
       }
-    }
-    if (!pendingSources.isEmpty()) {
-      derived.add(deriveSection(now, pendingSources.size()));
-    }
-    if (!pendingSections.isEmpty()) {
-      derived.add(deriveArc(now));
-    }
-    if (!arcIds.isEmpty()) {
-      derived.add(refreshGlobal(now));
+      if (!lane.pendingSources.isEmpty()) {
+        derived.add(deriveSection(lane, now, lane.pendingSources.size()));
+      }
+      if (!lane.pendingSections.isEmpty()) {
+        derived.add(deriveArc(lane, now));
+      }
+      if (!lane.arcIds.isEmpty()) {
+        derived.add(refreshGlobal(lane, now));
+      }
     }
     return List.copyOf(derived);
   }
@@ -1017,30 +1133,33 @@ public final class Consolidation {
     return background(
         () -> {
           reset();
-          dropStalePending();
-          if (pendingSources.isEmpty()) {
-            return List.of();
-          }
           var derived = new ArrayList<String>();
-          if (order != Order.ARRIVAL) {
-            // Under event-time or session (review of #602) the pending window is cut as the order
-            // cuts it: sections of at most sectionSize, in event order, never across a session
-            // under SESSION. One section of the whole window would hold up to
-            // sectionSize x arcSize - 1 sources and break both.
-            while (!pendingSources.isEmpty()) {
-              derived.add(deriveSection(nextOrderedSection(), now));
-              if (pendingSections.size() >= arcSize) {
-                derived.add(deriveArc(now));
-                derived.add(refreshGlobal(now));
-              }
+          // Each access group's pending sources on their own (#630).
+          for (var lane : List.copyOf(lanes.values())) {
+            dropStalePending(lane);
+            if (lane.pendingSources.isEmpty()) {
+              continue;
             }
-            return List.copyOf(derived);
-          }
-          // The whole pending tail, as documented above (#488): one summariser call per tier.
-          derived.add(deriveSection(now, pendingSources.size()));
-          if (pendingSections.size() >= arcSize) {
-            derived.add(deriveArc(now));
-            derived.add(refreshGlobal(now));
+            if (order != Order.ARRIVAL) {
+              // Under event-time or session (review of #602) the pending window is cut as the
+              // order cuts it: sections of at most sectionSize, in event order, never across a
+              // session under SESSION. One section of the whole window would hold up to
+              // sectionSize x arcSize - 1 sources and break both.
+              while (!lane.pendingSources.isEmpty()) {
+                derived.add(deriveSection(lane, nextOrderedSection(lane), now));
+                if (lane.pendingSections.size() >= arcSize) {
+                  derived.add(deriveArc(lane, now));
+                  derived.add(refreshGlobal(lane, now));
+                }
+              }
+              continue;
+            }
+            // The group's whole pending tail, as documented above (#488): one summariser call.
+            derived.add(deriveSection(lane, now, lane.pendingSources.size()));
+            if (lane.pendingSections.size() >= arcSize) {
+              derived.add(deriveArc(lane, now));
+              derived.add(refreshGlobal(lane, now));
+            }
           }
           return List.copyOf(derived);
         });
@@ -1076,19 +1195,30 @@ public final class Consolidation {
     }
   }
 
-  /** The current global summary's id, if one has been derived. */
+  /**
+   * The current global summary's id, if one has been derived: with records of several access
+   * policies (#630), the global of the access group the tier met first.
+   */
   public String globalSummaryId() {
-    return locked(() -> globalId);
+    return locked(
+        () ->
+            lanes.values().stream()
+                .map(lane -> lane.globalId)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null));
   }
 
-  /** Condenses the first {@code size} pending sources into one section. */
-  private String deriveSection(Instant now, int size) {
+  /** Condenses the first {@code size} of a lane's pending sources into one section. */
+  private String deriveSection(Lane lane, Instant now, int size) {
     return deriveSection(
-        List.copyOf(pendingSources.subList(0, Math.min(size, pendingSources.size()))), now);
+        lane,
+        List.copyOf(lane.pendingSources.subList(0, Math.min(size, lane.pendingSources.size()))),
+        now);
   }
 
-  /** Derives a section over {@code members}, which leave the pending sources. */
-  private String deriveSection(List<String> members, Instant now) {
+  /** Derives a section over {@code members}, which leave the lane's pending sources. */
+  private String deriveSection(Lane lane, List<String> members, Instant now) {
     var id =
         write(
             unusedId(idPrefix + "s", () -> ++sectionCount),
@@ -1097,9 +1227,10 @@ public final class Consolidation {
             members,
             SECTION_INSTRUCTION,
             now);
-    pendingSections.add(id);
+    lane.pendingSections.add(id);
+    laneOf.put(id, lane);
     members.forEach(source -> sectionOfSource.put(source, id));
-    pendingSources.removeAll(members);
+    lane.pendingSources.removeAll(members);
     return id;
   }
 
@@ -1108,7 +1239,8 @@ public final class Consolidation {
    * arrival, then the first {@code sectionSize} of them, or under {@link Order#SESSION} the first
    * {@code sectionSize} of the head's session. A source the backend no longer reads sorts last.
    */
-  private List<String> nextOrderedSection() {
+  private List<String> nextOrderedSection(Lane lane) {
+    var pendingSources = lane.pendingSources;
     var time = new java.util.HashMap<String, Instant>();
     var session = new java.util.HashMap<String, String>();
     for (var id : pendingSources) {
@@ -1138,18 +1270,19 @@ public final class Consolidation {
         .orElseGet(() -> record.metadata().getOrDefault(SESSION_ID_KEY, ""));
   }
 
-  private String deriveArc(Instant now) {
+  private String deriveArc(Lane lane, Instant now) {
     var id =
         write(
             unusedId(idPrefix + "a", () -> ++arcCount),
             ARC_TYPE,
             "2",
-            pendingSections,
+            lane.pendingSections,
             ARC_INSTRUCTION,
             now);
-    arcIds.add(id);
-    pendingSections.forEach(section -> arcOfSection.put(section, id));
-    pendingSections.clear();
+    lane.arcIds.add(id);
+    laneOf.put(id, lane);
+    lane.pendingSections.forEach(section -> arcOfSection.put(section, id));
+    lane.pendingSections.clear();
     return id;
   }
 
@@ -1168,11 +1301,12 @@ public final class Consolidation {
     }
   }
 
-  private String refreshGlobal(Instant now) {
-    return refreshGlobal(now, freshGlobalId());
+  private String refreshGlobal(Lane lane, Instant now) {
+    return refreshGlobal(lane, now, freshGlobalId());
   }
 
-  private String refreshGlobal(Instant now, String candidateId) {
+  private String refreshGlobal(Lane lane, Instant now, String candidateId) {
+    var globalId = lane.globalId;
     // #279: a tier offered an instant earlier than the current global's (sources whose event times
     // arrive out of order) wrote the revision at that instant and then failed to supersede the
     // current global, whose validity cannot close before it opened. The revision is written at
@@ -1183,7 +1317,7 @@ public final class Consolidation {
         now = current.get().validity().validFrom();
       }
     }
-    var id = write(candidateId, GLOBAL_TYPE, "3", arcIds, GLOBAL_INSTRUCTION, now);
+    var id = write(candidateId, GLOBAL_TYPE, "3", lane.arcIds, GLOBAL_INSTRUCTION, now);
     if (id.equals(globalId)) {
       // The re-derived understanding is byte-identical to the current one: nothing to supersede.
       return id;
@@ -1195,7 +1329,8 @@ public final class Consolidation {
           InvalidationClaim.causedBy(
               now, InvalidationReason.SUPERSEDED, contentHashOf(id), writerId, now));
     }
-    globalId = id;
+    lane.globalId = id;
+    laneOf.put(id, lane);
     return id;
   }
 

@@ -38,6 +38,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -245,5 +246,101 @@ class TierSplitsByAccessTest {
           .as(section.id())
           .hasSize(1);
     }
+  }
+
+  private void storeOnly(String id, AccessPolicy access, int second) {
+    var content = "Jordan spent the afternoon on " + TOPICS[topic++ % TOPICS.length] + " " + id;
+    var at = T0.plusSeconds(second);
+    store.admit(
+        MemoryRecord.create(id, SCOPE, MemoryType.EPISODIC, content, Map.of(), at)
+            .withAccess(access),
+        EMBEDDER.embed(content),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        at,
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+  }
+
+  private void legacySummary(String id, String type, String level, List<String> from, int second) {
+    var accesses =
+        from.stream().map(source -> store.get(SCOPE, source).orElseThrow().access()).toList();
+    var at = T0.plusSeconds(second);
+    var content = type + " over " + String.join(" ", from);
+    store.admit(
+        MemoryRecord.create(
+                id,
+                SCOPE,
+                type,
+                content,
+                Map.of(
+                    Consolidation.DERIVED_FROM_KEY,
+                    String.join(",", from),
+                    Consolidation.LEVEL_KEY,
+                    level),
+                at)
+            .withAccess(AccessPolicy.narrowest(accesses)),
+        EMBEDDER.embed(content),
+        AdmissionSettings.defaults().withoutSemanticDedup(),
+        MemoryGovernor.none(),
+        at,
+        MemoryStore.CandidateAccess.system("test: a tier from before #630 wrote these"));
+  }
+
+  @Test
+  void aMixedSectionFromBeforeTheSplitIsRetiredAndItsSourcesCondensedWithTheirOwnGroup() {
+    storeOnly("d1", AccessPolicy.defaults(), 1);
+    storeOnly("d2", AccessPolicy.defaults(), 2);
+    storeOnly("d3", AccessPolicy.defaults(), 3);
+    storeOnly("p1", PLANNER, 4);
+    legacySummary("sum-s1", Consolidation.SECTION_TYPE, "1", List.of("d1", "d2", "d3", "p1"), 5);
+    legacySummary("sum-a1", Consolidation.ARC_TYPE, "2", List.of("sum-s1"), 6);
+    legacySummary("sum-g1-1", Consolidation.GLOBAL_TYPE, "3", List.of("sum-a1"), 7);
+    assertThat(store.get(SCOPE, "sum-s1").orElseThrow().access().admitsNoOne()).isTrue();
+    tier = tier();
+    var at = T0.plusSeconds(20);
+    store.invalidate(
+        SCOPE, "d1", InvalidationClaim.of(at, InvalidationReason.RETRACTED, "test", at));
+
+    tier.onSourcesRetired(List.of("d1"), at);
+    tier.flush(at.plusSeconds(1));
+
+    assertEveryLevelIsOneAccessGroupAndReadable();
+    assertThat(currentSummaries())
+        .extracting(MemoryRecord::id)
+        .doesNotContain("sum-s1", "sum-a1", "sum-g1-1");
+    var condensed =
+        currentSummaries().stream()
+            .filter(r -> r.typeId().equals(Consolidation.SECTION_TYPE))
+            .flatMap(r -> leaves(r).stream())
+            .map(MemoryRecord::id)
+            .toList();
+    assertThat(condensed).containsExactlyInAnyOrder("d2", "d3", "p1");
+  }
+
+  @Test
+  void aMixedArcFromBeforeTheSplitIsRetiredAndItsSectionsArcedWithTheirOwnGroup() {
+    storeOnly("d1", AccessPolicy.defaults(), 1);
+    storeOnly("d2", AccessPolicy.defaults(), 2);
+    storeOnly("d3", AccessPolicy.defaults(), 3);
+    storeOnly("p1", PLANNER, 4);
+    storeOnly("p2", PLANNER, 5);
+    legacySummary("sum-s1", Consolidation.SECTION_TYPE, "1", List.of("d1", "d2", "d3"), 6);
+    legacySummary("sum-s2", Consolidation.SECTION_TYPE, "1", List.of("p1", "p2"), 7);
+    legacySummary("sum-a1", Consolidation.ARC_TYPE, "2", List.of("sum-s1", "sum-s2"), 8);
+    legacySummary("sum-g1-2", Consolidation.GLOBAL_TYPE, "3", List.of("sum-a1"), 9);
+    assertThat(store.get(SCOPE, "sum-a1").orElseThrow().access().admitsNoOne()).isTrue();
+    tier = tier();
+    var at = T0.plusSeconds(20);
+    store.invalidate(
+        SCOPE, "d1", InvalidationClaim.of(at, InvalidationReason.RETRACTED, "test", at));
+
+    tier.onSourcesRetired(List.of("d1"), at);
+    tier.flush(at.plusSeconds(1));
+
+    assertEveryLevelIsOneAccessGroupAndReadable();
+    assertThat(currentSummaries())
+        .extracting(MemoryRecord::id)
+        .doesNotContain("sum-s1", "sum-a1", "sum-g1-2")
+        .contains("sum-s2");
   }
 }
