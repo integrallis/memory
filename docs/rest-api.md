@@ -119,7 +119,10 @@ its token names. The server token is not a credential in this mode, and setting
   The tool catalog (`POST /api/v1/memories/tools/{name}`) is narrowed the same way. It acts in the
   credential's tenant: its only one, or `memory.server.tenant` when the credential holds several
   and that is among them (a 400 otherwise). It writes as `AGENT_TOOL`, so a credential whose `authorities` do not list `AGENT_TOOL` may not call it; an
-  OKF import admits as `IMPORT`, so one that does not list `IMPORT` may not import.
+  OKF import admits as `IMPORT`, so one that does not list `IMPORT` may not import; a projection
+  sync (`POST /api/v1/projection/sync`) admits every edit as `FILE_EDIT`, so one that does not list
+  `FILE_EDIT` may not sync; and a predicate consolidation revert writes as `HUMAN`, so one that does
+  not list `HUMAN` may not revert.
   Membership of shared partitions (#459) is not enforced yet: a credential whose `partitions`
   allow a channel reaches every record of it.
 - **`memory.server.identity`** (`MEMORY_IDENTITY`) is `asserted` or `credential`, and must agree

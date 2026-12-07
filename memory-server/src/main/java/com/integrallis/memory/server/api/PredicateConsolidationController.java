@@ -120,6 +120,10 @@ public class PredicateConsolidationController {
           Map<String, String> request) {
     var userId = request.get("userId");
     var who = principal(userId, request.get("namespace"), request.get("agentId"));
+    // A revert writes under the user's own authority, HUMAN: a credential that may not write with
+    // it may not revert (#458 S1); under asserted identity this checks nothing.
+    com.integrallis.memory.server.access.RequestIdentity.current()
+        .authority(com.integrallis.memory.api.provenance.WriteAuthority.HUMAN);
     var outcome =
         memory.revertPredicateConsolidation(who, MemoryScope.of(who.tenantId(), userId), planId);
     var body = new LinkedHashMap<String, Object>();
