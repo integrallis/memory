@@ -578,6 +578,19 @@ class TierSplitsByAccessTest {
     } catch (IllegalStateException crashed) {
       // The start that stopped part way.
     }
+    // Retired from the top down, so what stopped part way never leaves a current arc or global
+    // over a summary it already retired.
+    for (var summary : currentSummaries()) {
+      for (var member :
+          summary.metadata().getOrDefault(Consolidation.DERIVED_FROM_KEY, "").split(",")) {
+        var named = store.get(SCOPE, member).orElseThrow();
+        if (named.typeId().startsWith("summary.")) {
+          assertThat(named.validity().isOpenValidity())
+              .as(summary.id() + " names " + member)
+              .isTrue();
+        }
+      }
+    }
 
     tier = tier();
     tier.flush(T0.plusSeconds(100));
@@ -627,5 +640,27 @@ class TierSplitsByAccessTest {
 
     assertThat(store.get(SCOPE, "sum-s1").orElseThrow().validity().isValidAt(T0.plusSeconds(100)))
         .isFalse();
+  }
+
+  @Test
+  void anArcLeftCurrentOverARetiredMixedSectionIsJudgedByThatSectionsSources() {
+    // Review 3 of #630 (F1): a start that stopped part way before this fix retired the section
+    // and left the arc and global over it. Judged by current members only, the arc had none and
+    // was filed under its own, wider access.
+    storeOnly("d1", AccessPolicy.defaults(), 1);
+    storeOnly("d2", AccessPolicy.defaults(), 2);
+    storeOnly("x1", LEE, 3);
+    legacySummary("sum-s1", Consolidation.SECTION_TYPE, "1", List.of("d1", "d2", "x1"), 4, LEE);
+    legacySummary("sum-a1", Consolidation.ARC_TYPE, "2", List.of("sum-s1"), 5, LEE);
+    legacySummary("sum-g1-1", Consolidation.GLOBAL_TYPE, "3", List.of("sum-a1"), 6, LEE);
+    var at = T0.plusSeconds(7);
+    store.invalidate(
+        SCOPE, "sum-s1", InvalidationClaim.of(at, InvalidationReason.CORRECTED, "tier", at));
+
+    tier = tier();
+
+    assertThat(currentSummaries())
+        .extracting(MemoryRecord::id)
+        .doesNotContain("sum-a1", "sum-g1-1");
   }
 }
