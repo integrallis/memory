@@ -1206,28 +1206,39 @@ public final class Memory implements AutoCloseable {
     // Captured before the trunks' claims are read (#317, #340).
     var readEpoch = engine.erasureEpoch(scope);
     try {
-      ClaimTrunk.rederiveCiting(
-          engine,
-          scope,
-          ids,
-          now,
-          MemoryStore.DERIVATION_WRITER,
-          // Checked before any trunk is retired, so a replacement the caller may not write is
-          // left out, never refused part way (review 2 of #630).
-          trunk ->
-              secured.permits(who, trunk, com.integrallis.memory.api.security.Permission.WRITE),
-          // A trunk is the engine's derivation (CONSOLIDATION, derivedFrom its claims): admitted on
-          // the engine's path, for the caller.
-          trunk ->
-              secured.admitDerived(
-                  engineToken,
-                  who,
-                  trunk,
-                  embedder::embed,
-                  DERIVED_RECORDS,
-                  governor,
-                  now,
-                  readEpoch));
+      var done =
+          ClaimTrunk.rederiveCiting(
+              engine,
+              scope,
+              ids,
+              now,
+              MemoryStore.DERIVATION_WRITER,
+              // Checked before any trunk is retired, so a replacement the caller may not write is
+              // left out, never refused part way (review 2 of #630).
+              trunk ->
+                  secured.permits(who, trunk, com.integrallis.memory.api.security.Permission.WRITE),
+              // A trunk is the engine's derivation (CONSOLIDATION, derivedFrom its claims):
+              // admitted on
+              // the engine's path, for the caller.
+              trunk ->
+                  secured.admitDerived(
+                      engineToken,
+                      who,
+                      trunk,
+                      embedder::embed,
+                      DERIVED_RECORDS,
+                      governor,
+                      now,
+                      readEpoch));
+      // What the caller may not write got no trunk (review 3 of #630): said, not dropped.
+      for (var line : done.leftOut()) {
+        System.getLogger(Memory.class.getName())
+            .log(
+                System.Logger.Level.WARNING,
+                "trunk re-derivation in {0}: {1}",
+                scope.segmentKey(),
+                line);
+      }
     } catch (MemoryStore.StaleErasureEpochException erased) {
       // A follow-on derivation of the caller's removal, which already succeeded (#317): the
       // segment was erased while the trunks were re-derived, so they are dropped, not the request.
