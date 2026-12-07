@@ -1212,6 +1212,10 @@ public final class Memory implements AutoCloseable {
           ids,
           now,
           MemoryStore.DERIVATION_WRITER,
+          // Checked before any trunk is retired, so a replacement the caller may not write is
+          // left out, never refused part way (review 2 of #630).
+          trunk ->
+              secured.permits(who, trunk, com.integrallis.memory.api.security.Permission.WRITE),
           // A trunk is the engine's derivation (CONSOLIDATION, derivedFrom its claims): admitted on
           // the engine's path, for the caller.
           trunk ->
@@ -1335,7 +1339,12 @@ public final class Memory implements AutoCloseable {
     // over unchanged claims would admit nothing and leave no trunk current.
     var retired = new java.util.ArrayList<String>();
     for (var existing : engine.records(scope)) {
-      if (ClaimTrunk.TRUNK_TYPE.equals(existing.typeId()) && existing.validity().isValidAt(now)) {
+      if (ClaimTrunk.TRUNK_TYPE.equals(existing.typeId())
+          && existing.validity().isValidAt(now)
+          // A trunk the curator may not write is not retired (review 2 of #630): retiring it
+          // threw part way, and a rebuild writes no replacement the curator may not write either,
+          // so it stays current rather than leaving its claims with no trunk.
+          && secured.permits(who, existing, com.integrallis.memory.api.security.Permission.WRITE)) {
         var claim =
             com.integrallis.memory.api.temporal.InvalidationClaim.of(
                 now,
