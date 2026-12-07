@@ -4,6 +4,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Compaction folds no longer widen access (#611). Without per-owner folding (the default while
+  agent memories are not private), `consolidateOlderThan` folded episodes of different access
+  policies into one summary written with the default policy (SEGMENT, INTERNAL, no owner): three
+  CONFIDENTIAL episodes and a default one became one INTERNAL summary, and episodes PRIVATE to one
+  owner became a segment-readable summary. Folds now partition by access policy in both modes, as
+  deduplication already did (#526), and each summary carries `AccessPolicy.narrowest` of the
+  episodes it folds. A partition below `minimumToFold` stays unfolded, so a segment of mixed access
+  can fold fewer episodes than before. The `refusedByPolicy` javadoc now says that, folding per
+  owner, it can be true while other owners folded. `CompactionPerOwnerTest`.
 - Native image (#509): the workflow builds and smoke-tests `windows-x86_64` beside `linux-x86_64` and
   `darwin-aarch64`, runs the smoke test against the image copied alone into its own directory, and
   on a version tag attaches the three images to a draft GitHub release (published by hand per

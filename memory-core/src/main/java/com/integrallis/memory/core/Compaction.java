@@ -110,7 +110,9 @@ public final class Compaction {
    * @param consolidated old memories folded into summaries
    * @param summariesWritten summaries derived
    * @param refusedByPolicy the scope's write policy does not let {@code CONSOLIDATION} retire (or,
-   *     for consolidation, admit) here, so the pass retired nothing (#268)
+   *     for consolidation, admit) here (#268). For a pass folding per owner (#574) it is true when
+   *     any owner's scope refused, while other owners may still have folded: the other counts say
+   *     what was done
    * @param keptPinned records the pass would have retired and kept because they are pinned
    * @param keptByTrust records the pass would have retired and kept because their trust is above
    *     the survivor's or the summary's
@@ -377,7 +379,9 @@ public final class Compaction {
    * summary restates one agent's private memories in a record another owner holds, and an agent's
    * episodes stay readable to it through its own summary. Trust ceiling, pins and the stand-in for
    * what a pass kept back are each settled within the partition. Without it the segment folds as
-   * one owner, into summaries in the scope of the pass with the default access policy, as before.
+   * one owner, into summaries in the scope of the pass, still partitioned by access policy (#611):
+   * a summary is never readable more widely than any memory it folds, and a partition below {@code
+   * minimumToFold} stays as it is.
    */
   public CompactionStats consolidateOlderThan(
       MemoryStore store,
@@ -431,7 +435,9 @@ public final class Compaction {
                       record.scope().agentId(),
                       scope.sessionId()),
                   record.access())
-              : new Owner(scope, null);
+              // #611: folds split by access in both modes, as deduplication does (#526); a pass
+              // that is not per owner still writes into the scope it runs over.
+              : new Owner(scope, record.access());
       owners.computeIfAbsent(owner, unused -> new ArrayList<>()).add(record);
     }
     var tally = new Tally();
@@ -486,8 +492,8 @@ public final class Compaction {
           .thenComparing(MemoryRecord::id);
 
   /**
-   * Whose summary a partition folds into (#574): the scope it is written in and, when folding per
-   * owner, the access policy it carries ({@code null}: the default, as before #574).
+   * Whose summary a partition folds into (#574): the scope it is written in and the access policy
+   * of the memories in it (#611).
    */
   private record Owner(
       MemoryScope scope, com.integrallis.memory.api.security.AccessPolicy access) {}
@@ -582,8 +588,14 @@ public final class Compaction {
       var created =
           MemoryRecord.create(
               "mem-" + java.util.UUID.randomUUID(), owner.scope(), typeId, summary, metadata, now);
-      // Folding per owner (#574), the summary is readable exactly as its sources are.
-      var consolidated = owner.access() == null ? created : created.withAccess(owner.access());
+      // Readable only by those who could read every source (#611), the rule every derived record
+      // follows. A partition holds one access policy, so this is that policy; computed from the
+      // chunk rather than taken from the partition key, so a change to how partitions form can
+      // never widen a summary.
+      var consolidated =
+          created.withAccess(
+              com.integrallis.memory.api.security.AccessPolicy.narrowest(
+                  chunk.stream().map(MemoryRecord::access).toList()));
       try {
         store.remember(consolidated, embed.apply(summary), readEpoch);
       } catch (MemoryStore.StaleErasureEpochException erased) {
