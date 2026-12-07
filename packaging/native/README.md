@@ -5,32 +5,45 @@ darwin-aarch64 and windows-x86_64. `smoke.sh` runs against a copy of the image a
 directory, and the release ships that one file per platform as `memory-<tag>-<os>-<arch>`
 (`.exe` on Windows), with `checksums.txt`.
 
-`../render_templates.py` fills the Homebrew formula and Scoop manifest from a release's tag and
-`checksums.txt`. `../test/test_templates.py` checks that both install the asset the workflow
-publishes, under the command name `memory`.
+`../render_templates.py` fills the Homebrew formula and Scoop manifest from a final release's tag and
+`checksums.txt`; `../test/test_templates.py` checks that both install the asset the workflow
+publishes, under the command name `memory`. Nothing in the release calls the renderer yet: only that
+test runs it. Publishing the formula and the manifest is #405 (integrallis/tap) and #406
+(integrallis/scoop-bucket).
 
 ## Why jsvml / sleef are not shipped (#615)
 
 nativeCompile writes the JDK's vector math library beside the image: `jsvml.dll` on Windows,
-`libjsvml.so` on Linux, `libsleef.dylib` on macOS. The release does not ship it, and the image never
-calls it.
+`libjsvml.so` on Linux, `libsleef.dylib` on macOS. The release ships the image without it.
 
-- The code can reach it. Models' ONNX backend (`models-backend-onnx` 0.5.22, `Simd.unary`) calls
-  `FloatVector.lanewise` with `EXP`, `TANH`, `SIN` and `COS`. Those operators go through the JDK's
-  `VectorMathLibrary`, which on first use loads `jsvml` (x86_64) or `sleef` (aarch64) with
-  `System.loadLibrary`.
-- A load failure is not an error. `VectorMathLibrary.Library.getInstance` (JDK 25
-  `jdk.incubator.vector/jdk/incubator/vector/VectorMathLibrary.java:56-68`) catches any `Throwable`
-  from loading the library and falls back to its pure Java implementation.
-- A loaded library would not be called either. The native address is used only through
-  `VectorSupport.libraryUnaryOp` / `libraryBinaryOp`, which are intrinsics. Their Java bodies
-  (`java.base/jdk/internal/vm/vector/VectorSupport.java:339-344`) run the default implementation.
-  The image is built with `-H:-VectorAPISupport` (see `memory-cli/build.gradle.kts`: GraalVM refuses
-  shared arenas together with its Vector API intrinsics), so nothing intrinsifies them and the Java
-  default runs whether the library is present or not.
+What the code shows (models 0.5.22, vectors 0.1.36, this repository's main sources):
 
-So shipping the library would change nothing. The lone-binary smoke runs an embedded remember and
-recall on all three platforms, which runs the embedder without the library beside it.
+- No caller reaches a transcendental lane-wise operation. The only one in the dependencies is
+  models' `Simd.unary` (`models-backend-onnx/src/main/java/com/integrallis/models/backend/onnx/Simd.java:319`,
+  `lanewise(op)` at :324), and nothing calls it; EXP, TANH, SIN and COS appear only in its scalar
+  tail (`Simd.scalar`). The ONNX `Elementwise.exp` and `tanh` go through models' `Activations` (`Elementwise.java:78`,
+  `:83`), which names no transcendental `VectorOperators`, with `java.lang.Math` as the fallback
+  (`:79`, `:84`); `sin` and `cos` use `java.lang.Math` (`:105`, `:109`). The attention kernel avoids `lanewise(EXP)` on purpose
+  (`backend-java/src/main/java/com/integrallis/models/backend/purejava/ops/GroupedQueryAttentionKernel.java:289`)
+  and computes `e^x` from plain lane-wise arithmetic. vectors 0.1.36 and this repository's main
+  sources name no transcendental `VectorOperators` at all.
+- If a caller did reach one, a missing library is not an error. `VectorMathLibrary.Library.getInstance`
+  (JDK 25 `jdk.incubator.vector/jdk/incubator/vector/VectorMathLibrary.java:56-68`) catches any
+  `Throwable` from loading it and falls back to its Java implementation.
+- With the library loaded, the native code would still not run in this image: its address is used
+  only through the `VectorSupport.libraryUnaryOp` / `libraryBinaryOp` intrinsics, whose Java bodies
+  run the default implementation (`java.base/jdk/internal/vm/vector/VectorSupport.java:339-344`), and
+  the image is built with `-H:-VectorAPISupport` (`memory-cli/build.gradle.kts`; GraalVM refuses
+  shared arenas together with its Vector API intrinsics, GR-65162).
 
-This holds only while the intrinsics are off. `test_templates.py` fails if
-`-H:-VectorAPISupport` is removed from the build while the release still ships the image alone.
+Not tested: an image with the library beside it. Where the library is present,
+`VectorMathLibrary.constructEntry` looks the symbol up through `SymbolLookup.loaderLookup()` and turns
+any failure into an `InternalError` (`VectorMathLibrary.java:268-276`); how that lookup behaves inside a
+native image has not been exercised. The development build directory
+(`memory-cli/build/native/nativeCompile`) has the library beside the binary, so a run from there is
+not the shipped configuration; the release, and the smoke test, run the image alone.
+
+The lone-binary smoke runs an embedded remember and recall on all three platforms without the
+library. `test_templates.py` fails if the image's effective `VectorAPISupport` setting (the last
+uncommented one in `memory-cli/build.gradle.kts` or a `native-image.properties`) is not `-` while the
+release still ships the image alone.
