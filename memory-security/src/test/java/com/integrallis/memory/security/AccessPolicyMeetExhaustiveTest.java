@@ -131,7 +131,7 @@ class AccessPolicyMeetExhaustiveTest {
 
   private List<String> widenings(List<AccessPolicy> sources) {
     var found = new ArrayList<String>();
-    var meet = AccessPolicy.narrowest(sources);
+    var meet = AccessPolicy.narrowest(sources, "jordan");
     var admitted = admits(meet);
     for (var source : sources) {
       var wider = (BitSet) admitted.clone();
@@ -175,7 +175,7 @@ class AccessPolicyMeetExhaustiveTest {
     var lost = new ArrayList<String>();
     for (var policy : policies()) {
       for (var sources : List.of(List.of(policy), List.of(policy, policy, policy))) {
-        var meet = AccessPolicy.narrowest(sources);
+        var meet = AccessPolicy.narrowest(sources, "jordan");
         if (!admits(meet).equals(admits(policy))) {
           lost.add(policy + " -> " + meet);
         }

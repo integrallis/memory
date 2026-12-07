@@ -390,7 +390,7 @@ public final class ClaimTrunk {
       // admitted, as a refused replacement is.
       var access =
           com.integrallis.memory.api.security.AccessPolicy.narrowest(
-              kept.stream().map(MemoryRecord::access).toList());
+              kept.stream().map(MemoryRecord::access).toList(), trunk.scope().scopeId());
       if (access.admitsNoOne()) {
         notAdmitted++;
         continue;

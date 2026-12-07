@@ -448,7 +448,8 @@ public final class Consolidation {
   /** The lane of a record's access group, made when the tier first meets that group (#630). */
   private Lane laneFor(MemoryRecord record) {
     var group =
-        com.integrallis.memory.api.security.AccessPolicy.narrowest(List.of(record.access()));
+        com.integrallis.memory.api.security.AccessPolicy.narrowest(
+            List.of(record.access()), scope.scopeId());
     return lanes.computeIfAbsent(group, Lane::new);
   }
 
@@ -1355,7 +1356,8 @@ public final class Consolidation {
         policies.add(source.get().access());
       }
     }
-    var access = com.integrallis.memory.api.security.AccessPolicy.narrowest(policies);
+    var access =
+        com.integrallis.memory.api.security.AccessPolicy.narrowest(policies, scope.scopeId());
     var summary = summarizer.summarize(List.copyOf(texts), instruction);
     if (summary == null || summary.isBlank()) {
       // One retry, then fail loudly: silently dropping a summary caps recall for reasons

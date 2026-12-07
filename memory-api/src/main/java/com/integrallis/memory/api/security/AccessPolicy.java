@@ -113,9 +113,11 @@ public record AccessPolicy(
    *   <li>Named principals (an owner, with every permission, and grantees, with their grant's
    *       permissions): kept with the permissions every source gives that id, where a TENANT source
    *       gives every id everything. A SEGMENT source admits an id only if that principal acts for
-   *       the subject, which an id alone does not say, so it is taken to give nothing: the meet
-   *       errs narrow, never wide. This is why an owner's PRIVATE source met with a SEGMENT one is
-   *       readable by no one: the owner could be an agent acting for someone else.
+   *       the subject. A principal whose id is the subject always does, so a SEGMENT source gives
+   *       {@code subjectId} everything (review of #630); for any other id an id alone cannot say,
+   *       so it is taken to give nothing: the meet errs narrow, never wide. This is why another
+   *       owner's PRIVATE source met with a SEGMENT one is readable by no one: the owner could be
+   *       an agent acting for someone else.
    *   <li>Encoding: TENANT or SEGMENT visibility with the named principals as grants; below that,
    *       PRIVATE to the owner when one id is the owner of every PRIVATE source and keeps every
    *       permission, the rest as grants; otherwise SHARED with the named principals as grants.
@@ -124,9 +126,18 @@ public record AccessPolicy(
    * The meet of identical policies admits exactly who that policy admits. A meet can admit no one
    * ({@link #admitsNoOne}), as with two owners' PRIVATE records; it is still never wider than a
    * source. With no sources it is the default policy.
+   *
+   * <p>Every source must lie in the derived record's own tenant and segment, and {@code subjectId}
+   * is that segment's subject (its scope id): the evaluator reads SEGMENT visibility, and the
+   * subject's exemption from clearance, against the record's own scope, so a meet over records of
+   * another tenant or segment means nothing.
+   *
+   * @param policies the sources' access policies
+   * @param subjectId the scope id of the segment the sources and the derived record lie in
    */
-  public static AccessPolicy narrowest(List<AccessPolicy> policies) {
+  public static AccessPolicy narrowest(List<AccessPolicy> policies, String subjectId) {
     Objects.requireNonNull(policies, "policies");
+    Objects.requireNonNull(subjectId, "subjectId");
     if (policies.isEmpty()) {
       return defaults();
     }
@@ -147,8 +158,8 @@ public record AccessPolicy(
         var ids = new java.util.LinkedHashSet<>(named.keySet());
         ids.addAll(own.keySet());
         for (var id : ids) {
-          var left = base == Visibility.TENANT ? everything : named.get(id);
-          var right = policyBase == Visibility.TENANT ? everything : own.get(id);
+          var left = admitsAll(base, id, subjectId) ? everything : named.get(id);
+          var right = admitsAll(policyBase, id, subjectId) ? everything : own.get(id);
           if (left == null || right == null) {
             continue;
           }
@@ -163,7 +174,12 @@ public record AccessPolicy(
       base = narrower(base, policyBase);
     }
     if (base != Visibility.SHARED) {
-      return new AccessPolicy(base, sensitivity, Optional.empty(), grantsOf(named, null));
+      // The subject is admitted by SEGMENT visibility itself; a grant naming it adds nothing.
+      return new AccessPolicy(
+          base,
+          sensitivity,
+          Optional.empty(),
+          grantsOf(named, base == Visibility.SEGMENT ? subjectId : null));
     }
     var owners =
         policies.stream()
@@ -180,6 +196,14 @@ public record AccessPolicy(
     }
     return new AccessPolicy(
         Visibility.SHARED, sensitivity, Optional.empty(), grantsOf(named, null));
+  }
+
+  /**
+   * Whether visibility alone gives {@code id} every permission: TENANT gives everyone, SEGMENT
+   * gives the subject, whose id always acts for itself.
+   */
+  private static boolean admitsAll(Visibility base, String id, String subjectId) {
+    return base == Visibility.TENANT || (base == Visibility.SEGMENT && id.equals(subjectId));
   }
 
   /** TENANT or SEGMENT as is; PRIVATE and SHARED admit no one by visibility alone beyond names. */
