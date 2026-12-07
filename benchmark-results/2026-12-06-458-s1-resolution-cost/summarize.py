@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Tabulates raw/ for #458 S1's resolution cost and applies the protocol's rule (README.md).
 
-Every number comes from the committed wrk outputs; the run is void if a fork is missing or any
+Usage: summarize.py [raw-dir]. Every number comes from the committed wrk outputs; the run is void if a fork is missing or any
 measured run reports socket errors or non-2xx responses."""
 import pathlib, re, statistics, sys
 
 here = pathlib.Path(__file__).resolve().parent
-raw = here / "raw"
+# The run's raw directory: raw (the first run) by default, or the one named, e.g. a re-run's.
+raw = here / (sys.argv[1] if len(sys.argv) > 1 else "raw")
 SEQUENCE = ["aa1:token", "aa2:token", "f1:token", "f2:principals", "f3:token", "f4:principals",
             "f5:token", "f6:principals", "f7:token", "f8:principals"]
 WORKLOADS = ["whoami", "records"]
