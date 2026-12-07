@@ -551,6 +551,11 @@ public final class Compaction {
         unpinned.stream()
             .filter(record -> MemoryStore.compactionKeeps(record, replacementTrust) == null)
             .toList();
+    if (old.size() < minimumToFold) {
+      // A partition too small to fold even with nothing kept: the pass would never have retired
+      // any of it, so nothing here counts as kept (review of #627).
+      return false;
+    }
     tally.keptPinned += old.size() - unpinned.size();
     tally.keptByTrust += unpinned.size() - fold.size();
     if (fold.size() < minimumToFold) {
