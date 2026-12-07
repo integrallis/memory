@@ -210,6 +210,21 @@ class AccessPolicyMeetTest {
   }
 
   @Test
+  void grantsInAnotherOrderMeetInTheSamePolicy() {
+    var kim = grant("kim", Permission.READ);
+    var lee = grant("lee", Permission.READ);
+    var one =
+        new AccessPolicy(
+            Visibility.SHARED, Sensitivity.INTERNAL, Optional.empty(), List.of(kim, lee));
+    var other =
+        new AccessPolicy(
+            Visibility.SHARED, Sensitivity.INTERNAL, Optional.empty(), List.of(lee, kim));
+
+    assertThat(AccessPolicy.narrowest(List.of(one), "jordan"))
+        .isEqualTo(AccessPolicy.narrowest(List.of(other), "jordan"));
+  }
+
+  @Test
   void theMeetOfAMeetIsTheSamePolicy() {
     // The tier finds a summary's access group from its stored access (#630): a summary's policy,
     // met again, must be the policy it was written with, or a restarted tier files it elsewhere.

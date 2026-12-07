@@ -266,6 +266,12 @@ class TierSplitsByAccessTest {
   private void legacySummary(String id, String type, String level, List<String> from, int second) {
     var accesses =
         from.stream().map(source -> store.get(SCOPE, source).orElseThrow().access()).toList();
+    legacySummary(id, type, level, from, second, AccessPolicy.narrowest(accesses, SCOPE.scopeId()));
+  }
+
+  /** A summary as a tier from before #630 wrote it, with the access that tier gave it. */
+  private void legacySummary(
+      String id, String type, String level, List<String> from, int second, AccessPolicy access) {
     var at = T0.plusSeconds(second);
     var content = type + " over " + String.join(" ", from);
     store.admit(
@@ -280,7 +286,7 @@ class TierSplitsByAccessTest {
                     Consolidation.LEVEL_KEY,
                     level),
                 at)
-            .withAccess(AccessPolicy.narrowest(accesses, SCOPE.scopeId())),
+            .withAccess(access),
         EMBEDDER.embed(content),
         AdmissionSettings.defaults().withoutSemanticDedup(),
         MemoryGovernor.none(),
@@ -344,5 +350,120 @@ class TierSplitsByAccessTest {
         .extracting(MemoryRecord::id)
         .doesNotContain("sum-s1", "sum-a1", "sum-g1-2")
         .contains("sum-s2");
+  }
+
+  private List<MemoryRecord> current(String type) {
+    return currentSummaries().stream().filter(r -> r.typeId().equals(type)).toList();
+  }
+
+  private java.util.Set<String> leafIds(MemoryRecord summary) {
+    var ids = new java.util.TreeSet<String>();
+    leaves(summary).forEach(leaf -> ids.add(leaf.id()));
+    return ids;
+  }
+
+  @Test
+  void summariesAMainTierWroteWithTheOldMeetAreSweptAtStartAndCondensedWithinTheirGroups() {
+    // Review 2 of #630 (F2, probe E2): main's meet gave SEGMENT + PRIVATE(planner) the policy
+    // PRIVATE(planner). Filed by that access, such a section kept restating the segment's d1-d3
+    // as the planner's, and the segment's global never covered them.
+    storeOnly("d1", AccessPolicy.defaults(), 1);
+    storeOnly("d2", AccessPolicy.defaults(), 2);
+    storeOnly("d3", AccessPolicy.defaults(), 3);
+    storeOnly("p1", PLANNER, 4);
+    legacySummary(
+        "sum-s1", Consolidation.SECTION_TYPE, "1", List.of("d1", "d2", "d3", "p1"), 5, PLANNER);
+    legacySummary("sum-a1", Consolidation.ARC_TYPE, "2", List.of("sum-s1"), 6, PLANNER);
+    legacySummary("sum-g1-1", Consolidation.GLOBAL_TYPE, "3", List.of("sum-a1"), 7, PLANNER);
+    tier = tier();
+    episode("d4", AccessPolicy.defaults(), null, 10);
+    episode("d5", AccessPolicy.defaults(), null, 11);
+    episode("p2", PLANNER, null, 12);
+    episode("p3", PLANNER, null, 13);
+    tier.flush(T0.plusSeconds(20));
+
+    assertEveryLevelIsOneAccessGroupAndReadable();
+    assertThat(currentSummaries())
+        .extracting(MemoryRecord::id)
+        .doesNotContain("sum-s1", "sum-a1", "sum-g1-1");
+    var globals = current(Consolidation.GLOBAL_TYPE);
+    assertThat(globals)
+        .filteredOn(g -> g.access().equals(AccessPolicy.defaults()))
+        .singleElement()
+        .satisfies(g -> assertThat(leafIds(g)).containsExactly("d1", "d2", "d3", "d4", "d5"));
+    assertThat(globals)
+        .filteredOn(g -> g.access().equals(PLANNER))
+        .singleElement()
+        .satisfies(g -> assertThat(leafIds(g)).containsExactly("p1", "p2", "p3"));
+  }
+
+  @Test
+  void sourcesASweptSectionHeldArePendingInArrivalOrderAndAFullSectionIsCondensedAtOnce() {
+    // Review 2 of #630 (E5): what a retired legacy summary held goes back pending in its place in
+    // arrival order, and a full section waiting is condensed at the next offer, not after it.
+    storeOnly("d1", AccessPolicy.defaults(), 1);
+    storeOnly("d2", AccessPolicy.defaults(), 2);
+    storeOnly("p1", PLANNER, 3);
+    legacySummary("sum-s1", Consolidation.SECTION_TYPE, "1", List.of("d1", "d2", "p1"), 4, PLANNER);
+    tier = tier();
+
+    episode("d9", AccessPolicy.defaults(), null, 10);
+
+    assertThat(current(Consolidation.SECTION_TYPE))
+        .extracting(this::leafIds)
+        .contains(new java.util.TreeSet<>(List.of("d1", "d2")));
+    assertThat(currentSummaries()).extracting(MemoryRecord::id).doesNotContain("sum-s1");
+  }
+
+  @Test
+  void aTenantPolicyWithGrantsStaysOneGroupAcrossARestart() {
+    // Review 2 of #630 (F1, probe E6): the lane key was narrowest([a]) and a summary's access
+    // narrowest([a, a]); for TENANT with grants they differed, so a restarted tier filed the group
+    // in two lanes: two arcs and two globals where one of each belonged.
+    var access =
+        new AccessPolicy(
+            Visibility.TENANT,
+            com.integrallis.memory.api.security.Sensitivity.INTERNAL,
+            java.util.Optional.empty(),
+            List.of(
+                new com.integrallis.memory.api.security.AccessGrant(
+                    "kim", java.util.Set.of(com.integrallis.memory.api.security.Permission.READ))));
+    episode("t1", access, null, 1);
+    episode("t2", access, null, 2);
+    episode("t3", access, null, 3);
+    tier = tier();
+    episode("t4", access, null, 4);
+    tier.flush(T0.plusSeconds(10));
+
+    assertThat(current(Consolidation.ARC_TYPE)).hasSize(1);
+    assertThat(current(Consolidation.GLOBAL_TYPE)).hasSize(1);
+    var at = T0.plusSeconds(20);
+    store.invalidate(
+        SCOPE, "t1", InvalidationClaim.of(at, InvalidationReason.RETRACTED, "test", at));
+    tier = tier();
+    tier.onSourcesRetired(List.of("t1"), at);
+
+    assertThat(current(Consolidation.ARC_TYPE)).hasSize(1);
+    assertThat(current(Consolidation.GLOBAL_TYPE)).hasSize(1);
+    assertThat(leafIds(current(Consolidation.GLOBAL_TYPE).getFirst()))
+        .containsExactly("t2", "t3", "t4");
+  }
+
+  @Test
+  void theGlobalSummaryIdIsTheSegmentsAndTheSameAfterARestart() {
+    // Review 2 of #630 (F4, probe E1): the lanes were ordered by whichever group a pending source
+    // was read first, so globalSummaryId() changed across a restart.
+    episode("d1", AccessPolicy.defaults(), null, 1);
+    episode("d2", AccessPolicy.defaults(), null, 2);
+    episode("q1", AccessPolicy.ownedBy("jordan"), null, 3);
+    episode("q2", AccessPolicy.ownedBy("jordan"), null, 4);
+    tier.flush(T0.plusSeconds(5));
+    episode("q3", AccessPolicy.ownedBy("jordan"), null, 6);
+    var before = tier.globalSummaryId();
+
+    var after = tier().globalSummaryId();
+
+    assertThat(after).isEqualTo(before);
+    assertThat(store.get(SCOPE, before).orElseThrow().access()).isEqualTo(AccessPolicy.defaults());
   }
 }

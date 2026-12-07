@@ -183,4 +183,21 @@ class AccessPolicyMeetExhaustiveTest {
     }
     assertThat(lost).isEmpty();
   }
+
+  @Test
+  void aPolicysKeyIsTheMeetOfItselfHoweverOftenItIsRepeated() {
+    // Review 2 of #630 (F1): the tier files a record under narrowest([a]) and a summary of such
+    // records carries narrowest([a, a, ...]); they must be the same policy, or a group splits
+    // across lanes after a restart.
+    var differ = new ArrayList<String>();
+    for (var policy : policies()) {
+      var one = AccessPolicy.narrowest(List.of(policy), "jordan");
+      var two = AccessPolicy.narrowest(List.of(policy, policy), "jordan");
+      var three = AccessPolicy.narrowest(List.of(policy, policy, policy), "jordan");
+      if (!one.equals(two) || !two.equals(three)) {
+        differ.add(policy + ": " + one + " / " + two + " / " + three);
+      }
+    }
+    assertThat(differ).isEmpty();
+  }
 }
