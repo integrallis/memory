@@ -19,7 +19,6 @@ naming there fails these tests rather than shipping packages that download one n
 another.
 """
 import json
-import os
 import re
 import subprocess
 import sys
@@ -70,6 +69,8 @@ class RenderedPackages(unittest.TestCase):
         self.assertIn(f'bin.install "{asset}" => "memory"', self.formula)
         self.assertIn(f'sha256 "{CHECKSUMS[asset]}"', self.formula)
         self.assertNotIn("${", self.formula, "a placeholder was left unfilled")
+        ruby = subprocess.run(["ruby", "-c", str(self.out / "memory.rb")], capture_output=True, text=True)
+        self.assertEqual(ruby.returncode, 0, ruby.stderr)
 
     def test_the_manifest_downloads_the_published_windows_asset_and_installs_it_as_memory(self):
         asset = published_asset(TAG, "windows-x86_64")
@@ -93,6 +94,12 @@ class RenderedPackages(unittest.TestCase):
         self.assertEqual(
             auto["hash"]["url"].replace("$version", "4.5.6"),
             "https://github.com/integrallis/memory/releases/download/v4.5.6/checksums.txt")
+        # The hash is the one checksums.txt lists for that exact asset, not the first line's.
+        regex = auto["hash"]["regex"].replace("$version", "4.5.6")
+        listing = "".join(
+            f"{c * 64}  {published_asset('v4.5.6', label)}\n"
+            for c, label in (("a", "linux-x86_64"), ("b", "windows-x86_64"), ("c", "darwin-aarch64")))
+        self.assertEqual(re.search(regex, listing).group(1), "b" * 64)
 
     def test_a_checksums_file_missing_an_asset_is_refused(self):
         partial = self.out / "partial.txt"
