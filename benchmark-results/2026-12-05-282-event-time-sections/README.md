@@ -115,14 +115,14 @@ record re-run on the rebased commit; its `result.json` is byte-identical to the 
 the PR review re-ran the frozen sweep on a later rebased head with the same bytes again. Rebases
 rename commits, so every commit this record names is kept under `refs/records/` on the remote:
 
-| ref (`refs/records/2026-12-05-282-event-time-sections/…`) | commit | what it is | on the branch as rebased onto main 3905964c |
+| ref (`refs/records/2026-12-05-282-event-time-sections/…`) | commit | what it is | on the branch as rebased onto main b72c1ebe |
 |---|---|---|---|
-| `run` | ffc1baf2 | `raw/run.commit`: the commit the committed run ran on | b19c30c8 |
-| `first-run` | 034de3f1 | the first run's commit | 2ad5adcf |
-| `279-test-protocol` | 5e1c07aa | the #279 failing test, as the protocol cites it | 02d991a9 |
-| `279-fix-protocol` | 49f7694d | the #279 fix, as the protocol cites it | 0b9a7252 |
-| `279-test` | be94f0e7 | the #279 failing test after the first rebase | 02d991a9 |
-| `279-fix` | bbc944d7 | the #279 fix after the first rebase | 0b9a7252 |
+| `run` | ffc1baf2 | `raw/run.commit`: the commit the committed run ran on | c73b058f |
+| `first-run` | 034de3f1 | the first run's commit | cc5760ec |
+| `279-test-protocol` | 5e1c07aa | the #279 failing test, as the protocol cites it | 7c69d155 |
+| `279-fix-protocol` | 49f7694d | the #279 fix, as the protocol cites it | 8d3b49f6 |
+| `279-test` | be94f0e7 | the #279 failing test after the first rebase | 7c69d155 |
+| `279-fix` | bbc944d7 | the #279 fix after the first rebase | 8d3b49f6 |
 
 The refs are the durable names; the last column changes with every rebase. Fetch them with `git fetch origin 'refs/records/2026-12-05-282-event-time-sections/*:refs/records/2026-12-05-282-event-time-sections/*'`.
 
