@@ -406,9 +406,14 @@ public final class Consolidation {
     // it held condensed again within its own groups (review 2 of #630).
     var keyOf = new java.util.HashMap<String, com.integrallis.memory.api.security.AccessPolicy>();
     var swept = new ArrayList<MemoryRecord>();
-    var sections = keep(allSections, keyOf, swept, true);
-    var arcs = keep(allArcs, keyOf, swept, false);
-    var globals = keep(allGlobals, keyOf, swept, false);
+    var byId = new java.util.HashMap<String, MemoryRecord>();
+    records.forEach(record -> byId.put(record.id(), record));
+    var leafGroups =
+        new java.util.HashMap<
+            String, java.util.Set<com.integrallis.memory.api.security.AccessPolicy>>();
+    var sections = keep(allSections, keyOf, swept, byId, leafGroups);
+    var arcs = keep(allArcs, keyOf, swept, byId, leafGroups);
+    var globals = keep(allGlobals, keyOf, swept, byId, leafGroups);
     sweep(swept, records);
     var condensedSources = namedBy(sections);
     for (var source : sources) {
@@ -473,32 +478,26 @@ public final class Consolidation {
 
   /**
    * The summaries of one level that hold one access group and are no wider than it, each filed in
-   * {@code keyOf} under that group; the rest go to {@code swept}. A section's group is its sources'
-   * (read from the store); an arc's or a global's is the one group of its members of the level
-   * below, and a member that was swept sweeps it too. Members the store no longer holds are left
-   * out; a summary none of whose members it holds keeps the group of its own access.
+   * {@code keyOf} under that group; the rest go to {@code swept}. A summary's group is the group of
+   * the sources it condenses, followed down through the summaries it names whether or not they are
+   * still current (review 3 of #630): an arc whose section a sweep stopped part way already retired
+   * is still judged by that section's sources. A summary naming a member swept at this start is
+   * swept too. Members the store no longer holds are left out; a summary none of whose sources it
+   * holds keeps the group of its own access.
    */
   private ArrayList<MemoryRecord> keep(
       List<MemoryRecord> summaries,
       Map<String, com.integrallis.memory.api.security.AccessPolicy> keyOf,
       List<MemoryRecord> swept,
-      boolean overSources) {
+      Map<String, MemoryRecord> byId,
+      Map<String, java.util.Set<com.integrallis.memory.api.security.AccessPolicy>> leafGroups) {
     var sweptIds = new java.util.HashSet<String>();
     swept.forEach(record -> sweptIds.add(record.id()));
     var kept = new ArrayList<MemoryRecord>();
     for (var summary : summaries) {
-      var groups = new java.util.LinkedHashSet<com.integrallis.memory.api.security.AccessPolicy>();
-      var mixed = false;
-      for (var member : derivedFrom(summary)) {
-        if (overSources) {
-          backend.get(member).ifPresent(source -> groups.add(groupOf(source.access())));
-        } else if (sweptIds.contains(member)) {
-          mixed = true;
-        } else if (keyOf.containsKey(member)) {
-          groups.add(keyOf.get(member));
-        }
-      }
-      var group = groups.size() == 1 ? groups.getFirst() : groupOf(summary.access());
+      var mixed = derivedFrom(summary).stream().anyMatch(sweptIds::contains);
+      var groups = groupsUnder(summary, byId, leafGroups, new java.util.HashSet<>());
+      var group = groups.size() == 1 ? groups.iterator().next() : groupOf(summary.access());
       // Wider than the group: meeting it with the group narrows it.
       var stored = groupOf(summary.access());
       var wider =
@@ -515,9 +514,40 @@ public final class Consolidation {
     return kept;
   }
 
+  /** The access groups of the sources {@code summary} condenses, through every level below it. */
+  private java.util.Set<com.integrallis.memory.api.security.AccessPolicy> groupsUnder(
+      MemoryRecord summary,
+      Map<String, MemoryRecord> byId,
+      Map<String, java.util.Set<com.integrallis.memory.api.security.AccessPolicy>> memo,
+      java.util.Set<String> visiting) {
+    var known = memo.get(summary.id());
+    if (known != null) {
+      return known;
+    }
+    var groups = new java.util.LinkedHashSet<com.integrallis.memory.api.security.AccessPolicy>();
+    if (visiting.add(summary.id())) {
+      for (var memberId : derivedFrom(summary)) {
+        var member = byId.get(memberId);
+        if (member == null) {
+          continue;
+        }
+        if (member.typeId().startsWith("summary.")) {
+          groups.addAll(groupsUnder(member, byId, memo, visiting));
+        } else {
+          groups.add(groupOf(member.access()));
+        }
+      }
+      visiting.remove(summary.id());
+    }
+    memo.put(summary.id(), groups);
+    return groups;
+  }
+
   /**
-   * Retires the summaries {@link #keep} swept, at the latest instant the store holds (never before
-   * a summary opened, #279), so none stays current beside what replaces it.
+   * Retires the summaries {@link #keep} swept, the highest level first, so a sweep that stops part
+   * way never leaves an arc or a global over a summary it already retired (review 3 of #630). Each
+   * closes at the latest instant the store recorded anything, and never before it opened (#279); a
+   * record's own valid-from, which may lie in the future, is not a clock.
    */
   private void sweep(List<MemoryRecord> swept, List<MemoryRecord> records) {
     if (swept.isEmpty()) {
@@ -525,13 +555,11 @@ public final class Consolidation {
     }
     var latest = Instant.EPOCH;
     for (var record : records) {
-      for (var at : List.of(record.validity().recordedAt(), record.validity().validFrom())) {
-        if (at.isAfter(latest)) {
-          latest = at;
-        }
+      if (record.validity().recordedAt().isAfter(latest)) {
+        latest = record.validity().recordedAt();
       }
     }
-    for (var summary : swept) {
+    for (var summary : swept.reversed()) {
       var at =
           latest.isBefore(summary.validity().validFrom()) ? summary.validity().validFrom() : latest;
       backend.invalidate(
