@@ -385,28 +385,42 @@ public final class ClaimTrunk {
         continue;
       }
       var anchor = key(trunk.metadata().getOrDefault(ANCHOR_KEY, ""));
-      // The re-derived trunk restates the claims it keeps: their meet (AccessPolicy.narrowest,
-      // #477, #451, #628). Claims meeting in no reader are not narrated together; counted as not
-      // admitted, as a refused replacement is.
-      var access =
-          com.integrallis.memory.api.security.AccessPolicy.narrowest(
-              kept.stream().map(MemoryRecord::access).toList(), trunk.scope().scopeId());
-      if (access.admitsNoOne()) {
-        notAdmitted++;
-        continue;
+      // The re-derived trunk restates the claims it keeps, partitioned by access as a rebuild
+      // partitions them (review of #630): one trunk per group, each carrying that group's access
+      // (AccessPolicy.narrowest, #477, #451, #628).
+      var byGroup =
+          new LinkedHashMap<com.integrallis.memory.api.security.AccessPolicy, List<MemoryRecord>>();
+      for (var claim : kept) {
+        byGroup
+            .computeIfAbsent(
+                com.integrallis.memory.api.security.AccessPolicy.narrowest(
+                    List.of(claim.access()), trunk.scope().scopeId()),
+                group -> new ArrayList<>())
+            .add(claim);
       }
-      var replacement =
-          toRecord(
-                  describe(anchor, kept, at, claim -> shownEnd(store, claim)),
-                  trunk.scope(),
-                  "trunk-" + java.util.UUID.randomUUID(),
-                  at)
-              .withAccess(access);
-      if (admit.apply(replacement)
-          instanceof com.integrallis.memory.api.admission.AdmissionDecision.Admitted) {
-        written.add(replacement.id());
-      } else {
-        notAdmitted++;
+      for (var entry : byGroup.entrySet()) {
+        var group = entry.getValue();
+        var access =
+            com.integrallis.memory.api.security.AccessPolicy.narrowest(
+                group.stream().map(MemoryRecord::access).toList(), trunk.scope().scopeId());
+        if (access.admitsNoOne()) {
+          // A group no one can read: counted as not admitted, as a refused replacement is.
+          notAdmitted++;
+          continue;
+        }
+        var replacement =
+            toRecord(
+                    describe(anchor, group, at, claim -> shownEnd(store, claim)),
+                    trunk.scope(),
+                    "trunk-" + java.util.UUID.randomUUID(),
+                    at)
+                .withAccess(access);
+        if (admit.apply(replacement)
+            instanceof com.integrallis.memory.api.admission.AdmissionDecision.Admitted) {
+          written.add(replacement.id());
+        } else {
+          notAdmitted++;
+        }
       }
     }
     return new Rederived(retired, forEndTime.size(), written, notAdmitted, claimsRead);
