@@ -95,56 +95,138 @@ public record AccessPolicy(
 
   /**
    * The access policy of a record that restates records with these policies: a summary (review of
-   * #477) or a claim trunk (#451). It is readable only by those who could read every one of them;
-   * the one rule for every derived record that carries its sources' text.
+   * #477), a claim trunk (#451) or a compaction fold (#611). It is the meet of the sources under
+   * the evaluator that enforces them (#628): whoever it admits, for whatever permission, every
+   * source admits too.
+   *
+   * <p>A policy admits a principal when its clearance covers the sensitivity and then either its
+   * visibility does (TENANT: everyone in the tenant; SEGMENT: whoever acts for the record's
+   * subject; PRIVATE: the owner, by id; SHARED: nobody) or a grant to its id does. The meet is
+   * built in those terms:
    *
    * <ul>
-   *   <li>Sensitivity: the highest among the sources.
-   *   <li>Visibility: the narrowest. TENANT only when every source is; SEGMENT when no source is
-   *       narrower; PRIVATE to the one owner when every narrower source is that owner's PRIVATE
-   *       record; otherwise SHARED, readable only through a grant.
-   *   <li>Grants: only those every narrower source carries, and only for PRIVATE or SHARED (a wider
-   *       visibility needs none).
+   *   <li>Sensitivity: the highest among the sources, so clearance admits the meet only where it
+   *       admits every source.
+   *   <li>Visibility: the narrowest of TENANT, SEGMENT and nobody, where PRIVATE and SHARED count
+   *       as nobody. A source that admits everyone in the tenant or the segment adds no constraint
+   *       beyond that.
+   *   <li>Named principals (an owner, with every permission, and grantees, with their grant's
+   *       permissions): kept with the permissions every source gives that id, where a TENANT source
+   *       gives every id everything. A SEGMENT source admits an id only if that principal acts for
+   *       the subject, which an id alone does not say, so it is taken to give nothing: the meet
+   *       errs narrow, never wide. This is why an owner's PRIVATE source met with a SEGMENT one is
+   *       readable by no one: the owner could be an agent acting for someone else.
+   *   <li>Encoding: TENANT or SEGMENT visibility with the named principals as grants; below that,
+   *       PRIVATE to the owner when one id is the owner of every PRIVATE source and keeps every
+   *       permission, the rest as grants; otherwise SHARED with the named principals as grants.
    * </ul>
    *
-   * With no sources it is the default policy.
+   * The meet of identical policies admits exactly who that policy admits. A meet can admit no one
+   * ({@link #admitsNoOne}), as with two owners' PRIVATE records; it is still never wider than a
+   * source. With no sources it is the default policy.
    */
   public static AccessPolicy narrowest(List<AccessPolicy> policies) {
     Objects.requireNonNull(policies, "policies");
-    var defaults = AccessPolicy.defaults();
     if (policies.isEmpty()) {
-      return defaults;
+      return defaults();
     }
-    var sensitivity = defaults.sensitivity();
+    var everything = java.util.EnumSet.allOf(Permission.class);
+    var sensitivity = Sensitivity.PUBLIC;
+    var base = Visibility.TENANT;
+    java.util.Map<String, java.util.EnumSet<Permission>> named = null;
     for (var policy : policies) {
       if (policy.sensitivity().ordinal() > sensitivity.ordinal()) {
         sensitivity = policy.sensitivity();
       }
+      var own = namedBy(policy, everything);
+      var policyBase = baseOf(policy);
+      if (named == null) {
+        named = own;
+      } else {
+        var next = new java.util.LinkedHashMap<String, java.util.EnumSet<Permission>>();
+        var ids = new java.util.LinkedHashSet<>(named.keySet());
+        ids.addAll(own.keySet());
+        for (var id : ids) {
+          var left = base == Visibility.TENANT ? everything : named.get(id);
+          var right = policyBase == Visibility.TENANT ? everything : own.get(id);
+          if (left == null || right == null) {
+            continue;
+          }
+          var both = java.util.EnumSet.copyOf(left);
+          both.retainAll(right);
+          if (!both.isEmpty()) {
+            next.put(id, both);
+          }
+        }
+        named = next;
+      }
+      base = narrower(base, policyBase);
     }
-    var narrow =
+    if (base != Visibility.SHARED) {
+      return new AccessPolicy(base, sensitivity, Optional.empty(), grantsOf(named, null));
+    }
+    var owners =
         policies.stream()
-            .filter(
-                p -> p.visibility() == Visibility.PRIVATE || p.visibility() == Visibility.SHARED)
+            .filter(p -> p.visibility() == Visibility.PRIVATE)
+            .map(AccessPolicy::ownerId)
+            .distinct()
             .toList();
-    if (narrow.isEmpty()) {
-      var allTenant = policies.stream().allMatch(p -> p.visibility() == Visibility.TENANT);
-      return defaults
-          .withVisibility(allTenant ? Visibility.TENANT : Visibility.SEGMENT)
-          .withSensitivity(sensitivity);
+    if (owners.size() == 1
+        && owners.getFirst().isPresent()
+        && everything.equals(named.get(owners.getFirst().get()))) {
+      var owner = owners.getFirst().get();
+      return new AccessPolicy(
+          Visibility.PRIVATE, sensitivity, Optional.of(owner), grantsOf(named, owner));
     }
-    var grants = new java.util.ArrayList<>(narrow.getFirst().grants());
-    for (var policy : narrow) {
-      grants.retainAll(policy.grants());
-    }
-    var owners = narrow.stream().map(AccessPolicy::ownerId).distinct().toList();
-    var onePrivateOwner =
-        narrow.stream().allMatch(p -> p.visibility() == Visibility.PRIVATE)
-            && owners.size() == 1
-            && owners.getFirst().isPresent();
     return new AccessPolicy(
-        onePrivateOwner ? Visibility.PRIVATE : Visibility.SHARED,
-        sensitivity,
-        onePrivateOwner ? owners.getFirst() : java.util.Optional.empty(),
-        grants);
+        Visibility.SHARED, sensitivity, Optional.empty(), grantsOf(named, null));
+  }
+
+  /** TENANT or SEGMENT as is; PRIVATE and SHARED admit no one by visibility alone beyond names. */
+  private static Visibility baseOf(AccessPolicy policy) {
+    return switch (policy.visibility()) {
+      case TENANT -> Visibility.TENANT;
+      case SEGMENT -> Visibility.SEGMENT;
+      case PRIVATE, SHARED -> Visibility.SHARED;
+    };
+  }
+
+  private static Visibility narrower(Visibility a, Visibility b) {
+    if (a == Visibility.SHARED || b == Visibility.SHARED) {
+      return Visibility.SHARED;
+    }
+    return a == Visibility.SEGMENT || b == Visibility.SEGMENT
+        ? Visibility.SEGMENT
+        : Visibility.TENANT;
+  }
+
+  /** The ids a policy admits by name, with what each may do: its owner, then its grantees. */
+  private static java.util.Map<String, java.util.EnumSet<Permission>> namedBy(
+      AccessPolicy policy, java.util.EnumSet<Permission> everything) {
+    var named = new java.util.LinkedHashMap<String, java.util.EnumSet<Permission>>();
+    if (policy.visibility() == Visibility.PRIVATE && policy.ownerId().isPresent()) {
+      named.put(policy.ownerId().get(), java.util.EnumSet.copyOf(everything));
+    }
+    for (var grant : policy.grants()) {
+      if (grant.permissions().isEmpty()) {
+        continue;
+      }
+      named
+          .computeIfAbsent(grant.granteeId(), id -> java.util.EnumSet.noneOf(Permission.class))
+          .addAll(grant.permissions());
+    }
+    return named;
+  }
+
+  private static List<AccessGrant> grantsOf(
+      java.util.Map<String, java.util.EnumSet<Permission>> named, String owner) {
+    var grants = new java.util.ArrayList<AccessGrant>();
+    named.forEach(
+        (id, permissions) -> {
+          if (!id.equals(owner)) {
+            grants.add(new AccessGrant(id, permissions));
+          }
+        });
+    return grants;
   }
 }

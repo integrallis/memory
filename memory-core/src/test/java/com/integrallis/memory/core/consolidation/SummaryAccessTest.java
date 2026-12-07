@@ -109,11 +109,14 @@ class SummaryAccessTest {
   }
 
   @Test
-  void onePrivateSourceAmongSegmentOnesMakesTheSummaryPrivate() {
+  void onePrivateSourceAmongSegmentOnesMakesASummaryNoOneCanRead() {
+    // #628: PRIVATE to planner was wider than the meet. planner by id need not act for the
+    // segment's subject, and an agent named planner acting for someone else could read the
+    // segment source's text through the summary. The tier's sections are additive (their sources
+    // stay current and readable), so the section is written, readable by no one.
     var access = summaryOf(AccessPolicy.defaults(), AccessPolicy.ownedBy("planner"));
 
-    assertThat(access.visibility()).isEqualTo(Visibility.PRIVATE);
-    assertThat(access.ownerId()).contains("planner");
+    assertThat(access.admitsNoOne()).isTrue();
   }
 
   @Test

@@ -4,6 +4,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- `AccessPolicy.narrowest` is a meet (#628). Whoever the evaluator admits to the access of a
+  record that restates others (a tier section, arc or global summary, or a claim trunk), for any
+  permission, it now admits to every source too. Before, a PRIVATE or SHARED source met with a
+  SEGMENT one kept its owner or grantees, who need not act for the segment's subject: an agent
+  named in a grant, or an agent with the owner's id acting for someone else, could read the
+  segment sources' text through the derived record. The meet takes the highest sensitivity
+  (PUBLIC no longer rounds up to INTERNAL) and the narrowest of tenant, segment and nobody. It keeps
+  a named principal only with the permissions every source gives that id, and treats a segment
+  source as giving an id nothing, because an id alone does not say whom it acts for. The meet of
+  identical policies admits exactly who the policy admits. Behaviour change: an owner's PRIVATE
+  record met with a segment record is now readable by no one (it was PRIVATE to the owner). The
+  new `AccessPolicy.admitsNoOne()` reports such a meet. A trunk rebuild or re-derivation whose
+  claims meet in no reader narrates them in no trunk (re-derivation counts it as not admitted),
+  where the rebuild used to fail writing it. The consolidation tier still writes such a section,
+  since its sources stay current and readable, and it is readable by no one. Tests:
+  `AccessPolicyMeetTest` (every pair and triple of 14 policies against 14 principals, all four
+  permissions), `TrunkInheritsItsClaimsAccessTest`, `ClaimTrunkTest`, `SummaryAccessTest`.
 - Homebrew and Scoop install the published asset as `memory` (#615). The formula installed `memory`
   from a download named `memory-<tag>-darwin-aarch64`, and the manifest's `bin` named `memory.exe`
   for a download named `memory-<tag>-windows-x86_64.exe`; Scoop's autoupdate URL dropped the tag's
