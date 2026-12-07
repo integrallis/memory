@@ -134,6 +134,34 @@ class RecallReplayHttpTest {
     assertThat(refused.toString()).contains("request hash");
   }
 
+  /**
+   * A recorded request that asked for #71's {@code explain} is replayed exactly as sent, so the
+   * replay explains each result it serves, as the recorded search did, rather than accept the field
+   * and drop it.
+   */
+  @Test
+  void aReplayOfAnExplainedSearchExplainsEachResult() throws Exception {
+    write("The release ships Friday.");
+    write("The release notes are drafted.");
+    var request = new HashMap<String, Object>();
+    request.put("query", "release");
+    request.put("userId", "replay-http");
+    request.put("limit", 2);
+    request.put("touch", false);
+    request.put("explain", true);
+    var recorded = postJson("/api/v1/memories/search/explain", request, 200).path("data");
+    recorded.path("results").forEach(hit -> assertThat(hit.has("explain")).isTrue());
+
+    var replay =
+        postJson(
+                "/api/v1/memories/search/replay",
+                Map.of("request", request, "manifest", recorded.path("manifest")),
+                200)
+            .path("data");
+    assertThat(replay.path("results")).hasSize(2);
+    replay.path("results").forEach(hit -> assertThat(hit.has("explain")).isTrue());
+  }
+
   @Test
   void anAgentsReplayDoesNotSayHowManyCandidatesItMayNotRead() throws Exception {
     write("The release ships Friday.");

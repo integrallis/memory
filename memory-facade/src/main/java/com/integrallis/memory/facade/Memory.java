@@ -471,7 +471,35 @@ public final class Memory implements AutoCloseable {
       MemoryFilter filter,
       String context,
       com.integrallis.memory.api.query.RecallManifest recorded) {
+    return replayRecall(
+        who,
+        scope,
+        query,
+        k,
+        filter,
+        context,
+        recorded,
+        new com.integrallis.memory.core.RecallTrace());
+  }
+
+  /**
+   * As {@link #replayRecall(Principal, MemoryScope, String, int, MemoryFilter, String,
+   * com.integrallis.memory.api.query.RecallManifest)}, recording into {@code trace}, which then
+   * also holds what each signal contributed to the replay (#71's {@code explain}).
+   *
+   * @param trace a fresh trace the replay records into
+   */
+  public Recalled replayRecall(
+      Principal who,
+      MemoryScope scope,
+      String query,
+      int k,
+      MemoryFilter filter,
+      String context,
+      com.integrallis.memory.api.query.RecallManifest recorded,
+      com.integrallis.memory.core.RecallTrace trace) {
     Objects.requireNonNull(recorded, "recorded");
+    Objects.requireNonNull(trace, "trace");
     var hash = requestHash(who, scope, query, k, filter, context);
     if (!hash.equals(recorded.requestHash())) {
       throw new IllegalArgumentException(
@@ -493,17 +521,7 @@ public final class Memory implements AutoCloseable {
     }
     var pinned = filter.validAt(recorded.validAt()).knownAt(recorded.knownAt());
     return recallWithManifestAt(
-        who,
-        scope,
-        query,
-        k,
-        pinned,
-        false,
-        hash,
-        recorded.evaluatedAt(),
-        ranAt,
-        false,
-        new com.integrallis.memory.core.RecallTrace());
+        who, scope, query, k, pinned, false, hash, recorded.evaluatedAt(), ranAt, false, trace);
   }
 
   /** Refuses a manifest larger than a recall writes (review of #596), before anything reads it. */

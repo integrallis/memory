@@ -491,6 +491,31 @@ class AgentIsolationConformanceTest {
                       .replayRecall(who, JORDAN, "release", 20, MemoryFilter.any(), "", recorded)
                       .records());
             }));
+    f.add(
+        cell(
+            "Memory.replayRecall(Principal,MemoryScope,String,int,MemoryFilter,String,RecallManifest,"
+                + "RecallTrace)",
+            (x, who) -> {
+              var recorded =
+                  x.memory
+                      .recallWithManifest(who, JORDAN, "release", 20, MemoryFilter.any(), false, "")
+                      .manifest();
+              var replayed =
+                  x.memory.replayRecall(
+                      who,
+                      JORDAN,
+                      "release",
+                      20,
+                      MemoryFilter.any(),
+                      "",
+                      recorded,
+                      new com.integrallis.memory.core.RecallTrace());
+              var named =
+                  replayed.manifest().admitted().stream().anyMatch(a -> a.owner().equals("planner"))
+                      || replayed.manifest().excluded().stream()
+                          .anyMatch(e -> e.id().startsWith("p") || e.id().startsWith("r-"));
+              return mentionsPlanner(replayed.records()) || named;
+            }));
     // A manifest naming the planner's record, forged by whoever posts it: comparing tells the
     // caller only GONE for a record it may not read, exactly as for one that does not exist.
     f.add(

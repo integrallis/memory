@@ -427,6 +427,8 @@ class AdmissionIsolationConformanceTest {
           "Memory.recallWithManifest(Principal,MemoryScope,String,int,MemoryFilter,boolean,String,RecallTrace)",
           // #523: a recorded recall replayed without touching, and compared; reads only.
           "Memory.replayRecall(Principal,MemoryScope,String,int,MemoryFilter,String,RecallManifest)",
+          // The same replay, recording each signal's contribution (#71): a read.
+          "Memory.replayRecall(Principal,MemoryScope,String,int,MemoryFilter,String,RecallManifest,RecallTrace)",
           "Memory.compareReplay(Principal,MemoryScope,RecallManifest,RecallManifest)",
           "Memory.rejectProposal(Principal,MemoryScope,String)",
           // A check only: refuses a caller who may not curate the segment, and writes nothing.
