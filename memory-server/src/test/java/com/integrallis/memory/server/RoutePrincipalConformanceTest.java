@@ -135,6 +135,30 @@ class RoutePrincipalConformanceTest {
    */
   private static final String RESOLVER = SERVER + "access/RequestIdentity";
 
+  /**
+   * The tool catalog's asserted callers (#458 S1, review of #586): {@code ToolCallers.ASSERTED}
+   * names whoever a call's fields say. MCP stdio binds it to the process's user; on a server route
+   * it would serve the request's {@code userId} and {@code agentId} as the principal, so a route
+   * that wires it, or the {@code MemoryResources}/{@code MemoryTools} constructors that default to
+   * it, is a finding. The walk follows every {@code ToolCallers} implementation, so the entry
+   * allowing {@code ToolCallers$Asserted#principal} cannot tell a route that wires it apart from
+   * one that does not; this rule does, at the wiring.
+   */
+  private static final String TOOL_CALLERS_CLASS = MCP + "ToolCallers";
+
+  /** The constructors that default to {@code ToolCallers.ASSERTED}. */
+  private static final Set<String> ASSERTED_CONSTRUCTORS =
+      Set.of(
+          MCP + "MemoryResources(Lcom/integrallis/memory/facade/Memory;Ljava/lang/String;)V",
+          MCP + "MemoryTools(Lcom/integrallis/memory/facade/Memory;Ljava/lang/String;)V",
+          MCP
+              + "MemoryTools(Lcom/integrallis/memory/facade/Memory;Ljava/lang/String;"
+              + "Ljava/time/Clock;)V");
+
+  /** Where {@code ToolCallers.ASSERTED} is defined and the constructors that default to it. */
+  private static final Set<String> ASSERTED_HOMES =
+      Set.of(TOOL_CALLERS_CLASS, MCP + "MemoryResources", MCP + "MemoryTools");
+
   /** The {@code Principal} factories, each of which names whoever its arguments say. */
   private static final Set<String> FACTORIES = Set.of("user", "agent", "service");
 
@@ -734,6 +758,18 @@ class RoutePrincipalConformanceTest {
                 false));
     assertFound(asserted, "request-principal Principal#user", "request-principal Principal#agent");
 
+    var assertedCatalog =
+        graph.walk(
+            new Route(
+                new MethodRef(
+                    owner, "assertedCatalog", "(Lcom/integrallis/memory/facade/Memory;)V"),
+                false));
+    assertFound(
+        assertedCatalog,
+        "asserted-callers MemoryResources#<init>",
+        "asserted-callers MemoryTools#<init>",
+        "asserted-callers ToolCallers#ASSERTED");
+
     var fixture = graph.routesIn(FIXTURE + "AdminRouteFixture");
     assertThat(fixture.get("AdminRouteFixture#forgedApproval").operator())
         .as("a method-level /api/v1/admin/ path is an operator route")
@@ -893,6 +929,16 @@ class RoutePrincipalConformanceTest {
       return List.of(scope.segmentKey());
     }
 
+    /**
+     * A route wiring the asserted callers into a projection or catalog (review of #586): the
+     * request's fields would name the principal.
+     */
+    void assertedCatalog(com.integrallis.memory.facade.Memory memory) {
+      new com.integrallis.memory.mcp.MemoryResources(memory, "t").list("u");
+      new com.integrallis.memory.mcp.MemoryTools(memory, "t").specs();
+      com.integrallis.memory.mcp.ToolCallers.ASSERTED.principal("t", "u", "");
+    }
+
     /** A route minting its principal from the request's userId and agentId (#458). */
     void asserted(
         com.integrallis.memory.facade.Memory memory,
@@ -1032,6 +1078,13 @@ class RoutePrincipalConformanceTest {
         // not cover a second call of the same method added beside it.
         var sites = new HashMap<MethodRef, Integer>();
         for (var element : code.get()) {
+          if (element instanceof java.lang.classfile.instruction.FieldInstruction field
+              && field.owner().asInternalName().equals(TOOL_CALLERS_CLASS)
+              && field.name().equalsString("ASSERTED")
+              && !ASSERTED_HOMES.contains(at.owner())) {
+            found.putIfAbsent(
+                "asserted-callers ToolCallers#ASSERTED(field) at " + at, at.toString());
+          }
           var callees = new ArrayList<MethodRef>();
           if (element instanceof InvokeInstruction call) {
             callees.add(
@@ -1130,6 +1183,12 @@ class RoutePrincipalConformanceTest {
           && callee.owner().equals(PRINCIPAL_CLASS)
           && (callee.name().equals("user") || callee.name().equals("agent"))) {
         found.putIfAbsent("subject-as-operator " + call, at.toString());
+      }
+      if (callee.name().equals("<init>")
+          && ASSERTED_CONSTRUCTORS.contains(callee.owner() + callee.descriptor())
+          && !callee.owner().equals(at.owner())) {
+        // A catalog or projection built on the asserted callers (#458 S1, review of #586).
+        found.putIfAbsent("asserted-callers " + call, at.toString());
       }
       if (!operatorRoute
           && callee.owner().equals(PRINCIPAL_CLASS)
