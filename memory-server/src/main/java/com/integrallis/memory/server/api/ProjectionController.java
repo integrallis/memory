@@ -68,11 +68,12 @@ import org.springframework.web.bind.annotation.RestController;
  * memory.server.projection.max-files} files is answered 413 before anything is written, and files
  * that are not a projection (no projection {@code index.md}) 409. The files are written into a
  * fresh temporary directory, synced by {@code Memory.syncProjection} as the principal the request
- * names (every edit an admission with the authority {@code FILE_EDIT} and the file's path as its
- * writer; see that method for the checks), and the answer is each changed file's outcome ({@code
- * changes}) and the directory as it now stands ({@code files}), which the caller writes back over
- * its own: a file absent from {@code files} is one the caller removes. Any other path is refused
- * with 400 before anything is written.
+ * names, narrowed against its credential (#458 S1; a credential must list {@code FILE_EDIT}) (every
+ * edit an admission with the authority {@code FILE_EDIT} and the file's path as its writer; see
+ * that method for the checks), and the answer is each changed file's outcome ({@code changes}) and
+ * the directory as it now stands ({@code files}), which the caller writes back over its own: a file
+ * absent from {@code files} is one the caller removes. Any other path is refused with 400 before
+ * anything is written.
  */
 @RestController
 @RequestMapping("/api/v1/projection")
@@ -117,7 +118,12 @@ public class ProjectionController {
                       + "=false)"));
     }
     var user = requireUser(command.userId());
-    var tenant = namespaceOf(command.namespace());
+    // Narrowed against the credential (#458 S1): its tenant, its partition and agent below, and
+    // the FILE_EDIT authority every edit this sync admits carries.
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    var tenant = identity.tenant(command.namespace());
+    identity.authority(com.integrallis.memory.api.provenance.WriteAuthority.FILE_EDIT);
+    var who = identity.principal(tenant, user, command.agentId());
     var files = command.files() == null ? Map.<String, String>of() : command.files();
     if (files.size() > writeBack.maxFiles()) {
       return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
@@ -136,14 +142,10 @@ public class ProjectionController {
             "a projection file is name.md or history/name.md, not " + path);
       }
     }
-    var agentId = command.agentId();
-    var agent = agentId != null && !agentId.isBlank();
-    var who =
-        agent
-            ? com.integrallis.memory.api.security.Principal.agent(agentId, tenant, user)
-            : com.integrallis.memory.api.security.Principal.user(user, tenant);
+    // The agent the credential acts through: an agent credential's own, named or not.
+    var agentId = identity.agent(command.agentId());
     var scope = com.integrallis.memory.api.model.MemoryScope.of(tenant, user);
-    if (agent) {
+    if (agentId != null && !agentId.isBlank()) {
       scope = scope.withAgent(agentId);
     }
     Path root;

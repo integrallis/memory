@@ -117,11 +117,16 @@ between them is in the harness: `wrk --version` exits 1, which stopped the first
 
 After the run, the branch was rebased onto a newer `main`, so the shas above are the pre-rebase ones,
 as `raw/run.commit` records them:
-- `2c5b65d7` is now `f9b2d709`;
-- `d9dc7e48` is now `6584a5f0`.
+- `2c5b65d7` became `f9b2d709`, and on the second rebase `8cc2714e`;
+- `d9dc7e48` became `6584a5f0`, and on the second rebase `aef458cf`.
 
-The code under test is unchanged by the rebase. The bootJar that was measured is identified by
-`raw/bootjar.sha256`.
+The first rebase left the code under test unchanged. The second did not: it brought in main's newer
+routes (explain on search, `/context`, profiles, the projection sync,
+the agent-type views, the predicate consolidation review), and the projection sync, the views and
+the predicate consolidation routes now resolve their principal through `RequestIdentity` too. The
+two routes this record measures (`whoami` and `GET /api/v1/records`) resolve identity as they did, but
+the bootJar measured is the pre-rebase one, identified by `raw/bootjar.sha256`, and no run was made
+on the rebased code.
 
 `summarize.py` prints:
 

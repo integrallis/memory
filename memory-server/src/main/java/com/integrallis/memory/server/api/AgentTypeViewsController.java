@@ -67,8 +67,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/views")
 public class AgentTypeViewsController {
 
-  private static final String DEFAULT_NAMESPACE = "default";
-
   private final Memory memory;
 
   public AgentTypeViewsController(Memory memory) {
@@ -82,11 +80,10 @@ public class AgentTypeViewsController {
     if (userId == null || userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");
     }
-    var tenant = namespace == null || namespace.isBlank() ? DEFAULT_NAMESPACE : namespace;
-    var who =
-        agentId == null || agentId.isBlank()
-            ? Principal.user(userId, tenant)
-            : Principal.agent(agentId, tenant, userId);
+    // Narrowed against the credential (#458 S1).
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    var tenant = identity.tenant(namespace);
+    var who = identity.principal(tenant, userId, agentId);
     Instant at;
     try {
       at = asOf == null || asOf.isBlank() ? Instant.now() : Instant.parse(asOf.strip());

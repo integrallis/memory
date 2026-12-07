@@ -455,7 +455,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   is asserted (owner decision D1). Every route builds its principal through one resolver
   (`RequestIdentity`), and `RoutePrincipalConformanceTest` refuses a principal minted from request
   fields anywhere else. `MemoryTools` and `MemoryResources` take a `ToolCallers` so the HTTP tool
-  route narrows the same way. Not changed: `auth=token` (the default) and `auth=none` behave as
+  route narrows the same way. The projection sync (`POST /api/v1/projection/sync`, #15), the agent-type views
+  (`/api/v1/views/*`, #40) and the predicate consolidation routes (#54) narrow the same way; a sync
+  needs a credential listing `FILE_EDIT`, the authority its edits carry, and a revert one listing
+  `HUMAN`. Not changed: `auth=token` (the default) and `auth=none` behave as
   before, with asserted identity, and embedded, MCP stdio and CLI use are unaffected; no breaking
   change. Not in this slice: `scope`/`actingFor` (S2), membership of shared partitions (#459, S3),
   author stamping (S4), OIDC (S7), and a command that issues tokens. `CredentialIdentityHttpTest`,
