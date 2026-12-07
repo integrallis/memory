@@ -162,7 +162,8 @@
     "2026-12-06-458-s1-resolution-cost": {
       "steps": [
         {"run": ["python3", "summarize.py"], "stdout_in": "README.md"},
-        {"run": ["python3", "summarize.py", "raw-4466198d"], "stdout_in": "README.md"}
+        {"run": ["python3", "summarize.py", "raw-4466198d"], "stdout_in": "README.md"},
+        {"run": ["python3", "summarize.py", "raw-2e8cc5f5"], "stdout_in": "README.md"}
       ]
     },
     "2026-12-04-c12-session-facts": {

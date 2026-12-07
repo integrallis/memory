@@ -1,0 +1,13 @@
+Running 30s test @ http://127.0.0.1:18080/api/v1/records?userId=alice&namespace=acme
+  4 threads and 32 connections
+  Thread Stats   Avg      Stdev     Max   +/- Stdev
+    Latency     0.99ms    1.30ms  71.89ms   96.65%
+    Req/Sec     9.02k     2.02k   17.75k    90.18%
+  Latency Distribution
+     50%  824.00us
+     75%    0.94ms
+     90%    1.18ms
+     99%    3.91ms
+  1078958 requests in 30.10s, 201.87MB read
+Requests/sec:  35846.06
+Transfer/sec:      6.71MB
