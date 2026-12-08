@@ -108,7 +108,13 @@ class MemoryDreamingTest {
       memory.append(SessionOwner.of(session), session, MemoryMessage.user("one", clock.instant()));
       assertThat(memory.dreaming().fired(Cause.TURNS)).isZero();
       // Adapters append through the sessions tier; that is the same write path.
-      memory.sessions().append(session, MemoryMessage.assistant("two", clock.instant()), T0);
+      memory
+          .sessions()
+          .append(
+              session,
+              MemoryMessage.assistant("two", clock.instant()),
+              T0,
+              com.integrallis.memory.api.provenance.Trust.REPORTED);
       assertThat(memory.dreaming().fired(Cause.TURNS)).isEqualTo(1);
       var proposal =
           memory

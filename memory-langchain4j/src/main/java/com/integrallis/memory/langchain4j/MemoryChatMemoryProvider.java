@@ -53,6 +53,7 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
   private final Clock clock;
   private final Executor executor;
   private final int maxMessages;
+  private final com.integrallis.memory.api.provenance.Trust writerTrust;
   private final InvocationTurns turns = new InvocationTurns();
 
   /**
@@ -79,6 +80,7 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     this.clock = builder.clock;
     this.executor = builder.executor;
     this.maxMessages = builder.maxMessages;
+    this.writerTrust = builder.writerTrust;
     // One gate and one session-gone callback per sessions instance, consulting live providers
     // weakly (SessionProviders): a session that leaves working memory takes its views with it;
     // what is kept for a turn goes with it when compaction folds it; an invocation's turns wait for
@@ -505,6 +507,11 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     return executor;
   }
 
+  /** The trust recorded against every turn this provider's memories and store write (#658). */
+  com.integrallis.memory.api.provenance.Trust writerTrust() {
+    return writerTrust;
+  }
+
   int maxMessages() {
     return maxMessages;
   }
@@ -625,6 +632,8 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
     private Clock clock = Clock.systemUTC();
     private Executor executor = VirtualThreads.EXECUTOR;
     private int maxMessages;
+    private com.integrallis.memory.api.provenance.Trust writerTrust =
+        com.integrallis.memory.api.provenance.Trust.REPORTED;
 
     private Builder() {}
 
@@ -647,6 +656,18 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
 
     public Builder clock(Clock clock) {
       this.clock = Objects.requireNonNull(clock, "clock");
+      return this;
+    }
+
+    /**
+     * The trust the source writing these conversations earns (#658), recorded against each turn the
+     * memories and the store write ({@code WorkingMemorySessions.TURN_TRUST_PREFIX}), as the
+     * facade's {@code Memory.append(Principal, ...)} records its writer's: what extraction stages
+     * from a turn below {@code REPORTED} stays held at that level, whoever promotes it. {@code
+     * REPORTED} by default, which records nothing.
+     */
+    public Builder writerTrust(com.integrallis.memory.api.provenance.Trust writerTrust) {
+      this.writerTrust = Objects.requireNonNull(writerTrust, "writerTrust");
       return this;
     }
 

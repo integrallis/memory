@@ -210,7 +210,11 @@ class UnfoldFollowUpsTest {
   private void promote(Instant at, String... texts) {
     var offset = 0;
     for (var text : texts) {
-      sessions.append(SESSION, MemoryMessage.user(text, at.plusMillis(offset++)), at);
+      sessions.append(
+          SESSION,
+          MemoryMessage.user(text, at.plusMillis(offset++)),
+          at,
+          com.integrallis.memory.api.provenance.Trust.REPORTED);
     }
     sessions.extractAndStage(SESSION, new TurnExtractor(), at);
     sessions.promote(

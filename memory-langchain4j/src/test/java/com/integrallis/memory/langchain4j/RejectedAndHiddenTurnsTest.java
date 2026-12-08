@@ -635,9 +635,15 @@ class RejectedAndHiddenTurnsTest {
     var chat = (MemoryChatMemory) provider(0).get(ID);
     var at = clock.instant();
     sessions.append(
-        SESSION, MemoryMessage.of(MemoryMessage.Role.USER, "imported question", at), at);
+        SESSION,
+        MemoryMessage.of(MemoryMessage.Role.USER, "imported question", at),
+        at,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.append(
-        SESSION, MemoryMessage.of(MemoryMessage.Role.ASSISTANT, "imported answer", at), at);
+        SESSION,
+        MemoryMessage.of(MemoryMessage.Role.ASSISTANT, "imported answer", at),
+        at,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     chat.add(UserMessage.from("q2"));
     chat.add(AiMessage.from("a2"));
     var view = new ArrayList<>(chat.messages());
@@ -730,7 +736,10 @@ class RejectedAndHiddenTurnsTest {
                       at = Instant.now(); // the exchange's second turn reuses its first's time
                     }
                     sessions.append(
-                        SESSION, MemoryMessage.of(MemoryMessage.Role.USER, "server " + i, at), at);
+                        SESSION,
+                        MemoryMessage.of(MemoryMessage.Role.USER, "server " + i, at),
+                        at,
+                        com.integrallis.memory.api.provenance.Trust.REPORTED);
                   }
                 });
     go.countDown();
@@ -749,7 +758,8 @@ class RejectedAndHiddenTurnsTest {
           SESSION,
           MemoryMessage.of(
               MemoryMessage.Role.USER, "server at " + turn.content(), turn.createdAt()),
-          Instant.now());
+          Instant.now(),
+          com.integrallis.memory.api.provenance.Trust.REPORTED);
     }
     var stored = sessions.get(SESSION, Instant.now()).orElseThrow();
     var chatTimes = new java.util.HashSet<Instant>();
@@ -831,7 +841,8 @@ class RejectedAndHiddenTurnsTest {
     sessions.append(
         SESSION,
         MemoryMessage.of(MemoryMessage.Role.USER, "restored turn", hiddenTurn.createdAt()),
-        clock.instant());
+        clock.instant(),
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     assertThat(lines()).contains("USER restored turn");
     assertThat(extract()).contains("restored turn");
   }
@@ -1208,13 +1219,18 @@ class RejectedAndHiddenTurnsTest {
   @Test
   void aRestoredTurnNeverTakesAFoldedTurnsId() {
     var at = Instant.parse("2026-03-01T00:00:10Z");
-    sessions.append(SESSION, MemoryMessage.of(MemoryMessage.Role.USER, "I am vegetarian", at), at);
+    sessions.append(
+        SESSION,
+        MemoryMessage.of(MemoryMessage.Role.USER, "I am vegetarian", at),
+        at,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     extract();
     for (var i = 1; i <= 4; i++) {
       sessions.append(
           SESSION,
           MemoryMessage.of(MemoryMessage.Role.USER, "later " + i, at.plusSeconds(i)),
-          at.plusSeconds(i));
+          at.plusSeconds(i),
+          com.integrallis.memory.api.provenance.Trust.REPORTED);
     }
     extract();
     var first = sessions.get(SESSION, at.plusSeconds(9)).orElseThrow().messages().getFirst();
@@ -1226,7 +1242,8 @@ class RejectedAndHiddenTurnsTest {
     sessions.append(
         SESSION,
         MemoryMessage.of(MemoryMessage.Role.ASSISTANT, "restored answer", at),
-        at.plusSeconds(12));
+        at.plusSeconds(12),
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var restored =
         sessions.get(SESSION, at.plusSeconds(13)).orElseThrow().messages().stream()
             .filter(m -> m.content().equals("restored answer"))
@@ -1455,7 +1472,11 @@ class RejectedAndHiddenTurnsTest {
     gone.setAccessible(true);
     var calls = new AtomicLong();
     for (var i = 0; i < 20; i++) {
-      sessions.append(SESSION, MemoryMessage.user("turn " + i, clock.instant()), clock.instant());
+      sessions.append(
+          SESSION,
+          MemoryMessage.user("turn " + i, clock.instant()),
+          clock.instant(),
+          com.integrallis.memory.api.provenance.Trust.REPORTED);
     }
     setTtl(Duration.ofDays(3650));
     timeGatedExtractions(); // warm up
@@ -1822,20 +1843,25 @@ class RejectedAndHiddenTurnsTest {
   void aReplacedSystemMessageIsRetired() {
     var at = Instant.parse("2026-03-01T00:00:10Z");
     sessions.setSystemMessage(
-        SESSION, MemoryMessage.of(MemoryMessage.Role.SYSTEM, "The user is a vegan chef", at), at);
+        SESSION,
+        MemoryMessage.of(MemoryMessage.Role.SYSTEM, "The user is a vegan chef", at),
+        at,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var old = sessions.get(SESSION, at.plusSeconds(1)).orElseThrow().messages().getFirst();
     extract();
     sessions.setSystemMessage(
         SESSION,
         MemoryMessage.of(MemoryMessage.Role.SYSTEM, "Be brief", at.plusSeconds(2)),
-        at.plusSeconds(2));
+        at.plusSeconds(2),
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var stagedBefore = sessions.get(SESSION, at.plusSeconds(3)).orElseThrow().staged();
     assertThat(stagedBefore).isNotEmpty();
 
     sessions.append(
         SESSION,
         MemoryMessage.of(MemoryMessage.Role.ASSISTANT, "restored answer", at),
-        at.plusSeconds(4));
+        at.plusSeconds(4),
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var restored =
         sessions.get(SESSION, at.plusSeconds(5)).orElseThrow().messages().stream()
             .filter(m -> m.content().equals("restored answer"))

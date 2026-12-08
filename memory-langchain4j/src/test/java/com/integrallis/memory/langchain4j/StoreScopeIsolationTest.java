@@ -95,7 +95,11 @@ class StoreScopeIsolationTest {
 
   private void seed(MemoryScope scope, String text) {
     var now = Instant.now();
-    sessions.append(scope, MemoryMessage.of(MemoryMessage.Role.USER, text, now), now);
+    sessions.append(
+        scope,
+        MemoryMessage.of(MemoryMessage.Role.USER, text, now),
+        now,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
   }
 
   private List<String> transcript(MemoryScope scope) {

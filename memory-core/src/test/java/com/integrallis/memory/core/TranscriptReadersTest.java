@@ -90,10 +90,11 @@ class TranscriptReadersTest {
               "isFailed()"),
           "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
           new Reviewed(
-              32,
+              33,
               Kind.SESSION_LIFECYCLE,
               "append (and the turn it appended, keyed for its writer's trust, #651),"
-                  + " appendTurn, setSystemMessage, hideTurns, showTurn and unmarkTurnFailed"
+                  + " appendTurn, setSystemMessage (and the system turn it set, keyed for its"
+                  + " writer's trust, #658), hideTurns, showTurn and unmarkTurnFailed"
                   + " (#349), save's secret redaction of every turn and staged memory it is given"
                   + " (#463), compaction, replaceMessages, extraction's commit, marking and settling;"
                   + " extraction is offered unpersistedMessages(), which excludes failed turns;"

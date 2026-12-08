@@ -276,7 +276,11 @@ class WorkingMemorySessionsTest {
    */
   @Test
   void aGateWhoseBeforePassThrowsDoesNotAbortThePass() {
-    sessions.append(SESSION, MemoryMessage.user("Jordan prefers email.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("Jordan prefers email.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.addExtractionGate(
         new WorkingMemorySessions.ExtractionGate() {
           @Override
@@ -310,13 +314,23 @@ class WorkingMemorySessionsTest {
   @Test
   void aWindowMessageWithAFailedTurnsWordsIsANewTurn() {
     var question = MemoryMessage.user("Where is the spare key?", T0);
-    sessions.replaceMessages(SESSION, java.util.List.of(question), T0);
+    sessions.replaceMessages(
+        SESSION,
+        java.util.List.of(question),
+        T0,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var stored = sessions.get(SESSION, T0).orElseThrow().messages().getFirst();
     sessions.markTurnFailed(SESSION, stored, T0);
 
     var retried = MemoryMessage.user("Where is the spare key?", T1);
     var handed = new java.util.ArrayList<MemoryMessage>();
-    sessions.replaceMessages(SESSION, java.util.List.of(retried), T1, handed::addAll);
+    sessions.replaceMessages(
+        SESSION,
+        java.util.List.of(retried),
+        T1,
+        handed::addAll,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     var transcript = sessions.get(SESSION, T1).orElseThrow().messages();
     assertThat(transcript)
@@ -333,7 +347,12 @@ class WorkingMemorySessionsTest {
   @Test
   void aFailedTurnKeepsItsPlaceAmongTurnsWithTheSameCreatedAt() {
     var question = MemoryMessage.user("Where do I keep the spare key?", T0);
-    sessions.replaceMessages(SESSION, java.util.List.of(question), T0);
+    sessions.replaceMessages(
+        SESSION,
+        java.util.List.of(question),
+        T0,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var stored = sessions.get(SESSION, T0).orElseThrow().messages().getFirst();
     sessions.markTurnFailed(SESSION, stored, T0);
 
@@ -342,7 +361,9 @@ class WorkingMemorySessionsTest {
         java.util.List.of(
             MemoryMessage.user("When is the partner call?", T0),
             MemoryMessage.assistant("Thursday at ten.", T0)),
-        T0);
+        T0,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     // A later save of the same window must not move it either.
     sessions.replaceMessages(
         SESSION,
@@ -350,7 +371,9 @@ class WorkingMemorySessionsTest {
             MemoryMessage.user("When is the partner call?", T0),
             MemoryMessage.assistant("Thursday at ten.", T0),
             MemoryMessage.user("And the venue?", T0)),
-        T0);
+        T0,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     assertThat(sessions.get(SESSION, T0).orElseThrow().messages())
         .extracting(m -> m.role() + " " + m.content() + (m.isFailed() ? " [failed]" : ""))
@@ -372,14 +395,18 @@ class WorkingMemorySessionsTest {
         SESSION,
         java.util.List.of(
             MemoryMessage.user("First question?", T0), MemoryMessage.assistant("First.", T0)),
-        T0);
+        T0,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.replaceMessages(
         SESSION,
         java.util.List.of(
             MemoryMessage.user("First question?", T0),
             MemoryMessage.assistant("First.", T0),
             MemoryMessage.user("Second question?", T0)),
-        T0);
+        T0,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var second = sessions.get(SESSION, T0).orElseThrow().messages().get(2);
     sessions.markTurnFailed(SESSION, second, T0);
 
@@ -390,7 +417,9 @@ class WorkingMemorySessionsTest {
             MemoryMessage.assistant("First.", T0),
             MemoryMessage.user("Third question?", T0),
             MemoryMessage.assistant("Third.", T0)),
-        T0);
+        T0,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     assertThat(sessions.get(SESSION, T0).orElseThrow().messages())
         .extracting(m -> m.content() + (m.isFailed() ? " [failed]" : ""))
@@ -413,7 +442,9 @@ class WorkingMemorySessionsTest {
             MemoryMessage.user("q0", T0),
             MemoryMessage.user("q1", T0),
             MemoryMessage.assistant("a1", T0)),
-        T0);
+        T0,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var q0 = sessions.get(SESSION, T0).orElseThrow().messages().get(1);
     sessions.markTurnFailed(SESSION, q0, T0);
     var before = sessions.get(SESSION, T0).orElseThrow().messages();
@@ -427,7 +458,8 @@ class WorkingMemorySessionsTest {
             MemoryMessage.assistant("a1", T1),
             MemoryMessage.user("q2", T1)),
         T1,
-        handed::addAll);
+        handed::addAll,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var extended = sessions.get(SESSION, T1).orElseThrow().messages();
     assertThat(extended)
         .extracting(m -> m.content() + (m.isFailed() ? " [failed]" : ""))
@@ -443,7 +475,8 @@ class WorkingMemorySessionsTest {
             MemoryMessage.assistant("a1", T1),
             MemoryMessage.user("q2", T1)),
         T1,
-        fresh -> {});
+        fresh -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     assertThat(sessions.get(SESSION, T1).orElseThrow().messages())
         .extracting(MemoryMessage::content)
         .containsExactly("be brief", "q0", "q1", "a1", "q2", "q1", "a1", "q2");
@@ -453,7 +486,8 @@ class WorkingMemorySessionsTest {
         SESSION,
         java.util.List.of(MemoryMessage.assistant("a1", T1), MemoryMessage.user("q3", T1)),
         T1,
-        fresh -> {});
+        fresh -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     assertThat(sessions.get(SESSION, T1).orElseThrow().messages())
         .extracting(MemoryMessage::content)
         .endsWith("q2", "a1", "q3");
@@ -470,12 +504,18 @@ class WorkingMemorySessionsTest {
   @Test
   void anExtendedWindowsSystemMessageFollowsTheFrameworksRule() {
     var sys1 = MemoryMessage.of(MemoryMessage.Role.SYSTEM, "sys1", T0);
-    sessions.extendWindow(SESSION, java.util.List.of(sys1), T0, fresh -> {});
+    sessions.extendWindow(
+        SESSION,
+        java.util.List.of(sys1),
+        T0,
+        fresh -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extendWindow(
         SESSION,
         java.util.List.of(MemoryMessage.of(MemoryMessage.Role.SYSTEM, "sys1", T1)),
         T1,
-        fresh -> {});
+        fresh -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     assertThat(sessions.get(SESSION, T1).orElseThrow().messages())
         .extracting(MemoryMessage::content)
         .containsExactly("sys1");
@@ -487,7 +527,8 @@ class WorkingMemorySessionsTest {
             MemoryMessage.user("q1", T1),
             MemoryMessage.assistant("a1", T1)),
         T1,
-        fresh -> {});
+        fresh -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var handed = new java.util.ArrayList<MemoryMessage>();
     sessions.extendWindow(
         SESSION,
@@ -497,7 +538,8 @@ class WorkingMemorySessionsTest {
             MemoryMessage.assistant("a1", T1),
             MemoryMessage.user("q2", T1)),
         T1,
-        handed::addAll);
+        handed::addAll,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     assertThat(sessions.get(SESSION, T1).orElseThrow().messages())
         .extracting(MemoryMessage::content)
         .containsExactly("sys2", "q1", "a1", "q2");
@@ -509,7 +551,8 @@ class WorkingMemorySessionsTest {
             MemoryMessage.of(MemoryMessage.Role.SYSTEM, "sys3", T1),
             MemoryMessage.user("other", T1)),
         T1,
-        fresh -> {});
+        fresh -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     assertThat(sessions.get(SESSION, T1).orElseThrow().messages())
         .extracting(MemoryMessage::content)
         .containsExactly("sys3", "sys2", "q1", "a1", "q2", "other");
@@ -518,7 +561,11 @@ class WorkingMemorySessionsTest {
   /** #278: a promoted record carries the turn ids it was extracted from, so provenance survives. */
   @Test
   void promotionPreservesSourceTurnIdsAsDerivedFrom() {
-    sessions.append(SESSION, MemoryMessage.user("Jordan prefers email.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("Jordan prefers email.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(
         SESSION,
         (messages, now) -> java.util.List.of(ExtractedMemory.semantic("Jordan prefers email.")),
@@ -557,7 +604,11 @@ class WorkingMemorySessionsTest {
   void forgettingATurnCascadesToTheFactDerivedFromIt() {
     longTerm.derivedSourcePolicy(
         com.integrallis.memory.api.model.DerivedSourcePolicy.RETIRE_EXCLUSIVE);
-    sessions.append(SESSION, MemoryMessage.user("Jordan prefers email.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("Jordan prefers email.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(
         SESSION,
         (messages, now) -> java.util.List.of(ExtractedMemory.semantic("Jordan prefers email.")),

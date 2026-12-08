@@ -81,8 +81,16 @@ class FoldIdentityTest {
 
   /** Two turns promoted as two episodes, folded by compaction into one summary. */
   private MemoryRecord foldedSummary() {
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
-    sessions.append(SESSION, MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(SESSION, new TurnExtractor(), T1);
     sessions.promote(
         SESSION,

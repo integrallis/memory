@@ -490,7 +490,11 @@ public final class SummarySurvivalSweep {
     var compactions = 0;
     for (var turn : c.turns()) {
       var appended =
-          sessions.append(session, MemoryMessage.user(turn.text(), turn.at()), turn.at());
+          sessions.append(
+              session,
+              MemoryMessage.user(turn.text(), turn.at()),
+              turn.at(),
+              com.integrallis.memory.api.provenance.Trust.REPORTED);
       // Compaction folds only turns extraction has consumed (#296, #349); in the served pipeline
       // extraction runs before compaction, so every turn appended so far counts as consumed here.
       sessions.save(appended.withMessagesPersisted(turn.at()));

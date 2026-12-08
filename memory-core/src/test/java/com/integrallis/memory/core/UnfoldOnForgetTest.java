@@ -117,9 +117,21 @@ class UnfoldOnForgetTest {
 
   /** Three turns, each extracted into its own episode and promoted. */
   private void threeTurnsPromoted() {
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
-    sessions.append(SESSION, MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)), T0);
-    sessions.append(SESSION, MemoryMessage.user("I play chess on Fridays.", T0.plusSeconds(2)), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I play chess on Fridays.", T0.plusSeconds(2)),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(SESSION, new TurnExtractor(), T1);
     sessions.promote(
         SESSION,
@@ -266,7 +278,11 @@ class UnfoldOnForgetTest {
   void aSummaryFoldedIntoALaterSummaryIsUnfoldedThroughIt() {
     longTerm.derivedSourcePolicy(DerivedSourcePolicy.FLAG);
     folded();
-    sessions.append(SESSION, MemoryMessage.user("I adopted a cat.", T3), T3);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I adopted a cat.", T3),
+        T3,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(SESSION, new TurnExtractor(), T3);
     sessions.promote(
         SESSION,

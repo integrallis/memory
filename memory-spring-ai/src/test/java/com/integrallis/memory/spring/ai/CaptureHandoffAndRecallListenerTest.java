@@ -137,7 +137,8 @@ class CaptureHandoffAndRecallListenerTest {
       if (request.context().containsKey(CLAIM)) {
         var text = request.prompt().getUserMessage().getText();
         var turn = MemoryMessage.user(text, Instant.now()).withId("other-" + text);
-        sessions.append(SESSION, turn, Instant.now());
+        sessions.append(
+            SESSION, turn, Instant.now(), com.integrallis.memory.api.provenance.Trust.REPORTED);
         claimed.put(text, turn);
       }
     }

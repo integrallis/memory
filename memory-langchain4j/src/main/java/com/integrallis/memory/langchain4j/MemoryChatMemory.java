@@ -277,7 +277,7 @@ public final class MemoryChatMemory implements ChatMemory {
   private void append(ChatMessage message, Instant now) {
     var turn = ChatMessages.toTurn(message, now);
     if (turn.role() == MemoryMessage.Role.SYSTEM) {
-      sessions().setSystemMessage(scope, turn, now);
+      sessions().setSystemMessage(scope, turn, now, provider.writerTrust());
       return;
     }
     var attachments = new ArrayList<String>();
@@ -307,7 +307,8 @@ public final class MemoryChatMemory implements ChatMemory {
                     provider.busy(scope);
                   }
                   return data;
-                });
+                },
+                provider.writerTrust());
     views().stored(message, stored);
   }
 
@@ -719,7 +720,18 @@ public final class MemoryChatMemory implements ChatMemory {
               list.add(Math.min(at, list.size()), ChatMessages.toTurn(message, time));
               var next = memory.withMessages(list);
               stored[0] = next.messages().get(Math.min(at, list.size() - 1));
-              return withData(next, dataWith(next, stored[0], tools, parts));
+              var data = dataWith(next, stored[0], tools, parts);
+              // Its writer's trust, as every other turn this memory appends records it (#658).
+              if (provider
+                      .writerTrust()
+                      .compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED)
+                  < 0) {
+                data.put(
+                    com.integrallis.memory.core.WorkingMemorySessions.TURN_TRUST_PREFIX
+                        + stored[0].turnId(),
+                    provider.writerTrust().declared());
+              }
+              return withData(next, data);
             });
     if (stored[0] == null) {
       return; // The session is gone.
