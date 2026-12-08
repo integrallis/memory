@@ -2101,8 +2101,12 @@ public final class MemoryStore implements AutoCloseable {
     return record.validity().isOpenValidity() && record.validity().isCurrentRecord();
   }
 
-  /** Every record in the segment whose {@code derivedFrom} names {@code sourceId}, any state. */
-  private List<MemoryRecord> derivedOf(MemoryScope scope, String sourceId) {
+  /**
+   * Every record in the segment whose {@code derivedFrom} names {@code sourceId}, any state, read
+   * from the source-to-derived index rather than a scan. What a removal walks to close the
+   * consolidation summaries over a record when no live tier covers it (#657).
+   */
+  public List<MemoryRecord> derivedOf(MemoryScope scope, String sourceId) {
     var ids = idsByDerivedSource.get(scope.segmentKey() + KEY_SEPARATOR + sourceId);
     if (ids == null || ids.isEmpty()) {
       return List.of();

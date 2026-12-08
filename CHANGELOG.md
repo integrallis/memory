@@ -4,6 +4,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A forget or deletion after a library embedder let its consolidation tier be garbage-collected no
+  longer leaves the tier's summaries current over the removed text (#657). The facade holds the
+  tiers it builds weakly, so a removal could find none to tell, and under the default `off`
+  derived-source policy nothing closed the sections, arc and global that condensed the record; no
+  failure was counted. Every removal path that reaches the tiers now also closes, over the store,
+  each current section, arc and global restating a removed record (`SOURCE_RETIRED`, highest level
+  first, no summariser call), walking the store's source-to-derived index from the removed ids
+  (`Consolidation.retireCiting(MemoryStore, ...)`, `MemoryStore.derivedOf` now public). A live tier
+  that was told has already re-derived those summaries, so this closes only what a collected or
+  never rebuilt tier left; a merged copy is not treated as removed. Tests:
+  `CollectedTierRemovalTest` (forget and deletion after a `WeakReference` probe shows the tier was
+  collected); `RetirePathConformanceTest` states the new retire path's gate.
+
 - Tests pin two rules of a speaker-precedence correction (#704, review of #672). A claim trunk
   that cites only a reading closed beside the incumbent, and not the incumbent, is re-derived.
   When the typed decision gate overrides cardinality on a many-valued relation, the correction
