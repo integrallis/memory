@@ -1,0 +1,9 @@
+# memory-e2e broken-server record (#186). Written by BrokenStoriesTest; do not edit.
+scenario: 09-projection-reflects-a-write.yaml (projection-reflects-a-write)
+story: After I write a memory, the scope's rendered projection includes it; after I correct it, the old reading moves to the projection's history; nobody else's projection shows it.
+fault: PROJECTION_CACHE_NEVER_INVALIDATED - the projection rendered from a cache no write invalidates: a read of a projection path identical to an earlier one gets the earlier rendering
+control (no fault, pass-through proxy, its own server): passed, 12 steps, 12 requests forwarded
+broken: failed at step 6 (projection.read)
+  step note: (none)
+  failed: status 200: body does not contain 'mem-<id>'; body contains 'mem-<id>'
+  judged as: #186 at step 6, status 200, failure "body does not contain 'mem-", other failed expectations only "body contains 'mem-"

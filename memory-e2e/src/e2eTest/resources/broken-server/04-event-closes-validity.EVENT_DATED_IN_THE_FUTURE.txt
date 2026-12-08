@@ -1,0 +1,9 @@
+# memory-e2e broken-server record (#186). Written by BrokenStoriesTest; do not edit.
+scenario: 04-event-closes-validity.yaml (event-closes-validity)
+story: When a merge or a deploy tells the server a fact stopped being true, the claims it names close, recall stops returning them, and replaying the same event changes nothing.
+fault: EVENT_DATED_IN_THE_FUTURE - an event naming no occurredAt is dated 2100-01-01T00:00:00Z, not now, so the claim it names stays valid until then
+control (no fault, pass-through proxy, its own server): passed, 10 steps, 10 requests forwarded
+broken: failed at step 6 (recall)
+  step note: (none)
+  failed: status 200: body contains 'release-7 branch'
+  judged as: #186 at step 6, status 200, failure "body contains 'release-7 branch'", no other failed expectation

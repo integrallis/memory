@@ -1,0 +1,9 @@
+# memory-e2e broken-server record (#186). Written by BrokenStoriesTest; do not edit.
+scenario: 01-remember-and-recall.yaml (remember-and-recall)
+story: What I tell it, it remembers, and a question in my own words brings it back first, whether the words match (lexical) or only the meaning does (semantic); nobody else's question finds it.
+fault: RECALL_RANK_INVERTED - recall's ranking sorted ascending: POST /api/v1/memories/search answers its results lowest-ranked first
+control (no fault, pass-through proxy, its own server): passed, 8 steps, 8 requests forwarded
+broken: failed at step 4 (recall)
+  step note: semantic - only "Jordan" is shared between the question and the stored sentence
+  failed: status 200: 'Jordan prefers to be contacted by email' is not in the top 1: [The quarterly planning offsite is in Lisbon in March., Our staging database is restored from backup every Sunday night., Jordan prefers to be contacted by email, never by phone.]
+  judged as: #186 at step 4, status 200, failure "'Jordan prefers to be contacted by email' is not in the top 1", no other failed expectation

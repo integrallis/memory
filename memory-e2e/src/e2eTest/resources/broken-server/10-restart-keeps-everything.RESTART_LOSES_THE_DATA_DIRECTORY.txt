@@ -1,0 +1,9 @@
+# memory-e2e broken-server record (#186). Written by BrokenStoriesTest; do not edit.
+scenario: 10-restart-keeps-everything.yaml (restart-keeps-everything)
+story: Stopping and starting the server on the same data directory loses nothing: current memories still recall, a corrected memory still answers with the correction and keeps its old reading, a retired memory stays retired, and history still tells the whole story.
+fault: RESTART_LOSES_THE_DATA_DIRECTORY - the data directory is emptied while the server is stopped (restart: {wipe: true}), as a server that never made its writes durable presents after a restart
+control (no fault, pass-through proxy, its own server): passed, 13 steps, 12 requests forwarded
+broken: failed at step 7 (recall)
+  step note: the server came back on the same data directory (asserted by server.config at restart)
+  failed: status 200: 'passport expires in August 2031' is not in the top 1: []
+  judged as: #186 at step 7, status 200, failure "'passport expires in August 2031' is not in the top 1", no other failed expectation

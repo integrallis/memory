@@ -1,0 +1,9 @@
+# memory-e2e broken-server record (#186). Written by BrokenStoriesTest; do not edit.
+scenario: 02-correction-supersedes.yaml (correction-supersedes)
+story: When I correct a fact, recall gives me the new reading and never the old one, and the old reading is not lost: reading it by id, the audit history and the decision journal all still say what I used to believe and when it stopped being true.
+fault: RECALL_CACHE_NEVER_INVALIDATED - recall answered from a cache no write invalidates: a search identical to an earlier one gets the earlier answer
+control (no fault, pass-through proxy, its own server): passed, 8 steps, 8 requests forwarded
+broken: failed at step 4 (recall)
+  step note: (none)
+  failed: status 200: body contains 'third floor'; 'fifth floor' is not in the top 1: [Jordan's office is on the third floor of the north building.]
+  judged as: #186 at step 4, status 200, failure "'fifth floor' is not in the top 1", other failed expectations only "body contains 'third floor'"

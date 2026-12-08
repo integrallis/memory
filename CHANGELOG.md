@@ -4,6 +4,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The end-to-end suite is shown red against one deliberately broken fault for every product story,
+  not only isolation (#186, test only). `BrokenStoriesTest` (memory-e2e, part of `e2eTest`) runs each
+  story's scenario through the real `ScenarioRunner` against the real bootJar twice, each on a fresh
+  server: through a pass-through `FaultProxy` (it must pass), then with the story's fault, where it
+  must fail at the step that guards the story and nowhere else. The faults: remember and recall,
+  `RECALL_RANK_INVERTED` (search answers lowest-ranked first; fails at step 4); correction
+  supersedes and contradiction-review-resolve, `RECALL_CACHE_NEVER_INVALIDATED` (an identical search
+  gets its first answer; steps 4 and 6); event closes validity, `EVENT_DATED_IN_THE_FUTURE` (an
+  undated event is dated 2100-01-01); dreaming proposals, `PROPOSAL_IGNORES_CALLER` (another user
+  accepts the proposal; step 4); projection, `PROJECTION_CACHE_NEVER_INVALIDATED` (step 6); restart,
+  the data directory emptied while the server is stopped (step 7). `FaultProxy` can now rewrite an
+  answer as well as a request, and can follow the server's token across a restart. Each outcome is
+  committed under `memory-e2e/src/e2eTest/resources/broken-server/` and the test fails when a run
+  produces a different one; `FaultProxyTest` covers each new fault without a server.
 - memory-mcp's `McpMemoryServer` marks a refusal as an error result (review of #634). A refusal the
   catalog answered as text (`Not permitted: ...`, `Cannot do that: ...`) went to the client with
   `isError` false, and so did a thrown failure, answered as `Error: ...`, so a client reading
