@@ -136,4 +136,43 @@ class MemoryAutoConfigurationCaptureTrustTest {
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("integrallis.memory.capture.writer-trust"));
   }
+
+  @Configuration(proxyBeanMethods = false)
+  static class OwnAdvisor {
+    @Bean
+    ConversationCaptureAdvisor conversationCaptureAdvisor() {
+      return ConversationCaptureAdvisor.builder()
+          .sessions(Memory.builder().embedder(new Fixture().embedder()).build().sessions())
+          .session(SESSION)
+          .build();
+    }
+  }
+
+  /**
+   * Review of #662: an invalid level stops startup even when the advisor bean is not built here.
+   */
+  @Test
+  void anUnknownLevelStopsTheContextWhenTheApplicationDefinesItsOwnAdvisor() {
+    runner
+        .withUserConfiguration(OwnAdvisor.class)
+        .withPropertyValues("integrallis.memory.capture.writer-trust=bogus")
+        .run(context -> assertThat(context).getFailure().hasStackTraceContaining(PROPERTY));
+  }
+
+  @Test
+  void anUnknownLevelStopsTheContextWhenThereIsNoMemoryBean() {
+    new ApplicationContextRunner()
+        .withConfiguration(AutoConfigurations.of(MemoryAutoConfiguration.class))
+        .withPropertyValues("integrallis.memory.capture.writer-trust=bogus")
+        .run(context -> assertThat(context).getFailure().hasStackTraceContaining(PROPERTY));
+  }
+
+  @Test
+  void theLevelIsReadWithSpacesAndAnyCase() {
+    runner
+        .withPropertyValues("integrallis.memory.capture.writer-trust= Untrusted ")
+        .run(context -> assertThat(promotedTrust(context)).containsOnly(Trust.UNTRUSTED));
+  }
+
+  private static final String PROPERTY = "integrallis.memory.capture.writer-trust";
 }

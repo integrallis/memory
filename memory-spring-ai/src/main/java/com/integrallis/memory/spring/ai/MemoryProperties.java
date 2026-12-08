@@ -98,23 +98,35 @@ public class MemoryProperties {
     return capture;
   }
 
-  /** The auto-configured {@code ConversationCaptureAdvisor} (#658). */
+  /** Captured conversations (#658). */
   public static class Capture {
 
+    static final String REPORTED = "reported";
+    static final String UNTRUSTED = "untrusted";
+
     /**
-     * The trust the source writing these conversations earns, recorded against each captured turn
-     * so that what is promoted from it stays held at that level whoever promotes it: reported (the
-     * default, which records nothing) or untrusted. A higher level is refused: capture records only
-     * a hold, never a raise.
+     * The trust the source writing these conversations earns: reported (the default, which records
+     * nothing) or untrusted. It is recorded against each turn the auto-configured {@code
+     * ConversationCaptureAdvisor} or Spring AI Session capture stores, and the auto-configured
+     * {@code Memory} holds every write made through it at this level, so what is promoted from a
+     * captured turn stays held whoever promotes it. Checked when bound: any other value, a level
+     * above reported included (capture records a hold, never a raise), stops startup.
      */
-    private String writerTrust = "reported";
+    private String writerTrust = REPORTED;
 
     public String getWriterTrust() {
       return writerTrust;
     }
 
     public void setWriterTrust(String writerTrust) {
-      this.writerTrust = writerTrust;
+      var level = writerTrust == null ? "" : writerTrust.strip().toLowerCase(java.util.Locale.ROOT);
+      if (!level.equals(REPORTED) && !level.equals(UNTRUSTED)) {
+        throw new IllegalArgumentException(
+            "unknown integrallis.memory.capture.writer-trust '"
+                + writerTrust
+                + "' — expected reported or untrusted (capture records a hold, never a raise)");
+      }
+      this.writerTrust = level;
     }
   }
 
