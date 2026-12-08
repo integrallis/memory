@@ -29,9 +29,9 @@ import java.util.function.Supplier;
  * An in-memory {@link DocumentStore} backed by a sorted concurrent map.
  *
  * <p>Entries expire lazily: an expired entry stops being visible immediately but its slot is
- * reclaimed on the next write to that key, or in bulk by {@link #purgeExpired()} — which the
- * background consolidation pass calls, keeping expiry off the read path. Keys are held in ascending
- * order so prefix scans are a range view rather than a full sweep.
+ * reclaimed on the next write to that key, or in bulk by {@link #compact()}, keeping expiry off the
+ * read path. Keys are held in ascending order so prefix scans are a range view rather than a full
+ * sweep.
  *
  * <p>The time source is injected, so expiry is deterministic under test and this class never reads
  * a hidden clock.
@@ -117,19 +117,20 @@ public final class InMemoryDocumentStore implements DocumentStore {
     entries.clear();
   }
 
-  /** Nothing durable: a deleted entry is already gone from the map. */
+  /**
+   * Reclaims the slots of entries that have expired (#448). A deleted or overwritten entry is
+   * already gone from the map; an expired one is only hidden until this runs or its key is written
+   * again. Safe to call at any time.
+   */
   @Override
-  public void compact() {}
+  public void compact() {
+    var asOf = now();
+    entries.entrySet().removeIf(e -> e.getValue().isExpiredAt(asOf));
+  }
 
   @Override
   public void close() {
     entries.clear();
-  }
-
-  /** Reclaims the slots of entries that have expired. Safe to call at any time. */
-  public void purgeExpired() {
-    var asOf = now();
-    entries.entrySet().removeIf(e -> e.getValue().isExpiredAt(asOf));
   }
 
   /** The number of entries physically held, including any that have expired but not been purged. */

@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- `InMemoryDocumentStore.compact()` now reclaims expired entries (#448). It was a no-op, and the
+  bulk purge its javadoc said a background pass called had no caller, so a long-lived in-memory
+  store held every expired entry. `compact()` is what `DocumentStore` documents as removing what
+  expiry left behind, and the session stores already call it on their delete and rewrite cadence.
+  The public `purgeExpired()` is removed (its body is now `compact()`) along with its reachability
+  allowlist entry. Tested by `InMemoryDocumentStoreTest.compactReclaimsExpiredEntries_andKeepsLiveOnes`.
 - Release packaging (#509, #183): native-image.yml builds and smoke-tests a `linux-aarch64` image
   on `ubuntu-24.04-arm`, and release-assets publishes it and the JVM build
   `memory-<tag>-jvm.tar.gz` (memory-cli's `distTar`, gzipped installDist), both listed in
