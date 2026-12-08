@@ -6,10 +6,11 @@
 # Detects OS and architecture, downloads the matching artifact from a GitHub Release, verifies its
 # SHA-256 against the release's checksums.txt, and installs it as PREFIX/bin/memory (PREFIX
 # defaults to ~/.local, which never needs sudo). Where the release has no native image for the
-# platform, it installs the JVM build instead when Java JAVA_MAJOR (below) or later is installed:
-# the archive unpacked into PREFIX/lib/memory-cli, and PREFIX/bin/memory a wrapper that runs its
-# launcher, which passes the JVM flags the CLI needs. Without that Java it stops with exit 2. With --sudo it installs into that same directory
-# with sudo; --sudo without --prefix or PREFIX means the system prefix, /usr/local. A directory
+# platform (Intel macOS, or any OS or architecture no release builds), it installs the JVM build
+# instead when Java JAVA_MAJOR (below) or later is installed: the archive unpacked into
+# PREFIX/lib/memory-cli, and PREFIX/bin/memory a wrapper that runs its launcher, which passes the
+# JVM flags the CLI needs. Without that Java it stops with exit 2. With --sudo it installs into
+# that same directory with sudo; --sudo without --prefix or PREFIX means the system prefix, /usr/local. A directory
 # that is not writable without --sudo stops the install (exit 3); it never switches to another.
 #
 # Verification fails closed: a release without checksums.txt, an artifact checksums.txt does not
@@ -21,8 +22,8 @@
 #   1  the artifact could not be verified: a checksum mismatch, a release without checksums.txt
 #      (HTTP 404, or no such file under a file:// URL), an artifact checksums.txt does not list,
 #      or no SHA-256 tool
-#   2  this OS or architecture is not supported, the release has no native image for it and no
-#      Java JAVA_MAJOR or later is installed, or the command line is wrong
+#   2  the release has no native image for this OS and architecture and no Java JAVA_MAJOR or
+#      later is installed, uname names no OS or architecture, or the command line is wrong
 #   3  any other failure: a download that failed (any other HTTP status, a server that cannot be
 #      reached, a local file that cannot be read), the install directory, sudo
 #
@@ -72,26 +73,28 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-# Detect OS.
+# A uname value as an asset-name part: lower case, anything but a-z 0-9 _ dropped.
+name_part() {
+  printf '%s' "$1" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_'
+}
+
+# Detect OS and architecture. A platform these arms do not name is not refused here: it has no
+# native image, so it gets the JVM build when Java is installed (#509).
 SYSTEM="$(uname -s)"
 case "$SYSTEM" in
   Linux*) OS="linux" ;;
   Darwin*) OS="darwin" ;;
   MINGW*|MSYS*|CYGWIN*) OS="windows" ;;
-  *) fail 2 "unsupported OS: $SYSTEM (supported: Linux, macOS, Windows through MSYS, Cygwin or WSL); build from source instead: https://github.com/$REPO#readme" ;;
+  *) OS="$(name_part "$SYSTEM")" ;;
 esac
 
-# Detect architecture.
 MACHINE="$(uname -m)"
 case "$MACHINE" in
   x86_64|amd64) ARCH="x86_64" ;;
   arm64|aarch64) ARCH="aarch64" ;;
-  *) fail 2 "unsupported architecture: $MACHINE (supported: x86_64, aarch64); build from source instead: https://github.com/$REPO#readme" ;;
+  *) ARCH="$(name_part "$MACHINE")" ;;
 esac
-# No GraalVM 25 release builds for Intel macOS, so there is no darwin-x86_64 image (#509).
-if [ "$OS" = "darwin" ] && [ "$ARCH" = "x86_64" ]; then
-  fail 2 "Intel Macs are not supported: the native build is Apple Silicon only on macOS; build from source instead: https://github.com/$REPO#readme"
-fi
+[ -n "$OS" ] && [ -n "$ARCH" ] || fail 2 "uname names no OS or architecture ('$SYSTEM', '$MACHINE'); build from source instead: https://github.com/$REPO#readme"
 
 # Where to install: PREFIX/bin. Without --sudo, the nearest directory that exists on the way to
 # it (or the directory itself) must be writable, or the install stops before downloading.
@@ -193,13 +196,10 @@ suitable_java() {
   else
     java=$(command -v java 2>/dev/null) || { JAVA_FOUND="no java found on PATH"; return 1; }
   fi
-  # 'openjdk version "25.0.1" ...', or the old scheme 'java version "1.8.0_392"'.
+  # 'openjdk version "25.0.1" ...'. The old scheme ('java version "1.8.0_392"') reads as 1,
+  # which is below JAVA_MAJOR as its real feature version would be.
   java_version=$("$java" -version 2>&1 | sed -n 's/.* version "\([^"]*\)".*/\1/p' | head -n 1)
   major="${java_version%%[.+_-]*}"
-  if [ "$major" = "1" ]; then
-    major="${java_version#1.}"
-    major="${major%%[.+_-]*}"
-  fi
   case "$major" in
     ''|*[!0-9]*) JAVA_FOUND="found $java, whose version could not be read"; return 1 ;;
   esac
@@ -268,8 +268,9 @@ $SUDO mkdir -p "$BINDIR" || fail 3 "cannot create $BINDIR"
 if [ "$ASSET" = "$FALLBACK" ]; then
   # The JVM build: the archive's single top directory goes to LIBDIR, replacing an earlier one,
   # and PREFIX/bin/memory runs its launcher (no .exe: under MSYS or Cygwin it is a shell script).
+  # tar sees relative paths only: Git Bash's GNU tar reads "C:" in a Windows path as a host.
   mkdir "$WORK/jvm" || fail 3 "cannot create a temporary directory"
-  tar -xzf "$WORK/asset" -C "$WORK/jvm" || fail 3 "cannot unpack $ASSET"
+  (cd "$WORK/jvm" && tar -xzf ../asset) || fail 3 "cannot unpack $ASSET"
   set -- "$WORK/jvm"/*/bin/memory
   [ "$#" -eq 1 ] && [ -f "$1" ] || fail 3 "$ASSET does not hold one bin/memory launcher"
   DIST="${1%/bin/memory}"
@@ -278,11 +279,27 @@ if [ "$ASSET" = "$FALLBACK" ]; then
   printf '#!/bin/sh\n# The memory CLI JVM build %s, installed by install.sh.\nexec '\''%s'\'' "$@"\n' \
     "$VERSION" "$quoted" > "$WORK/wrapper" || fail 3 "cannot write the launcher wrapper"
   $SUDO mkdir -p "$PREFIX/lib" || fail 3 "cannot create $PREFIX/lib"
-  $SUDO rm -rf "$LIBDIR" || fail 3 "cannot replace $LIBDIR"
-  $SUDO cp -R "$DIST" "$LIBDIR" || fail 3 "cannot write $LIBDIR"
+  # Staged beside LIBDIR and renamed into place, so a copy that fails leaves the old install whole.
+  $SUDO rm -rf "$LIBDIR.new" "$LIBDIR.old" || fail 3 "cannot clear $LIBDIR.new"
+  $SUDO cp -R "$DIST" "$LIBDIR.new" || { $SUDO rm -rf "$LIBDIR.new"; fail 3 "cannot write $LIBDIR.new; the earlier install is unchanged"; }
+  if [ -e "$LIBDIR" ]; then
+    $SUDO mv "$LIBDIR" "$LIBDIR.old" || fail 3 "cannot move $LIBDIR aside"
+  fi
+  $SUDO mv "$LIBDIR.new" "$LIBDIR" || fail 3 "cannot move $LIBDIR.new into place"
+  $SUDO rm -rf "$LIBDIR.old"
   $SUDO install -m 755 "$WORK/wrapper" "$TARGET" || fail 3 "cannot write $TARGET"
+  # Under MSYS or Cygwin an earlier native memory.exe would shadow the wrapper.
+  if [ "$OS" = "windows" ]; then
+    $SUDO rm -f "$BINDIR/memory.exe"
+  fi
 else
   $SUDO install -m 755 "$WORK/asset" "$TARGET" || fail 3 "cannot write $TARGET"
+  # A native image replaces an earlier JVM build: its tree, and under MSYS or Cygwin its wrapper,
+  # which is bin/memory beside memory.exe.
+  $SUDO rm -rf "$LIBDIR"
+  if [ "$OS" = "windows" ]; then
+    $SUDO rm -f "$BINDIR/memory"
+  fi
 fi
 
 echo "Installed memory $VERSION to $TARGET"

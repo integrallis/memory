@@ -128,10 +128,12 @@ jobs:
           # fetched on first use, which the native image refuses (see packaging/native/smoke.sh).
           # Run from the archive the release publishes and install.sh falls back to (#509),
           # unpacked alone, not from the build tree.
+          # Relative paths only: Git Bash's GNU tar reads "D:" in a Windows path such as
+          # $RUNNER_TEMP as a remote host ("Cannot open"), so tar never sees a drive letter.
           ./gradlew :memory-cli:distTar
-          JVM="$RUNNER_TEMP/jvm"; mkdir -p "$JVM"
-          tar -xzf memory-cli/build/distributions/memory-jvm.tar.gz -C "$JVM"
-          bash packaging/native/smoke.sh "$(echo "$JVM"/*/bin/memory)" docs/cli/schema.json
+          rm -rf build/jvm-smoke; mkdir -p build/jvm-smoke
+          (cd build/jvm-smoke && tar -xzf ../../memory-cli/build/distributions/memory-cli.tar.gz)
+          bash packaging/native/smoke.sh build/jvm-smoke/memory-cli/bin/memory docs/cli/schema.json
 
       - name: upload artifact
         uses: actions/upload-artifact@v4
@@ -145,7 +147,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: memory-jvm
-          path: memory-cli/build/distributions/memory-jvm.tar.gz
+          path: memory-cli/build/distributions/memory-cli.tar.gz
 
   release-assets:
     # On a version tag only: attach each platform's image to the GitHub release under the names
@@ -176,7 +178,7 @@ jobs:
             [ -f "$src" ] || { echo "::error::no image for $label at $src"; exit 1; }
             cp "$src" "assets/memory-$TAG-$label$ext"
           done
-          jvm="built/memory-jvm/memory-jvm.tar.gz"
+          jvm="built/memory-jvm/memory-cli.tar.gz"
           [ -f "$jvm" ] || { echo "::error::no JVM archive at $jvm"; exit 1; }
           cp "$jvm" "assets/memory-$TAG-jvm.tar.gz"
           (cd assets && sha256sum * > checksums.txt && cat checksums.txt)

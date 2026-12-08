@@ -13,10 +13,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `PREFIX/lib/memory-cli` behind a `PREFIX/bin/memory` wrapper that runs its launcher (which passes
   `launcherJvmArgs`), when the java the launcher would run (`JAVA_HOME`'s, else `PATH`'s) is Java 25
   or later, the build's toolchain version; otherwise it exits 2 naming the JDK to install, before
-  downloading. Windows on aarch64 is accepted by install.sh but has no native image, so it takes
-  the JVM path. `InstallScriptTest` (JVM build with Java, wrapper flags, no Java, an older Java, the
-  JAVA_HOME rule, native preferred), `ReleaseAssetsTest` (runs the workflow's release-assets naming
-  step and install.sh against its output on every platform install.sh accepts).
+  downloading. No platform is refused up front any more: Intel macOS (previously exit 2), Windows
+  on aarch64 and any OS or architecture install.sh does not name have no native image, so they
+  take the JVM path. The JVM tree is staged as `memory-cli.new` and renamed into place; a native
+  install removes an earlier JVM tree, and on Windows a switch leaves one of `memory.exe` and
+  `memory`. The archive's top directory is `memory-cli/`, and the workflow's tar steps use
+  relative paths (Git Bash's tar read `D:` as a host). `InstallScriptTest` (JVM build with Java,
+  wrapper flags, no Java, an older Java, the JAVA_HOME rule, native preferred, Intel macOS, an
+  unnamed OS and architecture, reinstall, a prefix with a space and a quote, native after JVM,
+  switching on Windows), `ReleaseAssetsTest` (runs the workflow's release-assets naming step and
+  install.sh against its output on every platform install.sh names, plus an unnamed OS and
+  architecture).
 - Journal sequence numbers stay per segment, and the docs now say what that discloses (#653, owner
   decision): the gaps between the `seq` values a reader sees count the decision lines it was not
   shown, which is a disclosure of activity counts only, never of ids or content. The statement is in
