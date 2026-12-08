@@ -477,9 +477,9 @@ public final class DreamStages {
    * <p>The id is a SHA-256 over the source's id and the sorted session ids. A source has at most
    * one open note: when the sessions it recurs in grow past the note's, the stage proposes
    * superseding that note with one naming them all; when they do not (the same sessions, or some
-   * ended), the note stands. The note carries only {@code derivedFrom} and {@link #PATTERN_OF_KEY},
-   * never the source's claim keys, so admitting it cannot close its source, and it takes the
-   * source's access policy.
+   * ended), the note stands. The note carries only {@code derivedFrom}, {@link #PATTERN_OF_KEY}
+   * and, for a source held below REPORTED, the source's trust (#651 review), never the source's
+   * claim keys, so admitting it cannot close its source, and it takes the source's access policy.
    */
   public DreamStage patternNotes() {
     return new PatternNoteStage();
@@ -536,11 +536,19 @@ public final class DreamStages {
         }
         var derivedFrom = String.join(",", sessionIds);
         // Only what the note is: derived from the sessions, noting this source. Nothing of the
-        // source's claim (subject, predicate, object), trust, pins or verifications, so admission
-        // never reads the note as a competing claim about the source's subject.
+        // source's claim (subject, predicate, object), pins or verifications, so admission never
+        // reads the note as a competing claim about the source's subject; of its trust, only a
+        // level below REPORTED, so the note is never believed more than its source.
         var meta = new java.util.HashMap<String, String>();
         meta.put(Derivation.DERIVED_FROM_KEY, derivedFrom);
         meta.put(PATTERN_OF_KEY, record.id());
+        // Not above its source (#651 review): the note restates the source's text, so it is
+        // believed no more than the source is, as a consolidation summary or a claim trunk is.
+        // Absent reads as REPORTED, which no source below it can raise.
+        var sourceTrust = com.integrallis.memory.api.provenance.Trust.of(record.metadata());
+        if (sourceTrust.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0) {
+          meta.put(com.integrallis.memory.api.provenance.Trust.TRUST_KEY, sourceTrust.declared());
+        }
         List<Citation> inputs = new ArrayList<Citation>(sessions.values());
         inputs.add(new Citation.RecordInput(record.id(), record.contentHash()));
         var note =

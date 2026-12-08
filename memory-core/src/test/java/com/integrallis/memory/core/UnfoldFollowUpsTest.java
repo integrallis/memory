@@ -220,6 +220,8 @@ class UnfoldFollowUpsTest {
         MemoryGovernor.none(),
         at,
         true,
+        com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         MemoryStore.CandidateAccess.system("test: writes the engine directly"));
     turns =
         sessions.get(SESSION, at).orElseThrow().messages().stream()

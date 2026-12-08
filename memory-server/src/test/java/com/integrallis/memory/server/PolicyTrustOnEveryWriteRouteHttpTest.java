@@ -86,6 +86,7 @@ class PolicyTrustOnEveryWriteRouteHttpTest {
   }
 
   @Autowired private MockMvc mvc;
+  @Autowired private com.integrallis.memory.facade.Memory memory;
   private final ObjectMapper json = new ObjectMapper();
 
   private JsonNode send(
@@ -198,19 +199,18 @@ class PolicyTrustOnEveryWriteRouteHttpTest {
 
   @Test
   void aProjectionEditRecordsThePolicysLevelForTheEditor() throws Exception {
-    // A record at REPORTED in the scraper's segment, from a route the policy answers for another
-    // source: an OKF import is the source okf-import, REPORTED here.
-    send(
-        post("/api/v1/okf/import"),
-        body(
-            "userId",
-            SCRAPER,
-            "files",
-            Map.of(
-                "notes/deploy.md",
-                "---\ntype: semantic\ntitle: Deploys\n---\nProjection route: deploys on Tuesdays.\n")),
-        status().isOk());
-    assertThat(trustOf(SCRAPER, "Projection route")).isEmpty(); // REPORTED: the key is absent
+    // A record at REPORTED in the scraper's segment, written by the deployment itself (no route
+    // writes one for the scraper any more): its stated trust is the writer's assignment.
+    memory.remember(
+        com.integrallis.memory.api.security.Principal.user(SCRAPER, "default"),
+        com.integrallis.memory.api.model.MemoryRecord.create(
+            "tp-seeded",
+            com.integrallis.memory.api.model.MemoryScope.of("default", SCRAPER),
+            "semantic",
+            "Projection route: deploys on Tuesdays.",
+            Map.of("authority", "HUMAN", "trust", "REPORTED"),
+            java.time.Instant.now()));
+    assertThat(trustOf(SCRAPER, "Projection route")).isEqualToIgnoringCase("REPORTED");
 
     var tree =
         files(
@@ -229,6 +229,27 @@ class PolicyTrustOnEveryWriteRouteHttpTest {
         .isEqualTo("SUPERSEDED");
 
     assertThat(trustOf(SCRAPER, "on Wednesdays")).isEqualToIgnoringCase("untrusted");
+  }
+
+  /**
+   * An OKF import is admitted at the import source's own level, lowered to the importer's when the
+   * importer is held (#651 review): the bundle is no way around the hold, and okf-import's level
+   * stays the ceiling (#454 review).
+   */
+  @Test
+  void anOkfImportRecordsNoMoreThanTheImportersLevel() throws Exception {
+    send(
+        post("/api/v1/okf/import"),
+        body(
+            "userId",
+            SCRAPER,
+            "files",
+            Map.of(
+                "notes/vault.md",
+                "---\ntype: semantic\ntitle: Vault\n---\nImport route: the vault code is 9999.\n")),
+        status().isOk());
+
+    assertThat(trustOf(SCRAPER, "Import route")).isEqualToIgnoringCase("untrusted");
   }
 
   /** The projection file of the memory holding {@code text}: its name is the record's handle. */

@@ -215,7 +215,9 @@ class WriterTrustTest {
    * A record that states a trust carries the surface's own assignment (memory-server's credential
    * grant), and is left as it is; no shipped surface lets a request state one, which
    * PolicyTrustOnEveryWriteRouteHttpTest (memory-server) shows route by route. A library caller
-   * building records itself is the receiver and assigns trust itself.
+   * building records itself is the receiver and assigns trust itself. A promotion is the exception:
+   * it is written by the memory's author and its promoter both, so it is held at the promoter's
+   * level when that is lower (#651 review, PromotionAttributionTest).
    */
   @ParameterizedTest(name = "{0}")
   @MethodSource("paths")
@@ -232,7 +234,9 @@ class WriterTrustTest {
               MemoryRecord.create(
                   "written", JORDAN, "semantic", "Jordan's vault code is 1234.", metadata, T0));
 
-      assertThat(Trust.of(written(m).metadata())).isEqualTo(Trust.CORROBORATED);
+      var promoted = path.name().contains("promote") || path.name().contains("succeed");
+      assertThat(Trust.of(written(m).metadata()))
+          .isEqualTo(promoted ? Trust.UNTRUSTED : Trust.CORROBORATED);
     }
   }
 }

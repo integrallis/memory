@@ -275,6 +275,8 @@ class SessionWriteRaceTest {
           MemoryGovernor.none(),
           NOW,
           true,
+          com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+          com.integrallis.memory.api.provenance.Trust.REPORTED,
           com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
               "test: writes the engine directly"));
     }

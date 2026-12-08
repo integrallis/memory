@@ -251,6 +251,50 @@ class DreamStageAblationTest {
         .isEqualTo("Recurs across 2 sessions (s1,s2) from a: berlin");
   }
 
+  /**
+   * A pattern note restates its source, so it is believed no more than the source (#651 review): an
+   * UNTRUSTED record recurring in two sessions gives a note that is not above UNTRUSTED, and a
+   * REPORTED or more trusted source gives one at REPORTED, which carries no key.
+   */
+  @Test
+  void aPatternNoteIsNotBelievedMoreThanItsSource() {
+    for (var source : com.integrallis.memory.api.provenance.Trust.values()) {
+      var r1 =
+          MemoryRecord.create(
+              "a",
+              SCOPE,
+              MemoryType.EPISODIC,
+              "berlin",
+              Map.of(com.integrallis.memory.api.provenance.Trust.TRUST_KEY, source.declared()),
+              T0);
+      var generation = new Generation(SCOPE, List.of(r1), java.util.Optional.empty());
+      var t1 =
+          new Transcript(
+              "s1",
+              java.util.Optional.empty(),
+              List.of(MemoryMessage.user("visited berlin", T0)),
+              java.util.Optional.empty());
+      var t2 =
+          new Transcript(
+              "s2",
+              java.util.Optional.empty(),
+              List.of(MemoryMessage.user("also in berlin", T0)),
+              java.util.Optional.empty());
+
+      var note =
+          DreamStages.of(CLOCK)
+              .patternNotes()
+              .propose(generation, List.of(t1, t2))
+              .getFirst()
+              .record()
+              .orElseThrow();
+
+      var noted = com.integrallis.memory.api.provenance.Trust.of(note.metadata());
+      assertThat(noted).as("note of a %s source", source).isLessThanOrEqualTo(source);
+      assertThat(noted).isLessThanOrEqualTo(com.integrallis.memory.api.provenance.Trust.REPORTED);
+    }
+  }
+
   // ------------------------------------------------------------------ what acceptance left behind
 
   private static MemoryRecord closed(MemoryRecord record) {

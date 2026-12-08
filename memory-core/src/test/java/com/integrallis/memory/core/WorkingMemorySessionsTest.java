@@ -164,6 +164,8 @@ class WorkingMemorySessionsTest {
             MemoryGovernor.none(),
             T1,
             true,
+            com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                 "test: writes the engine directly"));
 
@@ -193,6 +195,8 @@ class WorkingMemorySessionsTest {
             MemoryGovernor.none(),
             T1,
             true,
+            com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                 "test: writes the engine directly"));
 
@@ -216,6 +220,8 @@ class WorkingMemorySessionsTest {
             MemoryGovernor.none(),
             T1,
             true,
+            com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                 "test: writes the engine directly"));
 
@@ -236,6 +242,8 @@ class WorkingMemorySessionsTest {
         MemoryGovernor.none(),
         T1,
         false,
+        com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
             "test: writes the engine directly"));
 
@@ -524,6 +532,8 @@ class WorkingMemorySessionsTest {
             MemoryGovernor.none(),
             T1,
             true,
+            com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                 "test: writes the engine directly"));
 
@@ -560,6 +570,8 @@ class WorkingMemorySessionsTest {
         MemoryGovernor.none(),
         T1,
         true,
+        com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
             "test: writes the engine directly"));
 

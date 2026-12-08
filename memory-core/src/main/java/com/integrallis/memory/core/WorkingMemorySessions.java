@@ -661,13 +661,35 @@ public final class WorkingMemorySessions {
    * import, replication).
    */
   public WorkingMemory append(MemoryScope session, MemoryMessage given, Instant now) {
+    return append(session, given, now, com.integrallis.memory.api.provenance.Trust.REPORTED);
+  }
+
+  /**
+   * As {@link #append(MemoryScope, MemoryMessage, Instant)}, recording {@code writerTrust}, the
+   * trust the turn's writer's source earns, against the turn when it is below {@link
+   * com.integrallis.memory.api.provenance.Trust#REPORTED} ({@link #TURN_TRUST_PREFIX}, #651
+   * review): what extraction stages from the turn carries it, so a promotion by someone else does
+   * not release it. A level at or above REPORTED records nothing.
+   */
+  public WorkingMemory append(
+      MemoryScope session,
+      MemoryMessage given,
+      Instant now,
+      com.integrallis.memory.api.provenance.Trust writerTrust) {
     Objects.requireNonNull(session, "session");
+    Objects.requireNonNull(writerTrust, "writerTrust");
     var message = written(Objects.requireNonNull(given, "message"));
     return serialized(
         session,
         () -> {
           var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
           var updated = current.append(message).touched(now);
+          if (writerTrust.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0) {
+            var data = new HashMap<>(updated.data());
+            data.put(
+                TURN_TRUST_PREFIX + updated.messages().getLast().turnId(), writerTrust.declared());
+            updated = withData(updated, data);
+          }
           write(updated);
           announce(() -> listener.messageAppended(session, message));
           return updated;
@@ -1011,6 +1033,15 @@ public final class WorkingMemorySessions {
    * cannot set or change it.
    */
   public static final String INCARNATION_KEY = "wm.incarnation";
+
+  /**
+   * Session data key prefix, followed by a turn id: the trust the turn's writer's source earns,
+   * when it is below {@link com.integrallis.memory.api.provenance.Trust#REPORTED} (#651 review).
+   * Written when the turn is appended ({@link #append(MemoryScope, MemoryMessage, Instant,
+   * com.integrallis.memory.api.provenance.Trust)}), so what extraction stages from the turn is held
+   * as its author was, whoever promotes it later.
+   */
+  public static final String TURN_TRUST_PREFIX = "wm.turnTrust.";
 
   /**
    * Session data: the ids of the turns forgotten in this incarnation of the session, separated by
@@ -2821,39 +2852,19 @@ public final class WorkingMemorySessions {
    * hint is honoured when it names a known type; everything else defaults to semantic. Only the
    * staging area is consumed — the transcript is untouched, and survives for extraction.
    *
-   * @param clearStaged whether the staging area is emptied after promotion
-   */
-  public PromotionResult promote(
-      MemoryScope scope,
-      Embedder embedder,
-      AdmissionSettings settings,
-      MemoryGovernor governor,
-      Instant now,
-      boolean clearStaged,
-      MemoryStore.CandidateAccess view) {
-    return promote(
-        scope,
-        embedder,
-        settings,
-        governor,
-        now,
-        clearStaged,
-        com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
-        com.integrallis.memory.api.provenance.Trust.REPORTED,
-        view);
-  }
-
-  /**
-   * As {@link #promote(MemoryScope, Embedder, AdmissionSettings, MemoryGovernor, Instant, boolean,
-   * MemoryStore.CandidateAccess)}, stamping {@code unstated} on each staged memory that declares no
-   * authority of its own (#292): a task scope's success commit carries the authority of whoever
-   * reported the outcome, such as a verifier, where a plain promotion carries the agent's.
+   * <p>{@code unstated} is stamped on each staged memory that declares no authority of its own
+   * (#292): a task scope's success commit carries the authority of whoever reported the outcome,
+   * such as a verifier, where a plain promotion carries the agent's ({@link
+   * com.integrallis.memory.api.provenance.WriteAuthority#AGENT}).
    *
-   * <p>{@code unstatedTrust} is the trust the writer's source earns where the deployment says (a
-   * {@code TrustPolicy}), stamped on each staged memory that states no trust of its own when it is
-   * below {@link com.integrallis.memory.api.provenance.Trust#REPORTED} (#651): an untrusted
-   * source's conversation is held as its direct writes are. A level at or above REPORTED stamps
-   * nothing, so promotion never raises trust.
+   * <p>{@code unstatedTrust} is the trust the promoter's source earns where the deployment says (a
+   * {@code TrustPolicy}). A promotion is written by the memory's author and its promoter both, so
+   * when it is below {@link com.integrallis.memory.api.provenance.Trust#REPORTED} and below the
+   * trust the staged memory carries (its author's, stamped when it was staged or, for an extracted
+   * memory, recorded against its turns), the memory is held at it (#651). Nothing is ever raised:
+   * {@link com.integrallis.memory.api.provenance.Trust#REPORTED} stamps nothing.
+   *
+   * @param clearStaged whether the staging area is emptied after promotion
    */
   public PromotionResult promote(
       MemoryScope scope,
@@ -2954,10 +2965,11 @@ public final class WorkingMemorySessions {
                 com.integrallis.memory.api.provenance.WriteAuthority.KEY, unstated.name());
       }
       if (unstatedTrust.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0
-          && !promoted
-              .metadata()
-              .containsKey(com.integrallis.memory.api.provenance.Trust.TRUST_KEY)) {
-        // Held as the writer's source is held (#651); never raised here.
+          && unstatedTrust.compareTo(
+                  com.integrallis.memory.api.provenance.Trust.of(promoted.metadata()))
+              < 0) {
+        // A promotion is written by its author and its promoter both (#651 review): it is held at
+        // the weaker of the two, and never raised here.
         promoted =
             promoted.withMetadata(
                 com.integrallis.memory.api.provenance.Trust.TRUST_KEY, unstatedTrust.declared());
@@ -3088,7 +3100,13 @@ public final class WorkingMemorySessions {
         String.join(",", unconsumed.stream().map(WorkingMemorySessions::turnKey).toList());
     for (var extracted : extractor.extract(unconsumed, now)) {
       var metadata = new HashMap<String, String>();
-      metadata.put(EXTRACTED_FROM, extractedFromKeys(extracted, unconsumed, offeredKeys));
+      var from = extractedFromKeys(extracted, unconsumed, offeredKeys);
+      metadata.put(EXTRACTED_FROM, from);
+      // Held as the weakest author of the turns it came from (#651 review).
+      var held = turnTrust(memory.data(), unconsumed, from);
+      if (held.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0) {
+        metadata.put(com.integrallis.memory.api.provenance.Trust.TRUST_KEY, held.declared());
+      }
       if (!extracted.topics().isEmpty()) {
         metadata.put("topics", String.join(",", extracted.topics()));
       }
@@ -3165,6 +3183,26 @@ public final class WorkingMemorySessions {
           write(updated.touched(now), stamps);
           return List.copyOf(staged);
         });
+  }
+
+  /**
+   * The weakest trust recorded against the turns {@code keys} (an {@link #EXTRACTED_FROM} set)
+   * names among {@code offered}; REPORTED when none is recorded.
+   */
+  private static com.integrallis.memory.api.provenance.Trust turnTrust(
+      Map<String, String> data, List<MemoryMessage> offered, String keys) {
+    var named = java.util.Set.of(keys.split(","));
+    var weakest = com.integrallis.memory.api.provenance.Trust.REPORTED;
+    for (var message : offered) {
+      var level = data.get(TURN_TRUST_PREFIX + message.turnId());
+      if (level != null && named.contains(turnKey(message))) {
+        weakest =
+            weakest.and(
+                com.integrallis.memory.api.provenance.Trust.of(
+                    Map.of(com.integrallis.memory.api.provenance.Trust.TRUST_KEY, level)));
+      }
+    }
+    return weakest;
   }
 
   /**

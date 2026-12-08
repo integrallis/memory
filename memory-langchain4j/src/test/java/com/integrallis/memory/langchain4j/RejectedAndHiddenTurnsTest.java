@@ -346,6 +346,8 @@ class RejectedAndHiddenTurnsTest {
         MemoryGovernor.none(),
         clock.instant(),
         true,
+        com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
             "test: writes the engine directly"));
     assertThat(longTerm(engine)).noneMatch(text -> text.contains("Madrid"));
@@ -465,6 +467,8 @@ class RejectedAndHiddenTurnsTest {
           MemoryGovernor.none(),
           Instant.now(),
           true,
+          com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+          com.integrallis.memory.api.provenance.Trust.REPORTED,
           com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
               "test: writes the engine directly"));
       if (longTerm(raceEngine).stream().anyMatch(text -> text.contains("Madrid"))) {
@@ -1099,6 +1103,8 @@ class RejectedAndHiddenTurnsTest {
                           MemoryGovernor.none(),
                           clock.instant(),
                           true,
+                          com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+                          com.integrallis.memory.api.provenance.Trust.REPORTED,
                           com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                               "test: writes the engine directly"))
                       .admitted());
@@ -1871,6 +1877,8 @@ class RejectedAndHiddenTurnsTest {
             MemoryGovernor.none(),
             clock.instant(),
             true,
+            com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                 "test: writes the engine directly"))
         .admitted();
@@ -2815,6 +2823,8 @@ class RejectedAndHiddenTurnsTest {
                   MemoryGovernor.none(),
                   clock.instant(),
                   true,
+                  com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+                  com.integrallis.memory.api.provenance.Trust.REPORTED,
                   com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                       "test: writes the engine directly"))
               .admitted();

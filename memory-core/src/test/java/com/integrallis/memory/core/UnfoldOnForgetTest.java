@@ -128,6 +128,8 @@ class UnfoldOnForgetTest {
         MemoryGovernor.none(),
         T1,
         true,
+        com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         MemoryStore.CandidateAccess.system("test: writes the engine directly"));
     turns =
         sessions.get(SESSION, T1).orElseThrow().messages().stream()
@@ -273,6 +275,8 @@ class UnfoldOnForgetTest {
         MemoryGovernor.none(),
         T3,
         true,
+        com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         MemoryStore.CandidateAccess.system("test: writes the engine directly"));
     longTerm.records(SESSION).forEach(r -> originals.add(r.id()));
     assertThat(compact(T4.plusSeconds(60)).summariesWritten()).isEqualTo(1);
