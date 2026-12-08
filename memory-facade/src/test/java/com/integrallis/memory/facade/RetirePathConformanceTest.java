@@ -98,6 +98,11 @@ class RetirePathConformanceTest {
             + " pass's scope and, folding per owner, the owner's (#574); then the summary's trust"
             + " ceiling and the pin per record (#268)");
     paths.put(
+        "Compaction#narrowWideSummaries -> MemoryStore#retireByCompaction",
+        "compaction gate: compactionRefusal under CONSOLIDATION before the first wide summary is"
+            + " re-derived, then the trust of what it folds and the pin per summary, checked before"
+            + " anything is written (#629)");
+    paths.put(
         "Consolidation$1#invalidate -> MemoryStore#invalidate",
         "own derivation: the store-backed tier's backend, called only for summaries the tier"
             + " derived (re-derived or every source retired), never for a source");
