@@ -4,6 +4,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A FIFO race no longer hangs a projection read or holds it for twelve seconds (#624).
+  `Projection.readRegular` released an open blocked on a FIFO swapped in after its type check by
+  opening the path for writing on the caller's thread: a second FIFO swapped in during the wait
+  blocked the caller forever, and a FIFO unlinked during the wait made the caller wait a further ten
+  seconds. The release now opens the path for reading and writing on its own virtual thread, bounded
+  at one second, and waits one second for the blocked open; the caller returns null within about
+  four seconds. An open nothing can pair with any more is abandoned: it is counted
+  (`Projection.abandonedOpens`) and closed should it ever return, and each such event still leaves
+  one virtual thread blocked, which Java cannot cancel. Only a local process racing a sync with write
+  access to the projection directory can cause this. `ProjectionWriteBackSafetyTest`
+  (`aSecondFifoSwappedInDuringTheWaitDoesNotHangTheCaller`,
+  `aFifoUnlinkedDuringTheWaitIsAbandonedAndTheCallerReturnsPromptly`, using `mkfifo`, skipped on
+  Windows). Also from #606, which shipped in no release: the `.gitignore` line `memory init` writes
+  changed from `<dir>/**/.*.md.tmp` to `<dir>/**/.*.~memory-*.tmp`, the render's new temporary-file
+  name.
 - memory-server holds an untrusted source on every write route (#651). Only `POST` and `PUT
   /api/v1/memories` and the OKF import asked the `TrustPolicy`; the catalog's `memory_store`
   (`POST /api/v1/memories/tools/memory_store`), a session's promotion (including auto-promotion on
