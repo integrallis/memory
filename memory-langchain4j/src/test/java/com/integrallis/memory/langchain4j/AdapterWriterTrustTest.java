@@ -199,6 +199,34 @@ class AdapterWriterTrustTest {
     assertHeldWriterStaysHeld();
   }
 
+  /** Review of #662: the held writer saves a window computed from a read (a window change). */
+  @Test
+  void aProvidersStoreRecordsItsWritersTrustOnAWindowChange() {
+    var held = provider(Trust.UNTRUSTED).chatMemoryStore();
+    var plain = provider(Trust.REPORTED).chatMemoryStore();
+
+    plain.updateMessages("chat-1", List.of(UserMessage.from(PLAIN)));
+    var window = new java.util.ArrayList<>(held.getMessages("chat-1"));
+    window.add(UserMessage.from(HELD));
+    held.updateMessages("chat-1", window);
+
+    userPromotes();
+    assertHeldWriterStaysHeld();
+  }
+
+  /** Review of #662: the held writer replaces the messages through a provider's store. */
+  @Test
+  void aProvidersStoreRecordsItsWritersTrustWhenReplacingMessages() {
+    var held = provider(Trust.UNTRUSTED).chatMemoryStore();
+    var plain = provider(Trust.REPORTED).chatMemoryStore();
+
+    plain.replaceMessages("chat-1", List.of(UserMessage.from(PLAIN)));
+    held.replaceMessages("chat-1", List.of(UserMessage.from(PLAIN), UserMessage.from(HELD)));
+
+    userPromotes();
+    assertHeldWriterStaysHeld();
+  }
+
   @Test
   void aSaveThatLeavesOutAHeldTurnsTrustCannotReleaseIt() {
     var held = new MemoryChatMemoryStore(sessions, scopes, CLOCK, Runnable::run, Trust.UNTRUSTED);

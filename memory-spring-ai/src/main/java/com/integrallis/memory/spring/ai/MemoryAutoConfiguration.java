@@ -71,6 +71,10 @@ public class MemoryAutoConfiguration {
           rerankers,
       org.springframework.beans.factory.ObjectProvider<MemoryBuilderCustomizer> customizers) {
     var builder = Memory.builder().embedder(embedder);
+    // Every write through this memory is held at integrallis.memory.capture.writer-trust (#658):
+    // turns Spring AI Session captures reach it through Memory.append, not the capture advisor.
+    var writerTrust = captureWriterTrust(properties.getCapture().getWriterTrust());
+    builder.writerTrust((who, scope) -> writerTrust);
     retrieval(builder, properties, rerankers);
     // Stores beside the facade register their erasure and purge steps here, before the build
     // resumes erasures (memory-spring-ai-session, #445 review).
@@ -191,22 +195,11 @@ public class MemoryAutoConfiguration {
     return builder.build();
   }
 
-  /**
-   * {@code integrallis.memory.capture.writer-trust} (#658): {@code reported} or {@code untrusted}.
-   * Anything else stops the context, a level above REPORTED included: the advisor records only a
-   * hold, so a raise would silently do nothing.
-   */
-  static com.integrallis.memory.api.provenance.Trust captureWriterTrust(String configured) {
-    var level = configured == null ? "" : configured.strip().toLowerCase(java.util.Locale.ROOT);
-    return switch (level) {
-      case "reported" -> com.integrallis.memory.api.provenance.Trust.REPORTED;
-      case "untrusted" -> com.integrallis.memory.api.provenance.Trust.UNTRUSTED;
-      default ->
-          throw new IllegalArgumentException(
-              "unknown integrallis.memory.capture.writer-trust '"
-                  + configured
-                  + "' — expected reported or untrusted (capture records a hold, never a raise)");
-    };
+  /** {@code integrallis.memory.capture.writer-trust}, already checked when it was bound. */
+  static com.integrallis.memory.api.provenance.Trust captureWriterTrust(String level) {
+    return MemoryProperties.Capture.UNTRUSTED.equals(level)
+        ? com.integrallis.memory.api.provenance.Trust.UNTRUSTED
+        : com.integrallis.memory.api.provenance.Trust.REPORTED;
   }
 
   /**

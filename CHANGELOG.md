@@ -10,8 +10,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `writerTrust`, and `MemoryChatMemoryStore` a constructor argument; each defaults to `REPORTED`,
   which records nothing, so behaviour is unchanged unless configured. The Spring AI
   auto-configuration reads `integrallis.memory.capture.writer-trust` (`reported` by default, or
-  `untrusted`); any other value, a level above REPORTED included, stops the context with a message
-  naming the property (`MemoryAutoConfigurationCaptureTrustTest`). Documented in the README and in
+  `untrusted`) for the capture advisor and for the auto-configured `Memory`'s writer trust, so turns
+  Spring AI Session captures (appended through `Memory.append`) and every other write through that
+  bean are held too; any other value, a level above REPORTED included, stops startup when the
+  properties bind, with a message naming the property, whichever beans are then built
+  (`MemoryAutoConfigurationCaptureTrustTest`, `SessionCaptureWriterTrustTest`). Documented in the README and in
   `docs/framework-compatibility.md#writer-trust-658`. Every adapter write path
   (chat memory append, system message and replacement insert; store replace, extend and
   window-change saves; listener append and exchange; advisor append) now goes through new
