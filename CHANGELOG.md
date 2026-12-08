@@ -10,7 +10,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   could not be told from its lifecycle, and setting a task's lifecycle changed its progress. Now a
   task may carry both. For one release the old input is accepted: a task's `status` holding `open`,
   `in-progress` or `done` is moved to `progress` at every admission entry point (`admit`,
-  `supersede`, `admitForSupersession`; `AgentTypes.currentKeyOf`), and REST reads a task's
+  `supersede`, `admitForSupersession`; `AgentTypes.currentKeyOf`; a `status` repeating the
+  `progress` given beside it is dropped), and REST reads a task's
   `metadata.status` as `metadata.progress` before an update merges the old version's fields, so it
   wins over an inherited progress and an empty one clears the progress, not the lifecycle; sending
   both with different values is a 400. A task's `status` is otherwise only its lifecycle (`draft`,

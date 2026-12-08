@@ -38,9 +38,10 @@ import org.junit.jupiter.api.Test;
 /**
  * #614 item 2: a task's progress has its own key, {@link TaskGraph#PROGRESS_KEY}, apart from the
  * authored lifecycle's {@code status} (#58). For one release a task's {@code status} holding a
- * progress value is accepted on input and moved to the progress key at admission; stored tasks are
- * migrated once by {@link MemoryStore#migrateTaskProgress}; and the board still reads an unmigrated
- * task's legacy status.
+ * progress value is accepted on input and moved to the progress key at every admission entry point.
+ * Stored tasks are not rewritten (owner decision on #660): a task stored before the key keeps its
+ * progress under {@code status}, and the one reader of progress maps it at read time ({@link
+ * TaskGraph#progressOf}).
  */
 class TaskProgressKeyTest {
 
@@ -107,6 +108,15 @@ class TaskProgressKeyTest {
   @Test
   void aLegacyStatusHoldingProgressIsMovedToTheProgressKeyOnInput() {
     var stored = admit(task("legacy-input", Map.of("status", "done")));
+    assertThat(stored.metadata())
+        .containsEntry(TaskGraph.PROGRESS_KEY, "done")
+        .doesNotContainKey(AuthoredStatus.KEY);
+  }
+
+  @Test
+  void aLegacyStatusRepeatingTheProgressIsAcceptedAsOne() {
+    // As REST accepts both keys given the same value: the legacy one says nothing more.
+    var stored = admit(task("both", Map.of(TaskGraph.PROGRESS_KEY, "done", "status", "done")));
     assertThat(stored.metadata())
         .containsEntry(TaskGraph.PROGRESS_KEY, "done")
         .doesNotContainKey(AuthoredStatus.KEY);
