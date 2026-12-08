@@ -134,7 +134,6 @@ com.integrallis.memory.api.temporal.StructuredGuardContract#<init>  debt-2026-12
 com.integrallis.memory.api.types.ForgettingPolicy#withMaxMemories  debt-2026-12-02 #448
 com.integrallis.memory.api.types.ForgettingPolicy#withMinImportance  debt-2026-12-02 #448
 com.integrallis.memory.api.types.MemoryTypePolicy#inheritsEverything  debt-2026-12-02 #448
-com.integrallis.memory.api.types.MemoryTypePolicy#withConflictBearing  debt-2026-12-02 #448
 com.integrallis.memory.core.Compaction$CompactionStats#changedAnything  debt-2026-12-02 #448
 com.integrallis.memory.core.Compaction#consolidateOlderThan(Lcom/integrallis/memory/core/MemoryStore;Lcom/integrallis/memory/api/model/MemoryScope;Ljava/lang/String;Ljava/time/Duration;ILcom/integrallis/memory/api/inference/Summarizer;Ljava/util/function/Function;Ljava/time/Instant;)Lcom/integrallis/memory/core/Compaction$CompactionStats;  library-only: overload without the onWritten callback (#561), the bench harnesses' entry (PoisoningSweep, SummarySurvivalSweep); the facade calls the callback form
 com.integrallis.memory.core.Compaction#consolidateOlderThan(Lcom/integrallis/memory/core/MemoryStore;Lcom/integrallis/memory/api/model/MemoryScope;Ljava/lang/String;Ljava/time/Duration;ILcom/integrallis/memory/api/inference/Summarizer;Ljava/util/function/Function;Ljava/time/Instant;I)Lcom/integrallis/memory/core/Compaction$CompactionStats;  library-only: overload without the onWritten callback (#561), the bench harnesses' entry (PoisoningSweep, SummarySurvivalSweep); the facade calls the callback form

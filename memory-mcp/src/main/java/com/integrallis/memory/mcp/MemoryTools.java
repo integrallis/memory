@@ -546,7 +546,11 @@ public final class MemoryTools {
           var retired = !record.validity().isValidAt(now);
           // Under exclude-stale a recall leaves this memory out; read by id it is served, and
           // marked as the REST read by id marks it (#58, #612).
-          var stale = !retired && memory.engine().staleAtRead(record, now);
+          var stale =
+              !retired
+                  && memory.engine().excludeStale()
+                  && com.integrallis.memory.api.temporal.StaleAfter.isStaleAt(
+                      record.metadata(), now);
           return "["
               + record.typeId()
               + "] "

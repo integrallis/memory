@@ -94,6 +94,21 @@ class RedundantRetractionTest {
   }
 
   @Test
+  void anotherWritersRetractionIsNotRedundant() {
+    // Review of #647: the claim listing names who retracted; a second writer's claim is its own.
+    var first = T0.plus(Duration.ofDays(1));
+    store.invalidate(
+        SCOPE, "r", InvalidationClaim.of(first, InvalidationReason.RETRACTED, "agent-w", first));
+    var second = T0.plus(Duration.ofDays(2));
+    store.invalidate(
+        SCOPE, "r", InvalidationClaim.of(second, InvalidationReason.RETRACTED, "dana", second));
+    assertThat(store.get(SCOPE, "r").orElseThrow().validity().invalidations())
+        .extracting(InvalidationClaim::writerId)
+        .containsExactlyInAnyOrder("agent-w", "dana");
+    assertThat(retiredLines()).isEqualTo(2);
+  }
+
+  @Test
   void aClaimThatChangesAnAnswerStillLands() {
     store.invalidate(SCOPE, "r", retraction(Duration.ofDays(10)));
     // Retroactive: recorded later, closing earlier, so as known now the record closed sooner.
