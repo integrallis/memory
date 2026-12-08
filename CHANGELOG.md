@@ -15,6 +15,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
   tier the removal must reach, the call fails as before #609. Tests:
   `ForgetUnderFailingTierReviewTest` (forget and deletion, failing at each level; recovery; a tier
   that cannot be built).
+  The server's update and contradiction paths do the same: when re-deriving after a `PUT`
+  (`ConsolidationService.onRetired`) or a `Contradicts` admission fails, the tier closes every
+  current summary restating the replaced version or the contradicted reading. Before, the failure
+  was only counted, and the old text stayed current in a section that no later removal re-derived;
+  a failure of that closing is counted and logged and the write still stands. An accepted
+  proposal's failure is no longer replaced by a failure telling the tiers what it closed; that one
+  is attached as suppressed. The unused eight-argument `ProposalReview` constructor is removed.
+  Tests: `UpdateUnderFailingTierHttpTest`.
 
 - An accepted dream proposal that closes a record now reaches the consolidation tiers, and a tier
   failure on a removal path no longer fails the call (#609). A dreamed duplicate merge (`SUPERSEDE`
