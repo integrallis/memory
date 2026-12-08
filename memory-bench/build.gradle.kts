@@ -296,6 +296,22 @@ tasks.register<JavaExec>("runPoisoning") {
     }
 }
 
+// #268 (b): whether the compaction gates change what compaction retires on LongMemEval-S when every
+// record has one authority and one trust. Vectors come from an embedding cache; no model is loaded.
+tasks.register<JavaExec>("runCompactionInert") {
+    group = "application"
+    description = "Compares the gated compaction pass with the ungated reference on LongMemEval-S."
+    mainClass.set("com.integrallis.memory.bench.CompactionInertSweep")
+    classpath = sourceSets["main"].runtimeClasspath
+    maxHeapSize = "4g"
+    for ((key, value) in System.getProperties()) {
+        val name = key.toString()
+        if (name.startsWith("memory.bench.")) {
+            systemProperty(name, value.toString())
+        }
+    }
+}
+
 // The record-size sweep. Separate from `runDataset` because it does not use an EvalSet at all —
 // it reads one exported in-context-learning sample, where the answer is a class rather than a
 // passage, so retrieval accuracy can be measured with no reader in the loop.
