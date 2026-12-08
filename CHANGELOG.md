@@ -4,6 +4,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- New record `benchmark-results/2026-12-08-277-c11-fold-at-latest-event` (#277 C11, second
+  follow-up): **PASS** under its frozen rule. It is pre-registered like the earlier C11 records,
+  with one change from #620: the consolidation pass runs after each case's latest event, so every
+  claim is offered to the fold.
+  - The pass offered every claim: 2,541 on LoCoMo-10 and 196 on LongMemEval-S, the 17 late claims
+    #620 never offered included.
+  - In arms `claims` and `claims:spo-episodic` every claim stayed current and retrievable. None was
+    lost or cited by a summary.
+  - The bare-episodic control retired all of them.
+  - The survival sweep gains `memory.bench.survival.passAt=question|latest-event` (default
+    `question`, the earlier records' behaviour). It requires `readAt=latest-event`, and each cell
+    records the counters `offered` and `casesPassedLater`. Tests: `SummarySurvivalSweepTest`'s
+    `passAt*` cases.
 - `CompactionTest.claimBearingEpisodesAreNotFoldedAndEachIsRecalledAsItself` replaces
   `claimsAreSkippedDuringConsolidation` (#277). The old test stored its claim as `semantic`, which
   the episodic-only type rule already keeps out of `consolidateOlderThan`, so it passed even with

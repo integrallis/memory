@@ -162,6 +162,9 @@
     "2026-12-06-277-c11-latest-event": {
       "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
     },
+    "2026-12-08-277-c11-fold-at-latest-event": {
+      "steps": [{"run": ["python3", "summarize.py"], "stdout_in": "README.md"}]
+    },
     "2026-12-06-458-s1-resolution-cost": {
       "steps": [
         {"run": ["python3", "summarize.py"], "stdout_in": "README.md"},
