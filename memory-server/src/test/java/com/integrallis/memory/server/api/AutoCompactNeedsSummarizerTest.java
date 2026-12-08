@@ -55,6 +55,7 @@ class AutoCompactNeedsSummarizerTest {
                       none,
                       new SessionCounters(),
                       com.integrallis.memory.api.inference.FactExtractor.none(),
+                      com.integrallis.memory.core.types.TypeRegistry.withBuiltIns(),
                       60,
                       2,
                       true))

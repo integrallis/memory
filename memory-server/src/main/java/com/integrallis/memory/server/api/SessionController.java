@@ -71,7 +71,10 @@ public class SessionController {
   private final ObjectProvider<Summarizer> summarizers;
   private final SessionCounters counters;
 
-  /** The document path's extractor (#72); {@code FactExtractor.none()} with extraction off. */
+  /**
+   * The document path's extractor (#72); {@code FactExtractor.none()} with extraction off, or when
+   * the turn type's policy declines claims.
+   */
   private final com.integrallis.memory.api.inference.FactExtractor facts;
 
   private final int maxTokens;
@@ -83,6 +86,7 @@ public class SessionController {
       ObjectProvider<Summarizer> summarizers,
       SessionCounters counters,
       com.integrallis.memory.api.inference.FactExtractor facts,
+      com.integrallis.memory.core.types.TypeRegistry types,
       @Value("${memory.server.sessions.max-tokens:8000}") int maxTokens,
       @Value("${memory.server.sessions.keep-recent:4}") int keepRecent,
       @Value("${memory.server.sessions.auto-compact:false}") boolean autoCompact) {
@@ -96,7 +100,12 @@ public class SessionController {
     this.memory = memory;
     this.summarizers = summarizers;
     this.counters = counters;
-    this.facts = facts;
+    // A turn is the text atomised here, kept under TurnExtractor's type when it is not: that type's
+    // extractClaims policy decides, by the document path's own rule (#72).
+    this.facts =
+        MemoryApiController.extractsClaims(types, com.integrallis.memory.core.TurnExtractor.TYPE_ID)
+            ? facts
+            : com.integrallis.memory.api.inference.FactExtractor.none();
     this.maxTokens = maxTokens;
     this.keepRecent = keepRecent;
     this.autoCompact = autoCompact;
