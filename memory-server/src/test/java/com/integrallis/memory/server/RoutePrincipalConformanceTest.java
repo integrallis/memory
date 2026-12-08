@@ -380,7 +380,7 @@ class RoutePrincipalConformanceTest {
             + " at RequestIdentity#principal#1",
         RESOLVER_PRINCIPAL);
     for (var lambda :
-        List.of("ConsolidationService#lambda$tier$1#1", "ConsolidationService#lambda$tier$2#1")) {
+        List.of("ConsolidationService#lambda$build$1#1", "ConsolidationService#lambda$build$2#1")) {
       allowed.put(
           "request-principal Principal#agent(Ljava/lang/String;Ljava/lang/String;"
               + "Ljava/lang/String;)Lapi/security/Principal; at "
