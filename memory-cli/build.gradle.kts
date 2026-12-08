@@ -134,12 +134,16 @@ application {
 }
 
 // The JVM build install.sh falls back to where a release has no native image for the platform
-// (#509): installDist's tree as one gzipped tar, named here once. native-image.yml uploads it
-// from this path and release-assets publishes it as memory-<tag>-jvm.tar.gz; ReleaseAssetsTest
-// runs that step and install.sh against its output, so the names cannot drift apart.
+// (#509): installDist's tree as one gzipped tar, memory-cli.tar.gz with top directory memory-cli/,
+// named here once. native-image.yml uploads it from this path and release-assets publishes it as
+// memory-<tag>-jvm.tar.gz; ReleaseAssetsTest runs that step and install.sh against its output, so
+// the names cannot drift apart.
 val jvmArchive = tasks.named<Tar>("distTar") {
     compression = Compression.GZIP
-    archiveFileName = "memory-jvm.tar.gz"
+    // The distribution plugin names the archive's top directory after the file name less its
+    // extension, so stating the extension makes that directory memory-cli/.
+    archiveExtension = "tar.gz"
+    archiveFileName = "memory-cli.tar.gz"
 }
 
 tasks.named<Jar>("jar") {

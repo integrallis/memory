@@ -573,45 +573,218 @@ class InstallScriptTest {
     assertThat(home.resolve(".local/lib")).doesNotExist();
   }
 
-  // ------------------------------------------------------------------ unsupported platforms
+  // ------------------------------------------------------------------ platforms without an image
+
+  // #509 (owner decision 2026-12-08): a platform with no native image (Intel macOS, which no
+  // GraalVM 25 release builds, or an architecture no cell builds) is not refused up front; it takes
+  // the JVM build when Java is installed and exits 2 naming the JDK otherwise.
 
   @Test
-  void unsupportedOsExitsTwoNamingTheSupportedOnes() throws Exception {
-    goodRelease();
+  void anIntelMacWithJavaInstallsTheJvmBuild() throws Exception {
+    jvmOnlyRelease();
 
-    var exited = run(unameReporting("SunOS", "x86_64"), "--version", VERSION);
+    var exited =
+        run(
+            List.of(unameReporting("Darwin", "x86_64"), javaRunningTheseTests().getParent()),
+            false,
+            Map.of(),
+            "--version",
+            VERSION);
 
-    assertThat(exited.status()).isEqualTo(2);
+    assertThat(exited.status()).as(exited.err()).isZero();
+    assertThat(exited.err()).contains("No native image memory-" + VERSION + "-darwin-x86_64");
+    assertThat(exited.out()).contains("Installed the JVM build");
+    assertThat(home.resolve(".local/lib/memory-cli/bin/memory")).isRegularFile();
+  }
+
+  @Test
+  void anIntelMacWithoutASuitableJavaExitsTwoNamingTheJdk() throws Exception {
+    jvmOnlyRelease();
+
+    var exited =
+        run(
+            List.of(unameReporting("Darwin", "x86_64"), javaReporting("21.0.5")),
+            false,
+            Map.of(),
+            "--version",
+            VERSION);
+
+    assertThat(exited.status()).as(exited.err()).isEqualTo(2);
     assertThat(exited.err())
-        .containsIgnoringCase("unsupported OS: SunOS")
-        .contains("supported: Linux, macOS");
+        .contains("no native image for darwin/x86_64")
+        .contains("Install a JDK " + toolchainJavaVersion() + " or later");
     assertThat(home.resolve(".local")).doesNotExist();
   }
 
   @Test
-  void unsupportedArchitectureExitsTwoNamingTheSupportedOnes() throws Exception {
-    goodRelease();
+  void anArchitectureNoCellBuildsReachesTheJavaCheck() throws Exception {
+    jvmOnlyRelease();
 
-    var exited = run(unameReporting("Linux", "mips64"), "--version", VERSION);
+    var exited =
+        run(
+            List.of(unameReporting("Linux", "riscv64"), javaReporting("21.0.5")),
+            false,
+            Map.of(),
+            "--version",
+            VERSION);
 
-    assertThat(exited.status()).isEqualTo(2);
+    assertThat(exited.status()).as(exited.err()).isEqualTo(2);
     assertThat(exited.err())
-        .containsIgnoringCase("unsupported architecture: mips64")
-        .contains("supported: x86_64, aarch64");
+        .contains("No native image memory-" + VERSION + "-linux-riscv64")
+        .contains("Install a JDK " + toolchainJavaVersion() + " or later");
     assertThat(home.resolve(".local")).doesNotExist();
   }
 
   @Test
-  void anIntelMacExitsTwoSayingTheNativeBuildIsAppleSiliconOnly() throws Exception {
-    // #509 (owner decision 2026-12-06): no GraalVM 25 release ships darwin-x86_64, so there is no
-    // Intel macOS image; the installer says so instead of failing on a missing download.
-    goodRelease();
+  void anOsNoCellBuildsReachesTheJavaCheck() throws Exception {
+    jvmOnlyRelease();
 
-    var exited = run(unameReporting("Darwin", "x86_64"), "--version", VERSION);
+    var exited =
+        run(
+            List.of(unameReporting("SunOS", "x86_64"), javaReporting("21.0.5")),
+            false,
+            Map.of(),
+            "--version",
+            VERSION);
 
-    assertThat(exited.status()).isEqualTo(2);
-    assertThat(exited.err()).contains("Intel").contains("Apple Silicon");
+    assertThat(exited.status()).as(exited.err()).isEqualTo(2);
+    assertThat(exited.err())
+        .contains("no native image for sunos/x86_64")
+        .contains("Install a JDK " + toolchainJavaVersion() + " or later");
     assertThat(home.resolve(".local")).doesNotExist();
+  }
+
+  // ------------------------------------------------------------------ reinstalling and switching
+
+  /**
+   * A JVM archive laid out as the real one ({@code memory-cli/bin/memory}, and a lib directory)
+   * whose launcher prints {@code banner}, so which install answers is visible.
+   */
+  private byte[] jvmArchivePrinting(String banner) throws Exception {
+    var root = Files.createDirectories(work.resolve("archive-" + System.nanoTime()));
+    var bin = Files.createDirectories(root.resolve("memory-cli/bin"));
+    Files.createDirectories(root.resolve("memory-cli/lib"));
+    Files.writeString(root.resolve("memory-cli/lib/" + banner.replace(' ', '-') + ".jar"), banner);
+    var launcher = bin.resolve("memory");
+    Files.writeString(launcher, "#!/bin/sh\necho \"" + banner + "\"\n");
+    Files.setPosixFilePermissions(launcher, PosixFilePermissions.fromString("rwxr-xr-x"));
+    var archive = work.resolve("archive-" + System.nanoTime() + ".tar.gz");
+    var tar =
+        new ProcessBuilder("tar", "-czf", archive.toString(), "memory-cli")
+            .directory(root.toFile())
+            .redirectErrorStream(true)
+            .start();
+    assertThat(tar.waitFor(1, TimeUnit.MINUTES)).isTrue();
+    assertThat(tar.exitValue()).isZero();
+    return Files.readAllBytes(archive);
+  }
+
+  /** Publishes {@code assets} as release {@code version}, with a checksums.txt listing each. */
+  private void release(String version, Map<String, byte[]> assets) throws Exception {
+    var dir = Files.createDirectories(release.resolve(version));
+    var checksums = new StringBuilder();
+    for (var entry : assets.entrySet()) {
+      Files.write(dir.resolve(entry.getKey()), entry.getValue());
+      checksums.append(sha256(entry.getValue())).append("  ").append(entry.getKey()).append('\n');
+    }
+    Files.writeString(dir.resolve("checksums.txt"), checksums.toString());
+  }
+
+  private Exited install(Path uname, String version, String... more) throws Exception {
+    var args = new ArrayList<>(List.of("--version", version));
+    args.addAll(List.of(more));
+    return run(
+        List.of(uname, javaRunningTheseTests().getParent()),
+        false,
+        Map.of(),
+        args.toArray(String[]::new));
+  }
+
+  private static String runs(Path command) throws Exception {
+    var process = new ProcessBuilder(command.toString(), "--version").start();
+    assertThat(process.waitFor(1, TimeUnit.MINUTES)).isTrue();
+    return new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+  }
+
+  @Test
+  void aSecondJvmInstallReplacesTheFirst() throws Exception {
+    release("v1", Map.of("memory-v1-jvm.tar.gz", jvmArchivePrinting("memory one")));
+    release("v2", Map.of("memory-v2-jvm.tar.gz", jvmArchivePrinting("memory two")));
+
+    var first = install(linuxX8664(), "v1");
+    assertThat(first.status()).as(first.err()).isZero();
+    assertThat(runs(installed())).isEqualTo("memory one");
+
+    var second = install(linuxX8664(), "v2");
+
+    assertThat(second.status()).as(second.err()).isZero();
+    assertThat(runs(installed())).isEqualTo("memory two");
+    // The old tree is gone, not nested under the new one, and no staging directory is left.
+    var lib = home.resolve(".local/lib");
+    try (var entries = Files.list(lib)) {
+      assertThat(entries.map(entry -> entry.getFileName().toString()))
+          .containsExactly("memory-cli");
+    }
+    try (var entries = Files.list(lib.resolve("memory-cli/lib"))) {
+      assertThat(entries.map(entry -> entry.getFileName().toString()))
+          .containsExactly("memory-two.jar");
+    }
+  }
+
+  @Test
+  void aPrefixWithASpaceAndAQuoteInstallsAWrapperThatRuns() throws Exception {
+    release("v1", Map.of("memory-v1-jvm.tar.gz", jvmArchivePrinting("memory one")));
+    var prefix = home.resolve("my apps/o'brien");
+
+    var exited = install(linuxX8664(), "v1", "--prefix", prefix.toString());
+
+    assertThat(exited.status()).as(exited.err()).isZero();
+    assertThat(runs(prefix.resolve("bin/memory"))).isEqualTo("memory one");
+  }
+
+  @Test
+  void aNativeInstallAfterAJvmInstallRemovesTheJvmBuild() throws Exception {
+    release("v1", Map.of("memory-v1-jvm.tar.gz", jvmArchivePrinting("memory one")));
+    release(
+        "v2",
+        Map.of(
+            "memory-v2-linux-x86_64",
+            FAKE_CLI.getBytes(StandardCharsets.UTF_8),
+            "memory-v2-jvm.tar.gz",
+            jvmArchivePrinting("memory two")));
+
+    assertThat(install(linuxX8664(), "v1").status()).isZero();
+    var exited = install(linuxX8664(), "v2");
+
+    assertThat(exited.status()).as(exited.err()).isZero();
+    assertThat(runs(installed())).isEqualTo("memory 9.9.9-test");
+    assertThat(home.resolve(".local/lib/memory-cli")).doesNotExist();
+  }
+
+  @Test
+  void onWindowsSwitchingBuildsLeavesOneMemoryCommand() throws Exception {
+    // Under MSYS the native image is memory.exe and the JVM wrapper is memory; a switch either way
+    // removes the other, so the shell never finds a stale one first.
+    var msys = unameReporting("MINGW64_NT-10.0", "x86_64");
+    release("v1", Map.of("memory-v1-jvm.tar.gz", jvmArchivePrinting("memory one")));
+    release(
+        "v2", Map.of("memory-v2-windows-x86_64.exe", FAKE_CLI.getBytes(StandardCharsets.UTF_8)));
+    release("v3", Map.of("memory-v3-jvm.tar.gz", jvmArchivePrinting("memory three")));
+    var bin = home.resolve(".local/bin");
+
+    assertThat(install(msys, "v1").status()).isZero();
+    assertThat(bin.resolve("memory")).isRegularFile();
+
+    var exited = install(msys, "v2");
+    assertThat(exited.status()).as(exited.err()).isZero();
+    assertThat(bin.resolve("memory.exe")).isRegularFile();
+    assertThat(bin.resolve("memory")).doesNotExist();
+    assertThat(home.resolve(".local/lib/memory-cli")).doesNotExist();
+
+    exited = install(msys, "v3");
+    assertThat(exited.status()).as(exited.err()).isZero();
+    assertThat(bin.resolve("memory.exe")).doesNotExist();
+    assertThat(runs(bin.resolve("memory"))).isEqualTo("memory three");
   }
 
   // ------------------------------------------------------------------ --sudo, never run

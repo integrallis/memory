@@ -173,7 +173,10 @@ class ReleaseAssetsTest {
         .forEach(
             found -> {
               for (var pattern : found.group(1).split("\\|")) {
-                values.add(pattern.replace("*", ""));
+                var value = pattern.replace("*", "");
+                if (!value.isEmpty()) { // the catch-all arm: probed with UNLISTED_* instead
+                  values.add(value);
+                }
               }
             });
     assertThat(values).as("the values install.sh's $" + variable + " arms match").isNotEmpty();
@@ -210,6 +213,15 @@ class ReleaseAssetsTest {
         env);
   }
 
+  /** A directory whose {@code java -version} reports Java 21. */
+  private Path oldJava() throws IOException {
+    var dir = Files.createDirectories(work.resolve("java-21"));
+    var java = dir.resolve("java");
+    Files.writeString(java, "#!/bin/sh\necho 'openjdk version \"21.0.5\" 2024-10-15' >&2\n");
+    Files.setPosixFilePermissions(java, PosixFilePermissions.fromString("rwxr-xr-x"));
+    return dir;
+  }
+
   /** The published assets as a release directory install.sh reads over file://. */
   private Path releaseOf(Path assets) throws IOException {
     var release = Files.createDirectories(work.resolve("release"));
@@ -218,16 +230,23 @@ class ReleaseAssetsTest {
   }
 
   /**
-   * Platforms install.sh accepts that have no native image in the matrix, so they install the JVM
-   * build. Known debt, never a place to park a new gap: an entry that gains a matrix cell fails
-   * this test until it is removed, so the set only shrinks. windows-aarch64: install.sh accepts
-   * Windows on aarch64 (its MACHINE arms), and no cell builds it; whether to add a windows-11-arm
-   * cell or refuse it in install.sh is open.
+   * Platforms install.sh's named arms produce that have no native image in the matrix, so they
+   * install the JVM build. An entry that gains a matrix cell fails this test until it is removed,
+   * and a new gap fails it until it is listed, so none appears unnoticed. darwin-x86_64: no GraalVM
+   * 25 release builds Intel macOS (owner decision 2026-12-08: it takes the JVM build).
+   * windows-aarch64: no Oracle GraalVM or GraalVM Community release for JDK 25 ships windows
+   * aarch64, so no cell can build it.
    */
-  private static final Set<String> WITHOUT_NATIVE_IMAGE = Set.of("windows-aarch64");
+  private static final Set<String> WITHOUT_NATIVE_IMAGE =
+      Set.of("darwin-x86_64", "windows-aarch64");
+
+  /** uname values outside every named arm: they must reach the JVM build too, not a refusal. */
+  private static final String UNLISTED_SYSTEM = "SunOS";
+
+  private static final String UNLISTED_MACHINE = "riscv64";
 
   @Test
-  void everyPlatformInstallShAcceptsInstallsANativeImageTheReleasePublishes() throws Exception {
+  void everyPlatformInstallsItsPublishedNativeImageOrReachesTheJavaCheck() throws Exception {
     var release = releaseOf(publishedAssets());
     var script = Files.readString(Path.of(System.getProperty("memory.install.script")));
     var labels = matrix().stream().map(Cell::label).toList();
@@ -237,26 +256,33 @@ class ReleaseAssetsTest {
     var missing =
         Pattern.compile(
             "No native image memory-" + Pattern.quote(TAG) + "-([a-z0-9_]+-[a-z0-9_]+)");
-    var java = Path.of(System.getProperty("java.home"), "bin");
+    // A java too old for the JVM build: a platform without a native image then stops at the Java
+    // check (exit 2) instead of unpacking and starting the JVM build, which the next test covers.
+    var java = oldJava();
 
     var native_ = new TreeSet<String>();
     var jvm = new TreeSet<String>();
-    for (var system : armValues(script, "SYSTEM")) {
-      for (var machine : armValues(script, "MACHINE")) {
+    var systems = new ArrayList<>(armValues(script, "SYSTEM"));
+    systems.add(UNLISTED_SYSTEM);
+    var machines = new ArrayList<>(armValues(script, "MACHINE"));
+    machines.add(UNLISTED_MACHINE);
+    for (var system : systems) {
+      for (var machine : machines) {
         var platform = system + "/" + machine;
         var ran = install(release, system, machine, java);
-        if (ran.status() == 2 && ran.err().contains("not supported")) {
-          continue; // a platform install.sh refuses outright (Intel macOS): no asset is owed.
-        }
-        assertThat(ran.status()).as(platform + ": " + ran.err()).isZero();
+        // No platform is refused up front: each installs a native image or reaches the Java check.
         var gap = missing.matcher(ran.err());
         if (gap.find()) {
-          assertThat(WITHOUT_NATIVE_IMAGE)
-              .as(platform + " has no native image")
-              .contains(gap.group(1));
-          assertThat(ran.out()).as(platform).contains("Installed the JVM build");
-          jvm.add(gap.group(1));
+          assertThat(ran.status()).as(platform + ": " + ran.err()).isEqualTo(2);
+          assertThat(ran.err()).as(platform).contains("Install a JDK");
+          if (!system.equals(UNLISTED_SYSTEM) && !machine.equals(UNLISTED_MACHINE)) {
+            assertThat(WITHOUT_NATIVE_IMAGE)
+                .as(platform + " has no native image")
+                .contains(gap.group(1));
+            jvm.add(gap.group(1));
+          }
         } else {
+          assertThat(ran.status()).as(platform + ": " + ran.err()).isZero();
           assertThat(ran.out()).as(platform).contains("memory 9.9.9-test");
           native_.add(platform);
         }
