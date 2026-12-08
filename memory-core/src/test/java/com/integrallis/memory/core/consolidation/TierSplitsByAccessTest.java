@@ -155,7 +155,7 @@ class TierSplitsByAccessTest {
   }
 
   private static AccessPolicy groupOf(MemoryRecord record) {
-    return AccessPolicy.narrowest(List.of(record.access()), SCOPE.scopeId());
+    return AccessPolicy.group(record.access(), SCOPE.scopeId());
   }
 
   /** Every current summary restates one access group and carries exactly that group's access. */
@@ -167,11 +167,15 @@ class TierSplitsByAccessTest {
       assertThat(leaves.stream().map(TierSplitsByAccessTest::groupOf).distinct())
           .as("access groups under " + summary.id())
           .hasSize(1);
-      assertThat(summary.access())
+      // Admits exactly who the meet of its leaves admits: a section carries that meet, an arc or a
+      // global its lane's group, the same audience in its one encoding (#633).
+      assertThat(AccessPolicy.group(summary.access(), SCOPE.scopeId()))
           .as(summary.id())
           .isEqualTo(
-              AccessPolicy.narrowest(
-                  leaves.stream().map(MemoryRecord::access).toList(), SCOPE.scopeId()));
+              AccessPolicy.group(
+                  AccessPolicy.narrowest(
+                      leaves.stream().map(MemoryRecord::access).toList(), SCOPE.scopeId()),
+                  SCOPE.scopeId()));
       assertThat(summary.access().admitsNoOne()).as(summary.id()).isFalse();
     }
   }
@@ -447,6 +451,38 @@ class TierSplitsByAccessTest {
     assertThat(current(Consolidation.GLOBAL_TYPE)).hasSize(1);
     assertThat(leafIds(current(Consolidation.GLOBAL_TYPE).getFirst()))
         .containsExactly("t2", "t3", "t4");
+  }
+
+  @Test
+  void twoPoliciesAdmittingTheSameReaderShareOneLane() {
+    // #633 item 6: owned by kim, and shared with a grant giving kim everything, admit exactly kim.
+    // Filed under narrowest([a]) they were two lanes: two sections, arcs and globals for one
+    // reader.
+    var owned = AccessPolicy.ownedBy("kim");
+    var granted =
+        new AccessPolicy(
+            Visibility.SHARED,
+            com.integrallis.memory.api.security.Sensitivity.INTERNAL,
+            java.util.Optional.empty(),
+            List.of(
+                new com.integrallis.memory.api.security.AccessGrant(
+                    "kim",
+                    java.util.EnumSet.allOf(
+                        com.integrallis.memory.api.security.Permission.class))));
+    episode("k1", owned, null, 1);
+    episode("k2", granted, null, 2);
+    episode("k3", owned, null, 3);
+    episode("k4", granted, null, 4);
+    tier.flush(T0.plusSeconds(10));
+
+    assertThat(current(Consolidation.SECTION_TYPE))
+        .extracting(this::leafIds)
+        .containsExactlyInAnyOrder(java.util.Set.of("k1", "k2"), java.util.Set.of("k3", "k4"));
+    assertThat(current(Consolidation.ARC_TYPE)).hasSize(1);
+    assertThat(current(Consolidation.GLOBAL_TYPE)).hasSize(1);
+    assertThat(tier().globalSummaryId())
+        .as("a restarted tier files them in one lane too")
+        .isEqualTo(current(Consolidation.GLOBAL_TYPE).getFirst().id());
   }
 
   @Test

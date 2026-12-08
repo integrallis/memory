@@ -204,6 +204,49 @@ public record AccessPolicy(
   }
 
   /**
+   * The access group {@code policy} falls in, as the key a caller files records under when it
+   * condenses only records of one audience: the consolidation tier's lanes, the trunk rebuild's
+   * groups and compaction's partitions (#633). Two policies have the same group exactly when the
+   * evaluator admits the same principals for the same permissions under them, and the group is
+   * itself a policy admitting exactly that.
+   *
+   * <p>It is the meet of the policy alone ({@link #narrowest}), with two encodings the meet keeps
+   * apart made one: a principal named with every permission is the owner of a PRIVATE policy
+   * whether it was the owner or a grantee (the first such id by name, when several are), and a
+   * policy admitting no one for anything is one policy whatever its sensitivity.
+   *
+   * @param subjectId the scope id of the segment the record lies in, as for {@link #narrowest}
+   */
+  public static AccessPolicy group(AccessPolicy policy, String subjectId) {
+    Objects.requireNonNull(policy, "policy");
+    var meet = narrowest(List.of(policy), subjectId);
+    if (meet.visibility() != Visibility.PRIVATE && meet.visibility() != Visibility.SHARED) {
+      return meet;
+    }
+    var everything = java.util.EnumSet.allOf(Permission.class);
+    var named = namedBy(meet, everything);
+    if (named.isEmpty()) {
+      // No visibility and no name: no one, for any permission, at any sensitivity.
+      return NO_ONE;
+    }
+    var owner =
+        new java.util.TreeMap<>(named)
+            .entrySet().stream()
+                .filter(entry -> entry.getValue().equals(everything))
+                .map(java.util.Map.Entry::getKey)
+                .findFirst();
+    return owner.isPresent()
+        ? new AccessPolicy(
+            Visibility.PRIVATE, meet.sensitivity(), owner, grantsOf(named, owner.get()))
+        : new AccessPolicy(
+            Visibility.SHARED, meet.sensitivity(), Optional.empty(), grantsOf(named, null));
+  }
+
+  /** The group of every policy that admits no one for anything ({@link #group}). */
+  private static final AccessPolicy NO_ONE =
+      new AccessPolicy(Visibility.SHARED, Sensitivity.PUBLIC, Optional.empty(), List.of());
+
+  /**
    * Whether visibility alone gives {@code id} every permission: TENANT gives everyone, SEGMENT
    * gives the subject, whose id always acts for itself.
    */

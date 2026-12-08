@@ -426,6 +426,10 @@ public final class Compaction {
     }
     var owners = new LinkedHashMap<Owner, List<MemoryRecord>>();
     for (var record : old) {
+      // By access group (#633): two policies admitting the same principals fold together. The
+      // summary's own access is still the meet of what it folds (foldOwner).
+      var group =
+          com.integrallis.memory.api.security.AccessPolicy.group(record.access(), scope.scopeId());
       var owner =
           perOwner
               ? new Owner(
@@ -434,10 +438,10 @@ public final class Compaction {
                       scope.scopeId(),
                       record.scope().agentId(),
                       scope.sessionId()),
-                  record.access())
+                  group)
               // #611: folds split by access in both modes, as deduplication does (#526); a pass
               // that is not per owner still writes into the scope it runs over.
-              : new Owner(scope, record.access());
+              : new Owner(scope, group);
       owners.computeIfAbsent(owner, unused -> new ArrayList<>()).add(record);
     }
     var tally = new Tally();
