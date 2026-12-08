@@ -286,6 +286,37 @@ class LegacySummaryRebuildTest {
         .hasSize(1);
   }
 
+  @Test
+  void aRebuildThatFindsNothingNewWritesNoJournalLine() {
+    // #581 item 2: each run re-derived per owner as each agent's tier, and that read journalled
+    // ACCESS_DENIED (read) lines ("agent alpha withheld 2 of beta (no grant)") on every run.
+    consolidateWithPrivacyOff();
+    var pinned = mixed().getFirst();
+    memory
+        .engine()
+        .remember(
+            pinned.withMetadata(LifecycleMaintenance.PINNED_KEY, "true"),
+            EMBEDDER.embed(pinned.content()));
+    privacyOn();
+    memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+    memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+    var afterFirst = List.copyOf(lines);
+
+    var second = memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+    var third = memory.rebuildLegacySummaries(USER, TEAM, this::tier);
+
+    assertThat(second.kept())
+        .as("the later runs still find the kept summary")
+        .contains(pinned.id());
+    assertThat(third.kept()).contains(pinned.id());
+    assertThat(second.derived()).isEmpty();
+    assertThat(third.derived()).isEmpty();
+    assertThat(lines.subList(afterFirst.size(), lines.size()))
+        .as("runs that find nothing new write no journal line, read lines included")
+        .extracting(line -> line.outcome() + " " + line.detail())
+        .isEmpty();
+  }
+
   /** The journal, counting how often it is read back (#581). */
   private static final class CountingJournal implements AdmissionJournal {
     private final AdmissionJournal delegate;
