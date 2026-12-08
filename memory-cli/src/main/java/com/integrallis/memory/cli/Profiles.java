@@ -120,14 +120,18 @@ final class Profiles {
       }
       var settings = new TreeMap<String, String>();
       for (var entry : tree.properties()) {
-        if (!KEYS.contains(entry.getKey()) || !entry.getValue().isString()) {
+        // A hand-written profile may give a boolean or a number as JSON writes it (#626); it is
+        // read as the same text a string would carry, and validated as any setting is.
+        var value = entry.getValue();
+        if (!KEYS.contains(entry.getKey())
+            || !(value.isString() || value.isBoolean() || value.isNumber())) {
           throw new CliException(
               ExitCode.ERROR,
               "profile file "
                   + file
                   + " holds '"
                   + entry.getKey()
-                  + "', which is not a string setting a profile can hold "
+                  + "', which is not a setting a profile can hold (a string, boolean or number) "
                   + new TreeSet<>(KEYS));
         }
         settings.put(entry.getKey(), entry.getValue().asString());

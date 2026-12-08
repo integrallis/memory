@@ -172,4 +172,38 @@ class ProfileCommandTest {
     assertThat(created.exit()).isZero();
     assertThat(Path.of(created.json().get("settings").get("store").asString())).isAbsolute();
   }
+
+  /**
+   * #626 item 7: a hand-written profile may give a retrieval setting as a JSON boolean or number,
+   * as it would write it in any JSON configuration; it is read as the same setting, and validated
+   * as one. Before, {@code "rerank.enabled": true} was refused as "not a string setting".
+   */
+  @Test
+  void aHandWrittenProfileMayGiveBooleansAndNumbersAsJson() throws Exception {
+    var profiles = Files.createDirectories(home.resolve("profiles"));
+    Files.writeString(
+        profiles.resolve("typed.json"),
+        "{\"rerank.enabled\": true, \"rerank.difficulty-gate\": 0.5, \"tenant\": \"acme\"}");
+
+    var config = CliRun.in(home, "--profile", "typed", "config", "--local", "-o", "json");
+    assertThat(config.exit()).as(config.err()).isZero();
+    var settings = config.json().get("settings");
+    assertThat(settings.get("rerank.enabled").asString()).isEqualTo("true");
+    assertThat(settings.get("rerank.difficulty-gate").asString()).isEqualTo("0.5");
+    assertThat(config.json().has("invalid")).isFalse();
+
+    // Still validated: a gate out of range is named, with its profile.
+    Files.writeString(profiles.resolve("typed.json"), "{\"rerank.difficulty-gate\": 7}");
+    var invalid = CliRun.in(home, "--profile", "typed", "config", "--local", "-o", "json");
+    assertThat(invalid.exit()).as(invalid.err()).isZero();
+    assertThat(invalid.json().get("invalid").get("rerank.difficulty-gate").asString())
+        .contains("profile typed")
+        .contains("[0, 1]");
+
+    // A container is still refused: it is no setting.
+    Files.writeString(profiles.resolve("typed.json"), "{\"rerank.enabled\": [true]}");
+    var refused = CliRun.in(home, "--profile", "typed", "config", "--local");
+    assertThat(refused.exit()).isEqualTo(ExitCode.ERROR.code());
+    assertThat(refused.err()).contains("rerank.enabled");
+  }
 }

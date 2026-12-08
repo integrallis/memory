@@ -4,6 +4,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- An invalid retrieval setting refuses only the commands that recall (#626 item 5, owner decision
+  2026-12-08). An invalid `MEMORY_RETRIEVAL_FUSION`, `MEMORY_RERANK`, `MEMORY_RERANK_DIFFICULTY_GATE`
+  or `MEMORY_RETRIEVAL_INTENT_GATE` (or the same flag or profile key), a gate without rerank, and
+  rerank in the native binary used to fail every command, `config` included. Now `recall`, `recall
+  --explain`, `task begin --context` and `mcp` are refused, naming the setting, its source and why
+  (`Settings.requireRetrieval`, called at every recall entry point of both backends). Every other
+  command runs, and `config` lists each invalid setting under `invalid` with its refusal. The native
+  refusal says to unset `MEMORY_RERANK` when the variable set it. In remote mode an invalid value is
+  not compared with the server. Also from #626: `memory schema` reports `valueRequired` for every
+  option that takes a value (`--rerank` is `false`, its value being optional; item 2's `takesValue`
+  finding). A hand-written profile may give `rerank.enabled` as a JSON boolean and numbers as JSON
+  numbers (item 7). `docs/cli/README.md` states that `MEMORY_RERANK_OVERFETCH` and
+  `MEMORY_RERANK_MODEL` are not read by the CLI, and that remote mode does not compare the reranker
+  model (item 6). Tests: `RetrievalSwitchesTest.anInvalidRetrievalVariableRefusesOnlyTheCommandsThatRecall`,
+  `anInvalidRetrievalVariableRefusesOnlyRecallInRemoteMode`, `theNativeImageRefusesRerankWithItsReason`
+  (extended), `ProfileCommandTest.aHandWrittenProfileMayGiveBooleansAndNumbersAsJson`,
+  `SchemaDriftTest.anOptionalValueIsReportedAsOptional`.
+
 - REST requests name the partition as `scope`, with `userId` kept as its alias, and a service
   credential names the user it acts for as `actingFor` (#457, slice S2 of
   `docs/proposals/credential-identity.md`). Every route that takes `userId` as a body field or

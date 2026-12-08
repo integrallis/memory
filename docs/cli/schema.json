@@ -126,24 +126,28 @@
       "global" : true,
       "takesValue" : true,
       "label" : "DIR",
+      "valueRequired" : true,
       "description" : "Run embedded over the store in DIR (env MEMORY_STORE)."
     }, {
       "names" : [ "--server" ],
       "global" : true,
       "takesValue" : true,
       "label" : "URL",
+      "valueRequired" : true,
       "description" : "Run against the memory-server at URL (env MEMORY_SERVER)."
     }, {
       "names" : [ "--profile" ],
       "global" : true,
       "takesValue" : true,
       "label" : "NAME",
+      "valueRequired" : true,
       "description" : "Use the named profile (env MEMORY_PROFILE; else the current profile)."
     }, {
       "names" : [ "-o", "--output" ],
       "global" : true,
       "takesValue" : true,
       "label" : "FORMAT",
+      "valueRequired" : true,
       "values" : [ "human", "json", "ndjson", "yaml" ],
       "description" : "Output format: human, json, ndjson, yaml (env MEMORY_OUTPUT; default human)."
     }, {
@@ -151,18 +155,21 @@
       "global" : true,
       "takesValue" : true,
       "label" : "TENANT",
+      "valueRequired" : true,
       "description" : "The tenant (env MEMORY_TENANT; default 'default')."
     }, {
       "names" : [ "--user" ],
       "global" : true,
       "takesValue" : true,
       "label" : "USER",
+      "valueRequired" : true,
       "description" : "The user to act for (env MEMORY_USER; default the OS user)."
     }, {
       "names" : [ "--agent" ],
       "global" : true,
       "takesValue" : true,
       "label" : "AGENT",
+      "valueRequired" : true,
       "description" : "Act as this agent on the user's behalf (env MEMORY_AGENT)."
     }, {
       "names" : [ "--insecure-token" ],
@@ -174,6 +181,7 @@
       "global" : true,
       "takesValue" : true,
       "label" : "FUSION",
+      "valueRequired" : true,
       "values" : [ "rrf", "additive", "adaptive" ],
       "description" : "Embedded recall: fuse the semantic and lexical rankings by rrf, additive, adaptive (env MEMORY_RETRIEVAL_FUSION, profile key retrieval.fusion; default rrf)."
     }, {
@@ -181,18 +189,21 @@
       "global" : true,
       "takesValue" : true,
       "label" : "BOOL",
+      "valueRequired" : false,
       "description" : "Embedded recall: rerank after fusion with the MS MARCO MiniLM-L6 cross-encoder, fetched and verified on first use; --rerank=false turns it off, and BOOL takes the server's spellings, true/false, on/off, yes/no, 1/0 (env MEMORY_RERANK, profile key rerank.enabled; default off)."
     }, {
       "names" : [ "--rerank-difficulty-gate" ],
       "global" : true,
       "takesValue" : true,
       "label" : "COSINE",
+      "valueRequired" : true,
       "description" : "Embedded recall: skip the reranker when the best semantic score served is at or above COSINE, in [0, 1]; 0 is off and needs --rerank otherwise (env MEMORY_RERANK_DIFFICULTY_GATE, profile key rerank.difficulty-gate; default 0)."
     }, {
       "names" : [ "--intent-gate" ],
       "global" : true,
       "takesValue" : true,
       "label" : "GATE",
+      "valueRequired" : true,
       "values" : [ "off", "heuristic" ],
       "description" : "Embedded recall: off, heuristic; heuristic skips the reranker on a temporal or contradiction query and needs --rerank (env MEMORY_RETRIEVAL_INTENT_GATE, profile key retrieval.intent-gate; default off)."
     }, {
@@ -216,12 +227,14 @@
       "global" : false,
       "takesValue" : true,
       "label" : "TYPE",
+      "valueRequired" : true,
       "description" : "The memory type (default semantic)."
     }, {
       "names" : [ "--authority" ],
       "global" : false,
       "takesValue" : true,
       "label" : "AUTHORITY",
+      "valueRequired" : true,
       "values" : [ "HUMAN", "HOOK", "VERIFIER", "AGENT", "AGENT_TOOL", "FILE_EDIT", "PIPELINE", "IMPORT", "CONSOLIDATION" ],
       "description" : "The write authority: HUMAN, HOOK, VERIFIER, AGENT, AGENT_TOOL, FILE_EDIT, PIPELINE, IMPORT, CONSOLIDATION (default HUMAN)."
     }, {
@@ -229,18 +242,21 @@
       "global" : false,
       "takesValue" : true,
       "label" : "TIME",
+      "valueRequired" : true,
       "description" : "When it became true, if not now: a backdated fact. It is still recorded as known from now."
     }, {
       "names" : [ "--subject" ],
       "global" : false,
       "takesValue" : true,
       "label" : "SUBJECT",
+      "valueRequired" : true,
       "description" : "The claim's subject; with a predicate, a later claim about both supersedes."
     }, {
       "names" : [ "--predicate" ],
       "global" : false,
       "takesValue" : true,
       "label" : "PREDICATE",
+      "valueRequired" : true,
       "description" : "The claim's relation, given with a subject."
     }, {
       "names" : [ "-h", "--help" ],
@@ -268,24 +284,28 @@
       "global" : false,
       "takesValue" : true,
       "label" : "N",
+      "valueRequired" : true,
       "description" : "How many memories to return (default 10)."
     }, {
       "names" : [ "--as-of" ],
       "global" : false,
       "takesValue" : true,
       "label" : "TIME",
+      "valueRequired" : true,
       "description" : "What was true at TIME (valid time)."
     }, {
       "names" : [ "--known-at" ],
       "global" : false,
       "takesValue" : true,
       "label" : "TIME",
+      "valueRequired" : true,
       "description" : "What the store held as current at TIME (transaction time)."
     }, {
       "names" : [ "-t", "--type" ],
       "global" : false,
       "takesValue" : true,
       "label" : "TYPE",
+      "valueRequired" : true,
       "description" : "Only memories of this type."
     }, {
       "names" : [ "--touch" ],
@@ -323,12 +343,14 @@
       "global" : false,
       "takesValue" : true,
       "label" : "TIME",
+      "valueRequired" : true,
       "description" : "The version true at TIME (valid time)."
     }, {
       "names" : [ "--known-at" ],
       "global" : false,
       "takesValue" : true,
       "label" : "TIME",
+      "valueRequired" : true,
       "description" : "The version the store held as current at TIME (transaction time)."
     }, {
       "names" : [ "-h", "--help" ],
@@ -366,12 +388,14 @@
       "global" : false,
       "takesValue" : true,
       "label" : "TYPE",
+      "valueRequired" : true,
       "description" : "Only memories of this type."
     }, {
       "names" : [ "--since" ],
       "global" : false,
       "takesValue" : true,
       "label" : "TIME",
+      "valueRequired" : true,
       "description" : "Only memories whose transaction time moved at or after TIME."
     }, {
       "names" : [ "-h", "--help" ],
@@ -394,18 +418,21 @@
       "global" : false,
       "takesValue" : true,
       "label" : "TEXT",
+      "valueRequired" : true,
       "description" : "The new version's text."
     }, {
       "names" : [ "--if-match" ],
       "global" : false,
       "takesValue" : true,
       "label" : "HASH",
+      "valueRequired" : true,
       "description" : "Only if the memory's content hash is still HASH (from get or list)."
     }, {
       "names" : [ "--authority" ],
       "global" : false,
       "takesValue" : true,
       "label" : "AUTHORITY",
+      "valueRequired" : true,
       "values" : [ "HUMAN", "HOOK", "VERIFIER", "AGENT", "AGENT_TOOL", "FILE_EDIT", "PIPELINE", "IMPORT", "CONSOLIDATION" ],
       "description" : "The write authority: HUMAN, HOOK, VERIFIER, AGENT, AGENT_TOOL, FILE_EDIT, PIPELINE, IMPORT, CONSOLIDATION (default HUMAN)."
     }, {
@@ -434,6 +461,7 @@
       "global" : false,
       "takesValue" : true,
       "label" : "HASH",
+      "valueRequired" : true,
       "description" : "Only if the memory's content hash is still HASH."
     }, {
       "names" : [ "-h", "--help" ],
@@ -482,12 +510,14 @@
       "global" : false,
       "takesValue" : true,
       "label" : "TIME",
+      "valueRequired" : true,
       "description" : "Only decisions taken at or after TIME."
     }, {
       "names" : [ "--outcome" ],
       "global" : false,
       "takesValue" : true,
       "label" : "OUTCOME",
+      "valueRequired" : true,
       "values" : [ "ADMITTED", "EXACT_DUPLICATE", "NEAR_DUPLICATE", "SUPERSEDED", "SUPERSESSION_REFUSED", "POSSIBLE_UPDATE", "RETIRED", "EXCISED", "VERIFIED", "REFUSED", "CONFLICT", "GRANT_USED", "ACCESS_DENIED", "EVENT_NO_MATCH", "CONSTRUCTED", "PROPOSAL_ACCEPTED", "FORGET_PREVIEWED", "FORGET_APPLIED", "STALE_SOURCE", "TASK_SETTLED" ],
       "description" : "Only decisions with this outcome: ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, POSSIBLE_UPDATE, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED, FORGET_PREVIEWED, FORGET_APPLIED, STALE_SOURCE, TASK_SETTLED."
     }, {
@@ -532,36 +562,42 @@
       "global" : false,
       "takesValue" : true,
       "label" : "TYPE",
+      "valueRequired" : true,
       "description" : "Memories of this type."
     }, {
       "names" : [ "--predicate" ],
       "global" : false,
       "takesValue" : true,
       "label" : "PREDICATE",
+      "valueRequired" : true,
       "description" : "Claims with this predicate, as stored."
     }, {
       "names" : [ "--from" ],
       "global" : false,
       "takesValue" : true,
       "label" : "TIME",
+      "valueRequired" : true,
       "description" : "Recorded at or after TIME."
     }, {
       "names" : [ "--to" ],
       "global" : false,
       "takesValue" : true,
       "label" : "TIME",
+      "valueRequired" : true,
       "description" : "Recorded at or before TIME."
     }, {
       "names" : [ "--query" ],
       "global" : false,
       "takesValue" : true,
       "label" : "TEXT",
+      "valueRequired" : true,
       "description" : "What recall answers for TEXT (read without recording an access)."
     }, {
       "names" : [ "--limit" ],
       "global" : false,
       "takesValue" : true,
       "label" : "N",
+      "valueRequired" : true,
       "description" : "With --query: how many of recall's answers it takes, 1 to 100 (default 10)."
     }, {
       "names" : [ "--apply" ],
@@ -573,18 +609,21 @@
       "global" : false,
       "takesValue" : true,
       "label" : "STATE",
+      "valueRequired" : true,
       "description" : "With --apply: the state hash of the dry run you reviewed."
     }, {
       "names" : [ "--ids" ],
       "global" : false,
       "takesValue" : true,
       "label" : "ID",
+      "valueRequired" : true,
       "description" : "With --apply: retire only these ids of the dry run (comma-separated)."
     }, {
       "names" : [ "--authority" ],
       "global" : false,
       "takesValue" : true,
       "label" : "AUTHORITY",
+      "valueRequired" : true,
       "values" : [ "HUMAN", "HOOK", "VERIFIER", "AGENT", "AGENT_TOOL", "FILE_EDIT", "PIPELINE", "IMPORT", "CONSOLIDATION" ],
       "description" : "With --apply: the write authority: HUMAN, HOOK, VERIFIER, AGENT, AGENT_TOOL, FILE_EDIT, PIPELINE, IMPORT, CONSOLIDATION (default HUMAN)."
     }, {
@@ -592,6 +631,7 @@
       "global" : false,
       "takesValue" : true,
       "label" : "TEXT",
+      "valueRequired" : true,
       "description" : "With --apply: why, journalled and certified."
     }, {
       "names" : [ "-h", "--help" ],
@@ -614,6 +654,7 @@
       "global" : false,
       "takesValue" : true,
       "label" : "DIR",
+      "valueRequired" : true,
       "description" : "Write an OKF v0.2 bundle into DIR."
     }, {
       "names" : [ "-h", "--help" ],
@@ -636,6 +677,7 @@
       "global" : false,
       "takesValue" : true,
       "label" : "DIR",
+      "valueRequired" : true,
       "description" : "Read an OKF bundle from DIR."
     }, {
       "names" : [ "-h", "--help" ],
@@ -658,18 +700,21 @@
       "global" : false,
       "takesValue" : true,
       "label" : "ID",
+      "valueRequired" : true,
       "description" : "The erasure request being fulfilled, from the privacy process."
     }, {
       "names" : [ "--issued-by" ],
       "global" : false,
       "takesValue" : true,
       "label" : "WHO",
+      "valueRequired" : true,
       "description" : "Who is performing the erasure, for the certificate (required to erase)."
     }, {
       "names" : [ "--confirm-segment" ],
       "global" : false,
       "takesValue" : true,
       "label" : "TENANT/USER",
+      "valueRequired" : true,
       "description" : "The segment being erased, restated by hand (required to erase)."
     }, {
       "names" : [ "--dry-run" ],
@@ -712,6 +757,7 @@
       "global" : false,
       "takesValue" : true,
       "label" : "MILLIS",
+      "valueRequired" : true,
       "description" : "With --watch: how often the files are compared, in ms (default 1000)."
     }, {
       "names" : [ "-h", "--help" ],
@@ -739,12 +785,14 @@
       "global" : false,
       "takesValue" : true,
       "label" : "DIR",
+      "valueRequired" : true,
       "description" : "The repository's root (default: the current directory)."
     }, {
       "names" : [ "--dir" ],
       "global" : false,
       "takesValue" : true,
       "label" : "PATH",
+      "valueRequired" : true,
       "description" : "The projection directory, relative to the repository (default .memory)."
     }, {
       "names" : [ "-h", "--help" ],
@@ -783,24 +831,28 @@
       "global" : false,
       "takesValue" : true,
       "label" : "QUERY",
+      "valueRequired" : true,
       "description" : "Recall memories for QUERY once, now, as the task's context."
     }, {
       "names" : [ "--context-limit" ],
       "global" : false,
       "takesValue" : true,
       "label" : "N",
+      "valueRequired" : true,
       "description" : "How many memories --context recalls at most (default 10)."
     }, {
       "names" : [ "--parent" ],
       "global" : false,
       "takesValue" : true,
       "label" : "TASK",
+      "valueRequired" : true,
       "description" : "Open the task as a child of the open task TASK."
     }, {
       "names" : [ "--on-unsettled" ],
       "global" : false,
       "takesValue" : true,
       "label" : "RULE",
+      "valueRequired" : true,
       "values" : [ "discard", "promote" ],
       "description" : "What `task end` with no --outcome does with the notes: discard, promote (default discard)."
     }, {
@@ -824,6 +876,7 @@
       "global" : false,
       "takesValue" : true,
       "label" : "TYPE",
+      "valueRequired" : true,
       "description" : "The note's memory type (default semantic)."
     }, {
       "names" : [ "-h", "--help" ],
@@ -856,6 +909,7 @@
       "global" : false,
       "takesValue" : true,
       "label" : "OUTCOME",
+      "valueRequired" : true,
       "values" : [ "ADMITTED", "EXACT_DUPLICATE", "NEAR_DUPLICATE", "SUPERSEDED", "SUPERSESSION_REFUSED", "POSSIBLE_UPDATE", "RETIRED", "EXCISED", "VERIFIED", "REFUSED", "CONFLICT", "GRANT_USED", "ACCESS_DENIED", "EVENT_NO_MATCH", "CONSTRUCTED", "PROPOSAL_ACCEPTED", "FORGET_PREVIEWED", "FORGET_APPLIED", "STALE_SOURCE", "TASK_SETTLED" ],
       "description" : "How the task ended: ADMITTED, EXACT_DUPLICATE, NEAR_DUPLICATE, SUPERSEDED, SUPERSESSION_REFUSED, POSSIBLE_UPDATE, RETIRED, EXCISED, VERIFIED, REFUSED, CONFLICT, GRANT_USED, ACCESS_DENIED, EVENT_NO_MATCH, CONSTRUCTED, PROPOSAL_ACCEPTED, FORGET_PREVIEWED, FORGET_APPLIED, STALE_SOURCE, TASK_SETTLED."
     }, {
@@ -863,12 +917,14 @@
       "global" : false,
       "takesValue" : true,
       "label" : "TEXT",
+      "valueRequired" : true,
       "description" : "Why it failed; recorded with each discarded note."
     }, {
       "names" : [ "--authority" ],
       "global" : false,
       "takesValue" : true,
       "label" : "AUTHORITY",
+      "valueRequired" : true,
       "values" : [ "HUMAN", "HOOK", "VERIFIER", "AGENT", "AGENT_TOOL", "FILE_EDIT", "PIPELINE", "IMPORT", "CONSOLIDATION" ],
       "description" : "Who reported a success, required with --outcome succeeded: HOOK or VERIFIER for a check that ran, AGENT for the agent's own word."
     }, {
@@ -876,18 +932,21 @@
       "global" : false,
       "takesValue" : true,
       "label" : "COMMAND",
+      "valueRequired" : true,
       "description" : "The check that was run, such as the test command."
     }, {
       "names" : [ "--exit-code" ],
       "global" : false,
       "takesValue" : true,
       "label" : "N",
+      "valueRequired" : true,
       "description" : "That check's exit code."
     }, {
       "names" : [ "--report-hash" ],
       "global" : false,
       "takesValue" : true,
       "label" : "HASH",
+      "valueRequired" : true,
       "description" : "A hash of the check's report."
     }, {
       "names" : [ "-h", "--help" ],
@@ -1062,24 +1121,28 @@
       "global" : false,
       "takesValue" : true,
       "label" : "<port>",
+      "valueRequired" : true,
       "description" : "The port to listen on (omit to pick a free port)."
     }, {
       "names" : [ "--data-dir" ],
       "global" : false,
       "takesValue" : true,
       "label" : "DIR",
+      "valueRequired" : true,
       "description" : "Directory for the store (default: $MEMORY_HOME/data)."
     }, {
       "names" : [ "--boot-jar" ],
       "global" : false,
       "takesValue" : true,
       "label" : "JAR",
+      "valueRequired" : true,
       "description" : "Path to the memory-server boot jar (default: $MEMORY_BOOT_JAR or ~/.memory/server/memory-server.jar)."
     }, {
       "names" : [ "--ready-timeout" ],
       "global" : false,
       "takesValue" : true,
       "label" : "SECONDS",
+      "valueRequired" : true,
       "description" : "How long to wait for the server to become ready (default: 30)."
     }, {
       "names" : [ "-h", "--help" ],
@@ -1102,12 +1165,14 @@
       "global" : false,
       "takesValue" : true,
       "label" : "FILE",
+      "valueRequired" : true,
       "description" : "File holding the server's PID (default: $MEMORY_HOME/server.pid)."
     }, {
       "names" : [ "--wait" ],
       "global" : false,
       "takesValue" : true,
       "label" : "SECONDS",
+      "valueRequired" : true,
       "description" : "How long to wait for the process to exit (default: 10)."
     }, {
       "names" : [ "-h", "--help" ],
@@ -1130,24 +1195,28 @@
       "global" : false,
       "takesValue" : true,
       "label" : "DIR",
+      "valueRequired" : true,
       "description" : "The local-file floor's root (memory.server.storage.path)."
     }, {
       "names" : [ "--prefix" ],
       "global" : false,
       "takesValue" : true,
       "label" : "PREFIX",
+      "valueRequired" : true,
       "description" : "The scope's key prefix (default: memory/, as memory.server.storage.prefix)."
     }, {
       "names" : [ "--generation" ],
       "global" : false,
       "takesValue" : true,
       "label" : "N",
+      "valueRequired" : true,
       "description" : "The generation to copy; omitted, the retained generations are listed."
     }, {
       "names" : [ "--target" ],
       "global" : false,
       "takesValue" : true,
       "label" : "DIR",
+      "valueRequired" : true,
       "description" : "An empty directory to copy the generation into, then read with --store."
     }, {
       "names" : [ "-h", "--help" ],

@@ -158,12 +158,14 @@ final class RemoteBackend implements Backend {
 
   @Override
   public List<CliRecord> recall(Recall request) {
+    settings.requireRetrieval();
     return records(send("POST", "/api/v1/memories/search", searchBody(request), Map.of()).data());
   }
 
   /** {@code POST /api/v1/memories/search} with {@code explain: true} (#71). */
   @Override
   public List<Explained> recallExplained(Recall request) {
+    settings.requireRetrieval();
     var body = searchBody(request);
     body.put("explain", true);
     var explained = new ArrayList<Explained>();
@@ -548,6 +550,9 @@ final class RemoteBackend implements Backend {
   /** {@code POST /api/v1/tasks}. */
   @Override
   public TaskBegun beginTask(TaskBegin request) {
+    if (request.contextQuery().isPresent()) {
+      settings.requireRetrieval();
+    }
     var body = principalBody();
     request.parent().ifPresent(parent -> body.put("parentTaskId", parent));
     request

@@ -52,6 +52,12 @@ final class ConfigCommand extends SubCommand {
     if (showSource) {
       fields.put("sources", settings.sources());
     }
+    // An invalid retrieval setting refuses only the commands that recall; config names it (#626).
+    var invalid = new LinkedHashMap<String, String>();
+    settings.invalid().forEach((key, refusal) -> invalid.put(key, refusal.getMessage()));
+    if (!invalid.isEmpty()) {
+      fields.put("invalid", invalid);
+    }
     Map<String, Object> backendFields = null;
     if (!local) {
       backendFields =
@@ -81,6 +87,14 @@ final class ConfigCommand extends SubCommand {
                   });
             });
     var text = new StringBuilder(CliDocument.columns(rows, ""));
+    if (!settings.invalid().isEmpty()) {
+      text.append("\n\ninvalid (refuses the commands that recall)\n");
+      var invalid = new ArrayList<String[]>();
+      settings
+          .invalid()
+          .forEach((key, refusal) -> invalid.add(new String[] {key, refusal.getMessage()}));
+      text.append(CliDocument.columns(invalid, "  "));
+    }
     if (backend != null) {
       text.append("\n\nbackend  ")
           .append(backend.get("mode"))

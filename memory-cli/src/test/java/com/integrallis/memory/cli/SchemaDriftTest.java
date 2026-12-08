@@ -45,6 +45,31 @@ class SchemaDriftTest {
         .isEqualTo(generated);
   }
 
+  /**
+   * #626 item 2: {@code takesValue} alone said {@code --rerank} needs a value, though its value is
+   * optional ({@code arity = "0..1"}). Every option that takes a value also says whether it needs
+   * one, as its arity does.
+   */
+  @Test
+  void anOptionalValueIsReportedAsOptional() throws Exception {
+    var schema = CliRun.in(home, "schema").json();
+    var root = schema.get("commands").get(0);
+    for (var option : root.get("options")) {
+      var name = option.get("names").get(0).asString();
+      if (option.get("takesValue").asBoolean()) {
+        assertThat(option.has("valueRequired")).as(name).isTrue();
+      } else {
+        assertThat(option.has("valueRequired")).as(name).isFalse();
+      }
+      if (name.equals("--rerank")) {
+        assertThat(option.get("valueRequired").asBoolean()).as(name).isFalse();
+      }
+      if (name.equals("--fusion")) {
+        assertThat(option.get("valueRequired").asBoolean()).as(name).isTrue();
+      }
+    }
+  }
+
   @Test
   void theReferenceDocumentsEveryCommandAndOptionAndNothingElse() throws Exception {
     var reference = Files.readString(DOCS.resolve("README.md"));

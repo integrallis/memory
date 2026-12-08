@@ -121,7 +121,13 @@ final class EmbeddedBackend implements Backend {
     this.isolation = isolation(env.variables());
     this.taskOutcomeGate = flag(env.variables(), "MEMORY_TASKS_OUTCOME_GATE");
     this.erasureEnabled = flag(env.variables(), ERASURE_ENABLED);
-    this.retrieval = RetrievalOptions.of(settings);
+    // An invalid retrieval setting refuses only the commands that recall (#626): each recall entry
+    // point below calls requireRetrieval before opening, so a store opened for any other command
+    // never recalls with the defaults it is built with here.
+    this.retrieval =
+        settings.invalid().isEmpty()
+            ? RetrievalOptions.of(settings)
+            : RetrievalOptions.of(new Settings(Map.of(), Map.of()));
   }
 
   /** Turns embedded erasure on, as memory.server.erasure.enabled turns the server's route on. */
@@ -218,7 +224,9 @@ final class EmbeddedBackend implements Backend {
     reported.put("taskOutcomeGate", String.valueOf(taskOutcomeGate));
     reported.put("erasure", erasureEnabled ? "enabled" : "disabled");
     // Fusion, rerank and the gates (#468), under the keys memory-server's /config uses.
-    reported.putAll(retrieval.reported(env.rerankers().name()));
+    if (settings.invalid().isEmpty()) {
+      reported.putAll(retrieval.reported(env.rerankers().name()));
+    }
     if (Files.isDirectory(store)) {
       // The erasure ledger (#317), the same keys memory-server reports; read without a writer.
       var purge = open(false, false).erasurePurge();
@@ -321,6 +329,7 @@ final class EmbeddedBackend implements Backend {
 
   @Override
   public List<CliRecord> recall(Recall request) {
+    settings.requireRetrieval();
     var memory = open(false, true);
     return memory
         .recall(
@@ -338,6 +347,7 @@ final class EmbeddedBackend implements Backend {
   /** As memory-server's search with {@code explain: true} (#71): the same recall, traced. */
   @Override
   public List<Explained> recallExplained(Recall request) {
+    settings.requireRetrieval();
     var memory = open(false, true);
     var trace = new com.integrallis.memory.core.RecallTrace();
     return memory
@@ -779,6 +789,9 @@ final class EmbeddedBackend implements Backend {
    */
   @Override
   public TaskBegun beginTask(TaskBegin request) {
+    if (request.contextQuery().isPresent()) {
+      settings.requireRetrieval();
+    }
     var memory = open(true, request.contextQuery().isPresent());
     var options = com.integrallis.memory.facade.TaskOptions.defaults();
     if (request.contextQuery().isPresent()) {
@@ -940,6 +953,8 @@ final class EmbeddedBackend implements Backend {
    * #close}.
    */
   Memory openForServing() {
+    // The served tools include memory_search, so serving is a command that recalls (#626).
+    settings.requireRetrieval();
     return open(true, true);
   }
 

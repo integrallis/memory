@@ -148,6 +148,8 @@ final class SchemaCommand extends SubCommand {
     entry.put("takesValue", option.arity().max() > 0);
     if (option.arity().max() > 0) {
       entry.put("label", option.paramLabel());
+      // An optional value (arity 0..1, --rerank) takes a value without needing one (#626).
+      entry.put("valueRequired", option.arity().min() > 0);
     }
     putCandidates(entry, option);
     entry.put("description", String.join(" ", option.description()));
