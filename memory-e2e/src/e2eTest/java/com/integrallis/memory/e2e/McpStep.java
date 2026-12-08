@@ -18,6 +18,7 @@ package com.integrallis.memory.e2e;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.modelcontextprotocol.client.McpClient;
+import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.client.transport.ServerParameters;
 import io.modelcontextprotocol.client.transport.StdioClientTransport;
 import io.modelcontextprotocol.json.McpJsonDefaults;
@@ -44,7 +45,14 @@ import java.util.Map;
  *     embedder: COORDINATE           # optional --embedder; the launcher's default otherwise
  *     readOnly: false                # optional --read-only
  *     via: cli                       # optional: the command line's `memory mcp` instead (#46)
+ *     via: http                      # optional: the running server's /api/v1/mcp instead (#46)
  * </pre>
+ *
+ * <p>With {@code via: http} nothing is launched and the server keeps running: the SDK's Streamable
+ * HTTP client calls the server's MCP endpoint ({@code memory.server.mcp.enabled}) with the step's
+ * credential ({@code as: <actor>}, or the server's token), {@code user} sent as the {@code userId}
+ * query parameter and {@code tenant}, when given, as {@code namespace}. {@code embedder} and {@code
+ * readOnly} are refused there.
  *
  * <p>With {@code via: cli} the process is the installed {@code memory} command line ({@code
  * :memory-cli:installDist}), started as {@code memory --store <data dir> --tenant T --user U mcp
@@ -123,7 +131,52 @@ final class McpStep {
     }
     var parameters =
         ServerParameters.builder(launcher.toString()).args(command(args, dataDir)).build();
-    var transport = new StdioClientTransport(parameters, McpJsonDefaults.getMapper());
+    return call(new StdioClientTransport(parameters, McpJsonDefaults.getMapper()), tool, args);
+  }
+
+  /** The running server's MCP endpoint path, {@code McpHttpEndpoint.PATH} in memory-server. */
+  static final String ENDPOINT = "/api/v1/mcp";
+
+  /** The endpoint and query a {@code via: http} step calls. */
+  static String endpoint(JsonNode args) {
+    var user = args.path("user").asText("");
+    if (user.isBlank()) {
+      throw new IllegalArgumentException("an mcp step needs user; read " + args);
+    }
+    if (!args.path("embedder").asText("").isBlank() || args.has("readOnly")) {
+      throw new IllegalArgumentException(
+          "an mcp step via http takes no embedder or readOnly; read " + args);
+    }
+    var query = new StringBuilder("?userId=").append(encode(user));
+    var tenant = args.path("tenant").asText("");
+    if (!tenant.isBlank()) {
+      query.append("&namespace=").append(encode(tenant));
+    }
+    return ENDPOINT + query;
+  }
+
+  /** Calls one tool through the running server's MCP endpoint, as {@code http}'s credential. */
+  static ServerClient.Response overHttp(JsonNode args, ServerClient http) {
+    var tool = args.path("tool").asText("");
+    if (tool.isBlank()) {
+      throw new IllegalArgumentException("an mcp step needs tool; read " + args);
+    }
+    var request = java.net.http.HttpRequest.newBuilder();
+    http.token().ifPresent(token -> request.header("Authorization", "Bearer " + token));
+    var transport =
+        HttpClientStreamableHttpTransport.builder(http.base())
+            .endpoint(endpoint(args))
+            .requestBuilder(request)
+            .build();
+    return call(transport, tool, args);
+  }
+
+  private static String encode(String value) {
+    return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  private static ServerClient.Response call(
+      io.modelcontextprotocol.spec.McpClientTransport transport, String tool, JsonNode args) {
     try (var client = McpClient.sync(transport).requestTimeout(Duration.ofMinutes(10)).build()) {
       client.initialize();
       var tools = client.listTools().tools().stream().map(McpSchema.Tool::name).toList();

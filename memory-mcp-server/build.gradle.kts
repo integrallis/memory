@@ -2,9 +2,9 @@
 // MCP Java SDK (io.modelcontextprotocol.sdk:mcp, MIT) as a runnable server (#46). memory-mcp stays
 // SDK-free; the SDK enters here and nowhere below.
 //
-// Transport: stdio only. The SDK's streamable-HTTP server transport (mcp-core 2.1.0,
-// HttpServletStreamableServerTransportProvider) is an HttpServlet over a provided-scope
-// jakarta.servlet-api, so serving HTTP means adding a servlet container this module does not have.
+// Transports: stdio here (McpMemoryServerMain). The same McpMemoryServer also builds on the SDK's
+// Streamable HTTP transport; memory-server mounts it (HttpServletStreamableServerTransportProvider)
+// in its own servlet container behind its credential auth, so this module needs no container.
 //
 // Held to the library gates (Spotless, SpotBugs, javadoc) but not in publishedModuleNames: it is a
 // runnable binding, and whether it ships to Central is decided with the first release that wants

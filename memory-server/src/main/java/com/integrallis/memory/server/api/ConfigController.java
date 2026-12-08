@@ -119,6 +119,10 @@ public class ConfigController {
           com.integrallis.memory.server.access.RouteCredentials>
       delegatedCredentials;
 
+  /** MCP over HTTP (#46), present only while {@code memory.server.mcp.enabled} mounts it. */
+  @org.springframework.beans.factory.annotation.Autowired
+  private ObjectProvider<com.integrallis.memory.server.mcp.McpHttpEndpoint> mcpEndpoint;
+
   /** {@code memory.server.storage.*} (#61), for the locations the floor itself does not know. */
   @org.springframework.beans.factory.annotation.Autowired
   private ObjectProvider<com.integrallis.memory.server.ObjectStorage.Settings> objectStorage;
@@ -314,6 +318,11 @@ public class ConfigController {
     config.put("callerPrincipal", caller.principal().orElse("asserted"));
     config.put("callerKeyId", caller.keyId().orElse("none"));
     config.put("callerTenants", String.join(",", new java.util.TreeSet<>(caller.tenants())));
+    // MCP over HTTP (#46): whether the Streamable HTTP endpoint is mounted, and where.
+    var mcp = mcpEndpoint.getIfAvailable() != null;
+    config.put("mcp", String.valueOf(mcp));
+    config.put(
+        "mcpEndpoint", mcp ? com.integrallis.memory.server.mcp.McpHttpEndpoint.PATH : "none");
     config.put("retrieval", retrieval.describe());
     config.put("graphHops", String.valueOf(retrieval.graphHops()));
     config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));

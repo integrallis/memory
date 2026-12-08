@@ -4,6 +4,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- memory-server can serve MCP over HTTP (#46): with `memory.server.mcp.enabled=true`
+  (`MEMORY_MCP_ENABLED`, off by default) `/api/v1/mcp` is a Streamable HTTP endpoint on the MCP
+  Java SDK's servlet transport, serving the stdio server's tool catalog and projection resources
+  through the same `McpMemoryServer` (memory-mcp-server), behind the server's bind and credential
+  auth. Under `auth=principals` a connection acts for its credential (optional `namespace` and
+  `userId` query parameters, 403 beyond the credential); a session belongs to the credential that
+  opened it. Off, the path answers 404; `/api/v1/config` reports `mcp` and `mcpEndpoint`; start is
+  refused with the setting on and a tools or projection surface off. `McpMemoryServer.Builder`
+  gains `callers`, `callScope` and a Streamable-transport `build`. Tests:
+  `McpHttpEndpointTest` (SDK HTTP client lists tools and resources, tool names equal the stdio
+  server's, store and search as a credential, 401/403/404 refusals, session bound to its
+  credential, off by default), e2e scenario 252 (`mcp-over-http-acts-as-the-credential`, new `mcp`
+  step `via: http`), `McpStepTest.viaHttpItCallsTheServersEndpointForTheUserAndTenant`.
+
 - New record `benchmark-results/2026-12-08-277-c11-fold-at-latest-event` (#277 C11, second
   follow-up): **PASS** under its frozen rule. It is pre-registered like the earlier C11 records,
   with one change from #620: the consolidation pass runs after each case's latest event, so every

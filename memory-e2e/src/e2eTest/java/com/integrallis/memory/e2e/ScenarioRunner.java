@@ -591,6 +591,10 @@ final class ScenarioRunner {
       // memory-mcp-server over stdio against the stopped server's data directory (McpStep); the
       // server is started again on the same directory and environment afterwards.
       case "mcp" -> {
+        if (args.path("via").asText("").equals("http")) {
+          // The running server's own MCP endpoint (#46): no restart, the step's credential.
+          yield McpStep.overHttp(args, http);
+        }
         var answer = new ServerClient.Response[1];
         var step =
             args.path("via").asText("").equals("cli")

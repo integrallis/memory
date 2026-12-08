@@ -127,6 +127,15 @@ memory:
     surfaces:
       tools: ${MEMORY_SURFACES_TOOLS:true}
       projection: ${MEMORY_SURFACES_PROJECTION:true}
+    mcp:
+      # MCP over HTTP (#46): the stdio server's tool catalog and projection resources (memory-mcp-
+      # server) on the MCP Streamable HTTP transport at /api/v1/mcp, behind the same bind and
+      # credential auth as every route. Under auth=principals the optional namespace and userId
+      # query parameters are narrowed against the credential (default: its one tenant, its own
+      # id); under the bootstrap token userId is required. Off by default: the path then answers
+      # 404. Refused at start while either surface above is off. /api/v1/config reports mcp and
+      # mcpEndpoint.
+      enabled: ${MEMORY_MCP_ENABLED:false}
     admission:
       policy:
         # Who may write (#22). Every write carries a WriteAuthority -- HUMAN, HOOK, VERIFIER, AGENT,
