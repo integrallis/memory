@@ -105,6 +105,39 @@ class TaskStatusAtTheStoreTest {
     assertThat(store.get(SCOPE, "t2")).isPresent();
   }
 
+  /**
+   * Review of #643: an unchanged status is exempt only on a real replacement of a task. Naming a
+   * semantic note with the same status under {@code supersedes}, or superseding such a note with a
+   * task, does not exempt the task's unreadable status.
+   */
+  @Test
+  void anotherTypesStatusOrASupersedesMarkerExemptsNothing() {
+    admit(
+        MemoryRecord.create(
+            "note",
+            SCOPE,
+            "semantic",
+            "The rotation runbook is a draft.",
+            Map.of("authority", "HUMAN", "status", "draft"),
+            T0));
+    var marked =
+        MemoryRecord.create(
+            "t-marked",
+            SCOPE,
+            AgentTypes.TASK,
+            "Rotate the key.",
+            Map.of(
+                "authority", "HUMAN", "taskId", "rotate", "status", "draft", "supersedes", "note"),
+            T0);
+    assertThatThrownBy(() -> admit(marked)).isInstanceOf(IllegalArgumentException.class);
+    assertThat(store.get(SCOPE, "t-marked")).isEmpty();
+
+    assertThatThrownBy(() -> supersede("note", task("t-over", "Rotate the key.", "draft", T1)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(store.get(SCOPE, "note").orElseThrow().validity().isOpenValidity()).isTrue();
+    assertThat(store.get(SCOPE, "t-over")).isEmpty();
+  }
+
   @Test
   void anUpdateThatLeavesALegacyStatusAloneIsNotRefused() {
     // Stored before the check, through the engine's direct write (which bypasses admission).

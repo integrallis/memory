@@ -13,14 +13,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
   longer take a sequence of their own: each shares the segment's last assigned sequence, so a line
   a caller cannot see leaves no gap in the sequences it can (a hidden id left a gap of 2 per probe
   where an absent id left none); a reader resuming "after sequence N" does not get the read-side
-  lines numbered N. Gaps left by hidden decision lines are #653. The line keeps the read-side
+  lines numbered N. Gaps left by hidden decision lines are #653. A dreaming proposal's basis counted
+  every journal line and record of the segment, refusals and hidden records included, and was
+  returned to the caller: the dreaming routes now leave the basis's `hash`, `records` and
+  `journalEntries` out of the proposal JSON they return, and `basis` and `records` out of their
+  summaries; the store keeps them, and acceptance still compares `state` (`docs/dreaming.md`,
+  `DreamingBasisProbeHttpTest`; e2e scenario 06 no longer asserts `data.records`). The line keeps the read-side
   record id, so the segment's state hash is unchanged; the operator's journal file now names the
   refused record. A task's `status` key is also the authored lifecycle's: every admission (REST,
   the facade, MCP, OKF import, a library caller of `MemoryStore.admit`/`supersede`) whose task
   status is being set to something other than `open`, `in-progress` or `done` is refused with
   `IllegalArgumentException` before anything is written, a 400 over REST (was 201, and
   `deprecated` changed the task's lifecycle); a status left as the replaced version holds it is not
-  checked, so a task stored earlier with an unreadable status can still be updated
+  checked, so a task stored earlier with an unreadable status can still be updated (only when the
+  version the caller closes is itself a task; a `supersedes` marker or a record of another type
+  exempts nothing)
   (`TaskStatusValidationHttpTest`, `TaskStatusAtTheStoreTest`). At most
   `MemoryStore.QUEUED_PLANS_PER_SEGMENT` (32) consolidation plans are held per segment; queueing
   another drops the segment's first-queued plan, never the one just queued, and closes its review
