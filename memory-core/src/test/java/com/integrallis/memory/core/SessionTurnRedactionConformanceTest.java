@@ -50,6 +50,7 @@ class SessionTurnRedactionConformanceTest {
   private static final Set<String> APPLY =
       Set.of(
           "append/3",
+          "append/4",
           "appendTurn/3",
           "appendTurn/4",
           "setSystemMessage/3",

@@ -100,6 +100,8 @@ class MoveStagedProvenanceTest {
         MemoryGovernor.none(),
         T1,
         true,
+        com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         MemoryStore.CandidateAccess.system("test: writes the engine directly"));
   }
 

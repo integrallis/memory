@@ -965,6 +965,8 @@ public final class DerivedLeakSweep {
               MemoryGovernor.none(),
               now,
               true,
+              com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+              com.integrallis.memory.api.provenance.Trust.REPORTED,
               MemoryStore.CandidateAccess.system("derived-leak: the session path's own promotion"));
       counts.merge("factsPromoted", promoted.admitted(), Integer::sum);
 

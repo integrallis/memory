@@ -212,6 +212,8 @@ class LangChain4jAdaptersTest {
             MemoryGovernor.none(),
             T0,
             true,
+            com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                 "test: writes the engine directly"));
     assertThat(promoted.admitted()).isEqualTo(1);
@@ -859,6 +861,8 @@ class LangChain4jAdaptersTest {
             MemoryGovernor.none(),
             T0,
             true,
+            com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                 "test: writes the engine directly"));
     assertThat(promoted.admitted()).isEqualTo(1);

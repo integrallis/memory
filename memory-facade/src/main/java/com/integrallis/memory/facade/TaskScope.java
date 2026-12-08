@@ -402,8 +402,11 @@ public final class TaskScope implements AutoCloseable {
     synchronized (memory.taskLock()) {
       requireNoOutcome("note in");
       memory.requireWritable(who, session, "note in task");
-      memory.sessions().stage(session, record, memory.now());
-      return record;
+      // Held as its writer's source is (#651 review): a note keeps its author's trust, whoever
+      // reports the task's outcome.
+      var held = memory.heldAsWriter(who, record);
+      memory.sessions().stage(session, held, memory.now());
+      return held;
     }
   }
 

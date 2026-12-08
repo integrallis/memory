@@ -222,6 +222,8 @@ public final class WorkbenchScenarios {
             MemoryGovernor.none(),
             tick(),
             true,
+            com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                 "demo: writes the engine directly"));
     System.out.println(

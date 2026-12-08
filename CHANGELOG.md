@@ -14,13 +14,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
   is stamped with the level the writer's source earns when that level is below REPORTED, and never
   raised (raising stays bound to the `X-Trust-Credential` grant). memory-server supplies its
   policy's answer for the request's own source; the default is REPORTED for everyone, so an
-  embedded library, the CLI and memory-mcp-server behave as before. `WorkingMemorySessions.promote`
-  takes the level as `unstatedTrust`. `TrustPolicy.stripDeclaredTrust` is deleted (#448): no
+  embedded library, the CLI and memory-mcp-server behave as before. Security review of #655: a
+  promotion is held as its author was, not only as its promoter is. A turn appended through
+  `Memory.append(Principal, ...)` records its writer's level in the session
+  (`WorkingMemorySessions.TURN_TRUST_PREFIX`), extraction stamps it on what it stages from the
+  turn, a task note is stamped when it is staged, and promotion takes the weaker of that and the
+  promoter's level (`WorkingMemorySessions.promote(..., unstated, unstatedTrust, view)`, now the
+  only public promote; the seven-argument overload that hard-coded REPORTED is deleted and its
+  callers name both). `POST /api/v1/okf/import` admits at the weaker of the `okf-import` source's
+  level and the importer's, so a held importer is not released by a bundle; okf-import's level
+  stays the ceiling. A dreaming pattern note restating a source held below REPORTED carries the
+  source's trust (it carried none, so it read as REPORTED). `TrustPolicy.stripDeclaredTrust` is deleted (#448): no
   surface can state trust (bodies and parameters refuse unknown fields, agent-type `metadata` takes
   only each type's fields, MCP tools refuse undeclared arguments, OKF `trust:` is kept as
   `okf.trust`, a projection edit drops `trust`, `trustRaisedBy` and `verified`), so it had nothing
   to strip; its allowlist entry is gone. Tests: `PolicyTrustOnEveryWriteRouteHttpTest`
-  (memory-server, every write route), `WriterTrustTest` (memory-facade, every caller write path),
+  (memory-server, every write route, including the OKF import), `WriterTrustTest` (memory-facade,
+  every caller write path), `PromotionAttributionTest` (memory-facade, different principals
+  staging and promoting), `DreamStageAblationTest#aPatternNoteIsNotBelievedMoreThanItsSource`,
   `StatedTrustCliTest`, `SessionStatedTrustTest` (Spring AI sessions), `ChatMemoryStatedTrustTest`
   (LangChain4j) and `McpMemoryServerTest#aWritingToolRefusesStatedTrustByNameAndWritesNothing`.
 - `POST /api/v1/projection/sync` refuses a mass retraction unless the request confirms it (#623;

@@ -397,7 +397,7 @@ public final class Memory implements AutoCloseable {
    * (memory-server's {@code X-Trust-Credential}). A record that states a trust is the surface's
    * assignment and is left as it is; no shipped surface lets a request state one.
    */
-  private MemoryRecord heldAsWriter(Principal who, MemoryRecord record) {
+  MemoryRecord heldAsWriter(Principal who, MemoryRecord record) {
     if (record.metadata().containsKey(com.integrallis.memory.api.provenance.Trust.TRUST_KEY)) {
       return record;
     }
@@ -1977,7 +1977,9 @@ public final class Memory implements AutoCloseable {
     secured.requireComponents(
         ownerOf(session, sessions.get(session, clock.instant())),
         "session " + session.sessionId().orElse("?"));
-    append(session, message);
+    // The turn keeps its writer's trust (#651 review): what is extracted from it is held as its
+    // author was, whoever promotes it.
+    sessions.append(session, message, clock.instant(), writerTrustFor(who, session));
   }
 
   /**
@@ -3020,6 +3022,13 @@ public final class Memory implements AutoCloseable {
     if (!validation.errors().isEmpty()) {
       throw new com.integrallis.memory.core.okf.OkfValidator.InvalidBundleException(validation);
     }
+    // The import's own level is the ceiling (#454 review); an importer whose source is held below
+    // REPORTED lowers it to its own (#651 review), so a bundle is no way around the hold.
+    var held = writerTrustFor(who, scope);
+    var admitted =
+        held.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0
+            ? trust.and(held)
+            : trust;
     return com.integrallis.memory.core.okf.OkfImport.importBundle(
         engine,
         scope,
@@ -3028,7 +3037,7 @@ public final class Memory implements AutoCloseable {
         admission,
         clock.instant(),
         new com.integrallis.memory.core.okf.OkfImport.Access(
-            record -> secured.admissible(who, record), secured.viewOf(who), trust));
+            record -> secured.admissible(who, record), secured.viewOf(who), admitted));
   }
 
   /** A record's verification events, oldest first (#51), read as the caller. */
