@@ -21,6 +21,15 @@ auditor asks about are journalled too (`GRANT_USED`, `ACCESS_DENIED`, #83).
 | `detail` | yes | a short human-readable reason |
 | `agent` | when there is one | the agent that produced the line (#307): the agent component of the scope the memory, staged memory or task was written under. Journal reads use it under agent privacy ([agent-isolation.md](agent-isolation.md#the-journal)); lines written before it existed carry none |
 
+A reader is shown only the lines it may see ([agent-isolation.md](agent-isolation.md#the-journal)),
+but `seq` is numbered over every line of the segment, so the gaps between the sequences a reader
+sees count the decision lines it was not shown (#653, owner decision to keep the format stable). A
+gap discloses activity counts only: that N decisions about records hidden from the reader happened
+between two lines it can see. It never discloses which ids or what content; no line a reader is
+shown names a record it may not read (`HiddenIdJournalProbeTest`). Read-side lines (`ACCESS_DENIED`,
+`GRANT_USED`, withheld reads) share the sequence of the last decision and leave no gap (#643), so a
+probe for an id cannot tell a hidden id from an absent one.
+
 Keys appear in the order above. A field that changes meaning bumps `v`; an added field does not, but
 the committed fixture (`memory-core/src/test/resources/journal/v1-fixture.ndjson`) must round-trip
 byte for byte (`JournalFormatV1Test`), so an encoding change is caught either way.

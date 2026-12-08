@@ -111,6 +111,10 @@ record, and to the agent that wrote the candidate, which sees its own refusal wh
 record or not. A user's or service's refusal line names no writer, so only the record's readers see
 it; the writer's own answer already said the id was taken.
 
+Sequences are numbered per segment over every line, visible or not, so a reader can count the
+lines it was not shown from the gaps in the `seq` values it sees: activity counts, never ids or
+content ([journal-format.md](journal-format.md), #653).
+
 A line's `agent` is the agent component of the scope its memory, staged memory or task was written
 under ([journal-format.md](journal-format.md)). An excluded agent is shown nothing of such a line,
 neither its claim (`subject`, `predicate`) nor its existence. Lines written before the field

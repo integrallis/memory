@@ -109,6 +109,85 @@ class HiddenIdJournalProbeTest {
     }
   }
 
+  /**
+   * #653, owner decision 2026-12-08: sequences stay per segment, so the gap between two lines a
+   * reader sees counts the decision lines it was not shown, and that count is all it discloses. Two
+   * decisions about a record above the reader's clearance (its admission and its invalidation)
+   * happen between two markers: the reader's sequences jump by exactly that many, and no line it
+   * can see, by {@code journal} or by {@code journalHistory}, carries the hidden record's id or any
+   * part of its content.
+   */
+  @Test
+  void aHiddenDecisionDisclosesOnlyACountGapNeverItsIdOrContent() {
+    var lines = new ArrayList<AdmissionJournal.Entry>();
+    try (var memory = Memory.builder().embedder(DISTINCT).build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      var user = Principal.user("dana", "acme");
+      var service = Principal.service("svc", "acme", "dana");
+      var hiddenId = "hidden-ledger-7";
+      var hiddenContent = "Page the night desk at 415-555-0177.";
+
+      var s0 = marker(memory, user, service, "marker-0", "The kettle is in the kitchen.");
+      var before = lines.size();
+      memory.remember(
+          user,
+          MemoryRecord.create(
+              hiddenId,
+              SCOPE,
+              MemoryType.SEMANTIC,
+              hiddenContent,
+              Map.of("authority", "HUMAN"),
+              Instant.parse("2026-12-01T00:00:00Z")));
+      assertThat(memory.get(service, SCOPE, hiddenId)).as("above the clearance").isEmpty();
+      assertThat(memory.invalidate(user, SCOPE, hiddenId, InvalidationReason.RETRACTED)).isTrue();
+      // The service's refused read journals an ACCESS_DENIED line too, which shares the last
+      // decision's sequence (#643): only the decisions take sequences.
+      var hiddenLines =
+          lines.subList(before, lines.size()).stream()
+              .mapToLong(AdmissionJournal.Entry::sequence)
+              .distinct()
+              .count();
+      var s1 = marker(memory, user, service, "marker-1", "The bike is in the shed.");
+      var s2 = marker(memory, user, service, "marker-2", "The ladder is in the garage.");
+
+      assertThat(hiddenLines)
+          .as("the hidden record's admission and invalidation took a sequence each")
+          .isEqualTo(2);
+      assertThat((s1 - s0) - (s2 - s1))
+          .as("the gap counts the hidden decision lines")
+          .isEqualTo(hiddenLines);
+
+      var seen =
+          new ArrayList<AdmissionJournal.Entry>(memory.journal(service, SCOPE).orElseThrow());
+      seen.addAll(memory.journalHistory(service, SCOPE, hiddenId).orElseThrow());
+      for (var marker : java.util.List.of("marker-0", "marker-1", "marker-2")) {
+        seen.addAll(memory.journalHistory(service, SCOPE, marker).orElseThrow());
+      }
+      assertThat(memory.journalHistory(service, SCOPE, hiddenId).orElseThrow()).isEmpty();
+      for (var line : seen) {
+        var shown =
+            String.join(
+                "|",
+                line.recordId(),
+                line.otherId().orElse(""),
+                line.subject().orElse(""),
+                line.predicate().orElse(""),
+                line.detail(),
+                line.toJsonLine());
+        assertThat(shown)
+            .as("a line the reader sees: " + line)
+            .doesNotContain(hiddenId)
+            .doesNotContain("night desk")
+            .doesNotContain("415-555-0177");
+      }
+      // The lines exist, and a reader who may read the record sees them.
+      assertThat(memory.journalHistory(user, SCOPE, hiddenId).orElseThrow())
+          .filteredOn(line -> line.recordId().equals(hiddenId))
+          .extracting(AdmissionJournal.Entry::outcome)
+          .contains(AdmissionJournal.Outcome.ADMITTED, AdmissionJournal.Outcome.RETIRED);
+    }
+  }
+
   /** Writes a marker as the user and answers its line's sequence as the service sees it. */
   private static long marker(
       Memory memory, Principal user, Principal service, String id, String text) {

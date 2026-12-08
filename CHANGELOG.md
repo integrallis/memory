@@ -4,6 +4,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Journal sequence numbers stay per segment, and the docs now say what that discloses (#653, owner
+  decision): the gaps between the `seq` values a reader sees count the decision lines it was not
+  shown, which is a disclosure of activity counts only, never of ids or content. The statement is in
+  `docs/journal-format.md`, `docs/agent-isolation.md` (the journal) and the `sequence` javadoc of
+  `AdmissionJournal.Entry`; the line format is unchanged. Test:
+  `HiddenIdJournalProbeTest.aHiddenDecisionDisclosesOnlyACountGapNeverItsIdOrContent` (two
+  decisions about a record above the reader's clearance widen the reader's sequence gap by exactly
+  two, and no line it sees by `journal` or `journalHistory` carries the record's id or content).
 - memory-server can serve MCP over HTTP (#46): with `memory.server.mcp.enabled=true`
   (`MEMORY_MCP_ENABLED`, off by default) `/api/v1/mcp` is a Streamable HTTP endpoint on the MCP
   Java SDK's servlet transport, serving the stdio server's tool catalog and projection resources
