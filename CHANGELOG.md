@@ -4,6 +4,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- `AutoFallbackFactExtractor` is deleted (#394). It had no caller, so the server never fell back
+  from local to hosted extraction; hosted extraction stays an explicit opt-in through
+  `memory.server.facts.model` with a provider prefix, decided once in
+  `MemoryServerConfig.factExtractor`. Its unit test `AutoFallbackFactExtractorTest` is deleted with
+  it. New test: `LocalByDefaultTest.aFailingLocalExtractorNeverReachesAHostedProvider` boots the
+  server with a local `facts.model` whose model fails every call, with and without
+  `memory.facts.fail-on-error`, and checks that the local extractor was called, no hosted extractor
+  was requested and `HostedModels.constructed()` did not move.
 - The MemoryAgentBench harness's summary tier (`run_memory_bench.py --lru-mode tier`) now reads
   every readable lane's `summary.global` instead of one (#631). Since #630 a segment holds one global
   per access group; the harness asked for one with limit 1 and silently dropped the other lanes'. It
