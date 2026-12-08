@@ -4,6 +4,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- `CompactionTest.claimBearingEpisodesAreNotFoldedAndEachIsRecalledAsItself` replaces
+  `claimsAreSkippedDuringConsolidation` (#277). The old test stored its claim as `semantic`, which
+  the episodic-only type rule already keeps out of `consolidateOlderThan`, so it passed even with
+  the claim rule (`Compaction.java`, the `!isClaim` filter) removed. The new test stores episodic
+  claims beside plain episodes and checks that after the pass each claim is current, recall returns
+  it as itself (id, content, claim metadata), and the one summary's `derivedFrom` lists only the
+  plain episodes; with the claim filter removed it fails (5 folded instead of 3). Test only; no
+  behaviour change.
+
 - An invalid retrieval setting refuses only the commands that recall (#626 item 5, owner decision
   2026-12-08). An invalid `MEMORY_RETRIEVAL_FUSION`, `MEMORY_RERANK`, `MEMORY_RERANK_DIFFICULTY_GATE`
   or `MEMORY_RETRIEVAL_INTENT_GATE` (or the same flag or profile key), a gate without rerank, and
