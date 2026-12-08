@@ -1,4 +1,15 @@
 {
+  "reflection": [
+    {
+      "type": "com.integrallis.memory.cli.RetrievalOptions$RerankPreprocessor",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    }
+  ],
   "foreign": {
     "downcalls": [
       {

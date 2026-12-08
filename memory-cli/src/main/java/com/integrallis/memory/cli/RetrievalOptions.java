@@ -160,8 +160,9 @@ record RetrievalOptions(
         return false;
       }
       var next = args.peek();
-      var spelling = next.strip().toLowerCase(Locale.ROOT);
-      if (spelling.equals("true") || spelling.equals("false")) {
+      // Unstripped: picocli takes exactly true or false (any case) as the value, so a padded one
+      // (" false", "false\r" from a file or a CRLF script) is not the value and is refused below.
+      if (next.equalsIgnoreCase("true") || next.equalsIgnoreCase("false")) {
         return false; // picocli takes these as the value itself
       }
       try {
@@ -176,9 +177,9 @@ record RetrievalOptions(
               + FLAGS.get(RERANK)
               + "="
               + next
-              + "; apart from the flag only true or false is read as its value, so '"
+              + "; given as a separate argument only true or false is read as its value, so '"
               + next
-              + "' would be read as the query with rerank on");
+              + "' would be read as the next argument, with rerank on");
     }
   }
 

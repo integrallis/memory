@@ -7,8 +7,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - `memory --rerank VALUE` with a space no longer misreads VALUE (#626). A bare `--rerank` followed by
   `on`, `off`, `yes`, `no`, `1` or `0` is refused with a usage error (exit 2) naming
   `--rerank=VALUE`; before, `recall --rerank no` took `no` as the query and ran with rerank on, and
-  `--rerank on QUERY` said only "Unmatched argument". A separate `true`/`false`, and a query after a
-  bare `--rerank`, are read as before. A retrieval setting refused against a `--server` now names in
+  `--rerank on QUERY` said only "Unmatched argument". A padded `true`/`false` (`" false"`,
+  `"false\r"`) is refused the same way. An exact separate `true`/`false`, and a query after a bare
+  `--rerank`, are read as before. The native image registers the new preprocessor for reflection;
+  `NativeReflectionRegistrationTest` checks that every converter, preprocessor and completion class
+  the parser creates is registered. A retrieval setting refused against a `--server` now names in
   its remedy every source that sets the key (flag, variable and profile), not only the one that won.
   Tests: `RetrievalSwitchesTest.aSpaceSeparatedRerankValueIsRefusedNotReadAsTheQuery`,
   `RemoteBackendTest.theRetrievalRefusalNamesEverySourceThatSetsTheKey`,
