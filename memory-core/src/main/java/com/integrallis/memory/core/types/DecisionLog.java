@@ -122,10 +122,18 @@ public final class DecisionLog {
         problems.add(new Problem(record.id(), "decision " + key + " has no " + RATIONALE_KEY));
       }
       if (evidence.isEmpty()) {
+        // Not "derivedFrom is empty": a log assembled for a reader holds the records as that
+        // reader is shown them, with ids of records it may not read left out (#493), so an empty
+        // list may be evidence hidden from it (#614). One wording for both cases, so the problem
+        // tells nothing about which.
         problems.add(
             new Problem(
                 record.id(),
-                "decision " + key + " cites no evidence (" + DERIVED_FROM_KEY + " is empty)"));
+                "decision "
+                    + key
+                    + " cites no evidence its reader may read ("
+                    + DERIVED_FROM_KEY
+                    + " is empty, or names only records the reader may not read)"));
       }
       decisions.add(new Decision(key, rationale, evidence, record));
     }

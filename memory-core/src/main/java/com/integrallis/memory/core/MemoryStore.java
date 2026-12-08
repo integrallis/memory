@@ -4572,6 +4572,23 @@ public final class MemoryStore implements AutoCloseable {
       queuedPlans = new java.util.concurrent.ConcurrentHashMap<>();
 
   /**
+   * How many queued plans one segment's review queue holds (#614). Plans are held in memory, so
+   * without a bound a caller queueing plan after plan (a new signal label or threshold makes a new
+   * plan id) grows the process without limit. Queueing past it drops the segment's oldest held plan
+   * and closes its item, as dreaming does past {@code DreamCadence.RETAINED}.
+   */
+  public static final int QUEUED_PLANS_PER_SEGMENT = 32;
+
+  /** How many queued plans the segment holds (#614): at most {@link #QUEUED_PLANS_PER_SEGMENT}. */
+  int queuedPlansHeld(MemoryScope scope) {
+    var segmentKey = scope.segmentKey();
+    return (int)
+        queuedPlans.values().stream()
+            .filter(plan -> plan.scope().segmentKey().equals(segmentKey))
+            .count();
+  }
+
+  /**
    * Queues a dry-run plan for a person to decide (#54, #84): opens a {@link
    * com.integrallis.memory.api.review.ReviewItem.Kind#PREDICATE_CONSOLIDATION
    * PREDICATE_CONSOLIDATION} review item whose candidate is the plan id and whose {@code
@@ -4660,7 +4677,40 @@ public final class MemoryStore implements AutoCloseable {
               now,
               java.util.Optional.empty());
       putReviewAt(reviewKeyOf(scope, item.id()), ReviewItemCodec.encode(item), plan.erasureEpoch());
+      dropOldestQueuedPlans(scope, now);
       return item;
+    }
+  }
+
+  /**
+   * Drops the segment's oldest held plans past {@link #QUEUED_PLANS_PER_SEGMENT} (#614), closing
+   * each one's open item as dismissed with the reason, so no item waits on a plan nobody holds.
+   * Writes no record and no journal line, as queueing does. Under the write lock.
+   */
+  private void dropOldestQueuedPlans(MemoryScope scope, Instant now) {
+    var held =
+        reviewItems(scope, com.integrallis.memory.api.review.ReviewItem.Status.OPEN).stream()
+            .filter(
+                i ->
+                    i.kind()
+                        == com.integrallis.memory.api.review.ReviewItem.Kind
+                            .PREDICATE_CONSOLIDATION)
+            .filter(i -> queuedPlans.containsKey(i.candidateId()))
+            .toList();
+    for (int i = 0; i < held.size() - QUEUED_PLANS_PER_SEGMENT; i++) {
+      var oldest = held.get(i);
+      queuedPlans.remove(oldest.candidateId());
+      var closed =
+          oldest.resolvedBy(
+              new com.integrallis.memory.api.review.ReviewResolution(
+                  com.integrallis.memory.api.review.ReviewResolution.Action.DISMISS,
+                  "consolidation",
+                  com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
+                  now,
+                  "plan dropped: more than "
+                      + QUEUED_PLANS_PER_SEGMENT
+                      + " plans were queued for this segment"));
+      putReview(reviewKeyOf(scope, closed.id()), ReviewItemCodec.encode(closed));
     }
   }
 
@@ -6945,6 +6995,26 @@ public final class MemoryStore implements AutoCloseable {
       String detail,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
       Instant now) {
+    journalRead(scope, outcome, null, detail, authority, now);
+  }
+
+  /**
+   * As {@link #journalRead(MemoryScope, AdmissionJournal.Outcome, String,
+   * com.integrallis.memory.api.provenance.WriteAuthority, Instant)}, naming as the line's other
+   * record the stored record the decision was about (#614): a direct read or a write refused for a
+   * record the caller may not read. The line keeps the read-side record id, so it stays out of the
+   * segment's state hash, and a journal view shows it only to those who may read the named record,
+   * so the refused caller cannot tell a hidden id from an absent one by its journal.
+   *
+   * @param namedId the record the decision was about, or null for none
+   */
+  public void journalRead(
+      MemoryScope scope,
+      AdmissionJournal.Outcome outcome,
+      String namedId,
+      String detail,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      Instant now) {
     var current = journal;
     if (current == null) {
       return;
@@ -6958,7 +7028,7 @@ public final class MemoryStore implements AutoCloseable {
             outcome,
             java.util.Optional.empty(),
             java.util.Optional.empty(),
-            java.util.Optional.empty(),
+            java.util.Optional.ofNullable(namedId),
             detail,
             java.util.Optional.ofNullable(authority)));
   }

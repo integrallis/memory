@@ -938,7 +938,8 @@ public final class SecuredMemoryStore {
     requireTenant(principal, scope);
     var record = store.get(scope, id);
     // Agent isolation (#83) on the direct read too, or an id would be the way around it. Answered
-    // as a missing id (#469 review); the journal line names no id, since an agent reads its own.
+    // as a missing id (#469 review). The journal line names the record as its other id, and is
+    // shown only to those who may read it, so the caller's journal tells nothing either (#614).
     if (record.isPresent()
         && hiddenFrom(principal, scope, record.get(), "read a memory outside its reach")) {
       return Optional.empty();
@@ -1079,15 +1080,23 @@ public final class SecuredMemoryStore {
         && !isolate(principal, scope, List.of(record), Instant.now()).isEmpty()) {
       return false;
     }
-    journalRefusedRead(principal, scope, what);
+    journalRefusedRead(principal, scope, record.id(), what);
     return true;
   }
 
-  /** Journals a read answered as "not found" because it was refused, for operators. */
-  private void journalRefusedRead(Principal principal, MemoryScope scope, String what) {
+  /**
+   * Journals a read answered as "not found" because it was refused, naming the refused record as
+   * the line's other record (#614). A journal view shows the line only to those who may read that
+   * record ({@code Memory#journal}), so the refused caller's own view grows by nothing, exactly as
+   * for an id nothing holds: one request naming many ids (a replay, #596) cannot sort them into
+   * hidden and absent by counting journal lines.
+   */
+  private void journalRefusedRead(
+      Principal principal, MemoryScope scope, String recordId, String what) {
     store.journalRead(
         scope,
         com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED,
+        recordId,
         principal.type().name().toLowerCase(java.util.Locale.ROOT)
             + " "
             + principal.id()
