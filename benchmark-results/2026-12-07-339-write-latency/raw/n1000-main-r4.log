@@ -1,0 +1,1176 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/work/bench339/dist/main/lib/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# JMH version: 1.37
+# VM version: JDK 25.0.5.1, OpenJDK 64-Bit Server VM, 25.0.5.1+2-LTS
+# VM invoker: /opt/jdk/bin/java
+# VM options: --add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED -Xms1g -Xmx1g --add-modules=jdk.incubator.vector --enable-native-access=ALL-UNNAMED -Xms4g -Xmx4g -Djava.io.tmpdir=/root/work/tmp -Dbench339.sidecar=/root/work/bench339/raw/n1000-main-r4.sidecar.jsonl
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 100 iterations, single-shot each
+# Measurement: 1000 iterations, single-shot each
+# Timeout: 10 min per iteration
+# Threads: 1 thread
+# Benchmark mode: Single shot invocation time
+# Benchmark: bench339.WriteLatencyBench.remember
+# Parameters: (records = 1000)
+
+# Run progress: 0.00% complete, ETA 00:00:01
+# Fork: 1 of 1
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:/root/work/bench339/dist/main/lib/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 2828.909 us/op
+# Warmup Iteration   2: 1709.164 us/op
+# Warmup Iteration   3: 1809.187 us/op
+# Warmup Iteration   4: 1323.672 us/op
+# Warmup Iteration   5: 1477.617 us/op
+# Warmup Iteration   6: 1230.768 us/op
+# Warmup Iteration   7: 1319.452 us/op
+# Warmup Iteration   8: 1222.008 us/op
+# Warmup Iteration   9: 1185.567 us/op
+# Warmup Iteration  10: 1148.167 us/op
+# Warmup Iteration  11: 1149.025 us/op
+# Warmup Iteration  12: 1068.734 us/op
+# Warmup Iteration  13: 1093.154 us/op
+# Warmup Iteration  14: 1125.936 us/op
+# Warmup Iteration  15: 1101.525 us/op
+# Warmup Iteration  16: 1237.679 us/op
+# Warmup Iteration  17: 1075.925 us/op
+# Warmup Iteration  18: 1243.829 us/op
+# Warmup Iteration  19: 1033.783 us/op
+# Warmup Iteration  20: 1293.530 us/op
+# Warmup Iteration  21: 1200.828 us/op
+# Warmup Iteration  22: 1224.879 us/op
+# Warmup Iteration  23: 1173.736 us/op
+# Warmup Iteration  24: 1260.130 us/op
+# Warmup Iteration  25: 1308.301 us/op
+# Warmup Iteration  26: 1151.447 us/op
+# Warmup Iteration  27: 1199.458 us/op
+# Warmup Iteration  28: 1128.426 us/op
+# Warmup Iteration  29: 1234.170 us/op
+# Warmup Iteration  30: 1181.967 us/op
+# Warmup Iteration  31: 1973.313 us/op
+# Warmup Iteration  32: 1321.712 us/op
+# Warmup Iteration  33: 1179.327 us/op
+# Warmup Iteration  34: 1033.032 us/op
+# Warmup Iteration  35: 1099.355 us/op
+# Warmup Iteration  36: 1241.259 us/op
+# Warmup Iteration  37: 1278.151 us/op
+# Warmup Iteration  38: 1575.340 us/op
+# Warmup Iteration  39: 1432.874 us/op
+# Warmup Iteration  40: 1664.602 us/op
+# Warmup Iteration  41: 1377.363 us/op
+# Warmup Iteration  42: 1825.798 us/op
+# Warmup Iteration  43: 1560.869 us/op
+# Warmup Iteration  44: 1506.517 us/op
+# Warmup Iteration  45: 1446.915 us/op
+# Warmup Iteration  46: 1177.148 us/op
+# Warmup Iteration  47: 1057.583 us/op
+# Warmup Iteration  48: 1221.849 us/op
+# Warmup Iteration  49: 1735.705 us/op
+# Warmup Iteration  50: 1265.950 us/op
+# Warmup Iteration  51: 1406.075 us/op
+# Warmup Iteration  52: 1400.405 us/op
+# Warmup Iteration  53: 1208.199 us/op
+# Warmup Iteration  54: 1195.957 us/op
+# Warmup Iteration  55: 1403.184 us/op
+# Warmup Iteration  56: 1107.035 us/op
+# Warmup Iteration  57: 1291.881 us/op
+# Warmup Iteration  58: 1045.943 us/op
+# Warmup Iteration  59: 1068.083 us/op
+# Warmup Iteration  60: 1079.015 us/op
+# Warmup Iteration  61: 1044.152 us/op
+# Warmup Iteration  62: 1144.877 us/op
+# Warmup Iteration  63: 1204.668 us/op
+# Warmup Iteration  64: 1174.877 us/op
+# Warmup Iteration  65: 1463.926 us/op
+# Warmup Iteration  66: 1338.353 us/op
+# Warmup Iteration  67: 1220.168 us/op
+# Warmup Iteration  68: 1307.411 us/op
+# Warmup Iteration  69: 1145.097 us/op
+# Warmup Iteration  70: 1216.438 us/op
+# Warmup Iteration  71: 1396.655 us/op
+# Warmup Iteration  72: 1216.449 us/op
+# Warmup Iteration  73: 1177.356 us/op
+# Warmup Iteration  74: 1199.178 us/op
+# Warmup Iteration  75: 1286.231 us/op
+# Warmup Iteration  76: 1098.205 us/op
+# Warmup Iteration  77: 1380.294 us/op
+# Warmup Iteration  78: 1181.957 us/op
+# Warmup Iteration  79: 1266.589 us/op
+# Warmup Iteration  80: 1336.142 us/op
+# Warmup Iteration  81: 1536.768 us/op
+# Warmup Iteration  82: 1750.386 us/op
+# Warmup Iteration  83: 1467.097 us/op
+# Warmup Iteration  84: 1531.577 us/op
+# Warmup Iteration  85: 1580.770 us/op
+# Warmup Iteration  86: 1762.776 us/op
+# Warmup Iteration  87: 1612.801 us/op
+# Warmup Iteration  88: 1685.784 us/op
+# Warmup Iteration  89: 1544.588 us/op
+# Warmup Iteration  90: 1799.836 us/op
+# Warmup Iteration  91: 1564.380 us/op
+# Warmup Iteration  92: 1713.344 us/op
+# Warmup Iteration  93: 1809.937 us/op
+# Warmup Iteration  94: 1515.988 us/op
+# Warmup Iteration  95: 1638.421 us/op
+# Warmup Iteration  96: 1516.927 us/op
+# Warmup Iteration  97: 1629.502 us/op
+# Warmup Iteration  98: 1499.158 us/op
+# Warmup Iteration  99: 1743.526 us/op
+# Warmup Iteration 100: 1387.723 us/op
+Iteration   1: 1600.040 us/op
+Iteration   2: 1877.339 us/op
+Iteration   3: 2052.045 us/op
+Iteration   4: 1536.898 us/op
+Iteration   5: 1603.410 us/op
+Iteration   6: 1997.193 us/op
+Iteration   7: 1756.796 us/op
+Iteration   8: 1808.918 us/op
+Iteration   9: 1673.753 us/op
+Iteration  10: 1864.629 us/op
+Iteration  11: 1736.075 us/op
+Iteration  12: 1856.379 us/op
+Iteration  13: 1692.054 us/op
+Iteration  14: 2013.964 us/op
+Iteration  15: 1587.619 us/op
+Iteration  16: 1986.442 us/op
+Iteration  17: 1920.451 us/op
+Iteration  18: 1822.288 us/op
+Iteration  19: 1849.149 us/op
+Iteration  20: 1698.324 us/op
+Iteration  21: 1752.675 us/op
+Iteration  22: 1742.904 us/op
+Iteration  23: 1840.917 us/op
+Iteration  24: 1649.101 us/op
+Iteration  25: 1793.357 us/op
+Iteration  26: 1632.092 us/op
+Iteration  27: 1709.404 us/op
+Iteration  28: 1812.688 us/op
+Iteration  29: 1791.887 us/op
+Iteration  30: 1849.018 us/op
+Iteration  31: 1686.653 us/op
+Iteration  32: 1785.806 us/op
+Iteration  33: 1681.593 us/op
+Iteration  34: 1749.016 us/op
+Iteration  35: 1674.113 us/op
+Iteration  36: 1790.167 us/op
+Iteration  37: 1696.194 us/op
+Iteration  38: 2264.131 us/op
+Iteration  39: 1567.040 us/op
+Iteration  40: 1608.821 us/op
+Iteration  41: 1804.126 us/op
+Iteration  42: 1727.164 us/op
+Iteration  43: 1725.285 us/op
+Iteration  44: 1517.518 us/op
+Iteration  45: 1594.220 us/op
+Iteration  46: 1463.075 us/op
+Iteration  47: 1787.926 us/op
+Iteration  48: 1648.902 us/op
+Iteration  49: 1792.277 us/op
+Iteration  50: 1653.062 us/op
+Iteration  51: 1613.721 us/op
+Iteration  52: 1755.066 us/op
+Iteration  53: 1657.891 us/op
+Iteration  54: 1746.344 us/op
+Iteration  55: 1607.441 us/op
+Iteration  56: 1684.294 us/op
+Iteration  57: 1591.731 us/op
+Iteration  58: 1556.878 us/op
+Iteration  59: 1678.582 us/op
+Iteration  60: 1768.495 us/op
+Iteration  61: 1702.164 us/op
+Iteration  62: 1689.854 us/op
+Iteration  63: 1884.039 us/op
+Iteration  64: 1683.153 us/op
+Iteration  65: 1782.906 us/op
+Iteration  66: 1724.084 us/op
+Iteration  67: 1843.427 us/op
+Iteration  68: 1662.402 us/op
+Iteration  69: 1776.206 us/op
+Iteration  70: 1763.876 us/op
+Iteration  71: 1854.069 us/op
+Iteration  72: 1630.522 us/op
+Iteration  73: 1637.002 us/op
+Iteration  74: 1797.477 us/op
+Iteration  75: 1633.662 us/op
+Iteration  76: 2029.424 us/op
+Iteration  77: 1895.430 us/op
+Iteration  78: 1929.781 us/op
+Iteration  79: 1813.067 us/op
+Iteration  80: 1828.957 us/op
+Iteration  81: 1573.759 us/op
+Iteration  82: 1779.125 us/op
+Iteration  83: 1781.106 us/op
+Iteration  84: 2003.133 us/op
+Iteration  85: 1740.416 us/op
+Iteration  86: 1905.860 us/op
+Iteration  87: 2602.552 us/op
+Iteration  88: 1933.011 us/op
+Iteration  89: 2396.485 us/op
+Iteration  90: 1743.015 us/op
+Iteration  91: 2059.775 us/op
+Iteration  92: 1768.596 us/op
+Iteration  93: 2069.375 us/op
+Iteration  94: 1903.840 us/op
+Iteration  95: 1870.460 us/op
+Iteration  96: 1649.802 us/op
+Iteration  97: 1624.882 us/op
+Iteration  98: 1718.023 us/op
+Iteration  99: 1631.100 us/op
+Iteration 100: 1768.676 us/op
+Iteration 101: 1576.700 us/op
+Iteration 102: 1757.036 us/op
+Iteration 103: 1688.343 us/op
+Iteration 104: 1977.822 us/op
+Iteration 105: 1932.272 us/op
+Iteration 106: 1859.539 us/op
+Iteration 107: 1681.473 us/op
+Iteration 108: 1646.712 us/op
+Iteration 109: 1751.495 us/op
+Iteration 110: 1756.295 us/op
+Iteration 111: 2435.796 us/op
+Iteration 112: 1652.302 us/op
+Iteration 113: 1832.588 us/op
+Iteration 114: 2204.510 us/op
+Iteration 115: 1848.778 us/op
+Iteration 116: 1808.286 us/op
+Iteration 117: 1781.455 us/op
+Iteration 118: 1641.472 us/op
+Iteration 119: 1591.020 us/op
+Iteration 120: 1846.528 us/op
+Iteration 121: 1833.298 us/op
+Iteration 122: 1875.299 us/op
+Iteration 123: 1696.374 us/op
+Iteration 124: 1868.068 us/op
+Iteration 125: 1838.528 us/op
+Iteration 126: 1680.692 us/op
+Iteration 127: 1587.260 us/op
+Iteration 128: 1755.116 us/op
+Iteration 129: 1703.994 us/op
+Iteration 130: 1694.433 us/op
+Iteration 131: 1427.565 us/op
+Iteration 132: 1509.127 us/op
+Iteration 133: 2492.809 us/op
+Iteration 134: 1536.138 us/op
+Iteration 135: 1569.970 us/op
+Iteration 136: 1442.546 us/op
+Iteration 137: 1655.841 us/op
+Iteration 138: 1636.171 us/op
+Iteration 139: 1791.746 us/op
+Iteration 140: 1606.160 us/op
+Iteration 141: 1887.059 us/op
+Iteration 142: 1485.428 us/op
+Iteration 143: 1766.116 us/op
+Iteration 144: 1915.231 us/op
+Iteration 145: 1619.662 us/op
+Iteration 146: 1889.959 us/op
+Iteration 147: 1751.465 us/op
+Iteration 148: 1719.704 us/op
+Iteration 149: 1647.252 us/op
+Iteration 150: 1864.019 us/op
+Iteration 151: 1858.998 us/op
+Iteration 152: 1954.691 us/op
+Iteration 153: 1535.209 us/op
+Iteration 154: 1602.820 us/op
+Iteration 155: 1932.350 us/op
+Iteration 156: 1801.076 us/op
+Iteration 157: 2093.665 us/op
+Iteration 158: 1572.329 us/op
+Iteration 159: 1503.598 us/op
+Iteration 160: 1519.578 us/op
+Iteration 161: 1656.523 us/op
+Iteration 162: 1472.146 us/op
+Iteration 163: 1618.291 us/op
+Iteration 164: 1431.276 us/op
+Iteration 165: 1446.765 us/op
+Iteration 166: 1508.297 us/op
+Iteration 167: 1439.265 us/op
+Iteration 168: 1647.002 us/op
+Iteration 169: 1488.626 us/op
+Iteration 170: 1570.900 us/op
+Iteration 171: 1504.068 us/op
+Iteration 172: 1818.698 us/op
+Iteration 173: 1910.810 us/op
+Iteration 174: 1948.592 us/op
+Iteration 175: 1851.808 us/op
+Iteration 176: 1686.343 us/op
+Iteration 177: 1512.967 us/op
+Iteration 178: 1479.937 us/op
+Iteration 179: 1585.051 us/op
+Iteration 180: 1501.408 us/op
+Iteration 181: 1658.531 us/op
+Iteration 182: 1523.509 us/op
+Iteration 183: 1598.841 us/op
+Iteration 184: 1503.508 us/op
+Iteration 185: 1596.980 us/op
+Iteration 186: 1464.377 us/op
+Iteration 187: 1763.786 us/op
+Iteration 188: 1501.507 us/op
+Iteration 189: 1595.050 us/op
+Iteration 190: 1616.870 us/op
+Iteration 191: 1475.377 us/op
+Iteration 192: 1626.622 us/op
+Iteration 193: 1493.917 us/op
+Iteration 194: 1649.022 us/op
+Iteration 195: 1535.879 us/op
+Iteration 196: 1822.298 us/op
+Iteration 197: 1701.724 us/op
+Iteration 198: 1616.421 us/op
+Iteration 199: 1405.883 us/op
+Iteration 200: 1459.637 us/op
+Iteration 201: 1485.427 us/op
+Iteration 202: 1432.185 us/op
+Iteration 203: 1492.828 us/op
+Iteration 204: 1474.867 us/op
+Iteration 205: 1679.013 us/op
+Iteration 206: 1644.411 us/op
+Iteration 207: 2100.856 us/op
+Iteration 208: 1887.440 us/op
+Iteration 209: 1912.881 us/op
+Iteration 210: 1507.147 us/op
+Iteration 211: 1465.956 us/op
+Iteration 212: 1572.070 us/op
+Iteration 213: 1467.907 us/op
+Iteration 214: 1579.719 us/op
+Iteration 215: 1516.148 us/op
+Iteration 216: 1614.131 us/op
+Iteration 217: 1465.637 us/op
+Iteration 218: 1709.723 us/op
+Iteration 219: 1698.584 us/op
+Iteration 220: 1651.632 us/op
+Iteration 221: 1519.538 us/op
+Iteration 222: 1601.701 us/op
+Iteration 223: 1425.834 us/op
+Iteration 224: 1408.245 us/op
+Iteration 225: 1571.930 us/op
+Iteration 226: 1416.564 us/op
+Iteration 227: 1578.559 us/op
+Iteration 228: 1426.606 us/op
+Iteration 229: 1598.502 us/op
+Iteration 230: 1419.315 us/op
+Iteration 231: 1772.947 us/op
+Iteration 232: 1500.128 us/op
+Iteration 233: 1569.660 us/op
+Iteration 234: 1504.457 us/op
+Iteration 235: 1500.518 us/op
+Iteration 236: 1581.141 us/op
+Iteration 237: 1486.278 us/op
+Iteration 238: 1650.052 us/op
+Iteration 239: 1409.944 us/op
+Iteration 240: 1661.614 us/op
+Iteration 241: 2145.209 us/op
+Iteration 242: 1663.643 us/op
+Iteration 243: 1405.655 us/op
+Iteration 244: 1622.882 us/op
+Iteration 245: 1605.811 us/op
+Iteration 246: 1421.326 us/op
+Iteration 247: 1561.530 us/op
+Iteration 248: 1488.497 us/op
+Iteration 249: 1744.625 us/op
+Iteration 250: 1504.208 us/op
+Iteration 251: 1715.865 us/op
+Iteration 252: 1773.037 us/op
+Iteration 253: 1888.051 us/op
+Iteration 254: 1720.264 us/op
+Iteration 255: 1893.170 us/op
+Iteration 256: 1618.972 us/op
+Iteration 257: 1734.215 us/op
+Iteration 258: 1849.629 us/op
+Iteration 259: 1730.795 us/op
+Iteration 260: 1879.390 us/op
+Iteration 261: 1652.043 us/op
+Iteration 262: 1837.218 us/op
+Iteration 263: 1697.485 us/op
+Iteration 264: 1701.765 us/op
+Iteration 265: 1631.973 us/op
+Iteration 266: 1759.536 us/op
+Iteration 267: 1512.807 us/op
+Iteration 268: 1616.462 us/op
+Iteration 269: 1446.877 us/op
+Iteration 270: 1450.606 us/op
+Iteration 271: 1589.630 us/op
+Iteration 272: 1484.527 us/op
+Iteration 273: 1641.153 us/op
+Iteration 274: 1611.182 us/op
+Iteration 275: 1507.748 us/op
+Iteration 276: 1338.092 us/op
+Iteration 277: 1338.463 us/op
+Iteration 278: 1214.650 us/op
+Iteration 279: 1333.982 us/op
+Iteration 280: 1216.079 us/op
+Iteration 281: 1290.020 us/op
+Iteration 282: 1418.944 us/op
+Iteration 283: 1311.672 us/op
+Iteration 284: 1480.487 us/op
+Iteration 285: 1384.644 us/op
+Iteration 286: 1452.217 us/op
+Iteration 287: 1357.013 us/op
+Iteration 288: 1400.565 us/op
+Iteration 289: 1343.283 us/op
+Iteration 290: 1425.516 us/op
+Iteration 291: 1173.047 us/op
+Iteration 292: 1188.677 us/op
+Iteration 293: 1305.812 us/op
+Iteration 294: 1204.678 us/op
+Iteration 295: 1361.114 us/op
+Iteration 296: 1201.869 us/op
+Iteration 297: 1362.383 us/op
+Iteration 298: 1169.628 us/op
+Iteration 299: 1326.512 us/op
+Iteration 300: 1202.468 us/op
+Iteration 301: 1242.840 us/op
+Iteration 302: 1154.727 us/op
+Iteration 303: 1118.006 us/op
+Iteration 304: 1180.367 us/op
+Iteration 305: 1592.551 us/op
+Iteration 306: 1107.416 us/op
+Iteration 307: 1156.666 us/op
+Iteration 308: 1407.705 us/op
+Iteration 309: 1215.318 us/op
+Iteration 310: 1337.484 us/op
+Iteration 311: 1306.482 us/op
+Iteration 312: 1373.013 us/op
+Iteration 313: 1086.656 us/op
+Iteration 314: 1061.814 us/op
+Iteration 315: 1007.153 us/op
+Iteration 316: 1089.745 us/op
+Iteration 317: 1303.492 us/op
+Iteration 318: 1261.579 us/op
+Iteration 319: 1269.160 us/op
+Iteration 320: 1198.158 us/op
+Iteration 321: 1347.572 us/op
+Iteration 322: 1122.247 us/op
+Iteration 323: 1291.211 us/op
+Iteration 324: 1190.999 us/op
+Iteration 325: 1053.453 us/op
+Iteration 326: 959.461 us/op
+Iteration 327: 1007.972 us/op
+Iteration 328: 1034.153 us/op
+Iteration 329: 1083.945 us/op
+Iteration 330: 1313.013 us/op
+Iteration 331: 1333.132 us/op
+Iteration 332: 1371.993 us/op
+Iteration 333: 1218.489 us/op
+Iteration 334: 1293.981 us/op
+Iteration 335: 1198.959 us/op
+Iteration 336: 1381.774 us/op
+Iteration 337: 1360.753 us/op
+Iteration 338: 1298.782 us/op
+Iteration 339: 1374.083 us/op
+Iteration 340: 1348.293 us/op
+Iteration 341: 1415.896 us/op
+Iteration 342: 1415.405 us/op
+Iteration 343: 1729.644 us/op
+Iteration 344: 1629.881 us/op
+Iteration 345: 1692.044 us/op
+Iteration 346: 1462.147 us/op
+Iteration 347: 1619.801 us/op
+Iteration 348: 1452.096 us/op
+Iteration 349: 1414.266 us/op
+Iteration 350: 1594.352 us/op
+Iteration 351: 1430.895 us/op
+Iteration 352: 1542.329 us/op
+Iteration 353: 1568.481 us/op
+Iteration 354: 1581.031 us/op
+Iteration 355: 1668.842 us/op
+Iteration 356: 2014.804 us/op
+Iteration 357: 1644.163 us/op
+Iteration 358: 1559.310 us/op
+Iteration 359: 1537.989 us/op
+Iteration 360: 1542.588 us/op
+Iteration 361: 1513.669 us/op
+Iteration 362: 1427.405 us/op
+Iteration 363: 1530.498 us/op
+Iteration 364: 1512.188 us/op
+Iteration 365: 1526.769 us/op
+Iteration 366: 1875.590 us/op
+Iteration 367: 1237.389 us/op
+Iteration 368: 1144.327 us/op
+Iteration 369: 1230.959 us/op
+Iteration 370: 1048.164 us/op
+Iteration 371: 1177.337 us/op
+Iteration 372: 1143.167 us/op
+Iteration 373: 1284.662 us/op
+Iteration 374: 1614.200 us/op
+Iteration 375: 1397.895 us/op
+Iteration 376: 1770.836 us/op
+Iteration 377: 1867.190 us/op
+Iteration 378: 1834.228 us/op
+Iteration 379: 1733.976 us/op
+Iteration 380: 1783.218 us/op
+Iteration 381: 1664.153 us/op
+Iteration 382: 1789.247 us/op
+Iteration 383: 1647.283 us/op
+Iteration 384: 1550.459 us/op
+Iteration 385: 1650.723 us/op
+Iteration 386: 1581.799 us/op
+Iteration 387: 1764.925 us/op
+Iteration 388: 1634.692 us/op
+Iteration 389: 1601.112 us/op
+Iteration 390: 1499.838 us/op
+Iteration 391: 2232.751 us/op
+Iteration 392: 1181.417 us/op
+Iteration 393: 1541.390 us/op
+Iteration 394: 1542.040 us/op
+Iteration 395: 1382.763 us/op
+Iteration 396: 1381.444 us/op
+Iteration 397: 1873.980 us/op
+Iteration 398: 1538.699 us/op
+Iteration 399: 1334.832 us/op
+Iteration 400: 1404.416 us/op
+Iteration 401: 1528.319 us/op
+Iteration 402: 1502.528 us/op
+Iteration 403: 1358.913 us/op
+Iteration 404: 1415.125 us/op
+Iteration 405: 1306.062 us/op
+Iteration 406: 1597.831 us/op
+Iteration 407: 1621.052 us/op
+Iteration 408: 1637.862 us/op
+Iteration 409: 1758.317 us/op
+Iteration 410: 1498.219 us/op
+Iteration 411: 1893.410 us/op
+Iteration 412: 1476.447 us/op
+Iteration 413: 1906.380 us/op
+Iteration 414: 1551.530 us/op
+Iteration 415: 1769.647 us/op
+Iteration 416: 1503.289 us/op
+Iteration 417: 1589.950 us/op
+Iteration 418: 1402.434 us/op
+Iteration 419: 1430.596 us/op
+Iteration 420: 1887.610 us/op
+Iteration 421: 1758.466 us/op
+Iteration 422: 2037.435 us/op
+Iteration 423: 1671.842 us/op
+Iteration 424: 1911.520 us/op
+Iteration 425: 1979.432 us/op
+Iteration 426: 2309.633 us/op
+Iteration 427: 1597.110 us/op
+Iteration 428: 1724.465 us/op
+Iteration 429: 1507.879 us/op
+Iteration 430: 1545.530 us/op
+Iteration 431: 1713.484 us/op
+Iteration 432: 1391.465 us/op
+Iteration 433: 1446.277 us/op
+Iteration 434: 1380.464 us/op
+Iteration 435: 1614.242 us/op
+Iteration 436: 3741.480 us/op
+Iteration 437: 2017.214 us/op
+Iteration 438: 1741.046 us/op
+Iteration 439: 1742.695 us/op
+Iteration 440: 1551.509 us/op
+Iteration 441: 1670.574 us/op
+Iteration 442: 1655.403 us/op
+Iteration 443: 1515.548 us/op
+Iteration 444: 1623.401 us/op
+Iteration 445: 1480.557 us/op
+Iteration 446: 1597.322 us/op
+Iteration 447: 1587.951 us/op
+Iteration 448: 1361.573 us/op
+Iteration 449: 1201.148 us/op
+Iteration 450: 1401.725 us/op
+Iteration 451: 1199.398 us/op
+Iteration 452: 1214.229 us/op
+Iteration 453: 1145.356 us/op
+Iteration 454: 1132.757 us/op
+Iteration 455: 1191.867 us/op
+Iteration 456: 1084.265 us/op
+Iteration 457: 1226.568 us/op
+Iteration 458: 1168.957 us/op
+Iteration 459: 1123.686 us/op
+Iteration 460: 1200.647 us/op
+Iteration 461: 50729.928 us/op
+Iteration 462: 3653.746 us/op
+Iteration 463: 1615.202 us/op
+Iteration 464: 1649.313 us/op
+Iteration 465: 1557.160 us/op
+Iteration 466: 1632.171 us/op
+Iteration 467: 1494.838 us/op
+Iteration 468: 1534.150 us/op
+Iteration 469: 1445.716 us/op
+Iteration 470: 1581.259 us/op
+Iteration 471: 1399.765 us/op
+Iteration 472: 1597.511 us/op
+Iteration 473: 1394.924 us/op
+Iteration 474: 1323.301 us/op
+Iteration 475: 1371.995 us/op
+Iteration 476: 1306.681 us/op
+Iteration 477: 1376.234 us/op
+Iteration 478: 1431.016 us/op
+Iteration 479: 1713.265 us/op
+Iteration 480: 1431.015 us/op
+Iteration 481: 1626.662 us/op
+Iteration 482: 1560.991 us/op
+Iteration 483: 1610.362 us/op
+Iteration 484: 1499.457 us/op
+Iteration 485: 1508.349 us/op
+Iteration 486: 1598.772 us/op
+Iteration 487: 1407.004 us/op
+Iteration 488: 1484.548 us/op
+Iteration 489: 1348.023 us/op
+Iteration 490: 1540.639 us/op
+Iteration 491: 1419.246 us/op
+Iteration 492: 1585.641 us/op
+Iteration 493: 1423.575 us/op
+Iteration 494: 3170.360 us/op
+Iteration 495: 1488.248 us/op
+Iteration 496: 1373.173 us/op
+Iteration 497: 1389.265 us/op
+Iteration 498: 1251.960 us/op
+Iteration 499: 1373.424 us/op
+Iteration 500: 1247.010 us/op
+Iteration 501: 1313.531 us/op
+Iteration 502: 1303.952 us/op
+Iteration 503: 1318.341 us/op
+Iteration 504: 1221.820 us/op
+Iteration 505: 1091.165 us/op
+Iteration 506: 1055.263 us/op
+Iteration 507: 1044.223 us/op
+Iteration 508: 903.309 us/op
+Iteration 509: 967.890 us/op
+Iteration 510: 956.481 us/op
+Iteration 511: 926.820 us/op
+Iteration 512: 1014.133 us/op
+Iteration 513: 967.990 us/op
+Iteration 514: 998.622 us/op
+Iteration 515: 944.120 us/op
+Iteration 516: 3459.081 us/op
+Iteration 517: 1093.105 us/op
+Iteration 518: 1061.803 us/op
+Iteration 519: 921.319 us/op
+Iteration 520: 901.069 us/op
+Iteration 521: 1009.483 us/op
+Iteration 522: 938.350 us/op
+Iteration 523: 1059.975 us/op
+Iteration 524: 927.620 us/op
+Iteration 525: 1029.284 us/op
+Iteration 526: 941.660 us/op
+Iteration 527: 957.880 us/op
+Iteration 528: 920.830 us/op
+Iteration 529: 1019.462 us/op
+Iteration 530: 897.269 us/op
+Iteration 531: 904.589 us/op
+Iteration 532: 1099.476 us/op
+Iteration 533: 947.690 us/op
+Iteration 534: 1123.206 us/op
+Iteration 535: 1080.464 us/op
+Iteration 536: 1172.868 us/op
+Iteration 537: 1090.695 us/op
+Iteration 538: 1133.017 us/op
+Iteration 539: 1052.864 us/op
+Iteration 540: 1401.464 us/op
+Iteration 541: 1520.259 us/op
+Iteration 542: 1512.028 us/op
+Iteration 543: 1696.314 us/op
+Iteration 544: 1446.987 us/op
+Iteration 545: 1585.581 us/op
+Iteration 546: 1590.112 us/op
+Iteration 547: 1747.546 us/op
+Iteration 548: 1404.755 us/op
+Iteration 549: 1538.309 us/op
+Iteration 550: 1317.392 us/op
+Iteration 551: 2072.306 us/op
+Iteration 552: 1408.814 us/op
+Iteration 553: 1496.308 us/op
+Iteration 554: 1424.456 us/op
+Iteration 555: 1406.794 us/op
+Iteration 556: 1556.510 us/op
+Iteration 557: 1416.026 us/op
+Iteration 558: 1497.507 us/op
+Iteration 559: 1356.292 us/op
+Iteration 560: 1452.617 us/op
+Iteration 561: 1447.717 us/op
+Iteration 562: 1606.610 us/op
+Iteration 563: 1385.655 us/op
+Iteration 564: 1590.391 us/op
+Iteration 565: 1435.215 us/op
+Iteration 566: 1412.315 us/op
+Iteration 567: 2005.204 us/op
+Iteration 568: 1252.111 us/op
+Iteration 569: 1383.503 us/op
+Iteration 570: 1405.305 us/op
+Iteration 571: 1540.689 us/op
+Iteration 572: 1407.755 us/op
+Iteration 573: 1492.528 us/op
+Iteration 574: 1373.304 us/op
+Iteration 575: 1448.066 us/op
+Iteration 576: 1402.734 us/op
+Iteration 577: 1481.167 us/op
+Iteration 578: 1522.359 us/op
+Iteration 579: 1375.403 us/op
+Iteration 580: 1500.978 us/op
+Iteration 581: 1383.355 us/op
+Iteration 582: 1465.956 us/op
+Iteration 583: 1993.974 us/op
+Iteration 584: 1548.520 us/op
+Iteration 585: 1389.304 us/op
+Iteration 586: 1557.479 us/op
+Iteration 587: 1355.592 us/op
+Iteration 588: 1375.045 us/op
+Iteration 589: 1526.028 us/op
+Iteration 590: 1373.163 us/op
+Iteration 591: 1549.490 us/op
+Iteration 592: 1577.990 us/op
+Iteration 593: 1592.560 us/op
+Iteration 594: 1409.425 us/op
+Iteration 595: 1544.400 us/op
+Iteration 596: 1515.367 us/op
+Iteration 597: 1512.749 us/op
+Iteration 598: 1481.978 us/op
+Iteration 599: 1479.156 us/op
+Iteration 600: 1319.982 us/op
+Iteration 601: 1343.214 us/op
+Iteration 602: 1537.438 us/op
+Iteration 603: 1363.193 us/op
+Iteration 604: 1768.987 us/op
+Iteration 605: 1547.539 us/op
+Iteration 606: 1554.990 us/op
+Iteration 607: 1979.343 us/op
+Iteration 608: 1439.435 us/op
+Iteration 609: 1357.343 us/op
+Iteration 610: 1438.937 us/op
+Iteration 611: 1443.035 us/op
+Iteration 612: 1346.013 us/op
+Iteration 613: 1457.756 us/op
+Iteration 614: 1426.715 us/op
+Iteration 615: 1616.742 us/op
+Iteration 616: 1422.586 us/op
+Iteration 617: 1506.919 us/op
+Iteration 618: 1584.560 us/op
+Iteration 619: 1596.822 us/op
+Iteration 620: 1423.876 us/op
+Iteration 621: 1532.138 us/op
+Iteration 622: 1337.602 us/op
+Iteration 623: 1345.114 us/op
+Iteration 624: 1510.047 us/op
+Iteration 625: 1324.653 us/op
+Iteration 626: 1521.069 us/op
+Iteration 627: 1439.955 us/op
+Iteration 628: 1481.376 us/op
+Iteration 629: 1421.716 us/op
+Iteration 630: 1518.459 us/op
+Iteration 631: 1403.954 us/op
+Iteration 632: 1495.658 us/op
+Iteration 633: 1377.185 us/op
+Iteration 634: 1403.874 us/op
+Iteration 635: 1536.879 us/op
+Iteration 636: 1422.435 us/op
+Iteration 637: 1551.328 us/op
+Iteration 638: 1577.281 us/op
+Iteration 639: 1746.366 us/op
+Iteration 640: 1505.859 us/op
+Iteration 641: 1533.558 us/op
+Iteration 642: 1477.968 us/op
+Iteration 643: 1554.130 us/op
+Iteration 644: 1429.856 us/op
+Iteration 645: 1521.128 us/op
+Iteration 646: 1411.245 us/op
+Iteration 647: 1379.955 us/op
+Iteration 648: 1546.329 us/op
+Iteration 649: 1597.950 us/op
+Iteration 650: 1615.402 us/op
+Iteration 651: 1474.177 us/op
+Iteration 652: 1690.245 us/op
+Iteration 653: 1455.966 us/op
+Iteration 654: 1561.860 us/op
+Iteration 655: 1548.180 us/op
+Iteration 656: 1574.250 us/op
+Iteration 657: 1404.334 us/op
+Iteration 658: 1491.528 us/op
+Iteration 659: 1429.776 us/op
+Iteration 660: 1353.912 us/op
+Iteration 661: 1511.899 us/op
+Iteration 662: 1397.885 us/op
+Iteration 663: 1612.831 us/op
+Iteration 664: 1453.836 us/op
+Iteration 665: 1558.560 us/op
+Iteration 666: 1518.928 us/op
+Iteration 667: 1748.425 us/op
+Iteration 668: 1507.668 us/op
+Iteration 669: 1610.622 us/op
+Iteration 670: 1605.742 us/op
+Iteration 671: 1431.996 us/op
+Iteration 672: 1539.999 us/op
+Iteration 673: 1402.965 us/op
+Iteration 674: 1548.859 us/op
+Iteration 675: 1437.605 us/op
+Iteration 676: 1506.748 us/op
+Iteration 677: 1405.575 us/op
+Iteration 678: 1540.350 us/op
+Iteration 679: 1444.746 us/op
+Iteration 680: 1431.056 us/op
+Iteration 681: 1720.756 us/op
+Iteration 682: 1652.863 us/op
+Iteration 683: 1724.356 us/op
+Iteration 684: 1721.474 us/op
+Iteration 685: 1762.756 us/op
+Iteration 686: 1652.243 us/op
+Iteration 687: 1685.974 us/op
+Iteration 688: 2029.305 us/op
+Iteration 689: 1689.014 us/op
+Iteration 690: 1539.378 us/op
+Iteration 691: 1591.421 us/op
+Iteration 692: 1392.065 us/op
+Iteration 693: 1353.492 us/op
+Iteration 694: 1575.400 us/op
+Iteration 695: 1481.738 us/op
+Iteration 696: 1493.938 us/op
+Iteration 697: 1348.082 us/op
+Iteration 698: 1565.430 us/op
+Iteration 699: 1395.754 us/op
+Iteration 700: 1765.155 us/op
+Iteration 701: 2430.327 us/op
+Iteration 702: 1904.540 us/op
+Iteration 703: 1584.990 us/op
+Iteration 704: 1603.102 us/op
+Iteration 705: 1827.808 us/op
+Iteration 706: 1592.391 us/op
+Iteration 707: 1754.055 us/op
+Iteration 708: 1502.558 us/op
+Iteration 709: 1815.829 us/op
+Iteration 710: 1571.910 us/op
+Iteration 711: 1776.566 us/op
+Iteration 712: 1597.221 us/op
+Iteration 713: 1750.496 us/op
+Iteration 714: 1580.380 us/op
+Iteration 715: 1583.140 us/op
+Iteration 716: 1716.184 us/op
+Iteration 717: 1525.398 us/op
+Iteration 718: 1609.121 us/op
+Iteration 719: 1440.016 us/op
+Iteration 720: 1607.020 us/op
+Iteration 721: 1455.206 us/op
+Iteration 722: 1593.031 us/op
+Iteration 723: 1408.814 us/op
+Iteration 724: 1474.336 us/op
+Iteration 725: 1381.284 us/op
+Iteration 726: 1253.940 us/op
+Iteration 727: 1359.154 us/op
+Iteration 728: 1260.931 us/op
+Iteration 729: 1400.024 us/op
+Iteration 730: 1269.881 us/op
+Iteration 731: 1315.423 us/op
+Iteration 732: 1241.819 us/op
+Iteration 733: 1272.551 us/op
+Iteration 734: 1073.914 us/op
+Iteration 735: 1309.593 us/op
+Iteration 736: 1098.295 us/op
+Iteration 737: 1250.530 us/op
+Iteration 738: 1233.959 us/op
+Iteration 739: 1179.777 us/op
+Iteration 740: 1313.502 us/op
+Iteration 741: 1506.388 us/op
+Iteration 742: 1633.932 us/op
+Iteration 743: 1479.917 us/op
+Iteration 744: 1574.320 us/op
+Iteration 745: 1379.774 us/op
+Iteration 746: 1485.958 us/op
+Iteration 747: 1472.318 us/op
+Iteration 748: 1534.198 us/op
+Iteration 749: 1326.262 us/op
+Iteration 750: 1393.255 us/op
+Iteration 751: 1724.605 us/op
+Iteration 752: 1529.078 us/op
+Iteration 753: 1677.534 us/op
+Iteration 754: 1651.483 us/op
+Iteration 755: 1692.954 us/op
+Iteration 756: 1577.549 us/op
+Iteration 757: 1737.965 us/op
+Iteration 758: 1566.200 us/op
+Iteration 759: 1902.651 us/op
+Iteration 760: 1449.646 us/op
+Iteration 761: 1463.396 us/op
+Iteration 762: 1589.891 us/op
+Iteration 763: 1429.226 us/op
+Iteration 764: 1558.519 us/op
+Iteration 765: 1499.248 us/op
+Iteration 766: 1513.469 us/op
+Iteration 767: 1199.607 us/op
+Iteration 768: 1205.829 us/op
+Iteration 769: 1105.665 us/op
+Iteration 770: 1087.724 us/op
+Iteration 771: 1022.442 us/op
+Iteration 772: 1080.944 us/op
+Iteration 773: 1226.130 us/op
+Iteration 774: 1079.544 us/op
+Iteration 775: 1164.667 us/op
+Iteration 776: 1127.886 us/op
+Iteration 777: 1355.394 us/op
+Iteration 778: 1137.446 us/op
+Iteration 779: 1286.881 us/op
+Iteration 780: 1148.907 us/op
+Iteration 781: 1246.159 us/op
+Iteration 782: 1137.646 us/op
+Iteration 783: 1255.490 us/op
+Iteration 784: 1234.590 us/op
+Iteration 785: 1121.817 us/op
+Iteration 786: 1215.389 us/op
+Iteration 787: 1123.027 us/op
+Iteration 788: 1304.941 us/op
+Iteration 789: 1210.639 us/op
+Iteration 790: 1224.749 us/op
+Iteration 791: 1219.950 us/op
+Iteration 792: 1232.240 us/op
+Iteration 793: 1325.252 us/op
+Iteration 794: 1585.212 us/op
+Iteration 795: 1455.437 us/op
+Iteration 796: 1418.315 us/op
+Iteration 797: 1633.952 us/op
+Iteration 798: 1447.987 us/op
+Iteration 799: 1528.189 us/op
+Iteration 800: 1455.016 us/op
+Iteration 801: 1574.601 us/op
+Iteration 802: 1386.575 us/op
+Iteration 803: 1512.468 us/op
+Iteration 804: 1388.224 us/op
+Iteration 805: 1540.200 us/op
+Iteration 806: 1333.823 us/op
+Iteration 807: 1395.254 us/op
+Iteration 808: 1560.940 us/op
+Iteration 809: 1409.256 us/op
+Iteration 810: 1482.077 us/op
+Iteration 811: 1399.215 us/op
+Iteration 812: 1557.190 us/op
+Iteration 813: 1400.534 us/op
+Iteration 814: 1503.989 us/op
+Iteration 815: 1416.876 us/op
+Iteration 816: 1452.206 us/op
+Iteration 817: 1419.556 us/op
+Iteration 818: 1426.906 us/op
+Iteration 819: 1443.116 us/op
+Iteration 820: 1390.024 us/op
+Iteration 821: 1491.158 us/op
+Iteration 822: 1411.235 us/op
+Iteration 823: 1415.135 us/op
+Iteration 824: 1399.256 us/op
+Iteration 825: 1504.008 us/op
+Iteration 826: 1362.063 us/op
+Iteration 827: 1499.209 us/op
+Iteration 828: 1307.831 us/op
+Iteration 829: 1904.890 us/op
+Iteration 830: 1402.475 us/op
+Iteration 831: 1405.646 us/op
+Iteration 832: 1551.509 us/op
+Iteration 833: 1459.368 us/op
+Iteration 834: 1624.113 us/op
+Iteration 835: 1415.655 us/op
+Iteration 836: 1527.609 us/op
+Iteration 837: 1389.695 us/op
+Iteration 838: 1480.578 us/op
+Iteration 839: 1360.433 us/op
+Iteration 840: 1393.445 us/op
+Iteration 841: 1363.784 us/op
+Iteration 842: 1312.752 us/op
+Iteration 843: 1501.378 us/op
+Iteration 844: 1363.503 us/op
+Iteration 845: 1467.837 us/op
+Iteration 846: 1401.145 us/op
+Iteration 847: 1463.687 us/op
+Iteration 848: 1365.954 us/op
+Iteration 849: 1518.599 us/op
+Iteration 850: 1385.264 us/op
+Iteration 851: 1479.978 us/op
+Iteration 852: 1422.616 us/op
+Iteration 853: 1466.038 us/op
+Iteration 854: 1600.311 us/op
+Iteration 855: 1386.595 us/op
+Iteration 856: 1503.058 us/op
+Iteration 857: 1402.674 us/op
+Iteration 858: 1569.911 us/op
+Iteration 859: 1378.605 us/op
+Iteration 860: 1462.227 us/op
+Iteration 861: 1387.405 us/op
+Iteration 862: 1486.628 us/op
+Iteration 863: 1381.284 us/op
+Iteration 864: 1391.295 us/op
+Iteration 865: 1503.628 us/op
+Iteration 866: 1316.472 us/op
+Iteration 867: 1440.247 us/op
+Iteration 868: 1350.673 us/op
+Iteration 869: 1584.860 us/op
+Iteration 870: 1468.558 us/op
+Iteration 871: 1509.889 us/op
+Iteration 872: 1341.452 us/op
+Iteration 873: 1487.158 us/op
+Iteration 874: 1390.465 us/op
+Iteration 875: 1494.358 us/op
+Iteration 876: 1339.284 us/op
+Iteration 877: 1343.804 us/op
+Iteration 878: 1415.274 us/op
+Iteration 879: 1334.883 us/op
+Iteration 880: 1625.683 us/op
+Iteration 881: 1378.514 us/op
+Iteration 882: 1467.307 us/op
+Iteration 883: 1333.993 us/op
+Iteration 884: 1469.157 us/op
+Iteration 885: 1424.126 us/op
+Iteration 886: 1589.231 us/op
+Iteration 887: 1498.209 us/op
+Iteration 888: 1398.135 us/op
+Iteration 889: 1510.188 us/op
+Iteration 890: 1408.345 us/op
+Iteration 891: 1501.008 us/op
+Iteration 892: 1493.319 us/op
+Iteration 893: 1566.010 us/op
+Iteration 894: 1400.524 us/op
+Iteration 895: 1483.947 us/op
+Iteration 896: 1363.374 us/op
+Iteration 897: 1466.206 us/op
+Iteration 898: 1343.083 us/op
+Iteration 899: 1375.214 us/op
+Iteration 900: 1674.725 us/op
+Iteration 901: 1593.920 us/op
+Iteration 902: 1709.395 us/op
+Iteration 903: 1568.630 us/op
+Iteration 904: 1679.354 us/op
+Iteration 905: 1502.417 us/op
+Iteration 906: 1708.805 us/op
+Iteration 907: 1526.869 us/op
+Iteration 908: 1627.272 us/op
+Iteration 909: 1664.033 us/op
+Iteration 910: 1556.460 us/op
+Iteration 911: 1688.665 us/op
+Iteration 912: 1497.749 us/op
+Iteration 913: 1675.173 us/op
+Iteration 914: 1550.990 us/op
+Iteration 915: 1503.269 us/op
+Iteration 916: 1353.613 us/op
+Iteration 917: 1490.688 us/op
+Iteration 918: 1388.825 us/op
+Iteration 919: 1559.620 us/op
+Iteration 920: 1463.906 us/op
+Iteration 921: 1597.852 us/op
+Iteration 922: 1350.874 us/op
+Iteration 923: 1408.275 us/op
+Iteration 924: 1475.838 us/op
+Iteration 925: 1389.655 us/op
+Iteration 926: 1468.476 us/op
+Iteration 927: 1353.154 us/op
+Iteration 928: 1571.300 us/op
+Iteration 929: 1374.374 us/op
+Iteration 930: 1551.870 us/op
+Iteration 931: 1576.591 us/op
+Iteration 932: 1568.621 us/op
+Iteration 933: 1484.267 us/op
+Iteration 934: 1429.956 us/op
+Iteration 935: 1528.359 us/op
+Iteration 936: 1373.364 us/op
+Iteration 937: 1583.352 us/op
+Iteration 938: 1392.905 us/op
+Iteration 939: 1475.037 us/op
+Iteration 940: 1355.554 us/op
+Iteration 941: 1524.630 us/op
+Iteration 942: 1413.965 us/op
+Iteration 943: 1487.798 us/op
+Iteration 944: 1451.927 us/op
+Iteration 945: 1530.028 us/op
+Iteration 946: 1662.174 us/op
+Iteration 947: 1433.236 us/op
+Iteration 948: 1586.961 us/op
+Iteration 949: 1492.967 us/op
+Iteration 950: 1585.981 us/op
+Iteration 951: 1370.955 us/op
+Iteration 952: 1542.888 us/op
+Iteration 953: 1534.960 us/op
+Iteration 954: 1775.468 us/op
+Iteration 955: 1656.703 us/op
+Iteration 956: 1612.332 us/op
+Iteration 957: 1776.666 us/op
+Iteration 958: 1665.763 us/op
+Iteration 959: 1764.717 us/op
+Iteration 960: 1652.563 us/op
+Iteration 961: 1736.296 us/op
+Iteration 962: 1638.432 us/op
+Iteration 963: 1712.645 us/op
+Iteration 964: 1765.687 us/op
+Iteration 965: 1708.696 us/op
+Iteration 966: 1640.303 us/op
+Iteration 967: 1786.307 us/op
+Iteration 968: 1643.993 us/op
+Iteration 969: 1709.155 us/op
+Iteration 970: 1737.976 us/op
+Iteration 971: 1516.849 us/op
+Iteration 972: 1626.841 us/op
+Iteration 973: 1411.036 us/op
+Iteration 974: 1620.283 us/op
+Iteration 975: 1627.212 us/op
+Iteration 976: 1589.102 us/op
+Iteration 977: 1389.985 us/op
+Iteration 978: 1287.861 us/op
+Iteration 979: 1230.930 us/op
+Iteration 980: 1217.209 us/op
+Iteration 981: 1322.042 us/op
+Iteration 982: 1197.479 us/op
+Iteration 983: 1294.681 us/op
+Iteration 984: 1180.139 us/op
+Iteration 985: 1208.718 us/op
+Iteration 986: 1371.765 us/op
+Iteration 987: 1441.077 us/op
+Iteration 988: 1356.313 us/op
+Iteration 989: 1437.425 us/op
+Iteration 990: 1252.121 us/op
+Iteration 991: 1202.868 us/op
+Iteration 992: 1341.463 us/op
+Iteration 993: 1213.630 us/op
+Iteration 994: 1334.652 us/op
+Iteration 995: 1177.048 us/op
+Iteration 996: 1322.202 us/op
+Iteration 997: 1134.237 us/op
+Iteration 998: 1263.701 us/op
+Iteration 999: 1209.858 us/op
+Iteration 1000: [bench339] {"records":1000,"remembers":1100,"generation_start":1,"generation_end":2,"write_log_bytes":1007950,"store_size_end":2100}
+1289.822 us/op
+
+
+Result "bench339.WriteLatencyBench.remember":
+  N = 1000
+  mean =   1572.464 ±(99.9%) 164.747 us/op
+
+  Histogram, us/op:
+    [    0.000,  5000.000) = 999 
+    [ 5000.000, 10000.000) = 0 
+    [10000.000, 15000.000) = 0 
+    [15000.000, 20000.000) = 0 
+    [20000.000, 25000.000) = 0 
+    [25000.000, 30000.000) = 0 
+    [30000.000, 35000.000) = 0 
+    [35000.000, 40000.000) = 0 
+    [40000.000, 45000.000) = 0 
+    [45000.000, 50000.000) = 0 
+    [50000.000, 55000.000) = 1 
+
+  Percentiles, us/op:
+      p(0.0000) =    897.269 us/op
+     p(50.0000) =   1508.088 us/op
+     p(90.0000) =   1800.716 us/op
+     p(95.0000) =   1904.505 us/op
+     p(99.0000) =   2395.616 us/op
+     p(99.9000) =  50682.940 us/op
+     p(99.9900) =  50729.928 us/op
+     p(99.9990) =  50729.928 us/op
+     p(99.9999) =  50729.928 us/op
+    p(100.0000) =  50729.928 us/op
+
+
+# Run complete. Total time: 00:00:02
+
+REMEMBER: The numbers below are just data. To gain reusable insights, you need to follow up on
+why the numbers are the way they are. Use profilers (see -prof, -lprof), design factorial
+experiments, perform baseline and negative tests that provide experimental control, make sure
+the benchmarking environment is safe on JVM/OS/HW level, ask for reviews from the domain experts.
+Do not assume the numbers tell you what you want them to tell.
+
+NOTE: Current JVM experimentally supports Compiler Blackholes, and they are in use. Please exercise
+extra caution when trusting the results, look into the generated code to check the benchmark still
+works, and factor in a small probability of new VM bugs. Additionally, while comparisons between
+different JVMs are already problematic, the performance difference caused by different Blackhole
+modes can be very significant. Please make sure you use the consistent Blackhole mode for comparisons.
+
+Benchmark                   (records)  Mode   Cnt     Score     Error  Units
+WriteLatencyBench.remember       1000    ss  1000  1572.464 ± 164.747  us/op
+
+Benchmark result is saved to /root/work/bench339/raw/n1000-main-r4.json
