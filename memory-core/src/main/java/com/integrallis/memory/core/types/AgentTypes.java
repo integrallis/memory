@@ -94,6 +94,31 @@ public final class AgentTypes {
   }
 
   /**
+   * Why {@code metadata} is not a record of {@code typeId} its view can read, or empty when it is
+   * (#614): a task's {@value TaskGraph#STATUS_KEY} must be one of {@link TaskGraph.Status}'s
+   * values. The key is also the authored lifecycle's ({@code AuthoredStatus.KEY}, #58), so a write
+   * path checks the metadata it is about to store, whichever request field put the value there; a
+   * value refused here would otherwise be stored and then reported by the task board as a {@link
+   * Problem}. Types with no constrained field answer empty.
+   */
+  public static java.util.Optional<String> invalidFields(
+      String typeId, java.util.Map<String, String> metadata) {
+    Objects.requireNonNull(typeId, "typeId");
+    Objects.requireNonNull(metadata, "metadata");
+    if (TASK.equals(typeId)) {
+      var status = metadata.get(TaskGraph.STATUS_KEY);
+      if (status != null && TaskGraph.Status.parse(status).isEmpty()) {
+        return java.util.Optional.of(
+            "a task's status must be open, in-progress or done, got '"
+                + status.strip()
+                + "'; on a task the status key holds its progress, so the authored lifecycle"
+                + " (draft, stable, deprecated) is not accepted");
+      }
+    }
+    return java.util.Optional.empty();
+  }
+
+  /**
    * Something a view could not read, and why.
    *
    * @param recordId the record the problem is about, or the key when several records share it
