@@ -4,6 +4,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- memory-mcp's `McpMemoryServer` acts for one user (#610). It registered the projection resources
+  of jordan, alice and bob in one process and served tool calls for whatever `userId` they named, so
+  any client read and wrote all three users' memory. The constructor is now `McpMemoryServer(memory,
+  tenant, user)`: the server registers only that user's resources, reads them as that user, and
+  refuses a tool call naming another `userId` as an error result (`Not permitted: ...`) before it
+  runs, as memory-mcp-server does. **Breaking** for library callers: `McpMemoryServer(memory,
+  tenant)` is removed. `McpMemoryServerTest.aClientOfTheServerReachesOnlyTheUserItIsBoundTo` (a
+  stock MCP client over stdio, with alice's memory seeded beside the bound user jordan's).
 - `AccessPolicy.narrowest` is a meet (#628). Whoever the evaluator admits to the access of a
   record that restates others (a tier section, arc or global summary, or a claim trunk), for any
   permission, it now admits to every source too. Before, a PRIVATE or SHARED source met with a
@@ -424,8 +432,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   and a resource uri naming another user or tenant reads as nothing. It used to take the user from
   the uri. memory-mcp-server passes its bound user, the REST projection route the user it resolved,
   and memory-mcp's multi-user `McpMemoryServer` reads each resource only as the user it registered
-  it for. That server still registers several users in one unbound process, so any of its clients
-  reads them all; it remains a multi-user fixture (#610 stays open for it). **Breaking** for library callers: `read(uri)` and `read(uri, agentId)` are replaced by
+  it for. That server still registered several users in one unbound process; binding it to one
+  user is the later #610 entry above. **Breaking** for library callers: `read(uri)` and `read(uri, agentId)` are replaced by
   `read(uri, userId, agentId)`.
 - **Security fix:** a write under the id of a record the writer may not reach no longer replaces
   that record (#613). The store keys a record by its segment and id only, and admission compared

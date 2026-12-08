@@ -18,6 +18,7 @@ package com.integrallis.memory.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.modelcontextprotocol.client.McpClient;
+import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.ServerParameters;
 import io.modelcontextprotocol.client.transport.StdioClientTransport;
 import io.modelcontextprotocol.json.McpJsonDefaults;
@@ -41,8 +42,7 @@ class McpMemoryServerTest {
     server.close();
   }
 
-  @Test
-  void aStockMcpClientListsToolsAndResourcesAndCompletesARoundTrip() {
+  private McpSyncClient connect() {
     var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
     var parameters =
         ServerParameters.builder(java)
@@ -51,11 +51,62 @@ class McpMemoryServerTest {
                 "-cp",
                 System.getProperty("java.class.path"),
                 McpMemoryServerMain.class.getName(),
-                server.tenant())
+                server.tenant(),
+                "jordan")
             .build();
     var transport = new StdioClientTransport(parameters, McpJsonDefaults.getMapper());
-    try (var client = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(60)).build()) {
-      client.initialize();
+    var client = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(60)).build();
+    client.initialize();
+    return client;
+  }
+
+  /**
+   * #610: the server acts for the one user it is bound to. A client lists only that user's
+   * resources, a uri naming another user is not served, and a tool call naming another user is
+   * refused in the tool's channel, so alice's memory is reached by no route.
+   */
+  @Test
+  void aClientOfTheServerReachesOnlyTheUserItIsBoundTo() {
+    try (var client = connect()) {
+      assertThat(client.listResources().resources())
+          .isNotEmpty()
+          .allSatisfy(
+              r -> assertThat(r.uri()).startsWith(MemoryResources.uriOf("acme", "jordan", "")));
+
+      var aliceIndex = MemoryResources.uriOf("acme", "alice", "MEMORY.md");
+      String served;
+      try {
+        var result = client.readResource(McpSchema.ReadResourceRequest.builder(aliceIndex).build());
+        served = ((McpSchema.TextResourceContents) result.contents().getFirst()).text();
+      } catch (RuntimeException refused) {
+        served = "";
+      }
+      assertThat(served).doesNotContain(McpMemoryServerMain.ALICE_SECRET);
+
+      var search =
+          client.callTool(
+              McpSchema.CallToolRequest.builder("memory_search")
+                  .arguments(Map.of("query", "door code", "userId", "alice"))
+                  .build());
+      assertThat(search.isError()).isTrue();
+      assertThat(((McpSchema.TextContent) search.content().getFirst()).text())
+          .startsWith("Not permitted")
+          .doesNotContain(McpMemoryServerMain.ALICE_SECRET);
+
+      var store =
+          client.callTool(
+              McpSchema.CallToolRequest.builder("memory_store")
+                  .arguments(Map.of("text", "Alice moved to Porto.", "userId", "alice"))
+                  .build());
+      assertThat(store.isError()).isTrue();
+      assertThat(((McpSchema.TextContent) store.content().getFirst()).text())
+          .startsWith("Not permitted");
+    }
+  }
+
+  @Test
+  void aStockMcpClientListsToolsAndResourcesAndCompletesARoundTrip() {
+    try (var client = connect()) {
 
       // List tools — the memory tool catalog should be present.
       var tools = client.listTools().tools();
