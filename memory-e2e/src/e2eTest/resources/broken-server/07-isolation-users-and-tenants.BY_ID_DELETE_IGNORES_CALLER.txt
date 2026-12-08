@@ -1,0 +1,9 @@
+# memory-e2e broken-server record (#186). Written by BrokenServerTest; do not edit.
+scenario: 07-isolation-users-and-tenants.yaml (isolation-users-and-tenants)
+story: Another user, or the same user id in another tenant, cannot read, replace or retire my memory even when they know its id; my memory is untouched by their attempts.
+fault: BY_ID_DELETE_IGNORES_CALLER - #175 reverted for DELETE only: DELETE /api/v1/memories/{type}/{id} finds the record by id alone and retires it in its owner's user and namespace, ignoring the caller's (the caller's agentId is kept)
+control (no fault, same proxy): passed, 15 steps, 15 requests forwarded
+broken: failed at step 9 (delete)
+  step note: #175 DELETE - another user, or another tenant, cannot retire it
+  failed: status 200: status 200, expected 404
+  judged as: #175 at step 9, status 200, failure "status 200, expected 404", no other failed expectation

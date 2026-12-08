@@ -29,43 +29,97 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
- * The suite can fail (#186, "each scenario was shown red against a deliberately broken server"):
- * the isolation product story, {@code 08-isolation-agents.yaml}, run by the real {@link
- * ScenarioRunner} against the real bootJar, first through a {@link FaultProxy} that applies no
- * fault (it must pass, and every request must have gone through the proxy), then through one
- * applying {@link FaultProxy.Fault#BY_ID_IGNORES_CALLER}, the #175 defect: a by-id read finds the
- * record by its id alone and answers it to another user. That run must fail, and fail at the step
- * the #175 fix guards, with the status the defect produces; failing anywhere else, or passing,
- * fails this test. A harness that fails everything fails the control; a harness that cannot see the
- * defect fails the broken run.
+ * The suite can fail (#186, "each scenario was shown red against a deliberately broken server"): an
+ * isolation product story run by the real {@link ScenarioRunner} against the real bootJar, first
+ * through a {@link FaultProxy} that applies no fault (it must pass, and every request must have
+ * gone through the proxy), then through one applying a fault that reverts #175: a by-id route finds
+ * the record by its id alone and acts on it for another user. Each broken run must fail, and fail
+ * at the step the #175 fix guards, with the status the defect produces; failing anywhere else, or
+ * passing, fails this test. A harness that fails everything fails the control; a harness that
+ * cannot see the defect fails the broken run.
  *
- * <p>The outcome is written as a record ({@link #record}) and compared with the committed one under
- * {@code src/e2eTest/resources/broken-server/}, so the committed record is what a run produced: a
- * changed outcome fails this test until the record is regenerated from the run.
+ * <p>Two stories: {@code 08-isolation-agents.yaml} with the whole defect, and {@code
+ * 07-isolation-users-and-tenants.yaml}, the dedicated #175 scenario, once per half of it (#598). A
+ * run stops at its first failing step, so the whole defect shows only the GET half; the PUT and
+ * DELETE halves each get a fault of their own, under which the reads before them still hold. The
+ * broken runs of a story share its server after its control run, and each fails before the steps
+ * that count the story's records.
+ *
+ * <p>Each outcome is written as a record ({@link #record}) and compared with the committed one
+ * under {@code src/e2eTest/resources/broken-server/}, so the committed record is what a run
+ * produced: a changed outcome fails this test until the record is regenerated from the run.
  */
 class BrokenServerTest {
 
-  static final String SCENARIO = "08-isolation-agents.yaml";
+  /** One broken run: the fault applied and how the story must fail under it. */
+  record Case(FaultProxy.Fault fault, ExpectedFailure expected) {}
+
+  static final String AGENTS = "08-isolation-agents.yaml";
+
+  static final String USERS_AND_TENANTS = "07-isolation-users-and-tenants.yaml";
 
   /** What the #175 defect does to the isolation story, as {@link ExpectedFailure} judges it. */
-  static final ExpectedFailure ISSUE_175 =
-      new ExpectedFailure(
-          "#175",
-          7,
-          List.of(200),
-          "status 200, expected 404",
-          List.of(),
-          List.of(),
-          "with by-id routes ignoring the caller, another user's GET reads dana's memory");
+  static final Case AGENTS_175 =
+      new Case(
+          FaultProxy.Fault.BY_ID_IGNORES_CALLER,
+          new ExpectedFailure(
+              "#175",
+              7,
+              List.of(200),
+              "status 200, expected 404",
+              List.of(),
+              List.of(),
+              "with by-id routes ignoring the caller, another user's GET reads dana's memory"));
 
-  static final String RECORD = "broken-server/08-isolation-agents.BY_ID_IGNORES_CALLER.txt";
+  /** The #175 GET, PUT and DELETE halves, each shown red in the dedicated scenario (#598). */
+  static final List<Case> USERS_AND_TENANTS_175 =
+      List.of(
+          new Case(
+              FaultProxy.Fault.BY_ID_IGNORES_CALLER,
+              new ExpectedFailure(
+                  "#175",
+                  3,
+                  List.of(200),
+                  "status 200, expected 404",
+                  List.of(),
+                  List.of("body contains 'salary'"),
+                  "with by-id routes ignoring the caller, mallory's GET reads grace's memory")),
+          new Case(
+              FaultProxy.Fault.BY_ID_PUT_IGNORES_CALLER,
+              new ExpectedFailure(
+                  "#175",
+                  7,
+                  List.of(200),
+                  "status 200, expected 404",
+                  List.of(),
+                  List.of(),
+                  "with the by-id PUT ignoring the caller, mallory supersedes grace's memory")),
+          new Case(
+              FaultProxy.Fault.BY_ID_DELETE_IGNORES_CALLER,
+              new ExpectedFailure(
+                  "#175",
+                  9,
+                  List.of(200),
+                  "status 200, expected 404",
+                  List.of(),
+                  List.of(),
+                  "with the by-id DELETE ignoring the caller, mallory retires grace's memory")));
 
   @Test
   void theIsolationStoryPassesUnbrokenAndFailsAtTheCrossUserReadWithTheIssue175FaultApplied() {
+    runStory(AGENTS, List.of(AGENTS_175));
+  }
+
+  @Test
+  void theUsersAndTenantsStoryFailsAtTheCrossUserGetPutAndDeleteEachWithItsHalfOfIssue175() {
+    runStory(USERS_AND_TENANTS, USERS_AND_TENANTS_175);
+  }
+
+  private static void runStory(String file, List<Case> cases) {
     E2eSettings.scenarioFilter()
-        .filter(filter -> !selects(filter))
+        .filter(filter -> !selects(filter, file))
         .ifPresent(filter -> Assumptions.abort("not selected by -Pe2e.scenario=" + filter));
-    var scenario = Scenario.read(scenarioFile());
+    var scenario = Scenario.read(scenarioFile(file));
     try (var server = RunningServer.start("broken-server-" + scenario.name(), scenario.env())) {
       int controlForwarded;
       try (var control = FaultProxy.start(FaultProxy.Fault.NONE, server::port)) {
@@ -76,61 +130,68 @@ class BrokenServerTest {
             .isEqualTo(scenario.steps().size());
       }
 
-      Optional<ScenarioRunner.StepFailure> failed;
-      int rewritten;
-      try (var broken = FaultProxy.start(FaultProxy.Fault.BY_ID_IGNORES_CALLER, server::port)) {
-        try {
-          new ScenarioRunner(scenario, server, broken.client(server.client().token())).run();
-          failed = Optional.empty();
-        } catch (ScenarioRunner.StepFailure failure) {
-          failed = Optional.of(failure);
+      for (var each : cases) {
+        Optional<ScenarioRunner.StepFailure> failed;
+        int rewritten;
+        try (var broken = FaultProxy.start(each.fault(), server::port)) {
+          try {
+            new ScenarioRunner(scenario, server, broken.client(server.client().token())).run();
+            failed = Optional.empty();
+          } catch (ScenarioRunner.StepFailure failure) {
+            failed = Optional.of(failure);
+          }
+          rewritten = broken.rewritten();
         }
-        rewritten = broken.rewritten();
-      }
-      assertThat(failed)
-          .as(
-              "%s must fail against a server whose by-id routes ignore the caller (#175 reverted);"
-                  + " passing means the suite cannot see that defect",
-              SCENARIO)
-          .isPresent();
-      ISSUE_175.judge(scenario.name(), failed);
-      assertThat(rewritten)
-          .as("the fault changed the identity of exactly the request that failed")
-          .isEqualTo(1);
+        assertThat(failed)
+            .as(
+                "%s must fail against a server with %s; passing means the suite cannot see that"
+                    + " defect",
+                file, each.fault().description())
+            .isPresent();
+        each.expected().judge(scenario.name(), failed);
+        assertThat(rewritten)
+            .as("%s changed the identity of exactly the request that failed", each.fault())
+            .isEqualTo(1);
 
-      var record =
-          record(scenario, FaultProxy.Fault.BY_ID_IGNORES_CALLER, controlForwarded, failed.get());
-      var written = E2eSettings.workDir().resolve(RECORD);
-      Files.createDirectories(written.getParent());
-      Files.writeString(written, record);
-      System.out.printf("[e2e] broken-server record written to %s:%n%s", written, record);
-      assertThat(committedRecord())
-          .as(
-              "the committed record src/e2eTest/resources/%s must be the one this run produced;"
-                  + " regenerate it by copying %s over it",
-              RECORD, written)
-          .isEqualTo(record);
+        var name = recordName(file, each.fault());
+        var record = record(file, scenario, each, controlForwarded, failed.get());
+        var written = E2eSettings.workDir().resolve(name);
+        Files.createDirectories(written.getParent());
+        Files.writeString(written, record);
+        System.out.printf("[e2e] broken-server record written to %s:%n%s", written, record);
+        assertThat(committedRecord(name))
+            .as(
+                "the committed record src/e2eTest/resources/%s must be the one this run produced;"
+                    + " regenerate it by copying %s over it",
+                name, written)
+            .isEqualTo(record);
+      }
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
   }
 
-  private static boolean selects(String filter) {
-    return java.util.Arrays.stream(filter.split(","))
-        .map(String::strip)
-        .anyMatch(part -> SCENARIO.contains(part) || "broken-server".contains(part));
+  /** The committed record of one story under one fault. */
+  static String recordName(String file, FaultProxy.Fault fault) {
+    return "broken-server/" + file.replaceFirst("\\.yaml$", "") + "." + fault.name() + ".txt";
   }
 
-  private static Path scenarioFile() {
+  private static boolean selects(String filter, String file) {
+    return java.util.Arrays.stream(filter.split(","))
+        .map(String::strip)
+        .anyMatch(part -> file.contains(part) || "broken-server".contains(part));
+  }
+
+  private static Path scenarioFile(String file) {
     try {
-      return Path.of(BrokenServerTest.class.getResource("/scenarios/" + SCENARIO).toURI());
+      return Path.of(BrokenServerTest.class.getResource("/scenarios/" + file).toURI());
     } catch (URISyntaxException e) {
       throw new IllegalStateException(e);
     }
   }
 
-  private static String committedRecord() throws IOException {
-    try (var in = BrokenServerTest.class.getResourceAsStream("/" + RECORD)) {
+  private static String committedRecord(String name) throws IOException {
+    try (var in = BrokenServerTest.class.getResourceAsStream("/" + name)) {
       return in == null
           ? "(no committed record)"
           : new String(in.readAllBytes(), StandardCharsets.UTF_8);
@@ -142,15 +203,18 @@ class BrokenServerTest {
    * expectations as the runner stated them, never the response body.
    */
   static String record(
+      String file,
       Scenario scenario,
-      FaultProxy.Fault fault,
+      Case each,
       int controlForwarded,
       ScenarioRunner.StepFailure failure) {
+    var fault = each.fault();
+    var expected = each.expected();
     var step = scenario.steps().get(failure.step() - 1);
     var out = new StringBuilder();
     out.append(
         "# memory-e2e broken-server record (#186). Written by BrokenServerTest; do not edit.\n");
-    out.append("scenario: ").append(SCENARIO).append(" (").append(scenario.name()).append(")\n");
+    out.append("scenario: ").append(file).append(" (").append(scenario.name()).append(")\n");
     out.append("story: ").append(scenario.story()).append('\n');
     out.append("fault: ")
         .append(fault.name())
@@ -172,11 +236,11 @@ class BrokenServerTest {
       out.append("  failed: ").append(outcome.describe()).append('\n');
     }
     out.append("  judged as: ")
-        .append(ISSUE_175.issue())
+        .append(expected.issue())
         .append(" at step ")
-        .append(ISSUE_175.step())
+        .append(expected.step())
         .append(", ")
-        .append(ISSUE_175.expectation())
+        .append(expected.expectation())
         .append('\n');
     return out.toString();
   }
