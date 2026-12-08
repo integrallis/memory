@@ -103,11 +103,27 @@ public final class AgentTypes {
    */
   public static java.util.Optional<String> invalidFields(
       String typeId, java.util.Map<String, String> metadata) {
+    return invalidFields(typeId, metadata, java.util.Map.of());
+  }
+
+  /**
+   * As {@link #invalidFields(String, java.util.Map)}, checking only the fields being set: a field
+   * whose value is the one {@code previous} (the version this one replaces) already holds is not
+   * checked, so a record stored before a rule existed does not make an update that leaves the field
+   * alone fail (review of #643).
+   */
+  public static java.util.Optional<String> invalidFields(
+      String typeId,
+      java.util.Map<String, String> metadata,
+      java.util.Map<String, String> previous) {
     Objects.requireNonNull(typeId, "typeId");
     Objects.requireNonNull(metadata, "metadata");
+    Objects.requireNonNull(previous, "previous");
     if (TASK.equals(typeId)) {
       var status = metadata.get(TaskGraph.STATUS_KEY);
-      if (status != null && TaskGraph.Status.parse(status).isEmpty()) {
+      if (status != null
+          && !status.equals(previous.get(TaskGraph.STATUS_KEY))
+          && TaskGraph.Status.parse(status).isEmpty()) {
         return java.util.Optional.of(
             "a task's status must be open, in-progress or done, got '"
                 + status.strip()

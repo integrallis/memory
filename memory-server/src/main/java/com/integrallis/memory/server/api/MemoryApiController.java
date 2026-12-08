@@ -222,7 +222,6 @@ public class MemoryApiController {
     }
     putLifecycle(metadata, request);
     putTypeFields(metadata, request.memoryType(), request, false);
-    refuseInvalidTypeFields(request.memoryType(), metadata);
     var attested = putAttestation(metadata, request);
     var claimed = putClaim(metadata, request);
     var validFrom = validFrom(request);
@@ -790,7 +789,6 @@ public class MemoryApiController {
     }
     putLifecycle(metadata, request);
     putTypeFields(metadata, old.typeId(), request, true);
-    refuseInvalidTypeFields(old.typeId(), metadata);
     // A new value does not inherit the attestation of the one it replaces (#59); the same text
     // re-stored keeps it, and a request that declares one replaces it.
     if (!putAttestation(metadata, request) && !request.text().equals(old.content())) {
@@ -1812,20 +1810,6 @@ public class MemoryApiController {
             metadata.put(key, value.strip());
           }
         });
-  }
-
-  /**
-   * Refuses with a 400 metadata its type's view could not read (#614), checked on what is about to
-   * be stored: a task's status key also carries the authored lifecycle, so a top-level {@code
-   * status} and {@code metadata.status} are held to the task's values alike, on a create and on an
-   * update.
-   */
-  private static void refuseInvalidTypeFields(String typeId, Map<String, String> metadata) {
-    com.integrallis.memory.core.types.AgentTypes.invalidFields(typeId, metadata)
-        .ifPresent(
-            problem -> {
-              throw new IllegalArgumentException(problem);
-            });
   }
 
   private static void putLifecycle(Map<String, String> metadata, MemoryRequest request) {

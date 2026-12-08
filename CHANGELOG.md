@@ -9,14 +9,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
   other id, and `Memory.journal`, `journalHistory` and the projection's log show that line only to
   principals who may read the record: before, the refused caller saw an `ACCESS_DENIED` line for a
   hidden id and none for an absent one, so counting journal lines told the two apart
-  (`HiddenIdJournalProbeTest`). The line keeps the read-side record id, so the segment's state hash
-  is unchanged; the operator's journal file now names the refused record. A task's `status` key is
-  also the authored lifecycle's: a REST create or update whose task status is not `open`,
-  `in-progress` or `done`, whether from `metadata.status` or the top-level `status`, is now a 400
-  (was 201, and `deprecated` changed the task's lifecycle) (`TaskStatusValidationHttpTest`). At
-  most `MemoryStore.QUEUED_PLANS_PER_SEGMENT` (32) consolidation plans are held per segment;
-  queueing another drops the segment's oldest and closes its review item as dismissed, with the
-  reason (`QueuedConsolidationPlanBoundTest`). A decision whose evidence is hidden from its reader
+  (`HiddenIdJournalProbeTest`). Read-side journal lines (refusals, grants used, withheld counts) no
+  longer take a sequence of their own: each shares the segment's last assigned sequence, so a line
+  a caller cannot see leaves no gap in the sequences it can (a hidden id left a gap of 2 per probe
+  where an absent id left none); a reader resuming "after sequence N" does not get the read-side
+  lines numbered N. Gaps left by hidden decision lines are #653. The line keeps the read-side
+  record id, so the segment's state hash is unchanged; the operator's journal file now names the
+  refused record. A task's `status` key is also the authored lifecycle's: every admission (REST,
+  the facade, MCP, OKF import, a library caller of `MemoryStore.admit`/`supersede`) whose task
+  status is being set to something other than `open`, `in-progress` or `done` is refused with
+  `IllegalArgumentException` before anything is written, a 400 over REST (was 201, and
+  `deprecated` changed the task's lifecycle); a status left as the replaced version holds it is not
+  checked, so a task stored earlier with an unreadable status can still be updated
+  (`TaskStatusValidationHttpTest`, `TaskStatusAtTheStoreTest`). At most
+  `MemoryStore.QUEUED_PLANS_PER_SEGMENT` (32) consolidation plans are held per segment; queueing
+  another drops the segment's first-queued plan, never the one just queued, and closes its review
+  item as dismissed, with the reason; any principal that may queue plans for the segment can evict
+  another's this way (`QueuedConsolidationPlanBoundTest`). A decision whose evidence is hidden from its reader
   is reported as citing "no evidence its reader may read", the same words as for a decision citing
   none, instead of "cites no evidence (derivedFrom is empty)" (`HiddenEvidenceDecisionProblemTest`).
   Reverting an unknown plan was already a 404 on main (`revertingAPlanNoRecordCarriesIsA404`).

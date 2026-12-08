@@ -1776,6 +1776,7 @@ public final class MemoryStore implements AutoCloseable {
       // Plans queued for review (#54) restate the segment's subjects and relations, and were read
       // under an epoch this raise makes stale: they go with the segment's review items.
       queuedPlans.values().removeIf(plan -> plan.scope().segmentKey().equals(segmentKey));
+      queuedPlanOrder.keySet().retainAll(queuedPlans.keySet());
       if (!removed.isEmpty()) {
         // Only this segment's entries (#496): record ids are unique within a segment, not across
         // them, so another tenant may hold the same bare id and must keep its lookups. No part of a
@@ -3325,6 +3326,7 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(settings, "settings");
     Objects.requireNonNull(governor, "governor");
     Objects.requireNonNull(now, "now");
+    requireReadableTypeFields(candidate, closes);
 
     AdmissionDecision decision;
     var authority = com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata());
@@ -4572,10 +4574,26 @@ public final class MemoryStore implements AutoCloseable {
       queuedPlans = new java.util.concurrent.ConcurrentHashMap<>();
 
   /**
+   * The order each held plan was first queued in (review of #643): what the bound drops by, so at
+   * one instant the oldest queued goes first and the plan just queued never does.
+   */
+  private final java.util.concurrent.ConcurrentHashMap<String, Long> queuedPlanOrder =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  private final java.util.concurrent.atomic.AtomicLong queuedPlanCount =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
    * How many queued plans one segment's review queue holds (#614). Plans are held in memory, so
    * without a bound a caller queueing plan after plan (a new signal label or threshold makes a new
    * plan id) grows the process without limit. Queueing past it drops the segment's oldest held plan
-   * and closes its item, as dreaming does past {@code DreamCadence.RETAINED}.
+   * and closes its item, as dreaming does past {@code DreamCadence.RETAINED}; oldest means first
+   * queued, so the plan just queued is never the one dropped.
+   *
+   * <p>The bound is the segment's, not a principal's: any principal that may queue a plan for the
+   * segment (one that curates it: a user or operator, or an agent while agent memories are not
+   * private) can, by queueing 32 more, evict plans another such principal queued there. Their items
+   * are closed with the reason, not silently lost.
    */
   public static final int QUEUED_PLANS_PER_SEGMENT = 32;
 
@@ -4627,6 +4645,7 @@ public final class MemoryStore implements AutoCloseable {
               .findFirst();
       // One plan id is one fingerprint under one signal: a second copy is the same plan.
       queuedPlans.put(plan.id(), plan);
+      queuedPlanOrder.putIfAbsent(plan.id(), queuedPlanCount.getAndIncrement());
       if (existing.isPresent()) {
         return existing.get();
       }
@@ -4696,10 +4715,15 @@ public final class MemoryStore implements AutoCloseable {
                         == com.integrallis.memory.api.review.ReviewItem.Kind
                             .PREDICATE_CONSOLIDATION)
             .filter(i -> queuedPlans.containsKey(i.candidateId()))
+            .sorted(
+                Comparator.comparingLong(
+                    (com.integrallis.memory.api.review.ReviewItem i) ->
+                        queuedPlanOrder.getOrDefault(i.candidateId(), Long.MIN_VALUE)))
             .toList();
     for (int i = 0; i < held.size() - QUEUED_PLANS_PER_SEGMENT; i++) {
       var oldest = held.get(i);
       queuedPlans.remove(oldest.candidateId());
+      queuedPlanOrder.remove(oldest.candidateId());
       var closed =
           oldest.resolvedBy(
               new com.integrallis.memory.api.review.ReviewResolution(
@@ -4774,6 +4798,7 @@ public final class MemoryStore implements AutoCloseable {
         applyPredicateConsolidation(plan, by, authority, now);
       }
       queuedPlans.remove(item.candidateId());
+      queuedPlanOrder.remove(item.candidateId());
       var resolved =
           item.resolvedBy(
               new com.integrallis.memory.api.review.ReviewResolution(
@@ -5882,6 +5907,8 @@ public final class MemoryStore implements AutoCloseable {
       }
       requireOwnedSupersessionMarker(replacement);
       var current = requireCurrent(scope, id, expectedHash, replacement, now, access);
+      // Before the old version closes, as every other reason the replacement might be refused.
+      requireReadableTypeFields(replacement, current.id());
       // Every reason the replacement might not be stored is settled BEFORE the old version is
       // closed (#15). Closing first and admitting second left a refused replacement with the
       // memory retired and nothing in its place, and a duplicate one pointing at an id never
@@ -6979,6 +7006,33 @@ public final class MemoryStore implements AutoCloseable {
     }
   }
 
+  /**
+   * Refuses, before anything is written, a candidate whose type's view could not read a field it
+   * sets (#614, review of #643): a task's status must be one the task board reads ({@link
+   * com.integrallis.memory.core.types.AgentTypes#invalidFields}). Every admission checks it here,
+   * so the facade, MCP, OKF import and a library caller are held to it as REST is. A field left as
+   * the version being replaced holds it ({@code closes}, or the version the candidate's {@link
+   * #SUPERSEDES_KEY} names) is not checked, so a task stored before the rule can still be updated.
+   * The engine's direct write ({@link #remember}) is not an admission and is not checked.
+   *
+   * @throws IllegalArgumentException naming the field and the values it takes
+   */
+  private void requireReadableTypeFields(MemoryRecord candidate, String closes) {
+    var replaced = closes != null ? closes : candidate.metadata().get(SUPERSEDES_KEY);
+    var previous =
+        replaced == null || replaced.isBlank()
+            ? java.util.Map.<String, String>of()
+            : get(candidate.scope(), replaced)
+                .map(MemoryRecord::metadata)
+                .orElse(java.util.Map.of());
+    com.integrallis.memory.core.types.AgentTypes.invalidFields(
+            candidate.typeId(), candidate.metadata(), previous)
+        .ifPresent(
+            problem -> {
+              throw new IllegalArgumentException(problem);
+            });
+  }
+
   /** The record id of the journal line a settled task scope writes (#292). */
   public static final String TASK_LINE = "(task)";
 
@@ -6986,8 +7040,27 @@ public final class MemoryStore implements AutoCloseable {
   public static final String PROPOSAL_LINE = "(proposal)";
 
   /**
+   * The sequence a read-side line takes (review of #643): the segment's last assigned one, shared
+   * rather than advanced, or 0 before any. Sequences are per segment and every reader sees the ones
+   * on the lines it may read, so a read-side line taking its own would leave a gap a caller can
+   * count: a refusal for a hidden id, which the caller never sees, would show as a gap an absent id
+   * does not leave. Read-side lines are annotations on the segment's state rather than decisions in
+   * it (they are already outside {@code Generation.stateHash}), so one ordered after the decision
+   * whose sequence it shares loses nothing: lines are read back in file order within a sequence. A
+   * reader resuming "after sequence N" does not get the read-side lines numbered N.
+   */
+  private long readSequence(MemoryScope scope) {
+    var next =
+        sequences
+            .computeIfAbsent(scope.segmentKey(), k -> new java.util.concurrent.atomic.AtomicLong())
+            .get();
+    return next == 0 ? 0 : next - 1;
+  }
+
+  /**
    * Records a read-side decision in the journal (#83): a grant used, or an agent's memories
-   * withheld. A no-op when no journal is installed; never throws, like every journal write.
+   * withheld. A no-op when no journal is installed; never throws, like every journal write. It
+   * takes no sequence of its own ({@link #readSequence}).
    */
   public void journalRead(
       MemoryScope scope,
@@ -7021,7 +7094,7 @@ public final class MemoryStore implements AutoCloseable {
     }
     current.record(
         new AdmissionJournal.Entry(
-            nextSequence(scope),
+            readSequence(scope),
             now,
             scope.segmentKey(),
             "(read)",
@@ -8838,6 +8911,7 @@ public final class MemoryStore implements AutoCloseable {
     if (candidate.metadata().containsKey(SUPERSESSION_PENDING_KEY)) {
       throw new IllegalArgumentException("reserved metadata: " + SUPERSESSION_PENDING_KEY);
     }
+    requireReadableTypeFields(candidate, null);
     var marked = candidate.withMetadata(SUPERSESSION_PENDING_KEY, "okf-import");
     return gated(
         marked,
