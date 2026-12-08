@@ -37,6 +37,10 @@ jobs:
           - os: ubuntu-latest
             arch: x86_64
             label: linux-x86_64
+          # GitHub's standard arm64 Linux runner (#183; owner approved its minutes 2026-12-08).
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+            label: linux-aarch64
           - os: macos-latest
             arch: aarch64
             label: darwin-aarch64
@@ -122,8 +126,12 @@ jobs:
         run: |
           # The same script against the JVM build (#468): its --rerank step runs the cross-encoder,
           # fetched on first use, which the native image refuses (see packaging/native/smoke.sh).
-          ./gradlew :memory-cli:installDist
-          bash packaging/native/smoke.sh memory-cli/build/install/memory/bin/memory docs/cli/schema.json
+          # Run from the archive the release publishes and install.sh falls back to (#509),
+          # unpacked alone, not from the build tree.
+          ./gradlew :memory-cli:distTar
+          JVM="$RUNNER_TEMP/jvm"; mkdir -p "$JVM"
+          tar -xzf memory-cli/build/distributions/memory-jvm.tar.gz -C "$JVM"
+          bash packaging/native/smoke.sh "$(echo "$JVM"/*/bin/memory)" docs/cli/schema.json
 
       - name: upload artifact
         uses: actions/upload-artifact@v4
@@ -131,11 +139,20 @@ jobs:
           name: memory-${{ matrix.label }}
           path: memory-cli/build/native/nativeCompile/*
 
+      # The JVM archive is the same on every platform, so one cell uploads it.
+      - name: upload the JVM archive
+        if: matrix.label == 'linux-x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: memory-jvm
+          path: memory-cli/build/distributions/memory-jvm.tar.gz
+
   release-assets:
     # On a version tag only: attach each platform's image to the GitHub release under the names
     # install.sh, the Homebrew formula and the Scoop manifest download (memory-<tag>-<os>-<arch>,
-    # .exe on Windows), with checksums.txt, which install.sh verifies against (and requires, once #404's verifying installer lands) (#509,
-    # #404). Needs every build cell, so a platform that fails its smoke test blocks all assets rather
+    # .exe on Windows), the JVM archive install.sh falls back to where Java is installed
+    # (memory-<tag>-jvm.tar.gz), and checksums.txt, which install.sh requires and verifies against
+    # (#509, #404). ReleaseAssetsTest runs the naming step below and install.sh against its output. Needs every build cell, so a platform that fails its smoke test blocks all assets rather
     # than shipping a release with one missing.
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
@@ -143,7 +160,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - name: download the build artifacts
+        uses: actions/download-artifact@v4
         with:
           path: built
       - name: name the assets and write checksums.txt
@@ -152,12 +170,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir assets
-          for label in linux-x86_64 darwin-aarch64 windows-x86_64; do
+          for label in linux-x86_64 linux-aarch64 darwin-aarch64 windows-x86_64; do
             ext=""; [ "$label" = windows-x86_64 ] && ext=".exe"
             src="built/memory-$label/memory$ext"
             [ -f "$src" ] || { echo "::error::no image for $label at $src"; exit 1; }
             cp "$src" "assets/memory-$TAG-$label$ext"
           done
+          jvm="built/memory-jvm/memory-jvm.tar.gz"
+          [ -f "$jvm" ] || { echo "::error::no JVM archive at $jvm"; exit 1; }
+          cp "$jvm" "assets/memory-$TAG-jvm.tar.gz"
           (cd assets && sha256sum * > checksums.txt && cat checksums.txt)
       - name: attach to the release
         env:

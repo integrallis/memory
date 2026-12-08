@@ -133,6 +133,15 @@ application {
     applicationDefaultJvmArgs = launcherJvmArgs
 }
 
+// The JVM build install.sh falls back to where a release has no native image for the platform
+// (#509): installDist's tree as one gzipped tar, named here once. native-image.yml uploads it
+// from this path and release-assets publishes it as memory-<tag>-jvm.tar.gz; ReleaseAssetsTest
+// runs that step and install.sh against its output, so the names cannot drift apart.
+val jvmArchive = tasks.named<Tar>("distTar") {
+    compression = Compression.GZIP
+    archiveFileName = "memory-jvm.tar.gz"
+}
+
 tasks.named<Jar>("jar") {
     manifest {
         attributes("Implementation-Version" to project.version.toString())
@@ -146,6 +155,16 @@ tasks.withType<Test>().configureEach {
     systemProperty("memory.cli.docs", cliDocs.asFile.absolutePath)
     systemProperty("memory.cli.jvmArgs", launcherJvmArgs.joinToString(" "))
     systemProperty("memory.install.script", rootProject.layout.projectDirectory.file("install.sh").asFile.absolutePath)
+    // InstallScriptTest installs the real JVM archive; ReleaseAssetsTest runs the workflow's
+    // release-assets step, and both read the build's Java toolchain version (#509).
+    inputs.file(jvmArchive.flatMap { it.archiveFile }).withPropertyName("jvmArchive")
+    systemProperty("memory.cli.jvmArchive", jvmArchive.get().archiveFile.get().asFile.absolutePath)
+    val nativeWorkflow = rootProject.layout.projectDirectory.file(".github/workflows/native-image.yml")
+    val rootBuild = rootProject.layout.projectDirectory.file("build.gradle.kts")
+    systemProperty("memory.native.workflow", nativeWorkflow.asFile.absolutePath)
+    systemProperty("memory.root.build", rootBuild.asFile.absolutePath)
+    inputs.file(nativeWorkflow).withPropertyName("nativeWorkflow")
+    inputs.file(rootBuild).withPropertyName("rootBuild")
     inputs.dir(cliDocs).withPropertyName("cliDocs")
     // InstallScriptTest runs this script: a change to it reruns the tests rather than reusing them.
     inputs.file(rootProject.layout.projectDirectory.file("install.sh")).withPropertyName("installScript")

@@ -5,7 +5,10 @@
 #
 # Detects OS and architecture, downloads the matching artifact from a GitHub Release, verifies its
 # SHA-256 against the release's checksums.txt, and installs it as PREFIX/bin/memory (PREFIX
-# defaults to ~/.local, which never needs sudo). With --sudo it installs into that same directory
+# defaults to ~/.local, which never needs sudo). Where the release has no native image for the
+# platform, it installs the JVM build instead when Java JAVA_MAJOR (below) or later is installed:
+# the archive unpacked into PREFIX/lib/memory-cli, and PREFIX/bin/memory a wrapper that runs its
+# launcher, which passes the JVM flags the CLI needs. Without that Java it stops with exit 2. With --sudo it installs into that same directory
 # with sudo; --sudo without --prefix or PREFIX means the system prefix, /usr/local. A directory
 # that is not writable without --sudo stops the install (exit 3); it never switches to another.
 #
@@ -18,7 +21,8 @@
 #   1  the artifact could not be verified: a checksum mismatch, a release without checksums.txt
 #      (HTTP 404, or no such file under a file:// URL), an artifact checksums.txt does not list,
 #      or no SHA-256 tool
-#   2  this OS or architecture is not supported, or the command line is wrong
+#   2  this OS or architecture is not supported, the release has no native image for it and no
+#      Java JAVA_MAJOR or later is installed, or the command line is wrong
 #   3  any other failure: a download that failed (any other HTTP status, a server that cannot be
 #      reached, a local file that cannot be read), the install directory, sudo
 #
@@ -33,6 +37,9 @@
 set -eu
 
 REPO="integrallis/memory"
+# The Java feature version the JVM build targets: the build's toolchain (build.gradle.kts,
+# JavaLanguageVersion.of). InstallScriptTest reads both, so they cannot drift apart.
+JAVA_MAJOR=25
 SYSTEM_PREFIX="/usr/local"
 
 DRY_RUN=""
@@ -59,7 +66,7 @@ while [ "$#" -gt 0 ]; do
       [ "$#" -ge 2 ] || fail 2 "--version needs a release tag"
       VERSION="$2"; shift 2 ;;
     -h|--help)
-      sed -n '2,32p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true
+      sed -n '2,36p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true
       exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -157,23 +164,48 @@ if [ -z "$VERSION" ]; then
   [ -n "$VERSION" ] || fail 3 "could not determine the latest release; pass --version TAG"
 fi
 
-# Artifact names: prefer the native image, fall back to the JVM jar.
+# Artifact names: prefer the native image, fall back to the JVM build's archive.
 if [ "$OS" = "windows" ]; then
   BINARY="memory-${VERSION}-${OS}-${ARCH}.exe"
 else
   BINARY="memory-${VERSION}-${OS}-${ARCH}"
 fi
-FALLBACK="memory-cli-${VERSION}.jar"
+FALLBACK="memory-${VERSION}-jvm.tar.gz"
 DOWNLOAD_URL="$BASE_URL/$VERSION"
+LIBDIR="$PREFIX/lib/memory-cli"
 
 if [ -n "$DRY_RUN" ]; then
   if [ -n "$SUDO" ]; then
-    echo "[dry-run] Would install $BINARY from $DOWNLOAD_URL to $TARGET with sudo"
+    echo "[dry-run] Would install $BINARY (or, without one, $FALLBACK with Java $JAVA_MAJOR or later) from $DOWNLOAD_URL to $TARGET with sudo"
   else
-    echo "[dry-run] Would install $BINARY from $DOWNLOAD_URL to $TARGET"
+    echo "[dry-run] Would install $BINARY (or, without one, $FALLBACK with Java $JAVA_MAJOR or later) from $DOWNLOAD_URL to $TARGET"
   fi
   exit 0
 fi
+
+# The java the installed launcher runs: JAVA_HOME's when it is set, otherwise java on PATH (the
+# Gradle start script's rule). Succeeds when it is Java JAVA_MAJOR or later; otherwise JAVA_FOUND
+# says what was found.
+suitable_java() {
+  if [ -n "${JAVA_HOME:-}" ]; then
+    java="$JAVA_HOME/bin/java"
+    [ -x "$java" ] || { JAVA_FOUND="no java at JAVA_HOME ($java)"; return 1; }
+  else
+    java=$(command -v java 2>/dev/null) || { JAVA_FOUND="no java found on PATH"; return 1; }
+  fi
+  # 'openjdk version "25.0.1" ...', or the old scheme 'java version "1.8.0_392"'.
+  java_version=$("$java" -version 2>&1 | sed -n 's/.* version "\([^"]*\)".*/\1/p' | head -n 1)
+  major="${java_version%%[.+_-]*}"
+  if [ "$major" = "1" ]; then
+    major="${java_version#1.}"
+    major="${major%%[.+_-]*}"
+  fi
+  case "$major" in
+    ''|*[!0-9]*) JAVA_FOUND="found $java, whose version could not be read"; return 1 ;;
+  esac
+  JAVA_FOUND="found Java $java_version ($java)"
+  [ "$major" -ge "$JAVA_MAJOR" ]
+}
 
 if [ -n "$SUDO" ] && ! command -v sudo >/dev/null 2>&1; then
   fail 3 "installing to $BINDIR needs sudo, which is not installed; pass --prefix DIR with a writable DIR"
@@ -197,7 +229,11 @@ ASSET="$BINARY"
 status=0
 fetch "$DOWNLOAD_URL/$BINARY" "$WORK/asset" || status=$?
 if [ "$status" -eq 1 ]; then
-  echo "No native image $BINARY in $VERSION; trying the JVM jar..." >&2
+  echo "No native image $BINARY in $VERSION; looking for Java $JAVA_MAJOR or later for the JVM build..." >&2
+  JAVA_FOUND=""
+  if ! suitable_java; then
+    fail 2 "$VERSION has no native image for $OS/$ARCH, and its JVM build needs Java $JAVA_MAJOR or later: $JAVA_FOUND. Install a JDK $JAVA_MAJOR or later (java on PATH, or JAVA_HOME set to it) and rerun; nothing was installed"
+  fi
   ASSET="$FALLBACK"
   status=0
   fetch "$DOWNLOAD_URL/$FALLBACK" "$WORK/asset" || status=$?
@@ -229,18 +265,36 @@ fi
 
 # Install.
 $SUDO mkdir -p "$BINDIR" || fail 3 "cannot create $BINDIR"
-$SUDO install -m 755 "$WORK/asset" "$TARGET" || fail 3 "cannot write $TARGET"
+if [ "$ASSET" = "$FALLBACK" ]; then
+  # The JVM build: the archive's single top directory goes to LIBDIR, replacing an earlier one,
+  # and PREFIX/bin/memory runs its launcher (no .exe: under MSYS or Cygwin it is a shell script).
+  mkdir "$WORK/jvm" || fail 3 "cannot create a temporary directory"
+  tar -xzf "$WORK/asset" -C "$WORK/jvm" || fail 3 "cannot unpack $ASSET"
+  set -- "$WORK/jvm"/*/bin/memory
+  [ "$#" -eq 1 ] && [ -f "$1" ] || fail 3 "$ASSET does not hold one bin/memory launcher"
+  DIST="${1%/bin/memory}"
+  TARGET="$BINDIR/memory"
+  quoted=$(printf '%s' "$LIBDIR/bin/memory" | sed "s/'/'\\\\''/g")
+  printf '#!/bin/sh\n# The memory CLI JVM build %s, installed by install.sh.\nexec '\''%s'\'' "$@"\n' \
+    "$VERSION" "$quoted" > "$WORK/wrapper" || fail 3 "cannot write the launcher wrapper"
+  $SUDO mkdir -p "$PREFIX/lib" || fail 3 "cannot create $PREFIX/lib"
+  $SUDO rm -rf "$LIBDIR" || fail 3 "cannot replace $LIBDIR"
+  $SUDO cp -R "$DIST" "$LIBDIR" || fail 3 "cannot write $LIBDIR"
+  $SUDO install -m 755 "$WORK/wrapper" "$TARGET" || fail 3 "cannot write $TARGET"
+else
+  $SUDO install -m 755 "$WORK/asset" "$TARGET" || fail 3 "cannot write $TARGET"
+fi
 
 echo "Installed memory $VERSION to $TARGET"
 if [ "$ASSET" = "$FALLBACK" ]; then
-  echo "Note: installed the JVM jar. A native image is faster; check if one is available for your platform."
+  echo "Installed the JVM build into $LIBDIR; it runs on $JAVA_FOUND."
 fi
 
 # Smoke test.
 if "$TARGET" --version 2>/dev/null; then
   :
 else
-  echo "Warning: '$TARGET --version' failed; check that Java is installed" >&2
+  echo "Warning: '$TARGET --version' failed" >&2
 fi
 
 # Add the directory to PATH in the shell's rc file, unless it is already on PATH or in that file.

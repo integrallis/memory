@@ -71,10 +71,11 @@ a human should confirm it independently the first time a new machine runs the re
 
 The tag push also runs `native-image.yml`. Once every platform cell passes, its `release-assets` job
 creates a **draft** GitHub Release with `--generate-notes` (or attaches to the release if it already
-exists) and uploads `memory-v${VERSION}-<os>-<arch>` for linux-x86_64, darwin-aarch64 and
-windows-x86_64 (`.exe`), plus `checksums.txt`. There is no Intel macOS image: no GraalVM 25
-release builds darwin-x86_64. A draft is not served by
-`install.sh`, so nothing is installable yet. After Central is verified (step 4), check the three
+exists) and uploads `memory-v${VERSION}-<os>-<arch>` for linux-x86_64, linux-aarch64,
+darwin-aarch64 and windows-x86_64 (`.exe`), the JVM build `memory-v${VERSION}-jvm.tar.gz` that
+`install.sh` falls back to where Java 25 is installed, and `checksums.txt`. There is no Intel macOS
+image: no GraalVM 25 release builds darwin-x86_64. A draft is not served by
+`install.sh`, so nothing is installable yet. After Central is verified (step 4), check the five
 assets and the checksums, then publish it:
 
 ```bash

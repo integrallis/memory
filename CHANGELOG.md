@@ -4,6 +4,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Release packaging (#509, #183): native-image.yml builds and smoke-tests a `linux-aarch64` image
+  on `ubuntu-24.04-arm`, and release-assets publishes it and the JVM build
+  `memory-<tag>-jvm.tar.gz` (memory-cli's `distTar`, gzipped installDist), both listed in
+  `checksums.txt`. The JVM smoke step now runs the unpacked archive. `install.sh` no longer falls
+  back to `memory-cli-<tag>.jar`, which no release published and which would not have run: where
+  the release has no native image for the platform it installs the JVM build into
+  `PREFIX/lib/memory-cli` behind a `PREFIX/bin/memory` wrapper that runs its launcher (which passes
+  `launcherJvmArgs`), when the java the launcher would run (`JAVA_HOME`'s, else `PATH`'s) is Java 25
+  or later, the build's toolchain version; otherwise it exits 2 naming the JDK to install, before
+  downloading. Windows on aarch64 is accepted by install.sh but has no native image, so it takes
+  the JVM path. `InstallScriptTest` (JVM build with Java, wrapper flags, no Java, an older Java, the
+  JAVA_HOME rule, native preferred), `ReleaseAssetsTest` (runs the workflow's release-assets naming
+  step and install.sh against its output on every platform install.sh accepts).
 - Journal sequence numbers stay per segment, and the docs now say what that discloses (#653, owner
   decision): the gaps between the `seq` values a reader sees count the decision lines it was not
   shown, which is a disclosure of activity counts only, never of ids or content. The statement is in
