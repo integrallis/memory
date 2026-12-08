@@ -16,6 +16,7 @@
 package com.integrallis.memory.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.memory.api.admission.AdmissionSettings;
 import com.integrallis.memory.api.extraction.ExtractionAttribution;
@@ -88,6 +89,32 @@ class ExtractionPolicyIT {
     // Should not throw.
     assertThat(settings.extractionPolicy().salience())
         .isEqualTo(ExtractionSalience.WORTH_REMEMBERING);
+  }
+
+  /** #269: speaker-precedence is a value of its own, reported under its own spelling. */
+  @Test
+  void speakerPrecedenceIsAcceptedAndDescribedByItsName() {
+    var desc =
+        AdmissionSettings.defaults()
+            .withExtractionPolicy(
+                ExtractionPolicy.defaults()
+                    .withAttribution(ExtractionAttribution.SPEAKER_PRECEDENCE))
+            .describe();
+    assertThat(desc).contains("attribution=speaker-precedence");
+    assertThat(ExtractionAttribution.parse("speaker-precedence"))
+        .isEqualTo(ExtractionAttribution.SPEAKER_PRECEDENCE);
+    assertThat(ExtractionAttribution.parse(" Record ")).isEqualTo(ExtractionAttribution.RECORD);
+  }
+
+  /** #269: the value once called discount is gone; it and any other unknown name are refused. */
+  @Test
+  void anUnknownAttributionIsRefusedNamingTheValidValues() {
+    for (var value : new String[] {"discount", "speaker_precedence", "", "speaker"}) {
+      assertThatThrownBy(() -> ExtractionAttribution.parse(value))
+          .as(value)
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("off, record, speaker-precedence");
+    }
   }
 
   private static MemoryRecord recordOf(String id, String content) {

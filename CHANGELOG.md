@@ -93,6 +93,46 @@ Records what has changed in the codebase. Entries are factual and added as work 
   forgettingATurnCascadesToTheFactDerivedFromIt` now forgets the turn under `retire-exclusive` and
   asserts the promoted fact is retired with `SOURCE_RETIRED` naming the turn and no longer recalled;
   before, it checked only that `derivedFrom` was present (part of #278).
+- `memory.server.facts.attribution` is `off | record | speaker-precedence` (#269, owner decisions
+  2026-12-08; Part of #269). `discount` is removed: it was accepted and ran exactly as `record`.
+  `speaker-precedence` (off by default) records the speaker as `record` does and, in addition, an
+  assistant-asserted claim never overrides a user-asserted claim: admission (`MemoryStore.decide`)
+  and `supersedeReading` write it beside the user's claim, which stays current, and answer the new
+  `AdmissionDecision.SpeakerPrecedenceHeld`, which the review queue opens as a CONFLICT item; a
+  user's later correction on a single-valued key closes the user's earlier claim and the held
+  assistant claim both (each reading checked before anything is written: only user- and
+  assistant-asserted readings, none valid from after the correction, and each through the update
+  gate when it is on), withdraws the held claim's review item, and names the readings closed
+  beside the incumbent on the decision (`AdmissionDecision.Contradicts.alsoClosed`, `closedIds()`;
+  the two-argument constructor remains), so the derived-source cascade, the facade's trunk
+  re-derivation and a consolidation tier reach every reading it closed, as does #609's failure path
+  (`ConsolidationService.onAdmission` closes summaries over every closed reading). No trust level is read or
+  changed. A speaker that is neither user nor assistant (`document`,
+  `tool`, `unknown`, none) neither gains precedence over a user claim nor is blocked by it.
+  `assertedBy` is now engine provenance (`EngineProvenance.RESERVED_KEYS`): every caller path
+  refuses it; `WorkingMemorySessions.stage` refuses the staging key `wm.extractedSpeaker`, and a
+  whole-session `save` or `update` may only hand it back exactly as the stored session holds it.
+  The engine stamps it in two places. On the REST facts path the new `Memory.rememberExtracted`
+  admits the fact in one pass, as `remember` does (`SecuredMemoryStore.admitStamped`: the caller's
+  checks and the PII policy once, then the engine's stamp), adding `document`. On the session path
+  promotion records the role of the memory's source turns when they share one (`user`,
+  `assistant`, `tool`), otherwise `unknown`: a claim co-sourced from a user's question and the
+  assistant's answer, an extractor naming only turns the pass did not offer, and system turns. A restatement merges speakers (`ExtractionAttribution.merged`: the user if either
+  is the user, else the shared speaker, else `unknown`) in `MemoryStore.addSessionSupport`, where
+  #72 merges a restatement from the same or another session, so a user statement merged into an
+  assistant's claim makes it the user's and an assistant echo never demotes a user's; only a
+  restatement at least as trusted as the claim (#72's support rule) adds support, and only such a
+  restatement changes the speaker. With attribution `off` nothing new is stored. A task
+  revert's settling now decides as admission would under speaker-precedence too: a restored
+  assistant claim never closes a restored user claim, and comes back beside it with a CONFLICT
+  item. `MemoryStore.applyTaskRevert` takes an `AdmissionSettings` (after `authority`); the facade
+  passes its own, so `Memory.applyTaskRevert` is unchanged. `/api/v1/config` reports the value;
+  any other value, `discount` included, refuses to start the server, naming the property and the
+  valid values. Tests: `SpeakerPrecedenceTest` (facade), `SpeakerPrecedenceHttpTest` (server
+  session path), `ExtractionAttributionStartupTest`, `ExtractionPolicyIT`,
+  `AdmissionOutcomeConformanceTest`, `RecordIdKeysConformanceTest`, `TaskRevertSpeakerPrecedenceTest`,
+  `SpeakerMergeTrustTest`, `SpeakerPrecedenceReachesDerivedTest`, `SpeakerPrecedenceBesideTest`,
+  `SpeakerPrecedenceTierFailureHttpTest`.
 - Tests catch two shapes of hosted fallback (#680, review of #667). A local fact, summarizer or
   reranker model that fails to open fails with its own error: the boot stops, and the hosted seam is
   never asked. Every memory-server test JVM now has a dummy `OPENAI_API_KEY` and an

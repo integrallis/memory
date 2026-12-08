@@ -1051,6 +1051,16 @@ public final class WorkingMemorySessions {
   public static final String EXTRACTED_FROM = "wm.extractedFrom";
 
   /**
+   * Metadata key on a staged memory naming who said what it was extracted from (#269): the role of
+   * its source turns ({@code user}, {@code assistant}, {@code tool}) when they share one, otherwise
+   * {@code unknown}. Removed before promotion; with extraction attribution on, promotion records it
+   * as {@code assertedBy}, and with it off the promoted memory carries nothing new. Only extraction
+   * stamps it: {@link #stage} refuses it, and a whole-session {@link #save} or {@link #update} may
+   * only hand back a staged memory carrying it exactly as the stored session holds it.
+   */
+  public static final String EXTRACTED_SPEAKER = "wm.extractedSpeaker";
+
+  /**
    * Metadata a promoted memory carries naming the session turns it was extracted from, by the ids
    * the session gave them. Only the engine stamps it ({@code EngineProvenance}); dreaming dates a
    * fact at these turns.
@@ -1790,6 +1800,7 @@ public final class WorkingMemorySessions {
   private void replace(WorkingMemory memory) {
     var key = keyOf(memory.scope());
     var previous = stored(key).orElse(null);
+    requireExtractedSpeakersAsStaged(memory, previous);
     if (previous != null) {
       var at = memory.lastAccessedAt();
       if (previous.isExpiredAt(at)) {
@@ -1802,6 +1813,32 @@ public final class WorkingMemorySessions {
       }
     }
     write(memory);
+  }
+
+  /**
+   * Refuses a whole-session write that introduces or changes the speaker extraction stages (#269,
+   * review of #672): every staged memory carrying {@link #EXTRACTED_SPEAKER} must be exactly a
+   * memory the stored session already holds staged, as a read-modify-write hands it back. Only
+   * extraction stamps the key; promotion turns it into {@code assertedBy}, so a caller staging it
+   * through a save could state a user's speaker for words no user turn said.
+   */
+  private static void requireExtractedSpeakersAsStaged(WorkingMemory memory, WorkingMemory stored) {
+    var held = new HashMap<String, MemoryRecord>();
+    if (stored != null) {
+      stored.staged().forEach(record -> held.put(record.id(), record));
+    }
+    for (var record : memory.staged()) {
+      if (record.metadata().containsKey(EXTRACTED_SPEAKER)
+          && !record.equals(held.get(record.id()))) {
+        throw new IllegalArgumentException(
+            "memory "
+                + record.id()
+                + " sets "
+                + EXTRACTED_SPEAKER
+                + ", which only extraction stamps; a save may keep a staged memory as extraction"
+                + " staged it, not state one");
+      }
+    }
   }
 
   /**
@@ -2270,6 +2307,16 @@ public final class WorkingMemorySessions {
               throw new IllegalArgumentException(
                   "memory " + record.id() + " " + what + ", which only the engine stamps");
             });
+    // Extraction's own record of who said it (#269): promotion turns it into assertedBy, so a
+    // caller staging it could state a speaker it may not.
+    if (record.metadata().containsKey(EXTRACTED_SPEAKER)) {
+      throw new IllegalArgumentException(
+          "memory "
+              + record.id()
+              + " sets "
+              + EXTRACTED_SPEAKER
+              + ", which only extraction stamps");
+    }
     return serialized(
         session,
         () -> {
@@ -3103,7 +3150,20 @@ public final class WorkingMemorySessions {
       var provenance = provenanceOf(memory, staged);
       var sourceIds = provenance.sourceIds();
       var sourceTurns = provenance.sourceTurns();
-      var promoted = categorize(staged.withoutMetadata(EXTRACTED_FROM));
+      var promoted =
+          categorize(staged.withoutMetadata(EXTRACTED_FROM).withoutMetadata(EXTRACTED_SPEAKER));
+      // #269: the speaker, recorded only with attribution on. A staged memory cannot state one:
+      // assertedBy is engine provenance, refused above. A restatement of a memory already held
+      // merges its speaker in MemoryStore.addSessionSupport, which it reaches before admission.
+      var speaker = staged.metadata().get(EXTRACTED_SPEAKER);
+      if (speaker != null
+          && settings.extractionPolicy().attribution()
+              != com.integrallis.memory.api.extraction.ExtractionAttribution.OFF) {
+        promoted =
+            promoted.withMetadata(
+                com.integrallis.memory.api.extraction.ExtractionAttribution.ASSERTED_BY_KEY,
+                speaker);
+      }
       if (!sourceIds.isEmpty()) {
         promoted =
             promoted.withMetadata(
@@ -3182,6 +3242,11 @@ public final class WorkingMemorySessions {
         // Written beside an incumbent the agent may not retire here (#22): counted like an
         // under-trusted contradiction, for the same reason.
         case AdmissionDecision.SupersessionDenied ignored -> {
+          leftStanding++;
+          byType.merge(promoted.typeId(), 1, Integer::sum);
+        }
+        // An assistant's claim held against a user's (#269 speaker-precedence): the same.
+        case AdmissionDecision.SpeakerPrecedenceHeld ignored -> {
           leftStanding++;
           byType.merge(promoted.typeId(), 1, Integer::sum);
         }
@@ -3291,6 +3356,7 @@ public final class WorkingMemorySessions {
       var metadata = new HashMap<String, String>();
       var from = extractedFromKeys(extracted, unconsumed, offeredKeys);
       metadata.put(EXTRACTED_FROM, from);
+      metadata.put(EXTRACTED_SPEAKER, speakerOf(extracted, unconsumed, from));
       // Held as the weakest author of the turns it came from (#651 review).
       var held = turnTrust(memory.data(), unconsumed, from);
       if (held.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0) {
@@ -3422,6 +3488,49 @@ public final class WorkingMemorySessions {
       }
     }
     return weakest;
+  }
+
+  /**
+   * Who asserted a memory whose source turns are {@code keys} (#269): their shared role when they
+   * have one ({@code user}, {@code assistant}, {@code tool}), otherwise {@code unknown}.
+   *
+   * <ul>
+   *   <li>One memory co-sourced from turns of different speakers in one extraction is {@code
+   *       unknown} (review of #672): a user's question and the assistant's answer to it are not the
+   *       user's assertion. An extractor that names no turn makes every offered turn the source, so
+   *       a mixed pass is {@code unknown} too. A user's claim stated again by another turn is a
+   *       restatement, extracted as its own memory and merged as support ({@link
+   *       MemoryStore#addSessionSupport}), where the user's statement keeps it the user's.
+   *   <li>An extractor naming only turns the pass did not offer is {@code unknown}: its memory
+   *       falls back to every offered turn as its source, but none of them can be said to have
+   *       stated it.
+   *   <li>A system turn asserts nothing, and is {@code unknown}.
+   * </ul>
+   */
+  private static String speakerOf(
+      com.integrallis.memory.api.extraction.ExtractedMemory extracted,
+      List<MemoryMessage> offered,
+      String keys) {
+    var unknown = com.integrallis.memory.api.extraction.ExtractionAttribution.UNKNOWN;
+    var named = java.util.Set.copyOf(extracted.sourceTurnIds());
+    if (!named.isEmpty() && offered.stream().noneMatch(m -> named.contains(m.turnId()))) {
+      return unknown;
+    }
+    var sources = java.util.Set.of(keys.split(","));
+    var roles =
+        offered.stream()
+            .filter(message -> sources.contains(turnKey(message)))
+            .map(MemoryMessage::role)
+            .collect(java.util.stream.Collectors.toSet());
+    if (roles.size() != 1) {
+      return unknown;
+    }
+    return switch (roles.iterator().next()) {
+      case USER -> com.integrallis.memory.api.extraction.ExtractionAttribution.USER;
+      case ASSISTANT -> com.integrallis.memory.api.extraction.ExtractionAttribution.ASSISTANT;
+      case TOOL -> com.integrallis.memory.api.extraction.ExtractionAttribution.TOOL;
+      case SYSTEM -> unknown;
+    };
   }
 
   /**

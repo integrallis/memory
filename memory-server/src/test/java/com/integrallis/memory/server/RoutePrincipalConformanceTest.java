@@ -340,10 +340,6 @@ class RoutePrincipalConformanceTest {
             + " at MemoryApiController#keepSource#2",
         "the server's admission thresholds, configuration; the write is principal-checked");
     allowed.put(
-        "no-principal Memory#admissionSettings()Lapi/admission/AdmissionSettings;"
-            + " at MemoryApiController#storeFacts#1",
-        "the server's admission thresholds, configuration; the write is principal-checked");
-    allowed.put(
         "no-principal Memory#secured()Lsecurity/SecuredMemoryStore; at ConsolidationService#tier#1",
         ISOLATION);
     allowed.put(

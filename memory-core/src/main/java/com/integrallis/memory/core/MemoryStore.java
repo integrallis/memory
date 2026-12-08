@@ -1294,6 +1294,14 @@ public final class MemoryStore implements AutoCloseable {
                   "authority " + d.deniedAuthority() + " may not supersede in this scope",
                   now,
                   List.of());
+          case AdmissionDecision.SpeakerPrecedenceHeld h ->
+              entryFor(
+                  h.candidate(),
+                  AdmissionJournal.Outcome.SUPERSESSION_REFUSED,
+                  h.unseatedId(),
+                  "speaker-precedence: an assistant claim may not override a user claim",
+                  now,
+                  List.of());
           case AdmissionDecision.PossibleUpdate p ->
               entryFor(
                   p.candidate(),
@@ -2805,6 +2813,20 @@ public final class MemoryStore implements AutoCloseable {
                 + heldTrust.declared()
                 + "; not added as support";
       }
+      // #269: a restatement that supports the memory, from this session or another, states it
+      // too, so the speaker is both merged: a user turn merged into an assistant's claim makes it
+      // the user's, and an assistant echo never demotes one. A less trusted restatement, which adds
+      // no support, changes the speaker no more. Only the speaker is written, never a turn id.
+      if (supports) {
+        var speakerKey =
+            com.integrallis.memory.api.extraction.ExtractionAttribution.ASSERTED_BY_KEY;
+        var speaker =
+            com.integrallis.memory.api.extraction.ExtractionAttribution.merged(
+                held.metadata().get(speakerKey), candidate.metadata().get(speakerKey));
+        if (speaker != null) {
+          updated = updated.withMetadata(speakerKey, speaker);
+        }
+      }
       if (repetitionCounter) {
         updated =
             updated
@@ -3928,6 +3950,124 @@ public final class MemoryStore implements AutoCloseable {
     return get(scope, id).filter(access.admits());
   }
 
+  /** Whether {@code candidate} is a user's claim admitted under speaker-precedence (#269). */
+  private static boolean userCorrectsUnderSpeakerPrecedence(
+      AdmissionSettings settings, MemoryRecord candidate) {
+    return settings.extractionPolicy().attribution()
+            == com.integrallis.memory.api.extraction.ExtractionAttribution.SPEAKER_PRECEDENCE
+        && com.integrallis.memory.api.extraction.ExtractionAttribution.USER.equals(
+            candidate
+                .metadata()
+                .get(com.integrallis.memory.api.extraction.ExtractionAttribution.ASSERTED_BY_KEY));
+  }
+
+  /**
+   * The readings a user's correction under speaker-precedence closes beside the incumbent (#269,
+   * review of #672). Speaker-precedence leaves an assistant's claim open beside the user's it may
+   * not override, so a single-valued key can hold two open readings; adjudication closes only the
+   * one it picked, and the user's correction then left the other current beside it. Selected before
+   * anything is written, each held to what admission holds the incumbent to:
+   *
+   * <ul>
+   *   <li>user- or assistant-asserted: the readings speaker-precedence put side by side; any other
+   *       speaker's reading stays as admission left it;
+   *   <li>valid time: a reading valid from after the correction is not closed by it, as an earlier
+   *       claim arriving late is history rather than a correction of the incumbent;
+   *   <li>the update gate, when on: the correction must be signalled and measure at least the
+   *       gate's similarity against the reading's stored vector.
+   * </ul>
+   *
+   * The trust gate needs no check here: the incumbent is the most trusted open reading on the key
+   * ({@link #adjudicationIncumbent}) and the correction passed the trust gate against it, so it may
+   * retire every other reading; the scope's write policy was checked for the same writer.
+   */
+  private List<MemoryRecord> readingsBesideIncumbent(
+      MemoryRecord candidate,
+      float[] embedding,
+      List<MemoryRecord> existing,
+      String subject,
+      String matchedPredicate,
+      MemoryRecord incumbent,
+      AdmissionSettings settings) {
+    var speakerKey = com.integrallis.memory.api.extraction.ExtractionAttribution.ASSERTED_BY_KEY;
+    var speakers =
+        java.util.Set.of(
+            com.integrallis.memory.api.extraction.ExtractionAttribution.USER,
+            com.integrallis.memory.api.extraction.ExtractionAttribution.ASSISTANT);
+    var signalled = "true".equals(candidate.metadata().get("updateSignal"));
+    var beside = new ArrayList<MemoryRecord>();
+    for (var reading : existing) {
+      if (reading.id().equals(incumbent.id())
+          || !reading.validity().isOpenValidity()
+          || isMultiValued(candidate)
+          || isMultiValued(reading)
+          || !subject.equals(reading.metadata().get("subject"))
+          || !matchedPredicate.equals(reading.metadata().get("predicate"))
+          || reading.content().equals(candidate.content())
+          || !speakers.contains(reading.metadata().get(speakerKey))
+          || candidate.validity().validFrom().isBefore(reading.validity().validFrom())) {
+        continue;
+      }
+      if (settings.updateGate()) {
+        var vector = candidateVector(reading);
+        if (!signalled
+            || vector.isEmpty()
+            || cosine(embedding, vector.get()) < settings.updateGateThreshold()) {
+          continue;
+        }
+      }
+      beside.add(reading);
+    }
+    return List.copyOf(beside);
+  }
+
+  /**
+   * Closes {@code beside}, the readings {@link #readingsBesideIncumbent} selected, by the claim
+   * that closed the incumbent: each points at the correction and is journalled, and the open review
+   * items of the incumbent and of each are withdrawn.
+   *
+   * @return the ids closed, for {@link AdmissionDecision.Contradicts#alsoClosed}
+   */
+  private List<String> closeReadingsBesideIncumbent(
+      MemoryRecord candidate,
+      List<MemoryRecord> beside,
+      MemoryRecord incumbent,
+      MemoryRecord superseding,
+      InvalidationClaim claim,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      AdmissionSettings settings,
+      Instant now) {
+    var cause = "speaker-precedence: the user's correction " + superseding.id();
+    var journalled =
+        authority != null
+            ? authority
+            : com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata())
+                .orElse(com.integrallis.memory.api.provenance.WriteAuthority.AGENT);
+    for (var reading : beside) {
+      writeWithExistingEmbedding(
+          reading
+              .withValidity(reading.validity().invalidate(claim))
+              .withMetadata(SUPERSEDED_BY_KEY, superseding.id()));
+      journalConsolidation(
+          reading,
+          AdmissionJournal.Outcome.SUPERSEDED,
+          superseding.id(),
+          cause + " also closes " + reading.id(),
+          journalled,
+          now,
+          // The detail names the correction and the reading it closes.
+          List.of(superseding.id(), reading.id()));
+    }
+    var closed = new ArrayList<MemoryRecord>(List.of(incumbent));
+    closed.addAll(beside);
+    for (var reading : closed) {
+      withdrawReviewsOf(reading.scope(), reading, cause, settings.writerId(), authority, now);
+    }
+    // Named on the decision, so what reacts to a retirement (a consolidation tier, the facade's
+    // trunk re-derivation) reaches every reading the correction closed, not only the incumbent.
+    return beside.stream().map(MemoryRecord::id).toList();
+  }
+
   /**
    * The claim adjudication acts on (#456 review D3/D4): of the open-ended claims on the matched key
    * whose text differs from the candidate's, the most trusted; ties to the one valid from latest,
@@ -4652,6 +4792,19 @@ public final class MemoryStore implements AutoCloseable {
             return new AdmissionDecision.ContradictsUntrusted(
                 candidate, incumbent.id(), candidateTrust, incumbentTrustLevel);
           }
+          // #269 speaker-precedence: an assistant's claim never overrides a user's. Written beside
+          // it, as an under-trusted claim is, and the incumbent keeps its validity; trust
+          // untouched.
+          if (settings
+              .extractionPolicy()
+              .attribution()
+              .holdsAgainst(candidate.metadata(), incumbent.metadata())) {
+            if (refusedId != null) {
+              return refusedId;
+            }
+            write(candidate, embedding, access);
+            return new AdmissionDecision.SpeakerPrecedenceHeld(candidate, incumbent.id());
+          }
           // Pointers at both ends, so a reader landing on either reaches the other in one lookup.
           // The superseding record is built before the claim because contentHash covers metadata.
           var writer =
@@ -4683,12 +4836,38 @@ public final class MemoryStore implements AutoCloseable {
           if (refusedId != null) {
             return refusedId;
           }
+          // Every check on what the correction closes runs before anything is written (review of
+          // #672): a reading it may not close is left out here, never refused part way.
+          var corrects = userCorrectsUnderSpeakerPrecedence(settings, candidate);
+          var beside =
+              corrects
+                  ? readingsBesideIncumbent(
+                      candidate,
+                      embedding,
+                      existing,
+                      subject,
+                      matchedPredicate,
+                      incumbent,
+                      settings)
+                  : List.<MemoryRecord>of();
           writeWithExistingEmbedding(
               incumbent
                   .withValidity(incumbent.validity().invalidate(claim))
                   .withMetadata(SUPERSEDED_BY_KEY, superseding.id()));
           write(superseding, embedding, access);
-          return new AdmissionDecision.Contradicts(superseding, incumbent.id());
+          var alsoClosed =
+              !corrects
+                  ? List.<String>of()
+                  : closeReadingsBesideIncumbent(
+                      candidate,
+                      beside,
+                      incumbent,
+                      superseding,
+                      claim,
+                      writer.orElse(null),
+                      settings,
+                      now);
+          return new AdmissionDecision.Contradicts(superseding, incumbent.id(), alsoClosed);
         }
       }
     }
@@ -5814,6 +5993,9 @@ public final class MemoryStore implements AutoCloseable {
    * @param authority the authority the revert carries; the scope's policy must let it admit (a
    *     reinstated version is a write) and supersede (a retirement closes a record), and only a
    *     HUMAN authority retires a HUMAN-authored record
+   * @param settings the admission settings a reopened write is settled under against a reinstated
+   *     belief (#491), so the settling decides as admission would; its extraction attribution
+   *     applies speaker-precedence there (#269)
    * @param access the caller's view, as for {@link #planTaskRevert}
    * @throws TaskRevertPlan.StaleException if the segment moved since the dry run (journalled
    *     CONFLICT); nothing is reverted
@@ -5827,12 +6009,14 @@ public final class MemoryStore implements AutoCloseable {
       String fingerprint,
       String by,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
+      AdmissionSettings settings,
       Instant now,
       CandidateAccess access) {
     Objects.requireNonNull(writer, "writer");
     Objects.requireNonNull(since, "since");
     Objects.requireNonNull(fingerprint, "fingerprint");
     Objects.requireNonNull(by, "by");
+    Objects.requireNonNull(settings, "settings");
     Objects.requireNonNull(now, "now");
     Objects.requireNonNull(access, "access");
     var segment = writer.segment();
@@ -5954,7 +6138,17 @@ public final class MemoryStore implements AutoCloseable {
             List.of(original.id(), reinstatement.supersededBy()));
       }
       var items = new ArrayList<String>();
-      settleReinstated(segment, plan, records, restoredIds, by, cause, authority, now, items);
+      settleReinstated(
+          segment,
+          plan,
+          records,
+          restoredIds,
+          by,
+          cause,
+          authority,
+          settings.extractionPolicy().attribution(),
+          now,
+          items);
       for (var held : plan.review()) {
         String candidate;
         com.integrallis.memory.api.review.ReviewItem.Kind kind;
@@ -6155,6 +6349,7 @@ public final class MemoryStore implements AutoCloseable {
       String by,
       String cause,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
+      com.integrallis.memory.api.extraction.ExtractionAttribution attribution,
       Instant now,
       List<String> items) {
     var byId = new java.util.HashMap<String, MemoryRecord>();
@@ -6185,7 +6380,8 @@ public final class MemoryStore implements AutoCloseable {
           if (earlier == null || !TaskRevertPlan.isCurrent(earlier)) {
             continue;
           }
-          var decision = supersedeReadingLocked(segment, earlierId, lateId, by, now);
+          // Under the revert's admission settings, so speaker-precedence holds here too (#269).
+          var decision = supersedeReadingLocked(segment, earlierId, lateId, by, attribution, now);
           if (decision instanceof AdmissionDecision.Contradicts) {
             journalRevert(
                 get(segment, lateId).orElseThrow(),
@@ -7711,6 +7907,10 @@ public final class MemoryStore implements AutoCloseable {
       case AdmissionDecision.PossibleUpdate p -> {
         incumbent = p.incumbentId();
         evidence = "possible update: " + p.reason();
+      }
+      case AdmissionDecision.SpeakerPrecedenceHeld h -> {
+        incumbent = h.unseatedId();
+        evidence = "speaker-precedence: an assistant claim may not override a user claim";
       }
       default -> {
         return;
@@ -9671,12 +9871,23 @@ public final class MemoryStore implements AutoCloseable {
       String supersedingId,
       AdmissionSettings settings,
       Instant now) {
-    return supersedeReadingLocked(scope, incumbentId, supersedingId, settings.writerId(), now);
+    return supersedeReadingLocked(
+        scope,
+        incumbentId,
+        supersedingId,
+        settings.writerId(),
+        settings.extractionPolicy().attribution(),
+        now);
   }
 
   /** {@link #supersedeReadingLocked}, its claims written by {@code writerId}. */
   private AdmissionDecision supersedeReadingLocked(
-      MemoryScope scope, String incumbentId, String supersedingId, String writerId, Instant now) {
+      MemoryScope scope,
+      String incumbentId,
+      String supersedingId,
+      String writerId,
+      com.integrallis.memory.api.extraction.ExtractionAttribution attribution,
+      Instant now) {
     var incumbent =
         get(scope, incumbentId)
             .orElseThrow(() -> new IllegalArgumentException("no record " + incumbentId));
@@ -9706,6 +9917,10 @@ public final class MemoryStore implements AutoCloseable {
     if (!trustAllowsRetiring(supersedingTrust, incumbentTrust)) {
       return new AdmissionDecision.ContradictsUntrusted(
           superseding, incumbentId, supersedingTrust, incumbentTrust);
+    }
+    // #269 speaker-precedence, as decide() applies it.
+    if (attribution.holdsAgainst(superseding.metadata(), incumbent.metadata())) {
+      return new AdmissionDecision.SpeakerPrecedenceHeld(superseding, incumbentId);
     }
     var writer = com.integrallis.memory.api.provenance.WriteAuthority.of(superseding.metadata());
     if (writer.isPresent() && !writePolicies.forScope(scope).maySupersede(writer.get())) {

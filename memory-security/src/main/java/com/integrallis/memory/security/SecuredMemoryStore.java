@@ -1743,6 +1743,37 @@ public final class SecuredMemoryStore {
     return admit(principal, candidate, embed, settings, governor, now, readEpoch, true);
   }
 
+  /**
+   * A caller's write the engine adds its own provenance to (#269): checked exactly as {@link
+   * #admit} checks it (a reserved key or system authority the caller states is refused) and
+   * prepared under the PII policy once, then {@code stamp} adds what only the engine writes, and it
+   * is admitted. The document path's extracted facts come through here, so they are admitted as
+   * {@code remember} admits them, with only {@code assertedBy} added. No user-facing surface passes
+   * its own stamp.
+   *
+   * @param stamp adds engine provenance to the prepared record; it must not change its text
+   * @param readEpoch the erasure epoch the caller read under, or null when it read nothing
+   */
+  public AdmissionDecision admitStamped(
+      EngineToken token,
+      Principal principal,
+      MemoryRecord candidate,
+      java.util.function.UnaryOperator<MemoryRecord> stamp,
+      java.util.function.Function<String, float[]> embed,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      Long readEpoch) {
+    requireEngine(token);
+    Objects.requireNonNull(stamp, "stamp");
+    var prepared = admissible(principal, candidate, false, true);
+    var stamped = Objects.requireNonNull(stamp.apply(prepared), "stamped");
+    if (!stamped.content().equals(prepared.content())) {
+      throw new IllegalArgumentException("an engine stamp may not change a caller's text");
+    }
+    return admitPrepared(principal, stamped, embed, settings, governor, now, readEpoch);
+  }
+
   private AdmissionDecision admit(
       Principal principal,
       MemoryRecord candidate,
@@ -1753,6 +1784,17 @@ public final class SecuredMemoryStore {
       Long readEpoch,
       boolean engine) {
     var prepared = admissible(principal, candidate, engine, true);
+    return admitPrepared(principal, prepared, embed, settings, governor, now, readEpoch);
+  }
+
+  private AdmissionDecision admitPrepared(
+      Principal principal,
+      MemoryRecord prepared,
+      java.util.function.Function<String, float[]> embed,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      Long readEpoch) {
     var embedding = embed.apply(prepared.content());
     // Admission compares the candidate only with what this principal may write (#454 review):
     // under agent privacy one agent's claim must not close, deduplicate against or name another's.

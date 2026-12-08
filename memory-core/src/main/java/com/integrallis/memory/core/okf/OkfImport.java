@@ -512,6 +512,11 @@ public final class OkfImport {
         }
         return c.invalidatedId();
       }
+      case AdmissionDecision.SpeakerPrecedenceHeld held -> {
+        refused.add(
+            "SpeakerPrecedenceHeld: an assistant claim may not override " + held.unseatedId());
+        return held.unseatedId();
+      }
       case AdmissionDecision.SupersessionDenied denied -> {
         refused.add(
             "SupersessionDenied: "

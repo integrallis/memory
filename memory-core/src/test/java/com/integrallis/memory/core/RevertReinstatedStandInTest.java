@@ -116,7 +116,15 @@ class RevertReinstatedStandInTest {
     assertThat(plan.reinstate()).hasSize(1);
     var outcome =
         store.applyTaskRevert(
-            SCOPE, T1, null, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T4, SYSTEM);
+            SCOPE,
+            T1,
+            null,
+            plan.fingerprint(),
+            "jordan",
+            WriteAuthority.HUMAN,
+            com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
+            T4,
+            SYSTEM);
     var restored = outcome.reinstated().getFirst().restoredId();
     assertThat(isCurrent(get(restored))).isTrue();
     return restored;

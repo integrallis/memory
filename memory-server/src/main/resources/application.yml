@@ -452,7 +452,10 @@ memory:
       # #269: all keeps every factual claim; worth_remembering adds the salient-only instruction
       # to the extractor (hosted or local). Unmeasured.
       salience: ${MEMORY_FACTS_SALIENCE:all}
-      # #269: off, record or discount; anything but off marks each extracted fact assertedBy=document.
+      # #269: off, record or speaker-precedence. record marks each extracted fact with assertedBy
+      # (document; on the session path the turn's role, or unknown). speaker-precedence also keeps
+      # a user's claim current against a contradicting assistant claim and sends it to review.
+      # Anything else refuses to start.
       attribution: ${MEMORY_FACTS_ATTRIBUTION:off}
     trunk:
       # How far a trunk expands from its anchor. "fixed" uses max-hops for every anchor; "grow"

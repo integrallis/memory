@@ -71,6 +71,9 @@ class RecordIdKeysConformanceTest {
     keys.put("attestation.output", "the computed value");
     keys.put("attestation.parameters", "the computation's encoded parameters");
     keys.put("attestation.runtime", "the runtime that computed it");
+    keys.put(
+        "assertedBy",
+        "who asserted an extracted claim: user, assistant, tool, document or unknown (#269)");
     keys.put("authority", "a write authority");
     keys.put("blockedBy", "task keys (TaskGraph taskId values), not record ids");
     keys.put("blocks", "task keys (TaskGraph taskId values), not record ids");

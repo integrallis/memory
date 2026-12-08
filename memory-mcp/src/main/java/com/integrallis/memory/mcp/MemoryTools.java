@@ -441,6 +441,14 @@ public final class MemoryTools {
                     + ", which still stands: this scope does not let "
                     + denied.deniedAuthority()
                     + " writes replace an existing memory. Both are readable.";
+            // #269 speaker-precedence: the assistant's claim did not override the user's.
+            case AdmissionDecision.SpeakerPrecedenceHeld held ->
+                "Stored memory "
+                    + held.candidate().id()
+                    + " — it contradicts memory "
+                    + held.unseatedId()
+                    + ", which still stands: an assistant claim does not override a user claim."
+                    + " Both are readable; the contradiction is held for review.";
             case AdmissionDecision.PossibleUpdate pu ->
                 "Stored memory "
                     + pu.candidate().id()

@@ -270,6 +270,23 @@ class AgentIsolationConformanceTest {
                             who,
                             ownedBy("planner", "w1e", "x1e"),
                             x.memory.engine().erasureEpoch(JORDAN)))));
+    // #269: a document-path fact is the caller's write before the engine stamps its speaker.
+    f.add(
+        cell(
+            "Memory.rememberExtracted(Principal,MemoryRecord)",
+            (x, who) ->
+                unlessDenied(
+                    () -> x.memory.rememberExtracted(who, ownedBy("planner", "w1x", "x1x")))));
+    f.add(
+        cell(
+            "Memory.rememberExtracted(Principal,MemoryRecord,long)",
+            (x, who) ->
+                unlessDenied(
+                    () ->
+                        x.memory.rememberExtracted(
+                            who,
+                            ownedBy("planner", "w1xe", "x1xe"),
+                            x.memory.engine().erasureEpoch(JORDAN)))));
     // #340: a client's derived write with settings, and a derived update; the same checks apply.
     f.add(
         cell(
@@ -1307,6 +1324,10 @@ class AgentIsolationConformanceTest {
           // write for; acceptProposal's cell reaches them as an application does.
           "SecuredMemoryStore.admitDerived(EngineToken,Principal,MemoryRecord,Function,"
               + "AdmissionSettings,MemoryGovernor,Instant,Long)",
+          // The caller's checks in full, then an engine stamp (#269); rememberExtracted's cell
+          // reaches it as an application does.
+          "SecuredMemoryStore.admitStamped(EngineToken,Principal,MemoryRecord,UnaryOperator,"
+              + "Function,AdmissionSettings,MemoryGovernor,Instant,Long)",
           "SecuredMemoryStore.admissibleDerived(EngineToken,Principal,MemoryRecord)",
           // admissibleDerived's checks answered as a boolean (#633), for a trunk re-derivation.
           "SecuredMemoryStore.mayAdmitDerived(EngineToken,Principal,MemoryRecord)",

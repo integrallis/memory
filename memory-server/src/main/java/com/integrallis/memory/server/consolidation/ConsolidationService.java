@@ -207,10 +207,11 @@ public class ConsolidationService {
     if (!enabled || !consolidates(decision.candidate().typeId())) {
       return;
     }
-    // A Contradicts retired the reading it names: on a failure, no summary may keep restating it.
+    // A Contradicts retired every reading it closed (the incumbent, and under speaker-precedence
+    // the readings beside it, #269): on a failure, no summary may keep restating any of them.
     var retiring =
         decision instanceof AdmissionDecision.Contradicts contradicts
-            ? List.of(contradicts.invalidatedId())
+            ? contradicts.closedIds()
             : List.<String>of();
     Runnable step =
         () -> contained(() -> tier(scope, now).onAdmission(decision, now), scope, retiring, now);

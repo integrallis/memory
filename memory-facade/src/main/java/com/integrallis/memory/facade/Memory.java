@@ -381,6 +381,51 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * Admits a claim the document path's extractor found in text the caller stored (#269): checked as
+   * the caller's own write (a key only the engine writes, {@code assertedBy} among them, is
+   * refused), then, with extraction attribution on, stamped {@code assertedBy=document} by the
+   * engine, and admitted under this facade's settings.
+   */
+  public AdmissionDecision rememberExtracted(Principal who, MemoryRecord fact) {
+    return rememberExtracted(who, fact, null);
+  }
+
+  /**
+   * As {@link #rememberExtracted(Principal, MemoryRecord)}, for a fact extracted from what the
+   * caller read at erasure epoch {@code readEpoch} (#340).
+   */
+  public AdmissionDecision rememberExtracted(Principal who, MemoryRecord fact, long readEpoch) {
+    return rememberExtracted(who, fact, Long.valueOf(readEpoch));
+  }
+
+  private AdmissionDecision rememberExtracted(Principal who, MemoryRecord fact, Long readEpoch) {
+    // One admission pass, as remember's: the caller's checks and the PII policy on the record as
+    // the caller sent it, then the engine's stamp on what they prepared (review of #672).
+    var on =
+        admission.extractionPolicy().attribution()
+            != com.integrallis.memory.api.extraction.ExtractionAttribution.OFF;
+    return superseding(
+        who,
+        () ->
+            secured.admitStamped(
+                engineToken,
+                who,
+                heldAsWriter(who, fact),
+                prepared ->
+                    on
+                        ? prepared.withMetadata(
+                            com.integrallis.memory.api.extraction.ExtractionAttribution
+                                .ASSERTED_BY_KEY,
+                            com.integrallis.memory.api.extraction.ExtractionAttribution.DOCUMENT)
+                        : prepared,
+                embedder::embed,
+                admission,
+                governor,
+                clock.instant(),
+                readEpoch));
+  }
+
+  /**
    * Admits under caller-chosen admission settings.
    *
    * <p>For records this system derived rather than received. A summary or a trunk is addressed by
@@ -1422,7 +1467,7 @@ public final class Memory implements AutoCloseable {
   /** Notes what an admission closed, or may have closed, for {@link #superseding} (#267). */
   private void noteSuperseded(AdmissionDecision decision) {
     if (decision instanceof AdmissionDecision.Contradicts contradicts) {
-      noteClosed(contradicts.candidate().scope(), contradicts.invalidatedId());
+      contradicts.closedIds().forEach(id -> noteClosed(contradicts.candidate().scope(), id));
     }
     var admitted = admittedByWrite.get();
     var candidate = decision.candidate();
@@ -3072,6 +3117,7 @@ public final class Memory implements AutoCloseable {
             fingerprint,
             who.id(),
             authority,
+            admission,
             clock.instant(),
             revertView(who));
     sourcesRemoved(who, writer.segment(), outcome.retired());
