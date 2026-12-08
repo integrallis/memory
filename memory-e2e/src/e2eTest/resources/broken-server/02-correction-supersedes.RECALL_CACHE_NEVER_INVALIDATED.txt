@@ -5,5 +5,5 @@ fault: RECALL_CACHE_NEVER_INVALIDATED - recall answered from a cache no write in
 control (no fault, pass-through proxy, its own server): passed, 8 steps, 8 requests forwarded
 broken: failed at step 4 (recall)
   step note: (none)
-  failed: status 200: body contains 'third floor'; 'fifth floor' is not in the top 1: [Jordan's office is on the third floor of the north building.]
+  failed: status 200: body contains 'third floor'; 'fifth floor' is not in the top 1 (not among the 1 returned)
   judged as: #186 at step 4, status 200, failure "'fifth floor' is not in the top 1", other failed expectations only "body contains 'third floor'"

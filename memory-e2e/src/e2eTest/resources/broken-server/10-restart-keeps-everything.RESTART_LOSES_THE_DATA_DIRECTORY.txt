@@ -5,5 +5,5 @@ fault: RESTART_LOSES_THE_DATA_DIRECTORY - the data directory is emptied while th
 control (no fault, pass-through proxy, its own server): passed, 13 steps, 12 requests forwarded
 broken: failed at step 7 (recall)
   step note: the server came back on the same data directory (asserted by server.config at restart)
-  failed: status 200: 'passport expires in August 2031' is not in the top 1: []
+  failed: status 200: 'passport expires in August 2031' is not in the top 1 (not among the 0 returned)
   judged as: #186 at step 7, status 200, failure "'passport expires in August 2031' is not in the top 1", no other failed expectation

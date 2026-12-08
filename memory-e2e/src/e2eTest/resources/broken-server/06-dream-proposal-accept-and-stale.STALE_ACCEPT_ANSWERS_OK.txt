@@ -1,9 +1,9 @@
 # memory-e2e broken-server record (#186). Written by BrokenStoriesTest; do not edit.
 scenario: 06-dream-proposal-accept-and-stale.yaml (dream-proposal-accept-and-stale)
 story: A dreaming run proposes a next generation of my memory and changes nothing until I accept it; accepting commits it once; a proposal made before my memory moved is refused with the current state and nothing applied; a rejected proposal is gone.
-fault: PROPOSAL_IGNORES_CALLER - GET/POST /api/v1/dreaming/proposals/{id}[/diff|/accept|/reject] find the proposal by id alone and act in its owner's user and namespace, ignoring the caller's (the caller's agentId is kept)
+fault: STALE_ACCEPT_ANSWERS_OK - a stale proposal's refused accept is answered 200, not 409 (the body, saying it is stale and nothing was applied, is unchanged)
 control (no fault, pass-through proxy, its own server): passed, 14 steps, 14 requests forwarded
-broken: failed at step 4 (proposal.accept)
-  step note: another user's id space does not contain it
-  failed: status 200: status 200, expected 404
-  judged as: #186 at step 4, status 200, failure "status 200, expected 404", no other failed expectation
+broken: failed at step 9 (proposal.accept)
+  step note: (none)
+  failed: status 200: status 200, expected 409
+  judged as: #186 at step 9, status 200, failure "status 200, expected 409", no other failed expectation

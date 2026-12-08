@@ -54,6 +54,10 @@ import org.junit.jupiter.params.provider.MethodSource;
  * writes durable presents after a restart. It is applied to the scenario's restart steps by this
  * test; the scenario file is not changed.
  *
+ * <p>The cache faults and the wipe model regressions the server cannot have today: it keeps no
+ * recall cache, and ProjectionController renders every request afresh. They stand for the class of
+ * defect each story promises against, should such a layer be added.
+ *
  * <p>Each outcome is written as a record and compared with the committed one under {@code
  * src/e2eTest/resources/broken-server/}, so a committed record is what a run produced.
  */
@@ -142,16 +146,17 @@ class BrokenStoriesTest {
                 "with recall cached across the correction, the old reading still answers")),
         Case.proxy(
             "03-contradiction-review-resolve.yaml",
-            FaultProxy.Fault.RECALL_CACHE_NEVER_INVALIDATED,
-            1,
+            FaultProxy.Fault.TRUST_RULES_NOT_APPLIED,
+            2,
             new ExpectedFailure(
                 "#186",
-                6,
-                List.of(200),
-                "'Tom Becker' is not in the top 1",
+                2,
+                List.of(201),
+                "body does not contain 'did not supersede",
                 List.of(),
-                List.of("body contains 'Priya Raman'"),
-                "with recall cached across the resolution, the incumbent still answers")),
+                List.of(),
+                "with the trust rules not applied, the web-scrape claim supersedes the hr-system"
+                    + " one instead of waiting for review")),
         Case.proxy(
             "04-event-closes-validity.yaml",
             FaultProxy.Fault.EVENT_DATED_IN_THE_FUTURE,
@@ -166,16 +171,17 @@ class BrokenStoriesTest {
                 "with the event dated in 2100, the claim it closed is still recalled now")),
         Case.proxy(
             "06-dream-proposal-accept-and-stale.yaml",
-            FaultProxy.Fault.PROPOSAL_IGNORES_CALLER,
+            FaultProxy.Fault.STALE_ACCEPT_ANSWERS_OK,
             1,
             new ExpectedFailure(
                 "#186",
-                4,
+                9,
                 List.of(200),
-                "status 200, expected 404",
+                "status 200, expected 409",
                 List.of(),
                 List.of(),
-                "with proposals found by id alone, another user accepts erin's proposal")),
+                "with a stale accept answered 200, a proposal made before the memory moved looks"
+                    + " accepted")),
         Case.proxy(
             "09-projection-reflects-a-write.yaml",
             FaultProxy.Fault.PROJECTION_CACHE_NEVER_INVALIDATED,
@@ -347,10 +353,50 @@ class BrokenStoriesTest {
     }
   }
 
+  /** A top-k expectation's statement, as ScenarioRunner checkTop words it. */
+  private static final Pattern TOP = Pattern.compile("^'(.*)' is not in the top [0-9]+$");
+
+  /**
+   * An outcome as {@link ScenarioRunner.Outcome#describe()} states it, except that a failed top-k
+   * expectation gives the rank of its text among the results instead of quoting every result: the
+   * order of the other results rests on close scores, which a different model build or vector width
+   * may swap.
+   */
+  static String describe(ScenarioRunner.Outcome outcome) {
+    var parts = new ArrayList<String>();
+    for (var failed : outcome.failed()) {
+      var top = TOP.matcher(failed.statement());
+      parts.add(
+          failed.kind().equals("top") && top.matches()
+              ? failed.statement() + " (" + rankOf(top.group(1), outcome.body()) + ")"
+              : failed.describe());
+    }
+    return (outcome.status() < 0 ? "no response" : "status " + outcome.status())
+        + ": "
+        + String.join("; ", parts);
+  }
+
+  /** Where {@code text} is among the response's {@code data} results, as the record states it. */
+  private static String rankOf(String text, String body) {
+    JsonNode results;
+    try {
+      results = ServerClient.JSON.readTree(body).path("data");
+    } catch (IOException e) {
+      return "response not JSON";
+    }
+    for (var i = 0; i < results.size(); i++) {
+      var hit = results.get(i);
+      if (hit.path("text").asText(hit.path("content").asText("")).contains(text)) {
+        return "at rank " + (i + 1) + " of " + results.size() + " returned";
+      }
+    }
+    return "not among the " + results.size() + " returned";
+  }
+
   /**
    * A broken run's outcome as committed: deterministic (record ids masked as {@code <id>}; no ports
-   * or times), and quoting the failed expectations as the runner stated them. A top-k expectation's
-   * statement lists the texts recall returned; nothing else of a response is quoted.
+   * or times), and quoting the failed expectations as the runner stated them, a top-k expectation
+   * with its text's rank ({@link #describe}); nothing of a response body is quoted.
    */
   static String record(
       String file,
@@ -380,7 +426,7 @@ class BrokenStoriesTest {
     out.append("  step note: ").append(step.path("note").asText("(none)")).append('\n');
     for (var outcome : failure.outcomes()) {
       out.append("  failed: ")
-          .append(ID.matcher(outcome.describe()).replaceAll("<id>"))
+          .append(ID.matcher(describe(outcome)).replaceAll("<id>"))
           .append('\n');
     }
     out.append("  judged as: ")
