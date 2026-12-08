@@ -183,6 +183,9 @@
         {"run": ["python3", "summarize.py"], "stdout_in": "README.md"},
         {"run": ["python3", "sizebudget.py"], "stdout_in": "README.md"}
       ]
+    },
+    "2026-12-07-339-write-latency": {
+      "steps": [{"run": ["python3", "summarize.py", "--check"]}]
     }
   }
 }
