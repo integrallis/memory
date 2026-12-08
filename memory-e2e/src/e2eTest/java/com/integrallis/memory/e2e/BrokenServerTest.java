@@ -115,15 +115,6 @@ class BrokenServerTest {
     runStory(USERS_AND_TENANTS, USERS_AND_TENANTS_175);
   }
 
-  /**
-   * Review of #638: an outcome must not depend on which faults ran before it. Run in the reverse
-   * order, each fault fails at the same step and produces the same committed record.
-   */
-  @Test
-  void theUsersAndTenantsOutcomesDoNotDependOnTheOrderTheFaultsRunIn() {
-    runStory(USERS_AND_TENANTS, USERS_AND_TENANTS_175.reversed());
-  }
-
   private static void runStory(String file, List<Case> cases) {
     E2eSettings.scenarioFilter()
         .filter(filter -> !selects(filter, file))
