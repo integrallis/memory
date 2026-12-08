@@ -25,6 +25,7 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.consolidation.Consolidation;
 import java.lang.ref.WeakReference;
 import java.time.Clock;
@@ -85,20 +86,25 @@ class CollectedTierRemovalTest {
     memory.close();
   }
 
+  private static final List<String> SIX =
+      List.of(
+          LOCKER,
+          "Jordan parks on level 3.",
+          "Jordan takes the 8:10 train.",
+          "Jordan's desk is by the window.",
+          "Jordan drinks green tea.",
+          "Jordan plays chess on Fridays.");
+
   /**
    * Builds a tier, condenses six episodes into three sections, an arc and a global, and returns
    * only a weak reference to the tier: nothing else holds it once this returns.
    */
   private WeakReference<Consolidation> condenseSixAndDropTheTier() {
+    return condenseAndDropTheTier(SIX);
+  }
+
+  private WeakReference<Consolidation> condenseAndDropTheTier(List<String> texts) {
     var tier = memory.consolidation(TIER, JORDAN, VERBATIM, 2, 2);
-    var texts =
-        List.of(
-            LOCKER,
-            "Jordan parks on level 3.",
-            "Jordan takes the 8:10 train.",
-            "Jordan's desk is by the window.",
-            "Jordan drinks green tea.",
-            "Jordan plays chess on Fridays.");
     for (int i = 0; i < texts.size(); i++) {
       var at = T0.plusSeconds(i + 1L);
       var decision =
@@ -182,5 +188,84 @@ class CollectedTierRemovalTest {
     assertThat(memory.invalidate(SELF, JORDAN, "e1", InvalidationReason.RETRACTED)).isTrue();
 
     assertNoCurrentSummaryCarries(LOCKER);
+  }
+
+  /** e4 restates e1, so a deduplication merges it into e1 (#532). */
+  private static final String LOCKER_AGAIN = "Jordan's locker code is 4471 indeed.";
+
+  private static final List<String> SIX_WITH_RESTATEMENT =
+      List.of(
+          LOCKER,
+          "Jordan parks on level 3.",
+          "Jordan takes the 8:10 train.",
+          LOCKER_AGAIN,
+          "Jordan drinks green tea.",
+          "Jordan plays chess on Fridays.");
+
+  private List<String> currentTexts() {
+    return summaries().stream()
+        .filter(CollectedTierRemovalTest::current)
+        .map(MemoryRecord::content)
+        .toList();
+  }
+
+  /**
+   * Review of #661: a merged copy stands in for its survivor (#532). After deduplication merges e4
+   * into e1, forgetting e1 must also close the section that condensed e4, whose text is e1's.
+   */
+  @Test
+  void aForgetAfterADeduplicationClosesTheSummariesOverTheMergedCopy() throws Exception {
+    var probe = condenseAndDropTheTier(SIX_WITH_RESTATEMENT);
+    collect(probe);
+    memory.deduplicate(JORDAN, 0.8);
+    assertThat(memory.engine().get(JORDAN, "e4").map(MemoryStore::mergeSurvivorOf))
+        .as("e4 merged into e1")
+        .contains("e1");
+
+    var preview =
+        memory.forgetPreview(SELF, JORDAN, ForgetSelector.recordedBetween(T0, T0.plusMillis(1500)));
+    assertThat(preview.ids()).containsExactly("e1");
+    memory.forgetApply(SELF, JORDAN, preview.previewId(), null, WriteAuthority.HUMAN, null);
+
+    assertThat(currentTexts()).noneMatch(text -> text.contains("4471"));
+  }
+
+  /**
+   * A deduplication alone closes nothing: the survivor holds the merged copy's content (#532), so
+   * the section over the copy still says only what is believed.
+   */
+  @Test
+  void aDeduplicationAfterTheTierWasCollectedLeavesTheSectionOverTheCopyCurrent() throws Exception {
+    var probe = condenseAndDropTheTier(SIX_WITH_RESTATEMENT);
+    collect(probe);
+
+    memory.deduplicate(JORDAN, 0.8);
+    assertThat(memory.engine().get(JORDAN, "e4").map(MemoryStore::mergeSurvivorOf)).contains("e1");
+
+    assertThat(currentTexts()).anyMatch(text -> text.contains(LOCKER_AGAIN));
+  }
+
+  /**
+   * A live tier beside a collected one: the live tier is told of the removal and holds none of the
+   * collected tier's summaries, so the store-level close still has to run after it, and the live
+   * tier then reads the store back, taking up what the closed section held and is still current.
+   */
+  @Test
+  void aLiveTierBesideACollectedOneStillClosesAndTheLiveTierTakesUpWhatRemains() throws Exception {
+    // Built before the other tier condenses anything: it holds none of its summaries.
+    var live = memory.consolidation(TIER, JORDAN, VERBATIM, 2, 2);
+    var probe = condenseSixAndDropTheTier();
+    collect(probe);
+
+    assertThat(memory.invalidate(SELF, JORDAN, "e1", InvalidationReason.RETRACTED)).isTrue();
+
+    assertThat(currentTexts()).noneMatch(text -> text.contains(LOCKER));
+    // e2 shared e1's closed section; the live tier, read back from the store, condenses it again.
+    live.flush(LATER);
+    assertThat(summaries())
+        .filteredOn(CollectedTierRemovalTest::current)
+        .filteredOn(record -> record.typeId().equals(Consolidation.SECTION_TYPE))
+        .extracting(MemoryRecord::content)
+        .anyMatch(text -> text.contains("Jordan parks on level 3."));
   }
 }

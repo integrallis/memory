@@ -1973,7 +1973,12 @@ public final class Memory implements AutoCloseable {
     // Nothing to build and nothing to tell: no per-id record lookups (#609). The summaries a tier
     // this facade no longer holds condensed are still closed (#657).
     if (tierBuilder == Builder.NO_TIER_BUILDER && tiersOf(segment).isEmpty()) {
-      retireUntold(segment, ids);
+      try {
+        retireUntold(segment, ids);
+      } catch (RuntimeException failed) {
+        tierRemovalFailed(segment, "closing the summaries no live tier was told of", failed);
+        throw failed;
+      }
       return;
     }
     var scopes = new java.util.LinkedHashSet<MemoryScope>();

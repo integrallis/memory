@@ -8,14 +8,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
   longer leaves the tier's summaries current over the removed text (#657). The facade holds the
   tiers it builds weakly, so a removal could find none to tell, and under the default `off`
   derived-source policy nothing closed the sections, arc and global that condensed the record; no
-  failure was counted. Every removal path that reaches the tiers now also closes, over the store,
-  each current section, arc and global restating a removed record (`SOURCE_RETIRED`, highest level
-  first, no summariser call), walking the store's source-to-derived index from the removed ids
-  (`Consolidation.retireCiting(MemoryStore, ...)`, `MemoryStore.derivedOf` now public). A live tier
-  that was told has already re-derived those summaries, so this closes only what a collected or
-  never rebuilt tier left; a merged copy is not treated as removed. Tests:
-  `CollectedTierRemovalTest` (forget and deletion after a `WeakReference` probe shows the tier was
-  collected); `RetirePathConformanceTest` states the new retire path's gate.
+  failure was counted. Every path that reaches the tiers (a deletion, a forget, a forgotten turn, a
+  deduplication, a maintenance retirement, a compaction fold, an accepted proposal) now also
+  closes, over the store, each current section, arc and global restating a removed record
+  (`SOURCE_RETIRED`, highest level first, no summariser call;
+  `Consolidation.retireCiting(MemoryStore, ...)`). A copy a deduplication merged into the removed
+  record stands in for it, so the summaries over the copy close too (`MemoryStore.standInsOf`).
+  The walk reads the store's source-to-derived index (`MemoryStore.derivedOf`, now public) from the
+  removed ids and follows only what can lead to a current summary, not every closed version. A
+  live tier that was told has already re-derived its summaries, so this closes only what a
+  collected or never rebuilt tier left, and the live tiers then read the store back; a failure is
+  counted in the removal-path failures and fails the call. Behaviour change for an embedder that
+  holds no tier but has tier summaries in the store: a maintenance retirement, a compaction fold, a
+  forgotten turn, a forget and a deletion now close the sections, arcs and globals over what they
+  retired, where before they stayed current; a deduplication closes nothing, because the survivor
+  holds the merged copy's content (#532). Tests: `CollectedTierRemovalTest` (forget and deletion
+  after a `WeakReference` probe shows the tier was collected; a forget after a deduplication merged
+  a restatement into the record; a deduplication alone; a live tier beside a collected one);
+  `RetirePathConformanceTest` states the new retire path's gate.
 
 - Tests pin two rules of a speaker-precedence correction (#704, review of #672). A claim trunk
   that cites only a reading closed beside the incumbent, and not the incumbent, is re-derived.
