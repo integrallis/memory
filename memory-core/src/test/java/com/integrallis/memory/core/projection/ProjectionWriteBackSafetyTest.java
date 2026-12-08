@@ -409,13 +409,15 @@ class ProjectionWriteBackSafetyTest {
   /**
    * Issue #624, probe P13: a FIFO swapped in after the type check, then replaced during the wait by
    * a second FIFO that no process reads. Releasing the blocked open must not block the caller on
-   * the second FIFO; the read answers null within its bound.
+   * the second FIFO, nor leave a release thread blocked on it; the read answers null within its
+   * bound.
    */
   @Test
   @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
   void aSecondFifoSwappedInDuringTheWaitDoesNotHangTheCaller() throws Exception {
     assumeMkfifo();
     var file = Files.writeString(dir.resolve("swap-twice.md"), "x");
+    var abandonedBefore = Projection.abandonedOpens();
     var read =
         java.util.concurrent.CompletableFuture.supplyAsync(
             () -> {
@@ -450,6 +452,9 @@ class ProjectionWriteBackSafetyTest {
       throw new AssertionError(
           "readRegular hung on a second FIFO swapped in during its wait", hung);
     }
+    // Only the read-open of the unlinked first FIFO is abandoned: the release opened the second
+    // FIFO without waiting for a reader, so no release thread is left blocked on it.
+    assertThat(Projection.abandonedOpens()).isEqualTo(abandonedBefore + 1);
   }
 
   /**

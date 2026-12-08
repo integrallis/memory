@@ -12,7 +12,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   at one second, and waits one second for the blocked open; the caller returns null within about
   four seconds. An open nothing can pair with any more is abandoned: it is counted
   (`Projection.abandonedOpens`) and closed should it ever return, and each such event still leaves
-  one virtual thread blocked, which Java cannot cancel. Only a local process racing a sync with write
+  one virtual thread blocked, which Java cannot cancel. A release open that itself blocks, and the
+  open of a read whose caller is interrupted, are abandoned and counted the same way. Only a local process racing a sync with write
   access to the projection directory can cause this. `ProjectionWriteBackSafetyTest`
   (`aSecondFifoSwappedInDuringTheWaitDoesNotHangTheCaller`,
   `aFifoUnlinkedDuringTheWaitIsAbandonedAndTheCallerReturnsPromptly`, using `mkfifo`, skipped on
