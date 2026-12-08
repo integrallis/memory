@@ -745,14 +745,7 @@ public final class Compaction {
     var checkedPolicy = false;
     for (var summary : summaries) {
       var members = new ArrayList<MemoryRecord>();
-      for (var id : summary.metadata().getOrDefault(DERIVED_FROM_KEY, "").split(",")) {
-        var replacements = replacedBy.get(id);
-        if (replacements != null) {
-          members.addAll(replacements);
-        } else if (byId.containsKey(id)) {
-          members.add(byId.get(id));
-        }
-      }
+      collectMembers(summary, typeId, byId, replacedBy, now, members, new HashSet<>());
       if (members.isEmpty()) {
         continue;
       }
@@ -790,9 +783,37 @@ public final class Compaction {
             .computeIfAbsent(accessGroup(member.access(), subject), unused -> new ArrayList<>())
             .add(member);
       }
+      // A pass that wrote a group's replacement and stopped before retiring the wide summary
+      // (review of #648): that replacement is current already, derived from exactly the group and
+      // carrying its access, and is reused rather than written again.
+      var existing = new java.util.IdentityHashMap<List<MemoryRecord>, MemoryRecord>();
+      for (var group : groups.values()) {
+        var ids = new HashSet<String>();
+        group.forEach(member -> ids.add(member.id()));
+        var access =
+            accessGroup(
+                com.integrallis.memory.api.security.AccessPolicy.narrowest(
+                    group.stream().map(MemoryRecord::access).toList(), subject),
+                subject);
+        for (var other : summaries) {
+          if (other != summary
+              && !retired.contains(other.id())
+              && new HashSet<>(
+                      List.of(other.metadata().getOrDefault(DERIVED_FROM_KEY, "").split(",")))
+                  .equals(ids)
+              && accessGroup(other.access(), subject).equals(access)) {
+            existing.put(group, other);
+            break;
+          }
+        }
+      }
       // Every group summarised before anything is written, so a failed summariser changes nothing.
       var texts = new ArrayList<String>();
       for (var group : groups.values()) {
+        if (existing.containsKey(group)) {
+          texts.add(null);
+          continue;
+        }
         var text =
             summarizer.summarize(
                 group.stream().map(MemoryRecord::content).toList(), EPISODE_SUMMARY_INSTRUCTION);
@@ -808,6 +829,12 @@ public final class Compaction {
       var replacements = new ArrayList<MemoryRecord>();
       var i = 0;
       for (var group : groups.values()) {
+        var reused = existing.get(group);
+        if (reused != null) {
+          replacements.add(reused);
+          i++;
+          continue;
+        }
         var groupTrust = Trust.AUTHORITATIVE;
         for (var member : group) {
           groupTrust = groupTrust.and(Trust.of(member.metadata()));
@@ -857,7 +884,7 @@ public final class Compaction {
       if (outcome == MemoryStore.CompactionRetirement.RETIRED) {
         retired.add(summary.id());
       }
-      written.addAll(replacements);
+      replacements.stream().filter(r -> !existing.containsValue(r)).forEach(written::add);
       replacedBy.put(summary.id(), replacements);
     }
     return retired.isEmpty() && written.isEmpty() && kept.isEmpty()
@@ -866,7 +893,43 @@ public final class Compaction {
   }
 
   /**
+   * The records {@code summary} folds, as they now stand (review of #648): a member a wide summary
+   * this run replaced is its replacements, and a member that is itself a compaction summary no
+   * longer current (folded into this one, or retired by an earlier run) is the records under it, to
+   * the episodes. Judged by a retired inner summary's own wide policy, an outer summary looked no
+   * wider than its members.
+   */
+  private static void collectMembers(
+      MemoryRecord summary,
+      String typeId,
+      java.util.Map<String, MemoryRecord> byId,
+      java.util.Map<String, List<MemoryRecord>> replacedBy,
+      Instant now,
+      List<MemoryRecord> members,
+      java.util.Set<String> visiting) {
+    if (!visiting.add(summary.id())) {
+      return;
+    }
+    for (var id : summary.metadata().getOrDefault(DERIVED_FROM_KEY, "").split(",")) {
+      var replacements = replacedBy.get(id);
+      var member = byId.get(id);
+      if (replacements != null) {
+        members.addAll(replacements);
+      } else if (member == null) {
+        continue;
+      } else if (typeId.equals(member.metadata().get(SUMMARY_KEY))
+          && !(member.validity().isValidAt(now) && member.validity().isCurrentRecord())) {
+        collectMembers(member, typeId, byId, replacedBy, now, members, visiting);
+      } else {
+        members.add(member);
+      }
+    }
+  }
+
+  /**
    * A policy's access group: its meet with itself, as a derived record over it alone carries it.
+   * Two policies admitting the same principals can still differ here; {@code AccessPolicy.group}
+   * (#633, PR #646) keys groups by audience exactly and replaces this once it is merged.
    */
   private static com.integrallis.memory.api.security.AccessPolicy accessGroup(
       com.integrallis.memory.api.security.AccessPolicy access, String subjectId) {

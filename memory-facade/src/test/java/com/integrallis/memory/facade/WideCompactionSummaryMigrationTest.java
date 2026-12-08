@@ -166,6 +166,81 @@ class WideCompactionSummaryMigrationTest {
     assertThat(memory.engine().records(JORDAN)).as("a second pass writes nothing").hasSize(before);
   }
 
+  /** A compaction summary written on the engine, as a pass before #627 wrote it. */
+  private void summary(String id, String from, String text, AccessPolicy access, Instant at) {
+    var metadata = new LinkedHashMap<String, String>();
+    metadata.put(Compaction.DERIVED_FROM_KEY, from);
+    metadata.put(Compaction.SUMMARY_KEY, "episodic");
+    metadata.put(WriteAuthority.KEY, WriteAuthority.CONSOLIDATION.name());
+    memory
+        .engine()
+        .remember(
+            MemoryRecord.create(id, JORDAN, "episodic", text, metadata, at).withAccess(access),
+            EMBEDDER.embed(text));
+  }
+
+  @Test
+  void aSummaryThatFoldedAnEarlierWideSummaryIsJudgedByTheEpisodesUnderIt() {
+    // Review of #648: mem-legacy was itself folded into mem-outer, so it is retired; judged by its
+    // wide stored policy, mem-outer looked no wider than its members and kept the oncologist
+    // visit at the default policy.
+    legacyFold(false);
+    memory
+        .engine()
+        .invalidate(
+            JORDAN,
+            "mem-legacy",
+            InvalidationClaim.of(
+                T0.plus(Duration.ofHours(2)),
+                InvalidationReason.SUPERSEDED,
+                "curation",
+                T0.plus(Duration.ofHours(2))));
+    folded("d3", "Jordan fixed the gate.", AccessPolicy.defaults(), 4);
+    summary(
+        "mem-outer",
+        "mem-legacy,d3",
+        "SUMMARY<walked the dog, made soup, saw the oncologist | fixed the gate>",
+        AccessPolicy.defaults(),
+        T0.plus(Duration.ofHours(2)));
+
+    consolidate();
+
+    var current = currentSummaries();
+    assertThat(current).extracting(MemoryRecord::id).doesNotContain("mem-outer");
+    assertThat(current)
+        .filteredOn(s -> s.access().sensitivity() != Sensitivity.CONFIDENTIAL)
+        .allSatisfy(s -> assertThat(s.content()).doesNotContain("oncologist"));
+    assertThat(current)
+        .filteredOn(s -> sources(s).contains("c1"))
+        .singleElement()
+        .satisfies(s -> assertThat(s.access().sensitivity()).isEqualTo(Sensitivity.CONFIDENTIAL));
+  }
+
+  @Test
+  void aPassResumedAfterItWroteTheReplacementsOnlyRetiresTheWideSummary() {
+    // Review of #648: a pass that wrote the replacements and stopped before retiring the wide
+    // summary must not write them a second time.
+    legacyFold(false);
+    summary(
+        "mem-open-earlier",
+        "d1,d2",
+        "SUMMARY<Jordan walked the dog. | Jordan made soup.>",
+        AccessPolicy.defaults(),
+        NOW);
+    summary(
+        "mem-conf-earlier",
+        "c1",
+        "SUMMARY<Jordan saw the oncologist.>",
+        AccessPolicy.defaults().withSensitivity(Sensitivity.CONFIDENTIAL),
+        NOW);
+
+    consolidate();
+
+    assertThat(currentSummaries())
+        .extracting(MemoryRecord::id)
+        .containsExactlyInAnyOrder("mem-open-earlier", "mem-conf-earlier");
+  }
+
   @Test
   void aPinnedWideSummaryIsKeptAndNothingIsWrittenBesideIt() {
     legacyFold(true);
