@@ -139,6 +139,7 @@ final class MemoryCommand implements Callable<Integer> {
       arity = "0..1",
       fallbackValue = "true",
       converter = RetrievalOptions.RerankConverter.class,
+      preprocessor = RetrievalOptions.RerankPreprocessor.class,
       scope = ScopeType.INHERIT,
       description =
           "Embedded recall: rerank after fusion with the MS MARCO MiniLM-L6 cross-encoder, fetched"

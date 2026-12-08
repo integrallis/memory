@@ -141,6 +141,47 @@ record RetrievalOptions(
     }
   }
 
+  /**
+   * Refuses a bare {@code --rerank} followed by a boolean spelling picocli would not take as the
+   * value: picocli takes a separate argument as an optional boolean value only when it is {@code
+   * true} or {@code false}, so {@code recall --rerank no} read {@code no} as the query and turned
+   * rerank on (#626). Such an argument is refused, naming {@code --rerank=VALUE}; any other
+   * argument after the flag is left to picocli as before.
+   */
+  static final class RerankPreprocessor implements picocli.CommandLine.IParameterPreprocessor {
+    @Override
+    public boolean preprocess(
+        java.util.Stack<String> args,
+        picocli.CommandLine.Model.CommandSpec spec,
+        picocli.CommandLine.Model.ArgSpec argSpec,
+        Map<String, Object> info) {
+      var attached = spec.parser().separator().equals(info.get("separator"));
+      if (attached || args.isEmpty()) {
+        return false;
+      }
+      var next = args.peek();
+      var spelling = next.strip().toLowerCase(Locale.ROOT);
+      if (spelling.equals("true") || spelling.equals("false")) {
+        return false; // picocli takes these as the value itself
+      }
+      try {
+        bool(next, "flag " + FLAGS.get(RERANK));
+      } catch (CliException notABoolean) {
+        return false; // the query or the next option, as before
+      }
+      throw new picocli.CommandLine.ParameterException(
+          spec.commandLine(),
+          RERANK
+              + ": write "
+              + FLAGS.get(RERANK)
+              + "="
+              + next
+              + "; apart from the flag only true or false is read as its value, so '"
+              + next
+              + "' would be read as the query with rerank on");
+    }
+  }
+
   /** {@code --intent-gate}'s completion candidates: the values accepted. */
   static final class IntentCandidates extends ArrayList<String> {
     private static final long serialVersionUID = 1L;
@@ -315,37 +356,40 @@ record RetrievalOptions(
               + server
               + "), so a setting given here is checked against it, and every command, config"
               + " included, is refused while one differs. "
-              + remedy(refused, settings.sources(), server));
+              + remedy(refused, settings, server));
     }
   }
 
   /**
-   * How to run without the refused settings, by where each came from, as {@link ServerPolicyCheck}
-   * words it: drop a flag, unset a variable, or take the key out of a profile; then a command that
-   * reads what the server applies.
+   * How to run without the refused settings, by every source that sets each one (the flag, the
+   * environment and a profile can all set one key, and only removing it from all of them clears the
+   * refusal; #626), as {@link ServerPolicyCheck} words it: drop a flag, unset a variable, or take
+   * the key out of a profile; then a command that reads what the server applies.
    */
-  private static String remedy(List<String> refused, Map<String, String> sources, URI server) {
+  private static String remedy(List<String> refused, Settings settings, URI server) {
     var steps = new ArrayList<String>();
     var unset = new StringBuilder();
     String profile = null;
     for (var key : refused) {
-      var source = sources.getOrDefault(key, "");
-      if (source.equals("flag")) {
-        steps.add("drop " + FLAGS.get(key) + " from the command line");
-      } else if (source.startsWith("env ")) {
-        var variable = VARIABLES.get(key);
-        steps.add("unset " + variable + " (`unset " + variable + "` in this shell)");
-        unset.append(" -u ").append(variable);
-      } else if (source.startsWith("profile ")) {
-        profile = source.substring("profile ".length());
-        steps.add(
-            "take "
-                + key
-                + " out of profile "
-                + profile
-                + " (`memory profile create "
-                + profile
-                + " --force` with only the settings to keep), or use another profile");
+      for (var source :
+          settings.setBy().getOrDefault(key, List.of(settings.sources().getOrDefault(key, "")))) {
+        if (source.equals("flag")) {
+          steps.add("drop " + FLAGS.get(key) + " from the command line");
+        } else if (source.startsWith("env ")) {
+          var variable = VARIABLES.get(key);
+          steps.add("unset " + variable + " (`unset " + variable + "` in this shell)");
+          unset.append(" -u ").append(variable);
+        } else if (source.startsWith("profile ")) {
+          profile = source.substring("profile ".length());
+          steps.add(
+              "take "
+                  + key
+                  + " out of profile "
+                  + profile
+                  + " (`memory profile create "
+                  + profile
+                  + " --force` with only the settings to keep), or use another profile");
+        }
       }
     }
     var example =
