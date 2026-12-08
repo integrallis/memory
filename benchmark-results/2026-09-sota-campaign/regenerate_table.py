@@ -350,6 +350,7 @@ UNCOVERED_REASON = {
     "2026-12-06-277-c11-latest-event": "#277 C11 follow-up: claims current and retrievable after the episodic consolidation pass, validity read after each case's latest event; not a reader-scored arm",
     "2026-12-04-c12-session-facts": "#278 C12 session path with facts on: exclusive leak and collateral loss after forgetting sampled gold turns through the session; not a reader-scored arm",
     "2026-12-06-458-s1-resolution-cost": "#458 S1 (proposal section 13): per-request cost of credential identity, principals mode against token mode through wrk on one ccx33; a null within the A/A spread; not a reader-scored arm",
+    "2026-12-07-339-write-latency": "#339: store-level remember latency with the vector write log on (main) and forced off, JMH on one ccx33, derived by the record's summarize.py; not a reader-scored arm",
     "2026-12-05-c12-mab-collateral": "#278 C12 on MemoryAgentBench's LongMemEval contexts: collateral loss with several questions per session; stopped by its time budget, no verdict; not a reader-scored arm",
     "2026-12-06-278-c12-mab-rerun": "#278 C12 re-run on MemoryAgentBench's LongMemEval contexts only, one tier, budget sized from a pilot: exclusive leak and collateral loss with several questions per session; not a reader-scored arm",
     "2026-11-09-gated-rerank": "#289 X2: retrieval recall/MRR of difficulty-gated rerank arms re-scored from S3's recorded rankings (E130); not a reader-scored arm",
