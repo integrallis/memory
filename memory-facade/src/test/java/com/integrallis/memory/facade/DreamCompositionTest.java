@@ -163,6 +163,38 @@ class DreamCompositionTest {
     }
   }
 
+  /**
+   * #266: a pattern note restates the memory it notes ("... from src: text"), citing it by {@link
+   * DreamStages#PATTERN_OF_KEY}. Retracting that memory reaches the note through the derived-source
+   * cascade like any other citation; before, the cascade read only {@code derivedFrom}, which on a
+   * note names sessions, so the note stayed current and unmarked.
+   */
+  @Test
+  void retractingTheNotedMemoryFlagsItsPatternNote() {
+    try (var m = memory(List.of("pattern-notes"))) {
+      m.engine().derivedSourcePolicy(com.integrallis.memory.api.model.DerivedSourcePolicy.FLAG);
+      remember(m, "src", TEXTS[2], Map.of("topics", "sport"), T0);
+      say(m, "s1", TEXTS[2], T1);
+      say(m, "s2", "Again, " + TEXTS[2], T1);
+      var p = m.dream(SELF, JORDAN);
+      var note = p.changes().getFirst().record().orElseThrow();
+      m.acceptProposal(SELF, JORDAN, p.id());
+
+      assertThat(
+              m.invalidate(
+                  SELF,
+                  JORDAN,
+                  "src",
+                  com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED,
+                  null))
+          .isTrue();
+
+      var after = m.engine().get(JORDAN, note.id()).orElseThrow();
+      assertThat(after.metadata())
+          .containsEntry(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY, "src");
+    }
+  }
+
   @Test
   void aNoteWhoseSessionsGrowIsSupersededByOneNamingThemAllRatherThanJoinedByAnother() {
     try (var m = memory(List.of("pattern-notes"))) {
