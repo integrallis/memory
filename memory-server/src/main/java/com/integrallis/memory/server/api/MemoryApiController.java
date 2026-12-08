@@ -98,7 +98,11 @@ public class MemoryApiController {
    * distinct predicates after canonicalisation (E18), so this holds the whole of one and truncates
    * a sprawling one by frequency rather than by chance.
    */
-  private static final int KNOWN_PREDICATE_LIMIT = 80;
+  /**
+   * How many known relations extraction is offered, on the document path and the session path alike
+   * (#72).
+   */
+  static final int KNOWN_PREDICATES = 80;
 
   /**
    * The policy for a type, or {@link MemoryTypePolicy#inherit()} for an unknown or absent one.
@@ -237,9 +241,7 @@ public class MemoryApiController {
     // Only relations of claims the caller may read: another agent's private claims offer none.
     var known =
         memory.knownPredicates(
-            principalFor(request.userId(), tenant, request.agentId()),
-            scope,
-            KNOWN_PREDICATE_LIMIT);
+            principalFor(request.userId(), tenant, request.agentId()), scope, KNOWN_PREDICATES);
     // A type may decline atomisation. The support-ticket case: a ticket body is not a set of
     // claims and supersession over it would be wrong, so "do not extract" has to be expressible.
     // Unset inherits the server's setting, which is what every built-in does and what every
@@ -636,14 +638,8 @@ public class MemoryApiController {
               metadata.putAll(
                   com.integrallis.memory.api.model.SourceLayer.cite(
                       Map.of(), id, request.text(), fact.text())));
-      metadata.put("subject", fact.subject());
-      metadata.put("predicate", fact.predicate());
-      metadata.put("object", fact.object());
-      // The extractor's per-claim cardinality is deliberately not written here. Admission no
-      // longer consults it, and recording it under the key admission used to read would leave a
-      // field that looks authoritative and is not. Cardinality belongs to the relation and is
-      // declared once, in the vocabulary; see MemoryStore#isMultiValued.
-      metadata.put("extractor_single_valued", Boolean.toString(fact.singleValued()));
+      // The claim key, as a promoted session fact carries it (#72); see Fact#claimMetadata.
+      metadata.putAll(fact.claimMetadata());
       if (memory.admissionSettings().extractionPolicy().attribution()
           != com.integrallis.memory.api.extraction.ExtractionAttribution.OFF) {
         metadata.put("assertedBy", "document");

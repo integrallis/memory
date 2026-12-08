@@ -35,6 +35,11 @@ import java.util.Optional;
  *     com.integrallis.memory.api.model.MemoryMessage#turnId()} (#278); empty when the extractor
  *     cannot say, and the pipeline then names every turn it offered. A turn not offered to this
  *     pass is ignored.
+ * @param claim the claim this memory asserts, as the document path's {@link
+ *     com.integrallis.memory.api.inference.FactExtractor} keys it (#72); empty for a memory that is
+ *     not a claim, such as a turn kept as it was said. A claim is staged and promoted under the
+ *     same claim key (subject, predicate) a fact extracted from a stored document carries, so
+ *     admission supersedes or reviews it against the same incumbents.
  */
 public record ExtractedMemory(
     String typeId,
@@ -42,7 +47,8 @@ public record ExtractedMemory(
     List<String> topics,
     List<String> entities,
     Optional<Instant> eventDate,
-    List<String> sourceTurnIds) {
+    List<String> sourceTurnIds,
+    Optional<com.integrallis.memory.api.inference.FactExtractor.Fact> claim) {
 
   public ExtractedMemory {
     Objects.requireNonNull(typeId, "typeId");
@@ -54,6 +60,35 @@ public record ExtractedMemory(
     entities = List.copyOf(entities);
     Objects.requireNonNull(eventDate, "eventDate");
     sourceTurnIds = List.copyOf(sourceTurnIds);
+    Objects.requireNonNull(claim, "claim");
+  }
+
+  /** A memory that asserts no claim, naming the turns it came from. */
+  public ExtractedMemory(
+      String typeId,
+      String text,
+      List<String> topics,
+      List<String> entities,
+      Optional<Instant> eventDate,
+      List<String> sourceTurnIds) {
+    this(typeId, text, topics, entities, eventDate, sourceTurnIds, Optional.empty());
+  }
+
+  /**
+   * The semantic memory a claim is, from the turn it was extracted from: its text is the claim's
+   * sentence and it names that turn as its only source.
+   */
+  public static ExtractedMemory claim(
+      com.integrallis.memory.api.inference.FactExtractor.Fact fact, String sourceTurnId) {
+    Objects.requireNonNull(fact, "fact");
+    return new ExtractedMemory(
+        "semantic",
+        fact.text(),
+        List.of(),
+        List.of(),
+        Optional.empty(),
+        List.of(Objects.requireNonNull(sourceTurnId, "sourceTurnId")),
+        Optional.of(fact));
   }
 
   /** A memory whose extractor does not name its source turns: every offered turn is its source. */

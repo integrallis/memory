@@ -3193,6 +3193,9 @@ public final class WorkingMemorySessions {
         metadata.put("entities", String.join(",", extracted.entities()));
       }
       extracted.eventDate().ifPresent(date -> metadata.put("eventDate", date.toString()));
+      // A claim is staged under the document path's claim key (#72), so promotion's admission
+      // supersedes or reviews it against the same incumbents a stored document's fact meets.
+      extracted.claim().ifPresent(claim -> metadata.putAll(claim.claimMetadata()));
       staged.add(
           MemoryRecord.create(
               deterministicId(scope, extracted.typeId(), extracted.text()),
