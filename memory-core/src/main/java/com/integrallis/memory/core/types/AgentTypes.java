@@ -113,15 +113,18 @@ public final class AgentTypes {
 
   /**
    * {@code metadata} with every field written under an earlier release's key moved to its current
-   * key ({@link #currentKeyOf}), unless the current key is already set; the same map when nothing
-   * moves.
+   * key ({@link #currentKeyOf}), unless the current key already holds another value; a field
+   * repeating the value its current key holds is dropped. The same map when nothing moves.
    */
   public static java.util.Map<String, String> withCurrentKeys(
       String typeId, java.util.Map<String, String> metadata) {
     java.util.Map<String, String> out = null;
     for (var entry : metadata.entrySet()) {
       var current = currentKeyOf(typeId, entry.getKey(), entry.getValue());
-      if (current.isPresent() && !metadata.containsKey(current.get())) {
+      // Moved when the current key is unset, or dropped when it already holds the same value.
+      if (current.isPresent()
+          && (!metadata.containsKey(current.get())
+              || entry.getValue().strip().equals(metadata.get(current.get()).strip()))) {
         if (out == null) {
           out = new java.util.HashMap<>(metadata);
         }
