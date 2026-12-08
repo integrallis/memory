@@ -18,13 +18,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
   removed ids and follows only what can lead to a current summary, not every closed version. A
   live tier that was told has already re-derived its summaries, so this closes only what a
   collected or never rebuilt tier left, and the live tiers then read the store back; a failure is
-  counted in the removal-path failures and fails the call. Behaviour change for an embedder that
+  counted in the removal-path failures and fails the call. A removal whose tier the host fails to
+  build (memory-server's tier backing off after failed builds, #633) now answers success once that
+  store-level close has succeeded, with the failed build counted and logged at WARN; before, a
+  `DELETE` or forget retired the record and still answered an error. Behaviour change for an embedder that
   holds no tier but has tier summaries in the store: a maintenance retirement, a compaction fold, a
   forgotten turn, a forget and a deletion now close the sections, arcs and globals over what they
   retired, where before they stayed current; a deduplication closes nothing, because the survivor
   holds the merged copy's content (#532). Tests: `CollectedTierRemovalTest` (forget and deletion
   after a `WeakReference` probe shows the tier was collected; a forget after a deduplication merged
   a restatement into the record; a deduplication alone; a live tier beside a collected one);
+  `ForgetUnderFailingTierReviewTest.aRemovalWhileTheTierCannotBeBuiltSucceedsAndLeavesNothingCurrentOverTheText`
+  (deletion and forget, replacing the test that expected the call to fail);
   `RetirePathConformanceTest` states the new retire path's gate.
 
 - Tests pin two rules of a speaker-precedence correction (#704, review of #672). A claim trunk

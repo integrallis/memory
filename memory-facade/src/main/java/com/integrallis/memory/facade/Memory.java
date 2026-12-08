@@ -1960,10 +1960,16 @@ public final class Memory implements AutoCloseable {
    * answer and the curation stages after it still run (#609); what the closed summaries held is
    * condensed again by the tier's next derivation. The other tiers are still told.
    *
+   * <p>After the tiers, every current tier summary still restating a removed record is closed over
+   * the store ({@link #retireUntold}, #657). When the host fails to build a tier the removal must
+   * reach (a server tier backing off after failed builds, #633), the failure is counted and logged,
+   * and the call still answers success once that store-level close has succeeded: no current
+   * summary then serves the removed text, whichever tier would have held it.
+   *
    * <p>When the removed text cannot be shown gone, the call fails as it did before #609, after
-   * every tier has been told: when that retirement itself fails, or when the host fails to build a
-   * tier the removal must reach, so that a summary over the removed record may still be current.
-   * The first such failure is thrown, the others added to it as suppressed.
+   * every tier has been told: when a tier's own retirement fails, or when the store-level close
+   * fails. The first such failure is thrown, the others (a failed tier build among them) added to
+   * it as suppressed.
    */
   private void eachRemovalTier(
       MemoryScope scope,
@@ -1991,12 +1997,14 @@ public final class Memory implements AutoCloseable {
                   scopes.add(record.scope().agentId().map(segment::withAgent).orElse(segment)));
     }
     RuntimeException unresolved = null;
+    // A failed build is resolved by the store-level close below, which needs no tier (#657).
+    RuntimeException unbuilt = null;
     for (var built : scopes) {
       try {
         tierBuilder.accept(built);
       } catch (RuntimeException failed) {
         tierRemovalFailed(segment, "building the tier of " + built.segmentKey(), failed);
-        unresolved = firstOf(unresolved, failed);
+        unbuilt = firstOf(unbuilt, failed);
       }
     }
     for (var tier : tiersOf(segment)) {
@@ -2020,6 +2028,9 @@ public final class Memory implements AutoCloseable {
       unresolved = firstOf(unresolved, failed);
     }
     if (unresolved != null) {
+      if (unbuilt != null) {
+        unresolved.addSuppressed(unbuilt);
+      }
       throw unresolved;
     }
   }
