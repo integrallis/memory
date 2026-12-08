@@ -865,13 +865,15 @@ public final class Projection {
     return "." + fileName + ".~memory-" + token + ".tmp";
   }
 
-  /** How many opens {@link #readRegular} has abandoned, blocked on a FIFO nothing can pair with. */
+  /** How many opens {@link #readRegular} has abandoned, blocked on a FIFO. */
   private static final java.util.concurrent.atomic.AtomicLong ABANDONED_OPENS =
       new java.util.concurrent.atomic.AtomicLong();
 
   /**
-   * How many opens {@link #readRegular} has abandoned since the JVM started: each is a virtual
-   * thread left blocked opening a FIFO that was unlinked or replaced while it waited (#624).
+   * How many opens {@link #readRegular} has abandoned since the JVM started (#624): each is a
+   * virtual thread left blocked opening a FIFO, either the read-open of a FIFO that was unlinked or
+   * replaced while it waited, or a release open that did not return within its bound, or the
+   * read-open of a read whose caller was interrupted.
    */
   static long abandonedOpens() {
     return ABANDONED_OPENS.get();
@@ -898,7 +900,8 @@ public final class Projection {
    * thread, with its own bound, so a second FIFO swapped in during the wait cannot block the
    * caller. If the FIFO was unlinked or replaced, nothing can pair with the blocked open any more;
    * it is abandoned, counted in {@link #abandonedOpens()}, and closed should it ever return. Each
-   * such event leaves one virtual thread blocked in the open, which Java gives no way to cancel.
+   * such event leaves one virtual thread blocked in the open, which Java gives no way to cancel; a
+   * release open that itself blocks is abandoned and counted the same way.
    */
   static String readRegular(Path file, Runnable afterCheck) throws IOException {
     java.nio.file.attribute.BasicFileAttributes before;
@@ -943,6 +946,7 @@ public final class Projection {
       return null;
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
+      abandon(opening);
       throw new java.io.InterruptedIOException("interrupted opening " + file);
     }
     try (channel) {
@@ -969,7 +973,7 @@ public final class Projection {
    * path for reading and writing on a virtual thread, which pairs with the blocked open and writes
    * nothing. Opening a FIFO for both does not wait for a partner on Linux or macOS; the release is
    * still bounded, so a FIFO that makes it wait cannot hold the caller. An open that has not
-   * returned after the release is abandoned.
+   * returned after the release is abandoned, and so is a release open that has not returned.
    */
   private static void release(
       Path file, java.util.concurrent.CompletableFuture<java.nio.channels.FileChannel> opening) {
@@ -1006,11 +1010,14 @@ public final class Projection {
       Thread.currentThread().interrupt();
       abandon(opening);
     } finally {
-      closeWhenOpened(releasing);
+      abandon(releasing);
     }
   }
 
-  /** Counts {@code opening} as abandoned and closes its channel should it ever open. */
+  /**
+   * Counts {@code opening} as abandoned if it has not returned, and closes its channel whenever it
+   * opens.
+   */
   private static void abandon(
       java.util.concurrent.CompletableFuture<java.nio.channels.FileChannel> opening) {
     if (!opening.isDone()) {
