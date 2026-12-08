@@ -2350,6 +2350,21 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * The records that stand in for the record {@code id} when what was derived from them is reached
+   * (#532, #554), as the derived-source cascade reads them: the copies duplicate merges retired in
+   * its favour (and the belief a task revert reinstated as it), each only when it is not believed
+   * on its own with the records in {@code assumedRetired} retired. Empty when no record holds
+   * {@code id}. What a removal no live tier was told of follows to close the consolidation
+   * summaries over a merged copy of what it removed (review of #657).
+   */
+  public List<MemoryRecord> standInsOf(
+      MemoryScope scope, String id, java.util.Collection<String> assumedRetired) {
+    return get(scope, id)
+        .map(record -> standingFor(record, new java.util.HashSet<>(assumedRetired)))
+        .orElse(List.of());
+  }
+
+  /**
    * The records that stand in for {@code source} when what was derived from them is reached (#532,
    * #554): the copies duplicate merges retired in its favour, and, when {@code source} is a version
    * a task revert wrote, the belief it reinstated and the copies merged into that; each only when

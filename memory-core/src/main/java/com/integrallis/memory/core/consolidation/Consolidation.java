@@ -856,13 +856,20 @@ public final class Consolidation {
    * default derived-source policy. Nothing here calls a summariser; a tier built later reads what
    * the closed summaries held, and is still current, back into pending.
    *
-   * <p>A summary restates a record as {@link #retireCiting(java.util.Collection, Instant)} defines
-   * it: the record is among its {@code derivedFrom}, or among the {@code derivedFrom} of a section
-   * or arc it names, current or not. The walk runs upward through the store's source-to-derived
-   * index ({@link MemoryStore#derivedOf}) rather than a scan, so a removal over a segment no tier
-   * ever condensed costs one index lookup per id. A copy a duplicate merge retired is not a removal
-   * here: its survivor holds its content (#532), and the store leaves what was derived from it
-   * alone.
+   * <p>A summary restates a removed record when the record, or a copy a duplicate merge retired in
+   * its favour (it stands in for the record, #532; {@link MemoryStore#standInsOf}), is among its
+   * {@code derivedFrom}, or among the {@code derivedFrom} of a section or arc it names. A copy a
+   * duplicate merge retired is not itself a removal: its survivor holds its content, and the store
+   * leaves what was derived from it alone.
+   *
+   * <p>The walk runs upward through the store's source-to-derived index ({@link
+   * MemoryStore#derivedOf}), never a scan, and follows only what can lead to a current summary: a
+   * current section or arc, and a closed one only directly above a removed record or a current
+   * summary (an arc over a section a failed re-derivation replaced). A closed summary above another
+   * closed one is not followed, so the cost is the versions that named the removed record and what
+   * is current above them, not their whole history. A current summary reachable only through two
+   * closed levels exists only where a tier's own retirement after a failed re-derivation also
+   * failed, and that removal failed its call (#609).
    *
    * @return the ids of the summaries closed, highest level first
    */
@@ -876,31 +883,47 @@ public final class Consolidation {
     Objects.requireNonNull(segment, "segment");
     Objects.requireNonNull(memoryIds, "memoryIds");
     Objects.requireNonNull(now, "now");
-    var restating = new java.util.LinkedHashMap<String, MemoryRecord>();
-    var visited = new java.util.HashSet<String>();
-    var frontier = new java.util.ArrayDeque<String>();
+    var removed = new java.util.LinkedHashSet<String>();
     for (var id : memoryIds) {
-      var removed = store.get(segment, id).orElse(null);
-      if (removed != null && (isCurrent(removed) || MemoryStore.mergeSurvivorOf(removed) != null)) {
-        continue;
-      }
-      if (visited.add(id)) {
-        frontier.add(id);
+      var record = store.get(segment, id).orElse(null);
+      if (record == null || (!isCurrent(record) && MemoryStore.mergeSurvivorOf(record) == null)) {
+        removed.add(id);
       }
     }
+    // Each step: an id whose derived summaries are read, and whether it was reached through a
+    // closed summary (then only current ones above it are followed).
+    record Step(String id, boolean throughClosed) {}
+    var frontier = new java.util.ArrayDeque<Step>();
+    var visited = new java.util.HashSet<String>();
+    for (var id : removed) {
+      if (visited.add(id)) {
+        frontier.add(new Step(id, false));
+      }
+      for (var standIn : store.standInsOf(segment, id, removed)) {
+        if (visited.add(standIn.id())) {
+          frontier.add(new Step(standIn.id(), false));
+        }
+      }
+    }
+    var restating = new java.util.LinkedHashMap<String, MemoryRecord>();
     while (!frontier.isEmpty()) {
-      for (var derived : store.derivedOf(segment, frontier.poll())) {
+      var step = frontier.poll();
+      for (var derived : store.derivedOf(segment, step.id())) {
         var type = derived.typeId();
         // Only the tier's own levels: a compaction summary over the record is a source a section
         // condenses, and restating what it folded is what it is for.
         if (!type.equals(SECTION_TYPE) && !type.equals(ARC_TYPE) && !type.equals(GLOBAL_TYPE)) {
           continue;
         }
-        if (isCurrent(derived)) {
+        var current = isCurrent(derived);
+        if (!current && step.throughClosed()) {
+          continue;
+        }
+        if (current) {
           restating.putIfAbsent(derived.id(), derived);
         }
         if (!type.equals(GLOBAL_TYPE) && visited.add(derived.id())) {
-          frontier.add(derived.id());
+          frontier.add(new Step(derived.id(), !current));
         }
       }
     }
