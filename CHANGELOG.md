@@ -33,7 +33,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
   a tier re-derives after a deletion, forget, maintenance retirement, deduplication, fold or
   accepted closure, or the host failing to build that tier, is contained: the removal stands, the
   failing tier reads its state back from the store, and the failure is counted
-  (`Memory.tierRemovalFailures()`).
+  (inside the facade; how it is reported is held for an owner decision).
   `POST /api/v1/memories/maintenance` answered 500 after the lifecycle retirements had committed and
   skipped deduplication and the fold; it now answers 200 with every stage. Tests:
   `DreamedRetirementsReachTierTest`, `MaintenanceSurvivesTierFailureHttpTest`, and

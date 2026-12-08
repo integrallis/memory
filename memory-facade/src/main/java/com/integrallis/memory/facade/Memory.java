@@ -1897,8 +1897,11 @@ public final class Memory implements AutoCloseable {
    * must reach. The removal stood each time. A tier whose step failed closed every summary still
    * restating the removal and the call went on; when that could not be done, or the tier could not
    * be built, the call failed.
+   *
+   * <p>Package-private: whether and how a deployment reports this count (on {@code /config} or
+   * through a public accessor) is held for an owner decision (#609).
    */
-  public long tierRemovalFailures() {
+  long tierRemovalFailures() {
     return tierRemovalFailures.get();
   }
 
