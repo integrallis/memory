@@ -123,6 +123,21 @@ New: `offered` and `casesPassedLater`.
 - This tests the consolidation pass's claim rule (`Compaction.consolidateOlderThan`: episodic-only
   type rule, `!isClaim` filter). It does not test claim extraction.
 
+## Amendment 1 (2026-12-08, before any run)
+
+Found by the harness's own test (`passAtLatestEventLeavesACaseWithoutLaterEventsWhereItWas`), before
+any data was collected:
+
+- Under `passAt=latest-event` the pass instant is the latest event + 1 s. So even a case with no
+  event after its question passes 1 s after the question time.
+- `casesPassedLater` therefore counts a case only when its pass instant is later than the question
+  time + 1 s, that is, when a turn or claim is dated after the question. This is the definition
+  `casesReadLater` already uses.
+- That 1 s shift offers the fold any record dated exactly at the question time. LoCoMo-10 asks one
+  day after its last turn, so no LoCoMo-10 record is affected and the consistency check with #620
+  still applies.
+- Nothing else changes.
+
 ## Run
 
     MEMORY_DATASETS=<dir holding cache/> benchmark-results/2026-12-08-277-c11-fold-at-latest-event/run.sh
