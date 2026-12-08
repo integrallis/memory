@@ -95,7 +95,8 @@ class ProjectionWriteBackSafetyTest {
         AdmissionSettings.defaults(),
         NOW,
         WriteAuthority.FILE_EDIT,
-        caller);
+        caller,
+        ProjectionWriteBack.DeletionEvidence.RENDER_STATE);
   }
 
   private void edit(String path, String from, String to) throws IOException {

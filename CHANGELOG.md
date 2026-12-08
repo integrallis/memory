@@ -22,9 +22,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (#623). Each render now records the record files it left in place in a hidden state file at the
   projection's root, `.~memory-rendered`, and a sync on that machine (`memory sync` embedded,
   `Memory.syncProjection(who, scope, dir)`, `ProjectionWriteBack.apply`) counts a missing file as
-  deleted only when that file lists it (`ProjectionWriteBack.DeletionEvidence.RENDER_STATE`, the
-  default); before, any record `index.md` listed with no file was retracted. A local retraction's
-  detail is now `retracted: written by the last local render, file missing`. **A directory with no
+  deleted only when that file lists it and the `index.md` on disk lists it too
+  (`ProjectionWriteBack.DeletionEvidence.RENDER_STATE`, the default), so neither a committed line
+  nor a file git removed (a checkout of an older commit, a reset, a stash, a pull: the ignored state
+  file survives them while the committed index changes) is a deletion; before, any record
+  `index.md` listed with no file was retracted. A local retraction's detail is now `retracted: written by the last local render and listed in index.md, file missing`.
+  Known limits: a force-committed state file whose recorded path matches is honoured, and a REST
+  caller can split a mass retraction into syncs of 10 or fewer. **A directory with no
   state file counts no deletion until its first sync**: a fresh clone, and every existing projection
   on its first sync after upgrading, restores missing files instead of retracting them, so a file
   deleted before upgrading must be deleted again after that sync. `memory init` adds the line
@@ -40,7 +44,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   naming a file its own last sync wrote, and rewrites its local state from the answer.
   `docs/projection-format.md`, `docs/cli/README.md` and `docs/rest-api.md` describe it. Tests:
   `ProjectionRenderStateTest` (a forged line and a committed index retract nothing, a deleted
-  rendered file is still retracted, a fresh clone counts no deletion until its first render, the
+  rendered file is still retracted, a checkout of an older commit retracts nothing
+  (`checkingOutAnOlderCommitRetractsNothing`), a fresh clone counts no deletion until its first render, the
   state lists what the render wrote, index evidence still retracts), `ProjectionCommandsTest`
   (`aCommittedIndexLineAndAFreshCloneRetractNothing`, `aRetractionSaysItRestsOnTheLastLocalRender`,
   init's two lines), `RemoteBackendTest` (`syncSendsOnlyTheIndexLinesThisMachinesLastSyncWrote`,

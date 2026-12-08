@@ -122,7 +122,8 @@ class ProjectionWriteBackCallerTest {
             AdmissionSettings.defaults(),
             NOW,
             WriteAuthority.FILE_EDIT,
-            caller);
+            caller,
+            ProjectionWriteBack.DeletionEvidence.RENDER_STATE);
 
     assertThat(report.of(Kind.SUPERSEDED))
         .extracting(ProjectionWriteBack.Change::recordId)
@@ -173,7 +174,8 @@ class ProjectionWriteBackCallerTest {
             AdmissionSettings.defaults(),
             NOW,
             WriteAuthority.FILE_EDIT,
-            caller);
+            caller,
+            ProjectionWriteBack.DeletionEvidence.RENDER_STATE);
     lines.clear();
 
     var second =
@@ -185,7 +187,8 @@ class ProjectionWriteBackCallerTest {
             AdmissionSettings.defaults(),
             NOW,
             WriteAuthority.FILE_EDIT,
-            caller);
+            caller,
+            ProjectionWriteBack.DeletionEvidence.RENDER_STATE);
 
     assertThat(first.changes()).isEmpty();
     assertThat(fresh.resolve(hidden + ".md")).doesNotExist();

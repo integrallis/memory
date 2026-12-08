@@ -84,8 +84,10 @@ public final class ProjectionWriteBack {
    */
   public enum DeletionEvidence {
     /**
-     * The files this machine's last render recorded ({@link RenderState}); with no state file, no
-     * missing file is a deletion until the next render writes one.
+     * The files both this machine's last render recorded ({@link RenderState}) and the {@code
+     * index.md} on disk lists: the state rules out a forged or committed line, the index a file a
+     * git checkout, reset or pull removed. With no state file, no missing file is a deletion until
+     * the next render writes one.
      */
     RENDER_STATE,
     /** The record files {@code index.md} and {@code history/index.md} list. */
@@ -287,44 +289,16 @@ public final class ProjectionWriteBack {
         settings,
         now,
         authority,
-        Caller.unchecked(store, scope, view));
+        Caller.unchecked(store, scope, view),
+        DeletionEvidence.RENDER_STATE);
   }
 
   /**
    * Admits every change as {@code authority}, held to {@code caller}'s checks and read against
    * {@code caller}'s snapshot of the scope: what a surface applies for a principal. A record
    * outside the snapshot is never rendered into {@code dir}, and its absence there is never read as
-   * a deletion. A missing file counts as deleted only when this machine's last render wrote it
-   * ({@link DeletionEvidence#RENDER_STATE}).
-   *
-   * @throws IllegalArgumentException if {@code authority} is a system authority (#562)
-   */
-  public static Report apply(
-      MemoryStore store,
-      MemoryScope scope,
-      Path dir,
-      Embedder embedder,
-      AdmissionSettings settings,
-      Instant now,
-      WriteAuthority authority,
-      Caller caller)
-      throws IOException {
-    return apply(
-        store,
-        scope,
-        dir,
-        embedder,
-        settings,
-        now,
-        authority,
-        caller,
-        DeletionEvidence.RENDER_STATE);
-  }
-
-  /**
-   * As {@link #apply(MemoryStore, MemoryScope, Path, Embedder, AdmissionSettings, Instant,
-   * WriteAuthority, Caller)}, with a missing file checked against {@code evidence} before it counts
-   * as deleted.
+   * a deletion. A missing file counts as deleted only as {@code evidence} vouches for it: on this
+   * machine {@link DeletionEvidence#RENDER_STATE}.
    *
    * @throws IllegalArgumentException if {@code authority} is a system authority (#562)
    */
@@ -389,10 +363,13 @@ public final class ProjectionWriteBack {
             records, snapshot.journal(), ProjectionPolicy.unlimited(), snapshot.construction());
     // What the last render wrote: a record whose file is absent was deleted only if it was there.
     // Locally that is the render's own record of it (#623), never the committed index.md.
-    var rendered =
-        evidence == DeletionEvidence.INDEX
-            ? RenderState.listed(seen)
-            : RenderState.read(dir).orElse(Set.of());
+    // Both must vouch for it (review of #650): the state alone would read a git checkout, reset
+    // or pull that removed committed files (the ignored state file stays) as deletions, and the
+    // index alone can be forged or committed. A line the state does not list counts nothing.
+    var rendered = new HashSet<>(RenderState.listed(seen));
+    if (evidence == DeletionEvidence.RENDER_STATE) {
+      rendered.retainAll(RenderState.read(dir).orElse(Set.of()));
+    }
     var byPath = new TreeMap<String, MemoryRecord>();
     for (var record : records) {
       byPath.put(Projection.pathOf(record), record);
@@ -525,7 +502,7 @@ public final class ProjectionWriteBack {
 
   /** A retraction's detail under {@link DeletionEvidence#RENDER_STATE} (#623). */
   public static final String RETRACTED_LOCAL_DETAIL =
-      "retracted: written by the last local render, file missing";
+      "retracted: written by the last local render and listed in index.md, file missing";
 
   /** The suffix of a refusal whose file the re-render restores rather than keeps. */
   private static final String RESTORED = "; restored";

@@ -2820,8 +2820,10 @@ public final class Memory implements AutoCloseable {
    * as any other removal does.
    *
    * <p>A missing file counts as deleted only when this machine's last render of {@code dir} wrote
-   * it (#623; {@code ProjectionWriteBack.DeletionEvidence.RENDER_STATE}), never because a committed
-   * {@code index.md} lists it; a directory with no render state yet counts no deletion.
+   * it and the {@code index.md} on disk lists it (#623; {@code
+   * ProjectionWriteBack.DeletionEvidence.RENDER_STATE}): a committed {@code index.md} line alone,
+   * or a file a git checkout removed, is not a deletion; a directory with no render state yet
+   * counts no deletion.
    *
    * @param scope the scope to sync; with an agent, new files become that agent's memories
    * @param dir the projection directory

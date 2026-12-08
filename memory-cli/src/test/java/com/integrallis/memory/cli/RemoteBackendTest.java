@@ -559,6 +559,27 @@ class RemoteBackendTest {
         .doesNotContain("index.md");
   }
 
+  /**
+   * Review of #650: after checking out an older commit, the ignored state still lists b but the
+   * committed index no longer does; no line naming b is sent, so b is not retracted.
+   */
+  @Test
+  void aFileTheCheckedOutIndexNoLongerListsIsNotSent() throws Exception {
+    var dir = home.resolve(".memory");
+    java.nio.file.Files.createDirectories(dir.resolve("history"));
+    java.nio.file.Files.writeString(
+        dir.resolve("index.md"), "---\nmemory.projection: 1\n---\n- [a](a.md) - older commit\n");
+    java.nio.file.Files.writeString(
+        dir.resolve(".~memory-rendered"),
+        "# state\ndirectory: " + dir.toRealPath() + "\na.md\nb.md\n");
+    body = "{\"success\":true,\"data\":{\"changes\":[],\"files\":{\"index.md\":\"x\"}}}";
+
+    var run = CliRun.in(home, "--server", url(), "sync", dir.toString(), "-o", "json");
+
+    assertThat(run.exit()).as(run.err()).isZero();
+    assertThat(lastBody.get()).contains("- [a](a.md) - older commit").doesNotContain("b.md");
+  }
+
   /** #623: a state file written for another directory is ignored, as a missing one is. */
   @Test
   void aStateFileForAnotherDirectoryIsIgnored() throws Exception {

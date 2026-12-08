@@ -213,9 +213,9 @@ class ProjectionSyncHttpTest {
   }
 
   /**
-   * #623 (pending an owner decision on the threshold and the field): a body whose index lists more
-   * missing record files than one sync retracts unconfirmed is refused before anything is written,
-   * and goes through once confirmed.
+   * #623 (owner decision 2026-12-07): a body whose index lists more missing record files than one
+   * sync retracts unconfirmed is refused before anything is written, and goes through once
+   * confirmed.
    */
   @Test
   void aMassRetractionIsRefusedUnlessConfirmed() throws Exception {
