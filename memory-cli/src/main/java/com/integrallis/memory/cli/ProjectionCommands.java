@@ -48,7 +48,9 @@ final class ProjectionCommands {
             + " supersedes the memory (the old reading moves to history/); a new file at the root"
             + " is a new memory; a deleted file retires its memory as RETRACTED, when this"
             + " machine's last sync wrote it (recorded in DIR/.~memory-rendered, which memory init"
-            + " git-ignores; a fresh clone counts no deletion until its first sync). A file the store"
+            + " git-ignores; a repository prepared before this needs memory init run again) and the"
+            + " index.md on disk lists it, so a file git removed on checkout or pull is not a"
+            + " deletion. A fresh clone counts no deletion until its first sync. A file the store"
             + " refuses is reported with the reason and kept as you left it, except an edit or"
             + " deletion of a pinned or more trusted memory, whose file is restored. A directory"
             + " not yet rendered is rendered.",

@@ -444,11 +444,13 @@ retracted. The document is kind `synced`, with `directory`, `counts` (one per ou
 (each changed file's `path`, `recordId`, `kind` and `detail`). A file the store refuses is reported
 with the reason and kept as it was left, except an edit or deletion of a pinned memory or one above
 `REPORTED` trust, whose file is restored (#549). A missing file counts as deleted only when this
-machine's last sync wrote it (#623): each sync records the record files it left in
-`DIR/.~memory-rendered`, which `memory init` git-ignores, and a line a teammate's commit adds to
-`index.md` retracts nothing. A fresh clone has no such file, so its first sync counts no deletion
-and restores every missing file; deletions count from then on. A retraction's detail is
-`retracted: written by the last local render, file missing`. The state file names the projection
+machine's last sync wrote it and the `index.md` on disk lists it (#623): each sync records the
+record files it left in `DIR/.~memory-rendered`, which `memory init` git-ignores, so a line a
+teammate's commit adds to `index.md` retracts nothing, and a file git removes (checking out an older
+commit, a reset, a stash, a pull) is not a deletion either, since the committed index changes with
+it. A repository prepared before #623 needs `memory init` re-run, or the ignore line added by hand.
+A fresh clone has no state file, so its first sync counts no deletion and restores every missing
+file; deletions count from then on. A retraction's detail is `retracted: written by the last local render and listed in index.md, file missing`. The state file names the projection
 directory's absolute real path; one copied to or left in another directory is ignored, so it counts
 no deletion there until that directory's first sync. In remote mode the same holds: only the
 `index.md` lines naming a file the last local sync wrote are sent, and the server's answer becomes
@@ -469,7 +471,9 @@ enables with `memory.server.projection.write-back` (exit 4 otherwise), and write
 answer back over DIR. The server refuses a sync that would retract more than 10 memories (exit 4,
 nothing written) unless `--allow-mass-retract` is given, which sends `allowMassRetract`; against an
 embedded store the flag has no effect, since there a deletion counts only against this machine's
-render state and there is no such bound. Against a server in `memory.server.auth=principals` mode, the credential in
+render state and there is no such bound. Known limits: a state file force-committed past the ignore
+line is honoured where its recorded absolute path matches the checkout's, and a REST caller can
+split a mass retraction into syncs of 10 or fewer. Against a server in `memory.server.auth=principals` mode, the credential in
 `MEMORY_TOKEN` must list `FILE_EDIT` in its `authorities`, since every edit the sync admits carries
 that authority.
 

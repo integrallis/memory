@@ -309,7 +309,7 @@ class ProjectionCommandsTest {
     assertThat(run.exit()).as(run.err()).isZero();
     assertThat(run.out())
         .contains("RETRACTED")
-        .contains("written by the last local render, file missing");
+        .contains("written by the last local render and listed in index.md, file missing");
   }
 
   /**

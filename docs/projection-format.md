@@ -259,21 +259,31 @@ the one being synced (copied with the directory, committed from another checkout
 when the directory moved) is ignored, so it counts no deletion until that directory's own first
 sync. It is local state:
 `memory init` adds `.memory/.~memory-rendered` to `.gitignore`, and it must never be committed. A
-sync on this machine counts a missing file as deleted only when that file lists it. A directory with
-no state file, such as a fresh clone or a projection rendered before #623, counts no deletion: the
-first sync restores every missing file and writes the state, and a file deleted after that is
-retracted. A retraction's detail says what it rests on: `retracted: written by the last local
-render, file missing`.
+repository prepared before #623 has only the temporary-file line: re-run `memory init` there, or add
+the line by hand. A sync on this machine counts a missing file as deleted only when the state file
+lists it **and** the `index.md` on disk lists it. The state rules out a line a commit added or a
+forged one; the index rules out a file that git removed, since the ignored state file survives a
+`git checkout` of an older commit, a reset, a stash or a pull of a teammate's deletion while the
+committed files and index change under it. A directory with no state file, such as a fresh clone or
+a projection rendered before #623, counts no deletion: the first sync restores every missing file
+and writes the state, and a file deleted after that is retracted. A retraction's detail says what it
+rests on: `retracted: written by the last local render and listed in index.md, file missing`.
 
 Over REST (`POST /api/v1/projection/sync`) the directory is a temporary copy of the caller's, with
 no state of this machine's, so the server reads the `index.md` it is sent as the evidence, and the
 detail is `retracted: listed in index.md, file missing`. A remote `memory sync` sends only the index
 lines naming a file its own last sync wrote (by its local `.~memory-rendered`, which it rewrites
-from each answer), so a committed line retracts nothing there either, and a fresh clone sends none.
+from each answer): the same rule, a file both the state and the index on disk list, so a committed
+line retracts nothing there either, and a fresh clone sends none.
 A REST caller other than the command line is trusted for the index it sends, within a bound: a
 body whose index lists more than 10 record files missing from `files` is refused with 409 unless it
 carries `"allowMassRetract": true`, which `memory sync --allow-mass-retract` sends. The bound is the
 server's; an embedded sync has none, since there a deletion counts only against the local state.
+
+Known limits, not guarded against: a state file force-committed (past the ignore line) whose
+recorded absolute path matches the checkout's, as it does where every checkout lives at the same
+guessable path, is honoured as if this machine wrote it; and a REST caller can retract any number of
+records by splitting them into syncs of 10 or fewer, each of which needs no confirmation.
 
 **The directory is untrusted input** (review of #606). The whole directory is read and checked
 before anything is admitted: a file or directory outside the format refuses the sync with nothing

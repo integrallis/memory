@@ -35,8 +35,10 @@ import java.util.regex.Pattern;
  * not evidence of what was rendered here: a teammate's commit, or a forged line, can list any
  * record, and a sync would read "listed, file missing" as a deletion. The local write path ({@link
  * ProjectionWriteBack.DeletionEvidence#RENDER_STATE}) counts a missing file as deleted only when
- * this file lists it. A directory with no state file (a fresh clone, or one rendered before #623)
- * counts no deletion until its first local render writes one.
+ * this file lists it and the {@code index.md} on disk does too: this file survives a git checkout,
+ * reset or pull (it is ignored) while the committed files and index change under it. A directory
+ * with no state file (a fresh clone, or one rendered before #623) counts no deletion until its
+ * first local render writes one.
  *
  * <p>The file names the projection directory it was written for, by its absolute real path. A state
  * file whose recorded directory is not the one being synced (copied, committed from another

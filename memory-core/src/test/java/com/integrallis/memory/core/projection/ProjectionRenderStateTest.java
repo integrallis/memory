@@ -88,7 +88,8 @@ class ProjectionRenderStateTest {
         ProjectionWriteBack.Caller.unchecked(
             store,
             ProjectionScenario.SCOPE,
-            MemoryStore.CandidateAccess.system("test: writes the engine directly")));
+            MemoryStore.CandidateAccess.system("test: writes the engine directly")),
+        ProjectionWriteBack.DeletionEvidence.RENDER_STATE);
   }
 
   private boolean current(String id) {
@@ -125,6 +126,33 @@ class ProjectionRenderStateTest {
     assertThat(report.of(Kind.RETRACTED)).isEmpty();
     assertThat(current("b-note")).isTrue();
     assertThat(current("c-note")).isTrue();
+  }
+
+  /**
+   * Review of #650: the state file is git-ignored, so checking out an older commit leaves it while
+   * git removes the files added since. Rendered a, b and c, then an older commit holding only a and
+   * its index: nothing is retracted, because the index on disk no longer lists b and c.
+   */
+  @Test
+  void checkingOutAnOlderCommitRetractsNothing() throws IOException {
+    var olderIndex = Files.readString(dir.resolve("index.md"));
+    seed("b-note", "Beta, added on the branch.");
+    seed("c-note", "Gamma, added on the branch.");
+    apply(dir);
+    assertThat(dir.resolve("b-note.md")).exists();
+    assertThat(RenderState.read(dir))
+        .hasValueSatisfying(f -> assertThat(f).contains("a-note.md", "b-note.md", "c-note.md"));
+    // git checkout <older>: the committed files go back, the ignored state file stays.
+    Files.writeString(dir.resolve("index.md"), olderIndex);
+    Files.delete(dir.resolve("b-note.md"));
+    Files.delete(dir.resolve("c-note.md"));
+
+    var report = apply(dir);
+
+    assertThat(report.of(Kind.RETRACTED)).isEmpty();
+    assertThat(current("b-note")).isTrue();
+    assertThat(current("c-note")).isTrue();
+    assertThat(dir.resolve("b-note.md")).exists();
   }
 
   /** A real deletion: the file the last local render wrote is gone. */
