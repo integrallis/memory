@@ -5,22 +5,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 - A task's progress has its own metadata key, `progress` (`TaskGraph.PROGRESS_KEY`), apart from the
-  authored lifecycle's `status` (#614 item 2, owner decision 2026-12-07). Before, both were
-  `status`: a task's progress could not be told from its lifecycle, and setting a task's lifecycle
-  changed its progress. Now a task may carry both. For one release the old input is accepted: a
-  task's `status` holding `open`, `in-progress` or `done` is moved to `progress` at admission (REST
-  `metadata.status`, the facade, MCP, OKF import and projection write-back alike;
-  `AgentTypes.currentKeyOf`), and `metadata.status` with a top-level `status` together is a 400. A
-  task's `status` is otherwise only its lifecycle (`draft`, `stable`, `deprecated`); anything else is
-  refused unless left as the replaced task held it. Stored tasks are migrated once per store:
-  `MemoryStore.migrateTaskProgress` rewrites every task record, current or closed, whose `status` is
-  a progress value, in place, with the value under `progress` (content hashes of those records
-  change; no journal line; a marker document records the count). A writer runs it on build after
-  erasures resume, memory-server after its erasure resume, and `/api/v1/config` reports
-  `taskProgressMigrated`. The task board reads an unmigrated task's legacy `status`
-  (`TaskGraph.progressOf`). The task views' output field is still named `status`. Docs:
-  `docs/rest-api.md`, `docs/projection-format.md`. Tests: `TaskProgressKeyTest`,
-  `TaskProgressMigrationOnBuildTest`, `TaskStatusValidationHttpTest`, e2e scenario 200.
+  authored lifecycle's `status` (#614 item 2; owner decisions 2026-12-07 and on #660: the key is
+  `progress`, and stored records are not rewritten). Before, both were `status`: a task's progress
+  could not be told from its lifecycle, and setting a task's lifecycle changed its progress. Now a
+  task may carry both. For one release the old input is accepted: a task's `status` holding `open`,
+  `in-progress` or `done` is moved to `progress` at every admission entry point (`admit`,
+  `supersede`, `admitForSupersession`; `AgentTypes.currentKeyOf`), and REST reads a task's
+  `metadata.status` as `metadata.progress` before an update merges the old version's fields, so it
+  wins over an inherited progress and an empty one clears the progress, not the lifecycle; sending
+  both with different values is a 400. A task's `status` is otherwise only its lifecycle (`draft`,
+  `stable`, `deprecated`); anything else is refused unless left as the replaced task held it. Tasks
+  stored before the key keep their progress under `status`; the one reader of progress,
+  `TaskGraph.progressOf` (the task board and every `/api/v1/views/tasks` route), reads it as
+  progress, and an update carries it to `progress`. The task views' output field is still named
+  `status`. Docs: `docs/rest-api.md`, `docs/projection-format.md`. Tests: `TaskProgressKeyTest`,
+  `TaskStatusValidationHttpTest`, e2e scenario 200.
 - Follow-ups from the reviews of #585 and #596 (#614). A direct read or a write refused because
   the record is hidden from its caller (answered as "not found") journals the record as the line's
   other id, and `Memory.journal`, `journalHistory` and the projection's log show that line only to

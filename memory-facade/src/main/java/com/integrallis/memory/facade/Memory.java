@@ -322,9 +322,6 @@ public final class Memory implements AutoCloseable {
     if (builder.resumeErasuresOnBuild) {
       repairAsWriter();
       erasurePurge.resume();
-      // After the erasures resume, so each rewrite is stamped against the epochs they leave
-      // (#614 item 2). Once per store; a reader never rewrites.
-      engine.migrateTaskProgress();
     }
   }
 
