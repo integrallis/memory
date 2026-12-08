@@ -24,7 +24,7 @@ start)
     echo "refusing: dist/ was built from $BUILT; the files above differ from HEAD $COMMIT" >&2; exit 2
   fi
   ssh "root@$HOST" "mkdir -p /root/work/bench339"
-  rsync -a --chown=root:root "$HERE/dist" "$HERE/bench.sh" "root@$HOST:/root/work/bench339/"
+  rsync -rlt "$HERE/dist" "$HERE/bench.sh" "root@$HOST:/root/work/bench339/"
   ssh "root@$HOST" "echo $COMMIT > /root/work/bench339/run.commit; cd /root/work/bench339 && nohup bash bench.sh > bench.out 2>&1 < /dev/null &"
   echo "started on $HOST at commit $COMMIT"
   ;;
