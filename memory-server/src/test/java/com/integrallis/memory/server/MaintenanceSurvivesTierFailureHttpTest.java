@@ -21,7 +21,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.inference.Summarizer;
-import com.integrallis.memory.facade.Memory;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -43,7 +42,7 @@ import tools.jackson.databind.ObjectMapper;
  * deduplication, then the fold; each stage's retirements have committed before the tiers are told,
  * so a tier failure there answered 500 after the lifecycle retirements had landed and skipped the
  * deduplication and the fold. Now the call answers 200 with every stage's report, and the failures
- * are counted ({@code Memory.tierRemovalFailures()}).
+ * are counted inside the facade (how they are reported is held for an owner decision).
  *
  * <p>The summariser fails only for a tier section (the instruction the tier writes sections with),
  * and only once the test turns it off, so the sections exist beforehand and the fold's own summary,
@@ -99,7 +98,6 @@ class MaintenanceSurvivesTierFailureHttpTest {
   }
 
   @Autowired MockMvc mvc;
-  @Autowired Memory memory;
 
   private final ObjectMapper json = new ObjectMapper();
 
@@ -130,7 +128,6 @@ class MaintenanceSurvivesTierFailureHttpTest {
     remember(user, "I bought a red bike for commuting.");
     remember(user, "I play chess on Fridays.");
     remember(user, "I play chess on Fridays!");
-    var removalBefore = memory.tierRemovalFailures();
 
     failSections = true;
     var response =
@@ -157,8 +154,5 @@ class MaintenanceSurvivesTierFailureHttpTest {
     assertThat(report.path("consolidation").path("folded").asInt())
         .as("the fold ran after the failed re-derivations")
         .isGreaterThanOrEqualTo(2);
-    assertThat(memory.tierRemovalFailures() - removalBefore)
-        .as("removal-path tier failures counted")
-        .isPositive();
   }
 }
