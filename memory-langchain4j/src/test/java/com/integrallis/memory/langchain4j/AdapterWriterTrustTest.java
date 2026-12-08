@@ -164,6 +164,24 @@ class AdapterWriterTrustTest {
             WorkingMemorySessions.TURN_TRUST_PREFIX + system.turnId(), Trust.UNTRUSTED.declared());
   }
 
+  /**
+   * LangChain4j's {@code set} with a new message in place of a shown one stores it right after the
+   * turn it replaces ({@code MemoryChatMemory.insertAfter}), through {@code update}, not an append.
+   */
+  @Test
+  void aProvidersReplacementOfAShownMessageRecordsItsWritersTrust() {
+    var chat = provider(Trust.UNTRUSTED).get("chat-1");
+    chat.add(UserMessage.from("Hello."));
+    chat.add(AiMessage.from("Hi."));
+    var shown = chat.messages();
+    chat.set(List.of(UserMessage.from(HELD), shown.get(1)));
+    assertThat(chat.messages()).extracting(Object::toString).anyMatch(m -> m.contains("vault"));
+    provider(Trust.REPORTED).get("chat-1").add(UserMessage.from(PLAIN));
+
+    userPromotes();
+    assertHeldWriterStaysHeld();
+  }
+
   @Test
   void aProvidersStoreRecordsItsWritersTrustOnEverySavePath() {
     var held = provider(Trust.UNTRUSTED).chatMemoryStore();
@@ -197,6 +215,15 @@ class AdapterWriterTrustTest {
               }
             });
     sessions.save(withData(stored, data));
+    // And one that writes every turn-trust key back raised to REPORTED.
+    var raised = new java.util.HashMap<>(stored.data());
+    raised.replaceAll(
+        (key, value) ->
+            key.startsWith(WorkingMemorySessions.TURN_TRUST_PREFIX)
+                ? Trust.REPORTED.declared()
+                : value);
+    assertThat(raised).containsValue(Trust.REPORTED.declared());
+    sessions.save(withData(sessions.get(SESSION, T0).orElseThrow(), raised));
     sessions.append(
         SESSION,
         com.integrallis.memory.api.model.MemoryMessage.user(PLAIN, T0.plusSeconds(1)),
