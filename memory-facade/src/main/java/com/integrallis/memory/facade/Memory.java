@@ -287,7 +287,10 @@ public final class Memory implements AutoCloseable {
             embedder::embed,
             admission,
             governor,
-            builder.clock);
+            builder.clock,
+            // What an accepted proposal closed leaves every tier over the segment (#609), as a
+            // deduplication's retirements do (#567).
+            this::retireFromTiers);
     var dropped = new java.util.LinkedHashMap<String, Long>();
     if (builder.documentStore
         instanceof com.integrallis.memory.store.embedded.FileDocumentStore memories) {
@@ -1784,28 +1787,41 @@ public final class Memory implements AutoCloseable {
    * Hands memories retired by curation or by a removal to every consolidation tier over the segment
    * ({@link com.integrallis.memory.core.consolidation.Consolidation#onSourcesRetired}): a section
    * that condensed one is re-derived without it, and a merged copy's current survivor stands in for
-   * it (#532, #567). The tiers a removal reaches are built first ({@link #removalTiers}).
+   * it (#532, #567). The tiers a removal reaches are built first, and a failure there is contained
+   * ({@link #eachRemovalTier}).
    */
   private void retireFromTiers(MemoryScope scope, java.util.Collection<String> ids) {
     if (ids.isEmpty()) {
       return;
     }
     var now = clock.instant();
-    for (var tier : removalTiers(scope, ids)) {
-      tier.onSourcesRetired(ids, now);
-    }
+    eachRemovalTier(scope, ids, tier -> tier.onSourcesRetired(ids, now));
   }
 
   /**
-   * The live tiers over the scope's segment that a removal of {@code ids} must reach, after the
-   * host has built the tier of each removed record's scope ({@link Builder#tierBuilder}, #566). A
-   * tier is built lazily, so after a restart a removal arriving before any write found none, and a
-   * section kept condensing what was removed. Built after the removal, the tier still reads the
-   * section as condensing the removed record and re-derives it when the removal reaches it.
+   * Runs {@code step} on each live tier over the scope's segment that a removal of {@code ids} must
+   * reach, after the host has built the tier of each removed record's scope ({@link
+   * Builder#tierBuilder}, #566). A tier is built lazily, so after a restart a removal arriving
+   * before any write found none, and a section kept condensing what was removed. Built after the
+   * removal, the tier still reads the section as condensing the removed record and re-derives it
+   * when the removal reaches it.
+   *
+   * <p>The removal has committed by the time this runs, so a failure here (the summariser failing
+   * while a section is re-derived, or the host failing to build a tier) never becomes the removal's
+   * answer, and never stops the curation stages after it (#609): it is contained, counted ({@link
+   * #tierRemovalFailures()}) and logged, and the failing tier reads its state back from the store
+   * ({@link com.integrallis.memory.core.consolidation.Consolidation#resync}), so a derivation it
+   * left half done is not built on. The other tiers are still told.
    */
-  private List<com.integrallis.memory.core.consolidation.Consolidation> removalTiers(
-      MemoryScope scope, java.util.Collection<String> ids) {
+  private void eachRemovalTier(
+      MemoryScope scope,
+      java.util.Collection<String> ids,
+      java.util.function.Consumer<com.integrallis.memory.core.consolidation.Consolidation> step) {
     var segment = scope.segment();
+    // Nothing to build and nothing to tell: no per-id lookups (#609).
+    if (tierBuilder == Builder.NO_TIER_BUILDER && tiersOf(segment).isEmpty()) {
+      return;
+    }
     var scopes = new java.util.LinkedHashSet<MemoryScope>();
     for (var id : ids) {
       // The writing agent's tier under agent privacy; the host keys its tiers by the scope it gets.
@@ -1815,8 +1831,51 @@ public final class Memory implements AutoCloseable {
               record ->
                   scopes.add(record.scope().agentId().map(segment::withAgent).orElse(segment)));
     }
-    scopes.forEach(tierBuilder);
-    return tiersOf(segment);
+    for (var built : scopes) {
+      try {
+        tierBuilder.accept(built);
+      } catch (RuntimeException failed) {
+        tierRemovalFailed(segment, "building the tier of " + built.segmentKey(), failed);
+      }
+    }
+    for (var tier : tiersOf(segment)) {
+      try {
+        step.accept(tier);
+      } catch (RuntimeException failed) {
+        tierRemovalFailed(segment, "re-deriving after a removal", failed);
+        try {
+          tier.resync();
+        } catch (RuntimeException resyncFailed) {
+          tierRemovalFailed(segment, "reading the tier back from the store", resyncFailed);
+        }
+      }
+    }
+  }
+
+  /** Counts and logs a tier step that failed after the removal it followed had committed. */
+  private void tierRemovalFailed(MemoryScope segment, String what, RuntimeException failed) {
+    tierRemovalFailures.incrementAndGet();
+    System.getLogger(Memory.class.getName())
+        .log(
+            System.Logger.Level.WARNING,
+            "consolidation failed for {0} while {1}; the removal stands: {2}",
+            segment.segmentKey(),
+            what,
+            failed.toString());
+  }
+
+  /** Tier steps that failed after the removal they followed had committed (#609). */
+  private final java.util.concurrent.atomic.AtomicLong tierRemovalFailures =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * How many consolidation tier steps failed after the removal they followed had committed (#609):
+   * a re-derivation after a deletion, a forget, a deduplication, a maintenance retirement, a
+   * compaction fold or an accepted proposal's closure, or the host building the tier such a removal
+   * must reach. Each was contained: the removal stood and the call went on.
+   */
+  public long tierRemovalFailures() {
+    return tierRemovalFailures.get();
   }
 
   /** The live tiers registered for the scope's segment, in no particular order. */
@@ -2041,9 +2100,7 @@ public final class Memory implements AutoCloseable {
                   .filter(id -> !id.isBlank())
                   .toList();
           var now = clock.instant();
-          for (var tier : removalTiers(scope, folded)) {
-            tier.onFolded(folded, summary.id(), now);
-          }
+          eachRemovalTier(scope, folded, tier -> tier.onFolded(folded, summary.id(), now));
           governor.onAdmission(new AdmissionDecision.Admitted(summary));
         };
     // A summary a pass before #627 folded wider than its episodes is re-derived per access group
@@ -2418,9 +2475,10 @@ public final class Memory implements AutoCloseable {
       var now = clock.instant();
       var removed = new java.util.ArrayList<>(retired);
       removed.addAll(result.unfolded());
-      for (var tier : removalTiers(segment, removed)) {
-        tier.onUnfolded(retired, result.unfolded(), result.reinstated(), now);
-      }
+      eachRemovalTier(
+          segment,
+          removed,
+          tier -> tier.onUnfolded(retired, result.unfolded(), result.reinstated(), now));
     }
     return result.readableOnly(
         id -> engine.get(segment, id).filter(record -> secured.mayRead(who, record)).isPresent());
@@ -4043,7 +4101,11 @@ public final class Memory implements AutoCloseable {
     private RetrievalSettings retrieval = RetrievalSettings.defaults();
     private AdmissionSettings admission = AdmissionSettings.defaults();
     private MemoryGovernor governor = MemoryGovernor.none();
-    private java.util.function.Consumer<MemoryScope> tierBuilder = scope -> {};
+
+    /** The default tier builder, which builds nothing. */
+    static final java.util.function.Consumer<MemoryScope> NO_TIER_BUILDER = scope -> {};
+
+    private java.util.function.Consumer<MemoryScope> tierBuilder = NO_TIER_BUILDER;
     private TypeRegistry types = TypeRegistry.discover();
     private MemoryAccessEvaluator evaluator = new PolicyAccessEvaluator();
     private PiiProtector pii = new RegexPiiProtector();
