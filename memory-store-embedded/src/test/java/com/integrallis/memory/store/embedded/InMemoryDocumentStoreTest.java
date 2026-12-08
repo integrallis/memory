@@ -48,14 +48,25 @@ class InMemoryDocumentStoreTest extends DocumentStoreContract {
     }
   }
 
+  /**
+   * {@link DocumentStore#compact} removes what expiry left behind (#448): before, it was a no-op
+   * and nothing called the bulk purge, so a long-lived store held every expired entry forever.
+   */
   @Test
-  void expiredEntriesAreReclaimed_notMerelyHidden() {
+  void compactReclaimsExpiredEntries_andKeepsLiveOnes() {
     var store = (InMemoryDocumentStore) store();
-    store.put("a", "1", Duration.ofMinutes(5));
+    store.put("expires-1", "1", Duration.ofMinutes(5));
+    store.put("expires-2", "2", Duration.ofMinutes(5));
+    store.put("outlives", "3", Duration.ofMinutes(30));
+    store.put("permanent", "4");
     advanceTime(Duration.ofMinutes(6));
 
-    assertThat(store.entryCount()).isEqualTo(1); // still physically present
-    store.purgeExpired();
-    assertThat(store.entryCount()).isZero(); // reclaimed
+    assertThat(store.entryCount()).isEqualTo(4); // expired entries are hidden, still held
+    store.compact();
+
+    assertThat(store.entryCount()).isEqualTo(2);
+    assertThat(store.keysWithPrefix("")).containsExactly("outlives", "permanent");
+    assertThat(store.get("outlives")).contains("3");
+    assertThat(store.get("permanent")).contains("4");
   }
 }

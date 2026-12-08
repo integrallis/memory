@@ -88,7 +88,6 @@ com.integrallis.memory.store.embedded.FileDocumentStore#compactionHooks  debt-20
 com.integrallis.memory.store.embedded.FileDocumentStore#compactions  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.FileDocumentStore#midRecordHook  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.InMemoryDocumentStore#clear  debt-2026-12-02 #448
-com.integrallis.memory.store.embedded.InMemoryDocumentStore#purgeExpired  debt-2026-12-02 #448
 
 # WP2 admission
 com.integrallis.memory.api.admission.StaleWriteException#currentId  debt-2026-12-02 #448
