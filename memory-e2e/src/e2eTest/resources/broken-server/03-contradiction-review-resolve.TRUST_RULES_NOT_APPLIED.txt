@@ -1,0 +1,9 @@
+# memory-e2e broken-server record (#186). Written by BrokenStoriesTest; do not edit.
+scenario: 03-contradiction-review-resolve.yaml (contradiction-review-resolve)
+story: When a less trusted claim contradicts what I hold, it waits in the review queue instead of silently replacing it, and resolving it settles which reading recall returns.
+fault: TRUST_RULES_NOT_APPLIED - the trust rules are not applied at admission: every POST /api/v1/memories is judged at the default trust, REPORTED, whatever source and credential it carries
+control (no fault, pass-through proxy, its own server): passed, 10 steps, 10 requests forwarded
+broken: failed at step 2 (remember)
+  step note: an untrusted source contradicts it - written, but it does not supersede
+  failed: status 201: body does not contain 'did not supersede mem-<id>'
+  judged as: #186 at step 2, status 201, failure "body does not contain 'did not supersede", no other failed expectation

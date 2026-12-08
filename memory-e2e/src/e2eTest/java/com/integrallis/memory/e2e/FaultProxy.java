@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -68,12 +69,12 @@ final class FaultProxy implements AutoCloseable {
   /** The event route (EventController apply). */
   private static final String EVENTS = "/api/v1/events";
 
-  /** The dreaming run, whose answer names a new proposal's id (DreamingController run). */
-  private static final String DREAM = "/api/v1/dreaming/run";
+  /** A proposal's accept route (DreamingController accept). */
+  private static final Pattern ACCEPT =
+      Pattern.compile("^/api/v1/dreaming/proposals/[^/]+/accept$");
 
-  /** A proposal route: {@code /api/v1/dreaming/proposals/{id}[/diff|/accept|/reject]}. */
-  private static final Pattern PROPOSAL =
-      Pattern.compile("^/api/v1/dreaming/proposals/([^/]+)(/[a-z]+)?$");
+  /** The header a raised-trust write carries its credential in (TrustCredentials.HEADER). */
+  static final String TRUST_CREDENTIAL = "X-Trust-Credential";
 
   /** The instant {@link Fault#EVENT_DATED_IN_THE_FUTURE} dates an undated event at. */
   static final String FUTURE = "2100-01-01T00:00:00Z";
@@ -243,29 +244,57 @@ final class FaultProxy implements AutoCloseable {
     },
 
     /**
-     * A dreaming proposal found by its id alone: {@code /api/v1/dreaming/proposals/{id}} and its
-     * {@code diff}, {@code accept} and {@code reject} act in the segment the proposal was made for,
-     * whatever user and namespace the caller named. Simulated as {@link #BY_ID_IGNORES_CALLER} is,
-     * with the owner taken from the dreaming run that made the proposal.
+     * The deployment's trust rules not applied at admission: every write is judged as if no rule
+     * were configured, so every source is {@code REPORTED} (TrustPolicy's default, {@code
+     * uniform(REPORTED)}). Simulated by removing {@code source} from every {@code POST
+     * /api/v1/memories} body and not forwarding its {@code X-Trust-Credential}: the server then
+     * judges each write at that default.
      */
-    PROPOSAL_IGNORES_CALLER(
-        "GET/POST /api/v1/dreaming/proposals/{id}[/diff|/accept|/reject] find the proposal by id"
-            + " alone and act in its owner's user and namespace, ignoring the caller's (the"
-            + " caller's agentId is kept)") {
+    TRUST_RULES_NOT_APPLIED(
+        "the trust rules are not applied at admission: every POST /api/v1/memories is judged at"
+            + " the default trust, REPORTED, whatever source and credential it carries") {
       @Override
       Request apply(Request request, Map<String, Owner> owners) {
-        var matcher = PROPOSAL.matcher(request.path());
-        if (!matcher.matches()) {
+        if (!isWrite(request)) {
           return request;
         }
-        var owner = owners.get(URLDecoder.decode(matcher.group(1), StandardCharsets.UTF_8));
-        if (owner == null) {
+        try {
+          if (!(ServerClient.JSON.readTree(request.body()) instanceof ObjectNode object)
+              || !object.has("source")) {
+            return request;
+          }
+          object.remove("source");
+          return new Request(
+              request.method(),
+              request.path(),
+              request.rawQuery(),
+              ServerClient.JSON.writeValueAsBytes(object));
+        } catch (IOException e) {
           return request;
         }
-        var query = asOwner(request.rawQuery(), owner);
-        return query.equals(request.rawQuery() == null ? "" : request.rawQuery())
-            ? request
-            : new Request(request.method(), request.path(), query, request.body());
+      }
+
+      @Override
+      Set<String> withheldHeaders(Request request) {
+        return isWrite(request) ? Set.of(TRUST_CREDENTIAL.toLowerCase(Locale.ROOT)) : Set.of();
+      }
+    },
+
+    /**
+     * A refused accept reported as a success: {@code POST /api/v1/dreaming/proposals/{id}/accept}
+     * answers 200 where the server refused the proposal as stale (409). The body is the server's,
+     * unchanged; only the status says it was accepted.
+     */
+    STALE_ACCEPT_ANSWERS_OK(
+        "a stale proposal's refused accept is answered 200, not 409 (the body, saying it is stale"
+            + " and nothing was applied, is unchanged)") {
+      @Override
+      int status(Request request, int status) {
+        return status == 409
+                && request.method().equals("POST")
+                && ACCEPT.matcher(request.path()).matches()
+            ? 200
+            : status;
       }
     };
 
@@ -303,6 +332,20 @@ final class FaultProxy implements AutoCloseable {
     byte[] answer(Request request, int status, byte[] body, Map<String, byte[]> earlier) {
       return body;
     }
+
+    /** The status the faulty server answers with; {@code status} when the fault leaves it alone. */
+    int status(Request request, int status) {
+      return status;
+    }
+
+    /** Request headers (lower case) the faulty server never reads; not forwarded. */
+    Set<String> withheldHeaders(Request request) {
+      return Set.of();
+    }
+  }
+
+  private static boolean isWrite(Request request) {
+    return request.method().equals("POST") && request.path().equals(WRITE);
   }
 
   private static boolean isRecall(Request request) {
@@ -415,9 +458,6 @@ final class FaultProxy implements AutoCloseable {
    * {@code data.id}, the user and namespace from the request body. Empty for anything else.
    */
   static Optional<Map.Entry<String, Owner>> ownerOf(Request request, int status, byte[] answer) {
-    if (request.method().equals("POST") && request.path().equals(DREAM) && status == 200) {
-      return proposalOwnerOf(request, answer);
-    }
     if (!request.method().equals("POST") || !request.path().equals(WRITE) || status != 201) {
       return Optional.empty();
     }
@@ -429,39 +469,6 @@ final class FaultProxy implements AutoCloseable {
         return Optional.empty();
       }
       var namespace = body.path("namespace").asText("");
-      return Optional.of(
-          Map.entry(
-              id,
-              new Owner(user, namespace.isEmpty() ? Optional.empty() : Optional.of(namespace))));
-    } catch (IOException e) {
-      return Optional.empty();
-    }
-  }
-
-  /**
-   * The proposal a dreaming run made and whom it was made for: the id from the answer's {@code
-   * data.id}, the user and namespace from the run's query string.
-   */
-  private static Optional<Map.Entry<String, Owner>> proposalOwnerOf(
-      Request request, byte[] answer) {
-    try {
-      var id = ServerClient.JSON.readTree(answer).path("data").path("id").asText("");
-      var params = new LinkedHashMap<String, String>();
-      if (request.rawQuery() != null) {
-        for (var part : request.rawQuery().split("&")) {
-          var eq = part.indexOf('=');
-          if (eq > 0) {
-            params.put(
-                URLDecoder.decode(part.substring(0, eq), StandardCharsets.UTF_8),
-                URLDecoder.decode(part.substring(eq + 1), StandardCharsets.UTF_8));
-          }
-        }
-      }
-      var user = params.getOrDefault("userId", "");
-      if (id.isEmpty() || user.isEmpty()) {
-        return Optional.empty();
-      }
-      var namespace = params.getOrDefault("namespace", "");
       return Optional.of(
           Map.entry(
               id,
@@ -559,7 +566,11 @@ final class FaultProxy implements AutoCloseable {
               uri.getRawQuery(),
               exchange.getRequestBody().readAllBytes());
       var request = fault.apply(original, Map.copyOf(owners));
-      if (request != original) {
+      var withheld = fault.withheldHeaders(request);
+      var dropsHeader =
+          exchange.getRequestHeaders().keySet().stream()
+              .anyMatch(name -> withheld.contains(name.toLowerCase(java.util.Locale.ROOT)));
+      if (request != original || dropsHeader) {
         rewritten.incrementAndGet();
         System.out.printf(
             "[e2e] fault %s rewrote %s %s %s%n",
@@ -579,6 +590,7 @@ final class FaultProxy implements AutoCloseable {
               (name, values) -> {
                 var lower = name.toLowerCase(java.util.Locale.ROOT);
                 if (!HOP_HEADERS.contains(lower)
+                    && !withheld.contains(lower)
                     && !(serverToken != null && lower.equals("authorization"))) {
                   values.forEach(value -> builder.header(name, value));
                 }
@@ -622,8 +634,15 @@ final class FaultProxy implements AutoCloseable {
             "[e2e] fault %s replaced the answer to %s %s%n",
             fault, request.method(), request.path());
       }
+      var status = fault.status(request, answer.statusCode());
+      if (status != answer.statusCode() && served == answer.body()) {
+        rewritten.incrementAndGet();
+        System.out.printf(
+            "[e2e] fault %s answered %d for the server's %d to %s %s%n",
+            fault, status, answer.statusCode(), request.method(), request.path());
+      }
       var body = served;
-      exchange.sendResponseHeaders(answer.statusCode(), body.length == 0 ? -1 : body.length);
+      exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
       if (body.length > 0) {
         exchange.getResponseBody().write(body);
       }

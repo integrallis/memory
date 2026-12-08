@@ -264,28 +264,45 @@ class FaultProxyTest {
   }
 
   @Test
-  void proposalIgnoresCallerActsAsTheProposalsOwner() {
-    var owner =
-        FaultProxy.ownerOf(
-            new FaultProxy.Request("POST", "/api/v1/dreaming/run", "userId=erin", new byte[0]),
-            200,
-            utf8("{\"data\":{\"id\":\"p1\"}}"));
-    assertThat(owner).contains(Map.entry("p1", new FaultProxy.Owner("erin", Optional.empty())));
-    var owners = Map.of("p1", owner.get().getValue());
-    var fault = FaultProxy.Fault.PROPOSAL_IGNORES_CALLER;
+  void trustRulesNotAppliedStripsAWritesSourceAndWithholdsItsCredential() throws Exception {
+    var fault = FaultProxy.Fault.TRUST_RULES_NOT_APPLIED;
+    var write =
+        new FaultProxy.Request(
+            "POST",
+            "/api/v1/memories",
+            null,
+            utf8("{\"userId\":\"ivy\",\"source\":\"hr-system\",\"text\":\"t\"}"));
+    var unsourced =
+        new FaultProxy.Request("POST", "/api/v1/memories", null, utf8("{\"userId\":\"ivy\"}"));
+    var resolve =
+        new FaultProxy.Request(
+            "POST", "/api/v1/review/r1/resolve", null, utf8("{\"source\":\"hr-system\"}"));
 
+    var json = ServerClient.JSON.readTree(fault.apply(write, Map.of()).body());
+
+    assertThat(json.has("source")).isFalse();
+    assertThat(json.path("userId").asText()).isEqualTo("ivy");
+    assertThat(json.path("text").asText()).isEqualTo("t");
+    assertThat(fault.withheldHeaders(write)).containsExactly("x-trust-credential");
+    assertThat(fault.apply(unsourced, Map.of())).isSameAs(unsourced);
+    assertThat(fault.apply(resolve, Map.of())).isSameAs(resolve);
+    assertThat(fault.withheldHeaders(resolve)).isEmpty();
+  }
+
+  @Test
+  void staleAcceptAnswersOkTurnsOnlyAnAcceptsConflictInto200() {
+    var fault = FaultProxy.Fault.STALE_ACCEPT_ANSWERS_OK;
     var accept =
-        fault.apply(
-            new FaultProxy.Request(
-                "POST", "/api/v1/dreaming/proposals/p1/accept", "userId=frank", new byte[0]),
-            owners);
-    var diff = fault.apply(get("/api/v1/dreaming/proposals/p1/diff", "userId=frank"), owners);
-    var unknown = get("/api/v1/dreaming/proposals/p2/diff", "userId=frank");
-    var byId = get("/api/v1/memories/semantic/p1", "userId=frank");
+        new FaultProxy.Request(
+            "POST", "/api/v1/dreaming/proposals/p1/accept", "userId=erin", new byte[0]);
+    var reject =
+        new FaultProxy.Request(
+            "POST", "/api/v1/dreaming/proposals/p1/reject", "userId=erin", new byte[0]);
 
-    assertThat(accept.rawQuery()).isEqualTo("userId=erin");
-    assertThat(diff.rawQuery()).isEqualTo("userId=erin");
-    assertThat(fault.apply(unknown, owners)).isSameAs(unknown);
-    assertThat(fault.apply(byId, owners)).isSameAs(byId);
+    assertThat(fault.status(accept, 409)).isEqualTo(200);
+    assertThat(fault.status(accept, 404)).isEqualTo(404);
+    assertThat(fault.status(accept, 200)).isEqualTo(200);
+    assertThat(fault.status(reject, 409)).isEqualTo(409);
+    assertThat(FaultProxy.Fault.NONE.status(accept, 409)).isEqualTo(409);
   }
 }

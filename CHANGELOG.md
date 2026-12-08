@@ -10,12 +10,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   server: through a pass-through `FaultProxy` (it must pass), then with the story's fault, where it
   must fail at the step that guards the story and nowhere else. The faults: remember and recall,
   `RECALL_RANK_INVERTED` (search answers lowest-ranked first; fails at step 4); correction
-  supersedes and contradiction-review-resolve, `RECALL_CACHE_NEVER_INVALIDATED` (an identical search
-  gets its first answer; steps 4 and 6); event closes validity, `EVENT_DATED_IN_THE_FUTURE` (an
-  undated event is dated 2100-01-01); dreaming proposals, `PROPOSAL_IGNORES_CALLER` (another user
-  accepts the proposal; step 4); projection, `PROJECTION_CACHE_NEVER_INVALIDATED` (step 6); restart,
-  the data directory emptied while the server is stopped (step 7). `FaultProxy` can now rewrite an
-  answer as well as a request, and can follow the server's token across a restart. Each outcome is
+  supersedes, `RECALL_CACHE_NEVER_INVALIDATED` (an identical search gets its first answer; step 4);
+  contradiction-review-resolve, `TRUST_RULES_NOT_APPLIED` (every write judged at the default trust,
+  REPORTED, so the web-scrape claim supersedes; step 2); event closes validity,
+  `EVENT_DATED_IN_THE_FUTURE` (an undated event is dated 2100-01-01; step 6); dreaming proposals,
+  `STALE_ACCEPT_ANSWERS_OK` (a stale accept answered 200, not 409; step 9); projection,
+  `PROJECTION_CACHE_NEVER_INVALIDATED` (step 6); restart, the data directory emptied while the
+  server is stopped (step 7). The cache and wipe faults model future regressions: the server has
+  no recall cache (`MemoryApiController` searchMemories) and renders every projection request afresh
+  (`ProjectionController.java:56`). `FaultProxy` can now rewrite an answer, its status
+  and the headers it forwards as well as a request, and can follow the server's token across a
+  restart. A record gives a failed top-k expectation's rank instead of every returned text. Each outcome is
   committed under `memory-e2e/src/e2eTest/resources/broken-server/` and the test fails when a run
   produces a different one; `FaultProxyTest` covers each new fault without a server.
 - memory-mcp's `McpMemoryServer` marks a refusal as an error result (review of #634). A refusal the
