@@ -218,7 +218,6 @@ class ProposalReviewTest {
       assertThat(supersede.deliberation().rationale()).isEqualTo("said so");
       assertThat(diff.entries().getFirst().before()).isEmpty();
       assertThat(diff.entries().get(2).after()).isEmpty();
-      assertThat(diff.count(Change.Operation.VERIFY)).isEqualTo(1);
       assertThat(rig.memory.proposals(SELF, JORDAN))
           .extracting(ProposedGeneration::id)
           .contains(proposal.id());

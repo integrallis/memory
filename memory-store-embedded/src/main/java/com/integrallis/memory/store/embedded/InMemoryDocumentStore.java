@@ -133,7 +133,7 @@ public final class InMemoryDocumentStore implements DocumentStore {
   }
 
   /** The number of entries physically held, including any that have expired but not been purged. */
-  public int entryCount() {
+  int entryCount() {
     return entries.size();
   }
 

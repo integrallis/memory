@@ -4,6 +4,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Reachability burn-down (#448), dead and test-only public methods: nine `debt-2026-12-02 #448`
+  entries leave `tools/reachability/allowlist.txt` (167 remain). Deleted, with no caller in any
+  module, bench or demo: `PromotionResult.total()` (the pre-#292 count; `written()` replaced it),
+  the six- and seven-component `MemoryFilter` constructors (compatibility forms for callers written
+  before #266 and #478), `ProjectionPolicy.isUnlimited()`, `LocalChatModel.batch()` and `calls()`
+  (and the counter only `calls()` read), and `ProposalDiff.count(Operation)` (its one use, in
+  `ProposalReviewTest`, repeated the entries assertion above it). Narrowed to package-private, as
+  test seams whose only callers are same-package tests: `VectorCollectionIndex.compactionHooks`,
+  `WorkingMemorySessions.storeTtlSessionsResaved` and `InMemoryDocumentStore.entryCount`. No
+  behaviour changes; `:verifyReachability` fails on any of the removed entries being restored.
 - The end-to-end suite is shown red against one deliberately broken fault for every product story,
   not only isolation (#186, test only). `BrokenStoriesTest` (memory-e2e, part of `e2eTest`) runs each
   story's scenario through the real `ScenarioRunner` against the real bootJar twice, each on a fresh

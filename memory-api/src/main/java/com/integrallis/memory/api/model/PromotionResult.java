@@ -87,14 +87,6 @@ public record PromotionResult(
     this(admitted, duplicates, contradictions, nearDuplicates, 0, 0, 0, byTypeId);
   }
 
-  /**
-   * Admitted, duplicates, contradictions and near-duplicates, as before #292; refused and
-   * left-standing memories are not in it.
-   */
-  public int total() {
-    return admitted + duplicates + contradictions + nearDuplicates;
-  }
-
   /** How many staged memories were written to long-term memory, in any form (#292). */
   public int written() {
     return admitted + contradictions + nearDuplicates + leftStanding;

@@ -100,10 +100,4 @@ public record ProposalDiff(
     return new ProposalDiff(
         proposal, state, proposal.basis().state().filter(state::equals).isPresent(), entries);
   }
-
-  /** How many entries carry this operation. */
-  public long count(Change.Operation operation) {
-    Objects.requireNonNull(operation, "operation");
-    return entries.stream().filter(entry -> entry.operation() == operation).count();
-  }
 }

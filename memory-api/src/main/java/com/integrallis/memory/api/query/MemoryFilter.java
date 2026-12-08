@@ -72,30 +72,6 @@ public record MemoryFilter(
           Set.of(),
           Set.of());
 
-  /** The seven-component form, for callers written before owner constraints existed (#478). */
-  public MemoryFilter(
-      Optional<MemoryScope> scope,
-      Set<String> typeIds,
-      Optional<Instant> validAt,
-      Optional<Instant> knownAt,
-      double minImportance,
-      Map<String, String> metadataEquals,
-      Set<String> excludedTypeIds) {
-    this(
-        scope, typeIds, validAt, knownAt, minImportance, metadataEquals, excludedTypeIds, Set.of());
-  }
-
-  /** The six-component form, for callers written before type exclusion existed (#266). */
-  public MemoryFilter(
-      Optional<MemoryScope> scope,
-      Set<String> typeIds,
-      Optional<Instant> validAt,
-      Optional<Instant> knownAt,
-      double minImportance,
-      Map<String, String> metadataEquals) {
-    this(scope, typeIds, validAt, knownAt, minImportance, metadataEquals, Set.of(), Set.of());
-  }
-
   public MemoryFilter {
     Objects.requireNonNull(scope, "scope");
     typeIds = Set.copyOf(Objects.requireNonNull(typeIds, "typeIds"));

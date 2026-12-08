@@ -2315,7 +2315,7 @@ public final class WorkingMemorySessions {
    * earlier build's sessions, migrated once (see {@link #migrateStoreTtls}). Zero once a store has
    * been migrated.
    */
-  public int storeTtlSessionsResaved() {
+  int storeTtlSessionsResaved() {
     return storeTtlSessionsResaved;
   }
 
