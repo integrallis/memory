@@ -35,14 +35,6 @@ Records what has changed in the codebase. Entries are factual and added as work 
   darwin-x86_64, so `install.sh` refuses an Intel Mac with exit 2 and the Homebrew formula requires
   Apple Silicon. `check-executable.py` reads Windows PE headers too; `test_check_executable.py`
   shows each format's executable passing and its shared library failing.
-- Native image (#509): the workflow builds and smoke-tests `darwin-x86_64` (on `macos-15-intel`)
-  and `windows-x86_64` beside `linux-x86_64` and `darwin-aarch64`, runs the smoke test against the
-  image copied alone into its own directory, and on a version tag attaches the four images to a
-  draft GitHub release (published by hand per RELEASE-RUNBOOK.md step 5) as
-  `memory-<tag>-<os>-<arch>` (`.exe` on Windows) with a `checksums.txt`, the names `install.sh`,
-  the Homebrew formula and the Scoop manifest download. `check-executable.py` reads Windows PE
-  headers too; `test_check_executable.py` shows each format's executable passing and its shared
-  library failing.
 - The consolidation tier's section order is a switch (#282, ledger C14):
   `memory.server.consolidation.order` = `arrival` (default, unchanged), `event-time` (the tier holds
   a window of section-size x arc-size sources and cuts the earliest by `occurredAt` first) or
