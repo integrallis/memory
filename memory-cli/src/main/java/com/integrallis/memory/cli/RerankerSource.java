@@ -18,6 +18,7 @@ package com.integrallis.memory.cli;
 import com.integrallis.memory.api.inference.Reranker;
 import com.integrallis.memory.inference.LocalReranker;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -33,8 +34,15 @@ import java.util.function.Supplier;
  * @param opener opens the reranker
  * @param owned whether the command line closes what the opener returns (when it is {@link
  *     AutoCloseable}) with the store
+ * @param models the source of the reranker another model names ({@code rerank.model}, {@code
+ *     MEMORY_RERANK_MODEL}, #626), given that model's setting as configured; null when this source
+ *     serves only the shipped default model {@link #DEFAULT_MODEL}
  */
-public record RerankerSource(String name, Supplier<Reranker> opener, boolean owned) {
+public record RerankerSource(
+    String name,
+    Supplier<Reranker> opener,
+    boolean owned,
+    Function<String, RerankerSource> models) {
 
   /**
    * memory-server's default {@code memory.server.rerank.model} (application.yml), without its
@@ -44,9 +52,51 @@ public record RerankerSource(String name, Supplier<Reranker> opener, boolean own
   public static final String DEFAULT_COORDINATE =
       "org.modeljars.huggingface:cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7:2.0.0-q4_k_imatrix_g7c_f7.2";
 
+  /**
+   * memory-server's default {@code memory.server.rerank.model}, prefix included: the model {@code
+   * rerank.model} names when nothing sets it.
+   */
+  public static final String DEFAULT_MODEL = "modeljars:" + DEFAULT_COORDINATE;
+
   public RerankerSource {
     Objects.requireNonNull(name, "name");
     Objects.requireNonNull(opener, "opener");
+  }
+
+  /**
+   * A source that serves only the shipped default model.
+   *
+   * @param name what {@code config} reports
+   * @param opener opens the reranker
+   * @param owned whether the command line closes what the opener returns
+   */
+  public RerankerSource(String name, Supplier<Reranker> opener, boolean owned) {
+    this(name, opener, owned, null);
+  }
+
+  /**
+   * The source of the reranker {@code model} names: this one for the shipped default, else the one
+   * {@link #models} opens for it.
+   *
+   * @param model the {@code rerank.model} setting, a validated local model ({@code modeljars:})
+   * @return the source
+   * @throws CliException when this source serves only the default model
+   */
+  RerankerSource forModel(String model) {
+    if (model.equals(DEFAULT_MODEL)) {
+      return this;
+    }
+    if (models == null) {
+      throw new CliException(
+          ExitCode.ERROR,
+          "rerank.model="
+              + model
+              + ": this reranker source ("
+              + name
+              + ") serves only the default model "
+              + DEFAULT_MODEL);
+    }
+    return Objects.requireNonNull(models.apply(model), "the reranker source served nothing");
   }
 
   /**
@@ -55,7 +105,11 @@ public record RerankerSource(String name, Supplier<Reranker> opener, boolean own
    */
   public static RerankerSource modelJars() {
     return new RerankerSource(
-        "modeljars:" + DEFAULT_COORDINATE, () -> LocalReranker.open(DEFAULT_COORDINATE), true);
+        DEFAULT_MODEL,
+        () -> LocalReranker.open(DEFAULT_COORDINATE),
+        true,
+        // Another modeljars: model, opened as memory-server's LocalModels opens it.
+        model -> new RerankerSource(model, () -> LocalReranker.open(model), true));
   }
 
   /**

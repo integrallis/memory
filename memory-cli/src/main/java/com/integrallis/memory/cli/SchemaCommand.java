@@ -71,8 +71,15 @@ final class SchemaCommand extends SubCommand {
     environment.add(variable(Settings.PROFILE_VARIABLE, "--profile"));
     Settings.VARIABLES.forEach(
         (key, name) -> environment.add(variable(name, key.equals("output") ? "-o" : "--" + key)));
+    // A retrieval setting with no flag (the reranker model and over-fetch, #626) names its profile
+    // key instead.
     RetrievalOptions.VARIABLES.forEach(
-        (key, name) -> environment.add(variable(name, RetrievalOptions.FLAGS.get(key))));
+        (key, name) ->
+            environment.add(
+                variable(
+                    name,
+                    RetrievalOptions.FLAGS.getOrDefault(
+                        key, "embedded recall: profile key " + key))));
     environment.add(
         variable(
             ServerToken.TOKEN_VARIABLE,

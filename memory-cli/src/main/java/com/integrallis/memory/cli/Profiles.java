@@ -63,7 +63,9 @@ final class Profiles {
           RetrievalOptions.FUSION,
           RetrievalOptions.RERANK,
           RetrievalOptions.GATE,
-          RetrievalOptions.INTENT);
+          RetrievalOptions.INTENT,
+          RetrievalOptions.MODEL,
+          RetrievalOptions.OVER_FETCH);
 
   private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
   private static final JsonMapper JSON =

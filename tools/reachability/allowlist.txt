@@ -199,7 +199,6 @@ com.integrallis.memory.inference.LocalChatModel#strippedThinking  debt-2026-12-0
 com.integrallis.memory.inference.LocalChatModel#tokenCount  debt-2026-12-02 #448
 com.integrallis.memory.inference.LocalChatModel$Usage#decodeTokensPerSecond  debt-2026-12-02 #448
 com.integrallis.memory.inference.ModelJarsEmbedder#modelId  debt-2026-12-02 #448
-com.integrallis.memory.inference.ModelRef#hosted  debt-2026-12-02 #448
 com.integrallis.memory.security.SecuredMemoryStore#<init>  debt-2026-12-02 #448
 com.integrallis.memory.security.SecuredMemoryStore#recall  debt-2026-12-02 #448
 com.integrallis.memory.security.SecuredMemoryStore#withDefaults  debt-2026-12-02 #448

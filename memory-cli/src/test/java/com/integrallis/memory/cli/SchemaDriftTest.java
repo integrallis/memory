@@ -70,6 +70,32 @@ class SchemaDriftTest {
     }
   }
 
+  /** #626 item 2, help text approved by the owner on 2026-12-08, verbatim. */
+  @Test
+  void theApprovedHelpTextIsPublished() throws Exception {
+    var schema = CliRun.in(home, "schema").json();
+    String rerank = null;
+    String config = null;
+    for (var command : schema.get("commands")) {
+      if (command.get("path").asString().equals("memory config")) {
+        config = command.get("description").asString();
+      }
+      for (var option : command.get("options")) {
+        if (option.get("names").get(0).asString().equals("--rerank") && rerank == null) {
+          rerank = option.get("description").asString();
+        }
+      }
+    }
+    assertThat(rerank)
+        .endsWith(
+            "The native memory binary refuses it (exit 1) on commands that recall; use the JVM"
+                + " build.");
+    assertThat(config)
+        .contains(
+            "An invalid retrieval setting is listed under invalid; it refuses only the commands"
+                + " that recall.");
+  }
+
   @Test
   void theReferenceDocumentsEveryCommandAndOptionAndNothingElse() throws Exception {
     var reference = Files.readString(DOCS.resolve("README.md"));

@@ -15,12 +15,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
   not compared with the server. Also from #626: `memory schema` reports `valueRequired` for every
   option that takes a value (`--rerank` is `false`, its value being optional; item 2's `takesValue`
   finding). A hand-written profile may give `rerank.enabled` as a JSON boolean and numbers as JSON
-  numbers (item 7). `docs/cli/README.md` states that `MEMORY_RERANK_OVERFETCH` and
-  `MEMORY_RERANK_MODEL` are not read by the CLI, and that remote mode does not compare the reranker
-  model (item 6). Tests: `RetrievalSwitchesTest.anInvalidRetrievalVariableRefusesOnlyTheCommandsThatRecall`,
+  numbers (item 7). The CLI now honours `MEMORY_RERANK_MODEL` and `MEMORY_RERANK_OVERFETCH`
+  (profile keys `rerank.model`, `rerank.over-fetch`; item 6, owner decision 2026-12-08) with
+  memory-server's defaults and validation: the model by the server's `ModelRef` rule (`modeljars:`
+  or `openai:`; the embedded backend refuses a hosted model with rerank on), the over-fetch as
+  Spring binds the server's integer (at least 1 with rerank on). Both go through `invalid`, `config`
+  reports them (`rerankModel`, `rerankOverFetch`), and remote mode compares them with the server's
+  `/api/v1/config`. The `--rerank` help says the native binary refuses it on commands that recall,
+  and `config`'s help says an invalid retrieval setting is listed under `invalid` (item 2). Tests: `RetrievalSwitchesTest.anInvalidRetrievalVariableRefusesOnlyTheCommandsThatRecall`,
   `anInvalidRetrievalVariableRefusesOnlyRecallInRemoteMode`, `theNativeImageRefusesRerankWithItsReason`
   (extended), `ProfileCommandTest.aHandWrittenProfileMayGiveBooleansAndNumbersAsJson`,
-  `SchemaDriftTest.anOptionalValueIsReportedAsOptional`.
+  `SchemaDriftTest.anOptionalValueIsReportedAsOptional`,
+  `RetrievalSwitchesTest.theOverFetchVariableSetsHowManyCandidatesTheRerankerOrders`,
+  `theModelVariableSelectsTheReranker`,
+  `RemoteBackendTest.theRerankModelAndOverFetchAreCheckedAgainstTheServer`,
+  `SchemaDriftTest.theApprovedHelpTextIsPublished`.
 
 - REST requests name the partition as `scope`, with `userId` kept as its alias, and a service
   credential names the user it acts for as `actingFor` (#457, slice S2 of

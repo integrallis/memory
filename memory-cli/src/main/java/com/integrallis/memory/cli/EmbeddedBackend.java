@@ -225,7 +225,7 @@ final class EmbeddedBackend implements Backend {
     reported.put("erasure", erasureEnabled ? "enabled" : "disabled");
     // Fusion, rerank and the gates (#468), under the keys memory-server's /config uses.
     if (settings.invalid().isEmpty()) {
-      reported.putAll(retrieval.reported(env.rerankers().name()));
+      reported.putAll(retrieval.reported());
     }
     if (Files.isDirectory(store)) {
       // The erasure ledger (#317), the same keys memory-server reports; read without a writer.
@@ -994,8 +994,9 @@ final class EmbeddedBackend implements Backend {
               .intentClassifier(retrieval.intentClassifier());
       if (retrieval.rerank()) {
         // Opened on the first recall that reaches the rerank stage, never with rerank off.
-        reranker = new LazyReranker(env.rerankers(), env.err());
-        builder.reranker(reranker, RetrievalOptions.RERANK_OVER_FETCH);
+        // The model and over-fetch rerank.model and rerank.over-fetch name, as the server's (#626).
+        reranker = new LazyReranker(env.rerankers().forModel(retrieval.rerankModel()), env.err());
+        builder.reranker(reranker, retrieval.overFetch());
       }
       // The journal goes to the builder, so it is attached before build() resumes any erasure or
       // runs a pass (#317): a pass with it detached would certify PURGED over its lines.

@@ -76,6 +76,12 @@
     "name" : "MEMORY_RETRIEVAL_INTENT_GATE",
     "sets" : "--intent-gate"
   }, {
+    "name" : "MEMORY_RERANK_MODEL",
+    "sets" : "embedded recall: profile key rerank.model"
+  }, {
+    "name" : "MEMORY_RERANK_OVERFETCH",
+    "sets" : "embedded recall: profile key rerank.over-fetch"
+  }, {
     "name" : "MEMORY_TOKEN",
     "sets" : "remote: the server's API token, sent as Authorization: Bearer (else MEMORY_TOKEN_FILE, $MEMORY_HOME/token, ~/.memory/token, the last two to a loopback server only)"
   }, {
@@ -190,7 +196,7 @@
       "takesValue" : true,
       "label" : "BOOL",
       "valueRequired" : false,
-      "description" : "Embedded recall: rerank after fusion with the MS MARCO MiniLM-L6 cross-encoder, fetched and verified on first use; --rerank=false turns it off, and BOOL takes the server's spellings, true/false, on/off, yes/no, 1/0 (env MEMORY_RERANK, profile key rerank.enabled; default off)."
+      "description" : "Embedded recall: rerank after fusion with the MS MARCO MiniLM-L6 cross-encoder, fetched and verified on first use; --rerank=false turns it off, and BOOL takes the server's spellings, true/false, on/off, yes/no, 1/0 (env MEMORY_RERANK, profile key rerank.enabled; default off). The native memory binary refuses it (exit 1) on commands that recall; use the JVM build."
     }, {
       "names" : [ "--rerank-difficulty-gate" ],
       "global" : true,
@@ -989,7 +995,7 @@
     "subcommands" : [ ]
   }, {
     "path" : "memory config",
-    "description" : "Show the effective settings and what the backend reports about itself. Reading the configuration never writes: an embedded store that does not exist is reported, not created.",
+    "description" : "Show the effective settings and what the backend reports about itself. Reading the configuration never writes: an embedded store that does not exist is reported, not created. An invalid retrieval setting is listed under invalid; it refuses only the commands that recall.",
     "options" : [ {
       "names" : [ "--show-source" ],
       "global" : false,
