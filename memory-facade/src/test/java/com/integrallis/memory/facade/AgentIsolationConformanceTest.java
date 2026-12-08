@@ -1096,6 +1096,37 @@ class AgentIsolationConformanceTest {
             }));
     f.add(
         cell(
+            "Memory.syncProjection(Principal,MemoryScope,Path,DeletionEvidence)",
+            (x, who) -> {
+              try {
+                var dir = java.nio.file.Files.createTempDirectory("sync-isolation-").resolve("p");
+                x.memory.syncProjection(
+                    who,
+                    PLANNER_SCOPE,
+                    dir,
+                    com.integrallis.memory.core.projection.ProjectionWriteBack.DeletionEvidence
+                        .INDEX);
+                var saw =
+                    java.nio.file.Files.readString(dir.resolve("MEMORY.md")).contains("Planner");
+                java.nio.file.Files.writeString(
+                    dir.resolve("planner-synced-note.md"), "Planner's synced note.\n");
+                var created =
+                    !x.memory
+                        .syncProjection(
+                            who,
+                            PLANNER_SCOPE,
+                            dir,
+                            com.integrallis.memory.core.projection.ProjectionWriteBack
+                                .DeletionEvidence.INDEX)
+                        .of(com.integrallis.memory.core.projection.ProjectionWriteBack.Kind.CREATED)
+                        .isEmpty();
+                return saw || created;
+              } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+              }
+            }));
+    f.add(
+        cell(
             "Memory.importOkf(Principal,MemoryScope,Path,Trust)",
             (x, who) -> {
               try {

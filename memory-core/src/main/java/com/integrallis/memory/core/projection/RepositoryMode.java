@@ -28,12 +28,13 @@ import java.util.Objects;
  * {@code grep}, read and edit its memory as files, and every edit still goes through admission
  * ({@link ProjectionWriteBack}).
  *
- * <p>{@link #init} prepares a repository: the projection directory, the {@code .gitignore} line
- * that keeps a render's temporary files out of commits, and an instruction block in {@code
- * AGENTS.md} that points the agent at the directory. The block is generated from the projection's
- * own rules by {@link #agentInstructions}, so it cannot describe a different format from the one
- * the write path enforces; {@code docs/projection-format.md} quotes it and a test holds the two
- * equal. The command that calls this is the CLI's {@code memory init} (#128).
+ * <p>{@link #init} prepares a repository: the projection directory, the {@code .gitignore} lines
+ * that keep a render's temporary files and this machine's render state ({@link RenderState}) out of
+ * commits, and an instruction block in {@code AGENTS.md} that points the agent at the directory.
+ * The block is generated from the projection's own rules by {@link #agentInstructions}, so it
+ * cannot describe a different format from the one the write path enforces; {@code
+ * docs/projection-format.md} quotes it and a test holds the two equal. The command that calls this
+ * is the CLI's {@code memory init} (#128).
  */
 public final class RepositoryMode {
 
@@ -98,21 +99,23 @@ public final class RepositoryMode {
     }
 
     var ignore = repo.resolve(GITIGNORE);
-    var line = gitignoreLine(relative);
     var ignoreText = existing.get(GITIGNORE);
+    var missing = new StringBuilder();
+    for (var line : gitignoreLines(relative)) {
+      if (ignoreText == null || ignoreText.lines().noneMatch(line::equals)) {
+        missing.append(line).append('\n');
+      }
+    }
     if (ignoreText == null) {
-      write(ignore, GITIGNORE, line + "\n");
+      write(ignore, GITIGNORE, missing.toString());
       created.add(GITIGNORE);
-    } else if (ignoreText.lines().anyMatch(line::equals)) {
+    } else if (missing.isEmpty()) {
       unchanged.add(GITIGNORE);
     } else {
       write(
           ignore,
           GITIGNORE,
-          ignoreText
-              + (ignoreText.isEmpty() || ignoreText.endsWith("\n") ? "" : "\n")
-              + line
-              + "\n");
+          ignoreText + (ignoreText.isEmpty() || ignoreText.endsWith("\n") ? "" : "\n") + missing);
       updated.add(GITIGNORE);
     }
 
@@ -175,9 +178,25 @@ public final class RepositoryMode {
     Projection.replace(file, name, text.getBytes(StandardCharsets.UTF_8));
   }
 
-  /** The {@code .gitignore} line: a render's temporary files; everything else is committed. */
+  /** The {@code .gitignore} line for a render's temporary files. */
   public static String gitignoreLine(String dir) {
     return requireRelative(dir) + "/**/.*.~memory-*.tmp";
+  }
+
+  /**
+   * The {@code .gitignore} line for this machine's render state (#623, {@link RenderState#FILE}):
+   * what the local write path counts deletions against, so it must never arrive in a commit.
+   */
+  public static String renderStateGitignoreLine(String dir) {
+    return requireRelative(dir) + "/" + RenderState.FILE;
+  }
+
+  /**
+   * Every {@code .gitignore} line {@link #init} writes: a render's temporary files and the local
+   * render state; everything else in the projection is committed.
+   */
+  public static List<String> gitignoreLines(String dir) {
+    return List.of(gitignoreLine(dir), renderStateGitignoreLine(dir));
   }
 
   /**

@@ -313,16 +313,33 @@ final class RemoteBackend implements Backend {
    * {@code POST /api/v1/projection/sync} with the directory's files, then the directory written
    * back as the server answers it: each file it returns written, each projection file it does not
    * return removed. The server reads nothing of this machine but what is sent.
+   *
+   * <p>The server counts a missing file as deleted when the {@code index.md} it is sent lists it,
+   * so the index lines sent are only those naming a file this machine's last sync wrote (#623,
+   * {@code RenderState}): a committed or forged line is not sent, and with no local state (a fresh
+   * clone) no deletion is counted. The answer is then recorded as the new local state.
    */
   @Override
   public Map<String, Object> syncProjection(java.nio.file.Path dir) {
     var body = principalBody();
     var sent = ProjectionFiles.read(dir);
-    body.put("files", sent);
+    java.util.Optional<java.util.Set<String>> state;
+    try {
+      state = com.integrallis.memory.core.projection.RenderState.read(dir);
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException("cannot read the render state in " + dir, e);
+    }
+    body.put(
+        "files", com.integrallis.memory.core.projection.RenderState.restrictIndexes(sent, state));
     var data = send("POST", "/api/v1/projection/sync", body, Map.of()).data();
     var after = new java.util.TreeMap<String, String>();
     data.get("files").properties().forEach(e -> after.put(e.getKey(), e.getValue().asString()));
     ProjectionFiles.mirror(dir, after, sent);
+    try {
+      com.integrallis.memory.core.projection.RenderState.record(dir, after.keySet(), sent);
+    } catch (java.io.IOException e) {
+      throw new java.io.UncheckedIOException("cannot record the render state in " + dir, e);
+    }
     var fields = new LinkedHashMap<String, Object>();
     fields.put("changes", JSON.treeToValue(data.get("changes"), List.class));
     return fields;

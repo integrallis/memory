@@ -228,6 +228,9 @@ public final class Projection {
         removed.add(previous);
       }
     }
+    // What this render left in place, for the local write path's deletion evidence (#623): a
+    // committed index.md says what some render wrote, not what this machine's did.
+    RenderState.record(dir, tree.keySet(), seen);
     var closed = (int) records.stream().filter(Projection::isClosed).count();
     return new Report(
         records.size() - closed,

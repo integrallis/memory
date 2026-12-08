@@ -2819,6 +2819,10 @@ public final class Memory implements AutoCloseable {
    * attachment is refused and the file restored. Retired records reach what was derived from them
    * as any other removal does.
    *
+   * <p>A missing file counts as deleted only when this machine's last render of {@code dir} wrote
+   * it (#623; {@code ProjectionWriteBack.DeletionEvidence.RENDER_STATE}), never because a committed
+   * {@code index.md} lists it; a directory with no render state yet counts no deletion.
+   *
    * @param scope the scope to sync; with an agent, new files become that agent's memories
    * @param dir the projection directory
    * @return each changed file's outcome, and the render that followed
@@ -2826,7 +2830,26 @@ public final class Memory implements AutoCloseable {
    */
   public com.integrallis.memory.core.projection.ProjectionWriteBack.Report syncProjection(
       Principal who, MemoryScope scope, java.nio.file.Path dir) throws java.io.IOException {
+    return syncProjection(
+        who,
+        scope,
+        dir,
+        com.integrallis.memory.core.projection.ProjectionWriteBack.DeletionEvidence.RENDER_STATE);
+  }
+
+  /**
+   * As {@link #syncProjection(Principal, MemoryScope, java.nio.file.Path)}, with a missing file
+   * checked against {@code evidence} before it counts as deleted: memory-server passes {@code
+   * INDEX} for the temporary copy of the caller's directory it syncs (#623).
+   */
+  public com.integrallis.memory.core.projection.ProjectionWriteBack.Report syncProjection(
+      Principal who,
+      MemoryScope scope,
+      java.nio.file.Path dir,
+      com.integrallis.memory.core.projection.ProjectionWriteBack.DeletionEvidence evidence)
+      throws java.io.IOException {
     Objects.requireNonNull(dir, "dir");
+    Objects.requireNonNull(evidence, "evidence");
     requireActsFor(who, scope, "sync the projection of");
     var segment = scope.segment();
     var readOnly =
@@ -2862,7 +2885,8 @@ public final class Memory implements AutoCloseable {
             admission,
             clock.instant(),
             com.integrallis.memory.api.provenance.WriteAuthority.FILE_EDIT,
-            caller);
+            caller,
+            evidence);
     sourcesRemoved(
         who,
         segment,

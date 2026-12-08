@@ -531,6 +531,48 @@ class RemoteBackendTest {
     assertThat(dir.resolve("gone.md")).doesNotExist();
   }
 
+  /**
+   * #623: the server reads the index it is sent as the evidence of a deletion, so a remote sync
+   * sends only the index lines naming a file this machine's last sync wrote ({@code
+   * .~memory-rendered}); a committed or forged line stays on disk but is not sent. The answer is
+   * recorded as the new state.
+   */
+  @Test
+  void syncSendsOnlyTheIndexLinesThisMachinesLastSyncWrote() throws Exception {
+    var dir = home.resolve(".memory");
+    java.nio.file.Files.createDirectories(dir.resolve("history"));
+    var index = "---\nmemory.projection: 1\n---\n- [a](a.md) - mine\n- [b](b.md) - committed\n";
+    java.nio.file.Files.writeString(dir.resolve("index.md"), index);
+    java.nio.file.Files.writeString(dir.resolve(".~memory-rendered"), "# state\na.md\n");
+    body =
+        "{\"success\":true,\"data\":{\"changes\":[],"
+            + "\"files\":{\"index.md\":\"new index\",\"c.md\":\"rendered\"}}}";
+
+    var run = CliRun.in(home, "--server", url(), "sync", dir.toString(), "-o", "json");
+
+    assertThat(run.exit()).as(run.err()).isZero();
+    assertThat(lastBody.get()).contains("- [a](a.md) - mine").doesNotContain("(b.md)");
+    assertThat(java.nio.file.Files.readString(dir.resolve(".~memory-rendered")))
+        .contains("c.md")
+        .doesNotContain("a.md")
+        .doesNotContain("index.md");
+  }
+
+  /** #623: a fresh clone has no local state, so no index line naming a record file is sent. */
+  @Test
+  void aFreshCloneSendsNoIndexLineAndSoCountsNoDeletion() throws Exception {
+    var dir = home.resolve(".memory");
+    java.nio.file.Files.createDirectories(dir.resolve("history"));
+    java.nio.file.Files.writeString(
+        dir.resolve("index.md"), "---\nmemory.projection: 1\n---\n- [a](a.md) - committed\n");
+    body = "{\"success\":true,\"data\":{\"changes\":[],\"files\":{\"index.md\":\"x\"}}}";
+
+    var run = CliRun.in(home, "--server", url(), "sync", dir.toString(), "-o", "json");
+
+    assertThat(run.exit()).as(run.err()).isZero();
+    assertThat(lastBody.get()).contains("memory.projection: 1").doesNotContain("(a.md)");
+  }
+
   @Test
   void syncAgainstAServerWithTheWritePathOffIsAConflictAndChangesNothing() throws Exception {
     var dir = home.resolve(".memory");

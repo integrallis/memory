@@ -46,7 +46,9 @@ final class ProjectionCommands {
             + " to its files since the last sync becomes an admission with the authority FILE_EDIT"
             + " and the file's path as its writer, then DIR is rendered again. An edited body"
             + " supersedes the memory (the old reading moves to history/); a new file at the root"
-            + " is a new memory; a deleted file retires its memory as RETRACTED. A file the store"
+            + " is a new memory; a deleted file retires its memory as RETRACTED, when this"
+            + " machine's last sync wrote it (recorded in DIR/.~memory-rendered, which memory init"
+            + " git-ignores; a fresh clone counts no deletion until its first sync). A file the store"
             + " refuses is reported with the reason and kept as you left it, except an edit or"
             + " deletion of a pinned or more trusted memory, whose file is restored. A directory"
             + " not yet rendered is rendered.",
@@ -197,8 +199,9 @@ final class ProjectionCommands {
       versionProvider = MemoryCli.Version.class,
       description = {
         "Prepare a repository for in-repository memory: create the projection directory (default"
-            + " .memory), add the .gitignore line that keeps a render's temporary files out of"
-            + " commits, and write the AGENTS.md block that tells a coding agent where its memory"
+            + " .memory), add the .gitignore lines that keep a render's temporary files and this"
+            + " machine's render state (.~memory-rendered, what sync counts deletions against)"
+            + " out of commits, and write the AGENTS.md block that tells a coding agent where its memory"
             + " lives and how edits to it are admitted. The block is generated from the"
             + " projection's own rules and replaced, never duplicated, on a second run; text outside"
             + " its markers is kept.",
@@ -242,6 +245,7 @@ final class ProjectionCommands {
       fields.put("updated", report.updated());
       fields.put("unchanged", report.unchanged());
       fields.put("gitignore", RepositoryMode.gitignoreLine(projection));
+      fields.put("gitignoreRenderState", RepositoryMode.renderStateGitignoreLine(projection));
       var text = new StringBuilder();
       text.append("prepared ").append(root).append(" for in-repository memory in ");
       text.append(projection).append("/\n");

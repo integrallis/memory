@@ -296,9 +296,9 @@ class ProjectionCommandsTest {
     assertThat(exit.get()).as(err.toString(StandardCharsets.UTF_8)).isZero();
   }
 
-  /** Owner decision 2026-12-06: a retraction that rests on index.md alone is named as such. */
+  /** #623: a retraction names what it rests on, the file this machine's last sync wrote. */
   @Test
-  void aRetractionSaysItRestsOnIndexMdListingAMissingFile() throws Exception {
+  void aRetractionSaysItRestsOnTheLastLocalRender() throws Exception {
     var id = remember("Deploys happen on Tuesdays.");
     var dir = home.resolve(".memory");
     sync(dir);
@@ -307,7 +307,36 @@ class ProjectionCommandsTest {
     var run = memory("sync", dir.toString());
 
     assertThat(run.exit()).as(run.err()).isZero();
-    assertThat(run.out()).contains("RETRACTED").contains("listed in index.md, file missing");
+    assertThat(run.out())
+        .contains("RETRACTED")
+        .contains("written by the last local render, file missing");
+  }
+
+  /**
+   * #623: a committed index.md line naming a memory this machine never rendered retracts nothing,
+   * and a fresh clone (no git-ignored state file) counts no deletion until its first sync.
+   */
+  @Test
+  void aCommittedIndexLineAndAFreshCloneRetractNothing() throws Exception {
+    var id = remember("Deploys happen on Tuesdays.");
+    var dir = home.resolve(".memory");
+    sync(dir);
+    var later = remember("The standup moved to 9:30.");
+    var index = dir.resolve("index.md");
+    Files.writeString(index, Files.readString(index) + "- [x](" + later + ".md) - committed\n");
+
+    var forged = sync(dir);
+
+    assertThat(forged.get("changes")).isEmpty();
+    assertThat(memory("get", later, "-o", "json").out()).doesNotContain("RETRACTED");
+
+    Files.delete(dir.resolve(".~memory-rendered"));
+    Files.delete(dir.resolve(id + ".md"));
+    var clone = sync(dir);
+
+    assertThat(clone.get("changes")).isEmpty();
+    assertThat(dir.resolve(id + ".md")).exists();
+    assertThat(dir.resolve(".~memory-rendered")).exists();
   }
 
   private interface Check {
@@ -340,7 +369,10 @@ class ProjectionCommandsTest {
     assertThat(repo.resolve(".memory")).isDirectory();
     assertThat(Files.readString(repo.resolve(".gitignore")))
         .startsWith("build/\n")
-        .contains(".memory/**/.*.~memory-*.tmp");
+        .contains(".memory/**/.*.~memory-*.tmp")
+        .contains(".memory/.~memory-rendered");
+    assertThat(first.json().get("gitignoreRenderState").asString())
+        .isEqualTo(".memory/.~memory-rendered");
     assertThat(Files.readString(repo.resolve("AGENTS.md")))
         .contains(com.integrallis.memory.core.projection.RepositoryMode.BEGIN)
         .contains("`.memory/`");
