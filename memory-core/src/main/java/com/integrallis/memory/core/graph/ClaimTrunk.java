@@ -317,38 +317,40 @@ public final class ClaimTrunk {
     Objects.requireNonNull(at, "at");
     Objects.requireNonNull(admit, "admit");
     Objects.requireNonNull(mayWrite, "mayWrite");
-    synchronized (segmentLock(scope)) {
-      var removedIds = new ArrayList<String>();
-      for (var id : ids) {
-        store.get(scope, id).filter(ClaimTrunk::removed).ifPresent(r -> removedIds.add(r.id()));
-      }
-      if (removedIds.isEmpty()) {
-        return Rederived.NONE;
-      }
-      var targets = new LinkedHashMap<String, String>();
-      citing(
-          store,
-          scope,
-          removedIds,
-          targets,
-          source -> "compacted claim " + source + " was removed");
-      var undated = new LinkedHashSet<String>();
-      for (var id : removedIds) {
-        for (var closed : closedBy(store, store.get(scope, id).orElseThrow())) {
-          undated.add(closed.id());
-        }
-      }
-      var cited = new LinkedHashSet<>(targets.keySet());
-      citing(
-          store,
-          scope,
-          undated,
-          targets,
-          source -> "compacted claim " + source + " lost the end time a removed claim gave it");
-      var forEndTime = new LinkedHashSet<>(targets.keySet());
-      forEndTime.removeAll(cited);
-      return rederive(store, scope, targets, forEndTime, true, at, writerId, mayWrite, admit);
-    }
+    return underSegmentLock(
+        scope,
+        () -> {
+          var removedIds = new ArrayList<String>();
+          for (var id : ids) {
+            store.get(scope, id).filter(ClaimTrunk::removed).ifPresent(r -> removedIds.add(r.id()));
+          }
+          if (removedIds.isEmpty()) {
+            return Rederived.NONE;
+          }
+          var targets = new LinkedHashMap<String, String>();
+          citing(
+              store,
+              scope,
+              removedIds,
+              targets,
+              source -> "compacted claim " + source + " was removed");
+          var undated = new LinkedHashSet<String>();
+          for (var id : removedIds) {
+            for (var closed : closedBy(store, store.get(scope, id).orElseThrow())) {
+              undated.add(closed.id());
+            }
+          }
+          var cited = new LinkedHashSet<>(targets.keySet());
+          citing(
+              store,
+              scope,
+              undated,
+              targets,
+              source -> "compacted claim " + source + " lost the end time a removed claim gave it");
+          var forEndTime = new LinkedHashSet<>(targets.keySet());
+          forEndTime.removeAll(cited);
+          return rederive(store, scope, targets, forEndTime, true, at, writerId, mayWrite, admit);
+        });
   }
 
   /**
@@ -387,38 +389,58 @@ public final class ClaimTrunk {
     Objects.requireNonNull(at, "at");
     Objects.requireNonNull(mayWrite, "mayWrite");
     Objects.requireNonNull(admit, "admit");
-    synchronized (segmentLock(scope)) {
-      var closed = new ArrayList<String>();
-      for (var id : ids) {
-        store
-            .get(scope, id)
-            .filter(ClaimTrunk::notRemoved)
-            .filter(record -> !current(record))
-            .ifPresent(record -> closed.add(record.id()));
-      }
-      if (closed.isEmpty()) {
-        return Rederived.NONE;
-      }
-      var targets = new LinkedHashMap<String, String>();
-      citing(
-          store, scope, closed, targets, source -> "compacted claim " + source + " was superseded");
-      return rederive(store, scope, targets, Set.of(), false, at, writerId, mayWrite, admit);
-    }
+    return underSegmentLock(
+        scope,
+        () -> {
+          var closed = new ArrayList<String>();
+          for (var id : ids) {
+            store
+                .get(scope, id)
+                .filter(ClaimTrunk::notRemoved)
+                .filter(record -> !current(record))
+                .ifPresent(record -> closed.add(record.id()));
+          }
+          if (closed.isEmpty()) {
+            return Rederived.NONE;
+          }
+          var targets = new LinkedHashMap<String, String>();
+          citing(
+              store,
+              scope,
+              closed,
+              targets,
+              source -> "compacted claim " + source + " was superseded");
+          return rederive(store, scope, targets, Set.of(), false, at, writerId, mayWrite, admit);
+        });
   }
 
   /**
-   * One lock per segment for every re-derivation (review of #645). A re-derivation runs after the
-   * write that caused it, outside the store's lock; without this, two supersessions of claims one
-   * trunk cites could each retire and rewrite it (two current trunks), or a trunk read before c2 ->
-   * c3 committed could be written narrating c2 as current. Under the lock each trunk is found
-   * through the index, and its claims read, only after the previous re-derivation has written. It
-   * holds within one process, which is the store's one writer.
+   * One lock per segment for every re-derivation and rebuild (review of #645). A re-derivation runs
+   * after the write that caused it, outside the store's lock; without this, two supersessions of
+   * claims one trunk cites could each retire and rewrite it (two current trunks), or a trunk read
+   * before c2 -> c3 committed could be written narrating c2 as current. Under the lock each trunk
+   * is found through the index, and its claims read, only after the previous re-derivation has
+   * written. It holds within one process, which is the store's one writer.
+   *
+   * <p>An entry lives only while a thread holds or waits for it (#656): each user is counted under
+   * the map's per-key lock ({@link java.util.concurrent.ConcurrentHashMap#compute}) before it takes
+   * the lock, and the entry is removed when the last one leaves, so the map holds the segments in
+   * use rather than every segment the process ever touched. An entry with a user is never removed,
+   * so every thread on a segment locks the same lock.
    */
-  private static final java.util.concurrent.ConcurrentHashMap<String, Object> SEGMENT_LOCKS =
+  private static final java.util.concurrent.ConcurrentHashMap<String, SegmentLock> SEGMENT_LOCKS =
       new java.util.concurrent.ConcurrentHashMap<>();
 
-  private static Object segmentLock(MemoryScope scope) {
-    return SEGMENT_LOCKS.computeIfAbsent(scope.segment().segmentKey(), key -> new Object());
+  /** A segment's lock and how many threads hold or wait for it; both changed only under compute. */
+  private static final class SegmentLock {
+    final java.util.concurrent.locks.ReentrantLock lock =
+        new java.util.concurrent.locks.ReentrantLock();
+    int users;
+  }
+
+  /** The segments with a lock entry now, for tests. */
+  static java.util.Set<String> lockedSegments() {
+    return java.util.Set.copyOf(SEGMENT_LOCKS.keySet());
   }
 
   /**
@@ -430,8 +452,24 @@ public final class ClaimTrunk {
   public static <T> T underSegmentLock(MemoryScope scope, java.util.function.Supplier<T> work) {
     Objects.requireNonNull(scope, "scope");
     Objects.requireNonNull(work, "work");
-    synchronized (segmentLock(scope)) {
-      return work.get();
+    var key = scope.segment().segmentKey();
+    var entry =
+        SEGMENT_LOCKS.compute(
+            key,
+            (k, held) -> {
+              var lock = held == null ? new SegmentLock() : held;
+              lock.users++;
+              return lock;
+            });
+    try {
+      entry.lock.lock();
+      try {
+        return work.get();
+      } finally {
+        entry.lock.unlock();
+      }
+    } finally {
+      SEGMENT_LOCKS.computeIfPresent(key, (k, held) -> --held.users == 0 ? null : held);
     }
   }
 
