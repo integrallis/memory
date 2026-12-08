@@ -1214,9 +1214,10 @@ public final class Memory implements AutoCloseable {
               now,
               MemoryStore.DERIVATION_WRITER,
               // Checked before any trunk is retired, so a replacement the caller may not write is
-              // left out, never refused part way (review 2 of #630).
-              trunk ->
-                  secured.permits(who, trunk, com.integrallis.memory.api.security.Permission.WRITE),
+              // left out, never refused part way (review 2 of #630). The question admission asks,
+              // whole (#633): a read-only attachment, an ownership rule or a PII REJECT refused the
+              // replacement only after the trunk it replaces was retired.
+              trunk -> secured.mayAdmitDerived(engineToken, who, trunk),
               // A trunk is the engine's derivation (CONSOLIDATION, derivedFrom its claims):
               // admitted on
               // the engine's path, for the caller.
@@ -1410,11 +1411,11 @@ public final class Memory implements AutoCloseable {
       var record =
           ClaimTrunk.toRecord(trunk, scope, "trunk-" + java.util.UUID.randomUUID(), now)
               .withAccess(access);
-      if (!secured.permits(who, record, com.integrallis.memory.api.security.Permission.WRITE)) {
-        // A trunk the curator may not write (all of an entity's claims private to another owner)
-        // is skipped, never refused part way through the rebuild (review of #630): the refusal
-        // threw after other trunks were retired and left them with no replacement. The curator
-        // could not retire a trunk of this access either, so its earlier trunk stays current.
+      if (!secured.mayAdmitDerived(engineToken, who, record)) {
+        // A trunk the curator may not write (all of an entity's claims private to another owner,
+        // or a narration PII REJECT refuses, #633) is skipped, never refused part way through the
+        // rebuild (review of #630): the refusal threw after other trunks were retired and left
+        // them with no replacement.
         continue;
       }
       var decision =

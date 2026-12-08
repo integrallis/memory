@@ -402,8 +402,9 @@ public final class ClaimTrunk {
       for (var claim : kept) {
         byGroup
             .computeIfAbsent(
-                com.integrallis.memory.api.security.AccessPolicy.narrowest(
-                    List.of(claim.access()), trunk.scope().scopeId()),
+                // By audience (#633), as a rebuild groups them.
+                com.integrallis.memory.api.security.AccessPolicy.group(
+                    claim.access(), trunk.scope().scopeId()),
                 group -> new ArrayList<>())
             .add(claim);
       }
@@ -432,7 +433,8 @@ public final class ClaimTrunk {
                   + group.stream().map(MemoryRecord::id).toList()
                   + " of access "
                   + access
-                  + " got no replacement, since the caller may not write that access");
+                  + " got no replacement, since its admission would refuse it for the caller"
+                  + " (access, attachment, ownership or PII policy)");
           // A group the caller may not write (a trunk from before #630 over its claims and
           // another owner's): left out, counted as not admitted, never refused part way. The
           // trunk citing the removed claim is still retired, since it restates what was removed.

@@ -1522,6 +1522,28 @@ public final class SecuredMemoryStore {
   }
 
   /**
+   * Whether {@link #admitDerived} would store {@code candidate} for {@code principal}: the same
+   * checks it makes (tenant, read-only attachment, required scope components, a write authority,
+   * {@link Permission#WRITE}, agent ownership, and a PII policy that rejects), answered rather than
+   * thrown, writing and journalling nothing. For a derivation that must know before it retires
+   * anything whether its replacement will be admitted (#633): a trunk re-derivation asked only
+   * {@link #permits}, so under PII REJECT a replacement narrating a claim stored before REJECT
+   * threw after the trunk it replaces was retired.
+   */
+  public boolean mayAdmitDerived(EngineToken token, Principal principal, MemoryRecord candidate) {
+    requireEngine(token);
+    try {
+      admissible(principal, candidate, true, false);
+      return true;
+    } catch (AccessDeniedException
+        | ReadOnlyAttachmentException
+        | MissingScopeComponentException
+        | MissingWriteAuthorityException refused) {
+      return false;
+    }
+  }
+
+  /**
    * The checks and the rewrite a write applies; {@code written} counts the secrets replaced (#463),
    * false for a preview whose record the caller may still refuse to store (an OKF import refuses a
    * rewritten concept).

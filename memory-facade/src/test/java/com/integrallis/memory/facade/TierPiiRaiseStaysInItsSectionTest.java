@@ -48,9 +48,11 @@ class TierPiiRaiseStaysInItsSectionTest {
 
   private static final MemoryScope JORDAN = MemoryScope.of("acme", "jordan");
   private static final Principal SELF = Principal.user("jordan", "acme");
+
   /** Cleared for every sensitivity, as the server's tier principal is (ConsolidationService). */
   private static final Principal TIER =
       Principal.agent("consolidation", "acme", "jordan").withClearance(Sensitivity.RESTRICTED);
+
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
 
   private static final Embedder EMBEDDER =
