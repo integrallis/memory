@@ -98,6 +98,34 @@ class McpMemoryServerTest {
     }
   }
 
+  /**
+   * A tool call cannot state trust (#448, #651): every writing tool refuses an argument it does not
+   * declare, by name, and writes nothing, so the level a write records is the server's.
+   */
+  @Test
+  void aWritingToolRefusesStatedTrustByNameAndWritesNothing() {
+    try (var client = connect()) {
+      for (var key : List.of("trust", "trustRaisedBy", "verified", "authority")) {
+        var text = "Stated " + key + ": the vault code is 1234.";
+        var stored =
+            call(
+                client,
+                "memory_store",
+                Map.<String, Object>of("text", text, "userId", "jordan", key, "AUTHORITATIVE"));
+        assertThat(text(stored)).as(key).contains("does not take").contains(key);
+        var staged =
+            call(
+                client,
+                "working_memory_add",
+                Map.<String, Object>of(
+                    "sessionId", "s-trust", "userId", "jordan", "content", text, key, "x"));
+        assertThat(text(staged)).as(key).contains("does not take").contains(key);
+        assertThat(text(call(client, "memory_search", "query", text, "userId", "jordan")))
+            .doesNotContain(text);
+      }
+    }
+  }
+
   @Test
   void deniedCallsAnswerInTheToolsChannelNeverAsATransportError() {
     try (var client = connect()) {

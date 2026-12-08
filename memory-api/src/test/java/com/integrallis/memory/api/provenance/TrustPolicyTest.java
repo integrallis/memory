@@ -17,28 +17,11 @@ package com.integrallis.memory.api.provenance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** Trust is assigned by the receiver; a sender's claim about itself is worth nothing. */
 class TrustPolicyTest {
-
-  @Test
-  void aCallerCannotDeclareItsOwnTrust() {
-    // The property the whole mechanism rests on. Honouring a payload's declared level would be an
-    // elaborate way of asking a hostile party how much to believe them, and it walks straight past
-    // the supersession gate that the level exists to enforce.
-    var claimed = new LinkedHashMap<String, String>();
-    claimed.put(Trust.TRUST_KEY, "AUTHORITATIVE");
-    claimed.put("subject", "acme-payroll");
-
-    var cleaned = TrustPolicy.stripDeclaredTrust(claimed);
-
-    assertThat(cleaned).doesNotContainKey(Trust.TRUST_KEY);
-    assertThat(cleaned).containsEntry("subject", "acme-payroll"); // nothing else is disturbed
-    assertThat(Trust.of(cleaned)).isEqualTo(Trust.REPORTED);
-  }
 
   @Test
   void anUnconfiguredDeploymentTrustsEverythingEqually() {
@@ -83,12 +66,5 @@ class TrustPolicyTest {
 
     assertThat(policy.trustFor("acme", "payroll")).isEqualTo(Trust.AUTHORITATIVE);
     assertThat(policy.trustFor("ACME", "PAYROLL")).isEqualTo(Trust.AUTHORITATIVE);
-  }
-
-  @Test
-  void metadataWithoutADeclarationIsLeftAlone() {
-    var untouched = Map.of("subject", "acme-payroll");
-    assertThat(TrustPolicy.stripDeclaredTrust(untouched)).isSameAs(untouched);
-    assertThat(TrustPolicy.stripDeclaredTrust(null)).isNull();
   }
 }

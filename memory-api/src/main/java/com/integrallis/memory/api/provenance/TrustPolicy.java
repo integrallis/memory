@@ -27,8 +27,11 @@ import java.util.Objects;
  * claimed by the sender.</b> A {@link Trust} carried in a request payload is a number an attacker
  * chooses, and a system that honours it has built an elaborate way of asking a hostile party how
  * much to believe them. So this maps an <em>arrival</em> — which tenant, which ingestion source —
- * to a level, from configuration the caller cannot reach, and any level a payload happens to carry
- * is discarded before admission.
+ * to a level, from configuration the caller cannot reach. No surface lets a request state a level:
+ * request bodies and tool arguments take no free metadata, an OKF bundle's {@code trust:} is kept
+ * only as {@code okf.trust}, and a projection edit drops {@code trust}. Every caller write that
+ * states none is held at the level its writer's source earns ({@code Memory.Builder#writerTrust},
+ * #651).
  *
  * <p><b>Keyed on the source of the content, not the writer of the record.</b> The attack this
  * defends against needs no write access: it induces the agent to store the poison itself, so the
@@ -127,25 +130,6 @@ public interface TrustPolicy {
         return "rules[" + summary + "] default=REPORTED";
       }
     };
-  }
-
-  /**
-   * Strips any trust a caller supplied, so the receiver's decision is the only one recorded.
-   *
-   * <p>Called on the way in, before the policy is consulted. Without it a payload could declare
-   * itself {@link Trust#AUTHORITATIVE} and walk straight past the supersession gate the level
-   * exists to enforce.
-   *
-   * @param metadata metadata as supplied by the caller
-   * @return the same metadata with any declared trust removed
-   */
-  static Map<String, String> stripDeclaredTrust(Map<String, String> metadata) {
-    if (metadata == null || !metadata.containsKey(Trust.TRUST_KEY)) {
-      return metadata;
-    }
-    var cleaned = new LinkedHashMap<>(metadata);
-    cleaned.remove(Trust.TRUST_KEY);
-    return cleaned;
   }
 
   private static String normalise(String value) {
