@@ -272,43 +272,84 @@ class ForgetUnderFailingTierReviewTest {
   }
 
   /**
-   * A tier the removal must reach that the host fails to build cannot be shown to have dropped the
-   * removed text, so the deletion fails, as every tier failure did before #609, rather than
-   * answering success; the record is retired all the same.
+   * A tier the removal must reach that the host fails to build, as memory-server's builder does
+   * while a segment's tier backs off after failed builds (#633), no longer fails the removal once
+   * the store-level close has run (#657): every current summary over the removed record is closed
+   * without a tier, so the removed text is gone and the call answers success. The failed build is
+   * counted. The summaries here were condensed by a tier the embedder has since dropped and the
+   * garbage collector taken, so only the store-level close can reach them.
    */
-  @Test
-  void aDeletionWhoseTierCannotBeBuiltFailsRatherThanAnsweringSuccess() {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void aRemovalWhileTheTierCannotBeBuiltSucceedsAndLeavesNothingCurrentOverTheText(boolean forget)
+      throws Exception {
     try (var memory =
         Memory.builder()
             .embedder(EMBEDDER)
             .clock(Clock.fixed(T0.plusSeconds(86_400), ZoneOffset.UTC))
             .tierBuilder(
                 scope -> {
-                  throw new IllegalStateException("tier unavailable");
+                  throw new IllegalStateException("tier backing off");
                 })
             .build()) {
-      memory.remember(
-          SELF,
-          MemoryRecord.create(
-              "diag",
-              JORDAN,
-              "episodic",
-              "Jordan was diagnosed with X.",
-              Map.of("authority", "AGENT"),
-              T0.plusSeconds(1)));
+      var probe = condenseThenDrop(memory);
+      for (int attempt = 0; attempt < 200 && probe.get() != null; attempt++) {
+        System.gc();
+        Thread.sleep(10);
+      }
+      assertThat(probe.get()).as("the tier was garbage-collected").isNull();
+      assertThat(currentDiagnosisSummaries(memory)).isNotEmpty();
 
-      org.assertj.core.api.Assertions.assertThatThrownBy(
-              () ->
-                  memory.invalidate(
-                      SELF,
-                      JORDAN,
-                      "diag",
-                      com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED))
-          .isInstanceOf(IllegalStateException.class)
-          .hasMessage("tier unavailable");
+      if (forget) {
+        forgetDiagnosis(memory);
+      } else {
+        assertThat(
+                memory.invalidate(
+                    SELF,
+                    JORDAN,
+                    "diag",
+                    com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED))
+            .isTrue();
+      }
+
+      assertThat(currentDiagnosisSummaries(memory)).isEmpty();
       assertThat(memory.tierRemovalFailures()).isEqualTo(1);
       assertThat(memory.engine().get(JORDAN, "diag").orElseThrow().validity().isOpenValidity())
           .isFalse();
     }
+  }
+
+  private static final Summarizer VERBATIM_SUMMARY =
+      (texts, instruction) -> String.join("\n", texts);
+
+  /** Condenses the diagnosis and three more episodes through a tier, then drops the tier. */
+  private static java.lang.ref.WeakReference<Consolidation> condenseThenDrop(Memory memory) {
+    var tier = memory.consolidation(TIER, JORDAN, VERBATIM_SUMMARY, 2, 2);
+    var texts =
+        List.of(
+            "Jordan was diagnosed with X.",
+            "Jordan parks on level 3.",
+            "Jordan takes the 8:10 train.",
+            "Jordan plays chess on Fridays.");
+    var ids = List.of("diag", "park", "train", "chess");
+    for (int i = 0; i < texts.size(); i++) {
+      var at = T0.plusSeconds(i + 1L);
+      tier.onAdmission(
+          memory.remember(
+              SELF,
+              MemoryRecord.create(
+                  ids.get(i), JORDAN, "episodic", texts.get(i), Map.of("authority", "AGENT"), at)),
+          at);
+    }
+    tier.flush(T0.plusSeconds(10));
+    return new java.lang.ref.WeakReference<>(tier);
+  }
+
+  private static List<MemoryRecord> currentDiagnosisSummaries(Memory memory) {
+    return memory.engine().records(JORDAN).stream()
+        .filter(r -> r.typeId().startsWith("summary."))
+        .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
+        .filter(r -> r.content().contains("diagnosed"))
+        .toList();
   }
 }
