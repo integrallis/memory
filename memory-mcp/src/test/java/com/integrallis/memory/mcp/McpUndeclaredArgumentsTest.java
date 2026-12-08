@@ -43,10 +43,13 @@ class McpUndeclaredArgumentsTest {
             args -> String.valueOf(new java.util.TreeSet<>(args.keySet())));
 
     // By reflection, so this compiles (and fails) against the build that filtered arguments.
-    var call = McpMemoryServer.class.getDeclaredMethod("callTool", MemoryToolSpec.class, Map.class);
+    var call =
+        McpMemoryServer.class.getDeclaredMethod(
+            "callTool", MemoryToolSpec.class, Map.class, String.class);
     call.setAccessible(true);
     var result =
-        (McpSchema.CallToolResult) call.invoke(null, spec, Map.of("query", "tea", "scopes", "all"));
+        (McpSchema.CallToolResult)
+            call.invoke(null, spec, Map.of("query", "tea", "scopes", "all"), "jordan");
 
     assertThat(text(result)).isEqualTo("[query, scopes]");
   }

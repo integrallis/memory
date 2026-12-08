@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * #46: a runnable MCP server exposing the memory tool catalog and projection resources.
@@ -32,15 +33,24 @@ import java.util.Map;
  * <p>Built with the official MCP Java SDK. Each tool call is translated to a {@link MemoryToolSpec}
  * invocation and each resource read to a {@link MemoryResources} lookup. Denied calls answer in the
  * tool's channel, never as a transport error.
+ *
+ * <p>One server acts for one user of one tenant (#610). It registers only that user's resources,
+ * reads each as that user, and refuses a tool call whose {@code userId} names anyone else, so no
+ * client of the process reaches another user's memory by any route.
  */
 public final class McpMemoryServer {
 
+  private static final String NOT_PERMITTED = "Not permitted: ";
+
   private final Memory memory;
   private final String tenant;
+  private final String user;
 
-  public McpMemoryServer(Memory memory, String tenant) {
-    this.memory = memory;
-    this.tenant = tenant;
+  /** A server acting for {@code user} in {@code tenant}. */
+  public McpMemoryServer(Memory memory, String tenant, String user) {
+    this.memory = Objects.requireNonNull(memory, "memory");
+    this.tenant = Objects.requireNonNull(tenant, "tenant");
+    this.user = Objects.requireNonNull(user, "user");
   }
 
   /**
@@ -57,29 +67,27 @@ public final class McpMemoryServer {
       toolSpecs.add(
           new McpServerFeatures.SyncToolSpecification(
               McpSchema.Tool.builder(spec.name(), schema).description(spec.description()).build(),
-              (exchange, request) -> callTool(spec, request.arguments())));
+              (exchange, request) -> callTool(spec, request.arguments(), user)));
     }
 
     var resourceSpecs = new ArrayList<McpServerFeatures.SyncResourceSpecification>();
-    for (var userId : listUsers(resources)) {
-      for (var spec : resources.list(userId)) {
-        resourceSpecs.add(
-            new McpServerFeatures.SyncResourceSpecification(
-                McpSchema.Resource.builder(spec.uri(), spec.name())
-                    .description(spec.description())
-                    .mimeType(spec.mimeType())
-                    .build(),
-                (exchange, request) -> {
-                  // Each resource reads only as the user it was registered for (#610).
-                  var text = resources.read(request.uri(), userId, null).orElse("Not found");
-                  return McpSchema.ReadResourceResult.builder(
-                          List.of(
-                              McpSchema.TextResourceContents.builder(request.uri(), text)
-                                  .mimeType(spec.mimeType())
-                                  .build()))
-                      .build();
-                }));
-      }
+    for (var spec : resources.list(user)) {
+      resourceSpecs.add(
+          new McpServerFeatures.SyncResourceSpecification(
+              McpSchema.Resource.builder(spec.uri(), spec.name())
+                  .description(spec.description())
+                  .mimeType(spec.mimeType())
+                  .build(),
+              (exchange, request) -> {
+                // Reads only as the bound user, whatever user the uri names (#610).
+                var text = resources.read(request.uri(), user, null).orElse("Not found");
+                return McpSchema.ReadResourceResult.builder(
+                        List.of(
+                            McpSchema.TextResourceContents.builder(request.uri(), text)
+                                .mimeType(spec.mimeType())
+                                .build()))
+                    .build();
+              }));
     }
 
     McpSyncServer server =
@@ -99,20 +107,6 @@ public final class McpMemoryServer {
     } finally {
       server.close();
     }
-  }
-
-  /** Every userId that has a projection. Best-effort: seeded fixture users plus common names. */
-  private static List<String> listUsers(MemoryResources resources) {
-    var users = new java.util.LinkedHashSet<String>();
-    for (var candidate : List.of("jordan", "alice", "bob")) {
-      try {
-        if (!resources.list(candidate).isEmpty()) {
-          users.add(candidate);
-        }
-      } catch (Exception ignored) {
-      }
-    }
-    return List.copyOf(users);
   }
 
   private static Map<String, Object> toolSchema(MemoryToolSpec spec) {
@@ -148,9 +142,11 @@ public final class McpMemoryServer {
    * tool does not declare reaches it, and the catalog's own check ({@code
    * MemoryTools.declaredArgumentsOnly}) refuses it by name. Filtering here once dropped it
    * silently, so the agent was answered as though it had applied. A JSON null is an absent
-   * argument.
+   * argument. A call whose {@code userId} names anyone but {@code user} is refused before it runs
+   * (#610), as an error result in the tool's channel.
    */
-  static McpSchema.CallToolResult callTool(MemoryToolSpec spec, Map<String, Object> raw) {
+  static McpSchema.CallToolResult callTool(
+      MemoryToolSpec spec, Map<String, Object> raw, String user) {
     var arguments = new LinkedHashMap<String, Object>();
     if (raw != null) {
       raw.forEach(
@@ -160,15 +156,20 @@ public final class McpMemoryServer {
             }
           });
     }
+    var named = arguments.get("userId");
+    if (named != null && !user.equals(String.valueOf(named))) {
+      return resultOf(NOT_PERMITTED + "this server acts for user " + user + ", not " + named, true);
+    }
     try {
-      return resultOf(spec.call(arguments));
+      return resultOf(spec.call(arguments), false);
     } catch (Exception e) {
-      return resultOf("Error: " + e.getMessage());
+      return resultOf("Error: " + e.getMessage(), false);
     }
   }
 
-  private static McpSchema.CallToolResult resultOf(String text) {
+  private static McpSchema.CallToolResult resultOf(String text, boolean error) {
     return McpSchema.CallToolResult.builder(List.of(McpSchema.TextContent.builder(text).build()))
+        .isError(error)
         .build();
   }
 }
