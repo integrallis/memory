@@ -17,8 +17,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   write (a caller's `save`, or the data an adapter answers for an appended turn): each key keeps
   the weaker of the stored and written level. The forms without a trust that no shipped surface calls any
   more are deleted (`append/3`, `extendWindow/4`, `replaceMessages/3` and `/4`,
-  `saveWindowChange/5`, `setSystemMessage/3`, `recordExchange/4`); callers pass `Trust.REPORTED`. Tests: `AdapterWriterTrustTest` (memory-langchain4j,
-  two writers per path, one held `UNTRUSTED`, the user promoting both) and
+  `saveWindowChange/5`, `setSystemMessage/3`, `recordExchange/4`); callers pass `Trust.REPORTED`. Trust keys are not pruned: one per held turn per session, until the session goes.
+  Tests: `AdapterWriterTrustTest` (memory-langchain4j, two writers per path including `set`'s
+  replacement insert, one held `UNTRUSTED`, the user promoting both; a save stripping or raising
+  the keys) and
   `CaptureWriterTrustTest` (memory-spring-ai).
 
 - New switch `memory.server.retrieval.append-current-version` (`MEMORY_RETRIEVAL_APPEND_CURRENT_VERSION`,
