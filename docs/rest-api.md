@@ -522,6 +522,31 @@ and the notes each kind of end discarded as `sessionStagedFailed`, `sessionStage
 | `GET /api/v1/whoami` | What the presented credential resolved to: `identity` (`asserted` or `credential`), and under a credential `principal`, `type`, `keyId`, `tenants`, `partitions`, `agents`, `actsFor`, `capabilities`, `sources`, `authorities`, `roles`, `groups` and `clearance`. Never the secret or its digest. Under the server token there is no `principal`, since each request names its own; `tenants`, `partitions`, `agents`, `actsFor`, `capabilities`, `sources` and `authorities` are `["*"]`, `roles` and `groups` are `[]`, and `clearance` is `INTERNAL`. |
 | `GET /api/v1/config` | Every setting that changes what a result means (including `maxRequestBytes`: every API request body over `memory.server.max-request-bytes` is answered 413 before it is parsed): index, embedder, stage models and their routes, profile, bind address, authentication mode, counters. Identity: `identity` (`asserted` or `credential`), `identityPrincipalsFile` (the file, or `none`), `identityReloadError` (why the last change to that file did not load, or `none`), and the caller's own `callerPrincipal` (`asserted` under the server token), `callerKeyId` and `callerTenants`. The write policy is reported as `admissionPolicy`, the default policy only (`default: admit=... supersede=...`), and `admissionPolicyOverrides`, how many segments have their own policy; `profile.admission.scopes` is the same count for the profile. No segment is named. `profileHash` covers each override's policy but not the segment it names, so it cannot confirm a guessed segment: renaming an override's segment, or moving policies between segments, leaves the hash unchanged; changing the default policy, any other profile field, or the set of override policies changes it. Two profiles that restrict different tenants the same way therefore share a hash. The boot log likewise prints the default policy and the override count. |
 
+### MCP over HTTP
+
+Off by default. With `memory.server.mcp.enabled=true` (`MEMORY_MCP_ENABLED`), `/api/v1/mcp` is an
+MCP [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)
+endpoint serving the same tools and projection resources as the stdio server (`memory-mcp-server`,
+see the README's MCP server section): one implementation registers both, so the two list the same
+tool names. With the setting off the path answers 404. `/api/v1/config` reports `mcp` (`true` or
+`false`) and `mcpEndpoint` (`/api/v1/mcp`, or `none`).
+
+It is behind the same listen address and authentication as every other route: a request without
+a valid credential is 401 before the MCP transport sees it. Under `auth=principals` the
+connection acts for the credential: the optional query parameters `namespace` and `userId` name
+the tenant and partition, default to the credential's one tenant and its own id, and are refused
+with 403 when the credential does not reach them. Under the server token (asserted identity)
+`userId` is required (400 without it), as on the REST routes. A connection URL is therefore, for
+example, `http://127.0.0.1:8080/api/v1/mcp` with `Authorization: Bearer mem_<keyId>_<secret>`.
+
+Each tool call is then narrowed like the REST routes: a call naming a `userId` other than the
+connection's is refused in the tool's channel (`isError`, `Not permitted: ...`), and an agent
+credential always acts as its own agent. Resources are the connection's projection
+(`memory://<tenant>/<user>/<path>`), and the listing follows writes. An MCP session belongs to the
+credential that opened it: another credential presenting its `mcp-session-id` gets 404. Starting
+with the setting on while `memory.server.surfaces.tools` or `memory.server.surfaces.projection` is
+off is refused, since the endpoint serves both.
+
 ### Optional structured interfaces
 
 Off by default; each authenticates with its own deployment credentials when switched on.

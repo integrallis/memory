@@ -14,6 +14,11 @@ dependencies {
     implementation(project(":memory-facade")) // api-exposes memory-api, memory-core, memory-security
     implementation(project(":memory-store-vectors"))
     implementation(project(":memory-mcp"))
+    // MCP over HTTP (#46): the stdio server's own binding of the catalog and the projection
+    // (memory-mcp-server), served on the SDK's Streamable HTTP servlet transport. The SDK (MIT) is
+    // the version memory-mcp-server compiles against.
+    implementation(project(":memory-mcp-server"))
+    implementation("io.modelcontextprotocol.sdk:mcp:2.1.0")
     implementation(project(":memory-store-embedded"))
     implementation(project(":memory-inference"))
     // memory.server.storage.backend=s3 (#61): vectors-storage compiles S3StorageBackend against the

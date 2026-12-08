@@ -52,6 +52,23 @@ class McpStepTest {
   }
 
   @Test
+  void viaHttpItCallsTheServersEndpointForTheUserAndTenant() throws Exception {
+    assertThat(
+            McpStep.endpoint(
+                ServerClient.JSON.readTree(
+                    "{\"user\": \"dana c\", \"tenant\": \"acme\", \"via\": \"http\"}")))
+        .isEqualTo("/api/v1/mcp?userId=dana+c&namespace=acme");
+    assertThat(McpStep.endpoint(ServerClient.JSON.readTree("{\"user\": \"dana\"}")))
+        .isEqualTo("/api/v1/mcp?userId=dana");
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                McpStep.endpoint(
+                    ServerClient.JSON.readTree("{\"user\": \"dana\", \"readOnly\": true}")))
+        .withMessageContaining("readOnly");
+  }
+
+  @Test
   void theTenantDefaultsToTheRestNamespaceDefault() throws Exception {
     var args = ServerClient.JSON.readTree("{\"user\": \"dana\", \"tool\": \"memory_store\"}");
 

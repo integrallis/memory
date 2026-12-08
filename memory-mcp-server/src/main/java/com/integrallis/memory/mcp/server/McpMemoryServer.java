@@ -24,6 +24,7 @@ import com.integrallis.memory.mcp.MemoryResources;
 import com.integrallis.memory.mcp.MemoryToolSpec;
 import com.integrallis.memory.mcp.MemoryTools;
 import com.integrallis.memory.mcp.ToolAnswers;
+import com.integrallis.memory.mcp.ToolCallers;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServer;
@@ -31,6 +32,7 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpServerTransportProvider;
+import io.modelcontextprotocol.spec.McpStreamableServerTransportProvider;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -60,6 +62,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * every tool call the list is reconciled with the projection (files added, removed or re-described
  * are re-registered, and the SDK notifies the client that the list changed). Reads always render
  * the projection afresh through {@link MemoryResources#read}.
+ *
+ * <p>The same server answers on stdio ({@link Builder#build(McpServerTransportProvider)}) and on
+ * the SDK's Streamable HTTP transport ({@link Builder#build(McpStreamableServerTransportProvider)},
+ * which memory-server mounts behind its credential auth), so the two transports register one
+ * catalog and one projection and cannot drift. A host that resolves the caller per request installs
+ * its {@link ToolCallers} and a {@link CallScope} that puts the request's identity in force while a
+ * call or a read runs.
  */
 public final class McpMemoryServer implements AutoCloseable {
 
@@ -87,12 +96,14 @@ public final class McpMemoryServer implements AutoCloseable {
   private final String user;
   private final boolean readOnly;
   private final McpSyncServer server;
+  private final CallScope scope;
   private final Map<String, McpSchema.Resource> published = new ConcurrentHashMap<>();
 
-  private McpMemoryServer(Builder builder, McpServerTransportProvider transport) {
+  private McpMemoryServer(Builder builder, McpServer.SyncSpecification<?> specification) {
     this.user = builder.user;
     this.readOnly = builder.readOnly;
-    this.resources = new MemoryResources(builder.memory, builder.tenant);
+    this.scope = builder.scope;
+    this.resources = new MemoryResources(builder.memory, builder.tenant, builder.callers);
     if (builder.readOnly) {
       builder.memory.attach(
           Principal.user(builder.user, builder.tenant),
@@ -100,7 +111,9 @@ public final class McpMemoryServer implements AutoCloseable {
           AccessMode.READ_ONLY);
     }
     var tools = new ArrayList<McpServerFeatures.SyncToolSpecification>();
-    var catalog = new MemoryTools(builder.memory, builder.tenant);
+    var catalog =
+        new MemoryTools(
+            builder.memory, builder.tenant, java.time.Clock.systemUTC(), builder.callers);
     for (var spec : (builder.readOnly ? catalog.withoutReadWriteBack() : catalog).specs()) {
       tools.add(bind(spec));
     }
@@ -114,7 +127,7 @@ public final class McpMemoryServer implements AutoCloseable {
       initial.add(new McpServerFeatures.SyncResourceSpecification(resource, this::read));
     }
     this.server =
-        McpServer.sync(transport)
+        specification
             .serverInfo(NAME, builder.version)
             .instructions(
                 "Long-term memory for user "
@@ -182,7 +195,15 @@ public final class McpMemoryServer implements AutoCloseable {
   private McpServerFeatures.SyncToolSpecification bind(MemoryToolSpec spec) {
     return McpServerFeatures.SyncToolSpecification.builder()
         .tool(toolOf(spec))
-        .callHandler((exchange, request) -> call(spec, request.arguments()))
+        .callHandler(
+            (exchange, request) -> {
+              var entered = scope.enter(exchange.transportContext());
+              try {
+                return call(spec, request.arguments());
+              } finally {
+                entered.close();
+              }
+            })
         .build();
   }
 
@@ -222,6 +243,15 @@ public final class McpMemoryServer implements AutoCloseable {
 
   private McpSchema.ReadResourceResult read(
       McpSyncServerExchange exchange, McpSchema.ReadResourceRequest request) {
+    var entered = scope.enter(exchange.transportContext());
+    try {
+      return read(request);
+    } finally {
+      entered.close();
+    }
+  }
+
+  private McpSchema.ReadResourceResult read(McpSchema.ReadResourceRequest request) {
     var uri = request.uri();
     var text = resources.read(uri, user, null).orElse(null);
     if (text == null) {
@@ -283,6 +313,8 @@ public final class McpMemoryServer implements AutoCloseable {
     private final String tenant;
     private final String user;
     private final List<MemoryToolSpec> extraTools = new ArrayList<>();
+    private ToolCallers callers = ToolCallers.ASSERTED;
+    private CallScope scope = CallScope.NONE;
     private boolean readOnly;
     private String version = "dev";
 
@@ -319,6 +351,32 @@ public final class McpMemoryServer implements AutoCloseable {
     }
 
     /**
+     * Who a tool call and a resource read act as (#458 S1): {@link ToolCallers#ASSERTED}, the
+     * default, for a stdio process bound to one user; a host that resolves a credential per request
+     * installs its resolver, so the catalog's fields are narrowed against it.
+     *
+     * @param callers the resolver every call and read goes through
+     * @return this builder
+     */
+    public Builder callers(ToolCallers callers) {
+      this.callers = Objects.requireNonNull(callers, "callers");
+      return this;
+    }
+
+    /**
+     * What is put in force around every tool call and resource read, from the transport context the
+     * SDK hands the handler: for a host whose {@link ToolCallers} read the current request, that
+     * request. {@link CallScope#NONE} by default.
+     *
+     * @param scope the scope entered for each call and read
+     * @return this builder
+     */
+    public Builder callScope(CallScope scope) {
+      this.scope = Objects.requireNonNull(scope, "scope");
+      return this;
+    }
+
+    /**
      * The version reported at initialization.
      *
      * @param version the implementation version
@@ -336,7 +394,19 @@ public final class McpMemoryServer implements AutoCloseable {
      * @return the running server
      */
     public McpMemoryServer build(McpServerTransportProvider transport) {
-      return new McpMemoryServer(this, Objects.requireNonNull(transport, "transport"));
+      return new McpMemoryServer(
+          this, McpServer.sync(Objects.requireNonNull(transport, "transport")));
+    }
+
+    /**
+     * Builds and starts the server on a Streamable HTTP transport.
+     *
+     * @param transport the SDK's streamable transport provider, for example its servlet one
+     * @return the running server
+     */
+    public McpMemoryServer build(McpStreamableServerTransportProvider transport) {
+      return new McpMemoryServer(
+          this, McpServer.sync(Objects.requireNonNull(transport, "transport")));
     }
 
     private static String requireText(String value, String what) {

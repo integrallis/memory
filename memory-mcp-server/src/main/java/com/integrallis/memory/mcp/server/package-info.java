@@ -15,6 +15,6 @@
  */
 /**
  * The memory-mcp tool catalog and projection resources bound to the official MCP Java SDK, served
- * over stdio.
+ * over stdio here and over Streamable HTTP by memory-server.
  */
 package com.integrallis.memory.mcp.server;
