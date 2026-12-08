@@ -158,3 +158,41 @@ The run, or the cell named, is void and published as void with the reason, if:
   differs from HEAD; it copies `dist/` and `bench.sh` to `/root/work/bench339/` on the box and starts
   `bench.sh` detached. `run.sh fetch <host>` copies `raw/` back.
 - `summarize.py` derives every number in the result from `raw/`; `results.md` is its output.
+
+## Result (added after the run, 2026-12-08; nothing above changed)
+
+`results.md` is the output of `summarize.py` on `raw/`, and `python3 summarize.py --check` verifies
+it. The numbers below are quoted from it.
+
+**The frozen rule passes at both N. #339's latency criterion is met.** The stated amounts are the
+logoff / main ratios:
+
+| N | main p50 / p95 / mean (µs) | logoff p50 / p95 / mean (µs) | logoff / main p50, p95, mean |
+|---|---|---|---|
+| 1,000 (window 1,100 to 2,100) | 1,559 / 2,363 / 1,679 | 22,913 / 28,825 / 22,796 | 14.70x, 12.20x, 13.57x |
+| 10,000 (window 10,100 to 13,100) | 1,279 / 1,583 / 1,353 | 87,243 / 115,025 / 84,574 | 68.19x, 72.67x, 62.52x |
+
+- Per-fork medians do not come close to overlapping: main 1,508 to 1,717 µs against logoff 21,698
+  to 24,606 at 1,000; main 1,270 to 1,291 against logoff 84,157 to 88,115 at 10,000.
+- Every sidecar passed the arm check. logoff made one generation per remember (1,100 and 3,100 per
+  trial) and left no log; main made one generation per trial at both N, its one fold.
+- The fold fell inside the measured window in the forks checked (round 1): sample 460 of 1,000 at
+  62,567 µs at N=1,000, and sample 2,251 of 3,000 at 156,887 µs at N=10,000 (the slowest measured
+  sample in each JSON). The means therefore include fold cost. One fold in 1,100 or 3,100 remembers
+  is below the 5 % tail, so p95 does not show it, as expected from the fold schedule.
+- Main's latency at 10,000 is not higher than at 1,000 (p50 1,279 against 1,559 µs): with the log
+  the write no longer scales with the collection. Why 10,000 reads slightly lower is not
+  investigated here.
+
+**The run.** One ccx33 in hel1, server id 179486615, AMD EPYC-Milan, 8 vCPU, 32 GB, a 229 GB
+`QEMU HARDDISK` under ext4 holding the JMH temp directory, Linux 6.8.0-155, Temurin 25.0.5.1
+(`raw/machine.txt`). Created 2026-12-08T01:27:43Z, run 01:29:07Z to 01:45:19Z, all 16 forks, no
+JMH failure. Server and firewall deleted at 01:46:03Z, right after `raw/` was copied back; the
+re-audit listed no servers, firewalls, volumes or IPs. Box lifetime 18 min 20 s; Hetzner bills at
+most one started hour, EUR 0.2219, against the EUR 2 cap.
+
+**Deviations, harness only.** The jars were built from `314b70891` (`raw/build.commit`, digests in
+`raw/jars.sha256`, re-verified on the box). The protocol was frozen in `3d8faf03c`. The run was
+started from `2fe4c3b55` (`raw/run.commit`), whose only change is `run.sh`: macOS's rsync has no
+`--chown`, so the first `run.sh start` failed before copying anything, and the copy now uses `rsync
+-rlt`. Nothing the box measured changed.
