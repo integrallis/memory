@@ -99,8 +99,14 @@ class Review467cTest {
               r ->
                   "CONSOLIDATION".equals(r.metadata().get(WriteAuthority.KEY))
                       || r.metadata().containsKey(DreamStages.PATTERN_OF_KEY));
-      m.append(JORDAN.withSession("s1"), MemoryMessage.user(X, T1));
-      m.append(JORDAN.withSession("s2"), MemoryMessage.user("Again, " + X, T1));
+      m.append(
+          SessionOwner.of(JORDAN.withSession("s1")),
+          JORDAN.withSession("s1"),
+          MemoryMessage.user(X, T1));
+      m.append(
+          SessionOwner.of(JORDAN.withSession("s2")),
+          JORDAN.withSession("s2"),
+          MemoryMessage.user("Again, " + X, T1));
       var p = m.dream(SELF, JORDAN);
       if (!p.changes().isEmpty()) {
         m.acceptProposal(SELF, JORDAN, p.id());
@@ -151,8 +157,14 @@ class Review467cTest {
               "Mail bob@example.com on Fridays.",
               Map.of("authority", "AGENT", "topics", "b"),
               T0.plusSeconds(1)));
-      m.append(JORDAN.withSession("s1"), MemoryMessage.user(X, T1));
-      m.append(JORDAN.withSession("s2"), MemoryMessage.user("Again, " + X, T1));
+      m.append(
+          SessionOwner.of(JORDAN.withSession("s1")),
+          JORDAN.withSession("s1"),
+          MemoryMessage.user(X, T1));
+      m.append(
+          SessionOwner.of(JORDAN.withSession("s2")),
+          JORDAN.withSession("s2"),
+          MemoryMessage.user("Again, " + X, T1));
       var p = m.dream(SELF, JORDAN);
       assertThat(p.changes()).isNotEmpty();
       m.acceptProposal(SELF, JORDAN, p.id());

@@ -89,7 +89,10 @@ class DreamCompositionTest {
   }
 
   private static void say(Memory m, String session, String text, Instant at) {
-    m.append(JORDAN.withSession(session), MemoryMessage.user(text, at));
+    m.append(
+        SessionOwner.of(JORDAN.withSession(session)),
+        JORDAN.withSession(session),
+        MemoryMessage.user(text, at));
   }
 
   @Test

@@ -160,7 +160,8 @@ public final class ErasureCost {
       for (var s = 0; s < segments; s++) {
         var session = segment(s).withSession(SESSION);
         for (var t = 0; t < turns; t++) {
-          memory.append(session, MemoryMessage.user(turnText(pool, s, t, turns), at));
+          memory.append(
+              sessionOwner(session), session, MemoryMessage.user(turnText(pool, s, t, turns), at));
         }
       }
     }
@@ -303,6 +304,7 @@ public final class ErasureCost {
       Load.Op sessionWrite =
           i ->
               memory.append(
+                  sessionOwner(segment((int) (i % kept)).withSession("load" + i / (20L * kept))),
                   segment((int) (i % kept)).withSession("load" + i / (20L * kept)),
                   MemoryMessage.user(pool.get(i * 104729L) + " [l" + i + "]", Instant.now()));
       Load.Op recall =
@@ -940,5 +942,20 @@ public final class ErasureCost {
     double decimal(String name, double fallback) {
       return values.containsKey(name) ? Double.parseDouble(values.get(name)) : fallback;
     }
+  }
+
+  /** The session's own principal: the facade appends turns only as a principal (#651). */
+  private static com.integrallis.memory.api.security.Principal sessionOwner(
+      com.integrallis.memory.api.model.MemoryScope session) {
+    return session
+        .agentId()
+        .map(
+            agent ->
+                com.integrallis.memory.api.security.Principal.agent(
+                    agent, session.tenantId(), session.scopeId()))
+        .orElseGet(
+            () ->
+                com.integrallis.memory.api.security.Principal.user(
+                    session.scopeId(), session.tenantId()));
   }
 }

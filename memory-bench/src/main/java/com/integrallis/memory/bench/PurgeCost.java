@@ -185,6 +185,8 @@ final class PurgeCost {
       ErasureCost.Load.Op sessionWrite =
           i ->
               memory.append(
+                  sessionOwner(
+                      ErasureCost.segment((int) (i % kept)).withSession("load" + i / (20L * kept))),
                   ErasureCost.segment((int) (i % kept)).withSession("load" + i / (20L * kept)),
                   MemoryMessage.user(pool.get(i * 104729L) + " [l" + i + "]", Instant.now()));
       ErasureCost.Load.Op recall =
@@ -521,5 +523,20 @@ final class PurgeCost {
       list.set(i, list.get(j));
       list.set(j, swap);
     }
+  }
+
+  /** The session's own principal: the facade appends turns only as a principal (#651). */
+  private static com.integrallis.memory.api.security.Principal sessionOwner(
+      com.integrallis.memory.api.model.MemoryScope session) {
+    return session
+        .agentId()
+        .map(
+            agent ->
+                com.integrallis.memory.api.security.Principal.agent(
+                    agent, session.tenantId(), session.scopeId()))
+        .orElseGet(
+            () ->
+                com.integrallis.memory.api.security.Principal.user(
+                    session.scopeId(), session.tenantId()));
   }
 }

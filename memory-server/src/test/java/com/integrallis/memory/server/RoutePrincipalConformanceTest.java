@@ -749,7 +749,7 @@ class RoutePrincipalConformanceTest {
                         + "Lcom/integrallis/memory/api/model/MemoryMessage;)V"),
                 false));
     assertFound(
-        workingMemory, "unchecked-twin Memory#append", "unchecked-twin Memory#clearSession");
+        workingMemory, "unchecked-twin Memory#session", "unchecked-twin Memory#clearSession");
 
     var consolidate =
         graph.walk(new Route(new MethodRef(owner, "consolidate", "(" + SCOPE + ")V"), false));
@@ -932,7 +932,7 @@ class RoutePrincipalConformanceTest {
         com.integrallis.memory.facade.Memory memory,
         com.integrallis.memory.api.model.MemoryScope session,
         com.integrallis.memory.api.model.MemoryMessage turn) {
-      memory.append(session, turn);
+      memory.session(session);
       memory.clearSession(session);
     }
 

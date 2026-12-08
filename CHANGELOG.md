@@ -24,7 +24,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   callers name both). `POST /api/v1/okf/import` admits at the weaker of the `okf-import` source's
   level and the importer's, so a held importer is not released by a bundle; okf-import's level
   stays the ceiling. A dreaming pattern note restating a source held below REPORTED carries the
-  source's trust (it carried none, so it read as REPORTED). `TrustPolicy.stripDeclaredTrust` is deleted (#448): no
+  source's trust (it carried none, so it read as REPORTED). **Breaking** for library callers:
+  `Memory.append(MemoryScope, MemoryMessage)`, the append with no principal, is deleted; append
+  as the session's principal with `Memory.append(Principal, MemoryScope, MemoryMessage)`, which
+  records the writer's trust against the turn. memory-langchain4j's chat memory still writes turns
+  through the raw `WorkingMemorySessions` API without per-turn trust (#658). `TrustPolicy.stripDeclaredTrust` is deleted (#448): no
   surface can state trust (bodies and parameters refuse unknown fields, agent-type `metadata` takes
   only each type's fields, MCP tools refuse undeclared arguments, OKF `trust:` is kept as
   `okf.trust`, a projection edit drops `trust`, `trustRaisedBy` and `verified`), so it had nothing

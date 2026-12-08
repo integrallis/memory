@@ -212,8 +212,14 @@ class MemoryTest {
   @Test
   void aConversationFlowsToLongTermMemoryThroughOneObject() {
     var session = JORDAN.withSession("s-1");
-    memory.append(session, MemoryMessage.user("I moved to Lisbon.", clock.instant()));
-    memory.append(session, MemoryMessage.user("I prefer suggestions in reviews.", clock.instant()));
+    memory.append(
+        SessionOwner.of(session),
+        session,
+        MemoryMessage.user("I moved to Lisbon.", clock.instant()));
+    memory.append(
+        SessionOwner.of(session),
+        session,
+        MemoryMessage.user("I prefer suggestions in reviews.", clock.instant()));
 
     var staged =
         memory.extract(
@@ -342,7 +348,10 @@ class MemoryTest {
             .build();
     try (observed) {
       var session = JORDAN.withSession("s-observed");
-      observed.append(session, MemoryMessage.user("I moved to Lisbon.", clock.instant()));
+      observed.append(
+          SessionOwner.of(session),
+          session,
+          MemoryMessage.user("I moved to Lisbon.", clock.instant()));
       observed.extract(
           session,
           (messages, now) ->
@@ -365,7 +374,10 @@ class MemoryTest {
           SELF,
           MemoryRecord.create(
               "m1", JORDAN, "semantic", "Jordan prefers email.", Map.of("authority", "AGENT"), T0));
-      durable.append(JORDAN.withSession("s-1"), MemoryMessage.user("hello", T0));
+      durable.append(
+          SessionOwner.of(JORDAN.withSession("s-1")),
+          JORDAN.withSession("s-1"),
+          MemoryMessage.user("hello", T0));
     }
 
     try (var reopened =

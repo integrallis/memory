@@ -69,7 +69,7 @@ class Review467bTest {
   }
 
   private static void say(Memory m, MemoryScope session, String text, Instant at) {
-    m.append(session, MemoryMessage.user(text, at));
+    m.append(SessionOwner.of(session), session, MemoryMessage.user(text, at));
   }
 
   /**
