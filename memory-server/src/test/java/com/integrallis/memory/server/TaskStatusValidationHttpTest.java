@@ -36,12 +36,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * #614 item 2: a task's progress and the authored lifecycle (#58) share the metadata key {@code
- * status}. A task write whose status is not a task status ({@code open}, {@code in-progress},
- * {@code done}) is refused with a 400 naming the accepted values, whether the value came as {@code
- * metadata.status} or as the top-level {@code status}, on a create and on an update; before, {@code
- * "deprecated"} changed the task's authored lifecycle and any value was stored with a 201, leaving
- * a task the board could not read.
+ * #614: a task's progress and the authored lifecycle (#58) used to share the metadata key {@code
+ * status}; #614 item 2 gave progress its own key, {@code metadata.progress}. A task write whose
+ * progress is not {@code open}, {@code in-progress} or {@code done} is refused with a 400 naming
+ * the accepted values, on a create and on an update.
  */
 @SpringBootTest(
     properties = {
@@ -92,43 +90,66 @@ class TaskStatusValidationHttpTest {
   }
 
   @Test
-  void aTaskStatusOutsideTheTaskValuesIsRefused() throws Exception {
-    task("task-a", Map.of("taskId", "rotate", "status", "deprecated"), null)
+  void aProgressOutsideTheTaskValuesIsRefused() throws Exception {
+    task("task-a", Map.of("taskId", "rotate", "progress", "deprecated"), null)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error", Matchers.containsString("open, in-progress or done")));
     task("task-a", Map.of("taskId", "rotate", "status", "banana"), null)
         .andExpect(status().isBadRequest());
-    task("task-a", Map.of("taskId", "rotate"), "deprecated").andExpect(status().isBadRequest());
+    // metadata.status (progress, for one release) with a top-level status (lifecycle) would both
+    // land on one key.
+    task("task-a", Map.of("taskId", "rotate", "status", "open"), "deprecated")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", Matchers.containsString("metadata.progress")));
   }
 
+  /**
+   * #614 item 2: progress has its own key, {@code metadata.progress}; {@code metadata.status} is
+   * still accepted for one release and stored as progress; and the top-level {@code status} is the
+   * task's authored lifecycle, beside its progress.
+   */
   @Test
-  void aTaskStatusIsAcceptedAndAnUpdateCannotCorruptIt() throws Exception {
+  void progressHasItsOwnKeyAndTheOldFieldIsMappedToIt() throws Exception {
     var created =
         task("task-b", Map.of("taskId", "rotate", "status", "in-progress"), null)
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.data.metadata.status").value("in-progress"))
+            .andExpect(jsonPath("$.data.metadata.progress").value("in-progress"))
+            .andExpect(jsonPath("$.data.metadata.status").doesNotExist())
             .andReturn();
     var id = json.readTree(created.getResponse().getContentAsString()).at("/data/id").asString();
+
+    task("task-c", Map.of("taskId", "audit", "progress", "open"), "deprecated")
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.metadata.progress").value("open"))
+        .andExpect(jsonPath("$.data.status").value("deprecated"));
 
     var update = new LinkedHashMap<String, Object>();
     update.put("userId", "task-b");
     update.put("memoryType", "task");
     update.put("text", "Rotate the signing key.");
     update.put("authority", "AGENT");
-    update.put("status", "deprecated");
+    update.put("metadata", Map.of("progress", "banana"));
     mvc.perform(
             put("/api/v1/memories/task/" + id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(update)))
         .andExpect(status().isBadRequest());
 
-    update.remove("status");
-    update.put("metadata", Map.of("status", "done"));
+    update.put("metadata", Map.of("progress", "done"));
     mvc.perform(
             put("/api/v1/memories/task/" + id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(update)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.metadata.status").value("done"));
+        .andExpect(jsonPath("$.data.metadata.progress").value("done"));
+  }
+
+  @Test
+  void configReportsTheMigration() throws Exception {
+    mvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                "/api/v1/config"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.taskProgressMigrated").value("0"));
   }
 }

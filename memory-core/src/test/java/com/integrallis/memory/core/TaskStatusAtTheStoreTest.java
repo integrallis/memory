@@ -24,6 +24,7 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.RetrievalSettings;
 import com.integrallis.memory.core.types.AgentTypes;
+import com.integrallis.memory.core.types.TaskGraph;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
 import com.integrallis.memory.store.embedded.InMemoryDocumentStore;
 import java.time.Instant;
@@ -33,10 +34,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Review of #643 (#614 item 2): a task's status is checked where every admission ends, not only on
- * REST, so the facade, MCP, OKF import and a library caller are held to it alike. Only a status
- * being set is checked: a task stored earlier with a status the board cannot read does not make an
- * update that leaves the status alone fail.
+ * Review of #643 (#614 item 2): a task's progress ({@link TaskGraph#PROGRESS_KEY}) is checked where
+ * every admission ends, not only on REST, so the facade, MCP, OKF import and a library caller are
+ * held to it alike. Only a status being set is checked: a task stored earlier with a status the
+ * board cannot read does not make an update that leaves the status alone fail.
  */
 class TaskStatusAtTheStoreTest {
 
@@ -67,7 +68,7 @@ class TaskStatusAtTheStoreTest {
         SCOPE,
         AgentTypes.TASK,
         text,
-        Map.of("authority", "HUMAN", "taskId", "rotate", "status", status),
+        Map.of("authority", "HUMAN", "taskId", "rotate", TaskGraph.PROGRESS_KEY, status),
         at);
   }
 
@@ -118,7 +119,7 @@ class TaskStatusAtTheStoreTest {
             SCOPE,
             "semantic",
             "The rotation runbook is a draft.",
-            Map.of("authority", "HUMAN", "status", "draft"),
+            Map.of("authority", "HUMAN", TaskGraph.PROGRESS_KEY, "draft"),
             T0));
     var marked =
         MemoryRecord.create(
@@ -127,7 +128,14 @@ class TaskStatusAtTheStoreTest {
             AgentTypes.TASK,
             "Rotate the key.",
             Map.of(
-                "authority", "HUMAN", "taskId", "rotate", "status", "draft", "supersedes", "note"),
+                "authority",
+                "HUMAN",
+                "taskId",
+                "rotate",
+                TaskGraph.PROGRESS_KEY,
+                "draft",
+                "supersedes",
+                "note"),
             T0);
     assertThatThrownBy(() -> admit(marked)).isInstanceOf(IllegalArgumentException.class);
     assertThat(store.get(SCOPE, "t-marked")).isEmpty();

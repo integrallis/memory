@@ -74,10 +74,10 @@ class TaskGraphTest {
   private void seedFixture() {
     task("t-1", "Set up CI");
     task("t-2", "Write the integration tests", "blockedBy", "t-1");
-    task("t-3", "Fix the lint warnings", "status", "done");
-    task("t-4", "Cut the release branch", "status", "open", "blockedBy", "t-3");
+    task("t-3", "Fix the lint warnings", "progress", "done");
+    task("t-4", "Cut the release branch", "progress", "open", "blockedBy", "t-3");
     task("t-5", "Publish the release", "blockedBy", "t-2, t-3");
-    task("t-6", "Refactor the parser", "status", "in-progress");
+    task("t-6", "Refactor the parser", "progress", "in-progress");
     task("t-7", "Migrate the schema", "blockedBy", "t-8");
     task("t-8", "Backfill the column", "blockedBy", "t-7");
     task("t-9", "Wire the dashboard", "blockedBy", "t-404");
@@ -87,7 +87,7 @@ class TaskGraphTest {
     store.invalidate(
         SCOPE, "t-12", InvalidationClaim.of(LATER, InvalidationReason.RETRACTED, "riley", LATER));
     // Not a task: a status key on another type must not put it on the board.
-    admit(store, "note-1", "semantic", "The CI runner is slow.", Map.of("status", "open"), T0);
+    admit(store, "note-1", "semantic", "The CI runner is slow.", Map.of("progress", "open"), T0);
   }
 
   @Test
@@ -170,7 +170,7 @@ class TaskGraphTest {
             SCOPE,
             AgentTypes.TASK,
             "Set up CI",
-            Map.of("taskId", "ci", "status", "done"),
+            Map.of("taskId", "ci", "progress", "done"),
             LATER);
     store.supersede(
         SCOPE,
@@ -219,7 +219,7 @@ class TaskGraphTest {
   @Test
   void twoCurrentRecordsForOneTaskAreAConflictNotAChoice() {
     task("t-1", "Set up CI", "taskId", "ci");
-    task("t-1b", "Set up CI on the new runner", "taskId", "ci", "status", "done");
+    task("t-1b", "Set up CI on the new runner", "taskId", "ci", "progress", "done");
     task("t-2", "Write the integration tests", "blockedBy", "ci");
 
     var graph = TaskGraph.of(store.records(SCOPE), NOW);
@@ -234,13 +234,13 @@ class TaskGraphTest {
   void aStatusChangeMadeInTheProjectionReleasesTheDependent(@TempDir Path dir) throws IOException {
     // Created the way an agent's file would be: no taskId, so the task is known by its id, and
     // the write path's new reading (id--<digest>) must still be the same task.
-    task("t-1", "Set up CI", "status", "open");
+    task("t-1", "Set up CI", "progress", "open");
     task("t-2", "Write the integration tests", "blockedBy", "t-1");
     Projection.render(store, SCOPE, dir);
     var file = dir.resolve("t-1.md");
     var text = Files.readString(file);
-    assertThat(text).contains("\"status\": \"open\"");
-    Files.writeString(file, text.replace("\"status\": \"open\"", "\"status\": \"done\""));
+    assertThat(text).contains("\"progress\": \"open\"");
+    Files.writeString(file, text.replace("\"progress\": \"open\"", "\"progress\": \"done\""));
 
     var report =
         ProjectionWriteBack.apply(

@@ -83,7 +83,7 @@ public final class AgentTypes {
       case TASK ->
           List.of(
               TaskGraph.TASK_ID_KEY,
-              TaskGraph.STATUS_KEY,
+              TaskGraph.PROGRESS_KEY,
               TaskGraph.BLOCKED_BY_KEY,
               TaskGraph.BLOCKS_KEY);
       case SKILL -> List.of(SkillIndex.SKILL_KEY, SkillIndex.TRIGGER_KEY);
@@ -94,15 +94,54 @@ public final class AgentTypes {
   }
 
   /**
+   * The current key a field written under a key of an earlier release maps to, for one release
+   * (#614 item 2): on a task, {@value TaskGraph#LEGACY_PROGRESS_KEY} holding a progress value is
+   * {@value TaskGraph#PROGRESS_KEY}. Empty for every other type, key or value.
+   */
+  public static java.util.Optional<String> currentKeyOf(String typeId, String key, String value) {
+    Objects.requireNonNull(typeId, "typeId");
+    Objects.requireNonNull(key, "key");
+    if (TASK.equals(typeId)
+        && TaskGraph.LEGACY_PROGRESS_KEY.equals(key)
+        && value != null
+        && !value.isBlank()
+        && TaskGraph.Status.parse(value).isPresent()) {
+      return java.util.Optional.of(TaskGraph.PROGRESS_KEY);
+    }
+    return java.util.Optional.empty();
+  }
+
+  /**
+   * {@code metadata} with every field written under an earlier release's key moved to its current
+   * key ({@link #currentKeyOf}), unless the current key is already set; the same map when nothing
+   * moves.
+   */
+  public static java.util.Map<String, String> withCurrentKeys(
+      String typeId, java.util.Map<String, String> metadata) {
+    java.util.Map<String, String> out = null;
+    for (var entry : metadata.entrySet()) {
+      var current = currentKeyOf(typeId, entry.getKey(), entry.getValue());
+      if (current.isPresent() && !metadata.containsKey(current.get())) {
+        if (out == null) {
+          out = new java.util.HashMap<>(metadata);
+        }
+        out.remove(entry.getKey());
+        out.put(current.get(), entry.getValue().strip());
+      }
+    }
+    return out == null ? metadata : out;
+  }
+
+  /**
    * Why {@code metadata} is not a record of {@code typeId} its view can read, or empty when it is
-   * (#614): a task's {@value TaskGraph#STATUS_KEY} must be one of {@link TaskGraph.Status}'s
-   * values. The key is also the authored lifecycle's ({@code AuthoredStatus.KEY}, #58), so a write
-   * path checks the metadata it is about to store, whichever request field put the value there; a
-   * value refused here would otherwise be stored and then reported by the task board as a {@link
-   * Problem}. Types with no constrained field answer empty. Only the fields being set are checked:
-   * a field whose value is the one {@code previous} (the version this one replaces, or an empty
-   * map) already holds is not, so a record stored before a rule existed does not make an update
-   * that leaves the field alone fail (review of #643).
+   * (#614): a task's {@value TaskGraph#PROGRESS_KEY} must be one of {@link TaskGraph.Status}'s
+   * values, and its {@code status}, which on a task is the authored lifecycle (#58), one of {@code
+   * AuthoredStatus}'s. A write path checks the metadata it is about to store, after {@link
+   * #withCurrentKeys}; a value refused here would otherwise be stored and then reported by the task
+   * board as a {@link Problem}. Types with no constrained field answer empty. Only the fields being
+   * set are checked: a field whose value is the one {@code previous} (the version this one
+   * replaces, or an empty map) already holds is not, so a record stored before a rule existed does
+   * not make an update that leaves the field alone fail (review of #643).
    */
   public static java.util.Optional<String> invalidFields(
       String typeId,
@@ -112,15 +151,28 @@ public final class AgentTypes {
     Objects.requireNonNull(metadata, "metadata");
     Objects.requireNonNull(previous, "previous");
     if (TASK.equals(typeId)) {
-      var status = metadata.get(TaskGraph.STATUS_KEY);
-      if (status != null
-          && !status.equals(previous.get(TaskGraph.STATUS_KEY))
-          && TaskGraph.Status.parse(status).isEmpty()) {
+      var progress = metadata.get(TaskGraph.PROGRESS_KEY);
+      if (progress != null
+          && !progress.equals(previous.get(TaskGraph.PROGRESS_KEY))
+          && TaskGraph.Status.parse(progress).isEmpty()) {
         return java.util.Optional.of(
-            "a task's status must be open, in-progress or done, got '"
+            "a task's "
+                + TaskGraph.PROGRESS_KEY
+                + " must be open, in-progress or done, got '"
+                + progress.strip()
+                + "'");
+      }
+      var status = metadata.get(TaskGraph.LEGACY_PROGRESS_KEY);
+      if (status != null
+          && !status.equals(previous.get(TaskGraph.LEGACY_PROGRESS_KEY))
+          && com.integrallis.memory.api.model.AuthoredStatus.parse(status).isEmpty()) {
+        return java.util.Optional.of(
+            "a task's status is its authored lifecycle (draft, stable or deprecated), or, for one"
+                + " more release, its progress (open, in-progress or done, moved to "
+                + TaskGraph.PROGRESS_KEY
+                + "); got '"
                 + status.strip()
-                + "'; on a task the status key holds its progress, so the authored lifecycle"
-                + " (draft, stable, deprecated) is not accepted");
+                + "'");
       }
     }
     return java.util.Optional.empty();

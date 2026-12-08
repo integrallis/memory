@@ -43,8 +43,11 @@ import java.util.TreeSet;
  *   <li>{@value #TASK_ID_KEY} — the key the task is known by. Absent, it is the record's id with
  *       any write-path reading suffix removed, so a task created as a file keeps its key when
  *       edited.
- *   <li>{@value #STATUS_KEY} — {@code open}, {@code in-progress} or {@code done}; absent means
- *       {@code open}. Any other value is a {@link Problem}.
+ *   <li>{@value #PROGRESS_KEY} — {@code open}, {@code in-progress} or {@code done}; absent means
+ *       {@code open}. Any other value is a {@link Problem}. A task with no progress whose {@value
+ *       #LEGACY_PROGRESS_KEY} holds one of those values (stored before the key existed) is read by
+ *       that value; one whose status is an authored lifecycle ({@code draft}, {@code stable},
+ *       {@code deprecated}) is {@code open}; any other status is a {@link Problem}.
  *   <li>{@value #BLOCKED_BY_KEY} — comma-separated keys of the tasks this one waits for.
  *   <li>{@value #BLOCKS_KEY} — comma-separated keys of the tasks that wait for this one; the same
  *       edge written from the other end, so either writer can record it.
@@ -68,8 +71,20 @@ public final class TaskGraph {
   /** Metadata key holding the key a task is known by. */
   public static final String TASK_ID_KEY = "taskId";
 
-  /** Metadata key holding a task's status. */
-  public static final String STATUS_KEY = "status";
+  /**
+   * Metadata key holding a task's progress (#614 item 2): {@code open}, {@code in-progress} or
+   * {@code done}. Its own key, apart from the authored lifecycle's {@code status} (#58), which a
+   * task may also carry. The one place the name is spelt.
+   */
+  public static final String PROGRESS_KEY = "progress";
+
+  /**
+   * The key task progress was kept under before {@link #PROGRESS_KEY} (#614 item 2), shared with
+   * the authored lifecycle. For one release a progress value under it is accepted on input and
+   * moved to {@link #PROGRESS_KEY} at admission, stored tasks are migrated once ({@code
+   * MemoryStore.migrateTaskProgress}), and the board reads it on a task that has no progress yet.
+   */
+  public static final String LEGACY_PROGRESS_KEY = "status";
 
   /** Metadata key listing the tasks this one blocks. */
   public static final String BLOCKS_KEY = "blocks";
@@ -97,7 +112,8 @@ public final class TaskGraph {
       return declared;
     }
 
-    static Optional<Status> parse(String value) {
+    /** The progress {@code value} names, {@link #OPEN} for none; empty when it names none. */
+    public static Optional<Status> parse(String value) {
       if (value == null || value.isBlank()) {
         return Optional.of(OPEN);
       }
@@ -142,6 +158,26 @@ public final class TaskGraph {
     this.problems = problems;
   }
 
+  /**
+   * A task's progress as its metadata gives it (#614 item 2): {@link #PROGRESS_KEY} when present;
+   * otherwise a progress value under {@link #LEGACY_PROGRESS_KEY}, or {@code open} when that is
+   * absent or an authored lifecycle. Empty when neither names a progress the board reads.
+   */
+  public static Optional<Status> progressOf(java.util.Map<String, String> metadata) {
+    var declared = metadata.get(PROGRESS_KEY);
+    if (declared != null) {
+      return Status.parse(declared);
+    }
+    var legacy = metadata.get(LEGACY_PROGRESS_KEY);
+    var asProgress = Status.parse(legacy);
+    if (asProgress.isPresent()) {
+      return asProgress;
+    }
+    return com.integrallis.memory.api.model.AuthoredStatus.parse(legacy).isPresent()
+        ? Optional.of(Status.OPEN)
+        : Optional.empty();
+  }
+
   /** The board of the {@code task} records among {@code records} believed at {@code believedAt}. */
   public static TaskGraph of(Collection<MemoryRecord> records, Instant believedAt) {
     var believed = AgentTypes.believed(records, AgentTypes.TASK, believedAt);
@@ -151,15 +187,18 @@ public final class TaskGraph {
     for (var record : believed) {
       var key = AgentTypes.stableKey(record, TASK_ID_KEY);
       byKey.computeIfAbsent(key, k -> new ArrayList<>()).add(record);
-      var status = Status.parse(record.metadata().get(STATUS_KEY));
+      var status = progressOf(record.metadata());
       if (status.isEmpty()) {
+        var declared = record.metadata().get(PROGRESS_KEY);
         problems.add(
             new Problem(
                 record.id(),
                 "task "
                     + key
-                    + " has status '"
-                    + record.metadata().get(STATUS_KEY)
+                    + " has "
+                    + (declared != null ? "progress" : "status")
+                    + " '"
+                    + (declared != null ? declared : record.metadata().get(LEGACY_PROGRESS_KEY))
                     + "'; expected one of open, in-progress, done. It is left off the board and"
                     + " counts as unfinished for anything it blocks"));
       } else {
