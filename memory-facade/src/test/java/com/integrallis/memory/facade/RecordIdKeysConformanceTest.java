@@ -74,6 +74,7 @@ class RecordIdKeysConformanceTest {
     keys.put("authority", "a write authority");
     keys.put("blockedBy", "task keys (TaskGraph taskId values), not record ids");
     keys.put("blocks", "task keys (TaskGraph taskId values), not record ids");
+    keys.put("progress", "a task's progress: open, in-progress or done (#614)");
     keys.put("cardinality", "a claim's cardinality");
     keys.put("churn", "a trunk's churn count");
     keys.put("compactionSummary", "a marker that compaction wrote the summary");
