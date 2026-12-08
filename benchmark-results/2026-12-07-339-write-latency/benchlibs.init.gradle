@@ -1,0 +1,20 @@
+// #339 write-latency harness: copies the runtime classpath of memory-core, memory-store-embedded
+// and memory-store-vectors (their jars included) plus JMH 1.37 into -Pbench339.out.
+// Used only by build.sh; changes nothing in the build.
+rootProject {
+  afterEvaluate { root ->
+    root.tasks.register('bench339Libs', Copy) {
+      def mods = [':memory-core', ':memory-store-embedded', ':memory-store-vectors'].collect { root.project(it) }
+      def jmh = root.configurations.detachedConfiguration(
+          root.dependencies.create('org.openjdk.jmh:jmh-core:1.37'),
+          root.dependencies.create('org.openjdk.jmh:jmh-generator-annprocess:1.37'))
+      mods.each { m ->
+        from m.configurations.runtimeClasspath
+        from m.tasks.named('jar')
+      }
+      from jmh
+      duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+      into root.property('bench339.out')
+    }
+  }
+}

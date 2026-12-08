@@ -1,0 +1,31 @@
+diff --git a/memory-store-vectors/src/main/java/com/integrallis/memory/store/vectors/VectorCollectionIndex.java b/memory-store-vectors/src/main/java/com/integrallis/memory/store/vectors/VectorCollectionIndex.java
+index b75db2e36..9c33aa1c5 100644
+--- a/memory-store-vectors/src/main/java/com/integrallis/memory/store/vectors/VectorCollectionIndex.java
++++ b/memory-store-vectors/src/main/java/com/integrallis/memory/store/vectors/VectorCollectionIndex.java
+@@ -511,7 +511,7 @@ public final class VectorCollectionIndex implements VectorIndex {
+           null);
+     }
+     return new VectorCollectionIndex(
+-        collection, dimension, opening.report(), shipping == null, retain);
++        collection, dimension, opening.report(), false /* bench339: write log forced off */, retain);
+   }
+ 
+   /**
+@@ -570,7 +570,7 @@ public final class VectorCollectionIndex implements VectorIndex {
+     if (stored.isPresent()) {
+       if (stored.get().recipeHash().equals(recipe.recipeHash())) {
+         return new VectorCollectionIndex(
+-            probe, dimension, opening.report(), shipping == null, retain);
++            probe, dimension, opening.report(), false /* bench339: write log forced off */, retain);
+       }
+       probe.close();
+       throw new EmbeddingSpaceMismatchException(
+@@ -849,7 +849,7 @@ public final class VectorCollectionIndex implements VectorIndex {
+         opening.collection(),
+         recipe.dimension(),
+         earlier.then(opening.report()),
+-        shipping == null,
++        false /* bench339: write log forced off */,
+         retain);
+   }
+ 
