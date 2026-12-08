@@ -9,7 +9,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `ConversationCaptureListener.Builder` and `ConversationCaptureAdvisor.Builder` take a
   `writerTrust`, and `MemoryChatMemoryStore` a constructor argument; each defaults to `REPORTED`,
   which records nothing, so behaviour is unchanged unless configured. The Spring AI
-  auto-configuration reads `integrallis.memory.capture.writer-trust` (`reported` by default, or
+  auto-configuration reads `integrallis.memory.writer-trust` (`reported` by default, or
   `untrusted`) for the capture advisor and for the auto-configured `Memory`'s writer trust, so turns
   Spring AI Session captures (appended through `Memory.append`) and every other write through that
   bean are held too; any other value, a level above REPORTED included, stops startup when the

@@ -39,7 +39,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * {@code integrallis.memory.capture.writer-trust} (#658) reaches the auto-configured {@link
+ * {@code integrallis.memory.writer-trust} (#658) reaches the auto-configured {@link
  * ConversationCaptureAdvisor}: unset, captured turns are promoted as they always were (REPORTED,
  * nothing recorded); {@code untrusted}, what is promoted from them stays held, whoever promotes it;
  * an unknown level, or one above REPORTED (which would record nothing), stops the context and names
@@ -111,18 +111,18 @@ class MemoryAutoConfigurationCaptureTrustTest {
   @Test
   void untrustedHoldsWhatIsPromotedFromTheCapturedTurns() {
     runner
-        .withPropertyValues("integrallis.memory.capture.writer-trust=untrusted")
+        .withPropertyValues("integrallis.memory.writer-trust=untrusted")
         .run(context -> assertThat(promotedTrust(context)).containsOnly(Trust.UNTRUSTED));
   }
 
   @Test
   void anUnknownLevelStopsTheContextAndNamesTheProperty() {
-    refuses("integrallis.memory.capture.writer-trust=trusted");
+    refuses("integrallis.memory.writer-trust=trusted");
   }
 
   @Test
   void aLevelAboveReportedStopsTheContextRatherThanRecordingNothing() {
-    refuses("integrallis.memory.capture.writer-trust=authoritative");
+    refuses("integrallis.memory.writer-trust=authoritative");
   }
 
   private void refuses(String property) {
@@ -134,7 +134,7 @@ class MemoryAutoConfigurationCaptureTrustTest {
                     .getFailure()
                     .rootCause()
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("integrallis.memory.capture.writer-trust"));
+                    .hasMessageContaining("integrallis.memory.writer-trust"));
   }
 
   @Configuration(proxyBeanMethods = false)
@@ -155,7 +155,7 @@ class MemoryAutoConfigurationCaptureTrustTest {
   void anUnknownLevelStopsTheContextWhenTheApplicationDefinesItsOwnAdvisor() {
     runner
         .withUserConfiguration(OwnAdvisor.class)
-        .withPropertyValues("integrallis.memory.capture.writer-trust=bogus")
+        .withPropertyValues("integrallis.memory.writer-trust=bogus")
         .run(context -> assertThat(context).getFailure().hasStackTraceContaining(PROPERTY));
   }
 
@@ -163,16 +163,16 @@ class MemoryAutoConfigurationCaptureTrustTest {
   void anUnknownLevelStopsTheContextWhenThereIsNoMemoryBean() {
     new ApplicationContextRunner()
         .withConfiguration(AutoConfigurations.of(MemoryAutoConfiguration.class))
-        .withPropertyValues("integrallis.memory.capture.writer-trust=bogus")
+        .withPropertyValues("integrallis.memory.writer-trust=bogus")
         .run(context -> assertThat(context).getFailure().hasStackTraceContaining(PROPERTY));
   }
 
   @Test
   void theLevelIsReadWithSpacesAndAnyCase() {
     runner
-        .withPropertyValues("integrallis.memory.capture.writer-trust= Untrusted ")
+        .withPropertyValues("integrallis.memory.writer-trust= Untrusted ")
         .run(context -> assertThat(promotedTrust(context)).containsOnly(Trust.UNTRUSTED));
   }
 
-  private static final String PROPERTY = "integrallis.memory.capture.writer-trust";
+  private static final String PROPERTY = "integrallis.memory.writer-trust";
 }

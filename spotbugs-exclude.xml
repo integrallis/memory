@@ -40,13 +40,12 @@
         <Bug pattern="EI_EXPOSE_REP"/>
     </Match>
     <Match>
-        <!-- As getRecall: Boot binds integrallis.memory.retrieval.*, integrallis.memory.rerank.*
-             and integrallis.memory.capture.* by mutating the objects these getters return. -->
+        <!-- As getRecall: Boot binds integrallis.memory.retrieval.* and integrallis.memory.rerank.*
+             by mutating the objects these getters return. -->
         <Class name="com.integrallis.memory.spring.ai.MemoryProperties"/>
         <Or>
             <Method name="getRetrieval"/>
             <Method name="getRerank"/>
-            <Method name="getCapture"/>
         </Or>
         <Bug pattern="EI_EXPOSE_REP"/>
     </Match>

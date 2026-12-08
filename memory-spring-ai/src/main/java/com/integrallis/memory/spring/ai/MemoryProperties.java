@@ -48,7 +48,18 @@ public class MemoryProperties {
 
   private final Rerank rerank = new Rerank();
 
-  private final Capture capture = new Capture();
+  static final String REPORTED_WRITER = "reported";
+  static final String UNTRUSTED_WRITER = "untrusted";
+
+  /**
+   * The trust the source writing through this starter earns (#658): reported (the default, which
+   * records nothing) or untrusted. The auto-configured {@code Memory} holds every write made
+   * through it at this level, and it is recorded against each turn the auto-configured {@code
+   * ConversationCaptureAdvisor} or Spring AI Session capture stores, so what is promoted from a
+   * captured turn stays held whoever promotes it. Checked when bound: any other value, a level
+   * above reported included (a writer's trust records a hold, never a raise), stops startup.
+   */
+  private String writerTrust = REPORTED_WRITER;
 
   public boolean isEnabled() {
     return enabled;
@@ -94,40 +105,19 @@ public class MemoryProperties {
     return rerank;
   }
 
-  public Capture getCapture() {
-    return capture;
+  public String getWriterTrust() {
+    return writerTrust;
   }
 
-  /** Captured conversations (#658). */
-  public static class Capture {
-
-    static final String REPORTED = "reported";
-    static final String UNTRUSTED = "untrusted";
-
-    /**
-     * The trust the source writing these conversations earns: reported (the default, which records
-     * nothing) or untrusted. It is recorded against each turn the auto-configured {@code
-     * ConversationCaptureAdvisor} or Spring AI Session capture stores, and the auto-configured
-     * {@code Memory} holds every write made through it at this level, so what is promoted from a
-     * captured turn stays held whoever promotes it. Checked when bound: any other value, a level
-     * above reported included (capture records a hold, never a raise), stops startup.
-     */
-    private String writerTrust = REPORTED;
-
-    public String getWriterTrust() {
-      return writerTrust;
+  public void setWriterTrust(String writerTrust) {
+    var level = writerTrust == null ? "" : writerTrust.strip().toLowerCase(java.util.Locale.ROOT);
+    if (!level.equals(REPORTED_WRITER) && !level.equals(UNTRUSTED_WRITER)) {
+      throw new IllegalArgumentException(
+          "unknown integrallis.memory.writer-trust '"
+              + writerTrust
+              + "' — expected reported or untrusted (a writer's trust records a hold, never a raise)");
     }
-
-    public void setWriterTrust(String writerTrust) {
-      var level = writerTrust == null ? "" : writerTrust.strip().toLowerCase(java.util.Locale.ROOT);
-      if (!level.equals(REPORTED) && !level.equals(UNTRUSTED)) {
-        throw new IllegalArgumentException(
-            "unknown integrallis.memory.capture.writer-trust '"
-                + writerTrust
-                + "' — expected reported or untrusted (capture records a hold, never a raise)");
-      }
-      this.writerTrust = level;
-    }
+    this.writerTrust = level;
   }
 
   /**
