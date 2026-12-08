@@ -380,6 +380,7 @@ class ProjectionWriteBackSafetyTest {
   @Test
   void aFifoSwappedInAfterTheTypeCheckDoesNotHangTheRead() throws Exception {
     var file = dir.resolve("a-note.md");
+    var abandonedBefore = Projection.abandonedOpens();
     var read =
         java.util.concurrent.CompletableFuture.supplyAsync(
             () -> {
@@ -401,6 +402,134 @@ class ProjectionWriteBackSafetyTest {
             });
 
     assertThat(read.get(30, java.util.concurrent.TimeUnit.SECONDS)).isNull();
+    // Released, not abandoned: the blocked open paired with the release and was closed.
+    assertThat(Projection.abandonedOpens()).isEqualTo(abandonedBefore);
+  }
+
+  /**
+   * Issue #624, probe P13: a FIFO swapped in after the type check, then replaced during the wait by
+   * a second FIFO that no process reads. Releasing the blocked open must not block the caller on
+   * the second FIFO; the read answers null within its bound.
+   */
+  @Test
+  @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+  void aSecondFifoSwappedInDuringTheWaitDoesNotHangTheCaller() throws Exception {
+    assumeMkfifo();
+    var file = Files.writeString(dir.resolve("swap-twice.md"), "x");
+    var read =
+        java.util.concurrent.CompletableFuture.supplyAsync(
+            () -> {
+              try {
+                return Projection.readRegular(
+                    file,
+                    () -> {
+                      swapForFifo(file);
+                      daemon(
+                          () -> {
+                            pause(700);
+                            swapForFifo(file);
+                          });
+                    });
+              } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+              }
+            },
+            command -> daemon(command));
+    try {
+      assertThat(read.get(15, java.util.concurrent.TimeUnit.SECONDS)).isNull();
+    } catch (java.util.concurrent.TimeoutException hung) {
+      // Free the caller blocked opening the second FIFO for writing, then fail.
+      daemon(
+          () -> {
+            try (var in = Files.newInputStream(file)) {
+              in.readAllBytes();
+            } catch (IOException ignored) {
+              // Only freeing the hung thread.
+            }
+          });
+      throw new AssertionError(
+          "readRegular hung on a second FIFO swapped in during its wait", hung);
+    }
+  }
+
+  /**
+   * Issue #624, probe P14: a FIFO swapped in after the type check, then unlinked during the wait.
+   * Nothing can pair with the blocked open any more, so it is abandoned (and counted); the caller
+   * gets null within the bound instead of after a further ten-second wait.
+   */
+  @Test
+  @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+  void aFifoUnlinkedDuringTheWaitIsAbandonedAndTheCallerReturnsPromptly() throws Exception {
+    assumeMkfifo();
+    var file = Files.writeString(dir.resolve("swap-unlink.md"), "x");
+    var abandonedBefore = Projection.abandonedOpens();
+    var started = System.nanoTime();
+
+    var text =
+        Projection.readRegular(
+            file,
+            () -> {
+              swapForFifo(file);
+              daemon(
+                  () -> {
+                    pause(700);
+                    try {
+                      Files.delete(file);
+                    } catch (IOException e) {
+                      throw new java.io.UncheckedIOException(e);
+                    }
+                  });
+            });
+
+    var elapsed = java.time.Duration.ofNanos(System.nanoTime() - started);
+    assertThat(text).isNull();
+    assertThat(elapsed).isLessThan(java.time.Duration.ofSeconds(8));
+    assertThat(Projection.abandonedOpens()).isEqualTo(abandonedBefore + 1);
+  }
+
+  private static void assumeMkfifo() throws Exception {
+    var probe = Files.createTempDirectory("mkfifo-probe");
+    try {
+      var made = new ProcessBuilder("mkfifo", probe.resolve("p").toString()).start().waitFor() == 0;
+      org.junit.jupiter.api.Assumptions.assumeTrue(made, "mkfifo is available");
+    } catch (IOException noMkfifo) {
+      org.junit.jupiter.api.Assumptions.abort("mkfifo is not available: " + noMkfifo);
+    } finally {
+      Files.deleteIfExists(probe.resolve("p"));
+      Files.delete(probe);
+    }
+  }
+
+  /** Replaces whatever is at {@code file} with a new FIFO. */
+  private static void swapForFifo(Path file) {
+    try {
+      Files.deleteIfExists(file);
+      var made = new ProcessBuilder("mkfifo", file.toString()).start().waitFor();
+      if (made != 0) {
+        throw new IllegalStateException("mkfifo " + file + " exited " + made);
+      }
+    } catch (IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static void pause(long millis) {
+    try {
+      Thread.sleep(millis);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
+  }
+
+  /** Runs {@code task} on a daemon thread, so a hang cannot keep the test JVM alive. */
+  private static void daemon(Runnable task) {
+    var thread = new Thread(task);
+    thread.setDaemon(true);
+    thread.start();
   }
 
   /**

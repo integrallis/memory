@@ -865,6 +865,18 @@ public final class Projection {
     return "." + fileName + ".~memory-" + token + ".tmp";
   }
 
+  /** How many opens {@link #readRegular} has abandoned, blocked on a FIFO nothing can pair with. */
+  private static final java.util.concurrent.atomic.AtomicLong ABANDONED_OPENS =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /**
+   * How many opens {@link #readRegular} has abandoned since the JVM started: each is a virtual
+   * thread left blocked opening a FIFO that was unlinked or replaced while it waited (#624).
+   */
+  static long abandonedOpens() {
+    return ABANDONED_OPENS.get();
+  }
+
   /**
    * The text of {@code file} if it is a regular file, read without following a link; null when it
    * is absent or anything else.
@@ -879,7 +891,14 @@ public final class Projection {
    * file key after opening, still regular. Opening a FIFO blocks until it has a writer, and Java
    * opens nothing non-blocking, so the open runs on its own virtual thread; if it has not returned
    * after a moment and the path is no longer a regular file, the open is released by opening the
-   * FIFO for writing and closing it at once, and the read answers null (review round 3).
+   * FIFO for reading and writing and closing it at once, and the read answers null (review round
+   * 3).
+   *
+   * <p>The caller never waits on a FIFO itself (#624): the release open also runs on a virtual
+   * thread, with its own bound, so a second FIFO swapped in during the wait cannot block the
+   * caller. If the FIFO was unlinked or replaced, nothing can pair with the blocked open any more;
+   * it is abandoned, counted in {@link #abandonedOpens()}, and closed should it ever return. Each
+   * such event leaves one virtual thread blocked in the open, which Java gives no way to cancel.
    */
   static String readRegular(Path file, Runnable afterCheck) throws IOException {
     java.nio.file.attribute.BasicFileAttributes before;
@@ -910,24 +929,10 @@ public final class Projection {
       channel = opening.get(2, java.util.concurrent.TimeUnit.SECONDS);
     } catch (java.util.concurrent.TimeoutException blocked) {
       if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+        abandon(opening);
         throw new IOException("opening " + file + " did not return", blocked);
       }
-      try {
-        // Pairs with the blocked open, which then returns; nothing is written.
-        java.nio.channels.FileChannel.open(
-                file, java.nio.file.StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)
-            .close();
-      } catch (IOException ignored) {
-        // Not a FIFO after all, or gone: the open fails or returns on its own.
-      }
-      try {
-        opening.get(10, java.util.concurrent.TimeUnit.SECONDS).close();
-      } catch (java.util.concurrent.ExecutionException
-          | java.util.concurrent.TimeoutException notOpened) {
-        // Nothing to close.
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-      }
+      release(file, opening);
       return null;
     } catch (java.util.concurrent.ExecutionException failed) {
       if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
@@ -957,6 +962,73 @@ public final class Projection {
     } catch (java.nio.file.NoSuchFileException gone) {
       return null;
     }
+  }
+
+  /**
+   * Releases {@code opening}, blocked opening the FIFO at {@code file} for reading, by opening that
+   * path for reading and writing on a virtual thread, which pairs with the blocked open and writes
+   * nothing. Opening a FIFO for both does not wait for a partner on Linux or macOS; the release is
+   * still bounded, so a FIFO that makes it wait cannot hold the caller. An open that has not
+   * returned after the release is abandoned.
+   */
+  private static void release(
+      Path file, java.util.concurrent.CompletableFuture<java.nio.channels.FileChannel> opening) {
+    var releasing =
+        java.util.concurrent.CompletableFuture.supplyAsync(
+            () -> {
+              try {
+                return java.nio.channels.FileChannel.open(
+                    file,
+                    java.nio.file.StandardOpenOption.READ,
+                    java.nio.file.StandardOpenOption.WRITE,
+                    LinkOption.NOFOLLOW_LINKS);
+              } catch (IOException e) {
+                // Not a FIFO after all, or gone: the open fails or returns on its own.
+                throw new java.io.UncheckedIOException(e);
+              }
+            },
+            command -> Thread.ofVirtual().start(command));
+    try {
+      try {
+        releasing.get(1, java.util.concurrent.TimeUnit.SECONDS);
+      } catch (java.util.concurrent.ExecutionException
+          | java.util.concurrent.TimeoutException notReleased) {
+        // The open below decides.
+      }
+      try {
+        opening.get(1, java.util.concurrent.TimeUnit.SECONDS).close();
+      } catch (java.util.concurrent.ExecutionException | IOException failedOrClosed) {
+        // Nothing to close, or closing a channel nobody reads.
+      } catch (java.util.concurrent.TimeoutException stillBlocked) {
+        abandon(opening);
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      abandon(opening);
+    } finally {
+      closeWhenOpened(releasing);
+    }
+  }
+
+  /** Counts {@code opening} as abandoned and closes its channel should it ever open. */
+  private static void abandon(
+      java.util.concurrent.CompletableFuture<java.nio.channels.FileChannel> opening) {
+    if (!opening.isDone()) {
+      ABANDONED_OPENS.incrementAndGet();
+    }
+    closeWhenOpened(opening);
+  }
+
+  private static void closeWhenOpened(
+      java.util.concurrent.CompletableFuture<java.nio.channels.FileChannel> opening) {
+    opening.thenAccept(
+        channel -> {
+          try {
+            channel.close();
+          } catch (IOException ignored) {
+            // Closing a channel nobody reads; nothing to report.
+          }
+        });
   }
 
   /** How many names the file has; 1 where the file system does not say. */
