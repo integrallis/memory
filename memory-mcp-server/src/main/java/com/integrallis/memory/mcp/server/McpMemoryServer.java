@@ -23,7 +23,7 @@ import com.integrallis.memory.mcp.MemoryResourceSpec;
 import com.integrallis.memory.mcp.MemoryResources;
 import com.integrallis.memory.mcp.MemoryToolSpec;
 import com.integrallis.memory.mcp.MemoryTools;
-import com.integrallis.memory.security.SecuredMemoryStore;
+import com.integrallis.memory.mcp.ToolAnswers;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServer;
@@ -66,8 +66,7 @@ public final class McpMemoryServer implements AutoCloseable {
   /** The implementation name the server reports at initialization. */
   public static final String NAME = "integrallis-memory";
 
-  private static final String NOT_PERMITTED = "Not permitted: ";
-  private static final String CANNOT = "Cannot do that: ";
+  private static final String NOT_PERMITTED = ToolAnswers.NOT_PERMITTED;
   private static final String MIME = "text/markdown";
 
   /**
@@ -210,17 +209,9 @@ public final class McpMemoryServer implements AutoCloseable {
     } else {
       try {
         answer = spec.call(arguments);
-        error = answer.startsWith(NOT_PERMITTED) || answer.startsWith(CANNOT);
-      } catch (SecuredMemoryStore.AccessDeniedException
-          | SecuredMemoryStore.ReadOnlyAttachmentException denied) {
-        answer = NOT_PERMITTED + denied.getMessage();
-        error = true;
+        error = ToolAnswers.isRefusal(answer);
       } catch (RuntimeException failed) {
-        answer =
-            CANNOT
-                + (failed.getMessage() == null
-                    ? failed.getClass().getSimpleName()
-                    : failed.getMessage());
+        answer = ToolAnswers.ofFailure(failed);
         error = true;
       } finally {
         afterCall();

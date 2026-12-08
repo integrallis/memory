@@ -53,4 +53,45 @@ class McpUndeclaredArgumentsTest {
 
     assertThat(text(result)).isEqualTo("[query, scopes]");
   }
+
+  /**
+   * A tool that throws answers in the tool's channel as an error result, worded as
+   * memory-mcp-server words it: a denial is {@code Not permitted: ...}, any other failure {@code
+   * Cannot do that: ...}. No catalog route throws past {@code MemoryTools.guarded}, so a spec that
+   * throws stands in for a host-built one.
+   */
+  @Test
+  void aToolThatThrowsAnswersAsAnErrorResult() {
+    var denied =
+        McpMemoryServer.callTool(
+            throwing(
+                new com.integrallis.memory.security.SecuredMemoryStore.AccessDeniedException(
+                    com.integrallis.memory.api.security.Principal.user("jordan", "acme"),
+                    "that record")),
+            Map.of(),
+            "jordan");
+    assertThat(denied.isError()).isTrue();
+    assertThat(text(denied)).startsWith("Not permitted: ");
+
+    var failed =
+        McpMemoryServer.callTool(
+            throwing(new UnsupportedOperationException("boom")), Map.of(), "jordan");
+    assertThat(failed.isError()).isTrue();
+    assertThat(text(failed)).isEqualTo("Cannot do that: boom");
+
+    var unnamed =
+        McpMemoryServer.callTool(throwing(new NullPointerException()), Map.of(), "jordan");
+    assertThat(unnamed.isError()).isTrue();
+    assertThat(text(unnamed)).isEqualTo("Cannot do that: NullPointerException");
+  }
+
+  private static MemoryToolSpec throwing(RuntimeException failure) {
+    return new MemoryToolSpec(
+        "memory_search",
+        "search",
+        List.of(),
+        args -> {
+          throw failure;
+        });
+  }
 }

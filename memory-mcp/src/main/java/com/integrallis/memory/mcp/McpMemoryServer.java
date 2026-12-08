@@ -40,8 +40,6 @@ import java.util.Objects;
  */
 public final class McpMemoryServer {
 
-  private static final String NOT_PERMITTED = "Not permitted: ";
-
   private final Memory memory;
   private final String tenant;
   private final String user;
@@ -143,7 +141,9 @@ public final class McpMemoryServer {
    * MemoryTools.declaredArgumentsOnly}) refuses it by name. Filtering here once dropped it
    * silently, so the agent was answered as though it had applied. A JSON null is an absent
    * argument. A call whose {@code userId} names anyone but {@code user} is refused before it runs
-   * (#610), as an error result in the tool's channel.
+   * (#610), as an error result in the tool's channel. A refusal the tool answers, and any failure
+   * it throws, are error results too, worded by {@link ToolAnswers} as memory-mcp-server words
+   * them.
    */
   static McpSchema.CallToolResult callTool(
       MemoryToolSpec spec, Map<String, Object> raw, String user) {
@@ -158,12 +158,14 @@ public final class McpMemoryServer {
     }
     var named = arguments.get("userId");
     if (named != null && !user.equals(String.valueOf(named))) {
-      return resultOf(NOT_PERMITTED + "this server acts for user " + user + ", not " + named, true);
+      return resultOf(
+          ToolAnswers.NOT_PERMITTED + "this server acts for user " + user + ", not " + named, true);
     }
     try {
-      return resultOf(spec.call(arguments), false);
-    } catch (Exception e) {
-      return resultOf("Error: " + e.getMessage(), false);
+      var answer = spec.call(arguments);
+      return resultOf(answer, ToolAnswers.isRefusal(answer));
+    } catch (RuntimeException failed) {
+      return resultOf(ToolAnswers.ofFailure(failed), true);
     }
   }
 

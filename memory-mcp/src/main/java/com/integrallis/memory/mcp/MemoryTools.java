@@ -123,7 +123,7 @@ public final class MemoryTools {
           var unknown = new java.util.TreeSet<>(args.keySet());
           unknown.removeAll(declared);
           if (!unknown.isEmpty()) {
-            return "Cannot do that: "
+            return ToolAnswers.CANNOT
                 + spec.name()
                 + " does not take "
                 + unknown
@@ -785,13 +785,13 @@ public final class MemoryTools {
     try {
       return body.get();
     } catch (SecuredMemoryStore.AccessDeniedException denied) {
-      return "Not permitted: " + denied.getMessage();
+      return ToolAnswers.NOT_PERMITTED + denied.getMessage();
     } catch (SecuredMemoryStore.ReadOnlyAttachmentException readOnly) {
       // The session's attachment to this scope is read-only (#23): said as a refusal the agent can
       // act on, not an exception that ends its turn.
-      return "Not permitted: " + readOnly.getMessage();
+      return ToolAnswers.NOT_PERMITTED + readOnly.getMessage();
     } catch (IllegalArgumentException | IllegalStateException invalid) {
-      return "Cannot do that: " + invalid.getMessage();
+      return ToolAnswers.CANNOT + invalid.getMessage();
     }
   }
 

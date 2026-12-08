@@ -104,6 +104,33 @@ class McpMemoryServerTest {
     }
   }
 
+  /**
+   * A refusal the catalog answers as text ({@code Cannot do that: ...}) reaches the client as an
+   * error result, as memory-mcp-server marks it: a client reading {@code isError} must not take a
+   * denial for success.
+   */
+  @Test
+  void aRefusalTheCatalogAnswersReachesTheClientAsAnError() {
+    try (var client = connect()) {
+      var refused =
+          client.callTool(
+              McpSchema.CallToolRequest.builder("memory_store")
+                  .arguments(
+                      Map.of("text", "Jordan likes tea.", "userId", "jordan", "scopes", "all"))
+                  .build());
+      assertThat(((McpSchema.TextContent) refused.content().getFirst()).text())
+          .startsWith("Cannot do that");
+      assertThat(refused.isError()).isTrue();
+
+      var stored =
+          client.callTool(
+              McpSchema.CallToolRequest.builder("memory_store")
+                  .arguments(Map.of("text", "Jordan likes tea.", "userId", "jordan"))
+                  .build());
+      assertThat(stored.isError()).isFalse();
+    }
+  }
+
   @Test
   void aStockMcpClientListsToolsAndResourcesAndCompletesARoundTrip() {
     try (var client = connect()) {
