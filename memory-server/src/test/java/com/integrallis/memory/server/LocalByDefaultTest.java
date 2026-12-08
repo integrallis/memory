@@ -55,6 +55,9 @@ class LocalByDefaultTest {
 
   static final List<String> OPENED = new CopyOnWriteArrayList<>();
 
+  /** When set, every local chat call fails, as a local model that cannot answer does. */
+  static volatile boolean localChatFails;
+
   /** A stub for every local model, and a hosted seam that fails the test if it is reached. */
   @TestConfiguration
   public static class LocalStubs {
@@ -90,6 +93,9 @@ class LocalByDefaultTest {
 
           @Override
           public String complete(String system, String user, int maxTokens) {
+            if (localChatFails) {
+              throw new IllegalStateException("local model unavailable");
+            }
             return "Ada | employer | one | Initech | Ada works at Initech.";
           }
         };
@@ -126,6 +132,7 @@ class LocalByDefaultTest {
   @BeforeEach
   void reset() {
     OPENED.clear();
+    localChatFails = false;
   }
 
   private static ConfigurableApplicationContext boot(String... properties) {
@@ -197,6 +204,52 @@ class LocalByDefaultTest {
     assertThat(HostedModels.constructed())
         .as("hosted clients constructed while facts ran on its default")
         .isEqualTo(before);
+  }
+
+  /**
+   * #394: hosted extraction is an explicit opt-in through {@code memory.server.facts.model}, and a
+   * local extractor that fails never falls back to a hosted one. Which extractor runs is decided
+   * once, in {@code MemoryServerConfig.factExtractor}: a local model gets a {@code
+   * LocalFactExtractor} and nothing else, and only a model named with a provider prefix reaches
+   * {@link HostedModels}. Both answers to a failed call are covered: extract nothing, or (with
+   * {@code memory.facts.fail-on-error}) refuse the write.
+   */
+  @Test
+  void aFailingLocalExtractorNeverReachesAHostedProvider() throws Exception {
+    for (var failOnError : List.of(false, true)) {
+      OPENED.clear();
+      localChatFails = true;
+      var before = HostedModels.constructed();
+      try (var context =
+          boot(
+              "--memory.server.facts.enabled=true",
+              "--memory.server.facts.model=" + StageModels.DEFAULT_FACTS,
+              "--memory.facts.fail-on-error=" + failOnError)) {
+        var stored =
+            send(
+                context,
+                "POST",
+                "/api/v1/memories",
+                "{\"text\":\"Ada works at Initech.\",\"memoryType\":\"semantic\","
+                    + "\"userId\":\"u\",\"authority\":\"AGENT\"}");
+        if (failOnError) {
+          assertThat(stored.statusCode()).as("fail-on-error refuses the write").isNotEqualTo(201);
+        } else {
+          assertThat(stored.statusCode()).isEqualTo(201);
+        }
+        var config = config(context);
+        assertThat(config.path("factsRoute").asString()).isEqualTo("modeljars/stub template=stub");
+        assertThat(config.path("factsCalls").asString())
+            .as("the local extractor was called and failed")
+            .isEqualTo("1");
+        assertThat(OPENED).containsExactly(StageModels.DEFAULT_FACTS);
+      }
+      assertThat(HostedModels.constructed())
+          .as(
+              "hosted clients constructed after local extraction failed (fail-on-error=%s)",
+              failOnError)
+          .isEqualTo(before);
+    }
   }
 
   @Test
