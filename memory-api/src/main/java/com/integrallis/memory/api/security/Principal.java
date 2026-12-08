@@ -16,6 +16,7 @@
 package com.integrallis.memory.api.security;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -34,9 +35,19 @@ import java.util.Set;
  * @param tenantId the tenant this principal belongs to — the hard isolation boundary
  * @param actsFor subject scopes this principal may act for (its own id is always implied)
  * @param clearance the highest sensitivity this principal may read
+ * @param onBehalfOf the user a service (a connector) or an agent says it acts for, when it names
+ *     one (#457, docs/proposals/credential-identity.md section 4.1). Separate from {@code actsFor},
+ *     which holds the subject scopes the principal may reach: a connector writing in a channel acts
+ *     in that channel's scope on behalf of the person who spoke. Nothing in access decisions reads
+ *     it; it says who the request was for
  */
 public record Principal(
-    String id, PrincipalType type, String tenantId, Set<String> actsFor, Sensitivity clearance) {
+    String id,
+    PrincipalType type,
+    String tenantId,
+    Set<String> actsFor,
+    Sensitivity clearance,
+    Optional<String> onBehalfOf) {
 
   public Principal {
     requireText(id, "id");
@@ -44,6 +55,14 @@ public record Principal(
     requireText(tenantId, "tenantId");
     actsFor = Set.copyOf(actsFor);
     Objects.requireNonNull(clearance, "clearance");
+    Objects.requireNonNull(onBehalfOf, "onBehalfOf");
+    onBehalfOf.ifPresent(user -> requireText(user, "onBehalfOf"));
+  }
+
+  /** A principal acting on behalf of no one but itself and the scopes it lists. */
+  public Principal(
+      String id, PrincipalType type, String tenantId, Set<String> actsFor, Sensitivity clearance) {
+    this(id, type, tenantId, actsFor, clearance, Optional.empty());
   }
 
   /** A user acting for themselves, with the default clearance. */
@@ -67,7 +86,12 @@ public record Principal(
   }
 
   public Principal withClearance(Sensitivity newClearance) {
-    return new Principal(id, type, tenantId, actsFor, newClearance);
+    return new Principal(id, type, tenantId, actsFor, newClearance, onBehalfOf);
+  }
+
+  /** This principal, acting on behalf of {@code user}. */
+  public Principal withOnBehalfOf(String user) {
+    return new Principal(id, type, tenantId, actsFor, clearance, Optional.of(user));
   }
 
   /** Whether this principal works on behalf of {@code subjectId}; its own id always qualifies. */

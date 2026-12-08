@@ -131,7 +131,8 @@ public class TaskRevertController {
   @PostMapping("/preview")
   public ResponseEntity<ApiResponse<Map<String, Object>>> preview(
       @com.integrallis.memory.server.api.RequestKeys(
-              checkedBy = "TaskRevertController.requireKnown: PREVIEW_FIELDS")
+              checkedBy = "TaskRevertController.requireKnown: PREVIEW_FIELDS",
+              partition = true)
           @RequestBody
           Map<String, Object> request) {
     requireKnown(request, PREVIEW_FIELDS, "preview");
@@ -151,7 +152,8 @@ public class TaskRevertController {
   @PostMapping("/apply")
   public ResponseEntity<ApiResponse<Map<String, Object>>> apply(
       @com.integrallis.memory.server.api.RequestKeys(
-              checkedBy = "TaskRevertController.requireKnown: APPLY_FIELDS")
+              checkedBy = "TaskRevertController.requireKnown: APPLY_FIELDS",
+              partition = true)
           @RequestBody
           Map<String, Object> request) {
     requireKnown(request, APPLY_FIELDS, "apply");

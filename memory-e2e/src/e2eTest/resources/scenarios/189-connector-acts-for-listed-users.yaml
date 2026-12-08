@@ -1,0 +1,57 @@
+name: connector-acts-for-listed-users
+source: "#457 S2 (docs/proposals/credential-identity.md sections 3.3, 4.3 and 11); before S2 a request could name the partition only, never the person a connector spoke for"
+story: >-
+  A Slack connector writes in its channels for the people its credential lists. A message Tom said
+  is written in #general with actingFor tom; a message attributed to someone the connector does not
+  act for is refused, on the write, the read and the event routes alike, and so is actingFor from a
+  credential that is not a service. Recording the connector as writer and Tom as author on the
+  record (the rest of ent-26) is author stamping, slice S4 (#460).
+# Synthetic functional fixture, not a benchmark. No model is involved.
+principals:
+  alice: {id: alice, type: user, tenants: [acme], authorities: [HUMAN]}
+  slack: {id: slack-connector, type: service, tenants: [acme], partitions: ["ch-*"], actsFor: [tom, priya], sources: [slack], authorities: [HUMAN, PIPELINE]}
+server:
+  env:
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
+    MEMORY_EVENTS_ENABLED: "true"
+  config:
+    identity: credential
+    facts: "false"
+steps:
+  - note: the connector writes what Tom said in #general
+    as: slack
+    remember: {scope: ch-general, actingFor: tom, source: slack, authority: HUMAN, text: "The demo moved to Friday."}
+    expect:
+      status: 201
+      fields: {data.scope: ch-general}
+  - as: slack
+    recall: {scope: ch-general, actingFor: priya, query: "When is the demo?", limit: 5}
+    expect:
+      status: 200
+      contains: ["Friday"]
+  - note: someone the connector does not act for is refused, and nothing is written
+    as: slack
+    remember: {scope: ch-general, actingFor: mallory, source: slack, authority: HUMAN, text: "The demo is cancelled."}
+    expect:
+      status: 403
+  - as: slack
+    request: {method: GET, path: "/api/v1/records?scope=ch-general&actingFor=mallory"}
+    expect:
+      status: 403
+      excludes: ["Friday"]
+  - as: slack
+    event: {scope: ch-general, actingFor: mallory, source: slack, subject: demo, predicate: "date.*", reason: corrected, authority: PIPELINE}
+    expect:
+      status: 403
+  - note: a user credential cannot name actingFor
+    as: alice
+    remember: {scope: alice, actingFor: tom, authority: HUMAN, text: "Alice as Tom."}
+    expect:
+      status: 403
+  - as: slack
+    recall: {scope: ch-general, query: "demo", limit: 5}
+    expect:
+      status: 200
+      contains: ["Friday"]
+      excludes: ["cancelled"]

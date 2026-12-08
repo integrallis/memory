@@ -15,6 +15,8 @@
  */
 package com.integrallis.memory.server.api;
 
+import com.integrallis.memory.server.access.IdentityFields;
+import com.integrallis.memory.server.access.RequestIdentity;
 import com.integrallis.memory.server.api.dto.ApiResponse;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -46,6 +48,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Refuses request-body fields a route does not take (#244, #471).
@@ -62,7 +65,9 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>a {@code Map} body refuses any key its {@link RequestKeys} does not list, or leaves the
  *       check to the handler that {@link RequestKeys#checkedBy()} names;
  *   <li>a record's {@link BodyFields#ignored()} components, bound but not applied, are accepted and
- *       named in the {@value #HEADER} header and appended to the response message.
+ *       named in the {@value #HEADER} header and appended to the response message;
+ *   <li>a route that takes {@code userId} also takes {@code scope}, its partition, and {@code
+ *       actingFor}, read here before any of the checks above (#457, {@link IdentityFields}).
  * </ul>
  */
 @RestControllerAdvice
@@ -105,8 +110,9 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
       Type targetType,
       Class<? extends HttpMessageConverter<?>> converterType)
       throws IOException {
-    var bytes = message.getBody().readAllBytes();
-    var tree = tree(bytes);
+    var read = message.getBody().readAllBytes();
+    var tree = tree(read);
+    var bytes = aliasPartition(parameter, targetType, tree) ? json.writeValueAsBytes(tree) : read;
     if (isRecord(targetType)) {
       var type = (Class<?>) targetType;
       var unknown = new TreeSet<String>();
@@ -159,6 +165,65 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
         return headers;
       }
     };
+  }
+
+  /**
+   * Reads the partition and acting-for fields of a route that takes {@code userId} (#457, {@link
+   * IdentityFields}): {@code scope} is read as {@code userId}, a disagreement between them is a
+   * 400, and {@code actingFor} is checked against the credential and kept for the principal. Both
+   * are removed from the body, so the route binds the partition as its {@code userId} and sees
+   * neither. A route that gives {@code scope} a meaning of its own is left as it is.
+   *
+   * @return whether {@code tree} was changed and must be re-serialized
+   */
+  private static boolean aliasPartition(MethodParameter parameter, Type targetType, JsonNode tree) {
+    if (!(tree instanceof ObjectNode body) || !takesPartition(parameter, targetType)) {
+      return false;
+    }
+    var changed = false;
+    var scope = body.get(IdentityFields.SCOPE);
+    if (scope != null && (scope.isString() || scope.isNull())) {
+      var userId = body.get(IdentityFields.USER_ID);
+      var partition =
+          IdentityFields.partition(
+              userId != null && userId.isString() ? userId.asString() : null,
+              scope.isString() ? scope.asString() : null);
+      body.remove(IdentityFields.SCOPE);
+      if (partition != null) {
+        body.put(IdentityFields.USER_ID, partition);
+      }
+      changed = true;
+    }
+    var actingFor = body.get(IdentityFields.ACTING_FOR);
+    if (actingFor != null && (actingFor.isString() || actingFor.isNull())) {
+      RequestIdentity.current().actingFor(actingFor.isString() ? actingFor.asString() : null);
+      body.remove(IdentityFields.ACTING_FOR);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /**
+   * Whether a route's body takes {@code userId} as the partition: a record with a {@code userId}
+   * component, a map whose {@link RequestKeys} list it or whose handler check declares it ({@link
+   * RequestKeys#partition()}), in each case without a {@code scope} of its own.
+   */
+  static boolean takesPartition(MethodParameter parameter, Type targetType) {
+    if (isRecord(targetType)) {
+      var components = componentsOf((Class<?>) targetType);
+      return components.contains(IdentityFields.USER_ID)
+          && !components.contains(IdentityFields.SCOPE);
+    }
+    var keys = keysOf(parameter);
+    if (keys == null) {
+      return false;
+    }
+    var listed = Set.of(keys.value());
+    if (listed.contains(IdentityFields.SCOPE)) {
+      return false;
+    }
+    return listed.contains(IdentityFields.USER_ID)
+        || (!keys.checkedBy().isEmpty() && keys.partition());
   }
 
   /**

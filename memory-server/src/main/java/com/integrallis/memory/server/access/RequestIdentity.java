@@ -45,6 +45,11 @@ import org.springframework.web.context.request.RequestContextHolder;
  *   <li>{@code authority} must be in {@code authorities}.
  * </ul>
  *
+ * <p>{@code scope} names the partition and {@code userId} is its alias (#457 S2, {@link
+ * IdentityFields}); the routes receive the partition either names as their {@code userId}. {@code
+ * actingFor} is taken only from a service credential, and only for a user its {@code actsFor}
+ * lists; it becomes the principal's {@code onBehalfOf} ({@link #actingFor}).
+ *
  * <p>A field that would widen the credential is {@link IdentityRefused} (403) and names nothing it
  * found; whether a partition exists is never looked at. A request field naming an author is refused
  * on every route already (unknown body fields are a 400, #471).
@@ -263,10 +268,63 @@ public final class RequestIdentity {
   }
 
   /**
+   * Checks the request's {@code actingFor} against the credential and keeps it for {@link
+   * #principal}, which carries it as {@code onBehalfOf}. Called where the field is read ({@code
+   * BodyFieldsAdvice}, {@code QueryParametersGate}), so it is checked on every route that takes it,
+   * whether or not that route goes on to build a principal.
+   *
+   * <p>Under asserted identity the request names the user, as it names every other identity, and
+   * nothing is checked. Under a credential only a SERVICE credential acts for a user, and only for
+   * one its {@code actsFor} lists.
+   *
+   * @param named the field as sent; null or blank when absent, which keeps nothing
+   * @throws IdentityRefused for a credential that is not a service, or a user it may not act for
+   * @throws IdentityFields.Conflict when the request already named a different user
+   */
+  public void actingFor(String named) {
+    if (named == null || named.isBlank()) {
+      return;
+    }
+    if (!binding.asserted()) {
+      if (binding.type() != PrincipalType.SERVICE) {
+        throw new IdentityRefused("only a service credential may name actingFor");
+      }
+      if (!CallerBinding.allows(binding.actsFor(), named)) {
+        throw new IdentityRefused("this credential may not act for that user");
+      }
+    }
+    var attributes = RequestContextHolder.getRequestAttributes();
+    if (attributes == null) {
+      return;
+    }
+    var earlier =
+        attributes.getAttribute(
+            IdentityFields.ACTING_FOR_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
+    if (earlier != null && !earlier.equals(named)) {
+      throw new IdentityFields.Conflict("actingFor is named twice with different values");
+    }
+    attributes.setAttribute(
+        IdentityFields.ACTING_FOR_ATTRIBUTE, named, RequestAttributes.SCOPE_REQUEST);
+  }
+
+  /** The {@code actingFor} {@link #actingFor} checked on this request, if any. */
+  private static Optional<String> checkedActingFor() {
+    var attributes = RequestContextHolder.getRequestAttributes();
+    if (attributes == null) {
+      return Optional.empty();
+    }
+    return Optional.ofNullable(
+            attributes.getAttribute(
+                IdentityFields.ACTING_FOR_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST))
+        .map(String.class::cast);
+  }
+
+  /**
    * Who a request acts as. Under asserted identity, the user its {@code userId} names, or the agent
    * its {@code agentId} names acting for that user, as every route built it before S1. Under a
    * credential, the credential's principal, acting for the partition the request names, through the
-   * agent {@link #agent} allows.
+   * agent {@link #agent} allows. Either way it acts on behalf of the user the request's {@code
+   * actingFor} named, when it named one ({@link #actingFor}).
    *
    * @param tenant the tenant {@link #tenant} answered
    * @param userId the partition the request names
@@ -275,6 +333,11 @@ public final class RequestIdentity {
    * @throws IllegalArgumentException when {@code userId} is blank
    */
   public Principal principal(String tenant, String userId, String agentId) {
+    var principal = unattributed(tenant, userId, agentId);
+    return checkedActingFor().map(principal::withOnBehalfOf).orElse(principal);
+  }
+
+  private Principal unattributed(String tenant, String userId, String agentId) {
     if (binding.asserted()) {
       return agentId == null || agentId.isBlank()
           ? Principal.user(userId, tenant)
