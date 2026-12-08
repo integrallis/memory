@@ -391,6 +391,17 @@ class RetrievalSwitchesTest {
         assertThat(run.err()).as(args.toString()).contains("--rerank=" + value);
       }
     }
+    // A padded true/false (a value read from a file or a CRLF script) is not taken by picocli as
+    // the flag's value either, so it is refused too rather than read as the query (review of #639).
+    for (var value : List.of(" false", "false ", "false\r", "TRUE\r")) {
+      var run = memory("recall", "--rerank", value, "-o", "json");
+      assertThat(run.exit()).as("[" + value + "] " + run.out() + run.err()).isEqualTo(2);
+      assertThat(run.err()).as("[" + value + "]").contains("--rerank=" + value);
+    }
+    // Before the subcommand there is no query: the refusal does not claim one.
+    var beforeCommand = memory("--rerank", "no", "config", "-o", "json");
+    assertThat(beforeCommand.exit()).isEqualTo(2);
+    assertThat(beforeCommand.err()).contains("--rerank=no").doesNotContain("query");
     assertThat(opens).as("the reranker is never opened").hasValue(0);
     assertThat(reranker.calls).hasValue(0);
 
