@@ -158,11 +158,11 @@ through `POST /api/v1/memories` with its fields under `metadata`, and only those
 `taskId`, `progress` (`open`, `in-progress`, `done`), `blockedBy`, `blocks`; `skill` takes `skill`,
 `trigger`; `decision` takes `rationale`, `derivedFrom`; `identity` takes `aspect`. Any other key, or
 metadata on any other type, is 400. A task's progress was `metadata.status` before #614; for one
-more release `metadata.status` holding `open`, `in-progress` or `done` is still accepted and stored
-as `progress`, and a server started on a store written before then moves its tasks' progress to
-`progress` once (`taskProgressMigrated` on `/api/v1/config`). A task's top-level `status` is its
-authored lifecycle (`draft`, `stable`, `deprecated`), as on any record; it cannot be sent together
-with `metadata.status`. `PUT /api/v1/memories/{type}/{id}` keeps the old version's
+more release `metadata.status` is still accepted on a task and read as `metadata.progress` (in an
+update it wins over the progress the old version carries; empty clears the progress). Sending both
+with different values is 400. Tasks stored before then are not rewritten: their progress stays
+under `status` and the task views read it as progress. A task's top-level `status` is its authored
+lifecycle (`draft`, `stable`, `deprecated`), as on any record. `PUT /api/v1/memories/{type}/{id}` keeps the old version's
 fields and replaces those named; an empty value removes one. Every view below takes `userId`,
 optional `namespace`, `agentId` and `asOf` (an ISO-8601 instant), is assembled from the records the
 caller may read, and lists what it could not read under `problems`.

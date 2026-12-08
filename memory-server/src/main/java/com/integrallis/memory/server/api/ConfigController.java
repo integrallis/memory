@@ -721,9 +721,6 @@ public class ConfigController {
     // memory.server.retrieval.exclude-stale (excludeStale) recall also leaves a stale memory out
     // at read time, and the description says so.
     config.put("excludeStale", String.valueOf(memory.engine().excludeStale()));
-    // #614 item 2: task records moved from status to their own progress key when this server
-    // started; 0 when the store was migrated before, -1 when this process did not run it.
-    config.put("taskProgressMigrated", String.valueOf(memory.engine().taskProgressMigrated()));
     config.put(
         "authoredLifecycle",
         com.integrallis.memory.core.LifecycleMaintenance.describeAuthoredLifecycle(

@@ -24,8 +24,6 @@ import com.integrallis.memory.api.model.AuthoredStatus;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.query.RetrievalSettings;
-import com.integrallis.memory.api.temporal.InvalidationClaim;
-import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.core.types.AgentTypes;
 import com.integrallis.memory.core.types.TaskGraph;
 import com.integrallis.memory.store.embedded.BruteForceVectorIndex;
@@ -126,39 +124,62 @@ class TaskProgressKeyTest {
   }
 
   @Test
-  void storedTasksAreMigratedOnceAndOnlyTheirProgressMoves() {
-    // Stored before the key existed, through the direct write: a current task, a closed one, a
-    // task whose status is an authored lifecycle, and a note whose status is not a task's.
-    store.remember(task("old-open", Map.of("status", "in-progress")), vector());
-    store.remember(task("old-closed", Map.of("status", "done")), vector());
-    store.invalidate(
-        SCOPE, "old-closed", InvalidationClaim.of(T1, InvalidationReason.RETRACTED, "jordan", T1));
+  void aStoredLegacyTaskIsNotRewrittenAndIsReadAsProgress() {
+    // Stored before the key existed, through the direct write: a progress value, a lifecycle
+    // value, and a value that is neither.
+    store.remember(task("old-progress", Map.of("status", "in-progress")), vector());
     store.remember(task("old-lifecycle", Map.of("status", "deprecated")), vector());
-    store.remember(
-        MemoryRecord.create(
-            "note", SCOPE, "semantic", "The runbook is a draft.", Map.of("status", "draft"), T0),
-        vector());
-    // Read before migrating: the board reads the legacy key.
-    assertThat(TaskGraph.of(store.records(SCOPE), T0).task("old-open").orElseThrow().status())
-        .isEqualTo(TaskGraph.Status.IN_PROGRESS);
+    store.remember(task("old-unreadable", Map.of("status", "blocked")), vector());
 
-    assertThat(store.migrateTaskProgress()).isEqualTo(2);
-
-    assertThat(store.get(SCOPE, "old-open").orElseThrow().metadata())
-        .containsEntry(TaskGraph.PROGRESS_KEY, "in-progress")
-        .doesNotContainKey("status");
-    var closed = store.get(SCOPE, "old-closed").orElseThrow();
-    assertThat(closed.metadata()).containsEntry(TaskGraph.PROGRESS_KEY, "done");
-    assertThat(closed.validity().isOpenValidity()).isFalse();
-    assertThat(store.get(SCOPE, "old-lifecycle").orElseThrow().metadata())
-        .containsEntry("status", "deprecated")
+    assertThat(store.get(SCOPE, "old-progress").orElseThrow().metadata())
+        .containsEntry("status", "in-progress")
         .doesNotContainKey(TaskGraph.PROGRESS_KEY);
-    assertThat(store.get(SCOPE, "note").orElseThrow().metadata()).containsEntry("status", "draft");
-    assertThat(TaskGraph.of(store.records(SCOPE), T0).task("old-open").orElseThrow().status())
+    var board = TaskGraph.of(store.records(SCOPE), T1);
+    assertThat(board.task("old-progress").orElseThrow().status())
         .isEqualTo(TaskGraph.Status.IN_PROGRESS);
+    assertThat(board.task("old-lifecycle").orElseThrow().status()).isEqualTo(TaskGraph.Status.OPEN);
+    assertThat(board.task("old-unreadable")).isEmpty();
+    assertThat(board.problems())
+        .anySatisfy(p -> assertThat(p.recordId()).isEqualTo("old-unreadable"));
+  }
 
-    // Once: a second run finds the marker and moves nothing, even a task planted since.
-    store.remember(task("later", Map.of("status", "open")), vector());
-    assertThat(store.migrateTaskProgress()).isZero();
+  @Test
+  void aSupersedingReplacementGivenTheLegacyStatusStoresProgress() {
+    admit(task("rotate", Map.of(TaskGraph.PROGRESS_KEY, "open")));
+    store.supersede(
+        SCOPE,
+        "rotate",
+        store.get(SCOPE, "rotate").orElseThrow().contentHash(),
+        MemoryRecord.create(
+            "rotate-2",
+            SCOPE,
+            AgentTypes.TASK,
+            "Task rotate, done.",
+            Map.of("authority", "HUMAN", "taskId", "rotate", "status", "done"),
+            T1),
+        vector(),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T1,
+        "jordan",
+        MemoryStore.CandidateAccess.system("test"));
+    assertThat(store.get(SCOPE, "rotate-2").orElseThrow().metadata())
+        .containsEntry(TaskGraph.PROGRESS_KEY, "done")
+        .doesNotContainKey("status");
+  }
+
+  @Test
+  void theImportEntryPointGivenTheLegacyStatusStoresProgress() {
+    // admitForSupersession is the admission OKF import's superseding readings go through.
+    store.admitForSupersession(
+        task("imported", Map.of("status", "done")),
+        vector(),
+        AdmissionSettings.defaults(),
+        T0,
+        store.erasureEpoch(SCOPE),
+        MemoryStore.CandidateAccess.system("test"));
+    assertThat(store.get(SCOPE, "imported").orElseThrow().metadata())
+        .containsEntry(TaskGraph.PROGRESS_KEY, "done")
+        .doesNotContainKey("status");
   }
 }

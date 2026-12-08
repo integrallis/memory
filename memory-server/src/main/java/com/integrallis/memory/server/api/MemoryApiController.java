@@ -763,9 +763,15 @@ public class MemoryApiController {
     // into a new version; the engine stamps it again. New text carries neither the old version's
     // trust nor its verifications (#515 review): it is believed as far as the request's own
     // credential earns, as a create is, and nobody has verified it yet. The same text keeps both.
+    // An inherited field under an earlier release's key moves to its current one first (#614 item
+    // 2): a task stored with its progress under status keeps it as progress, apart from a
+    // lifecycle status this request may set.
     var metadata =
         com.integrallis.memory.api.provenance.EngineProvenance.forNewVersion(
-            old.metadata(), old.content(), request.text());
+            com.integrallis.memory.core.types.AgentTypes.withCurrentKeys(
+                old.typeId(), old.metadata()),
+            old.content(),
+            request.text());
     if (!request.text().equals(old.content())) {
       // A record held below REPORTED stays held: the new text keeps the lower trust (#529).
       trustCredentials
@@ -1780,14 +1786,13 @@ public class MemoryApiController {
               + com.integrallis.memory.core.types.AgentTypes.ids()
               + " take metadata, each with its own fields");
     }
-    // For one release a task's progress may still be given as metadata.status (#614 item 2); the
-    // store moves it to its own key at admission.
+    // For one release a task's progress may still be given as metadata.status (#614 item 2): it
+    // is read as metadata.progress here, before the merge, so it wins over the progress the old
+    // version carries, an empty one clears the progress (not the lifecycle), and it never meets
+    // a top-level status, which is the lifecycle.
+    given = asCurrentFields(typeId, given);
     var unknown = new java.util.TreeSet<>(given.keySet());
     fields.forEach(unknown::remove);
-    unknown.removeIf(
-        key ->
-            com.integrallis.memory.core.types.AgentTypes.currentKeyOf(typeId, key, given.get(key))
-                .isPresent());
     if (!unknown.isEmpty()) {
       throw new IllegalArgumentException(
           "metadata "
@@ -1799,15 +1804,6 @@ public class MemoryApiController {
               + " takes "
               + fields);
     }
-    if (given.containsKey(AuthoredStatus.KEY)
-        && request.status() != null
-        && !request.status().isBlank()) {
-      // metadata.status is a task's progress, accepted for one release (#614 item 2), and the
-      // top-level status its authored lifecycle (#58): both would be written to the one key.
-      throw new IllegalArgumentException(
-          "metadata.status is a task's progress, accepted for one more release; send it as"
-              + " metadata.progress when the top-level status (the authored lifecycle) is given");
-    }
     given.forEach(
         (key, value) -> {
           if (value == null || value.isBlank()) {
@@ -1818,6 +1814,37 @@ public class MemoryApiController {
             metadata.put(key, value.strip());
           }
         });
+  }
+
+  /**
+   * A request's type fields with a field given under an earlier release's key renamed to its
+   * current one (#614 item 2): on a task, metadata.status is metadata.progress, whatever its value,
+   * so an unreadable value is refused as a progress and an empty one clears the progress. Both
+   * given, with different values, is a 400: the request would say two things.
+   */
+  private static Map<String, String> asCurrentFields(String typeId, Map<String, String> given) {
+    if (!com.integrallis.memory.core.types.AgentTypes.TASK.equals(typeId)
+        || !given.containsKey(com.integrallis.memory.core.types.TaskGraph.LEGACY_PROGRESS_KEY)) {
+      return given;
+    }
+    var legacy = given.get(com.integrallis.memory.core.types.TaskGraph.LEGACY_PROGRESS_KEY);
+    var current = given.get(com.integrallis.memory.core.types.TaskGraph.PROGRESS_KEY);
+    if (current != null && !java.util.Objects.equals(strip(current), strip(legacy))) {
+      throw new IllegalArgumentException(
+          "metadata.status (a task's progress, accepted for one more release) and metadata."
+              + com.integrallis.memory.core.types.TaskGraph.PROGRESS_KEY
+              + " give different values; send "
+              + com.integrallis.memory.core.types.TaskGraph.PROGRESS_KEY
+              + " only");
+    }
+    var out = new java.util.LinkedHashMap<>(given);
+    out.remove(com.integrallis.memory.core.types.TaskGraph.LEGACY_PROGRESS_KEY);
+    out.put(com.integrallis.memory.core.types.TaskGraph.PROGRESS_KEY, legacy);
+    return out;
+  }
+
+  private static String strip(String value) {
+    return value == null ? "" : value.strip();
   }
 
   private static void putLifecycle(Map<String, String> metadata, MemoryRequest request) {

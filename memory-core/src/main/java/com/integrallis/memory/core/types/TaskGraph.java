@@ -81,8 +81,9 @@ public final class TaskGraph {
   /**
    * The key task progress was kept under before {@link #PROGRESS_KEY} (#614 item 2), shared with
    * the authored lifecycle. For one release a progress value under it is accepted on input and
-   * moved to {@link #PROGRESS_KEY} at admission, stored tasks are migrated once ({@code
-   * MemoryStore.migrateTaskProgress}), and the board reads it on a task that has no progress yet.
+   * moved to {@link #PROGRESS_KEY} at admission. Stored tasks are not rewritten (owner decision on
+   * #660): a task stored before the key keeps its progress here, and {@link #progressOf}, the one
+   * place progress is read, maps it.
    */
   public static final String LEGACY_PROGRESS_KEY = "status";
 

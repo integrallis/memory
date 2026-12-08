@@ -96,11 +96,9 @@ class TaskStatusValidationHttpTest {
         .andExpect(jsonPath("$.error", Matchers.containsString("open, in-progress or done")));
     task("task-a", Map.of("taskId", "rotate", "status", "banana"), null)
         .andExpect(status().isBadRequest());
-    // metadata.status (progress, for one release) with a top-level status (lifecycle) would both
-    // land on one key.
-    task("task-a", Map.of("taskId", "rotate", "status", "open"), "deprecated")
+    task("task-a", Map.of("taskId", "rotate", "status", "open", "progress", "done"), null)
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.error", Matchers.containsString("metadata.progress")));
+        .andExpect(jsonPath("$.error", Matchers.containsString("different values")));
   }
 
   /**
@@ -144,12 +142,85 @@ class TaskStatusValidationHttpTest {
         .andExpect(jsonPath("$.data.metadata.progress").value("done"));
   }
 
-  @Test
-  void configReportsTheMigration() throws Exception {
-    mvc.perform(
-            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
-                "/api/v1/config"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.taskProgressMigrated").value("0"));
+  private String id(org.springframework.test.web.servlet.ResultActions created) throws Exception {
+    return json.readTree(created.andReturn().getResponse().getContentAsString())
+        .at("/data/id")
+        .asString();
   }
+
+  private org.springframework.test.web.servlet.ResultActions update(
+      String user, String id, Map<String, String> metadata, String topLevelStatus)
+      throws Exception {
+    var body = new LinkedHashMap<String, Object>();
+    body.put("userId", user);
+    body.put("memoryType", "task");
+    body.put("text", "Rotate the signing key.");
+    body.put("authority", "AGENT");
+    body.put("metadata", metadata);
+    if (topLevelStatus != null) {
+      body.put("status", topLevelStatus);
+    }
+    return mvc.perform(
+        put("/api/v1/memories/task/" + id)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(json.writeValueAsString(body)));
+  }
+
+  /**
+   * Review of #660 (B1): the legacy metadata.status given in an update is the task's progress, and
+   * wins over the progress the old version carries; before, the inherited progress stayed and the
+   * request's status was refused as a lifecycle value.
+   */
+  @Test
+  void aLegacyStatusInAnUpdateSetsProgressOverTheInheritedOne() throws Exception {
+    var id = id(task("task-d", Map.of("taskId", "rotate", "progress", "open"), null));
+    update("task-d", id, Map.of("status", "done"), null)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.metadata.progress").value("done"))
+        .andExpect(jsonPath("$.data.metadata.status").doesNotExist());
+  }
+
+  /**
+   * Review of #660 (B1): a task stored with its progress under the legacy key keeps its lifecycle
+   * and progress apart through an update that sets the lifecycle; an empty legacy status clears the
+   * progress, not the lifecycle.
+   */
+  @Test
+  void anUpdateKeepsLifecycleAndInheritedLegacyProgressApart() throws Exception {
+    var scope = com.integrallis.memory.api.model.MemoryScope.of("default", "task-e");
+    memory
+        .engine()
+        .remember(
+            com.integrallis.memory.api.model.MemoryRecord.create(
+                "legacy-e",
+                scope,
+                "task",
+                "Rotate the signing key.",
+                Map.of("taskId", "rotate", "status", "in-progress", "authority", "HUMAN"),
+                java.time.Instant.parse("2026-12-01T00:00:00Z")),
+            new float[] {1, 0, 0, 0, 0, 0, 0, 0});
+
+    var updated =
+        update("task-e", "legacy-e", Map.of(), "deprecated")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("deprecated"))
+            .andExpect(jsonPath("$.data.metadata.progress").value("in-progress"));
+    var next = id(updated);
+
+    update("task-e", next, Map.of("status", ""), null)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.metadata.progress").doesNotExist())
+        .andExpect(jsonPath("$.data.status").value("deprecated"));
+  }
+
+  /** metadata.status (progress) and the top-level status (lifecycle) now land on separate keys. */
+  @Test
+  void aLegacyStatusAndATopLevelStatusAreBothKept() throws Exception {
+    task("task-f", Map.of("taskId", "rotate", "status", "open"), "deprecated")
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.metadata.progress").value("open"))
+        .andExpect(jsonPath("$.data.status").value("deprecated"));
+  }
+
+  @Autowired private com.integrallis.memory.facade.Memory memory;
 }
