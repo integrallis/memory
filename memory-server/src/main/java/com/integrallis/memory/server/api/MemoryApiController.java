@@ -1036,19 +1036,23 @@ public class MemoryApiController {
       MemoryScope scope,
       List<MemoryRecord> page,
       com.integrallis.memory.api.query.RecallManifest manifest,
-      com.integrallis.memory.core.RecallTrace trace) {}
+      com.integrallis.memory.core.RecallTrace trace,
+      Instant believedAt) {}
 
   /**
    * The page as responses: each with its {@code explain} (#71) when the request asked for it, so a
    * per-signal rank and score is given only for a result the caller is served.
    */
   private List<MemoryResponse> responses(Searched searched) {
+    // Marked stale as of the instant the search believed at (#612), not as of now: a search as of
+    // before a memory's staleAfter serves it, and must not mark it stale.
+    var at = searched.believedAt();
     return searched.page().stream()
         .map(
             record ->
                 searched.trace() == null
-                    ? toResponse(record)
-                    : toResponse(record).withExplain(searched.trace().explanation(record.id())))
+                    ? toResponse(record, at)
+                    : toResponse(record, at).withExplain(searched.trace().explanation(record.id())))
         .toList();
   }
 
@@ -1198,7 +1202,9 @@ public class MemoryApiController {
               // The route's page and filters are already in the hash: recallWithManifest's context.
               manifest.requestHash());
     }
-    return new Searched(who, scope, selected, manifest, trace);
+    // The valid-time instant the recall read at: a replay's is the recorded manifest's.
+    var believedAt = manifest != null ? manifest.validAt() : filter.validAt().orElse(Instant.now());
+    return new Searched(who, scope, selected, manifest, trace, believedAt);
   }
 
   // ------------------------------------------------------------------
@@ -1740,8 +1746,15 @@ public class MemoryApiController {
   }
 
   private MemoryResponse toResponse(MemoryRecord record) {
-    // Marked stale under memory.server.retrieval.exclude-stale (#58); unmarked while it is off.
-    return MemoryResponse.rendering(memory.engine().excludeStale()).apply(record);
+    return toResponse(record, Instant.now());
+  }
+
+  /**
+   * Marked stale as of {@code believedAt} under memory.server.retrieval.exclude-stale (#58, #612);
+   * unmarked while it is off.
+   */
+  private MemoryResponse toResponse(MemoryRecord record, Instant believedAt) {
+    return MemoryResponse.rendering(memory.engine().excludeStale(), believedAt).apply(record);
   }
 
   /**

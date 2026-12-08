@@ -1,0 +1,32 @@
+name: retried-retraction-lands-no-claim
+source: "#612 (follow-up of #503): re-retracting a retired record is a no-op, so a client retrying a DELETE neither grows the record's claims nor reaches memory.server.claims.max-per-record; /api/v1/config reports the limit and no refusal"
+story: >-
+  A client keeps retracting the same badge number. The first DELETE closes the record with a
+  RETRACTED claim; every retry lands nothing, because the record already holds that retraction. With
+  the limit at 2, the retries stay 200, the record holds one claim, and /config counts no refusal.
+  Before #612 each retry landed one more claim, and the third was refused with a 409.
+# Synthetic functional fixture. No REST route now grows one record's claims past one retraction;
+# the refusal at the limit is covered by ClaimLimitHttpTest (claims landed through the engine) and
+# ClaimLimitTest.
+server:
+  env:
+    MEMORY_CLAIMS_MAX_PER_RECORD: "2"
+  config:
+    embedder: gemma
+    facts: "false"
+steps:
+  - remember: {userId: kai, authority: HUMAN, source: chat, text: "Kai's badge number is 4471."}
+    save: {badge: data.id}
+  - delete: {id: "${badge}", userId: kai}
+    expect: {status: 200}
+  - delete: {id: "${badge}", userId: kai}
+    expect: {status: 200}
+  - note: a third retraction would have passed the limit of 2 before #612; it lands nothing now
+    delete: {id: "${badge}", userId: kai}
+    expect: {status: 200}
+  - get: {id: "${badge}", userId: kai}
+    expect:
+      count: {data.invalidations: 1}
+  - config: {}
+    expect:
+      fields: {data.claimsMaxPerRecord: "2", data.claimLimitRefusals: "0"}
