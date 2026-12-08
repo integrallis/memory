@@ -86,6 +86,20 @@ public class ProjectionController {
   private static final Pattern PROJECTION_FILE =
       Pattern.compile("^(history/)?[A-Za-z0-9_][A-Za-z0-9._-]*\\.md$");
 
+  /**
+   * PENDING OWNER DECISION (#623): the most retractions one sync may make unless the request
+   * confirms them with {@link #CONFIRM_FIELD}. Counted before anything is written, as the record
+   * files the sent {@code index.md} lists that are absent from {@code files}, which is what this
+   * route reads as deletions ({@code DeletionEvidence.INDEX}). Proposed: 10.
+   */
+  static final int MAX_UNCONFIRMED_RETRACTIONS = 10;
+
+  /**
+   * PENDING OWNER DECISION (#623): the request field that confirms a sync retracting more than
+   * {@link #MAX_UNCONFIRMED_RETRACTIONS} records. Must equal {@link SyncCommand}'s component name.
+   */
+  static final String CONFIRM_FIELD = "allowMassRetract";
+
   private final Memory memory;
   private final ProjectionWriteBackSwitch writeBack;
 
@@ -103,9 +117,15 @@ public class ProjectionController {
    * @param agentId the agent syncing on the user's behalf, if any (#83): its new files become its
    *     own memories
    * @param files the caller's projection directory: relative path to text, empty when not rendered
+   * @param allowMassRetract true to let this sync retract more than {@link
+   *     #MAX_UNCONFIRMED_RETRACTIONS} records (#623, pending an owner decision)
    */
   public record SyncCommand(
-      String userId, String namespace, String agentId, Map<String, String> files) {}
+      String userId,
+      String namespace,
+      String agentId,
+      Map<String, String> files,
+      Boolean allowMassRetract) {}
 
   /** The caller's projection directory synced with its scope (#15); see the class javadoc. */
   @PostMapping("/sync")
@@ -142,6 +162,25 @@ public class ProjectionController {
         throw new IllegalArgumentException(
             "a projection file is name.md or history/name.md, not " + path);
       }
+    }
+    // A mass retraction must be confirmed (#623): the sent index is this route's only evidence
+    // of a deletion, so a body holding index.md alone would otherwise retract every record it
+    // lists. Counted before anything is written; history/ files are restored, never retracted.
+    var retractions =
+        com.integrallis.memory.core.projection.RenderState.listed(files).stream()
+            .filter(path -> !path.startsWith("history/") && !files.containsKey(path))
+            .count();
+    if (retractions > MAX_UNCONFIRMED_RETRACTIONS
+        && !Boolean.TRUE.equals(command.allowMassRetract())) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(
+              ApiResponse.error(
+                  retractions
+                      + " record files are listed in index.md and missing from files, more than the "
+                      + MAX_UNCONFIRMED_RETRACTIONS
+                      + " one sync retracts unconfirmed; send \""
+                      + CONFIRM_FIELD
+                      + "\": true to retract them. Nothing was written"));
     }
     // The agent the credential acts through: an agent credential's own, named or not.
     var agentId = identity.agent(command.agentId());

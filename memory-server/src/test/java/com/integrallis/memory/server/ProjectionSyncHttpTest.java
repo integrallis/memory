@@ -98,9 +98,17 @@ class ProjectionSyncHttpTest {
   }
 
   private JsonNode sync(String user, Map<String, String> files, int status) throws Exception {
+    return sync(user, files, status, null);
+  }
+
+  private JsonNode sync(String user, Map<String, String> files, int status, Boolean confirm)
+      throws Exception {
     var body = new LinkedHashMap<String, Object>();
     body.put("userId", user);
     body.put("files", files);
+    if (confirm != null) {
+      body.put("allowMassRetract", confirm);
+    }
     var response =
         mvc.perform(
                 post("/api/v1/projection/sync")
@@ -193,5 +201,56 @@ class ProjectionSyncHttpTest {
     mvc.perform(get("/api/v1/records").param("userId", "ps-bound"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.length()").value(0));
+  }
+
+  /** {@code n} index lines naming record files that are not in the body. */
+  private static String forgedLines(int n) {
+    var out = new StringBuilder();
+    for (var i = 0; i < n; i++) {
+      out.append("- [gone-").append(i).append("](gone-").append(i).append(".md) - forged\n");
+    }
+    return out.toString();
+  }
+
+  /**
+   * #623 (pending an owner decision on the threshold and the field): a body whose index lists more
+   * missing record files than one sync retracts unconfirmed is refused before anything is written,
+   * and goes through once confirmed.
+   */
+  @Test
+  void aMassRetractionIsRefusedUnlessConfirmed() throws Exception {
+    var id = remember("ps-mass", "Deploys happen on Tuesdays.", false);
+    var tree = files(sync("ps-mass", Map.of(), 200));
+    tree.remove(id + ".md");
+    tree.put("index.md", tree.get("index.md") + forgedLines(10));
+
+    var refused = sync("ps-mass", tree, 409);
+
+    assertThat(refused.toString()).contains("11 record files").contains("allowMassRetract");
+    var stored =
+        mvc.perform(get("/api/v1/memories/semantic/" + id).param("userId", "ps-mass"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(stored).doesNotContain("RETRACTED");
+
+    var confirmed = sync("ps-mass", tree, 200, true);
+
+    assertThat(confirmed.path("data").path("changes").toString())
+        .contains("RETRACTED")
+        .contains(id);
+  }
+
+  /** #623: up to the threshold, a sync needs no confirmation. */
+  @Test
+  void retractionsUpToTheThresholdNeedNoConfirmation() throws Exception {
+    var id = remember("ps-few", "Standup is at 9:30.", false);
+    var tree = files(sync("ps-few", Map.of(), 200));
+    tree.remove(id + ".md");
+    tree.put("index.md", tree.get("index.md") + forgedLines(9));
+
+    var answer = sync("ps-few", tree, 200);
+
+    assertThat(answer.path("data").path("changes").toString()).contains("RETRACTED").contains(id);
   }
 }

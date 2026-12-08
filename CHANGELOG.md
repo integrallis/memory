@@ -4,6 +4,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- `POST /api/v1/projection/sync` refuses a mass retraction unless the request confirms it (#623;
+  **the threshold and the field name are pending an owner decision**). A body whose `index.md`
+  lists more than `ProjectionController.MAX_UNCONFIRMED_RETRACTIONS` (10) root record files absent
+  from `files` is answered 409 with nothing written, unless it carries `"allowMassRetract": true`
+  (`CONFIRM_FIELD`); before, a body holding `index.md` alone retracted every record it listed. The
+  command line has no flag that sends the field, so a remote `memory sync` deleting more than 10
+  files is refused. `docs/rest-api.md` describes it. Tests: `ProjectionSyncHttpTest`
+  (`aMassRetractionIsRefusedUnlessConfirmed`, `retractionsUpToTheThresholdNeedNoConfirmation`).
 - A committed or forged `index.md` line no longer retracts a memory in a local projection sync
   (#623). Each render now records the record files it left in place in a hidden state file at the
   projection's root, `.~memory-rendered`, and a sync on that machine (`memory sync` embedded,
