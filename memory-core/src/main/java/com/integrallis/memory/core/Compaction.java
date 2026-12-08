@@ -699,7 +699,7 @@ public final class Compaction {
    * default policy whatever their access, so a CONFIDENTIAL or owner-private episode stayed
    * readable through it. A summary is wider when meeting its own policy with the meet of its
    * sources ({@link com.integrallis.memory.api.security.AccessPolicy#narrowest}) gives a different
-   * access group (the meet of a policy alone, as the tier files groups).
+   * access group ({@link com.integrallis.memory.api.security.AccessPolicy#group}, #633).
    *
    * <p>Each such summary is re-derived, not edited in place: its sources (retired by the fold, and
    * read from the store's history) are grouped by access, each group is summarised on its own into
@@ -752,9 +752,9 @@ public final class Compaction {
       var meet =
           com.integrallis.memory.api.security.AccessPolicy.narrowest(
               members.stream().map(MemoryRecord::access).toList(), subject);
-      var own = accessGroup(summary.access(), subject);
+      var own = com.integrallis.memory.api.security.AccessPolicy.group(summary.access(), subject);
       var met =
-          accessGroup(
+          com.integrallis.memory.api.security.AccessPolicy.group(
               com.integrallis.memory.api.security.AccessPolicy.narrowest(
                   List.of(summary.access(), meet), subject),
               subject);
@@ -780,7 +780,9 @@ public final class Compaction {
           new LinkedHashMap<com.integrallis.memory.api.security.AccessPolicy, List<MemoryRecord>>();
       for (var member : members) {
         groups
-            .computeIfAbsent(accessGroup(member.access(), subject), unused -> new ArrayList<>())
+            .computeIfAbsent(
+                com.integrallis.memory.api.security.AccessPolicy.group(member.access(), subject),
+                unused -> new ArrayList<>())
             .add(member);
       }
       // A pass that wrote a group's replacement and stopped before retiring the wide summary
@@ -791,7 +793,7 @@ public final class Compaction {
         var ids = new HashSet<String>();
         group.forEach(member -> ids.add(member.id()));
         var access =
-            accessGroup(
+            com.integrallis.memory.api.security.AccessPolicy.group(
                 com.integrallis.memory.api.security.AccessPolicy.narrowest(
                     group.stream().map(MemoryRecord::access).toList(), subject),
                 subject);
@@ -801,7 +803,8 @@ public final class Compaction {
               && new HashSet<>(
                       List.of(other.metadata().getOrDefault(DERIVED_FROM_KEY, "").split(",")))
                   .equals(ids)
-              && accessGroup(other.access(), subject).equals(access)) {
+              && com.integrallis.memory.api.security.AccessPolicy.group(other.access(), subject)
+                  .equals(access)) {
             existing.put(group, other);
             break;
           }
@@ -924,16 +927,6 @@ public final class Compaction {
         members.add(member);
       }
     }
-  }
-
-  /**
-   * A policy's access group: its meet with itself, as a derived record over it alone carries it.
-   * Two policies admitting the same principals can still differ here; {@code AccessPolicy.group}
-   * (#633, PR #646) keys groups by audience exactly and replaces this once it is merged.
-   */
-  private static com.integrallis.memory.api.security.AccessPolicy accessGroup(
-      com.integrallis.memory.api.security.AccessPolicy access, String subjectId) {
-    return com.integrallis.memory.api.security.AccessPolicy.narrowest(List.of(access), subjectId);
   }
 
   /**
