@@ -39,15 +39,20 @@ import java.util.function.Supplier;
  * server's property names without {@code memory.server.} ({@code retrieval.fusion}, {@code
  * rerank.enabled}, {@code rerank.difficulty-gate}, {@code retrieval.intent-gate}) and the variables
  * are the ones memory-server's {@code application.yml} reads for them, so one shell can configure
- * both. The defaults are the server's: RRF, no reranker, gate 0 (off), intent gate off.
+ * both. The defaults are the server's: RRF, no reranker, gate 0 (off), intent gate off. The CLI
+ * does not read the server's {@code MEMORY_RERANK_OVERFETCH} (it always over-fetches {@link
+ * #RERANK_OVER_FETCH}) or {@code MEMORY_RERANK_MODEL} (it reranks with {@link RerankerSource}'s
+ * model), and remote mode does not compare the server's reranker model (#626).
  *
  * <p>The server's rules, applied in embedded mode as usage errors naming the setting and its
  * source: an unknown value is refused; a difficulty gate outside [0, 1] is refused; a difficulty
  * gate or the heuristic intent gate without the reranker is refused, because the gate's only effect
  * is skipping the reranker; {@code intent-gate=model} is refused, because no model-backed intent
- * classifier exists. The server also refuses a non-default fusion over a single retriever and a
- * difficulty gate over lexical-only retrieval; the embedded backend always retrieves hybrid (the
- * CLI has no retrieval-mode setting), so neither configuration can arise here.
+ * classifier exists. Only the commands that recall are refused ({@link Settings#requireRetrieval});
+ * {@code config} reports an invalid setting instead (#626). The server also refuses a non-default
+ * fusion over a single retriever and a difficulty gate over lexical-only retrieval; the embedded
+ * backend always retrieves hybrid (the CLI has no retrieval-mode setting), so neither configuration
+ * can arise here.
  *
  * <p>With {@code --server} the settings are the server's to apply. A setting given in that mode is
  * an expectation, checked against the server's {@code /api/v1/config} as a #242 policy variable is
@@ -193,75 +198,122 @@ record RetrievalOptions(
   }
 
   /**
-   * Normalises and validates the retrieval settings in {@code values}, in place. A value absent
-   * from {@code values} (null) is left alone: in remote mode an unset setting is the server's.
+   * Normalises and validates the retrieval settings in {@code values}, in place, and refuses the
+   * first that is invalid.
    *
    * @param values the settings, keyed as {@link #VARIABLES} keys them
    * @param sources where each came from, for naming it in an error
    * @param embedded whether the settings configure a store this process opens, which also applies
    *     the rules that relate one setting to another
-   * @throws CliException usage, naming the setting and where it came from
+   * @throws CliException naming the setting and where it came from
    */
   static void validate(Map<String, String> values, Map<String, String> sources, boolean embedded) {
-    var fusion = values.get(FUSION);
-    if (fusion != null) {
-      values.put(FUSION, fusion(fusion, describe(FUSION, sources)).name().toLowerCase(Locale.ROOT));
+    var invalid = problems(values, sources, embedded);
+    if (!invalid.isEmpty()) {
+      throw invalid.values().iterator().next();
     }
-    var rerank = values.get(RERANK);
-    if (rerank != null) {
-      values.put(RERANK, String.valueOf(bool(rerank, describe(RERANK, sources))));
-    }
-    var gate = values.get(GATE);
-    if (gate != null) {
-      values.put(GATE, String.valueOf(gate(gate, describe(GATE, sources))));
-    }
-    var intent = values.get(INTENT);
-    if (intent != null) {
-      values.put(INTENT, intent(intent, describe(INTENT, sources)));
-    }
-    if (!embedded) {
-      return;
+  }
+
+  /**
+   * Normalises the valid retrieval settings in {@code values}, in place, and answers why each
+   * invalid one is refused, keyed by setting; an invalid value is left as given. A value absent
+   * from {@code values} (null) is left alone: in remote mode an unset setting is the server's.
+   *
+   * <p>Nothing is thrown here: an invalid setting refuses only the commands that recall (#626,
+   * owner decision 2026-12-08, {@link Settings#requireRetrieval}), and {@code config} reports it.
+   *
+   * @param values the settings, keyed as {@link #VARIABLES} keys them
+   * @param sources where each came from, for naming it in an error
+   * @param embedded whether the settings configure a store this process opens, which also applies
+   *     the rules that relate one setting to another
+   * @return each invalid setting's refusal, naming the setting and where it came from, in reporting
+   *     order
+   */
+  static Map<String, CliException> problems(
+      Map<String, String> values, Map<String, String> sources, boolean embedded) {
+    var invalid = new LinkedHashMap<String, CliException>();
+    normalise(
+        values,
+        invalid,
+        FUSION,
+        v -> fusion(v, describe(FUSION, sources)).name().toLowerCase(Locale.ROOT));
+    normalise(values, invalid, RERANK, v -> String.valueOf(bool(v, describe(RERANK, sources))));
+    normalise(values, invalid, GATE, v -> String.valueOf(gate(v, describe(GATE, sources))));
+    normalise(values, invalid, INTENT, v -> intent(v, describe(INTENT, sources)));
+    if (!embedded || invalid.containsKey(RERANK)) {
+      return invalid;
     }
     var reranks = Boolean.parseBoolean(values.get(RERANK));
     if (reranks && inNativeImage()) {
-      throw new CliException(
-          ExitCode.ERROR,
-          RERANK
-              + "=true ("
-              + describe(RERANK, sources)
-              + "): the native memory binary cannot rerank. The cross-encoder runs on pure-Java"
-              + " kernels that load its weights with the Vector API from memory segments, and"
-              + " GraalVM refuses those loads beside the shared arenas the embedded store maps its"
-              + " files with (UnsupportedFeatureError at the first rerank). Use the JVM build"
-              + " (memory-cli-<version>.jar, or memory-cli's installDist) for --rerank, or"
-              + " memory-server with memory.server.rerank.enabled=true.");
+      invalid.put(
+          RERANK,
+          new CliException(
+              ExitCode.ERROR,
+              RERANK
+                  + "=true ("
+                  + describe(RERANK, sources)
+                  + "): the native memory binary cannot rerank. The cross-encoder runs on pure-Java"
+                  + " kernels that load its weights with the Vector API from memory segments, and"
+                  + " GraalVM refuses those loads beside the shared arenas the embedded store maps"
+                  + " its files with (UnsupportedFeatureError at the first rerank). Use the JVM build"
+                  + " (memory-cli-<version>.jar, or memory-cli's installDist) for --rerank, or"
+                  + " memory-server with memory.server.rerank.enabled=true."
+                  + unsetting(RERANK, sources)));
     }
-    if (!reranks && Float.parseFloat(values.get(GATE)) > 0.0f) {
-      throw CliException.usage(
-          GATE
-              + "="
-              + values.get(GATE)
-              + " ("
-              + describe(GATE, sources)
-              + ") needs "
-              + RERANK
-              + "=true ("
-              + FLAGS.get(RERANK)
-              + "): the gate only decides when to skip the reranker, so with no reranker it would"
-              + " do nothing");
+    if (!reranks && !invalid.containsKey(GATE) && Float.parseFloat(values.get(GATE)) > 0.0f) {
+      invalid.put(
+          GATE,
+          CliException.usage(
+              GATE
+                  + "="
+                  + values.get(GATE)
+                  + " ("
+                  + describe(GATE, sources)
+                  + ") needs "
+                  + RERANK
+                  + "=true ("
+                  + FLAGS.get(RERANK)
+                  + "): the gate only decides when to skip the reranker, so with no reranker it"
+                  + " would do nothing"));
     }
-    if (!reranks && "heuristic".equals(values.get(INTENT))) {
-      throw CliException.usage(
-          INTENT
-              + "=heuristic ("
-              + describe(INTENT, sources)
-              + ") needs "
-              + RERANK
-              + "=true ("
-              + FLAGS.get(RERANK)
-              + "): the gate only decides when to skip the reranker, so with no reranker it would"
-              + " do nothing");
+    if (!reranks && !invalid.containsKey(INTENT) && "heuristic".equals(values.get(INTENT))) {
+      invalid.put(
+          INTENT,
+          CliException.usage(
+              INTENT
+                  + "=heuristic ("
+                  + describe(INTENT, sources)
+                  + ") needs "
+                  + RERANK
+                  + "=true ("
+                  + FLAGS.get(RERANK)
+                  + "): the gate only decides when to skip the reranker, so with no reranker it"
+                  + " would do nothing"));
     }
+    return invalid;
+  }
+
+  private static void normalise(
+      Map<String, String> values,
+      Map<String, CliException> invalid,
+      String key,
+      java.util.function.UnaryOperator<String> normaliser) {
+    var value = values.get(key);
+    if (value == null) {
+      return;
+    }
+    try {
+      values.put(key, normaliser.apply(value));
+    } catch (CliException refused) {
+      invalid.put(key, refused);
+    }
+  }
+
+  /** How to clear a refusal set by the environment: {@code unset} the variable. */
+  private static String unsetting(String key, Map<String, String> sources) {
+    return sources.getOrDefault(key, "").startsWith("env ")
+        ? " Or unset " + VARIABLES.get(key) + " (`unset " + VARIABLES.get(key) + "` in this shell)."
+        : "";
   }
 
   /**
@@ -326,8 +378,12 @@ record RetrievalOptions(
    * @throws CliException a usage error naming each setting the server does not confirm
    */
   static void check(Settings settings, URI server, Supplier<SortedMap<String, String>> reported) {
+    // An invalid setting is not an expectation to compare: it refuses the commands that recall.
     var given =
-        VARIABLES.keySet().stream().filter(key -> settings.values().get(key) != null).toList();
+        VARIABLES.keySet().stream()
+            .filter(key -> settings.values().get(key) != null)
+            .filter(key -> !settings.invalid().containsKey(key))
+            .toList();
     if (given.isEmpty()) {
       return;
     }

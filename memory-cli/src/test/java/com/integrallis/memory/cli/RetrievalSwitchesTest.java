@@ -346,6 +346,88 @@ class RetrievalSwitchesTest {
   }
 
   /**
+   * #626 item 5, owner decision 2026-12-08: an invalid retrieval setting refuses only the commands
+   * that recall (recall, recall --explain, task begin --context, mcp). Every other command runs,
+   * and {@code config} reports the setting under {@code invalid}, naming the variable and why,
+   * instead of failing. Before, {@code MEMORY_RERANK_DIFFICULTY_GATE=0.5} without rerank made
+   * {@code list} and {@code config --local} exit 2.
+   */
+  @Test
+  void anInvalidRetrievalVariableRefusesOnlyTheCommandsThatRecall() {
+    record Invalid(String key, String variable, String value, String why) {}
+    var cases =
+        List.of(
+            new Invalid(
+                "rerank.difficulty-gate", "MEMORY_RERANK_DIFFICULTY_GATE", "0.5", "rerank.enabled"),
+            new Invalid(
+                "rerank.difficulty-gate", "MEMORY_RERANK_DIFFICULTY_GATE", "high", "[0, 1]"),
+            new Invalid("rerank.enabled", "MEMORY_RERANK", "maybe", "true or false"),
+            new Invalid("retrieval.fusion", "MEMORY_RETRIEVAL_FUSION", "bogus", "rrf"),
+            new Invalid("retrieval.intent-gate", "MEMORY_RETRIEVAL_INTENT_GATE", "model", "model"),
+            new Invalid(
+                "retrieval.intent-gate", "MEMORY_RETRIEVAL_INTENT_GATE", "heuristic", "rerank"));
+    for (var invalid : cases) {
+      var env = Map.of(invalid.variable(), invalid.value());
+      for (var command :
+          List.of(
+              List.of("list", "-o", "json"),
+              List.of("schema"),
+              List.of("config", "--local", "-o", "json"),
+              List.of("remember", "Kestrels hover.", "-o", "json"))) {
+        var run = memory(env, command.toArray(String[]::new));
+        assertThat(run.exit()).as(invalid + " " + command + " " + run.err()).isZero();
+      }
+      for (var command :
+          List.of(
+              List.of("recall", FALCON, "-o", "json"),
+              List.of("recall", FALCON, "--explain", "-o", "json"),
+              List.of("task", "begin", "--context", FALCON, "-o", "json"),
+              List.of("mcp"))) {
+        var run = memory(env, command.toArray(String[]::new));
+        assertThat(run.exit()).as(invalid + " " + command + " " + run.err()).isEqualTo(2);
+        assertThat(run.err())
+            .as(invalid + " " + command)
+            .contains(invalid.key())
+            .contains(invalid.variable())
+            .contains(invalid.why());
+      }
+      var config = config(env);
+      var reported = config.get("invalid").get(invalid.key()).asString();
+      assertThat(reported)
+          .as(invalid.toString())
+          .contains(invalid.variable())
+          .contains(invalid.why());
+      assertThat(config.get("settings").get(invalid.key()).asString())
+          .as("the value as given")
+          .isEqualTo(invalid.value());
+    }
+    assertThat(opens).as("the reranker is never opened").hasValue(0);
+    // Valid settings report nothing invalid.
+    assertThat(config(Map.of()).has("invalid")).isFalse();
+  }
+
+  /** #626 item 5 in remote mode: the same split, before the server is contacted. */
+  @Test
+  void anInvalidRetrievalVariableRefusesOnlyRecallInRemoteMode() {
+    var env = Map.of("MEMORY_RERANK_DIFFICULTY_GATE", "high");
+    var server = List.of("--server", "http://127.0.0.1:9");
+    var local = new ArrayList<String>(server);
+    local.addAll(List.of("config", "--local", "-o", "json"));
+    var config = memory(env, local.toArray(String[]::new));
+    assertThat(config.exit()).as(config.err()).isZero();
+    assertThat(config.json().get("invalid").get("rerank.difficulty-gate").asString())
+        .contains("MEMORY_RERANK_DIFFICULTY_GATE");
+
+    var recall = new ArrayList<String>(server);
+    recall.addAll(List.of("recall", FALCON, "-o", "json"));
+    var refused = memory(env, recall.toArray(String[]::new));
+    assertThat(refused.exit()).as(refused.err()).isEqualTo(2);
+    assertThat(refused.err())
+        .contains("rerank.difficulty-gate")
+        .contains("MEMORY_RERANK_DIFFICULTY_GATE");
+  }
+
+  /**
    * The flag takes the boolean spellings the environment variable and memory-server take (review of
    * #616): on/off, yes/no, 1/0 after {@code =}; apart from the flag only true/false, so a query
    * following {@code --rerank} is never read as its value.
@@ -432,6 +514,17 @@ class RetrievalSwitchesTest {
           .contains("the native memory binary cannot rerank");
       assertThat(opens).hasValue(0);
       assertThat(recall(FALCON)).as("recall without --rerank still runs").isNotEmpty();
+      // #626 item 5: MEMORY_RERANK=true refuses only recall; config names the variable.
+      var env = Map.of("MEMORY_RERANK", "true");
+      assertThat(memory(env, "list", "-o", "json").exit()).isZero();
+      var config = config(env);
+      assertThat(config.get("invalid").get("rerank.enabled").asString())
+          .contains("MEMORY_RERANK")
+          .contains("the native memory binary cannot rerank")
+          .contains("unset MEMORY_RERANK");
+      var envRefused = memory(env, "recall", FALCON, "-o", "json");
+      assertThat(envRefused.exit()).isEqualTo(1);
+      assertThat(envRefused.err()).contains("MEMORY_RERANK").contains("unset MEMORY_RERANK");
     } finally {
       if (previous == null) {
         System.clearProperty(property);

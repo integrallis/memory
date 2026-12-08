@@ -195,10 +195,19 @@ ones memory-server reads for them, so one shell can configure both:
 | `rerank.difficulty-gate` | `--rerank-difficulty-gate` | `MEMORY_RERANK_DIFFICULTY_GATE` | `0.0` | `memory.server.rerank.difficulty-gate` |
 | `retrieval.intent-gate` | `--intent-gate` | `MEMORY_RETRIEVAL_INTENT_GATE` | `off` | `memory.server.retrieval.intent-gate` |
 
+Two of memory-server's rerank variables are not read by the CLI: `MEMORY_RERANK_OVERFETCH` (the CLI
+always fetches three candidates per result, the server's default) and `MEMORY_RERANK_MODEL` (the CLI
+always reranks with the default cross-encoder below). In remote mode the server's reranker model is
+not compared either. A hand-written profile may give `rerank.enabled` as a JSON boolean and
+`rerank.difficulty-gate` as a JSON number; they are read as the same values in strings.
+
 In embedded mode they configure the store this process opens, with the server's rules: an unknown
 value, a difficulty gate outside [0, 1], a difficulty gate above 0 or `--intent-gate heuristic`
 without `--rerank`, and `--intent-gate model` (no model-backed intent classifier exists) are usage
-errors (exit 2) naming the setting and where it came from, before the store is opened. The server
+errors (exit 2) naming the setting and where it came from, before the store is opened. Only the
+commands that recall are refused (`recall`, `task begin --context`, `mcp`, and a recall inside
+`shell`); every other command runs, and `config` lists each invalid setting under `invalid` with why
+it is refused, so a bad variable can be diagnosed and unset (#626). The server
 also refuses a non-default fusion over a single retriever; embedded recall is always hybrid, so that
 cannot arise here. Booleans take the server's spellings (`true`/`false`, `on`/`off`, `yes`/`no`,
 `1`/`0`), in `MEMORY_RERANK`, a profile and `--rerank=BOOL` alike. Written apart from the flag
@@ -213,7 +222,8 @@ server's default `memory.server.rerank.over-fetch`. It is off by default, as on 
 (`benchmark-results/2026-11-04-local-rerank-s3`, measured through memory-server) found it better
 than no rerank on LongMemEval-S and not on HotpotQA. Through the CLI it has not been measured.
 
-The native `memory` binary refuses `--rerank` (exit 1, naming the reason) before opening the store:
+The native `memory` binary refuses rerank (exit 1, naming the reason, and how to unset
+`MEMORY_RERANK` when the variable set it) on the commands that recall, before opening the store:
 the cross-encoder runs on pure-Java kernels that load its weights with the Vector API from memory
 segments, and GraalVM refuses those loads beside the shared arenas the embedded store maps its files
 with. Rerank works in the JVM build (`memory-cli-<version>.jar`), and on memory-server.
@@ -223,7 +233,8 @@ own setting applies; its `/api/v1/config` is under `backend.reported`). Given (b
 environment or a profile), each is checked against the server's `/api/v1/config` (`fusion`,
 `rerank`, `rerankDifficultyGate`, `intentGate`) as a store-policy variable is: one that matches
 passes, one that does not is a usage error (exit 2) naming it and what the server reports, before
-the command runs. Every command is refused while one differs, `config` included, so the error says
+the command runs. An invalid value is not compared: it refuses the commands that recall, as in
+embedded mode. Every command is refused while one differs, `config` included, so the error says
 how to remove it by where it came from: drop the flag, unset the variable (with an
 `env -u NAME memory --server … config` to read what the server applies), or take the key out of the
 profile (`memory profile create NAME --force` with only the settings to keep).

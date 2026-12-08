@@ -46,9 +46,15 @@ import java.util.TreeMap;
  * @param sources where each value came from, in the same order
  * @param setBy every source that sets each retrieval setting, the winning one first; a key no
  *     source sets is absent
+ * @param invalid each invalid retrieval setting's refusal, naming the setting and its source; its
+ *     value stays as given. Only the commands that recall are refused ({@link #requireRetrieval}),
+ *     and {@code config} reports these (#626)
  */
 public record Settings(
-    Map<String, String> values, Map<String, String> sources, Map<String, List<String>> setBy) {
+    Map<String, String> values,
+    Map<String, String> sources,
+    Map<String, List<String>> setBy,
+    Map<String, CliException> invalid) {
 
   /** The connection and output settings in reporting order, each with its environment variable. */
   static final Map<String, String> VARIABLES = variables();
@@ -72,11 +78,36 @@ public record Settings(
     var copied = new LinkedHashMap<String, List<String>>();
     setBy.forEach((key, list) -> copied.put(key, List.copyOf(list)));
     setBy = Collections.unmodifiableMap(copied);
+    invalid = Collections.unmodifiableMap(new LinkedHashMap<>(invalid));
   }
 
   /** Settings whose retrieval settings each come from one source, the one {@code sources} names. */
   public Settings(Map<String, String> values, Map<String, String> sources) {
-    this(values, sources, Map.of());
+    this(values, sources, Map.of(), Map.of());
+  }
+
+  /**
+   * Refuses a command that recalls while a retrieval setting is invalid (#626, owner decision
+   * 2026-12-08): every invalid setting is named, with its source and why. A command that does not
+   * recall never calls this, so it runs.
+   *
+   * @throws CliException usage, or error for the native image's rerank refusal
+   */
+  void requireRetrieval() {
+    if (invalid.isEmpty()) {
+      return;
+    }
+    if (invalid.size() == 1) {
+      throw invalid.values().iterator().next();
+    }
+    var code =
+        invalid.values().stream()
+            .map(CliException::exitCode)
+            .filter(c -> c != ExitCode.USAGE)
+            .findFirst()
+            .orElse(ExitCode.USAGE);
+    throw new CliException(
+        code, String.join("; ", invalid.values().stream().map(Throwable::getMessage).toList()));
   }
 
   private static Map<String, String> variables() {
@@ -297,10 +328,10 @@ public record Settings(
     }
 
     validate(values);
-    RetrievalOptions.validate(values, sources, embedded);
+    var invalid = RetrievalOptions.problems(values, sources, embedded);
     values.put("principal", describe(new Settings(values, sources).principal()));
     sources.put("principal", "derived from tenant, user and agent");
-    return new Settings(values, sources, setBy);
+    return new Settings(values, sources, setBy, invalid);
   }
 
   private static String sourceOf(Layer layer, String key) {
