@@ -12,12 +12,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
   turn as its only source; promotion's admission then supersedes, or routes to review, a later
   contradicting turn exactly as it does a later document. A turn with no claim, and every turn
   with extraction off, is promoted as before (`TurnExtractor`). `ExtractedMemory` gains an optional
-  `claim`; both paths write the claim key through `FactExtractor.Fact.claimMetadata()`. The unused
+  `claim`; both paths write the claim key through `FactExtractor.Fact.claimMetadata()`. A type's
+  `extractClaims` policy means the same on both paths: it is read off the type of the text being
+  atomised (`MemoryApiController.extractsClaims`), which for a session turn is `episodic`, the
+  type it is kept under when not atomised; with that type's policy off, promotion keeps every turn
+  as it was said. The unused
   `ConsolidationVerb` enum is deleted. Not built: grouped per-session extraction and batched n-to-1
   consolidation (their measurement arms are spend-blocked). Test:
   `SessionClaimPathTest.aContradictedSessionFactIsSupersededExactlyAsOnTheDocumentPath` (a session
   whose second turn contradicts its first promotes two `employer` claims, the later current and
-  the earlier superseded, identical to the same two statements stored through `/memories`).
+  the earlier superseded, identical to the same two statements stored through `/memories`);
+  `SessionClaimPathTypePolicyTest` (with the turn type's `extractClaims` off, neither a promoted
+  turn nor a stored `episodic` document produces a claim-keyed record).
 - LangChain4j and Spring AI conversations can record their writer's trust per turn (#658), as
   `Memory.append(Principal, ...)` does since #651's review. `MemoryChatMemoryProvider.Builder`,
   `ConversationCaptureListener.Builder` and `ConversationCaptureAdvisor.Builder` take a

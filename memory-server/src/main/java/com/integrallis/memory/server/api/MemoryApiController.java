@@ -112,10 +112,23 @@ public class MemoryApiController {
    * never like some default of its own.
    */
   private MemoryTypePolicy policyFor(String typeId) {
+    return policyFor(types, typeId);
+  }
+
+  private static MemoryTypePolicy policyFor(TypeRegistry types, String typeId) {
     if (typeId == null || typeId.isBlank()) {
       return MemoryTypePolicy.inherit();
     }
     return types.spec(typeId).map(MemoryTypeSpec::policy).orElseGet(MemoryTypePolicy::inherit);
+  }
+
+  /**
+   * Whether a text of type {@code typeId} is atomised into claims: its type's {@code extractClaims}
+   * policy, unset inheriting the server's setting. One rule for the document path and the session
+   * path (#72), so the policy means the same on both.
+   */
+  static boolean extractsClaims(TypeRegistry types, String typeId) {
+    return policyFor(types, typeId).extractClaims().orElse(true);
   }
 
   private final Memory memory;
@@ -246,13 +259,12 @@ public class MemoryApiController {
     // claims and supersession over it would be wrong, so "do not extract" has to be expressible.
     // Unset inherits the server's setting, which is what every built-in does and what every
     // measurement in EVIDENCE.md was taken under.
-    var typePolicy = policyFor(request.memoryType());
     // An attested value (#59) is stored whole: its attestation is about this text, and a claim a
     // model extracted from it would be an opinion carrying a computation's provenance.
     // A request that states its own claim or its own valid time is stored as given (#128):
     // extraction would replace both with a model's reading of the text.
     var facts =
-        !attested && !claimed && validFrom.isEmpty() && typePolicy.extractClaims().orElse(true)
+        !attested && !claimed && validFrom.isEmpty() && extractsClaims(types, request.memoryType())
             ? factExtractor.extract(request.text(), known)
             : java.util.List.<com.integrallis.memory.api.inference.FactExtractor.Fact>of();
     if (!facts.isEmpty()) {
