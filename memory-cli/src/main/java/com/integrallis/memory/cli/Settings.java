@@ -44,8 +44,11 @@ import java.util.TreeMap;
  *
  * @param values every setting's value, in reporting order; an unset setting maps to null
  * @param sources where each value came from, in the same order
+ * @param setBy every source that sets each retrieval setting, the winning one first; a key no
+ *     source sets is absent
  */
-public record Settings(Map<String, String> values, Map<String, String> sources) {
+public record Settings(
+    Map<String, String> values, Map<String, String> sources, Map<String, List<String>> setBy) {
 
   /** The connection and output settings in reporting order, each with its environment variable. */
   static final Map<String, String> VARIABLES = variables();
@@ -66,6 +69,14 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
   public Settings {
     values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
     sources = Collections.unmodifiableMap(new LinkedHashMap<>(sources));
+    var copied = new LinkedHashMap<String, List<String>>();
+    setBy.forEach((key, list) -> copied.put(key, List.copyOf(list)));
+    setBy = Collections.unmodifiableMap(copied);
+  }
+
+  /** Settings whose retrieval settings each come from one source, the one {@code sources} names. */
+  public Settings(Map<String, String> values, Map<String, String> sources) {
+    this(values, sources, Map.of());
   }
 
   private static Map<String, String> variables() {
@@ -269,8 +280,13 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
     }
 
     var embedded = values.get("mode").equals("embedded");
+    var setBy = new LinkedHashMap<String, List<String>>();
     for (var key : RetrievalOptions.VARIABLES.keySet()) {
-      var found = layers.stream().filter(l -> l.values().containsKey(key)).findFirst();
+      var setting = layers.stream().filter(l -> l.values().containsKey(key)).toList();
+      if (!setting.isEmpty()) {
+        setBy.put(key, setting.stream().map(l -> sourceOf(l, key)).toList());
+      }
+      var found = setting.stream().findFirst();
       if (found.isPresent()) {
         values.put(key, found.get().values().get(key));
         sources.put(key, sourceOf(found.get(), key));
@@ -284,7 +300,7 @@ public record Settings(Map<String, String> values, Map<String, String> sources) 
     RetrievalOptions.validate(values, sources, embedded);
     values.put("principal", describe(new Settings(values, sources).principal()));
     sources.put("principal", "derived from tenant, user and agent");
-    return new Settings(values, sources);
+    return new Settings(values, sources, setBy);
   }
 
   private static String sourceOf(Layer layer, String key) {

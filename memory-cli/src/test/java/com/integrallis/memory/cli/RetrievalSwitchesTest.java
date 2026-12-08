@@ -372,6 +372,38 @@ class RetrievalSwitchesTest {
   }
 
   /**
+   * A boolean spelling picocli does not take as an optional value (on/off, yes/no, 1/0) after a
+   * bare {@code --rerank} is refused, naming {@code --rerank=VALUE}, rather than read as the query
+   * with rerank on (#626 item 1: {@code recall --rerank no} exited 0 with the reranker on, and
+   * {@code --rerank on QUERY} said only "Unmatched argument"). Before the root command and after
+   * the subcommand alike; nothing is opened.
+   */
+  @Test
+  void aSpaceSeparatedRerankValueIsRefusedNotReadAsTheQuery() {
+    for (var value : List.of("no", "off", "0", "yes", "on", "1", "No", "ON")) {
+      for (var args :
+          List.of(
+              List.of("recall", "--rerank", value, "-o", "json"),
+              List.of("recall", "--rerank", value, FALCON, "-o", "json"),
+              List.of("--rerank", value, "recall", FALCON, "-o", "json"))) {
+        var run = memory(args.toArray(String[]::new));
+        assertThat(run.exit()).as(args + " " + run.out() + run.err()).isEqualTo(2);
+        assertThat(run.err()).as(args.toString()).contains("--rerank=" + value);
+      }
+    }
+    assertThat(opens).as("the reranker is never opened").hasValue(0);
+    assertThat(reranker.calls).hasValue(0);
+
+    // What the flag still takes: a space-separated true/false, and a query after a bare --rerank.
+    var plain = recall(FALCON);
+    assertThat(recall("--rerank", "true", FALCON)).isEqualTo(plain.reversed());
+    assertThat(recall("--rerank", FALCON)).isEqualTo(plain.reversed());
+    var run = memory("recall", FALCON, "--rerank", "-k", "4", "-o", "json");
+    assertThat(run.exit()).as(run.err()).isZero();
+    assertThat(reranker.calls).hasValue(3);
+  }
+
+  /**
    * In the native image --rerank is refused with its reason, exit 1, before the store opens, rather
    * than crashing at the first rerank (review of #616; the native smoke runs the binary itself).
    * The property is the one a GraalVM image sets at run time.

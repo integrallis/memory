@@ -18,6 +18,7 @@ package com.integrallis.memory.cli;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.inference.Reranker;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -72,12 +73,17 @@ class ShellCommandTest {
         "test-user",
         new PrintStream(out, true, StandardCharsets.UTF_8),
         new PrintStream(err, true, StandardCharsets.UTF_8),
-        embedders);
+        embedders,
+        RerankerSource.of("counting fixture", reranker));
   }
 
   private CliEnvironment env(ByteArrayOutputStream out, ByteArrayOutputStream err) {
     return env(out, err, STUB_EMBEDDER);
   }
+
+  /** A reranker that keeps the order it is given, so a shell with --rerank fetches nothing. */
+  private final Reranker reranker =
+      (query, documents) -> java.util.stream.IntStream.range(0, documents.size()).boxed().toList();
 
   /** What one shell session printed. */
   private record Session(int code, String out, String err, String screen) {}
@@ -241,6 +247,37 @@ class ShellCommandTest {
         .contains("--fusion")
         .doesNotContain("Exception");
     assertThat(session.code()).isEqualTo(ExitCode.USAGE.code());
+  }
+
+  /**
+   * #626 item 4: every retrieval option, not only {@code --fusion}, is inherited by a line. Were
+   * one not inherited, the line would resolve its default, differ from the shell's, and be refused:
+   * the first two lines would fail and the session would print no recall.
+   */
+  @Test
+  void everyRetrievalOptionTheShellWasStartedWithIsInheritedByALine() throws IOException {
+    record Case(List<String> globals, String other) {}
+    var cases =
+        List.of(
+            new Case(List.of("--rerank"), "--rerank=false"),
+            new Case(
+                List.of("--rerank", "--rerank-difficulty-gate", "0.5"),
+                "--rerank-difficulty-gate 0.25"),
+            new Case(List.of("--rerank", "--intent-gate", "heuristic"), "--intent-gate off"));
+    for (var c : cases) {
+      var session =
+          shell(
+              STUB_EMBEDDER,
+              "remember alpha\nrecall alpha\nconfig\n" + c.other() + " recall alpha\n",
+              c.globals().toArray(String[]::new));
+
+      assertThat(session.out()).as(c.toString()).contains("current  semantic  alpha");
+      assertThat(session.err().split("cannot change that inside the shell", -1))
+          .as(c + ": only the line naming another value is refused: " + session.err())
+          .hasSize(2);
+      assertThat(session.err()).as(c.toString()).contains(c.globals().getFirst());
+      assertThat(session.code()).as(c.toString()).isEqualTo(ExitCode.USAGE.code());
+    }
   }
 
   @Test

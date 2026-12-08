@@ -21,6 +21,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -435,6 +436,46 @@ class RemoteBackendTest {
     body = isolationReport("none");
     var run = config("MEMORY_ISOLATION_AGENT_PRIVATE", "false");
     assertThat(run.err()).contains("env -u MEMORY_ISOLATION_AGENT_PRIVATE");
+  }
+
+  /**
+   * #626 item 3: a refused retrieval setting set by more than one source is only cleared by
+   * removing it from all of them, so the remedy names every source, not only the one that won. Here
+   * the flag, the variable and a profile all set {@code retrieval.fusion}.
+   */
+  @Test
+  void theRetrievalRefusalNamesEverySourceThatSetsTheKey() {
+    assertThat(
+            CliRun.in(home, Map.of(), "--fusion", "additive", "profile", "create", "fused").exit())
+        .isZero();
+    body = "{\"success\":true,\"data\":{\"fusion\":\"RRF\"}}";
+
+    var run =
+        CliRun.in(
+            home,
+            Map.of("MEMORY_RETRIEVAL_FUSION", "additive"),
+            "--server",
+            url(),
+            "--profile",
+            "fused",
+            "--fusion",
+            "additive",
+            "config");
+
+    assertThat(run.exit()).as(run.err()).isEqualTo(2);
+    assertThat(run.err())
+        .contains("drop --fusion from the command line")
+        .contains("unset MEMORY_RETRIEVAL_FUSION")
+        .contains("env -u MEMORY_RETRIEVAL_FUSION")
+        .contains("take retrieval.fusion out of profile fused");
+
+    // A key set by one source alone names that source only.
+    var flagOnly = CliRun.in(home, "--server", url(), "--fusion", "additive", "config");
+    assertThat(flagOnly.exit()).isEqualTo(2);
+    assertThat(flagOnly.err())
+        .contains("drop --fusion from the command line")
+        .doesNotContain("unset MEMORY_RETRIEVAL_FUSION")
+        .doesNotContain("out of profile");
   }
 
   /**
