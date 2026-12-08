@@ -1,0 +1,9 @@
+# memory-e2e broken-server record (#186). Written by BrokenStoriesTest; do not edit.
+scenario: 03-contradiction-review-resolve.yaml (contradiction-review-resolve)
+story: When a less trusted claim contradicts what I hold, it waits in the review queue instead of silently replacing it, and resolving it settles which reading recall returns.
+fault: RECALL_CACHE_NEVER_INVALIDATED - recall answered from a cache no write invalidates: a search identical to an earlier one gets the earlier answer
+control (no fault, pass-through proxy, its own server): passed, 10 steps, 10 requests forwarded
+broken: failed at step 6 (recall)
+  step note: (none)
+  failed: status 200: body contains 'Priya Raman'; 'Tom Becker' is not in the top 1: [Ivy's manager is Priya Raman.]
+  judged as: #186 at step 6, status 200, failure "'Tom Becker' is not in the top 1", other failed expectations only "body contains 'Priya Raman'"

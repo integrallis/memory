@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.e2e;
 
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -40,6 +41,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -59,6 +61,25 @@ final class FaultProxy implements AutoCloseable {
 
   /** The write route whose answer names a new memory's id (MemoryApiController createMemory). */
   private static final String WRITE = "/api/v1/memories";
+
+  /** The recall route (MemoryApiController searchMemories). */
+  private static final String SEARCH = "/api/v1/memories/search";
+
+  /** The event route (EventController apply). */
+  private static final String EVENTS = "/api/v1/events";
+
+  /** The dreaming run, whose answer names a new proposal's id (DreamingController run). */
+  private static final String DREAM = "/api/v1/dreaming/run";
+
+  /** A proposal route: {@code /api/v1/dreaming/proposals/{id}[/diff|/accept|/reject]}. */
+  private static final Pattern PROPOSAL =
+      Pattern.compile("^/api/v1/dreaming/proposals/([^/]+)(/[a-z]+)?$");
+
+  /** The instant {@link Fault#EVENT_DATED_IN_THE_FUTURE} dates an undated event at. */
+  static final String FUTURE = "2100-01-01T00:00:00Z";
+
+  /** The projection's read route (ProjectionController read), a path under it. */
+  private static final String PROJECTION = "/api/v1/projection/";
 
   /** Headers java.net.http refuses to set, or that describe one hop only. */
   private static final Set<String> HOP_HEADERS =
@@ -121,6 +142,131 @@ final class FaultProxy implements AutoCloseable {
       Request apply(Request request, Map<String, Owner> owners) {
         return byIdAsOwner(request, owners, Set.of("DELETE"));
       }
+    },
+
+    /**
+     * Recall's ranking sorted the wrong way: {@code POST /api/v1/memories/search} answers the
+     * results it found lowest-ranked first. Simulated by reversing the answer's {@code data} array
+     * when it holds two or more results; the results themselves are the server's.
+     */
+    RECALL_RANK_INVERTED(
+        "recall's ranking sorted ascending: POST /api/v1/memories/search answers its results"
+            + " lowest-ranked first") {
+      @Override
+      byte[] answer(Request request, int status, byte[] body, Map<String, byte[]> earlier) {
+        if (!isRecall(request) || status != 200) {
+          return body;
+        }
+        try {
+          var json = ServerClient.JSON.readTree(body);
+          if (!(json instanceof ObjectNode object)
+              || !(object.get("data") instanceof ArrayNode data)
+              || data.size() < 2) {
+            return body;
+          }
+          var reversed = ServerClient.JSON.createArrayNode();
+          for (int i = data.size() - 1; i >= 0; i--) {
+            reversed.add(data.get(i));
+          }
+          object.set("data", reversed);
+          return ServerClient.JSON.writeValueAsBytes(object);
+        } catch (IOException e) {
+          return body;
+        }
+      }
+    },
+
+    /**
+     * Recall answered from a cache that writes never invalidate: a {@code POST
+     * /api/v1/memories/search} identical to an earlier one (same query string and body) gets the
+     * earlier answer, whatever the store has done since. The request is still forwarded, so the
+     * server sees every recall; only its answer is replaced.
+     */
+    RECALL_CACHE_NEVER_INVALIDATED(
+        "recall answered from a cache no write invalidates: a search identical to an earlier one"
+            + " gets the earlier answer") {
+      @Override
+      byte[] answer(Request request, int status, byte[] body, Map<String, byte[]> earlier) {
+        return isRecall(request) && status == 200 ? cached(request, body, earlier) : body;
+      }
+    },
+
+    /**
+     * The projection rendered from a cache that writes never invalidate: a {@code GET
+     * /api/v1/projection/{path}} identical to an earlier one (same path and query string) gets the
+     * earlier rendering. The request is still forwarded; only its answer is replaced.
+     */
+    PROJECTION_CACHE_NEVER_INVALIDATED(
+        "the projection rendered from a cache no write invalidates: a read of a projection path"
+            + " identical to an earlier one gets the earlier rendering") {
+      @Override
+      byte[] answer(Request request, int status, byte[] body, Map<String, byte[]> earlier) {
+        return request.method().equals("GET")
+                && request.path().startsWith(PROJECTION)
+                && status == 200
+            ? cached(request, body, earlier)
+            : body;
+      }
+    },
+
+    /**
+     * An event that names no {@code occurredAt} is dated far in the future instead of now, as a
+     * default computed in the wrong unit would date it: the claim it names is closed only from that
+     * instant, so it is still valid, and still recalled, now. Simulated by adding {@code
+     * "occurredAt":"2100-01-01T00:00:00Z"} to a {@code POST /api/v1/events} body without one. (The
+     * opposite mistake, a date before the claim began, is refused by the server: "invalidation ...
+     * precedes validFrom".)
+     */
+    EVENT_DATED_IN_THE_FUTURE(
+        "an event naming no occurredAt is dated 2100-01-01T00:00:00Z, not now, so the claim it"
+            + " names stays valid until then") {
+      @Override
+      Request apply(Request request, Map<String, Owner> owners) {
+        if (!request.method().equals("POST") || !request.path().equals(EVENTS)) {
+          return request;
+        }
+        try {
+          if (!(ServerClient.JSON.readTree(request.body()) instanceof ObjectNode object)
+              || object.hasNonNull("occurredAt")) {
+            return request;
+          }
+          object.put("occurredAt", FUTURE);
+          return new Request(
+              request.method(),
+              request.path(),
+              request.rawQuery(),
+              ServerClient.JSON.writeValueAsBytes(object));
+        } catch (IOException e) {
+          return request;
+        }
+      }
+    },
+
+    /**
+     * A dreaming proposal found by its id alone: {@code /api/v1/dreaming/proposals/{id}} and its
+     * {@code diff}, {@code accept} and {@code reject} act in the segment the proposal was made for,
+     * whatever user and namespace the caller named. Simulated as {@link #BY_ID_IGNORES_CALLER} is,
+     * with the owner taken from the dreaming run that made the proposal.
+     */
+    PROPOSAL_IGNORES_CALLER(
+        "GET/POST /api/v1/dreaming/proposals/{id}[/diff|/accept|/reject] find the proposal by id"
+            + " alone and act in its owner's user and namespace, ignoring the caller's (the"
+            + " caller's agentId is kept)") {
+      @Override
+      Request apply(Request request, Map<String, Owner> owners) {
+        var matcher = PROPOSAL.matcher(request.path());
+        if (!matcher.matches()) {
+          return request;
+        }
+        var owner = owners.get(URLDecoder.decode(matcher.group(1), StandardCharsets.UTF_8));
+        if (owner == null) {
+          return request;
+        }
+        var query = asOwner(request.rawQuery(), owner);
+        return query.equals(request.rawQuery() == null ? "" : request.rawQuery())
+            ? request
+            : new Request(request.method(), request.path(), query, request.body());
+      }
     };
 
     private final String description;
@@ -140,7 +286,44 @@ final class FaultProxy implements AutoCloseable {
      *
      * @param owners each memory written through the proxy so far, by id
      */
-    abstract Request apply(Request request, Map<String, Owner> owners);
+    Request apply(Request request, Map<String, Owner> owners) {
+      return request;
+    }
+
+    /**
+     * The answer as the faulty server would give it; the same instance when the fault leaves it
+     * alone.
+     *
+     * @param request the request as forwarded
+     * @param status the server's status
+     * @param body the server's answer
+     * @param earlier the first answer the proxy kept for each request, by {@link #keyOf}; a fault
+     *     that caches puts into it
+     */
+    byte[] answer(Request request, int status, byte[] body, Map<String, byte[]> earlier) {
+      return body;
+    }
+  }
+
+  private static boolean isRecall(Request request) {
+    return request.method().equals("POST") && request.path().equals(SEARCH);
+  }
+
+  /** The answer first given to a request identical to this one, keeping this one when it is. */
+  private static byte[] cached(Request request, byte[] body, Map<String, byte[]> earlier) {
+    var first = earlier.putIfAbsent(keyOf(request), body);
+    return first == null ? body : first;
+  }
+
+  /** What makes two requests identical for a cache: method, path, query string and body. */
+  static String keyOf(Request request) {
+    return request.method()
+        + " "
+        + request.path()
+        + "?"
+        + (request.rawQuery() == null ? "" : request.rawQuery())
+        + "\n"
+        + new String(request.body(), StandardCharsets.UTF_8);
   }
 
   /**
@@ -232,6 +415,9 @@ final class FaultProxy implements AutoCloseable {
    * {@code data.id}, the user and namespace from the request body. Empty for anything else.
    */
   static Optional<Map.Entry<String, Owner>> ownerOf(Request request, int status, byte[] answer) {
+    if (request.method().equals("POST") && request.path().equals(DREAM) && status == 200) {
+      return proposalOwnerOf(request, answer);
+    }
     if (!request.method().equals("POST") || !request.path().equals(WRITE) || status != 201) {
       return Optional.empty();
     }
@@ -252,20 +438,60 @@ final class FaultProxy implements AutoCloseable {
     }
   }
 
+  /**
+   * The proposal a dreaming run made and whom it was made for: the id from the answer's {@code
+   * data.id}, the user and namespace from the run's query string.
+   */
+  private static Optional<Map.Entry<String, Owner>> proposalOwnerOf(
+      Request request, byte[] answer) {
+    try {
+      var id = ServerClient.JSON.readTree(answer).path("data").path("id").asText("");
+      var params = new LinkedHashMap<String, String>();
+      if (request.rawQuery() != null) {
+        for (var part : request.rawQuery().split("&")) {
+          var eq = part.indexOf('=');
+          if (eq > 0) {
+            params.put(
+                URLDecoder.decode(part.substring(0, eq), StandardCharsets.UTF_8),
+                URLDecoder.decode(part.substring(eq + 1), StandardCharsets.UTF_8));
+          }
+        }
+      }
+      var user = params.getOrDefault("userId", "");
+      if (id.isEmpty() || user.isEmpty()) {
+        return Optional.empty();
+      }
+      var namespace = params.getOrDefault("namespace", "");
+      return Optional.of(
+          Map.entry(
+              id,
+              new Owner(user, namespace.isEmpty() ? Optional.empty() : Optional.of(namespace))));
+    } catch (IOException e) {
+      return Optional.empty();
+    }
+  }
+
   private final Fault fault;
   private final IntSupplier targetPort;
+  private final Supplier<Optional<String>> serverToken;
   private final HttpServer http;
   private final ExecutorService executor;
   private final HttpClient upstream =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
   private final Map<String, Owner> owners = new ConcurrentHashMap<>();
+  private final Map<String, byte[]> earlier = new ConcurrentHashMap<>();
   private final AtomicInteger forwarded = new AtomicInteger();
   private final AtomicInteger rewritten = new AtomicInteger();
 
   private FaultProxy(
-      Fault fault, IntSupplier targetPort, HttpServer http, ExecutorService executor) {
+      Fault fault,
+      IntSupplier targetPort,
+      Supplier<Optional<String>> serverToken,
+      HttpServer http,
+      ExecutorService executor) {
     this.fault = fault;
     this.targetPort = targetPort;
+    this.serverToken = serverToken;
     this.http = http;
     this.executor = executor;
   }
@@ -277,10 +503,25 @@ final class FaultProxy implements AutoCloseable {
    * @param targetPort the server's current port, read on every request
    */
   static FaultProxy start(Fault fault, IntSupplier targetPort) {
+    return start(fault, targetPort, null);
+  }
+
+  /**
+   * Starts a proxy that also follows the server's token: every request is forwarded with {@code
+   * Authorization: Bearer} the token {@code serverToken} names at that moment, whatever the client
+   * sent. For a run whose data directory is emptied while the server is stopped: the server's
+   * generated token is lost with it and the restarted server writes a new one, which a user would
+   * read again from the token file.
+   *
+   * @param serverToken the server's current token, read on every request; null to forward the
+   *     client's own {@code Authorization}
+   */
+  static FaultProxy start(
+      Fault fault, IntSupplier targetPort, Supplier<Optional<String>> serverToken) {
     try {
       var http = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
       var executor = Executors.newVirtualThreadPerTaskExecutor();
-      var proxy = new FaultProxy(fault, targetPort, http, executor);
+      var proxy = new FaultProxy(fault, targetPort, serverToken, http, executor);
       http.createContext("/", proxy::handle);
       http.setExecutor(executor);
       http.start();
@@ -303,7 +544,7 @@ final class FaultProxy implements AutoCloseable {
     return forwarded.get();
   }
 
-  /** Requests the fault changed before forwarding. */
+  /** Requests the fault changed before forwarding, and answers it changed before returning. */
   int rewritten() {
     return rewritten.get();
   }
@@ -336,10 +577,15 @@ final class FaultProxy implements AutoCloseable {
           .getRequestHeaders()
           .forEach(
               (name, values) -> {
-                if (!HOP_HEADERS.contains(name.toLowerCase(java.util.Locale.ROOT))) {
+                var lower = name.toLowerCase(java.util.Locale.ROOT);
+                if (!HOP_HEADERS.contains(lower)
+                    && !(serverToken != null && lower.equals("authorization"))) {
                   values.forEach(value -> builder.header(name, value));
                 }
               });
+      if (serverToken != null) {
+        serverToken.get().ifPresent(token -> builder.header("Authorization", "Bearer " + token));
+      }
       builder.method(
           request.method(),
           request.body().length == 0
@@ -369,7 +615,14 @@ final class FaultProxy implements AutoCloseable {
                   exchange.getResponseHeaders().put(name, values);
                 }
               });
-      var body = answer.body();
+      var served = fault.answer(request, answer.statusCode(), answer.body(), earlier);
+      if (served != answer.body()) {
+        rewritten.incrementAndGet();
+        System.out.printf(
+            "[e2e] fault %s replaced the answer to %s %s%n",
+            fault, request.method(), request.path());
+      }
+      var body = served;
       exchange.sendResponseHeaders(answer.statusCode(), body.length == 0 ? -1 : body.length);
       if (body.length > 0) {
         exchange.getResponseBody().write(body);

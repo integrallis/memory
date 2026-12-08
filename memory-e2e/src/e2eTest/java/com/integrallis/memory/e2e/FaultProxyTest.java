@@ -183,4 +183,109 @@ class FaultProxyTest {
                 "{}".getBytes(StandardCharsets.UTF_8)))
         .isEmpty();
   }
+
+  private static byte[] utf8(String text) {
+    return text.getBytes(StandardCharsets.UTF_8);
+  }
+
+  private static FaultProxy.Request search(String body) {
+    return new FaultProxy.Request("POST", "/api/v1/memories/search", null, utf8(body));
+  }
+
+  @Test
+  void recallRankInvertedReversesARecallsResultsAndNothingElse() throws Exception {
+    var answer = utf8("{\"success\":true,\"data\":[{\"id\":\"a\"},{\"id\":\"b\"}]}");
+    var one = utf8("{\"data\":[{\"id\":\"a\"}]}");
+    var fault = FaultProxy.Fault.RECALL_RANK_INVERTED;
+
+    var reversed = ServerClient.JSON.readTree(fault.answer(search("{}"), 200, answer, Map.of()));
+
+    assertThat(reversed.path("data").get(0).path("id").asText()).isEqualTo("b");
+    assertThat(reversed.path("data").get(1).path("id").asText()).isEqualTo("a");
+    assertThat(reversed.path("success").asBoolean()).isTrue();
+    assertThat(fault.answer(search("{}"), 200, one, Map.of())).isSameAs(one);
+    assertThat(fault.answer(search("{}"), 400, answer, Map.of())).isSameAs(answer);
+    assertThat(fault.answer(get("/api/v1/memories/semantic/m1", null), 200, answer, Map.of()))
+        .isSameAs(answer);
+  }
+
+  @Test
+  void recallCacheAnswersAnIdenticalRecallWithTheFirstAnswer() {
+    var earlier = new java.util.HashMap<String, byte[]>();
+    var fault = FaultProxy.Fault.RECALL_CACHE_NEVER_INVALIDATED;
+    var first = utf8("{\"data\":[\"old\"]}");
+    var second = utf8("{\"data\":[\"new\"]}");
+    var other = utf8("{\"data\":[\"other\"]}");
+
+    assertThat(fault.answer(search("{\"q\":1}"), 200, first, earlier)).isSameAs(first);
+    assertThat(fault.answer(search("{\"q\":1}"), 200, second, earlier)).isSameAs(first);
+    assertThat(fault.answer(search("{\"q\":2}"), 200, other, earlier)).isSameAs(other);
+    var read = get("/api/v1/projection/MEMORY.md", "userId=kai");
+    assertThat(fault.answer(read, 200, second, earlier)).isSameAs(second);
+  }
+
+  @Test
+  void projectionCacheAnswersAnIdenticalReadWithTheFirstRendering() {
+    var earlier = new java.util.HashMap<String, byte[]>();
+    var fault = FaultProxy.Fault.PROJECTION_CACHE_NEVER_INVALIDATED;
+    var first = utf8("old");
+    var second = utf8("new");
+
+    assertThat(fault.answer(get("/api/v1/projection/MEMORY.md", "userId=kai"), 200, first, earlier))
+        .isSameAs(first);
+    assertThat(
+            fault.answer(get("/api/v1/projection/MEMORY.md", "userId=kai"), 200, second, earlier))
+        .isSameAs(first);
+    assertThat(
+            fault.answer(get("/api/v1/projection/MEMORY.md", "userId=bob"), 200, second, earlier))
+        .isSameAs(second);
+    assertThat(fault.answer(search("{}"), 200, second, earlier)).isSameAs(second);
+  }
+
+  @Test
+  void eventDatedInTheFutureDatesAnUndatedEventAndLeavesADatedOneAlone() throws Exception {
+    var fault = FaultProxy.Fault.EVENT_DATED_IN_THE_FUTURE;
+    var undated =
+        new FaultProxy.Request("POST", "/api/v1/events", null, utf8("{\"userId\":\"dora\"}"));
+    var dated =
+        new FaultProxy.Request(
+            "POST",
+            "/api/v1/events",
+            null,
+            utf8("{\"userId\":\"dora\",\"occurredAt\":\"2026-01-01T00:00:00Z\"}"));
+
+    var json = ServerClient.JSON.readTree(fault.apply(undated, Map.of()).body());
+
+    assertThat(json.path("occurredAt").asText()).isEqualTo("2100-01-01T00:00:00Z");
+    assertThat(json.path("userId").asText()).isEqualTo("dora");
+    assertThat(fault.apply(dated, Map.of())).isSameAs(dated);
+    var recall = search("{}");
+    assertThat(fault.apply(recall, Map.of())).isSameAs(recall);
+  }
+
+  @Test
+  void proposalIgnoresCallerActsAsTheProposalsOwner() {
+    var owner =
+        FaultProxy.ownerOf(
+            new FaultProxy.Request("POST", "/api/v1/dreaming/run", "userId=erin", new byte[0]),
+            200,
+            utf8("{\"data\":{\"id\":\"p1\"}}"));
+    assertThat(owner).contains(Map.entry("p1", new FaultProxy.Owner("erin", Optional.empty())));
+    var owners = Map.of("p1", owner.get().getValue());
+    var fault = FaultProxy.Fault.PROPOSAL_IGNORES_CALLER;
+
+    var accept =
+        fault.apply(
+            new FaultProxy.Request(
+                "POST", "/api/v1/dreaming/proposals/p1/accept", "userId=frank", new byte[0]),
+            owners);
+    var diff = fault.apply(get("/api/v1/dreaming/proposals/p1/diff", "userId=frank"), owners);
+    var unknown = get("/api/v1/dreaming/proposals/p2/diff", "userId=frank");
+    var byId = get("/api/v1/memories/semantic/p1", "userId=frank");
+
+    assertThat(accept.rawQuery()).isEqualTo("userId=erin");
+    assertThat(diff.rawQuery()).isEqualTo("userId=erin");
+    assertThat(fault.apply(unknown, owners)).isSameAs(unknown);
+    assertThat(fault.apply(byId, owners)).isSameAs(byId);
+  }
 }
