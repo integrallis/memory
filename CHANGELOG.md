@@ -12,10 +12,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
   as a pass before #627 wrote them (new `Compaction.narrowWideSummaries`): the episodes are
   grouped by access, each group is summarised into a summary carrying its meet, and the wide
   summary is retired under a SUPERSEDED claim naming the replacements, through the compaction
-  gates (a pinned one is kept and nothing is written beside it). The retirement reaches the tiers
-  as a removal does and the replacements as a fold's summary does. A second pass changes nothing.
+  gates. A summary that folded an earlier summary is judged by the episodes under it, through
+  summaries no longer current, and a pass resumed after it wrote a summary's replacements reuses
+  them and only retires the wide one. The retirement reaches the tiers as a removal does and the
+  replacements as a fold's summary does. A second pass changes nothing. Remaining exposure: a wide
+  summary that is pinned, or whose trust is above what it folds, is kept and stays readable at its
+  wide access; it is logged at INFO once per summary, and nothing is written beside it.
   Tests: `CompactionPerOwnerTest.withoutPerOwnerAPassScopedToAnAgentNeverWritesOtherAgentsEpisodesIntoItsScope`,
-  `WideCompactionSummaryMigrationTest`.
+  `WideCompactionSummaryMigrationTest` (including
+  `.aSummaryThatFoldedAnEarlierWideSummaryIsJudgedByTheEpisodesUnderIt` and
+  `.aPassResumedAfterItWroteTheReplacementsOnlyRetiresTheWideSummary`).
 - A FIFO race no longer hangs a projection read or holds it for twelve seconds (#624).
   `Projection.readRegular` released an open blocked on a FIFO swapped in after its type check by
   opening the path for writing on the caller's thread: a second FIFO swapped in during the wait

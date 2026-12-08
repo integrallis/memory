@@ -93,6 +93,10 @@ public final class Memory implements AutoCloseable {
   /** Builds a host's tier a removal must reach before it is handed to the tiers (#566). */
   private final java.util.function.Consumer<MemoryScope> tierBuilder;
 
+  /** The wide compaction summaries a pin or the trust gate kept, already logged (#629). */
+  private final java.util.Set<String> wideSummariesReportedKept =
+      java.util.concurrent.ConcurrentHashMap.newKeySet();
+
   private final Clock clock;
   private final com.integrallis.memory.core.dreaming.DreamCadence dreaming;
   private final ProposalReview review;
@@ -1762,16 +1766,19 @@ public final class Memory implements AutoCloseable {
             engine, scope, typeId, summarizer, embedder::embed, clock.instant());
     retireFromTiers(scope, narrowed.retired());
     narrowed.written().forEach(written);
-    if (!narrowed.retired().isEmpty() || !narrowed.kept().isEmpty()) {
+    // Said once per summary (review of #648): a kept one is found again by every later pass.
+    var newlyKept = narrowed.kept().stream().filter(wideSummariesReportedKept::add).toList();
+    if (!narrowed.retired().isEmpty() || !newlyKept.isEmpty()) {
       System.getLogger(Memory.class.getName())
           .log(
               System.Logger.Level.INFO,
               "compaction summaries in {0} readable more widely than what they fold (#629):"
-                  + " retired {1}, kept by a pin or the trust gate {2}, written {3}",
+                  + " retired {1}, written {2}; kept by a pin or the trust gate, and still readable"
+                  + " at their wide access, {3}",
               scope.segmentKey(),
               narrowed.retired(),
-              narrowed.kept(),
-              narrowed.written().stream().map(MemoryRecord::id).toList());
+              narrowed.written().stream().map(MemoryRecord::id).toList(),
+              newlyKept);
     }
     return curation.consolidateOlderThan(
         engine,
