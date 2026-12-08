@@ -97,6 +97,11 @@ import server_auth
 DOC_EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc)
 OPENAI_TIMEOUT_SECONDS = 600
 OPENAI_ATTEMPTS = 3
+# How many summary.global records one summary-tier read asks for (#631). Since #630 the tier keeps
+# one chain per access group, so a segment holds one global per lane, and asking for one kept one
+# lane's global and dropped the rest. A read whose globals fill this limit reports its lane count as
+# a floor (MemoryServerClient.last_tier_lanes_capped) and is counted in the result file.
+TIER_GLOBAL_LIMIT = 50
 
 COMPETENCIES = [
     "Accurate_Retrieval",
@@ -443,6 +448,12 @@ class MemoryServerClient:
         # that must be comparable.
         self.openai = model_ids.client(self.model, timeout=OPENAI_TIMEOUT_SECONDS, max_retries=0)
         self.openai_retries = 0
+        # The lanes the last summary-tier read saw (#631): one global per access group since #630.
+        # None until a tier read has run. Capped is true when the globals filled TIER_GLOBAL_LIMIT,
+        # so the count is a floor; tier_lane_cap_hits counts such reads over the run.
+        self.last_tier_lanes = None
+        self.last_tier_lanes_capped = None
+        self.tier_lane_cap_hits = 0
 
     def healthy(self, attempts=12, wait=5):
         """The server answers its types endpoint. Retried for a minute: on 2026-11-01 a LoCoMo
@@ -529,9 +540,11 @@ class MemoryServerClient:
         return response.json().get("data", [])
 
     def summary_tier(self, query, user_id, namespace):
-        """Constructed understanding, hierarchy-ordered: global, then arcs, then top sections."""
+        """Constructed understanding, hierarchy-ordered: every lane's global, then arcs, then top
+        sections. Sets last_tier_lanes to the number of globals read (one per access group, #631)."""
         tier = []
-        for memory_type, limit in (("summary.global", 1), ("summary.arc", 30), ("summary.section", 10)):
+        for memory_type, limit in (("summary.global", TIER_GLOBAL_LIMIT), ("summary.arc", 30),
+                                   ("summary.section", 10)):
             payload = {
                 "query": query,
                 "userId": user_id,
@@ -547,7 +560,13 @@ class MemoryServerClient:
             self.last_search_ms = round(1000 * (time.time() - search_start), 1)
             self.search_ms.append(self.last_search_ms)
             response.raise_for_status()
-            tier.extend(response.json().get("data", []))
+            hits = response.json().get("data", [])
+            if memory_type == "summary.global":
+                self.last_tier_lanes = len(hits)
+                self.last_tier_lanes_capped = len(hits) >= TIER_GLOBAL_LIMIT
+                if self.last_tier_lanes_capped:
+                    self.tier_lane_cap_hits += 1
+            tier.extend(hits)
         return tier
 
     def config(self, namespace=None, user_id=None):
@@ -983,6 +1002,9 @@ def run(args):
                         "reader_tokens_in": client.usage.last["prompt_tokens"],
                         "reader_tokens_out": client.usage.last["completion_tokens"],
                         "search_ms": client.last_search_ms,
+                        # Lanes the summary tier read for this question (#631); None off the tier.
+                        "tier_lanes": client.last_tier_lanes if summarization and args.lru_mode == "tier" else None,
+                        "tier_lanes_capped": client.last_tier_lanes_capped if summarization and args.lru_mode == "tier" else None,
                     }
                 )
             except Exception as exc:  # noqa: BLE001 - a transport fault is not a result
@@ -1047,6 +1069,22 @@ def run(args):
     # an earlier one that had none.
     results["openai_retries"] = client.openai_retries
     results["question_failures"] = question_failures
+    # The summary tier's lanes (#631): since #630 a segment holds one global per access group, so a
+    # tier result is comparable only to one with the same lanes. Which side of #630 the server ran
+    # is its build commit in results['construction'].
+    tier_rows = [r for r in results["individual_results"] if r.get("tier_lanes") is not None]
+    if tier_rows:
+        results["summary_tier_lanes"] = {
+            "per_sample": {str(r["sample_idx"]): r["tier_lanes"] for r in tier_rows},
+            "max": max(r["tier_lanes"] for r in tier_rows),
+            "global_limit": TIER_GLOBAL_LIMIT,
+            "global_limit_hits": client.tier_lane_cap_hits,
+        }
+        print(f"  summary tier: up to {results['summary_tier_lanes']['max']} lane(s) per sample")
+        if client.tier_lane_cap_hits:
+            print(f"\n*** {client.tier_lane_cap_hits} SUMMARY-TIER READ(S) filled the global limit "
+                  f"({TIER_GLOBAL_LIMIT}): those lane counts are floors and some lanes' globals "
+                  f"were not read. ***")
     if question_failures:
         print(f"\n*** {question_failures} QUESTION(S) FAILED and were scored zero. This arm is "
               f"not comparable to one that saw none — check the 'failed' fields. ***")
