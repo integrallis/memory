@@ -4,6 +4,33 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Consolidation tier follow-ups from the third review of #630 (#633). A tier whose build throws
+  (its startup sweep refused part way) is no longer rebuilt and re-swept by every later write: the
+  failure is logged at WARNING and counted (`ConsolidationService.tierBuildFailures()`, and every
+  offer refused meanwhile in `consolidationFailures`), and the build is tried again only after a
+  back-off of 30 seconds that doubles with each failure in a row, up to 30 minutes. A tier now
+  reads only the summaries in its own id namespace (`sum-s<n>`, `sum-a<n>`, `sum-g<a>-<s>`, or
+  `sum-<agent>-...` for an agent's tier): over a segment shared with another tier and no agent
+  privacy, it no longer sweeps the other tier's summaries or supersedes its global, and does not
+  condense again what the other tier's sections hold. An arc or global takes its lane's access,
+  not the meet of the sections under it, so a section whose own text PII annotation raised to
+  CONFIDENTIAL no longer makes its arc and every later global of the lane CONFIDENTIAL; PII in an
+  arc's or global's own text still raises it. New `AccessPolicy.group(policy, subjectId)` is the
+  key the tier's lanes, the trunk groups and compaction's partitions use: two policies have one
+  group exactly when they admit the same principals for the same permissions (a principal named
+  with every permission is the owner of a PRIVATE group, and every policy admitting no one is one
+  group), so the 1,170 policy pairs that admitted the same readers no longer build two lanes. A
+  trunk re-derivation after a removal, and a trunk rebuild, ask of each replacement what its
+  admission will ask (new `SecuredMemoryStore.mayAdmitDerived`: attachment, scope components,
+  write authority, WRITE, ownership and PII REJECT) before retiring anything; under PII REJECT a
+  replacement narrating a claim stored before REJECT threw after the trunk it replaced was retired,
+  failing the DELETE after it was applied. Tests: `AccessPolicyMeetExhaustiveTest
+  .twoPoliciesShareAGroupExactlyWhenTheyAdmitTheSamePrincipals`, `TierSplitsByAccessTest
+  .twoPoliciesAdmittingTheSameReaderShareOneLane` and `.aTierLeavesAnotherTiersSummariesAloneOverASharedSegment`,
+  `TierPiiRaiseStaysInItsSectionTest`, `TrunkRederivationAsksWhatAdmissionAsksTest`,
+  `TierBuildBackoffTest`. Not changed: the burst of re-condensation the sweep can leave for one
+  request (#633 item 1).
+
 - `memory --rerank VALUE` with a space no longer misreads VALUE (#626). A bare `--rerank` followed by
   `on`, `off`, `yes`, `no`, `1` or `0` is refused with a usage error (exit 2) naming
   `--rerank=VALUE`; before, `recall --rerank no` took `no` as the query and ran with rerank on, and
