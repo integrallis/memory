@@ -119,6 +119,7 @@ class RecordIdKeysConformanceTest {
     keys.put("taskRevert", "the id of the task revert that wrote or retired the version");
     keys.put("trigger", "a skill trigger text");
     keys.put("trunkAnchor", "the entity a trunk is anchored on");
+    keys.put("trunkMaxClaims", "the claim limit of the rebuild that wrote a trunk, a number");
     keys.put("trust", "a trust level");
     keys.put("trustRaisedBy", "the credential id that raised trust");
     keys.put("validation", "a validation status");

@@ -528,6 +528,88 @@ class ClaimTrunkTest {
         .satisfies(line -> assertThat(line).contains("t1", "c2", "kim"));
   }
 
+  /**
+   * Review of #645: on the supersede path a trunk is retired only when every access group of its
+   * replacement stands in a current trunk. Here the open group's replacement is admitted and kim's
+   * is refused (not thrown): the trunk stays current, the open replacement written for it is
+   * retired again, and the result names the trunk, so kim's claim is never left in no trunk.
+   */
+  @Test
+  void aSupersededClaimsTrunkStaysCurrentWhenOneGroupsReplacementIsRefused() {
+    claim("c1", "igor-of-kiev", "spouse", "Olga of Kiev", "Igor married Olga.", T0);
+    claim(
+        "c2",
+        "igor-of-kiev",
+        "born-in",
+        "Kiev",
+        "Igor was born in Kiev.",
+        T0,
+        com.integrallis.memory.api.security.AccessPolicy.ownedBy("kim"));
+    var metadata = new LinkedHashMap<String, String>();
+    metadata.put(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, "c1,c2");
+    metadata.put(ClaimTrunk.ANCHOR_KEY, "igor-of-kiev");
+    store.admit(
+        MemoryRecord.create("t1", SCOPE, ClaimTrunk.TRUNK_TYPE, "igor of kiev", metadata, T0),
+        new float[16],
+        AdmissionSettings.defaults().withoutSemanticDedup(),
+        MemoryGovernor.none(),
+        T0,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
+    var replacementMetadata = new LinkedHashMap<String, String>();
+    replacementMetadata.put(ClaimGraph.SUBJECT_KEY, "igor-of-kiev");
+    replacementMetadata.put(ClaimGraph.PREDICATE_KEY, "spouse");
+    replacementMetadata.put(ClaimGraph.OBJECT_KEY, "Nadia of Kiev");
+    var at = NOW.minus(Duration.ofDays(1));
+    var vector = new float[16];
+    vector[15] = 1.0f;
+    store.supersede(
+        SCOPE,
+        "c1",
+        null,
+        MemoryRecord.create(
+            "c1b", SCOPE, "semantic", "Igor married Nadia.", replacementMetadata, at),
+        vector,
+        AdmissionSettings.defaults().withoutSemanticDedup(),
+        MemoryGovernor.none(),
+        at,
+        "test",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
+    assertThat(store.get(SCOPE, "c1").orElseThrow().validity().isOpenValidity()).isFalse();
+
+    var done =
+        ClaimTrunk.rederiveSuperseded(
+            store,
+            SCOPE,
+            java.util.List.of("c1"),
+            at,
+            "test",
+            record -> true,
+            record ->
+                record.access().ownerId().isPresent()
+                    ? new com.integrallis.memory.api.admission.AdmissionDecision.Refused(
+                        record, "test: refused")
+                    : store.admit(
+                        record,
+                        new float[16],
+                        AdmissionSettings.defaults().withoutSemanticDedup(),
+                        MemoryGovernor.none(),
+                        at,
+                        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                            "test: writes the engine directly")));
+
+    assertThat(done.retired()).isEmpty();
+    assertThat(done.written()).isEmpty();
+    assertThat(done.leftOut()).anySatisfy(line -> assertThat(line).contains("t1"));
+    var current =
+        store.records(SCOPE).stream()
+            .filter(r -> ClaimTrunk.TRUNK_TYPE.equals(r.typeId()))
+            .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord())
+            .toList();
+    assertThat(current).extracting(MemoryRecord::id).containsExactly("t1");
+  }
+
   private void remove(String id, InvalidationReason reason) {
     var at = NOW.minus(Duration.ofDays(1));
     assertThat(store.invalidate(SCOPE, id, InvalidationClaim.of(at, reason, "test", at))).isTrue();

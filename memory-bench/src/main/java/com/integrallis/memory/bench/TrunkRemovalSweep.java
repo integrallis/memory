@@ -57,9 +57,10 @@ import java.util.function.Predicate;
  * stores them. A seeded 10 % of the current claims is then removed, and every option is evaluated
  * from that one state: {@code none} and the two rebuilds are read without writing (a rebuild's
  * output is the list {@link ClaimTrunk#compact} returns), then {@code retire} is applied through
- * {@link ClaimTrunk#retireCiting}, the product's code, and measured. Compaction reads claims only,
- * so a rebuild after {@code retire} returns the same trunks as one without it; the {@code
- * retire-then-*} rows are measured from a compaction run after the retirement.
+ * {@link TrunkRetirement#retireCiting}, the retirement memory-core performed when E127 ran, and
+ * measured. Compaction reads claims only, so a rebuild after {@code retire} returns the same trunks
+ * as one without it; the {@code retire-then-*} rows are measured from a compaction run after the
+ * retirement.
  *
  * <p>Deterministic: no model, no network, no clock read; the wall time of each compaction is
  * recorded as indicative only. Arguments: output JSON, LongMemEval-S file, the MemoryAgentBench
@@ -313,7 +314,7 @@ public final class TrunkRemovalSweep {
 
         // retire, through the product's code; then a later rebuild of either kind.
         var retire = tallies.get("retire");
-        var retired = ClaimTrunk.retireCiting(store, scope, removed, removeAt, WRITER);
+        var retired = TrunkRetirement.retireCiting(store, scope, removed, removeAt, WRITER);
         retire.trunksRetired += retired.size();
         dumpContext = dataset.name() + "|" + segment.id() + "|retire";
         score(retire, store, scope, currentTrunks(store, scope), removed, coveredBefore);

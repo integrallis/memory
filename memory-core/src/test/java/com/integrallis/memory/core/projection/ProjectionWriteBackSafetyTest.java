@@ -213,7 +213,8 @@ class ProjectionWriteBackSafetyTest {
                   store.records(ProjectionScenario.SCOPE),
                   store.journalEntries(ProjectionScenario.SCOPE),
                   store.constructionOf(ProjectionScenario.SCOPE));
-            });
+            },
+            com.integrallis.memory.api.admission.MemoryGovernor.none());
 
     apply(caller);
 
@@ -565,7 +566,8 @@ class ProjectionWriteBackSafetyTest {
                 new ProjectionWriteBack.Snapshot(
                     store.records(ProjectionScenario.SCOPE),
                     store.journalEntries(ProjectionScenario.SCOPE),
-                    store.constructionOf(ProjectionScenario.SCOPE)));
+                    store.constructionOf(ProjectionScenario.SCOPE)),
+            com.integrallis.memory.api.admission.MemoryGovernor.none());
 
     apply(caller);
 

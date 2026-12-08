@@ -331,6 +331,94 @@ class TrunkForgetSafetyHttpTest {
   }
 
   /**
+   * #267, the supersede path: a trunk written before a claim was superseded must not keep narrating
+   * the superseded version as current. Superseded by a stated correction (a later claim with the
+   * same subject and predicate) or by an update ({@code PUT}, which keeps the claim and replaces
+   * the text), the trunk that cited the claim is retired and written again citing the version that
+   * replaced it; after a correction the earlier value is no longer narrated as current and the new
+   * one is. The claim beside it stays covered, and a later rebuild agrees.
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"correction", "update"})
+  void aSupersededClaimIsNotNarratedAsCurrentByATrunkWrittenBeforeIt(String how) throws Exception {
+    var user = "trunk-supersede-" + how;
+    var olga =
+        claim(
+            user,
+            "Igor of Kiev married Olga of Kiev.",
+            "igor-of-kiev",
+            "spouse",
+            "Olga of Kiev",
+            "2020-01-01T00:00:00Z");
+    var birth =
+        claim(
+            user,
+            "Igor of Kiev was born in Novgorod.",
+            "igor-of-kiev",
+            "birth-place",
+            "Novgorod",
+            "2019-01-01T00:00:00Z");
+    var before = rebuild(user);
+    assertThat(currentTrunks(user))
+        .extracting(trunk -> trunk.path("text").asString())
+        .anyMatch(text -> text.contains("spouse: Olga of Kiev [current]"));
+
+    String nadia;
+    if (how.equals("correction")) {
+      nadia =
+          claim(
+              user,
+              "Igor of Kiev married Nadia of Kiev.",
+              "igor-of-kiev",
+              "spouse",
+              "Nadia of Kiev",
+              "2021-06-01T00:00:00Z");
+    } else {
+      var body = new LinkedHashMap<String, Object>();
+      body.put("memoryType", "semantic");
+      body.put("authority", "HUMAN");
+      body.put("userId", user);
+      body.put("text", "Igor of Kiev wed Olga of Kiev in Kiev.");
+      var response =
+          mvc.perform(
+                  org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                          "/api/v1/memories/semantic/" + olga)
+                      .contentType(MediaType.APPLICATION_JSON)
+                      .content(json.writeValueAsString(body)))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      nadia = json.readTree(response).path("data").path("id").asString();
+    }
+    assertThat(nadia).isNotEqualTo(olga);
+
+    for (var round = 0; round < 2; round++) {
+      var trunks = currentTrunks(user);
+      assertThat(trunks)
+          .as("round %d", round)
+          .extracting(trunk -> trunk.path("text").asString())
+          .anyMatch(text -> text.contains("birth-place: Novgorod [current]"));
+      if (how.equals("correction")) {
+        assertThat(trunks)
+            .as("round %d: no current trunk narrates the superseded value as current", round)
+            .extracting(trunk -> trunk.path("text").asString())
+            .noneMatch(text -> text.contains("Olga of Kiev [current]"))
+            .anyMatch(text -> text.contains("Nadia of Kiev [current]"));
+      }
+      var cited = new HashSet<String>();
+      trunks.forEach(trunk -> cited.addAll(derivedFrom(trunk)));
+      assertThat(cited).as("round %d", round).contains(nadia, birth);
+      if (round == 0) {
+        assertThat(trunks)
+            .extracting(trunk -> trunk.path("id").asString())
+            .doesNotContainAnyElementsOf(before);
+      }
+      rebuild(user);
+    }
+  }
+
+  /**
    * A rebuild over claims that did not change leaves its trunks current. The previous generation is
    * retired at the instant the new one starts; retired any later, it is still valid at the new
    * trunks' start, so each new trunk is its exact duplicate and nothing is admitted.
