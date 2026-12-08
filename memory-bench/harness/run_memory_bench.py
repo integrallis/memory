@@ -99,9 +99,54 @@ OPENAI_TIMEOUT_SECONDS = 600
 OPENAI_ATTEMPTS = 3
 # How many summary.global records one summary-tier read asks for (#631). Since #630 the tier keeps
 # one chain per access group, so a segment holds one global per lane, and asking for one kept one
-# lane's global and dropped the rest. A read whose globals fill this limit reports its lane count as
-# a floor (MemoryServerClient.last_tier_lanes_capped) and is counted in the result file.
+# lane's global and dropped the rest. What the harness counts is the globals the bench principal
+# could read, not the lanes that exist: a lane it may not read returns nothing. The server answers
+# a type that sets retrieveNum with that many instead of the request's limit (MemoryApiController
+# search, MemoryTypePolicy.retrieveNum), so the limit that applies is read from /config
+# (effective_global_limit). A read whose globals fill it is a floor, flagged and counted.
 TIER_GLOBAL_LIMIT = 50
+
+
+def effective_global_limit(server_config, requested=TIER_GLOBAL_LIMIT):
+    """The summary.global limit the server applies: the type's retrieveNum when /config's
+    type.summary.global sets one (it replaces the request's limit), else the one requested."""
+    policy = (server_config or {}).get("type.summary.global", "") or ""
+    for part in policy.split():
+        key, _, value = part.partition("=")
+        if key == "retrieveNum" and value.isdigit():
+            return int(value)
+    return requested
+
+
+def tier_row_fields(client, on_tier):
+    """A question row's summary-tier fields: the globals the last tier read returned, and whether
+    they filled the limit that applied. None for a question that did not read the tier."""
+    return {
+        "tier_globals_read": client.last_tier_globals if on_tier else None,
+        "tier_globals_capped": client.last_tier_globals_capped if on_tier else None,
+    }
+
+
+def summary_tier_block(rows, client):
+    """The result file's summary-tier block over the question rows, or None when no question read
+    the tier. per_sample is the most globals any of the sample's questions read; a count is of the
+    globals the bench principal could read, one per readable lane since #630."""
+    tier_rows = [r for r in rows if r.get("tier_globals_read") is not None]
+    if not tier_rows:
+        return None
+    per_sample = {}
+    for r in tier_rows:
+        key = str(r["sample_idx"])
+        per_sample[key] = max(per_sample.get(key, 0), r["tier_globals_read"])
+    return {
+        "counts": "summary.global records the bench principal could read (one per readable access "
+                  "lane since #630), not the lanes that exist",
+        "per_sample": per_sample,
+        "max": max(per_sample.values()),
+        "global_limit_requested": TIER_GLOBAL_LIMIT,
+        "global_limit_effective": client.tier_global_limit,
+        "global_limit_hits": client.tier_global_cap_hits,
+    }
 
 COMPETENCIES = [
     "Accurate_Retrieval",
@@ -448,12 +493,14 @@ class MemoryServerClient:
         # that must be comparable.
         self.openai = model_ids.client(self.model, timeout=OPENAI_TIMEOUT_SECONDS, max_retries=0)
         self.openai_retries = 0
-        # The lanes the last summary-tier read saw (#631): one global per access group since #630.
-        # None until a tier read has run. Capped is true when the globals filled TIER_GLOBAL_LIMIT,
-        # so the count is a floor; tier_lane_cap_hits counts such reads over the run.
-        self.last_tier_lanes = None
-        self.last_tier_lanes_capped = None
-        self.tier_lane_cap_hits = 0
+        # The globals the last summary-tier read returned (#631): one per access lane the bench
+        # principal may read, since #630. None until a tier read has run. Capped is true when they
+        # filled the limit the server applies (tier_global_limit, read from /config on the first
+        # tier read), so the count is a floor; tier_global_cap_hits counts such reads.
+        self.last_tier_globals = None
+        self.last_tier_globals_capped = None
+        self.tier_global_cap_hits = 0
+        self.tier_global_limit = None
 
     def healthy(self, attempts=12, wait=5):
         """The server answers its types endpoint. Retried for a minute: on 2026-11-01 a LoCoMo
@@ -541,7 +588,10 @@ class MemoryServerClient:
 
     def summary_tier(self, query, user_id, namespace):
         """Constructed understanding, hierarchy-ordered: every lane's global, then arcs, then top
-        sections. Sets last_tier_lanes to the number of globals read (one per access group, #631)."""
+        sections. Sets last_tier_globals to the number of globals read (one per readable access
+        lane, #631) and last_tier_globals_capped when they filled the limit the server applies."""
+        if self.tier_global_limit is None:
+            self.tier_global_limit = effective_global_limit(self.config())
         tier = []
         for memory_type, limit in (("summary.global", TIER_GLOBAL_LIMIT), ("summary.arc", 30),
                                    ("summary.section", 10)):
@@ -562,10 +612,10 @@ class MemoryServerClient:
             response.raise_for_status()
             hits = response.json().get("data", [])
             if memory_type == "summary.global":
-                self.last_tier_lanes = len(hits)
-                self.last_tier_lanes_capped = len(hits) >= TIER_GLOBAL_LIMIT
-                if self.last_tier_lanes_capped:
-                    self.tier_lane_cap_hits += 1
+                self.last_tier_globals = len(hits)
+                self.last_tier_globals_capped = len(hits) >= self.tier_global_limit
+                if self.last_tier_globals_capped:
+                    self.tier_global_cap_hits += 1
             tier.extend(hits)
         return tier
 
@@ -1002,9 +1052,8 @@ def run(args):
                         "reader_tokens_in": client.usage.last["prompt_tokens"],
                         "reader_tokens_out": client.usage.last["completion_tokens"],
                         "search_ms": client.last_search_ms,
-                        # Lanes the summary tier read for this question (#631); None off the tier.
-                        "tier_lanes": client.last_tier_lanes if summarization and args.lru_mode == "tier" else None,
-                        "tier_lanes_capped": client.last_tier_lanes_capped if summarization and args.lru_mode == "tier" else None,
+                        # Globals the summary tier read for this question (#631); None off the tier.
+                        **tier_row_fields(client, summarization and args.lru_mode == "tier"),
                     }
                 )
             except Exception as exc:  # noqa: BLE001 - a transport fault is not a result
@@ -1072,19 +1121,15 @@ def run(args):
     # The summary tier's lanes (#631): since #630 a segment holds one global per access group, so a
     # tier result is comparable only to one with the same lanes. Which side of #630 the server ran
     # is its build commit in results['construction'].
-    tier_rows = [r for r in results["individual_results"] if r.get("tier_lanes") is not None]
-    if tier_rows:
-        results["summary_tier_lanes"] = {
-            "per_sample": {str(r["sample_idx"]): r["tier_lanes"] for r in tier_rows},
-            "max": max(r["tier_lanes"] for r in tier_rows),
-            "global_limit": TIER_GLOBAL_LIMIT,
-            "global_limit_hits": client.tier_lane_cap_hits,
-        }
-        print(f"  summary tier: up to {results['summary_tier_lanes']['max']} lane(s) per sample")
-        if client.tier_lane_cap_hits:
-            print(f"\n*** {client.tier_lane_cap_hits} SUMMARY-TIER READ(S) filled the global limit "
-                  f"({TIER_GLOBAL_LIMIT}): those lane counts are floors and some lanes' globals "
-                  f"were not read. ***")
+    tier_block = summary_tier_block(results["individual_results"], client)
+    if tier_block:
+        results["summary_tier_globals"] = tier_block
+        print(f"  summary tier: up to {tier_block['max']} readable global(s) per sample "
+              f"(limit {tier_block['global_limit_effective']})")
+        if client.tier_global_cap_hits:
+            print(f"\n*** {client.tier_global_cap_hits} SUMMARY-TIER READ(S) filled the global limit "
+                  f"({tier_block['global_limit_effective']}): those counts are floors and some "
+                  f"lanes' globals were not read. ***")
     if question_failures:
         print(f"\n*** {question_failures} QUESTION(S) FAILED and were scored zero. This arm is "
               f"not comparable to one that saw none — check the 'failed' fields. ***")
