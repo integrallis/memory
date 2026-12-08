@@ -696,4 +696,37 @@ class SupersessionReachesDerivedTest {
       assertThat(cited).contains(successor, "spouse");
     }
   }
+
+  private Path okfBundle(String name, String body) throws IOException {
+    var bundle = Files.createDirectories(dir.resolve(name));
+    Files.writeString(
+        bundle.resolve("release.md"), "---\ntype: Note\ntitle: Release\n---\n\n" + body + "\n");
+    return bundle;
+  }
+
+  /**
+   * #656 item 1, checked rather than assumed: an OKF concept carries a subject ({@code okf:<id>})
+   * and a predicate but no object ({@code OkfImport}), and a trunk compacts only claims with all
+   * three ({@code ClaimTrunk.compact}). So no trunk cites an imported reading, and a re-import's
+   * supersession has no trunk to re-derive. If imported concepts ever gain an object, this fails,
+   * and {@code Memory.importOkf} then needs to hand its supersessions to the trunks as {@code
+   * Memory.superseding} does for every other write.
+   */
+  @Test
+  void noTrunkCitesAnImportedConceptSoAReImportHasNoTrunkToReDerive() throws IOException {
+    var first = memory.importOkf(SELF, JORDAN, okfBundle("v1", "The release is on Friday."));
+    var earlier = first.items().getFirst().recordId();
+    memory.remember(SELF, claim("spouse", "igor-of-kiev", "spouse", "Olga of Kiev", 1));
+    memory.rebuildTrunks(SELF, JORDAN, TrunkStrategy.fixed(3), 3, 40, LATER);
+    assertThat(cited()).as("the rebuild wrote trunks").contains("spouse").doesNotContain(earlier);
+
+    var second = memory.importOkf(SELF, JORDAN, okfBundle("v2", "The release moved to Monday."));
+
+    assertThat(second.items().getFirst().outcome())
+        .isEqualTo(com.integrallis.memory.core.okf.OkfImport.Outcome.SUPERSEDED);
+    memory.rebuildTrunks(SELF, JORDAN, TrunkStrategy.fixed(3), 3, 40, LATER.plusSeconds(1));
+    assertThat(cited())
+        .doesNotContain(earlier, second.items().getFirst().recordId())
+        .contains("spouse");
+  }
 }

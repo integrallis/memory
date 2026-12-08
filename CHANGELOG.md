@@ -4,6 +4,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The per-segment trunk lock map no longer grows with every segment a process touches (#656). An
+  entry is counted under the map's per-key lock before its lock is taken and removed when the last
+  holder or waiter leaves, so a lock in use is never evicted and every thread on a segment locks the
+  same lock. Tests: `SegmentLockTest` (1,000 segments leave no entry; eight threads churning three
+  segments never have two inside one segment's lock). #656 item 1 was checked and needs no change:
+  an imported OKF concept has a subject and a predicate but no object, and trunks compact only
+  claims with all three, so no trunk cites an imported reading
+  (`SupersessionReachesDerivedTest.noTrunkCitesAnImportedConceptSoAReImportHasNoTrunkToReDerive`).
 - #268 (b), the LongMemEval-S inert check, is measured (`benchmark-results/2026-12-07-268-compaction-inert`).
   `CompactionInertSweep` (Gradle `:memory-bench:runCompactionInert`) writes each of the 479 retrieval-set
   haystacks into a fresh store, computes what dedup and consolidation would retire with the write policy,
