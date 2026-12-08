@@ -152,6 +152,7 @@ class DreamedRetirementsReachTierTest {
       store(memory, tier, "bike", "Jordan bought a red bike.", "c", 2);
       assertThat(condensed(memory)).containsExactlyInAnyOrder("berlin", "bike");
       memory.append(
+          SessionOwner.of(JORDAN.withSession("s1")),
           JORDAN.withSession("s1"),
           MemoryMessage.user("No, Jordan lives in Berlin.", T0.plusSeconds(60)));
 
