@@ -2636,7 +2636,7 @@ public final class VectorCollectionIndex implements VectorIndex {
    * compacted, inside the step that writes the extra generation and before its commit, where an
    * erasure or a forget arriving mid-pass lands. Not for production use.
    */
-  public void compactionHooks(Runnable afterCompaction) {
+  void compactionHooks(Runnable afterCompaction) {
     this.afterCompaction = Objects.requireNonNull(afterCompaction, "afterCompaction");
   }
 

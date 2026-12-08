@@ -60,7 +60,6 @@ public final class LocalChatModel implements ChatReplay.Recordable, AutoCloseabl
 
   private final String coordinate;
   private final ModelJarRuntime runtime;
-  private final AtomicInteger calls = new AtomicInteger();
   private final AtomicInteger strippedThinking = new AtomicInteger();
   private volatile Usage lastUsage;
 
@@ -223,7 +222,6 @@ public final class LocalChatModel implements ChatReplay.Recordable, AutoCloseabl
   }
 
   private String generate(String system, String user, int maxTokens) {
-    calls.incrementAndGet();
     var prompt =
         runtime.chatTemplate().render(List.of(ChatMessage.system(system), ChatMessage.user(user)));
     var options =
@@ -258,16 +256,6 @@ public final class LocalChatModel implements ChatReplay.Recordable, AutoCloseabl
    */
   public java.util.Optional<Usage> lastUsage() {
     return java.util.Optional.ofNullable(lastUsage);
-  }
-
-  /** The configured batch size: 1 when completions are serialized. */
-  public int batch() {
-    return batch;
-  }
-
-  /** Completions served so far. */
-  public int calls() {
-    return calls.get();
   }
 
   /** Completions that began with a reasoning block, which was removed from the output. */

@@ -42,10 +42,6 @@ public record ProjectionPolicy(int maxMemories, Selector selector) {
     return new ProjectionPolicy(maxMemories, Selector.MOST_RECENT);
   }
 
-  public boolean isUnlimited() {
-    return maxMemories == 0;
-  }
-
   public boolean isCapped() {
     return maxMemories > 0;
   }

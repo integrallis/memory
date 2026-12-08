@@ -21,7 +21,6 @@ com.integrallis.memory.core.dreaming.DreamTriggers#withEveryAdmissions  debt-202
 com.integrallis.memory.core.dreaming.DreamTriggers#withEveryTurns  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.DreamTriggers#withOnSessionEnd  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.DreamTriggers#withSchedule  debt-2026-12-02 #448
-com.integrallis.memory.core.dreaming.ProposalDiff#count  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.ProposedGeneration#changesBy  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.ProposedGeneration#parse  debt-2026-12-02 #448
 com.integrallis.memory.core.dreaming.ProposedGeneration#ran  debt-2026-12-02 #448
@@ -43,7 +42,6 @@ com.integrallis.memory.store.vectors.ObjectStoreFloor#open  library entry point:
 com.integrallis.memory.store.vectors.EmbeddingSpaceMismatchException#requested  debt-2026-12-02 #448
 com.integrallis.memory.store.vectors.EmbeddingSpaceMismatchException#stored  debt-2026-12-02 #448
 com.integrallis.memory.store.vectors.VectorCollectionIndex#clear  debt-2026-12-02 #448
-com.integrallis.memory.store.vectors.VectorCollectionIndex#compactionHooks  debt-2026-12-02 #448
 com.integrallis.memory.store.vectors.VectorCollectionIndex#dimension  debt-2026-12-02 #448
 com.integrallis.memory.store.vectors.VectorCollectionIndex#over  debt-2026-12-02 #448
 com.integrallis.memory.store.vectors.VectorCollectionIndex#pruneWait  debt-2026-12-02 #448
@@ -90,7 +88,6 @@ com.integrallis.memory.store.embedded.FileDocumentStore#compactionHooks  debt-20
 com.integrallis.memory.store.embedded.FileDocumentStore#compactions  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.FileDocumentStore#midRecordHook  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.InMemoryDocumentStore#clear  debt-2026-12-02 #448
-com.integrallis.memory.store.embedded.InMemoryDocumentStore#entryCount  debt-2026-12-02 #448
 com.integrallis.memory.store.embedded.InMemoryDocumentStore#purgeExpired  debt-2026-12-02 #448
 
 # WP2 admission
@@ -116,7 +113,6 @@ com.integrallis.memory.inference.GroundedExtractor#skippedLines  debt-2026-12-02
 # WP4 coding agents + projection
 com.integrallis.memory.core.projection.Projection#render  debt-2026-12-02 #448
 com.integrallis.memory.core.projection.ProjectionPolicy#capped  debt-2026-12-02 #448
-com.integrallis.memory.core.projection.ProjectionPolicy#isUnlimited  debt-2026-12-02 #448
 com.integrallis.memory.core.projection.ProjectionWriteBack#apply(Lcom/integrallis/memory/core/MemoryStore;Lcom/integrallis/memory/api/model/MemoryScope;Ljava/nio/file/Path;Lcom/integrallis/memory/api/inference/Embedder;Lcom/integrallis/memory/api/admission/AdmissionSettings;Ljava/time/Instant;Lcom/integrallis/memory/core/MemoryStore$CandidateAccess;)Lcom/integrallis/memory/core/projection/ProjectionWriteBack$Report;  library-only: engine-level overload over a raw MemoryStore with no principal (memory-core users, tests, AutoMemoryTools compatibility); every surface (memory sync, POST /api/v1/projection/sync) reaches the Caller overload through Memory.syncProjection (#15)
 com.integrallis.memory.core.projection.ProjectionWriteBack#apply(Lcom/integrallis/memory/core/MemoryStore;Lcom/integrallis/memory/api/model/MemoryScope;Ljava/nio/file/Path;Lcom/integrallis/memory/api/inference/Embedder;Lcom/integrallis/memory/api/admission/AdmissionSettings;Ljava/time/Instant;Lcom/integrallis/memory/api/provenance/WriteAuthority;Lcom/integrallis/memory/core/MemoryStore$CandidateAccess;)Lcom/integrallis/memory/core/projection/ProjectionWriteBack$Report;  library-only: engine-level overload over a raw MemoryStore with no principal (memory-core users, tests, AutoMemoryTools compatibility); every surface (memory sync, POST /api/v1/projection/sync) reaches the Caller overload through Memory.syncProjection (#15)
 com.integrallis.memory.facade.TaskEvidence#withCommand  debt-2026-12-02 #448
@@ -167,11 +163,9 @@ com.integrallis.memory.api.model.MemoryRecord#supersede  debt-2026-12-02 #448
 com.integrallis.memory.api.model.MemoryRecord#withImportance  debt-2026-12-02 #448
 com.integrallis.memory.api.model.MemoryType#fromId  debt-2026-12-02 #448
 com.integrallis.memory.api.model.MemoryType#isBuiltIn  debt-2026-12-02 #448
-com.integrallis.memory.api.model.PromotionResult#total  debt-2026-12-02 #448
 com.integrallis.memory.api.model.WorkingMemory#needsSummarization  debt-2026-12-02 #448
 com.integrallis.memory.api.model.WorkingMemory#tokenEstimate  debt-2026-12-02 #448
 com.integrallis.memory.api.model.WorkingMemory#withMessagesPersisted  debt-2026-12-02 #448
-com.integrallis.memory.api.query.MemoryFilter#<init>  debt-2026-12-02 #448
 com.integrallis.memory.api.query.MemoryFilter#asOf  debt-2026-12-02 #448
 com.integrallis.memory.api.query.MemoryFilter#minImportance  debt-2026-12-02 #448
 com.integrallis.memory.api.query.MemoryFilter#withMetadata  debt-2026-12-02 #448
@@ -190,7 +184,6 @@ com.integrallis.memory.core.WorkingMemorySessions#<init>  debt-2026-12-02 #448
 com.integrallis.memory.core.WorkingMemorySessions#appendTurn  debt-2026-12-02 #448
 com.integrallis.memory.core.WorkingMemorySessions#expireIdle  debt-2026-12-02 #448
 com.integrallis.memory.core.WorkingMemorySessions#promote  debt-2026-12-02 #448
-com.integrallis.memory.core.WorkingMemorySessions#storeTtlSessionsResaved  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory#expireSessions  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory#recall  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory#session  debt-2026-12-02 #448
@@ -203,8 +196,6 @@ com.integrallis.memory.facade.Memory$Builder#sessionListener  debt-2026-12-02 #4
 com.integrallis.memory.facade.Memory$Builder#textIndex  debt-2026-12-02 #448
 com.integrallis.memory.facade.ProposalReview$AcceptanceIncompleteException#applied  debt-2026-12-02 #448
 com.integrallis.memory.inference.ChatModel#tokenCount  debt-2026-12-02 #448
-com.integrallis.memory.inference.LocalChatModel#batch  debt-2026-12-02 #448
-com.integrallis.memory.inference.LocalChatModel#calls  debt-2026-12-02 #448
 com.integrallis.memory.inference.LocalChatModel#isLocal  debt-2026-12-02 #448
 com.integrallis.memory.inference.LocalChatModel#lastUsage  debt-2026-12-02 #448
 com.integrallis.memory.inference.LocalChatModel#strippedThinking  debt-2026-12-02 #448
