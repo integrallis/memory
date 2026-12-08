@@ -989,6 +989,7 @@ public final class Memory implements AutoCloseable {
                 stored.test(entry.recordId())
                     ? readable.test(entry.recordId()) || ownRefusedIdInUse(who, agent, entry)
                     : !isolatedAgent || entry.agent().filter(who.id()::equals).isPresent())
+        .filter(entry -> !refusalOfUnreadable(entry, stored, readable))
         .filter(entry -> clearedFor(who, entry))
         .map(entry -> withoutUnreadableOther(entry, stored, readable))
         .toList();
@@ -1014,6 +1015,26 @@ public final class Memory implements AutoCloseable {
         && entry
             .detail()
             .startsWith(com.integrallis.memory.core.MemoryStore.idInUse(entry.recordId()));
+  }
+
+  /**
+   * Whether {@code entry} is a refusal naming a record its reader may not read (#614): a direct
+   * read or a write answered as "not found" because the record was hidden from its caller journals
+   * the record as the line's other id. Such a line is shown only to a reader of that record, and to
+   * nobody once the record is no longer stored, so the refused caller's journal grows by nothing,
+   * exactly as for an id nothing holds.
+   */
+  private static boolean refusalOfUnreadable(
+      com.integrallis.memory.api.admission.AdmissionJournal.Entry entry,
+      java.util.function.Predicate<String> stored,
+      java.util.function.Predicate<String> readable) {
+    if (entry.outcome()
+            != com.integrallis.memory.api.admission.AdmissionJournal.Outcome.ACCESS_DENIED
+        || !com.integrallis.memory.core.dreaming.Generation.READ_LINE.equals(entry.recordId())) {
+      return false;
+    }
+    var named = entry.otherId().filter(id -> !id.isBlank());
+    return named.isPresent() && !(stored.test(named.get()) && readable.test(named.get()));
   }
 
   /** What a journal line says in place of a record id its reader may not read (#493). */
@@ -1913,7 +1934,9 @@ public final class Memory implements AutoCloseable {
 
   /**
    * The decision log of the caller's segment as believed at {@code at} (#40), as it may read it:
-   * evidence it may not read is reported missing, never shown.
+   * evidence it may not read is left out of each decision's evidence ids (#493), never shown or
+   * named, so a decision citing only such evidence is reported as citing none its reader may read
+   * (#614).
    */
   public com.integrallis.memory.core.types.DecisionLog decisionLog(
       Principal who, MemoryScope scope, Instant at) {
@@ -2802,14 +2825,20 @@ public final class Memory implements AutoCloseable {
         .map(
             entries -> {
               var stored = new java.util.HashMap<String, Boolean>();
+              java.util.function.Function<String, Boolean> readableIfStored =
+                  lineId ->
+                      engine
+                          .get(scope.segment(), lineId)
+                          .map(r -> secured.mayRead(who, r))
+                          .orElse(null);
               for (var entry : entries) {
-                stored.computeIfAbsent(
-                    entry.recordId(),
-                    lineId ->
-                        engine
-                            .get(scope.segment(), lineId)
-                            .map(r -> secured.mayRead(who, r))
-                            .orElse(null));
+                stored.computeIfAbsent(entry.recordId(), readableIfStored);
+                // The other record too: a refusal line (#614) and a withheld other id (#493) are
+                // decided by whether the reader may read it.
+                entry
+                    .otherId()
+                    .filter(other -> !other.isBlank())
+                    .ifPresent(other -> stored.computeIfAbsent(other, readableIfStored));
               }
               return visibleLines(
                   who,

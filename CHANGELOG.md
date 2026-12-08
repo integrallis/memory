@@ -4,6 +4,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Follow-ups from the reviews of #585 and #596 (#614). A direct read or a write refused because
+  the record is hidden from its caller (answered as "not found") journals the record as the line's
+  other id, and `Memory.journal`, `journalHistory` and the projection's log show that line only to
+  principals who may read the record: before, the refused caller saw an `ACCESS_DENIED` line for a
+  hidden id and none for an absent one, so counting journal lines told the two apart
+  (`HiddenIdJournalProbeTest`). The line keeps the read-side record id, so the segment's state hash
+  is unchanged; the operator's journal file now names the refused record. A task's `status` key is
+  also the authored lifecycle's: a REST create or update whose task status is not `open`,
+  `in-progress` or `done`, whether from `metadata.status` or the top-level `status`, is now a 400
+  (was 201, and `deprecated` changed the task's lifecycle) (`TaskStatusValidationHttpTest`). At
+  most `MemoryStore.QUEUED_PLANS_PER_SEGMENT` (32) consolidation plans are held per segment;
+  queueing another drops the segment's oldest and closes its review item as dismissed, with the
+  reason (`QueuedConsolidationPlanBoundTest`). A decision whose evidence is hidden from its reader
+  is reported as citing "no evidence its reader may read", the same words as for a decision citing
+  none, instead of "cites no evidence (derivedFrom is empty)" (`HiddenEvidenceDecisionProblemTest`).
+  Reverting an unknown plan was already a 404 on main (`revertingAPlanNoRecordCarriesIsA404`).
 - A FIFO race no longer hangs a projection read or holds it for twelve seconds (#624).
   `Projection.readRegular` released an open blocked on a FIFO swapped in after its type check by
   opening the path for writing on the caller's thread: a second FIFO swapped in during the wait
