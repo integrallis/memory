@@ -562,13 +562,11 @@ class RoutePrincipalConformanceTest {
       allowed.put("no-principal MemoryStore#excludeStale()Z at " + site, STALE_MARK);
     }
     // #612: MCP memory_get marks the record it already read through Memory.get, as the caller,
-    // by the same server-wide setting; staleAtRead reads the given record's metadata, no other.
+    // by the same server-wide setting.
     allowed.put(
         "no-principal Memory#engine()Lcore/MemoryStore; at MemoryTools#lambda$get$0#1", STALE_MARK);
     allowed.put(
-        "no-principal MemoryStore#staleAtRead(Lapi/model/MemoryRecord;Ljava/time/Instant;)Z at"
-            + " MemoryTools#lambda$get$0#1",
-        STALE_MARK);
+        "no-principal MemoryStore#excludeStale()Z at MemoryTools#lambda$get$0#1", STALE_MARK);
     return allowed;
   }
 

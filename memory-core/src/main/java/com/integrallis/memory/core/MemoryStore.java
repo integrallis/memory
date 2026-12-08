@@ -5277,11 +5277,12 @@ public final class MemoryStore implements AutoCloseable {
    * <p>This is the lifecycle's write path: expiry and forgetting retire memories by claim, never by
    * deletion, so a retired memory stays readable as of when it was believed.
    *
-   * <p>A claim that changes no answer lands nothing (#612): when the record already holds a claim
-   * of the same reason, cause and provenance that closes it no later and was recorded no later,
-   * every as-of read answers the same with or without the new one. So re-retracting a retired
-   * record (a retried DELETE) writes no claim and no journal line, and does not count toward the
-   * claim limit.
+   * <p>A claim that changes nothing lands nothing (#612): when the record already holds a claim by
+   * the same writer, of the same reason, cause and provenance, that closes it no later and was
+   * recorded no later, every as-of read and every claim listing answers the same with or without
+   * the new one. So the same writer re-retracting a retired record (a retried DELETE) writes no
+   * claim and no journal line, and does not count toward the claim limit. Another writer's claim
+   * always lands: who closed a record is part of what a revert decides on ({@code TaskRevertPlan}).
    *
    * @return whether the record existed
    */
@@ -5293,6 +5294,11 @@ public final class MemoryStore implements AutoCloseable {
         return false;
       }
       if (alreadyClosedBy(record.get(), claim)) {
+        // The cascade is idempotent, so a retry after a crash between this record's write and
+        // the cascade still repairs what was derived from it. The RETIRED line is not written
+        // again: whether it is missing is answerable only by reading the whole journal back on
+        // every retry, and a journal write is best-effort on every path (it never throws).
+        cascadeRetiredSources();
         return true;
       }
       writeWithExistingEmbedding(
@@ -5319,14 +5325,16 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * Whether {@code record} already holds a claim that makes {@code claim} redundant (#612): the
-   * same reason, cause hash and provenance, closing the record at or before {@code claim} does and
-   * recorded at or before it. Such a claim changes no read at any valid or known-at instant.
+   * same writer, reason, cause hash and provenance, closing the record at or before {@code claim}
+   * does and recorded at or before it. Such a claim changes no read at any valid or known-at
+   * instant, and names no writer the record does not already name.
    */
   private static boolean alreadyClosedBy(MemoryRecord record, InvalidationClaim claim) {
     return record.validity().invalidations().stream()
         .anyMatch(
             held ->
-                held.reason() == claim.reason()
+                held.writerId().equals(claim.writerId())
+                    && held.reason() == claim.reason()
                     && held.causeContentHash().equals(claim.causeContentHash())
                     && held.provenanceRef().equals(claim.provenanceRef())
                     && !held.at().isAfter(claim.at())

@@ -512,6 +512,39 @@ class TaskWriteRevertTest {
         .containsExactly("./gradlew build");
   }
 
+  /**
+   * Review of #647: after the task retracts its own write, the user retracting it too is another
+   * writer's statement, not a redundant one. It must land, so the write counts as closed by
+   * something other than the task and the belief goes to review rather than back silently.
+   */
+  @Test
+  void aUsersRetractionAfterTheTasksOwnIsKeptAndSendsTheBeliefToReview() {
+    admit(command(USER, "A", "./gradlew build", T0), new float[] {1, 0, 0, 0}, T0);
+    admit(command(CODER, "B", "make all", T1), new float[] {0, 1, 0, 0}, T1);
+    store.invalidate(
+        USER,
+        "B",
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+            T1B, com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED, "coder", T1B));
+    var later = T1B.plusSeconds(60);
+    store.invalidate(
+        USER,
+        "B",
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+            later,
+            com.integrallis.memory.api.temporal.InvalidationReason.RETRACTED,
+            "jordan",
+            later));
+
+    assertThat(store.get(USER, "B").orElseThrow().validity().invalidations()).hasSize(2);
+    var plan = plan(CODER, T1);
+    assertThat(plan.reinstate()).isEmpty();
+    assertThat(plan.review())
+        .singleElement()
+        .satisfies(
+            held -> assertThat(held.kind()).isEqualTo(TaskRevertPlan.Held.Kind.CLOSED_SINCE));
+  }
+
   /** Review N5 (decision): a pin holds; a pinned task write goes to review instead of retiring. */
   @Test
   void aPinnedTaskWriteIsNotRetiredButGoesToReview() {

@@ -6,8 +6,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 - Follow-ups from the reviews of #578, #587 and #589 (#612). Re-retracting a retired record lands
   nothing: `MemoryStore.invalidate` writes no claim and no journal line when the record already
-  holds a claim of the same reason, cause and provenance that closes it no later and was recorded
-  no later, so a retried REST DELETE no longer grows the record's claims or reaches the claim limit
+  holds a claim by the same writer, of the same reason, cause and provenance, that closes it no
+  later and was recorded no later (another writer's claim always lands; the derived-source cascade
+  still runs, so a retry repairs), so a retried REST DELETE no longer grows the record's claims or reaches the claim limit
   (was a 409 on the 65th retry) (`RedundantRetractionTest`,
   `ClaimLimitHttpTest.aRetriedDeleteOfARetractedMemoryLandsNothing`). `ClaimLimitHttpTest` now
   lands its claims through the engine, and e2e scenario 220 is now
@@ -15,7 +16,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   and the walk route) leaves out a stale claim as recall does, and a recall's walk believes at the
   recall's `validAt` rather than now (`StaleClaimWalkTest`); `/search`, `/search/explain` and
   `/search/replay` mark `stale` as of the search's `validAt` rather than now
-  (`ExcludeStaleHttpTest.aSearchAsOfBeforeTheDateServesTheMemoryUnmarked`); MCP `memory_get` marks
+  (`ExcludeStaleHttpTest.aSearchAsOfBeforeTheDateServesTheMemoryUnmarked`). Recall leaves out
+  what is stale at that same instant, so with `exclude-stale` on a search result's `stale` is now
+  always `false`; only a read by id can be marked `true`. MCP `memory_get` marks
   a stale memory (`StaleMarkMcpTest`). `MemoryTypePolicy.conflictBearing`, which nothing read and
   no declaration could set, is removed from memory-api; `memory.server.admission.supersede-types`
   is the one setting for which types supersede (`MemoryTypePolicyReachabilityTest`).
