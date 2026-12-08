@@ -4,6 +4,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- #268 (b), the LongMemEval-S inert check, is measured (`benchmark-results/2026-12-07-268-compaction-inert`).
+  `CompactionInertSweep` (Gradle `:memory-bench:runCompactionInert`) writes each of the 479 retrieval-set
+  haystacks into a fresh store, computes what dedup and consolidation would retire with the write policy,
+  pin and trust gates removed, then runs `Compaction.deduplicate` and `consolidateOlderThan` and compares
+  the retired sets and survivors. Vectors come from the 2026-11-10 embedding job's cache; no model is
+  loaded. With every record `IMPORT` at `REPORTED`, the gated pass retired exactly what the reference
+  retired at 0.95 and 0.90 (2,088 and 5,498 dedup retirements, every fold the same) and no gate counter
+  moved; the pin, trust and write-policy controls each made the two differ. No product code changed.
+  `CompactionInertSweepTest` (8 tests).
 - A claim trunk written before one of its claims was superseded no longer keeps narrating the
   superseded value as current (#267). After `Memory.supersede` (the server's `PUT`), a contradicting
   `remember` (a stated correction), a session promotion, a proposal acceptance or resolution, or an

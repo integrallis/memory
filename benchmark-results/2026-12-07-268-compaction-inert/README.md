@@ -100,3 +100,37 @@ python3 benchmark-results/2026-12-07-268-compaction-inert/summarize.py
 ```
 
 `run.sh` reads `MEMORY_LME_FILE` (default `../memory-datasets/cache/longmemeval-s.json`) and `MEMORY_LME_VECTORS` (default `../memory-datasets/embeddings/longmemeval-full-2026-11-10/8abc2805873cd76c6771768874f08411.vec`), both relative to the repository's parent directory. No spend, no network, no model.
+
+## Result (added after the run; nothing above changed)
+
+Run at commit `ea4a3eae` (`raw/run.commit`) on the shared laptop (`raw/machine.txt`: i7-9750H, AVX2, JDK 25.0.3), with other agents building on the same machine, so the seconds column is descriptive only. Raw output `raw/result.json`, log `raw/run.log`. Everything below the line is printed by `summarize.py` from `raw/result.json`:
+
+---
+
+longmemeval-s[479]: 479 questions, 183351 distinct turn texts, 768-d vectors from the cache (none embedded); 7296 s in all
+
+gates: `authority=CONSOLIDATION policy=may-supersede(consolidate:+may-admit) trust=admission-gate pins=kept refusals=journalled consolidate=episodic-only`
+
+| arm | records | dedup retired (reference / gated) | only reference / only gated / survivor differs | folded (reference / gated) | only reference / only gated | questions differing (dedup / consolidate) | keptPinned (dedup / consolidate) | keptByTrust (dedup / consolidate) | refused passes (dedup / consolidate) | summaries | s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| uniform:0.95 | 236041 | 2088 / 2088 | 0 / 0 / 0 | 233953 / 233953 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 479 | 1598 |
+| uniform:0.9 | 236041 | 5498 / 5498 | 0 / 0 / 0 | 230543 / 230543 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 479 | 2356 |
+| pinned:0.9 | 236041 | 5498 / 5009 | 501 / 12 / 2 | 230543 / 207216 | 23327 / 0 | 307 / 479 | 518 / 23816 | 0 / 0 | 0 / 0 | 479 | 1585 |
+| mixed:0.9 | 236041 | 5501 / 5501 | 0 / 0 / 0 | 230540 / 206740 | 23800 / 0 | 0 / 479 | 0 / 0 | 0 / 23800 | 0 / 0 | 479 | 981 |
+| refused:0.9 | 236041 | 5498 / 0 | 5498 / 0 / 0 | 230543 / 0 | 230543 / 0 | 479 / 479 | 0 / 0 | 0 / 0 | 479 / 479 | 0 | 740 |
+
+decision rule: PASS
+- pin control, dedup: shown (501 pinned records the reference retires; 518 kept by the gate)
+- trust control, dedup (reported, not judged): 0 questions differ, keptByTrust 0
+
+---
+
+**PASS.** With every record `IMPORT` at `REPORTED`, the gated pass retired exactly the records the ungated reference retired in all 479 questions, by both operations and at both thresholds (2,088 dedup retirements at 0.95, 5,498 at 0.90, every survivor the same; every fold the same), and no gate counter moved. All three controls showed their gate, so the comparison can see a difference: the pin in both operations, the trust gate in consolidation, the write policy in both.
+
+Notes on the numbers, none of which changes the decision:
+- **Records: 236,041**, not the 236,184 turns of the pre-check. The pre-check counted every turn; the loader keeps one entry per `<session id>#<turn>` key, and 13 questions repeat a session id (the protocol's dataset section). The sweep's count is the loader's.
+- **`mixed` dedup retires 5,501, not 5,498.** Trust elects the survivor first, so raising every tenth record's trust changes which copy survives and so which neighbours a walk reaches; the reference elects the same way, and the two agree exactly (0 / 0 / 0), as the protocol predicted.
+- **`pinned` dedup: 12 retired only by the gated pass, 2 survivors differ.** A kept pinned copy stays live and is walked as a survivor in turn, so it retires neighbours the reference had already retired in favour of another copy. That is the pin acting, in the control arm.
+- **Summaries: one per question** (`maxFanIn` 0, one access policy), 0 in `refused`.
+
+What this record does not show is in "What the data cannot test" above; in particular the reference restates the pass rather than running an older build, so it tests only whether the gates change the outcome.

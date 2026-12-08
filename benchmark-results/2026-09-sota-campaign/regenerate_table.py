@@ -343,6 +343,7 @@ UNCOVERED_REASON = {
     "2026-11-08-x1-partition-vs-global": "#288 X1 step 1: best-in-record retrieval accuracy, oracle partition vs global BM25 store; no reader model",
     "2026-12-03-226-blend-normalisation": "#226 blend normalisation: retrieval recall/MRR of three relevance normalisations before the recency blend; not a reader-scored arm",
     "2026-12-05-268-poisoning-compaction": "#268 (a): operator facts an attacker's lower-trust restatements retire through a compaction pass on the PoisonedRAG / BEIR-NQ fixture; not a reader-scored arm",
+    "2026-12-07-268-compaction-inert": "#268 (b): records the gated compaction pass retires against the same pass without the gates on LongMemEval-S, one authority and one trust, with pin, trust and write-policy controls; not a reader-scored arm",
     "2026-12-05-330-339-vector-store-parity": "#330/#339: vector collection bytes per write, record text on disk and recall ranking parity across the #379 and #516 changes on LongMemEval-S and HotpotQA; not a reader-scored arm",
     "2026-12-05-277-c11-claim-survival": "#277 C11: claims current and retrievable after the episodic consolidation pass on LoCoMo-10 and LongMemEval-S (verbatim summariser); not a reader-scored arm",
     "2026-12-05-282-event-time-sections": "#282 C14 deterministic leg: section date-span, global order inversions, leak and collateral of the consolidation tier cut in arrival, event-time and session order; not a reader-scored arm",
