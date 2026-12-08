@@ -34,6 +34,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,9 @@ class InstallScriptTest {
   private static final String ARTIFACT = "memory-" + VERSION + "-linux-x86_64";
 
   private static final String FAKE_CLI = "#!/bin/sh\necho \"memory 9.9.9-test\"\n";
+
+  /** The JVM build's asset, which install.sh falls back to without a native image (#509). */
+  private static final String JVM_ARCHIVE = "memory-" + VERSION + "-jvm.tar.gz";
 
   @TempDir Path home;
 
@@ -104,10 +108,16 @@ class InstallScriptTest {
     return Files.writeString(release.resolve(VERSION).resolve(name), content);
   }
 
+  private Path asset(String name, byte[] content) throws IOException {
+    return Files.write(release.resolve(VERSION).resolve(name), content);
+  }
+
   private static String sha256(String content) throws Exception {
-    return HexFormat.of()
-        .formatHex(
-            MessageDigest.getInstance("SHA-256").digest(content.getBytes(StandardCharsets.UTF_8)));
+    return sha256(content.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static String sha256(byte[] content) throws Exception {
+    return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
   }
 
   /** The release a good build publishes: the artifact and a checksums.txt listing it. */
@@ -160,6 +170,8 @@ class InstallScriptTest {
     var environment = builder.environment();
     environment.remove("PREFIX");
     environment.remove("VERSION");
+    // Which Java the JVM fallback finds is part of what is tested; a test that wants one sets it.
+    environment.remove("JAVA_HOME");
     environment.put("HOME", home.toString());
     environment.put("MEMORY_INSTALL_BASE_URL", baseUrl());
     var path = new ArrayList<String>();
@@ -339,10 +351,7 @@ class InstallScriptTest {
     goodRelease();
     // PATH holds only the commands install.sh needs besides a SHA-256 tool.
     var bin = Files.createDirectories(work.resolve("no-sha-bin"));
-    for (var tool :
-        List.of(
-            "sh", "curl", "dirname", "id", "mktemp", "rm", "cp", "awk", "tr", "mkdir", "install",
-            "grep", "sed", "cat")) {
+    for (var tool : INSTALL_TOOLS) {
       Files.createSymbolicLink(bin.resolve(tool), onPath(tool));
     }
     Files.copy(linuxX8664().resolve("uname"), bin.resolve("uname"));
@@ -354,6 +363,35 @@ class InstallScriptTest {
     assertThat(installed()).doesNotExist();
   }
 
+  /** The commands install.sh runs, other than a SHA-256 tool, java and uname. */
+  private static final List<String> INSTALL_TOOLS =
+      List.of(
+          "sh", "curl", "dirname", "id", "mktemp", "rm", "cp", "awk", "tr", "mkdir", "install",
+          "grep", "sed", "cat", "head");
+
+  /** A directory holding install.sh's commands, a SHA-256 tool and a linux/x86_64 uname. */
+  private Path curatedBin(String name) throws IOException {
+    var bin = Files.createDirectories(work.resolve(name));
+    for (var tool : INSTALL_TOOLS) {
+      Files.createSymbolicLink(bin.resolve(tool), onPath(tool));
+    }
+    var sha =
+        List.of("sha256sum", "shasum").stream().filter(InstallScriptTest::isOnPath).findFirst();
+    assertThat(sha).as("a SHA-256 tool on PATH").isPresent();
+    Files.createSymbolicLink(bin.resolve(sha.get()), onPath(sha.get()));
+    Files.copy(linuxX8664().resolve("uname"), bin.resolve("uname"));
+    return bin;
+  }
+
+  private static boolean isOnPath(String tool) {
+    for (var dir : System.getenv("PATH").split(File.pathSeparator)) {
+      if (Files.isExecutable(Path.of(dir, tool))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private static Path onPath(String tool) {
     for (var dir : System.getenv("PATH").split(File.pathSeparator)) {
       var candidate = Path.of(dir, tool);
@@ -362,6 +400,177 @@ class InstallScriptTest {
       }
     }
     throw new AssertionError(tool + " is not on PATH");
+  }
+
+  // ------------------------------------------------------------------ the JVM build (#509)
+
+  /** The real installDist archive this build makes (memory-cli's distTar). */
+  private static byte[] jvmArchive() throws IOException {
+    var archive = System.getProperty("memory.cli.jvmArchive");
+    assertThat(archive).as("memory.cli.jvmArchive is set by the build").isNotNull();
+    return Files.readAllBytes(Path.of(archive));
+  }
+
+  /** The Java feature version the build's toolchain targets, read from the root build file. */
+  private static int toolchainJavaVersion() throws IOException {
+    var build = Files.readString(Path.of(System.getProperty("memory.root.build")));
+    var versions =
+        Pattern.compile("JavaLanguageVersion\\.of\\((\\d+)\\)")
+            .matcher(build)
+            .results()
+            .map(found -> Integer.parseInt(found.group(1)))
+            .distinct()
+            .toList();
+    assertThat(versions).as("one toolchain version in the root build").hasSize(1);
+    return versions.getFirst();
+  }
+
+  /** A release with no native image for the platform: only the JVM archive and its checksum. */
+  private void jvmOnlyRelease() throws Exception {
+    var archive = jvmArchive();
+    asset(JVM_ARCHIVE, archive);
+    asset("checksums.txt", sha256(archive) + "  " + JVM_ARCHIVE + "\n");
+  }
+
+  private static Path javaRunningTheseTests() {
+    return Path.of(System.getProperty("java.home"), "bin", "java");
+  }
+
+  /**
+   * A directory whose {@code java} records its arguments in {@code log}, then runs the real one.
+   */
+  private Path recordingJava(Path log) throws IOException {
+    var dir = Files.createDirectories(work.resolve("recording-java"));
+    var java = dir.resolve("java");
+    Files.writeString(
+        java,
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '"
+            + log
+            + "'\nexec '"
+            + javaRunningTheseTests()
+            + "' \"$@\"\n");
+    Files.setPosixFilePermissions(java, PosixFilePermissions.fromString("rwxr-xr-x"));
+    return dir;
+  }
+
+  /** A directory whose {@code java -version} reports {@code version}, as an older JDK does. */
+  private Path javaReporting(String version) throws IOException {
+    var dir = Files.createDirectories(work.resolve("java-" + version));
+    var java = dir.resolve("java");
+    Files.writeString(
+        java,
+        "#!/bin/sh\necho 'openjdk version \""
+            + version
+            + "\" 2024-10-15' >&2\necho 'OpenJDK Runtime Environment' >&2\n");
+    Files.setPosixFilePermissions(java, PosixFilePermissions.fromString("rwxr-xr-x"));
+    return dir;
+  }
+
+  @Test
+  void withoutANativeImageAndWithJavaInstallsTheJvmBuildBehindAWrapperPassingTheLauncherFlags()
+      throws Exception {
+    jvmOnlyRelease();
+    var log = work.resolve("java-args.log");
+    var java = recordingJava(log);
+
+    var exited = run(List.of(linuxX8664(), java), false, Map.of(), "--version", VERSION);
+
+    assertThat(exited.status()).as(exited.err()).isZero();
+    assertThat(exited.err()).contains("No native image memory-" + VERSION + "-linux-x86_64");
+    assertThat(exited.out()).contains("Installed memory " + VERSION);
+    assertThat(installed()).isRegularFile().isExecutable();
+    assertThat(home.resolve(".local/lib/memory-cli/bin/memory")).isRegularFile().isExecutable();
+
+    // The installed command runs on the JVM, from the jar (a version, not "dev")...
+    Files.deleteIfExists(log);
+    var builder = new ProcessBuilder(installed().toString(), "--version");
+    builder.environment().remove("JAVA_HOME");
+    builder.environment().put("PATH", java + File.pathSeparator + System.getenv("PATH"));
+    var version = builder.redirectError(ProcessBuilder.Redirect.DISCARD).start();
+    assertThat(version.waitFor(2, TimeUnit.MINUTES)).isTrue();
+    var printed = new String(version.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    assertThat(version.exitValue()).as(printed).isZero();
+    assertThat(printed).startsWith("memory ").doesNotContain("memory dev");
+    // ...with every launcher JVM flag the build declares (memory-cli's launcherJvmArgs).
+    var flags = System.getProperty("memory.cli.jvmArgs", "").split(" ");
+    assertThat(flags).isNotEmpty();
+    assertThat(Files.readAllLines(log)).contains(flags);
+  }
+
+  @Test
+  void withoutANativeImageOrJavaExitsTwoSayingWhichJavaToInstall() throws Exception {
+    jvmOnlyRelease();
+    // PATH holds what install.sh needs, and no java.
+    var bin = curatedBin("no-java-bin");
+
+    var exited = run(List.of(bin), true, Map.of(), "--version", VERSION);
+
+    assertThat(exited.status()).as(exited.err()).isEqualTo(2);
+    assertThat(exited.err())
+        .contains("no native image for linux/x86_64")
+        .contains("no java found")
+        .contains("Install a JDK " + toolchainJavaVersion() + " or later");
+    assertThat(installed()).doesNotExist();
+    assertThat(home.resolve(".local/lib")).doesNotExist();
+  }
+
+  @Test
+  void withoutANativeImageAnOlderJavaExitsTwoNamingTheVersionFound() throws Exception {
+    jvmOnlyRelease();
+
+    var exited =
+        run(List.of(linuxX8664(), javaReporting("21.0.5")), false, Map.of(), "--version", VERSION);
+
+    assertThat(exited.status()).as(exited.err()).isEqualTo(2);
+    assertThat(exited.err())
+        .contains("found Java 21.0.5")
+        .contains("Install a JDK " + toolchainJavaVersion() + " or later");
+    assertThat(installed()).doesNotExist();
+  }
+
+  @Test
+  void theJavaHomeTheLauncherWouldUseIsTheOneChecked() throws Exception {
+    // The installed launcher runs JAVA_HOME's java when it is set, so that is the one checked, even
+    // with a suitable java on PATH. "1.8.0_392" is the old version scheme: feature version 8.
+    jvmOnlyRelease();
+    var oldHome = Files.createDirectories(work.resolve("old-jdk"));
+    Files.move(javaReporting("1.8.0_392"), oldHome.resolve("bin"));
+    var onPath = javaRunningTheseTests().getParent();
+
+    var exited =
+        run(
+            List.of(linuxX8664(), onPath),
+            false,
+            Map.of("JAVA_HOME", oldHome.toString()),
+            "--version",
+            VERSION);
+
+    assertThat(exited.status()).as(exited.err()).isEqualTo(2);
+    assertThat(exited.err()).contains("found Java 1.8.0_392");
+    assertThat(installed()).doesNotExist();
+  }
+
+  @Test
+  void aNativeImageIsPreferredOverTheJvmBuildEvenWithJava() throws Exception {
+    var archive = jvmArchive();
+    asset(ARTIFACT, FAKE_CLI);
+    asset(JVM_ARCHIVE, archive);
+    asset(
+        "checksums.txt",
+        sha256(FAKE_CLI) + "  " + ARTIFACT + "\n" + sha256(archive) + "  " + JVM_ARCHIVE + "\n");
+
+    var exited =
+        run(
+            List.of(linuxX8664(), javaRunningTheseTests().getParent()),
+            false,
+            Map.of(),
+            "--version",
+            VERSION);
+
+    assertThat(exited.status()).as(exited.err()).isZero();
+    assertThat(exited.out()).contains("memory 9.9.9-test");
+    assertThat(exited.err()).doesNotContain("No native image");
+    assertThat(home.resolve(".local/lib")).doesNotExist();
   }
 
   // ------------------------------------------------------------------ unsupported platforms

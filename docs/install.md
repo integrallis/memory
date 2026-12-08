@@ -59,16 +59,22 @@ sh install.sh --dry-run
    and the architecture (`uname -m`: x86_64 or aarch64). On macOS only Apple Silicon is
    supported: no GraalVM 25 release builds Intel macOS, so an Intel Mac exits 2.
 2. Downloads `checksums.txt` and the release's native image for that platform,
-   `memory-TAG-OS-ARCH`. When the release has no native image for the platform, it downloads the
-   JVM jar `memory-cli-TAG.jar` instead. The jar is copied as `memory` without a launcher, so it
-   does not run as a command yet; the native image is the path that works.
+   `memory-TAG-OS-ARCH` (`.exe` on Windows). Releases build native images for linux-x86_64,
+   linux-aarch64, darwin-aarch64 and windows-x86_64. When the release has no native image for the
+   platform, it installs the JVM build instead, `memory-TAG-jvm.tar.gz`, if Java 25 or later is
+   installed: the `java` in `JAVA_HOME` when that is set, otherwise `java` on `PATH`, which is
+   the one the installed launcher runs. Without it the script stops with exit 2 and names the JDK
+   to install, before downloading the archive.
 3. Checks the download's SHA-256 against the line `checksums.txt` lists for it, using
    `sha256sum`, `shasum -a 256` or `openssl dgst -sha256`.
-4. Installs it as `~/.local/bin/memory` (mode 755), creating the directory if needed, or as
+4. Installs the native image as `~/.local/bin/memory` (mode 755), creating the directory if needed, or as
    `PREFIX/bin/memory` with `--prefix`. With `--sudo` it installs into that same directory with
    `sudo`; `--sudo` without `--prefix` installs to `/usr/local/bin/memory`, since the default
    `~/.local` never needs `sudo`. If the directory is not writable and `--sudo` was not given, the
-   script stops with exit 3 before downloading, and installs nothing.
+   script stops with exit 3 before downloading, and installs nothing. The JVM build is unpacked
+   into `PREFIX/lib/memory-cli` (replacing an earlier one), and `PREFIX/bin/memory` is a small
+   wrapper that runs its launcher; the launcher passes the JVM flags the CLI needs
+   (`--add-modules=jdk.incubator.vector`, `--enable-native-access=ALL-UNNAMED`).
 5. Runs `memory --version`, and adds the directory to `PATH` in your shell's rc file
    (`~/.bashrc`, `~/.zshrc`, ...) when that file exists and the directory is not on `PATH` already.
 
@@ -82,7 +88,7 @@ before anything is written. No flag skips the check.
 | --- | --- |
 | 0 | Installed (with `--dry-run`: the plan was printed). |
 | 1 | The download could not be verified: a checksum mismatch, or no way to check it. |
-| 2 | This OS or architecture is not supported, or an option is wrong. |
+| 2 | This OS or architecture is not supported, the release has no native image for it and Java 25 or later is not installed, or an option is wrong. |
 | 3 | Anything else: a download failed, the install directory could not be written, `sudo` is missing. |
 
 ## Options and environment
@@ -99,6 +105,7 @@ before anything is written. No flag skips the check.
 
 ```bash
 rm ~/.local/bin/memory          # or: sudo rm /usr/local/bin/memory
+rm -rf ~/.local/lib/memory-cli  # the JVM build, if that is what was installed
 ```
 
 The CLI's data (profiles, the embedded store, shell history) lives in `$MEMORY_HOME`, which
