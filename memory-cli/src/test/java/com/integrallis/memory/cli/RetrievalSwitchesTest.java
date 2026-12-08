@@ -88,10 +88,12 @@ class RetrievalSwitchesTest {
   /** Reverses what it is given, and counts its calls. */
   static final class Reversing implements Reranker {
     final AtomicInteger calls = new AtomicInteger();
+    final AtomicInteger lastCandidates = new AtomicInteger();
 
     @Override
     public List<Integer> rerank(String query, List<String> documents) {
       calls.incrementAndGet();
+      lastCandidates.set(documents.size());
       var order = new ArrayList<Integer>(documents.size());
       for (var i = documents.size() - 1; i >= 0; i--) {
         order.add(i);
@@ -105,6 +107,12 @@ class RetrievalSwitchesTest {
   private final Reversing reranker = new Reversing();
   private final AtomicInteger opens = new AtomicInteger();
 
+  /** Keeps the order it is given, and counts its calls: the model {@link #OTHER_MODEL} names. */
+  private final AtomicInteger otherCalls = new AtomicInteger();
+
+  /** A second reranker model, served by this test's source instead of the reversing fixture. */
+  static final String OTHER_MODEL = "modeljars:org.example:keeping-reranker:1.0.0";
+
   private RerankerSource source() {
     return new RerankerSource(
         "reversing fixture",
@@ -112,7 +120,22 @@ class RetrievalSwitchesTest {
           opens.incrementAndGet();
           return reranker;
         },
-        false);
+        false,
+        model -> {
+          if (!model.equals(OTHER_MODEL)) {
+            throw new IllegalStateException("this test serves no reranker " + model);
+          }
+          return RerankerSource.of(
+              model,
+              (query, documents) -> {
+                otherCalls.incrementAndGet();
+                var order = new ArrayList<Integer>();
+                for (var i = 0; i < documents.size(); i++) {
+                  order.add(i);
+                }
+                return order;
+              });
+        });
   }
 
   private CliRun memory(Map<String, String> env, String... args) {
@@ -232,7 +255,13 @@ class RetrievalSwitchesTest {
 
     var reported = config(Map.of(), "--rerank").get("backend").get("reported");
     assertThat(reported.get("rerank").asString()).isEqualTo("true");
-    assertThat(reported.get("rerankModel").asString()).isEqualTo("reversing fixture");
+    // The model setting, as memory-server's /api/v1/config reports it (#626), not the fixture.
+    assertThat(reported.get("rerankModel").asString())
+        .isEqualTo("modeljars:" + RerankerSource.DEFAULT_COORDINATE);
+    assertThat(reported.get("rerankOverFetch").asString()).isEqualTo("3");
+    assertThat(config(Map.of()).get("backend").get("reported").get("rerankOverFetch").asString())
+        .as("blank with the reranker off, as the server's")
+        .isEmpty();
     assertThat(reported.get("rerankDifficultyGate").asString()).isEqualTo("0.0");
   }
 
@@ -365,7 +394,10 @@ class RetrievalSwitchesTest {
             new Invalid("retrieval.fusion", "MEMORY_RETRIEVAL_FUSION", "bogus", "rrf"),
             new Invalid("retrieval.intent-gate", "MEMORY_RETRIEVAL_INTENT_GATE", "model", "model"),
             new Invalid(
-                "retrieval.intent-gate", "MEMORY_RETRIEVAL_INTENT_GATE", "heuristic", "rerank"));
+                "retrieval.intent-gate", "MEMORY_RETRIEVAL_INTENT_GATE", "heuristic", "rerank"),
+            new Invalid("rerank.over-fetch", "MEMORY_RERANK_OVERFETCH", "lots", "integer"),
+            new Invalid("rerank.model", "MEMORY_RERANK_MODEL", "gpt-4o-mini", "names no provider"),
+            new Invalid("rerank.model", "MEMORY_RERANK_MODEL", "acme:ranker", "unknown provider"));
     for (var invalid : cases) {
       var env = Map.of(invalid.variable(), invalid.value());
       for (var command :
@@ -404,6 +436,96 @@ class RetrievalSwitchesTest {
     assertThat(opens).as("the reranker is never opened").hasValue(0);
     // Valid settings report nothing invalid.
     assertThat(config(Map.of()).has("invalid")).isFalse();
+  }
+
+  /**
+   * #626 item 6, owner decision 2026-12-08: {@code MEMORY_RERANK_OVERFETCH} (profile key {@code
+   * rerank.over-fetch}) sets how many candidates per result the reranker orders, as memory-server's
+   * {@code memory.server.rerank.over-fetch} does, default 3. Observed through what the reranker is
+   * given and what recall returns: the reversing fixture puts the last of the N candidates first.
+   */
+  @Test
+  void theOverFetchVariableSetsHowManyCandidatesTheRerankerOrders() {
+    var plain = recall(FALCON);
+    // From 2: a single candidate leaves the reranker nothing to order, so it is not called.
+    for (var overFetch : List.of(2, 3, 4)) {
+      var env =
+          overFetch == 3
+              ? Map.<String, String>of()
+              : Map.of("MEMORY_RERANK_OVERFETCH", String.valueOf(overFetch));
+      var run = memory(env, "--rerank", "recall", FALCON, "-k", "1", "-o", "json");
+      assertThat(run.exit()).as(run.err()).isZero();
+      assertThat(reranker.lastCandidates).as("over-fetch " + overFetch).hasValue(overFetch);
+      assertThat(run.json().get("items").get(0).get("content").asString())
+          .as("over-fetch " + overFetch)
+          .isEqualTo(plain.get(overFetch - 1));
+    }
+    // Spring's integer binding, which the server's @Value uses: whitespace trimmed, hex accepted.
+    assertThat(
+            memory(
+                    Map.of("MEMORY_RERANK_OVERFETCH", " 0x2 "),
+                    "--rerank",
+                    "recall",
+                    FALCON,
+                    "-k",
+                    "1")
+                .exit())
+        .isZero();
+    assertThat(reranker.lastCandidates).hasValue(2);
+
+    var config = config(Map.of("MEMORY_RERANK_OVERFETCH", "2"), "--rerank");
+    assertThat(config.get("settings").get("rerank.over-fetch").asString()).isEqualTo("2");
+    assertThat(config.get("sources").get("rerank.over-fetch").asString())
+        .isEqualTo("env MEMORY_RERANK_OVERFETCH");
+    assertThat(config.get("backend").get("reported").get("rerankOverFetch").asString())
+        .isEqualTo("2");
+
+    // Below 1 is refused with the reranker on (the store refuses it), and only by recall.
+    var zero = Map.of("MEMORY_RERANK_OVERFETCH", "0");
+    assertThat(memory(zero, "--rerank", "list", "-o", "json").exit()).isZero();
+    var refused = memory(zero, "--rerank", "recall", FALCON, "-o", "json");
+    assertThat(refused.exit()).isEqualTo(2);
+    assertThat(refused.err()).contains("rerank.over-fetch").contains("MEMORY_RERANK_OVERFETCH");
+    // With the reranker off the server never applies it, so 0 is no refusal there.
+    assertThat(memory(zero, "recall", FALCON, "-o", "json").exit()).isZero();
+  }
+
+  /**
+   * #626 item 6: {@code MEMORY_RERANK_MODEL} (profile key {@code rerank.model}) selects the
+   * reranker, as memory-server's {@code memory.server.rerank.model} does: unset, the shipped
+   * cross-encoder (here the reversing fixture); set, the model it names (here one that keeps the
+   * order). Observed through which reranker ran and what recall returns. A hosted model is refused
+   * in embedded mode: the CLI reranks in process only.
+   */
+  @Test
+  void theModelVariableSelectsTheReranker() {
+    var plain = recall(FALCON);
+    var other = Map.of("MEMORY_RERANK_MODEL", OTHER_MODEL);
+
+    assertThat(recall(other, "--rerank", FALCON)).isEqualTo(plain);
+    assertThat(otherCalls).hasValue(1);
+    assertThat(reranker.calls).as("the default model never ran").hasValue(0);
+    assertThat(recall("--rerank", FALCON)).isEqualTo(plain.reversed());
+    assertThat(reranker.calls).hasValue(1);
+    assertThat(otherCalls).hasValue(1);
+
+    var config = config(other, "--rerank");
+    assertThat(config.get("settings").get("rerank.model").asString()).isEqualTo(OTHER_MODEL);
+    assertThat(config.get("sources").get("rerank.model").asString())
+        .isEqualTo("env MEMORY_RERANK_MODEL");
+    assertThat(config.get("backend").get("reported").get("rerankModel").asString())
+        .isEqualTo(OTHER_MODEL);
+    assertThat(config(Map.of()).get("settings").get("rerank.model").asString())
+        .isEqualTo("modeljars:" + RerankerSource.DEFAULT_COORDINATE);
+
+    var hosted = Map.of("MEMORY_RERANK_MODEL", "openai:gpt-4o-mini-2024-07-18");
+    assertThat(memory(hosted, "--rerank", "list", "-o", "json").exit()).isZero();
+    var refused = memory(hosted, "--rerank", "recall", FALCON, "-o", "json");
+    assertThat(refused.exit()).isEqualTo(2);
+    assertThat(refused.err()).contains("rerank.model").contains("MEMORY_RERANK_MODEL");
+    assertThat(memory(hosted, "recall", FALCON, "-o", "json").exit())
+        .as("never used with the reranker off")
+        .isZero();
   }
 
   /** #626 item 5 in remote mode: the same split, before the server is contacted. */

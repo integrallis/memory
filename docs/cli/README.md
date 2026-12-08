@@ -194,12 +194,16 @@ ones memory-server reads for them, so one shell can configure both:
 | `rerank.enabled` | `--rerank` | `MEMORY_RERANK` | `false` | `memory.server.rerank.enabled` |
 | `rerank.difficulty-gate` | `--rerank-difficulty-gate` | `MEMORY_RERANK_DIFFICULTY_GATE` | `0.0` | `memory.server.rerank.difficulty-gate` |
 | `retrieval.intent-gate` | `--intent-gate` | `MEMORY_RETRIEVAL_INTENT_GATE` | `off` | `memory.server.retrieval.intent-gate` |
+| `rerank.model` | none | `MEMORY_RERANK_MODEL` | `modeljars:` + the MiniLM-L6 marker below | `memory.server.rerank.model` |
+| `rerank.over-fetch` | none | `MEMORY_RERANK_OVERFETCH` | `3` | `memory.server.rerank.over-fetch` |
 
-Two of memory-server's rerank variables are not read by the CLI: `MEMORY_RERANK_OVERFETCH` (the CLI
-always fetches three candidates per result, the server's default) and `MEMORY_RERANK_MODEL` (the CLI
-always reranks with the default cross-encoder below). In remote mode the server's reranker model is
-not compared either. A hand-written profile may give `rerank.enabled` as a JSON boolean and
-`rerank.difficulty-gate` as a JSON number; they are read as the same values in strings.
+`rerank.model` follows the server's rule for a model setting: `modeljars:<marker coordinate>` for a
+local model, or `openai:<model id>` for a hosted one. Anything else is invalid. The embedded backend
+reranks in process only, so with rerank on it refuses a hosted model; a hosted reranker runs on
+memory-server. `rerank.over-fetch` is an integer bound as the server binds it: whitespace removed,
+and decimal or hexadecimal (`0x`, `#`). With rerank on it must be at least 1. Neither has a flag. A
+hand-written profile may give `rerank.enabled` as a JSON boolean and `rerank.difficulty-gate` or
+`rerank.over-fetch` as a JSON number; they are read as the same values in strings.
 
 In embedded mode they configure the store this process opens, with the server's rules: an unknown
 value, a difficulty gate outside [0, 1], a difficulty gate above 0 or `--intent-gate heuristic`
@@ -214,11 +218,11 @@ cannot arise here. Booleans take the server's spellings (`true`/`false`, `on`/`o
 (`--rerank false`) only `true` and `false` are read as its value, so `recall --rerank QUERY` never
 takes the query for it.
 
-The reranker is the MS MARCO MiniLM-L6 cross-encoder memory-server runs (its default
-`memory.server.rerank.model`), in process. Only its marker ships with the CLI: the weights are
-fetched and verified on first use, by the first recall that reaches the rerank stage, and never
-while rerank is off. A recall fetches up to three candidates per result for it to order, the
-server's default `memory.server.rerank.over-fetch`. It is off by default, as on the server: #134 S3
+By default the reranker is the MS MARCO MiniLM-L6 cross-encoder memory-server runs (its default
+`memory.server.rerank.model`), in process; `rerank.model` names another ModelJars model. Only the
+default's marker ships with the CLI: the weights are fetched and verified on first use, by the first
+recall that reaches the rerank stage, and never while rerank is off. A recall fetches
+`rerank.over-fetch` candidates per result (default three) for it to order. It is off by default, as on the server: #134 S3
 (`benchmark-results/2026-11-04-local-rerank-s3`, measured through memory-server) found it better
 than no rerank on LongMemEval-S and not on HotpotQA. Through the CLI it has not been measured.
 
@@ -231,8 +235,10 @@ with. Rerank works in the JVM build (`memory-cli-<version>.jar`), and on memory-
 In remote mode they are the server's to apply. Unset, `config` reports them as unset (the server's
 own setting applies; its `/api/v1/config` is under `backend.reported`). Given (by a flag, the
 environment or a profile), each is checked against the server's `/api/v1/config` (`fusion`,
-`rerank`, `rerankDifficultyGate`, `intentGate`) as a store-policy variable is: one that matches
-passes, one that does not is a usage error (exit 2) naming it and what the server reports, before
+`rerank`, `rerankDifficultyGate`, `intentGate`, `rerankModel`, `rerankOverFetch`) as a store-policy
+variable is. A hosted `rerank.model` is compared by the vendor id the server reports for it, and
+`rerankOverFetch` is blank while the server's reranker is off, so an over-fetch given then cannot be
+confirmed. One that matches passes, one that does not is a usage error (exit 2) naming it and what the server reports, before
 the command runs. An invalid value is not compared: it refuses the commands that recall, as in
 embedded mode. Every command is refused while one differs, `config` included, so the error says
 how to remove it by where it came from: drop the flag, unset the variable (with an

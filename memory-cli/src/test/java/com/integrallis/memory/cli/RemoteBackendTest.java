@@ -439,6 +439,49 @@ class RemoteBackendTest {
   }
 
   /**
+   * #626 item 6: {@code MEMORY_RERANK_MODEL} and {@code MEMORY_RERANK_OVERFETCH} are expectations
+   * of the server in remote mode, checked against its {@code rerankModel} and {@code
+   * rerankOverFetch} as the other retrieval settings are. A hosted model is compared by the vendor
+   * id the server reports for it.
+   */
+  @Test
+  void theRerankModelAndOverFetchAreCheckedAgainstTheServer() {
+    body =
+        "{\"success\":true,\"data\":{\"rerank\":\"true\","
+            + "\"rerankModel\":\"gpt-4o-mini-2024-07-18\",\"rerankOverFetch\":\"4\"}}";
+    var matching =
+        CliRun.in(
+            home,
+            Map.of(
+                "MEMORY_RERANK_MODEL", "openai:gpt-4o-mini-2024-07-18",
+                "MEMORY_RERANK_OVERFETCH", "4"),
+            "--server",
+            url(),
+            "config");
+    assertThat(matching.exit()).as(matching.err()).isZero();
+
+    var overFetch =
+        CliRun.in(home, Map.of("MEMORY_RERANK_OVERFETCH", "3"), "--server", url(), "config");
+    assertThat(overFetch.exit()).isEqualTo(2);
+    assertThat(overFetch.err())
+        .contains("rerank.over-fetch=3")
+        .contains("rerankOverFetch '4'")
+        .contains("unset MEMORY_RERANK_OVERFETCH");
+
+    var model =
+        CliRun.in(
+            home,
+            Map.of("MEMORY_RERANK_MODEL", "modeljars:org.example:other:1.0"),
+            "--server",
+            url(),
+            "config");
+    assertThat(model.exit()).isEqualTo(2);
+    assertThat(model.err())
+        .contains("rerank.model=modeljars:org.example:other:1.0")
+        .contains("rerankModel 'gpt-4o-mini-2024-07-18'");
+  }
+
+  /**
    * #626 item 3: a refused retrieval setting set by more than one source is only cleared by
    * removing it from all of them, so the remedy names every source, not only the one that won. Here
    * the flag, the variable and a profile all set {@code retrieval.fusion}.

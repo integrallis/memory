@@ -145,7 +145,8 @@ final class MemoryCommand implements Callable<Integer> {
           "Embedded recall: rerank after fusion with the MS MARCO MiniLM-L6 cross-encoder, fetched"
               + " and verified on first use; --rerank=false turns it off, and BOOL takes the server's"
               + " spellings, true/false, on/off, yes/no, 1/0 (env MEMORY_RERANK,"
-              + " profile key rerank.enabled; default off).")
+              + " profile key rerank.enabled; default off). The native memory binary refuses it"
+              + " (exit 1) on commands that recall; use the JVM build.")
   Boolean rerank;
 
   @Option(

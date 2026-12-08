@@ -32,7 +32,9 @@ import picocli.CommandLine.Option;
     description = {
       "Show the effective settings and what the backend reports about itself.",
       "Reading the configuration never writes: an embedded store that does not exist is reported,"
-          + " not created."
+          + " not created.",
+      "An invalid retrieval setting is listed under invalid; it refuses only the commands that"
+          + " recall."
     })
 final class ConfigCommand extends SubCommand {
 
