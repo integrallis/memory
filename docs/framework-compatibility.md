@@ -472,7 +472,7 @@ default everywhere is `REPORTED`, which records nothing.
 
 | Adapter | Setting |
 |---|---|
-| Spring AI auto-configuration | `integrallis.memory.capture.writer-trust`: `reported` or `untrusted`, read with surrounding spaces and in any case; anything else, a higher level included, stops startup when the properties bind and names the property. It sets the auto-configured capture advisor and the auto-configured `Memory`'s writer trust (`Memory.Builder.writerTrust`), so turns Spring AI Session captures, which reach memory through `Memory.append`, are held too, as is every other write through that bean |
+| Spring AI auto-configuration | `integrallis.memory.writer-trust`: `reported` or `untrusted`, read with surrounding spaces and in any case; anything else, a higher level included, stops startup when the properties bind and names the property. It sets the auto-configured capture advisor and the auto-configured `Memory`'s writer trust (`Memory.Builder.writerTrust`), so turns Spring AI Session captures, which reach memory through `Memory.append`, are held too, as is every other write through that bean |
 | `ConversationCaptureAdvisor` built by hand | `ConversationCaptureAdvisor.Builder.writerTrust(Trust)` |
 | LangChain4j `MemoryChatMemory` and the provider's store | `MemoryChatMemoryProvider.Builder.writerTrust(Trust)` |
 | LangChain4j `MemoryChatMemoryStore` without a provider | the five-argument constructor |

@@ -71,10 +71,10 @@ public class MemoryAutoConfiguration {
           rerankers,
       org.springframework.beans.factory.ObjectProvider<MemoryBuilderCustomizer> customizers) {
     var builder = Memory.builder().embedder(embedder);
-    // Every write through this memory is held at integrallis.memory.capture.writer-trust (#658):
+    // Every write through this memory is held at integrallis.memory.writer-trust (#658):
     // turns Spring AI Session captures reach it through Memory.append, not the capture advisor.
-    var writerTrust = captureWriterTrust(properties.getCapture().getWriterTrust());
-    builder.writerTrust((who, scope) -> writerTrust);
+    var held = writerTrust(properties.getWriterTrust());
+    builder.writerTrust((who, scope) -> held);
     retrieval(builder, properties, rerankers);
     // Stores beside the facade register their erasure and purge steps here, before the build
     // resumes erasures (memory-spring-ai-session, #445 review).
@@ -182,7 +182,7 @@ public class MemoryAutoConfiguration {
         ConversationCaptureAdvisor.builder()
             .sessions(memory.sessions())
             .conversationScoped(properties.getTenant(), properties.getSubject())
-            .writerTrust(captureWriterTrust(properties.getCapture().getWriterTrust()));
+            .writerTrust(writerTrust(properties.getWriterTrust()));
     // Another path that captures some calls itself (memory-spring-ai-session, #446): those calls
     // are left to it, so a turn is captured once.
     var others = elsewhere.orderedStream().toList();
@@ -195,9 +195,9 @@ public class MemoryAutoConfiguration {
     return builder.build();
   }
 
-  /** {@code integrallis.memory.capture.writer-trust}, already checked when it was bound. */
-  static com.integrallis.memory.api.provenance.Trust captureWriterTrust(String level) {
-    return MemoryProperties.Capture.UNTRUSTED.equals(level)
+  /** {@code integrallis.memory.writer-trust}, already checked when it was bound. */
+  static com.integrallis.memory.api.provenance.Trust writerTrust(String level) {
+    return MemoryProperties.UNTRUSTED_WRITER.equals(level)
         ? com.integrallis.memory.api.provenance.Trust.UNTRUSTED
         : com.integrallis.memory.api.provenance.Trust.REPORTED;
   }

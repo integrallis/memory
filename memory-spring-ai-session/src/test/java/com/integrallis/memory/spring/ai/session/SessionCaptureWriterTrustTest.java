@@ -37,10 +37,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * {@code integrallis.memory.capture.writer-trust} (#658) holds what is promoted from a conversation
- * that Spring AI Session captures (review of #662). With sessions on, the capture advisor hands
- * capture to {@code SessionEventCapture}, which appends through the auto-configured {@link Memory};
- * so that bean must take its writer trust from the property, or the turns are promoted at REPORTED.
+ * {@code integrallis.memory.writer-trust} (#658) holds what is promoted from a conversation that
+ * Spring AI Session captures (review of #662). With sessions on, the capture advisor hands capture
+ * to {@code SessionEventCapture}, which appends through the auto-configured {@link Memory}; so that
+ * bean must take its writer trust from the property, or the turns are promoted at REPORTED.
  */
 class SessionCaptureWriterTrustTest {
 
@@ -99,7 +99,7 @@ class SessionCaptureWriterTrustTest {
   @Test
   void untrustedHoldsWhatIsPromotedFromASessionCapturedConversation() {
     WITH_SESSIONS
-        .withPropertyValues("integrallis.memory.capture.writer-trust=untrusted")
+        .withPropertyValues("integrallis.memory.writer-trust=untrusted")
         .run(context -> assertThat(promotedThroughASession(context)).containsOnly(Trust.UNTRUSTED));
   }
 
