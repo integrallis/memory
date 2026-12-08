@@ -85,7 +85,8 @@ final class FaultProxy implements AutoCloseable {
      * {type}/{id}}) finds the record by its id alone, across every segment, and acts on it in its
      * owner's segment whatever user and namespace the caller named. Simulated by rewriting the
      * request's {@code userId} and {@code namespace} to those the memory was written with; the
-     * caller's {@code agentId} is kept.
+     * caller's {@code agentId} is kept. A request naming no {@code userId} is left alone (#598):
+     * the route refuses it for the missing user before any lookup, so the defect never reached it.
      */
     BY_ID_IGNORES_CALLER(
         "#175 reverted: GET/PUT/DELETE /api/v1/memories/{type}/{id} find the record by id alone and"
@@ -93,29 +94,32 @@ final class FaultProxy implements AutoCloseable {
             + " is kept)") {
       @Override
       Request apply(Request request, Map<String, Owner> owners) {
-        var matcher = BY_ID.matcher(request.path());
-        if (!matcher.matches()) {
-          return request;
-        }
-        var owner = owners.get(URLDecoder.decode(matcher.group(1), StandardCharsets.UTF_8));
-        if (owner == null) {
-          return request;
-        }
-        return switch (request.method()) {
-          case "GET", "DELETE" -> {
-            var query = asOwner(request.rawQuery(), owner);
-            yield query.equals(request.rawQuery() == null ? "" : request.rawQuery())
-                ? request
-                : new Request(request.method(), request.path(), query, request.body());
-          }
-          case "PUT" -> {
-            var body = asOwner(request.body(), owner);
-            yield body == null
-                ? request
-                : new Request(request.method(), request.path(), request.rawQuery(), body);
-          }
-          default -> request;
-        };
+        return byIdAsOwner(request, owners, Set.of("GET", "PUT", "DELETE"));
+      }
+    },
+
+    /**
+     * {@link #BY_ID_IGNORES_CALLER} on {@code PUT} only (#598): a scenario stops at its first
+     * failing step, so the by-id update half of #175 is shown red by a run whose reads still hold.
+     */
+    BY_ID_PUT_IGNORES_CALLER(
+        "#175 reverted for PUT only: PUT /api/v1/memories/{type}/{id} finds the record by id alone"
+            + " and replaces it in its owner's user and namespace, ignoring the caller's (the"
+            + " caller's agentId is kept)") {
+      @Override
+      Request apply(Request request, Map<String, Owner> owners) {
+        return byIdAsOwner(request, owners, Set.of("PUT"));
+      }
+    },
+
+    /** {@link #BY_ID_IGNORES_CALLER} on {@code DELETE} only (#598), as for PUT. */
+    BY_ID_DELETE_IGNORES_CALLER(
+        "#175 reverted for DELETE only: DELETE /api/v1/memories/{type}/{id} finds the record by id"
+            + " alone and retires it in its owner's user and namespace, ignoring the caller's (the"
+            + " caller's agentId is kept)") {
+      @Override
+      Request apply(Request request, Map<String, Owner> owners) {
+        return byIdAsOwner(request, owners, Set.of("DELETE"));
       }
     };
 
@@ -139,7 +143,41 @@ final class FaultProxy implements AutoCloseable {
     abstract Request apply(Request request, Map<String, Owner> owners);
   }
 
-  /** A query's {@code userId} and {@code namespace} replaced by the owner's, order kept. */
+  /**
+   * A by-id request on one of {@code methods} for a memory written through the proxy, with the
+   * caller's identity replaced by the owner's; the same instance when nothing changes.
+   */
+  private static Request byIdAsOwner(
+      Request request, Map<String, Owner> owners, Set<String> methods) {
+    var matcher = BY_ID.matcher(request.path());
+    if (!methods.contains(request.method()) || !matcher.matches()) {
+      return request;
+    }
+    var owner = owners.get(URLDecoder.decode(matcher.group(1), StandardCharsets.UTF_8));
+    if (owner == null) {
+      return request;
+    }
+    return switch (request.method()) {
+      case "GET", "DELETE" -> {
+        var query = asOwner(request.rawQuery(), owner);
+        yield query == null
+            ? request
+            : new Request(request.method(), request.path(), query, request.body());
+      }
+      case "PUT" -> {
+        var body = asOwner(request.body(), owner);
+        yield body == null
+            ? request
+            : new Request(request.method(), request.path(), request.rawQuery(), body);
+      }
+      default -> request;
+    };
+  }
+
+  /**
+   * A query's {@code userId} and {@code namespace} replaced by the owner's, order kept; null when
+   * unchanged or when the query names no {@code userId}.
+   */
   private static String asOwner(String rawQuery, Owner owner) {
     var params = new LinkedHashMap<String, String>();
     if (rawQuery != null && !rawQuery.isEmpty()) {
@@ -149,6 +187,9 @@ final class FaultProxy implements AutoCloseable {
         var value = eq < 0 ? "" : URLDecoder.decode(part.substring(eq + 1), StandardCharsets.UTF_8);
         params.put(key, value);
       }
+    }
+    if (!params.containsKey("userId")) {
+      return null;
     }
     params.put("userId", owner.userId());
     owner
@@ -161,16 +202,18 @@ final class FaultProxy implements AutoCloseable {
                 URLEncoder.encode(key, StandardCharsets.UTF_8)
                     + "="
                     + URLEncoder.encode(value, StandardCharsets.UTF_8)));
-    return String.join("&", parts);
+    var query = String.join("&", parts);
+    return query.equals(rawQuery) ? null : query;
   }
 
   /**
-   * A JSON body's {@code userId} and {@code namespace} replaced; null when unchanged or not JSON.
+   * A JSON body's {@code userId} and {@code namespace} replaced; null when unchanged, not JSON, or
+   * naming no {@code userId}.
    */
   private static byte[] asOwner(byte[] body, Owner owner) {
     try {
       var json = ServerClient.JSON.readTree(body);
-      if (!(json instanceof ObjectNode object)) {
+      if (!(json instanceof ObjectNode object) || !object.has("userId")) {
         return null;
       }
       var before = object.deepCopy();
@@ -278,8 +321,8 @@ final class FaultProxy implements AutoCloseable {
       if (request != original) {
         rewritten.incrementAndGet();
         System.out.printf(
-            "[e2e] fault %s rewrote %s %s?%s -> ?%s%n",
-            fault, original.method(), original.path(), original.rawQuery(), request.rawQuery());
+            "[e2e] fault %s rewrote %s %s %s%n",
+            fault, original.method(), original.path(), describeChange(original, request));
       }
       var target =
           "http://127.0.0.1:"
@@ -332,6 +375,17 @@ final class FaultProxy implements AutoCloseable {
         exchange.getResponseBody().write(body);
       }
     }
+  }
+
+  /** What a fault changed: the query, or for a request whose query is unchanged, its body. */
+  static String describeChange(Request original, Request rewritten) {
+    if (!java.util.Objects.equals(original.rawQuery(), rewritten.rawQuery())) {
+      return "?" + original.rawQuery() + " -> ?" + rewritten.rawQuery();
+    }
+    return "body "
+        + new String(original.body(), StandardCharsets.UTF_8)
+        + " -> "
+        + new String(rewritten.body(), StandardCharsets.UTF_8);
   }
 
   @Override

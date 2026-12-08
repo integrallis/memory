@@ -4,6 +4,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The broken-server e2e run shows the PUT and DELETE halves of #175 red, not only the GET (#598).
+  `BrokenServerTest` also runs `07-isolation-users-and-tenants.yaml`, the dedicated #175 scenario:
+  a pass-through control, then one run per fault. A scenario stops at its first failing step, so
+  `FaultProxy` gains `BY_ID_PUT_IGNORES_CALLER` and `BY_ID_DELETE_IGNORES_CALLER`, each the #175
+  rewrite on one method. Under the whole defect 07 fails at step 3 (GET, 200 with grace's text),
+  under the PUT fault at step 7 (200), and under the DELETE fault at step 9 (200); each run rewrote
+  exactly the one request that failed, and the three outcomes are committed under
+  `memory-e2e/src/e2eTest/resources/broken-server/`. The fault no longer adds a `userId` to a by-id
+  request that named none: such a request is forwarded unchanged, as the route refuses it before any
+  lookup. The rewrite log states a PUT's body change instead of repeating its query. Test code only.
+  `FaultProxyTest.aRequestNamingNoUserIsLeftAloneSoTheRouteStillRefusesIt`,
+  `FaultProxyTest.eachOneMethodFaultRewritesThatMethodOnly`,
+  `FaultProxyTest.theRewriteLogStatesWhatChangedTheQueryOrForAPutTheBody`,
+  `BrokenServerTest.theUsersAndTenantsStoryFailsAtTheCrossUserGetPutAndDeleteEachWithItsHalfOfIssue175`.
 - memory-mcp's `McpMemoryServer` acts for one user (#610). It registered the projection resources
   of jordan, alice and bob in one process and served tool calls for whatever `userId` they named, so
   any client read and wrote all three users' memory. The constructor is now `McpMemoryServer(memory,

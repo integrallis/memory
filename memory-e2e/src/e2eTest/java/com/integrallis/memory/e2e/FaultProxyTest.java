@@ -82,6 +82,65 @@ class FaultProxyTest {
   }
 
   @Test
+  void aRequestNamingNoUserIsLeftAloneSoTheRouteStillRefusesIt() throws Exception {
+    // #598: the #175 defect found the record by id alone, but a by-id request naming no user is
+    // refused for that before any lookup (scenario 07 step 6 expects 400). The fault must not
+    // supply the user the caller left out, in the query or in a body.
+    var noUser = get("/api/v1/memories/semantic/m1", "namespace=acme");
+    var noUserBody =
+        new FaultProxy.Request(
+            "PUT",
+            "/api/v1/memories/semantic/m1",
+            null,
+            "{\"namespace\":\"acme\",\"text\":\"t\"}".getBytes(StandardCharsets.UTF_8));
+
+    for (var fault : FaultProxy.Fault.values()) {
+      assertThat(fault.apply(noUser, OWNERS)).as(fault.name()).isEqualTo(noUser);
+      assertThat(fault.apply(noUserBody, OWNERS)).as(fault.name()).isEqualTo(noUserBody);
+    }
+  }
+
+  @Test
+  void eachOneMethodFaultRewritesThatMethodOnly() {
+    var query = "userId=jordan&namespace=acme";
+    var body = "{\"userId\":\"jordan\",\"text\":\"t\"}".getBytes(StandardCharsets.UTF_8);
+    var getRequest = get("/api/v1/memories/semantic/m1", query);
+    var deleteRequest =
+        new FaultProxy.Request("DELETE", "/api/v1/memories/semantic/m1", query, new byte[0]);
+    var putRequest = new FaultProxy.Request("PUT", "/api/v1/memories/semantic/m1", null, body);
+
+    var put = FaultProxy.Fault.BY_ID_PUT_IGNORES_CALLER;
+    assertThat(put.apply(getRequest, OWNERS)).isEqualTo(getRequest);
+    assertThat(put.apply(deleteRequest, OWNERS)).isEqualTo(deleteRequest);
+    assertThat(put.apply(putRequest, OWNERS)).isNotEqualTo(putRequest);
+
+    var delete = FaultProxy.Fault.BY_ID_DELETE_IGNORES_CALLER;
+    assertThat(delete.apply(getRequest, OWNERS)).isEqualTo(getRequest);
+    assertThat(delete.apply(putRequest, OWNERS)).isEqualTo(putRequest);
+    assertThat(delete.apply(deleteRequest, OWNERS).rawQuery()).isEqualTo("userId=dana");
+  }
+
+  @Test
+  void theRewriteLogStatesWhatChangedTheQueryOrForAPutTheBody() {
+    var get = get("/api/v1/memories/semantic/m1", "userId=jordan");
+    var put =
+        new FaultProxy.Request(
+            "PUT",
+            "/api/v1/memories/semantic/m1",
+            null,
+            "{\"userId\":\"jordan\"}".getBytes(StandardCharsets.UTF_8));
+
+    assertThat(
+            FaultProxy.describeChange(
+                get, FaultProxy.Fault.BY_ID_IGNORES_CALLER.apply(get, OWNERS)))
+        .isEqualTo("?userId=jordan -> ?userId=dana");
+    assertThat(
+            FaultProxy.describeChange(
+                put, FaultProxy.Fault.BY_ID_IGNORES_CALLER.apply(put, OWNERS)))
+        .isEqualTo("body {\"userId\":\"jordan\"} -> {\"userId\":\"dana\"}");
+  }
+
+  @Test
   void byIdIgnoresCallerLeavesOtherRoutesAndUnknownIdsAlone() {
     var search =
         new FaultProxy.Request(
