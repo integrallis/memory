@@ -463,6 +463,24 @@ same session.
   rejected one, that answer is hidden instead (`MessageWindowChatMemory` removes it). On a synchronous
   invocation with the listener the rejected answer is marked failed and stays out of every view.
 
+## Writer trust (#658)
+
+Both adapters can record the trust the source writing a conversation earns against each turn they
+store, as `Memory.append(Principal, ...)` does for the facade. What extraction stages from a turn
+recorded below `REPORTED` stays held at that level when it is promoted, whoever promotes it. The
+default everywhere is `REPORTED`, which records nothing.
+
+| Adapter | Setting |
+|---|---|
+| Spring AI auto-configuration | `integrallis.memory.capture.writer-trust`: `reported` or `untrusted`; anything else, a higher level included, stops the context and names the property |
+| `ConversationCaptureAdvisor` built by hand | `ConversationCaptureAdvisor.Builder.writerTrust(Trust)` |
+| LangChain4j `MemoryChatMemory` and the provider's store | `MemoryChatMemoryProvider.Builder.writerTrust(Trust)` |
+| LangChain4j `MemoryChatMemoryStore` without a provider | the five-argument constructor |
+| LangChain4j `ConversationCaptureListener` | `ConversationCaptureListener.Builder.writerTrust(Trust)`; a listener built on a provider takes the provider's |
+
+A turn's recorded trust is never dropped or raised by a later write, and is kept until the session
+goes: one entry per held turn.
+
 ## Reproducing a cell
 
 ```bash

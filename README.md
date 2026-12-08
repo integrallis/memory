@@ -152,6 +152,9 @@ Your chat-memory advisor (or Spring AI 2.1 session advisors) keeps the conversat
 working memory, which `Memory.extract` and `Memory.promote` turn into long-term memories through
 admission. `integrallis.memory.data-dir`
 persists it, and `integrallis.memory.tenant` and `integrallis.memory.subject` name whose it is.
+`integrallis.memory.capture.writer-trust` (`reported`, the default, or `untrusted`) holds what is
+promoted from the captured turns at that level, whoever promotes it; see
+[writer trust](docs/framework-compatibility.md#writer-trust-658).
 
 Capture and recall default to running once around Spring AI’s tool loop, so a tool round does not
 record the question again or repeat retrieval. Boot beans inherit these defaults; no order override

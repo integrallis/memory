@@ -177,7 +177,8 @@ public class MemoryAutoConfiguration {
     var builder =
         ConversationCaptureAdvisor.builder()
             .sessions(memory.sessions())
-            .conversationScoped(properties.getTenant(), properties.getSubject());
+            .conversationScoped(properties.getTenant(), properties.getSubject())
+            .writerTrust(captureWriterTrust(properties.getCapture().getWriterTrust()));
     // Another path that captures some calls itself (memory-spring-ai-session, #446): those calls
     // are left to it, so a turn is captured once.
     var others = elsewhere.orderedStream().toList();
@@ -188,6 +189,24 @@ public class MemoryAutoConfiguration {
           "more than one ConversationCaptureAdvisor.CapturedElsewhere bean: " + others);
     }
     return builder.build();
+  }
+
+  /**
+   * {@code integrallis.memory.capture.writer-trust} (#658): {@code reported} or {@code untrusted}.
+   * Anything else stops the context, a level above REPORTED included: the advisor records only a
+   * hold, so a raise would silently do nothing.
+   */
+  static com.integrallis.memory.api.provenance.Trust captureWriterTrust(String configured) {
+    var level = configured == null ? "" : configured.strip().toLowerCase(java.util.Locale.ROOT);
+    return switch (level) {
+      case "reported" -> com.integrallis.memory.api.provenance.Trust.REPORTED;
+      case "untrusted" -> com.integrallis.memory.api.provenance.Trust.UNTRUSTED;
+      default ->
+          throw new IllegalArgumentException(
+              "unknown integrallis.memory.capture.writer-trust '"
+                  + configured
+                  + "' — expected reported or untrusted (capture records a hold, never a raise)");
+    };
   }
 
   /**
