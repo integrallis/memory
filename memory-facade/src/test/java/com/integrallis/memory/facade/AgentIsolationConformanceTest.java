@@ -1277,6 +1277,8 @@ class AgentIsolationConformanceTest {
           "SecuredMemoryStore.admitDerived(EngineToken,Principal,MemoryRecord,Function,"
               + "AdmissionSettings,MemoryGovernor,Instant,Long)",
           "SecuredMemoryStore.admissibleDerived(EngineToken,Principal,MemoryRecord)",
+          // admissibleDerived's checks answered as a boolean (#633), for a trunk re-derivation.
+          "SecuredMemoryStore.mayAdmitDerived(EngineToken,Principal,MemoryRecord)",
           "SecuredMemoryStore.supersedeDerived(EngineToken,Principal,MemoryScope,String,String,"
               + "MemoryRecord,Function,AdmissionSettings,MemoryGovernor,Instant)",
           "SecuredMemoryStore.permits(Principal,MemoryRecord,Permission)",

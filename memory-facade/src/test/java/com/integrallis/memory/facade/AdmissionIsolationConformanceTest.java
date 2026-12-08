@@ -447,6 +447,8 @@ class AdmissionIsolationConformanceTest {
           // Checks a record as admission would and answers it as it would be stored, comparing it
           // with nothing in the segment (#467).
           "SecuredMemoryStore.admissibleDerived(EngineToken,Principal,MemoryRecord)",
+          // The same checks answered as a boolean (#633); writes and compares nothing.
+          "SecuredMemoryStore.mayAdmitDerived(EngineToken,Principal,MemoryRecord)",
           "SecuredMemoryStore.applyEvent(Principal,MemoryScope,InvalidationEvent)",
           "SecuredMemoryStore.attach(Principal,MemoryScope,AccessMode)",
           "SecuredMemoryStore.erase(Principal,MemoryScope,String,Instant,boolean)",
