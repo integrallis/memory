@@ -2839,6 +2839,7 @@ public final class WorkingMemorySessions {
         now,
         clearStaged,
         com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         view);
   }
 
@@ -2847,6 +2848,12 @@ public final class WorkingMemorySessions {
    * MemoryStore.CandidateAccess)}, stamping {@code unstated} on each staged memory that declares no
    * authority of its own (#292): a task scope's success commit carries the authority of whoever
    * reported the outcome, such as a verifier, where a plain promotion carries the agent's.
+   *
+   * <p>{@code unstatedTrust} is the trust the writer's source earns where the deployment says (a
+   * {@code TrustPolicy}), stamped on each staged memory that states no trust of its own when it is
+   * below {@link com.integrallis.memory.api.provenance.Trust#REPORTED} (#651): an untrusted
+   * source's conversation is held as its direct writes are. A level at or above REPORTED stamps
+   * nothing, so promotion never raises trust.
    */
   public PromotionResult promote(
       MemoryScope scope,
@@ -2856,16 +2863,28 @@ public final class WorkingMemorySessions {
       Instant now,
       boolean clearStaged,
       com.integrallis.memory.api.provenance.WriteAuthority unstated,
+      com.integrallis.memory.api.provenance.Trust unstatedTrust,
       MemoryStore.CandidateAccess view) {
     Objects.requireNonNull(view, "view");
     Objects.requireNonNull(embedder, "embedder");
     Objects.requireNonNull(unstated, "unstated");
+    Objects.requireNonNull(unstatedTrust, "unstatedTrust");
     // Held across admission (#305): the staging area cleared at the end is exactly the one
     // admitted,
     // so a candidate staged meanwhile waits and is not erased by the clear.
     return serialized(
         scope,
-        () -> promoteLocked(view, scope, embedder, settings, governor, now, clearStaged, unstated));
+        () ->
+            promoteLocked(
+                view,
+                scope,
+                embedder,
+                settings,
+                governor,
+                now,
+                clearStaged,
+                unstated,
+                unstatedTrust));
   }
 
   private PromotionResult promoteLocked(
@@ -2876,7 +2895,8 @@ public final class WorkingMemorySessions {
       MemoryGovernor governor,
       Instant now,
       boolean clearStaged,
-      com.integrallis.memory.api.provenance.WriteAuthority unstated) {
+      com.integrallis.memory.api.provenance.WriteAuthority unstated,
+      com.integrallis.memory.api.provenance.Trust unstatedTrust) {
     // Captured before the staging area is read (#317, #340); each admission is refused if the
     // segment is erased meanwhile.
     var readEpoch = longTerm.erasureEpoch(scope);
@@ -2932,6 +2952,15 @@ public final class WorkingMemorySessions {
         promoted =
             promoted.withMetadata(
                 com.integrallis.memory.api.provenance.WriteAuthority.KEY, unstated.name());
+      }
+      if (unstatedTrust.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0
+          && !promoted
+              .metadata()
+              .containsKey(com.integrallis.memory.api.provenance.Trust.TRUST_KEY)) {
+        // Held as the writer's source is held (#651); never raised here.
+        promoted =
+            promoted.withMetadata(
+                com.integrallis.memory.api.provenance.Trust.TRUST_KEY, unstatedTrust.declared());
       }
       // Redacted before it is embedded (#463): a memory staged straight into the session, or saved
       // with it, reaches the store with no secret in its text or its vector.

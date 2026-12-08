@@ -218,6 +218,7 @@ class SessionWriteRaceTest {
                 NOW,
                 true,
                 WriteAuthority.VERIFIER,
+                com.integrallis.memory.api.provenance.Trust.REPORTED,
                 com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
                     "test: writes the engine directly"));
             sessions.delete(PARENT, NOW);

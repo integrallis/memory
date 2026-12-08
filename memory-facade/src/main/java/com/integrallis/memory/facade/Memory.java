@@ -99,6 +99,9 @@ public final class Memory implements AutoCloseable {
   private final Map<String, Long> tornBytesDropped;
   private final DocumentStore attachmentStore;
   private final boolean taskOutcomeGate;
+  private final java.util.function.BiFunction<
+          Principal, MemoryScope, com.integrallis.memory.api.provenance.Trust>
+      writerTrust;
   private final com.integrallis.memory.core.packing.ContextAssembler contextAssembler;
   private final com.integrallis.memory.store.embedded.StoreDirectoryLock directoryLock;
 
@@ -138,6 +141,7 @@ public final class Memory implements AutoCloseable {
     engine.intentClassifier(builder.intentClassifier);
     this.attachmentStore = builder.attachmentStore;
     this.taskOutcomeGate = builder.taskOutcomeGate;
+    this.writerTrust = builder.writerTrust;
     this.contextAssembler =
         com.integrallis.memory.core.packing.ContextAssembler.builder()
             .strategy(builder.contextStrategy)
@@ -345,7 +349,13 @@ public final class Memory implements AutoCloseable {
    */
   public AdmissionDecision remember(Principal who, MemoryRecord record, long readEpoch) {
     return secured.admit(
-        who, record, embedder::embed, admission, governor, clock.instant(), readEpoch);
+        who,
+        heldAsWriter(who, record),
+        embedder::embed,
+        admission,
+        governor,
+        clock.instant(),
+        readEpoch);
   }
 
   /**
@@ -357,7 +367,8 @@ public final class Memory implements AutoCloseable {
    */
   public AdmissionDecision remember(
       Principal who, MemoryRecord record, AdmissionSettings settings) {
-    return secured.admit(who, record, embedder::embed, settings, governor, clock.instant());
+    return secured.admit(
+        who, heldAsWriter(who, record), embedder::embed, settings, governor, clock.instant());
   }
 
   /**
@@ -368,7 +379,41 @@ public final class Memory implements AutoCloseable {
   public AdmissionDecision remember(
       Principal who, MemoryRecord record, AdmissionSettings settings, long readEpoch) {
     return secured.admit(
-        who, record, embedder::embed, settings, governor, clock.instant(), readEpoch);
+        who,
+        heldAsWriter(who, record),
+        embedder::embed,
+        settings,
+        governor,
+        clock.instant(),
+        readEpoch);
+  }
+
+  /**
+   * {@code record} with the trust its writer's source earns ({@link Builder#writerTrust}) when it
+   * states none and that trust is below {@link
+   * com.integrallis.memory.api.provenance.Trust#REPORTED} (#651): the one place a caller's write is
+   * held as its source is, whichever surface it came through. Never raises: a level at or above
+   * REPORTED changes nothing, since raising is bound to a credential the surface checks
+   * (memory-server's {@code X-Trust-Credential}). A record that states a trust is the surface's
+   * assignment and is left as it is; no shipped surface lets a request state one.
+   */
+  private MemoryRecord heldAsWriter(Principal who, MemoryRecord record) {
+    if (record.metadata().containsKey(com.integrallis.memory.api.provenance.Trust.TRUST_KEY)) {
+      return record;
+    }
+    var earned = writerTrustFor(who, record.scope());
+    return earned.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0
+        ? record.withMetadata(
+            com.integrallis.memory.api.provenance.Trust.TRUST_KEY, earned.declared())
+        : record;
+  }
+
+  /**
+   * The trust {@code who}'s source earns writing into {@code scope}; REPORTED unless configured.
+   */
+  private com.integrallis.memory.api.provenance.Trust writerTrustFor(
+      Principal who, MemoryScope scope) {
+    return Objects.requireNonNull(writerTrust.apply(who, scope), "writerTrust answered null");
   }
 
   /** Hybrid recall (meaning and keywords) of what the caller may see. */
@@ -1098,7 +1143,7 @@ public final class Memory implements AutoCloseable {
         scope,
         id,
         expectedHash,
-        replacement,
+        heldAsWriter(who, replacement),
         embedder::embed,
         admission,
         governor,
@@ -1127,7 +1172,7 @@ public final class Memory implements AutoCloseable {
         scope,
         id,
         expectedHash,
-        replacement,
+        heldAsWriter(who, replacement),
         embedder::embed,
         admission,
         governor,
@@ -2859,7 +2904,8 @@ public final class Memory implements AutoCloseable {
             == com.integrallis.memory.api.security.AccessMode.READ_ONLY;
     var caller =
         new com.integrallis.memory.core.projection.ProjectionWriteBack.Caller(
-            record -> secured.admissible(who, record),
+            // A file edit is the editor's write, held as the editor's source is (#651).
+            record -> secured.admissible(who, heldAsWriter(who, record)),
             record -> {
               if (readOnly) {
                 throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, scope);
@@ -3089,6 +3135,8 @@ public final class Memory implements AutoCloseable {
               clock.instant(),
               true,
               unstated,
+              // Held as the writer's source is (#651), as a remember is.
+              writerTrustFor(who, session),
               secured.viewOf(who));
         });
   }
@@ -3635,6 +3683,9 @@ public final class Memory implements AutoCloseable {
     private com.integrallis.memory.core.dreaming.DreamCadence.Ticker dreamTicker =
         com.integrallis.memory.core.dreaming.DreamCadence.Ticker.daemon();
     private boolean taskOutcomeGate;
+    private java.util.function.BiFunction<
+            Principal, MemoryScope, com.integrallis.memory.api.provenance.Trust>
+        writerTrust = (who, scope) -> com.integrallis.memory.api.provenance.Trust.REPORTED;
     private com.integrallis.memory.api.packing.PackingStrategy contextStrategy =
         com.integrallis.memory.api.packing.PackingStrategy.GREEDY;
     private int contextBudgetTokens;
@@ -3998,6 +4049,23 @@ public final class Memory implements AutoCloseable {
      */
     public Builder taskOutcomeGate(boolean on) {
       this.taskOutcomeGate = on;
+      return this;
+    }
+
+    /**
+     * The trust a caller's write earns from where it came from (#651): asked for each {@code
+     * remember}, {@code supersede}, promotion (a session's, a task's success) and projection edit
+     * whose record states no trust, with the writer and the scope written. A level below {@link
+     * com.integrallis.memory.api.provenance.Trust#REPORTED} is recorded, so an untrusted source is
+     * held on every write path; a level at or above it records nothing, since raising trust is a
+     * surface's decision bound to a credential. REPORTED for everyone unless given; memory-server
+     * gives its {@code TrustPolicy}'s answer for the request's source.
+     */
+    public Builder writerTrust(
+        java.util.function.BiFunction<
+                Principal, MemoryScope, com.integrallis.memory.api.provenance.Trust>
+            trust) {
+      this.writerTrust = Objects.requireNonNull(trust, "trust");
       return this;
     }
 

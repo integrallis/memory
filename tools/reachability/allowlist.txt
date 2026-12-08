@@ -103,7 +103,6 @@ com.integrallis.memory.api.inference.PredicateEquivalence#discover  debt-2026-12
 com.integrallis.memory.api.inference.PredicateResolver#inverse  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.PredicateResolver#passthrough  debt-2026-12-02 #448
 com.integrallis.memory.api.inference.PredicateVocabulary$Term#of  debt-2026-12-02 #448
-com.integrallis.memory.api.provenance.TrustPolicy#stripDeclaredTrust  debt-2026-12-02 #448
 com.integrallis.memory.core.InMemoryAdmissionQuota#count  test and embedder accessor; the server reports the quota via describe() and each refusal as a REFUSED journal line
 com.integrallis.memory.core.MemoryStore#applyEvent  debt-2026-12-02 #448
 com.integrallis.memory.core.MemoryStore#typedDecisionGate  library overload: installs a gate at the default 0.7 thresholds; the server installs through the three-argument overload (memory.server.admission.decision-gate.*)

@@ -131,6 +131,7 @@ class TaskStagingTest {
         T0.plusSeconds(1),
         true,
         authority,
+        com.integrallis.memory.api.provenance.Trust.REPORTED,
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
             "test: writes the engine directly"));
   }

@@ -405,6 +405,31 @@ public class MemoryServerConfig {
     return com.integrallis.memory.api.provenance.TrustPolicy.of(rules);
   }
 
+  /**
+   * The trust a caller's write earns from {@code policy} (#651): its level for the request's own
+   * source, the one a write naming none is attributed to on {@code POST /api/v1/memories} (the
+   * credential's principal, or the segment's user under asserted identity). Outside a request,
+   * where no credential can name one, the segment's user.
+   */
+  static java.util.function.BiFunction<
+          com.integrallis.memory.api.security.Principal,
+          com.integrallis.memory.api.model.MemoryScope,
+          com.integrallis.memory.api.provenance.Trust>
+      writerTrust(com.integrallis.memory.api.provenance.TrustPolicy policy) {
+    java.util.Objects.requireNonNull(policy, "policy");
+    return (who, scope) -> {
+      String source;
+      try {
+        source =
+            com.integrallis.memory.server.access.RequestIdentity.current()
+                .source(java.util.Optional.empty(), scope.scopeId());
+      } catch (com.integrallis.memory.server.access.IdentityRefused noRequest) {
+        source = scope.scopeId();
+      }
+      return policy.trustFor(scope.tenantId(), source);
+    };
+  }
+
   /** memory.server.context.packing (#73), refused at startup unless greedy or index. */
   public static com.integrallis.memory.api.packing.PackingStrategy contextStrategy(String name) {
     try {
@@ -795,6 +820,7 @@ public class MemoryServerConfig {
   @Bean(destroyMethod = "close")
   public Memory memory(
       Embedder embedder,
+      com.integrallis.memory.api.provenance.TrustPolicy trustPolicy,
       TypeRegistry types,
       RetrievalSettings retrieval,
       @Value("${memory.server.rerank.enabled:false}") boolean rerank,
@@ -877,6 +903,10 @@ public class MemoryServerConfig {
             // Task scopes (#292): promote only a verified success when on. Off by default, so the
             // scope ships as hygiene; /config reports it as taskOutcomeGate.
             .taskOutcomeGate(taskOutcomeGate)
+            // Every caller write that states no trust is held as the writer's source is (#651): the
+            // catalog tool, promotions, task successes and projection edits as well as the routes
+            // that grant trust themselves.
+            .writerTrust(writerTrust(trustPolicy))
             // Packed recall context (#73), POST /api/v1/memories/context: greedy with no ceiling
             // unless set; /config reports contextPacking and contextBudgetTokens.
             .contextPacking(contextStrategy(contextPacking), contextBudget(contextBudgetTokens))

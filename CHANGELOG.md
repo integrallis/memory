@@ -4,6 +4,25 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- memory-server holds an untrusted source on every write route (#651). Only `POST` and `PUT
+  /api/v1/memories` and the OKF import asked the `TrustPolicy`; the catalog's `memory_store`
+  (`POST /api/v1/memories/tools/memory_store`), a session's promotion (including auto-promotion on
+  `POST /api/v1/sessions/{id}/messages`), a task's success and a projection edit recorded no trust,
+  which reads as REPORTED, so a source configured under `memory.server.trust.untrusted` escaped the
+  hold by choosing the route. The facade now has one choke point, `Memory.Builder#writerTrust`:
+  every caller `remember`, `supersede`, promotion and projection edit whose record states no trust
+  is stamped with the level the writer's source earns when that level is below REPORTED, and never
+  raised (raising stays bound to the `X-Trust-Credential` grant). memory-server supplies its
+  policy's answer for the request's own source; the default is REPORTED for everyone, so an
+  embedded library, the CLI and memory-mcp-server behave as before. `WorkingMemorySessions.promote`
+  takes the level as `unstatedTrust`. `TrustPolicy.stripDeclaredTrust` is deleted (#448): no
+  surface can state trust (bodies and parameters refuse unknown fields, agent-type `metadata` takes
+  only each type's fields, MCP tools refuse undeclared arguments, OKF `trust:` is kept as
+  `okf.trust`, a projection edit drops `trust`, `trustRaisedBy` and `verified`), so it had nothing
+  to strip; its allowlist entry is gone. Tests: `PolicyTrustOnEveryWriteRouteHttpTest`
+  (memory-server, every write route), `WriterTrustTest` (memory-facade, every caller write path),
+  `StatedTrustCliTest`, `SessionStatedTrustTest` (Spring AI sessions), `ChatMemoryStatedTrustTest`
+  (LangChain4j) and `McpMemoryServerTest#aWritingToolRefusesStatedTrustByNameAndWritesNothing`.
 - `POST /api/v1/projection/sync` refuses a mass retraction unless the request confirms it (#623;
   owner decision 2026-12-07). A body whose `index.md`
   lists more than `ProjectionController.MAX_UNCONFIRMED_RETRACTIONS` (10) root record files absent
