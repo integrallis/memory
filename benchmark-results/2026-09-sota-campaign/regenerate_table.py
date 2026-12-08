@@ -349,6 +349,7 @@ UNCOVERED_REASON = {
     "2026-12-05-282-event-time-sections": "#282 C14 deterministic leg: section date-span, global order inversions, leak and collateral of the consolidation tier cut in arrival, event-time and session order; not a reader-scored arm",
     "2026-12-05-283-section-size-sweep": "#283 C16: leak, collateral, summariser calls and section input length across consolidation section sizes 2/4/8/16 (verbatim summariser); not a reader-scored arm",
     "2026-12-06-277-c11-latest-event": "#277 C11 follow-up: claims current and retrievable after the episodic consolidation pass, validity read after each case's latest event; not a reader-scored arm",
+    "2026-12-08-277-c11-fold-at-latest-event": "#277 C11 second follow-up: claims offered to, kept out of and current after the episodic consolidation pass run after each case's latest event; not a reader-scored arm",
     "2026-12-04-c12-session-facts": "#278 C12 session path with facts on: exclusive leak and collateral loss after forgetting sampled gold turns through the session; not a reader-scored arm",
     "2026-12-06-458-s1-resolution-cost": "#458 S1 (proposal section 13): per-request cost of credential identity, principals mode against token mode through wrk on one ccx33; a null within the A/A spread; not a reader-scored arm",
     "2026-12-07-339-write-latency": "#339: store-level remember latency with the vector write log on (main) and forced off, JMH on one ccx33, derived by the record's summarize.py; not a reader-scored arm",
