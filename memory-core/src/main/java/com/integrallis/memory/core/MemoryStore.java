@@ -7011,21 +7011,24 @@ public final class MemoryStore implements AutoCloseable {
    * sets (#614, review of #643): a task's status must be one the task board reads ({@link
    * com.integrallis.memory.core.types.AgentTypes#invalidFields}). Every admission checks it here,
    * so the facade, MCP, OKF import and a library caller are held to it as REST is. A field left as
-   * the version being replaced holds it ({@code closes}, or the version the candidate's {@link
-   * #SUPERSEDES_KEY} names) is not checked, so a task stored before the rule can still be updated.
-   * The replaced version is read through the caller's access view, so a version it may not read
-   * counts as none. The engine's direct write ({@link #remember}) is not an admission and is not
-   * checked.
+   * the version being replaced holds it is not checked, so a task stored before the rule can still
+   * be updated; the version being replaced is only {@code closes}, the one the caller closes, and
+   * only when it is of the candidate's type. The replaced version is read through the caller's
+   * access view, so a version it may not read counts as none. The engine's direct write ({@link
+   * #remember}) is not an admission and is not checked.
    *
    * @throws IllegalArgumentException naming the field and the values it takes
    */
   private void requireReadableTypeFields(
       MemoryRecord candidate, String closes, CandidateAccess access) {
-    var replaced = closes != null ? closes : candidate.metadata().get(SUPERSEDES_KEY);
+    // Only a real replacement (the version the caller closes), and only of the same type: a
+    // supersedes marker the candidate carries, or a note of another type, exempts nothing (review
+    // of #643).
     var previous =
-        replaced == null || replaced.isBlank()
+        closes == null
             ? java.util.Map.<String, String>of()
-            : candidate(candidate.scope(), replaced, access)
+            : candidate(candidate.scope(), closes, access)
+                .filter(replaced -> replaced.typeId().equals(candidate.typeId()))
                 .map(MemoryRecord::metadata)
                 .orElse(java.util.Map.of());
     com.integrallis.memory.core.types.AgentTypes.invalidFields(

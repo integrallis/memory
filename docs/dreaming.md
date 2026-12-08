@@ -400,7 +400,12 @@ does not propagate into the append, admission or session end that triggered it. 
 (`POST /api/v1/dreaming/run`) runs the job now, whatever the triggers say, and returns its failure
 to the caller. That is the manual trigger for tests and benchmarks.
 `GET /api/v1/dreaming/proposals/{id}` returns a kept proposal and its JSON line, for its own
-segment only.
+segment only. The line a caller is shown leaves out the basis's `hash`, `records` and
+`journalEntries`, and the summaries (`/run`, `/proposals`, `/proposals/{id}`, the diff) leave out
+`basis` and `records`. Those count, and hash, the whole segment, including records the caller may
+not read and the journal lines its refused reads wrote, so they would tell a hidden id from an
+absent one. The store keeps the full line, the proposal's id is computed from it, and acceptance
+compares the basis's `state`, which the caller is shown.
 
 `GET /api/v1/config` reports:
 
