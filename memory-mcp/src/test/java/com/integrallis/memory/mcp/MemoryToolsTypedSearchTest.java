@@ -95,7 +95,7 @@ class MemoryToolsTypedSearchTest {
                         spec.displayName(),
                         spec.ttl(),
                         spec.forgetting(),
-                        new MemoryTypePolicy(Optional.empty(), Optional.of(2), Optional.empty())));
+                        new MemoryTypePolicy(Optional.empty(), Optional.of(2))));
     try (var memory = Memory.builder().embedder(EMBEDDER).types(types).build()) {
       var tools = new MemoryTools(memory, "acme");
       for (int i = 0; i < 5; i++) {

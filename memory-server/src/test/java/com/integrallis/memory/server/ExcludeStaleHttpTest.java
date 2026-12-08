@@ -138,6 +138,58 @@ class ExcludeStaleHttpTest {
   }
 
   @Test
+  void aSearchAsOfBeforeTheDateServesTheMemoryUnmarked() throws Exception {
+    // #612: the mark is judged at the search's validAt, not at now. As of 2005 the memory is not
+    // stale, so the search serves it, and must not call it stale.
+    var body =
+        Map.<String, Object>of(
+            "userId",
+            "exclude-d",
+            "memoryType",
+            "semantic",
+            "text",
+            "The badge office opens at eight.",
+            "validFrom",
+            "2000-01-01T00:00:00Z",
+            "staleAfter",
+            "2010-01-01");
+    var created =
+        mvc.perform(
+                post("/api/v1/memories")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(Authored.body(body))))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    var id = json.readTree(created).path("data").path("id").asString();
+
+    for (var route :
+        java.util.List.of("/api/v1/memories/search", "/api/v1/memories/search/explain")) {
+      var results = route.endsWith("explain") ? "$.data.results" : "$.data";
+      mvc.perform(
+              post(route)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      json.writeValueAsString(
+                          Map.of(
+                              "userId",
+                              "exclude-d",
+                              "query",
+                              "badge office",
+                              "validAt",
+                              "2005-01-01T00:00:00Z"))))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath(results + "[0].id").value(id))
+          .andExpect(jsonPath(results + "[0].stale").value(false));
+    }
+    // As of now it is stale: recall leaves it out.
+    search("exclude-d", "badge office")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+  }
+
+  @Test
   void maintenanceStillJournalsTheStaleClosure() throws Exception {
     var stale = store("exclude-c", "The parking permit expires in spring.", "2000-01-01");
 

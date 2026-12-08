@@ -195,7 +195,22 @@ public record MemoryResponse(
    */
   public static java.util.function.Function<MemoryRecord, MemoryResponse> rendering(
       boolean excludeStale) {
-    var at = excludeStale ? Instant.now() : null;
+    return rendering(excludeStale, Instant.now());
+  }
+
+  /**
+   * As {@link #rendering(boolean)}, marked as of {@code believedAt} (#612): a search renders its
+   * results as of the valid-time instant it read at, so a search as of before a memory's {@code
+   * staleAfter}, which serves the memory, does not mark it stale.
+   *
+   * @param excludeStale whether {@code memory.server.retrieval.exclude-stale} is on
+   * @param believedAt the instant staleness is judged at when it is on
+   * @return the renderer
+   */
+  public static java.util.function.Function<MemoryRecord, MemoryResponse> rendering(
+      boolean excludeStale, Instant believedAt) {
+    java.util.Objects.requireNonNull(believedAt, "believedAt");
+    var at = excludeStale ? believedAt : null;
     return record -> of(record, at);
   }
 

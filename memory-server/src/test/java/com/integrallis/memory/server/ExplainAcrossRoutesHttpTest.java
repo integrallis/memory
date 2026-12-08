@@ -103,8 +103,10 @@ class ExplainAcrossRoutesHttpTest {
   }
 
   /**
-   * Asked as of 1999, a memory whose staleAfter (2000) has since come is served, marked stale as of
-   * now; the same search with explain marks every result exactly as without it.
+   * Asked as of 1999, a memory whose staleAfter (2000) has since come is served, and marked as of
+   * the search's validAt (#612): not stale then, so unmarked, as is the other; the same search with
+   * explain marks every result exactly as without it. Before #612 the first was marked stale as of
+   * now, though the search served it as current.
    */
   @Test
   void anExplainedSearchKeepsEachResultsStaleMark() throws Exception {
@@ -124,7 +126,9 @@ class ExplainAcrossRoutesHttpTest {
     assertThat(explained.size()).isEqualTo(2);
     var marks = new LinkedHashMap<String, String>();
     plain.forEach(hit -> marks.put(hit.path("id").asString(), hit.path("stale").toString()));
-    assertThat(marks.values()).as("the read-time marks").containsExactlyInAnyOrder("true", "false");
+    assertThat(marks.values())
+        .as("the read-time marks")
+        .containsExactlyInAnyOrder("false", "false");
     explained.forEach(
         hit -> {
           assertThat(hit.has("explain")).isTrue();

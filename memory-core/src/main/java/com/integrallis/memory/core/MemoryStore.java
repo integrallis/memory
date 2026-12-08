@@ -5277,6 +5277,12 @@ public final class MemoryStore implements AutoCloseable {
    * <p>This is the lifecycle's write path: expiry and forgetting retire memories by claim, never by
    * deletion, so a retired memory stays readable as of when it was believed.
    *
+   * <p>A claim that changes no answer lands nothing (#612): when the record already holds a claim
+   * of the same reason, cause and provenance that closes it no later and was recorded no later,
+   * every as-of read answers the same with or without the new one. So re-retracting a retired
+   * record (a retried DELETE) writes no claim and no journal line, and does not count toward the
+   * claim limit.
+   *
    * @return whether the record existed
    */
   public boolean invalidate(MemoryScope scope, String id, InvalidationClaim claim) {
@@ -5285,6 +5291,9 @@ public final class MemoryStore implements AutoCloseable {
       var record = get(scope, id);
       if (record.isEmpty()) {
         return false;
+      }
+      if (alreadyClosedBy(record.get(), claim)) {
+        return true;
       }
       writeWithExistingEmbedding(
           record.get().withValidity(record.get().validity().invalidate(claim)));
@@ -5306,6 +5315,22 @@ public final class MemoryStore implements AutoCloseable {
       cascadeRetiredSources();
       return true;
     }
+  }
+
+  /**
+   * Whether {@code record} already holds a claim that makes {@code claim} redundant (#612): the
+   * same reason, cause hash and provenance, closing the record at or before {@code claim} does and
+   * recorded at or before it. Such a claim changes no read at any valid or known-at instant.
+   */
+  private static boolean alreadyClosedBy(MemoryRecord record, InvalidationClaim claim) {
+    return record.validity().invalidations().stream()
+        .anyMatch(
+            held ->
+                held.reason() == claim.reason()
+                    && held.causeContentHash().equals(claim.causeContentHash())
+                    && held.provenanceRef().equals(claim.provenanceRef())
+                    && !held.at().isAfter(claim.at())
+                    && !held.recordedAt().isAfter(claim.recordedAt()));
   }
 
   /**
@@ -7855,9 +7880,10 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * Whether {@link #excludeStale} leaves {@code memory} out of a recall believed at {@code
-   * believedAt}: its authored {@code stale_after} has come by then (#58).
+   * believedAt}: its authored {@code stale_after} has come by then (#58). Public so the claim walk
+   * applies the same rule (#612).
    */
-  private boolean staleAtRead(MemoryRecord memory, Instant believedAt) {
+  public boolean staleAtRead(MemoryRecord memory, Instant believedAt) {
     return excludeStale
         && com.integrallis.memory.api.temporal.StaleAfter.isStaleAt(memory.metadata(), believedAt);
   }
@@ -8536,7 +8562,17 @@ public final class MemoryStore implements AutoCloseable {
       }
     }
 
-    var result = expandAlongClaims(scope, queryText, ranked, k, now, settings.graphHops(), access);
+    // The walk believes at the recall's valid-time instant, as the recall itself does (#612): a
+    // claim not yet stale then, or not yet superseded, is an edge in a recall as of then.
+    var result =
+        expandAlongClaims(
+            scope,
+            queryText,
+            ranked,
+            k,
+            filter.validAt().orElse(now),
+            settings.graphHops(),
+            access);
     if (trace != null) {
       traceCandidates(trace, retrieved, result, k, filter, now, access, load);
     }
@@ -8692,7 +8728,7 @@ public final class MemoryStore implements AutoCloseable {
       String queryText,
       List<MemoryRecord> recalled,
       int k,
-      Instant now,
+      Instant believedAt,
       int effectiveGraphHops,
       RecallAccess access) {
     if (effectiveGraphHops < 1) {
@@ -8704,7 +8740,8 @@ public final class MemoryStore implements AutoCloseable {
     // Only claims the caller may read enter the graph (PR #451 re-review): the walk's narration is
     // a synthetic record in the caller's scope, so a claim it crossed is a claim it serves.
     var graph =
-        com.integrallis.memory.core.graph.ClaimGraph.assemble(this, scope, now, access::readable);
+        com.integrallis.memory.core.graph.ClaimGraph.assemble(
+            this, scope, believedAt, access::readable);
     if (graph.size() == 0) {
       return recalled; // nothing carries claim shape: expansion is a no-op, not an error
     }
@@ -8772,7 +8809,7 @@ public final class MemoryStore implements AutoCloseable {
     var walked = expanded.subList(recalled.size(), expanded.size());
     var narration =
         com.integrallis.memory.core.graph.ClaimTrunk.narrateClaims(
-            this, seeds.iterator().next(), walked, now);
+            this, seeds.iterator().next(), walked, believedAt);
     if (narration.isBlank()) {
       return List.copyOf(expanded);
     }
@@ -8792,7 +8829,7 @@ public final class MemoryStore implements AutoCloseable {
                 walked.stream()
                     .map(MemoryRecord::id)
                     .collect(java.util.stream.Collectors.joining(","))),
-            now));
+            believedAt));
     return List.copyOf(rendered);
   }
 

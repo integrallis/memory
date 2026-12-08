@@ -40,9 +40,10 @@ import tools.jackson.databind.ObjectMapper;
  * The per-record claim limit (#503) through the server: {@code memory.server.claims.max-per-record}
  * bounds how many invalidation claims one record holds. The claim that would take a record past it
  * is refused with 409 and a message naming the limit, the record keeps the claims it had, and
- * {@code /api/v1/config} reports the limit and how many claims it refused. Each DELETE of a retired
- * memory lands one more RETRACTED claim on it, which is how this test grows a record's claims over
- * HTTP.
+ * {@code /api/v1/config} reports the limit and how many claims it refused. A DELETE of a memory
+ * already retracted lands nothing (#612), so no REST route grows one record's claims; the test
+ * gives a record its claims through the engine, as a library caller does (scheduled expiries, each
+ * closing earlier than the last), and the DELETE's retraction is then the claim past the limit.
  */
 @SpringBootTest(properties = "memory.server.claims.max-per-record=3")
 @AutoConfigureMockMvc
@@ -92,10 +93,7 @@ class ClaimLimitHttpTest {
     var id = store(mvc, user, "Jordan's badge number is 4471.");
     var refusedBefore = refusals(mvc);
 
-    for (var i = 0; i < 3; i++) {
-      mvc.perform(delete("/api/v1/memories/semantic/" + id).param("userId", user))
-          .andExpect(status().isOk());
-    }
+    scheduleExpiries(user, id, 3);
     mvc.perform(get("/api/v1/records/" + id).param("userId", user))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.invalidations.length()").value(3));
@@ -122,10 +120,7 @@ class ClaimLimitHttpTest {
     var user = "claims-" + UUID.randomUUID();
     var id = store(mvc, user, "Jordan's locker is 12.");
     var refusedBefore = refusals(mvc);
-    for (var i = 0; i < 3; i++) {
-      mvc.perform(delete("/api/v1/memories/semantic/" + id).param("userId", user))
-          .andExpect(status().isOk());
-    }
+    scheduleExpiries(user, id, 3);
     for (var i = 0; i < 4; i++) {
       mvc.perform(delete("/api/v1/memories/semantic/" + id).param("userId", user))
           .andExpect(status().isConflict());
@@ -143,6 +138,48 @@ class ClaimLimitHttpTest {
         .andExpect(status().isOk());
     mvc.perform(get("/api/v1/config"))
         .andExpect(jsonPath("$.data.claimLimitRefusals").value(String.valueOf(refusedBefore)));
+  }
+
+  @Test
+  void aRetriedDeleteOfARetractedMemoryLandsNothing() throws Exception {
+    // #612: before, each retry landed one more RETRACTED claim, and the fourth was a 409 here.
+    var user = "claims-" + UUID.randomUUID();
+    var id = store(mvc, user, "Jordan's parking spot is 9.");
+    var refusedBefore = refusals(mvc);
+    for (var i = 0; i < 6; i++) {
+      mvc.perform(delete("/api/v1/memories/semantic/" + id).param("userId", user))
+          .andExpect(status().isOk());
+    }
+    mvc.perform(get("/api/v1/records/" + id).param("userId", user))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.invalidations.length()").value(1));
+    mvc.perform(get("/api/v1/config"))
+        .andExpect(jsonPath("$.data.claimLimitRefusals").value(String.valueOf(refusedBefore)));
+  }
+
+  @Autowired private com.integrallis.memory.facade.Memory memory;
+
+  /**
+   * Lands {@code n} scheduled expiries on the record through the engine: each closes it a day
+   * earlier than the last, a week or more ahead, so each changes an answer and the record stays
+   * current for the DELETE that follows.
+   */
+  private void scheduleExpiries(String user, String id, int n) {
+    var scope = com.integrallis.memory.api.model.MemoryScope.of("default", user);
+    var now = java.time.Instant.now();
+    for (var i = 0; i < n; i++) {
+      var at = now.plus(java.time.Duration.ofDays(30L - i));
+      memory
+          .engine()
+          .invalidate(
+              scope,
+              id,
+              com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                  at,
+                  com.integrallis.memory.api.temporal.InvalidationReason.EXPIRED,
+                  "schedule",
+                  now.plusMillis(i)));
+    }
   }
 
   private static long refusals(MockMvc mvc) throws Exception {

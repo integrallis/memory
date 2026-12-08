@@ -542,12 +542,22 @@ public final class MemoryTools {
             return "No such memory.";
           }
           var record = found.get();
-          var retired = !record.validity().isValidAt(clock.instant());
+          var now = clock.instant();
+          var retired = !record.validity().isValidAt(now);
+          // Under exclude-stale a recall leaves this memory out; read by id it is served, and
+          // marked as the REST read by id marks it (#58, #612).
+          var stale = !retired && memory.engine().staleAtRead(record, now);
           return "["
               + record.typeId()
               + "] "
               + record.content()
               + (retired ? " (retired — no longer current)" : "")
+              + (stale
+                  ? " (stale: its staleAfter "
+                      + com.integrallis.memory.api.temporal.StaleAfter.declared(record.metadata())
+                          .orElse("")
+                      + " has passed)"
+                  : "")
               + provenance(record)
               + "\nrecorded "
               + record.validity().recordedAt();

@@ -124,10 +124,11 @@ public final class ClaimGraph {
 
   /**
    * Assembles the graph of what is believed in {@code scope} at {@code believedAt}, from the claims
-   * {@code readable} admits only, so a walk never follows an edge its caller may not read (#233).
-   * There is deliberately no unfiltered form (PR #451 review): a graph built from every claim is
-   * how a walk narration once carried another agent's private claim. A caller that may read every
-   * claim says so with {@code record -> true}.
+   * {@code readable} admits only, leaving out a claim the store's {@code exclude-stale} switch
+   * leaves out of a recall at that instant ({@link MemoryStore#staleAtRead}, #612), so a walk never
+   * follows an edge its caller may not read (#233). There is deliberately no unfiltered form (PR
+   * #451 review): a graph built from every claim is how a walk narration once carried another
+   * agent's private claim. A caller that may read every claim says so with {@code record -> true}.
    *
    * <p>This is the whole-segment form, for spikes and small segments. A production path seeds from
    * an entity and expands, which is why {@link #neighbours} exists.
@@ -150,6 +151,9 @@ public final class ClaimGraph {
       }
       if (!record.validity().isValidAt(believedAt)) {
         continue; // superseded claims cannot enter a walk — the point of deriving
+      }
+      if (store.staleAtRead(record, believedAt)) {
+        continue; // exclude-stale holds on the walk as on recall (#612)
       }
       var subject = record.metadata().get(SUBJECT_KEY);
       var predicate = record.metadata().get(PREDICATE_KEY);
