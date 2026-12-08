@@ -390,19 +390,8 @@ public final class Consolidation {
     var allArcs = new ArrayList<MemoryRecord>();
     var allGlobals = new ArrayList<MemoryRecord>();
     var sources = new ArrayList<MemoryRecord>();
-    // Another tier's sections (#633): what they condense is not pending here.
-    var foreignSections = new ArrayList<MemoryRecord>();
     for (var record : records) {
       if (!isCurrent(record)) {
-        continue;
-      }
-      if (record.typeId().startsWith("summary.") && !owns(record.id())) {
-        // Another tier's summary over the same segment (#633): a library host may run several
-        // tiers over one segment with no agent privacy to keep their views apart. Filing it here
-        // let this tier sweep it, or supersede its global, while its own tier still held it.
-        if (SECTION_TYPE.equals(record.typeId())) {
-          foreignSections.add(record);
-        }
         continue;
       }
       switch (record.typeId()) {
@@ -428,10 +417,23 @@ public final class Consolidation {
     var leafGroups =
         new java.util.HashMap<
             String, java.util.Set<com.integrallis.memory.api.security.AccessPolicy>>();
-    var sections = keep(allSections, keyOf, swept, byId, leafGroups);
-    var arcs = keep(allArcs, keyOf, swept, byId, leafGroups);
-    var globals = keep(allGlobals, keyOf, swept, byId, leafGroups);
+    // Every summary in the segment is judged, whoever wrote it (review of #646): one wider than its
+    // sources is a leak whichever tier holds it, and with agent privacy turned off, or over ids
+    // from before #477, no running tier owns it. Of those that pass, only this tier's own are
+    // filed in its lanes (#633): another tier's summary over the same segment (a library host may
+    // run several with no agent privacy) is left to that tier, never superseded here, and what its
+    // sections condense is not pending here.
+    var keptSections = keep(allSections, keyOf, swept, byId, leafGroups);
+    var keptArcs = keep(allArcs, keyOf, swept, byId, leafGroups);
+    var keptGlobals = keep(allGlobals, keyOf, swept, byId, leafGroups);
     sweep(swept, records);
+    var sections = new ArrayList<MemoryRecord>();
+    var foreignSections = new ArrayList<MemoryRecord>();
+    keptSections.forEach(section -> (owns(section.id()) ? sections : foreignSections).add(section));
+    var arcs = new ArrayList<>(keptArcs.stream().filter(arc -> owns(arc.id())).toList());
+    var globals =
+        new ArrayList<>(keptGlobals.stream().filter(global -> owns(global.id())).toList());
+    // A swept summary's sources are pending again, whoever wrote it: only kept sections count.
     var condensedSources = namedBy(sections);
     condensedSources.addAll(namedBy(foreignSections));
     for (var source : sources) {

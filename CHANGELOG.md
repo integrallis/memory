@@ -11,8 +11,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   back-off of 30 seconds that doubles with each failure in a row, up to 30 minutes. A tier now
   reads only the summaries in its own id namespace (`sum-s<n>`, `sum-a<n>`, `sum-g<a>-<s>`, or
   `sum-<agent>-...` for an agent's tier): over a segment shared with another tier and no agent
-  privacy, it no longer sweeps the other tier's summaries or supersedes its global, and does not
-  condense again what the other tier's sections hold. An arc or global takes its lane's access,
+  privacy, it no longer files the other tier's summaries or supersedes its global, and does not
+  condense again what the other tier's sections hold. Every summary in the segment is still
+  judged at the start, whoever wrote it: one wider than its sources (an agent tier's after agent
+  privacy is turned off, or ids from before #477) is swept and its sources condensed again. An arc or global takes its lane's access,
   not the meet of the sections under it, so a section whose own text PII annotation raised to
   CONFIDENTIAL no longer makes its arc and every later global of the lane CONFIDENTIAL; PII in an
   arc's or global's own text still raises it. New `AccessPolicy.group(policy, subjectId)` is the
@@ -26,7 +28,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   replacement narrating a claim stored before REJECT threw after the trunk it replaced was retired,
   failing the DELETE after it was applied. Tests: `AccessPolicyMeetExhaustiveTest
   .twoPoliciesShareAGroupExactlyWhenTheyAdmitTheSamePrincipals`, `TierSplitsByAccessTest
-  .twoPoliciesAdmittingTheSameReaderShareOneLane` and `.aTierLeavesAnotherTiersSummariesAloneOverASharedSegment`,
+  .twoPoliciesAdmittingTheSameReaderShareOneLane`, `.aTierLeavesAnotherTiersSummariesAloneOverASharedSegment` and
+  `.aSummaryOutsideTheTiersNamespaceWiderThanItsSourcesIsStillSwept`,
   `TierPiiRaiseStaysInItsSectionTest`, `TrunkRederivationAsksWhatAdmissionAsksTest`,
   `TierBuildBackoffTest`. Not changed: the burst of re-condensation the sweep can leave for one
   request (#633 item 1).
