@@ -551,6 +551,11 @@ final class FaultProxy implements AutoCloseable {
     return forwarded.get();
   }
 
+  /** The ids of the memories written through the proxy so far. */
+  Set<String> written() {
+    return Set.copyOf(owners.keySet());
+  }
+
   /** Requests the fault changed before forwarding, and answers it changed before returning. */
   int rewritten() {
     return rewritten.get();
