@@ -210,6 +210,9 @@ public final class Consolidation {
    */
   private final String idPrefix;
 
+  /** The ids this tier mints ({@link #owns}). */
+  private final java.util.regex.Pattern ownIds;
+
   /**
    * One access group's chain (owner decision on #630): the sources waiting for a section, the
    * sections waiting for an arc, the arcs, and the global over them. The tier condenses only
@@ -355,6 +358,9 @@ public final class Consolidation {
             .agentId()
             .map(agent -> "sum-" + agent.replaceAll("[^A-Za-z0-9_.-]", "_") + "-")
             .orElse("sum-");
+    this.ownIds =
+        java.util.regex.Pattern.compile(
+            java.util.regex.Pattern.quote(idPrefix) + "(?:s\\d+|a\\d+|g\\d+-\\d+)(?:r\\d+)?");
     rebuildFromStore();
   }
 
@@ -384,8 +390,19 @@ public final class Consolidation {
     var allArcs = new ArrayList<MemoryRecord>();
     var allGlobals = new ArrayList<MemoryRecord>();
     var sources = new ArrayList<MemoryRecord>();
+    // Another tier's sections (#633): what they condense is not pending here.
+    var foreignSections = new ArrayList<MemoryRecord>();
     for (var record : records) {
       if (!isCurrent(record)) {
+        continue;
+      }
+      if (record.typeId().startsWith("summary.") && !owns(record.id())) {
+        // Another tier's summary over the same segment (#633): a library host may run several
+        // tiers over one segment with no agent privacy to keep their views apart. Filing it here
+        // let this tier sweep it, or supersede its global, while its own tier still held it.
+        if (SECTION_TYPE.equals(record.typeId())) {
+          foreignSections.add(record);
+        }
         continue;
       }
       switch (record.typeId()) {
@@ -416,6 +433,7 @@ public final class Consolidation {
     var globals = keep(allGlobals, keyOf, swept, byId, leafGroups);
     sweep(swept, records);
     var condensedSources = namedBy(sections);
+    condensedSources.addAll(namedBy(foreignSections));
     for (var source : sources) {
       if (!condensedSources.contains(source.id())) {
         laneFor(source).pendingSources.add(source.id());
@@ -458,6 +476,16 @@ public final class Consolidation {
     for (var arc : arcs) {
       derivedFrom(arc).forEach(section -> arcOfSection.put(section, arc.id()));
     }
+  }
+
+  /**
+   * Whether {@code id} is in this tier's id namespace: {@code <prefix>s<n>}, {@code <prefix>a<n>}
+   * or {@code <prefix>g<arcs>-<sections>}, with an {@code r<n>} revision suffix ({@link #unusedId},
+   * {@link #freshGlobalId}). Matched whole, so the segment tier's {@code sum-} never claims an
+   * agent tier's {@code sum-<agent>-} ids.
+   */
+  private boolean owns(String id) {
+    return ownIds.matcher(id).matches();
   }
 
   /** The lane of a record's access group, made when the tier first meets that group (#630). */

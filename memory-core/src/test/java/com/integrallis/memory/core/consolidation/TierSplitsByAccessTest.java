@@ -486,6 +486,59 @@ class TierSplitsByAccessTest {
   }
 
   @Test
+  void aTierLeavesAnotherTiersSummariesAloneOverASharedSegment() {
+    // #633 item 5: two library tiers over one segment, with no agent privacy to keep their views
+    // apart. A tier built over a store holding the other's summaries filed them in its own lanes,
+    // swept the ones it judged wider than their sources, and superseded the other's global with its
+    // own while the other still held it. A tier now reads only the summaries in its own id
+    // namespace; what another tier condensed is not pending in it either.
+    var beta = Consolidation.over(store, verbatim, EMBEDDER, SCOPE.withAgent("beta"), 2, 2, "beta");
+    tier = beta;
+    episode("b1", AccessPolicy.defaults(), null, 1);
+    episode("b2", AccessPolicy.defaults(), null, 2);
+    episode("b3", AccessPolicy.defaults(), null, 3);
+    episode("b4", AccessPolicy.defaults(), null, 4);
+    storeOnly("x1", LEE, 5);
+    // A summary beta wrote before the split, wider than its sources: beta's to sweep, not alpha's.
+    legacySummary(
+        "sum-beta-s9",
+        Consolidation.SECTION_TYPE,
+        "1",
+        List.of("b1", "x1"),
+        6,
+        AccessPolicy.defaults());
+    var betaGlobal = beta.globalSummaryId();
+    assertThat(betaGlobal).startsWith("sum-beta-g");
+
+    tier = Consolidation.over(store, verbatim, EMBEDDER, SCOPE.withAgent("alpha"), 2, 2, "alpha");
+    episode("a1", AccessPolicy.defaults(), null, 11);
+    episode("a2", AccessPolicy.defaults(), null, 12);
+    episode("a3", AccessPolicy.defaults(), null, 13);
+    episode("a4", AccessPolicy.defaults(), null, 14);
+    tier.flush(T0.plusSeconds(20));
+
+    for (var id : List.of(betaGlobal, "sum-beta-s9")) {
+      var record = store.get(SCOPE, id).orElseThrow();
+      assertThat(record.validity().isOpenValidity() && record.validity().isCurrentRecord())
+          .as(id + " is still beta's, and current")
+          .isTrue();
+    }
+    var alphaWrote =
+        currentSummaries().stream()
+            .map(MemoryRecord::id)
+            .filter(id -> id.startsWith("sum-alpha-"))
+            .toList();
+    assertThat(alphaWrote).isNotEmpty();
+    assertThat(
+            currentSummaries().stream()
+                .filter(summary -> summary.id().startsWith("sum-alpha-"))
+                .flatMap(summary -> leafIds(summary).stream()))
+        .as("alpha condenses nothing beta's sections already hold")
+        .doesNotContain("b1", "b2", "b3", "b4");
+    assertThat(tier.globalSummaryId()).startsWith("sum-alpha-g");
+  }
+
+  @Test
   void theGlobalSummaryIdIsTheSegmentsAndTheSameAfterARestart() {
     // Review 2 of #630 (F4, probe E1): the lanes were ordered by whichever group a pending source
     // was read first, so globalSummaryId() changed across a restart.

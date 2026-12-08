@@ -76,6 +76,27 @@ public class ConsolidationService {
   private record TierKey(String segmentKey, Optional<String> agent) {}
 
   private final Map<TierKey, Consolidation> tiers = new ConcurrentHashMap<>();
+
+  /**
+   * A tier whose build threw (#633): when it may be tried again, and how many times it has failed
+   * in a row. Building a tier reads the segment and sweeps summaries from before #630; nothing is
+   * cached when that throws, so every later write rebuilt and re-swept from where the last attempt
+   * stopped. A failed build is now logged and not tried again until its back-off has passed.
+   */
+  private record BuildFailure(Instant retryAt, int attempts, String cause) {}
+
+  private final Map<TierKey, BuildFailure> buildFailures = new ConcurrentHashMap<>();
+
+  /** The first back-off after a failed build; each further failure in a row doubles it. */
+  public static final java.time.Duration FIRST_BUILD_BACKOFF = java.time.Duration.ofSeconds(30);
+
+  /** The longest back-off between two attempts to build one tier. */
+  public static final java.time.Duration MAX_BUILD_BACKOFF = java.time.Duration.ofMinutes(30);
+
+  private final java.util.concurrent.atomic.AtomicLong buildAttemptsFailed =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  private static final System.Logger LOG = System.getLogger(ConsolidationService.class.getName());
   private final java.util.concurrent.atomic.AtomicLong failures =
       new java.util.concurrent.atomic.AtomicLong();
 
@@ -186,7 +207,7 @@ public class ConsolidationService {
     if (!enabled || !consolidates(decision.candidate().typeId())) {
       return;
     }
-    Runnable step = () -> contained(() -> tier(scope).onAdmission(decision, now), scope);
+    Runnable step = () -> contained(() -> tier(scope, now).onAdmission(decision, now), scope);
     var queue = deferred.get();
     if (queue != null) {
       queue.add(step);
@@ -247,9 +268,22 @@ public class ConsolidationService {
     }
   }
 
-  /** Consolidation steps that failed after the write they followed was admitted. */
+  /**
+   * Consolidation steps that failed after the write they followed was admitted, a write offered to
+   * a tier whose build is backing off ({@link #tierBuildFailures}) included.
+   */
   public long failures() {
     return failures.get();
+  }
+
+  /**
+   * How many attempts to build a tier threw (#633). An attempt is made at most once per back-off:
+   * {@link #FIRST_BUILD_BACKOFF} after the first failure, doubling with each failure in a row up to
+   * {@link #MAX_BUILD_BACKOFF}. A write offered in between is counted in {@link #failures()} and
+   * does not try the build; its source is found pending when the tier is built.
+   */
+  public long tierBuildFailures() {
+    return buildAttemptsFailed.get();
   }
 
   /**
@@ -260,7 +294,7 @@ public class ConsolidationService {
     if (!enabled || !consolidates(typeId)) {
       return;
     }
-    contained(() -> tier(scope).onSourcesRetired(List.of(memoryId), now), scope);
+    contained(() -> tier(scope, now).onSourcesRetired(List.of(memoryId), now), scope);
   }
 
   /**
@@ -308,7 +342,7 @@ public class ConsolidationService {
     if (!enabled) {
       return List.of();
     }
-    return tier(scope).flush(now);
+    return tier(scope, now).flush(now);
   }
 
   /**
@@ -320,12 +354,72 @@ public class ConsolidationService {
    * agent feeds the segment's tier, which then reads only records no agent owns.
    */
   private Consolidation tier(MemoryScope scope) {
+    return tier(scope, Instant.now());
+  }
+
+  /**
+   * As {@link #tier(MemoryScope)}, at {@code now}: a tier whose last build threw is not built again
+   * before its back-off has passed (#633), and the call throws instead, naming the failure.
+   */
+  private Consolidation tier(MemoryScope scope, Instant now) {
     var engine = memory.getObject();
     var segment = scope.segment();
     var agent =
         engine.secured().isolation().agentPrivate() ? scope.agentId() : Optional.<String>empty();
+    var key = new TierKey(segment.segmentKey(), agent);
+    var built = tiers.get(key);
+    if (built != null) {
+      return built;
+    }
+    var failed = buildFailures.get(key);
+    if (failed != null && now.isBefore(failed.retryAt())) {
+      throw new IllegalStateException(
+          "consolidation tier for "
+              + segment.segmentKey()
+              + " is not built: its last build failed ("
+              + failed.cause()
+              + "); next attempt at "
+              + failed.retryAt());
+    }
+    try {
+      var tier = build(engine, segment, agent, key);
+      buildFailures.remove(key);
+      return tier;
+    } catch (RuntimeException failure) {
+      var next =
+          buildFailures.merge(
+              key,
+              backoff(now, 1, failure),
+              (previous, first) -> backoff(now, previous.attempts() + 1, failure));
+      buildAttemptsFailed.incrementAndGet();
+      LOG.log(
+          System.Logger.Level.WARNING,
+          "building the consolidation tier for {0} failed (attempt {1} in a row); not tried"
+              + " again before {2}: {3}",
+          segment.segmentKey(),
+          next.attempts(),
+          next.retryAt(),
+          failure.toString());
+      throw failure;
+    }
+  }
+
+  /** The back-off after the {@code attempts}-th failure in a row. */
+  private static BuildFailure backoff(Instant now, int attempts, RuntimeException failure) {
+    var wait = FIRST_BUILD_BACKOFF;
+    for (var i = 1; i < attempts && wait.compareTo(MAX_BUILD_BACKOFF) < 0; i++) {
+      wait = wait.multipliedBy(2);
+    }
+    if (wait.compareTo(MAX_BUILD_BACKOFF) > 0) {
+      wait = MAX_BUILD_BACKOFF;
+    }
+    return new BuildFailure(now.plus(wait), attempts, failure.toString());
+  }
+
+  private Consolidation build(
+      Memory engine, MemoryScope segment, Optional<String> agent, TierKey key) {
     return tiers.computeIfAbsent(
-        new TierKey(segment.segmentKey(), agent),
+        key,
         unused ->
             engine
                 .consolidation(
