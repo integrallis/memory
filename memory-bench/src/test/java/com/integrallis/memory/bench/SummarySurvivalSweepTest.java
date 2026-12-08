@@ -410,4 +410,95 @@ class SummarySurvivalSweepTest {
     assertThatThrownBy(() -> SummarySurvivalSweep.ReadAt.parse("latest"))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  // --- C11 second follow-up (#277): the pass run after each case's latest event ---------------
+
+  private static SummarySurvivalSweep.ClaimCell passed(
+      String arm, SummarySurvivalSweep.PassAt passAt) {
+    return SummarySurvivalSweep.measureClaims(
+        "t", arm, List.of(lateEvidenceCase()), SummarySurvivalSweep.ReadAt.LATEST_EVENT, passAt);
+  }
+
+  @Test
+  void passAtQuestionNeverOffersALateClaimToTheFold() {
+    var bare = passed("claims:bare-episodic", SummarySurvivalSweep.PassAt.QUESTION);
+    assertThat(bare.claims()).isEqualTo(2);
+    assertThat(bare.offered()).isEqualTo(1);
+    assertThat(bare.casesPassedLater()).isZero();
+    // The late claim was not offered, so even the control leaves it current.
+    assertThat(bare.current()).isEqualTo(1);
+    assertThat(bare.invalidated()).isEqualTo(1);
+  }
+
+  @Test
+  void passAtLatestEventOffersEveryClaimAndTheControlFoldsThemAll() {
+    var bare = passed("claims:bare-episodic", SummarySurvivalSweep.PassAt.LATEST_EVENT);
+    assertThat(bare.offered()).isEqualTo(2);
+    assertThat(bare.casesPassedLater()).isEqualTo(1);
+    assertThat(bare.current()).isZero();
+    assertThat(bare.invalidated()).isEqualTo(2);
+    assertThat(bare.summariesCitingClaims()).isEqualTo(1);
+    // The "before" probe runs at the pass instant, where the late claim is already valid.
+    assertThat(bare.retrievableBefore()).isEqualTo(2);
+    assertThat(bare.lostToPass()).isEqualTo(2);
+  }
+
+  @Test
+  void passAtLatestEventLeavesEveryOfferedClaimCurrentAndUncited() {
+    for (var arm : List.of("claims", "claims:spo-episodic")) {
+      var cell = passed(arm, SummarySurvivalSweep.PassAt.LATEST_EVENT);
+      assertThat(cell.offered()).as(arm).isEqualTo(2);
+      assertThat(cell.current()).as(arm).isEqualTo(2);
+      assertThat(cell.invalidated()).as(arm).isZero();
+      assertThat(cell.summariesCitingClaims()).as(arm).isZero();
+      assertThat(cell.retrievableBefore()).as(arm).isEqualTo(2);
+      assertThat(cell.lostToPass()).as(arm).isZero();
+      // The pass folded the turns, so it ran: the claims were offered and kept out.
+      assertThat(cell.episodesFolded()).as(arm).isEqualTo(2);
+    }
+  }
+
+  @Test
+  void passAtLatestEventLeavesACaseWithoutLaterEventsWhereItWas() {
+    var question =
+        SummarySurvivalSweep.measureClaims(
+            "t",
+            "claims:bare-episodic",
+            List.of(claimCase("q1")),
+            SummarySurvivalSweep.ReadAt.LATEST_EVENT,
+            SummarySurvivalSweep.PassAt.QUESTION);
+    var latest =
+        SummarySurvivalSweep.measureClaims(
+            "t",
+            "claims:bare-episodic",
+            List.of(claimCase("q1")),
+            SummarySurvivalSweep.ReadAt.LATEST_EVENT,
+            SummarySurvivalSweep.PassAt.LATEST_EVENT);
+    assertThat(latest.casesPassedLater()).isZero();
+    assertThat(latest.offered()).isEqualTo(question.offered()).isEqualTo(2);
+    assertThat(latest.current()).isEqualTo(question.current()).isZero();
+    assertThat(latest.episodesFolded()).isEqualTo(question.episodesFolded());
+  }
+
+  @Test
+  void thePassAtSwitchParsesItsTwoValuesAndRefusesAnyOtherOrAReadBeforeThePass() {
+    assertThat(SummarySurvivalSweep.PassAt.parse(null))
+        .isEqualTo(SummarySurvivalSweep.PassAt.QUESTION);
+    assertThat(SummarySurvivalSweep.PassAt.parse("question"))
+        .isEqualTo(SummarySurvivalSweep.PassAt.QUESTION);
+    assertThat(SummarySurvivalSweep.PassAt.parse("latest-event"))
+        .isEqualTo(SummarySurvivalSweep.PassAt.LATEST_EVENT);
+    assertThatThrownBy(() -> SummarySurvivalSweep.PassAt.parse("latest"))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                SummarySurvivalSweep.measureClaims(
+                    "t",
+                    "claims",
+                    List.of(lateEvidenceCase()),
+                    SummarySurvivalSweep.ReadAt.QUESTION,
+                    SummarySurvivalSweep.PassAt.LATEST_EVENT))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("readAt");
+  }
 }

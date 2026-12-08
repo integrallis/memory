@@ -670,14 +670,16 @@ public final class SummarySurvivalSweep {
       double seconds,
       int invalidated,
       int notYetValid,
-      int casesReadLater) {}
+      int casesReadLater,
+      int offered,
+      int casesPassedLater) {}
 
   /**
    * Where the claims arms read validity and run the "after" probe ({@code
    * memory.bench.survival.readAt}). {@code question} (the default, #605's record) reads one second
    * after the question time; {@code latest-event} (#277's follow-up record) reads one second after
    * the latest of the case's question, turns and claims, so a claim a dataset dates after its
-   * question is in scope. The pass and the "before" probe run at the question time either way.
+   * question is in scope. Where the pass and the "before" probe run is {@link PassAt}.
    */
   enum ReadAt {
     QUESTION("question"),
@@ -718,6 +720,54 @@ public final class SummarySurvivalSweep {
   }
 
   /**
+   * Where the claims arms run the consolidation pass and the "before" probe ({@code
+   * memory.bench.survival.passAt}). {@code question} (the default, #605's and #620's records) runs
+   * them at the question time, so a claim dated after the question is newer than the zero-day
+   * cutoff and never offered to the fold. {@code latest-event} (#277's second follow-up record)
+   * runs them at {@link ReadAt#LATEST_EVENT}'s instant, the latest of the case's question, turns
+   * and claims plus one second, so every claim is offered. It requires {@code readAt=latest-event}:
+   * validity read before the pass would not measure it.
+   */
+  enum PassAt {
+    QUESTION("question"),
+    LATEST_EVENT("latest-event");
+
+    final String id;
+
+    PassAt(String id) {
+      this.id = id;
+    }
+
+    static PassAt parse(String value) {
+      if (value == null) {
+        return QUESTION;
+      }
+      for (var p : values()) {
+        if (p.id.equals(value)) {
+          return p;
+        }
+      }
+      throw new IllegalArgumentException(
+          "memory.bench.survival.passAt must be question or latest-event, not " + value);
+    }
+
+    /** The instant the pass and the "before" probe run at for {@code c}. */
+    Instant passInstant(Case c) {
+      return this == LATEST_EVENT ? ReadAt.LATEST_EVENT.readInstant(c) : c.askedAt();
+    }
+
+    /** Refuses a pairing whose validity read comes before the pass. */
+    void requireReadAfterPass(ReadAt readAt) {
+      if (this == LATEST_EVENT && readAt != ReadAt.LATEST_EVENT) {
+        throw new IllegalArgumentException(
+            "memory.bench.survival.passAt=latest-event requires readAt=latest-event, not "
+                + readAt.id
+                + ": validity read before the pass would not measure it");
+      }
+    }
+  }
+
+  /**
    * Per case, what {@link #runClaims} counted; summed into a {@link ClaimCell}. {@code invalidated}
    * counts claims whose record carries any invalidation after the pass; {@code notYetValid} counts
    * claims dated after the instant validity is read at (added after the C11 run as a diagnostic: a
@@ -734,7 +784,9 @@ public final class SummarySurvivalSweep {
       int summaries,
       int invalidated,
       int notYetValid,
-      int readLater) {}
+      int readLater,
+      int offered,
+      int passedLater) {}
 
   /**
    * The claims arms: how a claim is stored beside the segment's episodic turns. {@code claims}
@@ -751,14 +803,20 @@ public final class SummarySurvivalSweep {
   }
 
   static ClaimCell measureClaims(String dataset, String arm, List<Case> cases, ReadAt readAt) {
+    return measureClaims(dataset, arm, cases, readAt, PassAt.QUESTION);
+  }
+
+  static ClaimCell measureClaims(
+      String dataset, String arm, List<Case> cases, ReadAt readAt, PassAt passAt) {
+    passAt.requireReadAfterPass(readAt);
     if (!List.of("claims", "claims:spo-episodic", "claims:bare-episodic").contains(arm)) {
       throw new IllegalArgumentException("unknown claims arm " + arm);
     }
     var t0 = System.nanoTime();
-    var sum = new int[11];
+    var sum = new int[13];
     for (var c : cases) {
       checkDeadline();
-      var o = runClaims(arm, c, readAt);
+      var o = runClaims(arm, c, readAt, passAt);
       sum[0] += o.claims();
       sum[1] += o.current();
       sum[2] += o.retrievableBefore();
@@ -770,6 +828,8 @@ public final class SummarySurvivalSweep {
       sum[8] += o.invalidated();
       sum[9] += o.notYetValid();
       sum[10] += o.readLater();
+      sum[11] += o.offered();
+      sum[12] += o.passedLater();
     }
     return new ClaimCell(
         dataset,
@@ -786,7 +846,9 @@ public final class SummarySurvivalSweep {
         (System.nanoTime() - t0) / 1e9,
         sum[8],
         sum[9],
-        sum[10]);
+        sum[10],
+        sum[11],
+        sum[12]);
   }
 
   /**
@@ -800,6 +862,11 @@ public final class SummarySurvivalSweep {
   }
 
   static ClaimOutcome runClaims(String arm, Case c, ReadAt readAt) {
+    return runClaims(arm, c, readAt, PassAt.QUESTION);
+  }
+
+  static ClaimOutcome runClaims(String arm, Case c, ReadAt readAt, PassAt passAt) {
+    passAt.requireReadAfterPass(readAt);
     var scope = MemoryScope.of("bench", c.id());
     var human = Map.of(WriteAuthority.KEY, WriteAuthority.HUMAN.name());
     try (var store =
@@ -831,8 +898,18 @@ public final class SummarySurvivalSweep {
             BAG_OF_WORDS.apply(claim.text()));
         claimIds.add(claim.id());
       }
-      var now = c.askedAt();
+      var now = passAt.passInstant(c);
       var after = readAt.readInstant(c);
+      // Offered to the fold: recorded before the pass's zero-day cutoff, read from the store.
+      var offered = 0;
+      for (var claim : c.claims()) {
+        if (store
+            .get(scope, claim.id())
+            .map(r -> r.validity().recordedAt().isBefore(now))
+            .orElse(false)) {
+          offered++;
+        }
+      }
       var before = probe(store, scope, c.claims(), now);
       var stats =
           new Compaction("survival-bench")
@@ -878,7 +955,10 @@ public final class SummarySurvivalSweep {
           stats.summariesWritten(),
           invalidated,
           notYetValid,
-          after.isAfter(now.plusSeconds(1)) ? 1 : 0);
+          after.isAfter(c.askedAt().plusSeconds(1)) ? 1 : 0,
+          offered,
+          // Moved by a later event, as readLater counts; latest-event alone adds one second.
+          now.isAfter(c.askedAt().plusSeconds(1)) ? 1 : 0);
     }
   }
 
@@ -929,12 +1009,14 @@ public final class SummarySurvivalSweep {
     m.put("invalidated", cell.invalidated());
     m.put("notYetValid", cell.notYetValid());
     m.put("casesReadLater", cell.casesReadLater());
+    m.put("offered", cell.offered());
+    m.put("casesPassedLater", cell.casesPassedLater());
     return m;
   }
 
   static String line(ClaimCell cell) {
     return String.format(
-        "%-14s %-22s cases=%d claims=%d current=%d retrievable=%d->%d lost=%d citing=%d folded=%d summaries=%d invalidated=%d notYetValid=%d readLater=%d %.1fs",
+        "%-14s %-22s cases=%d claims=%d current=%d retrievable=%d->%d lost=%d citing=%d folded=%d summaries=%d invalidated=%d notYetValid=%d readLater=%d offered=%d passedLater=%d %.1fs",
         cell.dataset(),
         cell.arm(),
         cell.cases(),
@@ -949,6 +1031,8 @@ public final class SummarySurvivalSweep {
         cell.invalidated(),
         cell.notYetValid(),
         cell.casesReadLater(),
+        cell.offered(),
+        cell.casesPassedLater(),
         cell.seconds());
   }
 
@@ -967,7 +1051,8 @@ public final class SummarySurvivalSweep {
    * claims:spo-episodic} and {@code claims:bare-episodic} (C11, #277) measure the dataset's claims
    * instead of its answers and are written under {@code claimCells}; a run of only those arms uses
    * the verbatim summariser and loads no model; {@code .readAt} ({@code question} or {@code
-   * latest-event}, see {@link ReadAt}) sets where they read validity.
+   * latest-event}, see {@link ReadAt}) sets where they read validity, and {@code .passAt} (the same
+   * values, see {@link PassAt}) where they run the pass.
    */
   public static void main(String[] args) throws IOException {
     var wallSeconds = Long.getLong("memory.bench.survival.wallSeconds", 0L);
@@ -993,6 +1078,8 @@ public final class SummarySurvivalSweep {
     var caseIds = System.getProperty("memory.bench.survival.caseIds");
     var sample = System.getProperty("memory.bench.survival.sample");
     var readAt = ReadAt.parse(System.getProperty("memory.bench.survival.readAt"));
+    var passAt = PassAt.parse(System.getProperty("memory.bench.survival.passAt"));
+    passAt.requireReadAfterPass(readAt);
     var datasets = new LinkedHashMap<String, List<Case>>();
     for (var name : names) {
       var loaded =
@@ -1040,7 +1127,8 @@ public final class SummarySurvivalSweep {
       for (var dataset : datasets.entrySet()) {
         for (var arm : arms) {
           if (isClaimsArm(arm.trim())) {
-            var cell = measureClaims(dataset.getKey(), arm.trim(), dataset.getValue(), readAt);
+            var cell =
+                measureClaims(dataset.getKey(), arm.trim(), dataset.getValue(), readAt, passAt);
             claimCells.add(describe(cell));
             System.out.println(line(cell));
             continue;
@@ -1064,6 +1152,7 @@ public final class SummarySurvivalSweep {
     if (!claimCells.isEmpty()) {
       result.put("claimsProbe", Map.of("k", CLAIMS_PROBE_K, "dimension", CLAIMS_DIMENSION));
       result.put("readAt", readAt.id);
+      result.put("passAt", passAt.id);
       result.put("claimCells", claimCells);
     }
     Files.createDirectories(out.toAbsolutePath().getParent());
