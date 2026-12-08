@@ -317,12 +317,21 @@ class CompactionTest {
         .containsExactlyInAnyOrder("e0", "e1");
   }
 
+  /**
+   * #277: an episode that carries a claim (subject, predicate and object) is not folded. The claims
+   * here are episodic, so the type rule does not keep them out of the pass; only the claim rule
+   * does. After the pass each claim is still current and recall returns it as itself, and the
+   * summary's {@code derivedFrom} names only the plain episodes.
+   */
   @Test
-  void claimsAreSkippedDuringConsolidation() {
+  void claimBearingEpisodesAreNotFoldedAndEachIsRecalledAsItself() {
     remember("e0", "Episode zero", MemoryType.EPISODIC.id(), T0, 1.0f, 0.0f, 0.0f);
     remember("e1", "Episode one", MemoryType.EPISODIC.id(), T0, 1.0f, 0.0f, 0.0f);
-    rememberClaim(
-        "c0", "Jordan", "preference", "Jordan prefers window seats.", T0, 1.0f, 0.0f, 0.0f);
+    remember("e2", "Episode two", MemoryType.EPISODIC.id(), T0, 1.0f, 0.0f, 0.0f);
+    rememberEpisodicClaim(
+        "c0", "Jordan", "preference", "Jordan said they prefer window seats.", 0.0f, 1.0f, 0.0f);
+    rememberEpisodicClaim(
+        "c1", "Jordan", "employer", "Jordan said they work at Initech.", 0.0f, 0.0f, 1.0f);
 
     var stats =
         compaction.consolidateOlderThan(
@@ -332,14 +341,49 @@ class CompactionTest {
             Duration.ofDays(30),
             2,
             SUMMARIZER,
-            text -> new float[] {0.5f, 0.5f, 0.0f},
+            text -> new float[] {0.5f, 0.0f, 0.5f},
             NOW);
 
-    assertThat(stats.consolidated()).isEqualTo(2);
-    var claim = store.get(SCOPE, "c0").orElseThrow();
-    assertThat(claim.validity().isValidAt(NOW)).isTrue();
-    assertThat(claim.metadata().get(com.integrallis.memory.core.graph.ClaimGraph.SUBJECT_KEY))
-        .isEqualTo("Jordan");
+    assertThat(stats.consolidated()).isEqualTo(3);
+    var claims = Map.of("c0", new float[] {0, 1, 0}, "c1", new float[] {0, 0, 1});
+    for (var claim : claims.entrySet()) {
+      var stored = store.get(SCOPE, claim.getKey()).orElseThrow();
+      assertThat(stored.validity().isValidAt(NOW)).as(claim.getKey()).isTrue();
+      assertThat(store.recall(SCOPE, claim.getValue(), 1, MemoryFilter.any(), NOW))
+          .as(claim.getKey())
+          .singleElement()
+          .satisfies(
+              recalled -> {
+                assertThat(recalled.id()).isEqualTo(claim.getKey());
+                assertThat(recalled.content()).isEqualTo(stored.content());
+                assertThat(recalled.metadata())
+                    .containsEntry(
+                        com.integrallis.memory.core.graph.ClaimGraph.SUBJECT_KEY, "Jordan");
+              });
+    }
+    var summaries =
+        store.records(SCOPE).stream()
+            .filter(r -> r.metadata().containsKey(Compaction.DERIVED_FROM_KEY))
+            .toList();
+    assertThat(summaries).hasSize(1);
+    assertThat(summaries.get(0).metadata().get(Compaction.DERIVED_FROM_KEY).split(","))
+        .containsExactlyInAnyOrder("e0", "e1", "e2");
+  }
+
+  private void rememberEpisodicClaim(
+      String id, String subject, String predicate, String object, float... vector) {
+    store.remember(
+        MemoryRecord.create(
+            id,
+            SCOPE,
+            MemoryType.EPISODIC.id(),
+            object,
+            Map.of(
+                com.integrallis.memory.core.graph.ClaimGraph.SUBJECT_KEY, subject,
+                com.integrallis.memory.core.graph.ClaimGraph.PREDICATE_KEY, predicate,
+                com.integrallis.memory.core.graph.ClaimGraph.OBJECT_KEY, object),
+            T0),
+        vector);
   }
 
   @Test
