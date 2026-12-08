@@ -18,6 +18,7 @@ package com.integrallis.memory.cli;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.Optional;
 import picocli.CommandLine;
 
@@ -29,6 +30,9 @@ import picocli.CommandLine;
  * machine-readable, and every failure ends with a documented {@link ExitCode}.
  */
 public final class MemoryCli {
+
+  /** The variable that turns colour off when set to any value (no-color.org). */
+  static final String NO_COLOR = "NO_COLOR";
 
   private MemoryCli() {}
 
@@ -98,6 +102,7 @@ public final class MemoryCli {
     var line = new CommandLine(new MemoryCommand(env, held));
     line.setOut(new PrintWriter(env.out(), true, StandardCharsets.UTF_8));
     line.setErr(new PrintWriter(env.err(), true, StandardCharsets.UTF_8));
+    line.setColorScheme(CommandLine.Help.defaultColorScheme(ansi(env.variables(), terminal())));
     var footer = new ArrayList<String>();
     footer.add("%nExit codes:");
     for (var code : ExitCode.values()) {
@@ -105,6 +110,29 @@ public final class MemoryCli {
     }
     line.getCommandSpec().usageMessage().footer(footer.toArray(String[]::new));
     return line;
+  }
+
+  /**
+   * Whether help and usage text carry colour (#625): never without a terminal, never when {@code
+   * NO_COLOR} is set to any value (no-color.org), and otherwise as picocli decides for the
+   * terminal. Picocli's own {@code AUTO} counts a Git Bash or MSYS shell as a terminal even when
+   * stdout is a file, so the console check is made here.
+   *
+   * @param variables the environment variables
+   * @param terminal whether the process has an interactive terminal
+   * @return the colour mode
+   */
+  static CommandLine.Help.Ansi ansi(Map<String, String> variables, boolean terminal) {
+    if (!terminal || variables.containsKey(NO_COLOR)) {
+      return CommandLine.Help.Ansi.OFF;
+    }
+    return CommandLine.Help.Ansi.AUTO;
+  }
+
+  /** Whether this process has an interactive terminal: a console that is one, not a redirect. */
+  private static boolean terminal() {
+    var console = System.console();
+    return console != null && console.isTerminal();
   }
 
   /**

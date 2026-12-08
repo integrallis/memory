@@ -251,6 +251,8 @@ When a token is available, every request carries `Authorization: Bearer <token>`
 - With a machine-readable format an error is a document on stderr:
   `{"v":1,"kind":"error","exit":6,"code":"NOT_FOUND","message":"..."}`.
 - `human` is for people and may change between builds; scripts use the other formats.
+- Help and usage text are coloured only on a terminal; output redirected to a file or a pipe, or any
+  output while `NO_COLOR` is set to any value (no-color.org), carries no ANSI escape codes.
 
 ## Exit codes
 

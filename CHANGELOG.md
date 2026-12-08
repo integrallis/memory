@@ -4,6 +4,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The CLI writes colour only to a terminal (#625). Help and usage text are plain when stdout is not
+  an interactive console, and whenever `NO_COLOR` is set to any value; before, picocli's `AUTO`
+  mode counted a Git Bash or MSYS shell (`OSTYPE`, an xterm `TERM`) as a terminal and wrote ANSI
+  escapes into redirected `--help` output (`MemoryCli.ansi`). Tests: `ColourOutputTest` (help and
+  subcommand help through a pipe under `OSTYPE`/`TERM`/`CLICOLOR_FORCE`, `NO_COLOR` through a pipe,
+  the decision for the terminal case, and a real pseudo-terminal from `script(1)` that keeps colour
+  unless `NO_COLOR` is set).
+
 - `AutoFallbackFactExtractor` is deleted (#394). It had no caller, so the server never fell back
   from local to hosted extraction; hosted extraction stays an explicit opt-in through
   `memory.server.facts.model` with a provider prefix, decided once in
