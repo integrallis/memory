@@ -155,6 +155,17 @@ class AdmissionIsolationConformanceTest {
         new Probe(
             AdmissionIsolationConformanceTest::plannerClaim,
             (m, who) -> m.remember(who, coderClaim(), m.engine().erasureEpoch(JORDAN))));
+    // #269: a document-path fact, checked as the caller's write, then stamped by the engine.
+    w.put(
+        "Memory.rememberExtracted(Principal,MemoryRecord)",
+        new Probe(
+            AdmissionIsolationConformanceTest::plannerClaim,
+            (m, who) -> m.rememberExtracted(who, coderClaim())));
+    w.put(
+        "Memory.rememberExtracted(Principal,MemoryRecord,long)",
+        new Probe(
+            AdmissionIsolationConformanceTest::plannerClaim,
+            (m, who) -> m.rememberExtracted(who, coderClaim(), m.engine().erasureEpoch(JORDAN))));
     w.put(
         "Memory.supersede(Principal,MemoryScope,String,String,MemoryRecord)",
         new Probe(
@@ -349,6 +360,24 @@ class AdmissionIsolationConformanceTest {
                   wrapper.claimEngineToken(),
                   who,
                   coderClaim(),
+                  EMBEDDER::embed,
+                  AdmissionSettings.defaults(),
+                  MemoryGovernor.none(),
+                  T0,
+                  null);
+            }));
+    // #269: a caller's write the engine stamps (rememberExtracted's single pass).
+    w.put(
+        "SecuredMemoryStore.admitStamped(EngineToken,Principal,MemoryRecord,UnaryOperator,Function,AdmissionSettings,MemoryGovernor,Instant,Long)",
+        new Probe(
+            AdmissionIsolationConformanceTest::plannerClaim,
+            (m, who) -> {
+              var wrapper = engineWrapper(m);
+              return wrapper.admitStamped(
+                  wrapper.claimEngineToken(),
+                  who,
+                  coderClaim(),
+                  r -> r,
                   EMBEDDER::embed,
                   AdmissionSettings.defaults(),
                   MemoryGovernor.none(),

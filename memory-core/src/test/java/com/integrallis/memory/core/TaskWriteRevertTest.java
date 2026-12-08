@@ -123,6 +123,7 @@ class TaskWriteRevertTest {
         fingerprint,
         by,
         authority,
+        com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
         now,
         MemoryStore.CandidateAccess.system("test"));
   }
@@ -611,7 +612,15 @@ class TaskWriteRevertTest {
     var plan = store.planTaskRevert(CODER, T1, null, view);
     assertThat(plan.retire()).containsExactly("B");
     store.applyTaskRevert(
-        CODER, T1, null, plan.fingerprint(), "jordan", WriteAuthority.HUMAN, T2, view);
+        CODER,
+        T1,
+        null,
+        plan.fingerprint(),
+        "jordan",
+        WriteAuthority.HUMAN,
+        com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
+        T2,
+        view);
     assertThat(store.get(USER, "C").orElseThrow().validity().isOpenValidity()).isTrue();
   }
 

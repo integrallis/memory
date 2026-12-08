@@ -216,6 +216,36 @@ class AdmissionOutcomeConformanceTest {
           defaults.withUpdateGate(true, 0.5),
           record(SCOPE, "p1", "Kai prefers emacs.", claim("kai"), WriteAuthority.HUMAN, T2),
           axis(9));
+      // SpeakerPrecedenceHeld: under speaker-precedence an assistant's claim does not override a
+      // user's (#269)
+      step(
+          store,
+          seen,
+          defaults,
+          record(
+              SCOPE,
+              "h0",
+              "Lee prefers tea.",
+              claim("lee", "assertedBy", "user"),
+              WriteAuthority.HUMAN,
+              T0),
+          axis(11));
+      step(
+          store,
+          seen,
+          defaults.withExtractionPolicy(
+              com.integrallis.memory.api.extraction.ExtractionPolicy.defaults()
+                  .withAttribution(
+                      com.integrallis.memory.api.extraction.ExtractionAttribution
+                          .SPEAKER_PRECEDENCE)),
+          record(
+              SCOPE,
+              "h1",
+              "Lee prefers coffee.",
+              claim("lee", "assertedBy", "assistant"),
+              WriteAuthority.HUMAN,
+              T1),
+          axis(12));
       // Refused: the scope's policy does not admit an agent
       step(
           store,
@@ -278,6 +308,7 @@ class AdmissionOutcomeConformanceTest {
           case AdmissionDecision.ContradictsUntrusted c -> c.unseatedId();
           case AdmissionDecision.SupersessionDenied d -> d.unseatedId();
           case AdmissionDecision.PossibleUpdate p -> p.incumbentId();
+          case AdmissionDecision.SpeakerPrecedenceHeld h -> h.unseatedId();
         };
 
     assertThat(store.size())

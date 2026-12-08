@@ -717,10 +717,11 @@ public final class Consolidation {
    *       AdmissionDecision.Contradicts} is then offered as a source, if it is current. A claim
    *       true from before the reading it contradicts is written already closed, as history, and is
    *       not offered.
-   *   <li>{@link AdmissionDecision.ContradictsUntrusted} and {@link
-   *       AdmissionDecision.SupersessionDenied} change nothing current (the incumbent keeps its
-   *       validity), and {@link AdmissionDecision.ExactDuplicate} and {@link
-   *       AdmissionDecision.Refused} wrote nothing: none of them reaches the tier.
+   *   <li>{@link AdmissionDecision.ContradictsUntrusted}, {@link
+   *       AdmissionDecision.SupersessionDenied} and {@link AdmissionDecision.SpeakerPrecedenceHeld}
+   *       change nothing current (the incumbent keeps its validity), and {@link
+   *       AdmissionDecision.ExactDuplicate} and {@link AdmissionDecision.Refused} wrote nothing:
+   *       none of them reaches the tier.
    * </ul>
    */
   public List<String> onAdmission(AdmissionDecision decision, Instant now) {
@@ -736,11 +737,14 @@ public final class Consolidation {
           case AdmissionDecision.Admitted admitted -> true;
           case AdmissionDecision.NearDuplicate near -> true;
           case AdmissionDecision.Contradicts contradicts -> {
-            derived.addAll(onSourcesRetired(List.of(contradicts.invalidatedId()), now));
+            // Every reading the contradiction closed (#269): a user's correction under
+            // speaker-precedence closes the held assistant claim beside the incumbent.
+            derived.addAll(onSourcesRetired(contradicts.closedIds(), now));
             yield true;
           }
           case AdmissionDecision.ContradictsUntrusted untrusted -> false;
           case AdmissionDecision.SupersessionDenied denied -> false;
+          case AdmissionDecision.SpeakerPrecedenceHeld held -> false;
           case AdmissionDecision.PossibleUpdate p -> true;
           case AdmissionDecision.ExactDuplicate duplicate -> false;
           case AdmissionDecision.Refused refused -> false;

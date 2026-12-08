@@ -16,6 +16,7 @@
 package com.integrallis.memory.api.admission;
 
 import com.integrallis.memory.api.model.MemoryRecord;
+import java.util.List;
 
 /**
  * What admission decided about one candidate memory.
@@ -52,8 +53,33 @@ public sealed interface AdmissionDecision {
    *
    * <p>Both survive. The candidate is written as the current belief; the existing memory is
    * invalidated by claim — readable as of the time it was believed, never deleted.
+   *
+   * @param invalidatedId the incumbent adjudication picked and closed
+   * @param alsoClosed other readings on the same key the candidate closed with it, by the same
+   *     claim: under speaker-precedence a user's correction closes the held assistant claim beside
+   *     the user's earlier one (#269). Empty otherwise. Everything that reacts to what a
+   *     contradiction retired reads {@link #closedIds()}.
    */
-  record Contradicts(MemoryRecord candidate, String invalidatedId) implements AdmissionDecision {}
+  record Contradicts(MemoryRecord candidate, String invalidatedId, List<String> alsoClosed)
+      implements AdmissionDecision {
+
+    public Contradicts {
+      alsoClosed = List.copyOf(alsoClosed);
+    }
+
+    /** A contradiction that closed only the incumbent. */
+    public Contradicts(MemoryRecord candidate, String invalidatedId) {
+      this(candidate, invalidatedId, List.of());
+    }
+
+    /** Every reading the candidate closed: the incumbent, then {@link #alsoClosed()}. */
+    public List<String> closedIds() {
+      var out = new java.util.ArrayList<String>();
+      out.add(invalidatedId);
+      out.addAll(alsoClosed);
+      return List.copyOf(out);
+    }
+  }
 
   /**
    * The candidate contradicts a memory it is not trusted enough to overturn.
@@ -140,5 +166,17 @@ public sealed interface AdmissionDecision {
       MemoryRecord candidate,
       String unseatedId,
       com.integrallis.memory.api.provenance.WriteAuthority deniedAuthority)
+      implements AdmissionDecision {}
+
+  /**
+   * The candidate contradicts a memory a user asserted, and is itself assistant-asserted, under
+   * {@code attribution=speaker-precedence} (#269). As with {@link ContradictsUntrusted}, both
+   * survive and the incumbent keeps its validity; the contradiction goes to review. No trust level
+   * is read or changed: the speaker, recorded under {@code assertedBy}, decides.
+   *
+   * @param candidate the assistant's claim, written beside the incumbent
+   * @param unseatedId the user's claim it did not override
+   */
+  record SpeakerPrecedenceHeld(MemoryRecord candidate, String unseatedId)
       implements AdmissionDecision {}
 }

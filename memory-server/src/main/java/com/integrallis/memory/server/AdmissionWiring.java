@@ -52,7 +52,7 @@ public final class AdmissionWiring {
    * @param salience {@code memory.server.facts.salience} (#269): {@code all} or {@code
    *     worth_remembering}
    * @param attribution {@code memory.server.facts.attribution} (#269): {@code off}, {@code record}
-   *     or {@code discount}
+   *     or {@code speaker-precedence}
    */
   public static AdmissionSettings settings(
       boolean sourceLayer,
@@ -68,13 +68,28 @@ public final class AdmissionWiring {
             .withExtractionPolicy(
                 ExtractionPolicy.defaults()
                     .withSalience(salience(salience))
-                    .withAttribution(
-                        ExtractionAttribution.valueOf(
-                            attribution.strip().toUpperCase(Locale.ROOT))));
+                    .withAttribution(attribution(attribution)));
     if (updateGate > 0.0) {
       admission = admission.withUpdateGate(true, updateGate);
     }
     return sourceLayer ? admission.withSourceLayer(true) : admission;
+  }
+
+  /**
+   * {@code memory.server.facts.attribution}, parsed; any value but {@code off}, {@code record} or
+   * {@code speaker-precedence} stops the server, naming the property and the valid values.
+   */
+  static ExtractionAttribution attribution(String value) {
+    try {
+      return ExtractionAttribution.parse(value);
+    } catch (IllegalArgumentException refused) {
+      throw new IllegalArgumentException(
+          "memory.server.facts.attribution='"
+              + value
+              + "' is not a valid value; valid values: "
+              + ExtractionAttribution.validValues(),
+          refused);
+    }
   }
 
   /** {@code memory.server.facts.salience}, parsed; an unknown value stops the server. */

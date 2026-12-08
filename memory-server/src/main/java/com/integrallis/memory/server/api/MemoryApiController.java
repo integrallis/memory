@@ -318,6 +318,7 @@ public class MemoryApiController {
         switch (decision) {
           case AdmissionDecision.Admitted admitted -> admitted.candidate();
           case AdmissionDecision.SupersessionDenied denied -> denied.candidate();
+          case AdmissionDecision.SpeakerPrecedenceHeld held -> held.candidate();
           case AdmissionDecision.Refused refused ->
               throw new IllegalStateException("handled above");
           // Written, so the caller gets its record back — but nothing was retired, and the
@@ -366,6 +367,10 @@ public class MemoryApiController {
                   + ": this scope does not let "
                   + denied.deniedAuthority()
                   + " writes replace an existing memory";
+          case AdmissionDecision.SpeakerPrecedenceHeld held ->
+              "Memory created, but it did not supersede "
+                  + held.unseatedId()
+                  + ": an assistant claim does not override a user claim (speaker-precedence)";
           case AdmissionDecision.NearDuplicate near ->
               String.format(
                   "Memory created as a near duplicate of %s (similarity %.2f); both are stored",
@@ -652,10 +657,6 @@ public class MemoryApiController {
                       Map.of(), id, request.text(), fact.text())));
       // The claim key, as a promoted session fact carries it (#72); see Fact#claimMetadata.
       metadata.putAll(fact.claimMetadata());
-      if (memory.admissionSettings().extractionPolicy().attribution()
-          != com.integrallis.memory.api.extraction.ExtractionAttribution.OFF) {
-        metadata.put("assertedBy", "document");
-      }
       var record =
           MemoryRecord.create(
               newId(), scope, request.memoryType(), fact.text(), metadata, occurredAt(request));
@@ -663,8 +664,8 @@ public class MemoryApiController {
       // erasure that lands while the facts are written refuses the rest.
       var decision =
           readEpoch == null
-              ? memory.remember(who, record)
-              : memory.remember(who, record, readEpoch);
+              ? memory.rememberExtracted(who, record)
+              : memory.rememberExtracted(who, record, readEpoch);
       last =
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
               ? memory.get(who, scope, duplicate.existingId()).orElse(record)
@@ -675,6 +676,9 @@ public class MemoryApiController {
       // here than on the single-document one.
       if (decision instanceof AdmissionDecision.ContradictsUntrusted blocked) {
         unseated.add(blocked.unseatedId());
+      }
+      if (decision instanceof AdmissionDecision.SpeakerPrecedenceHeld held) {
+        unseated.add(held.unseatedId());
       }
       // A fact refused (by the writer's quota, #56) was not written: never reported as stored.
       if (decision instanceof AdmissionDecision.Refused no) {
@@ -831,6 +835,7 @@ public class MemoryApiController {
           case AdmissionDecision.Contradicts contradicts -> contradicts.candidate();
           case AdmissionDecision.ContradictsUntrusted unseated -> unseated.candidate();
           case AdmissionDecision.SupersessionDenied denied -> denied.candidate();
+          case AdmissionDecision.SpeakerPrecedenceHeld held -> held.candidate();
           case AdmissionDecision.Refused refused -> replacement;
           case AdmissionDecision.PossibleUpdate pu -> pu.candidate();
         };

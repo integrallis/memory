@@ -389,6 +389,7 @@ class UnfoldFollowUpsTest {
                 plan.fingerprint(),
                 "jordan",
                 WriteAuthority.HUMAN,
+                com.integrallis.memory.api.admission.AdmissionSettings.defaults(),
                 T3.plusSeconds(30),
                 access)
             .reinstated()

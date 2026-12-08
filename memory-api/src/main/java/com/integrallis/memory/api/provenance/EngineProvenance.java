@@ -54,6 +54,9 @@ import java.util.Set;
  *       are recall's marks under {@code appendCurrentVersion} (#520): set on the copies a recall
  *       serves, never stored. A caller stating them could make its own text read as the current
  *       version of another record.
+ *   <li>{@code assertedBy} names who asserted an extracted claim (#269): a session turn's role, or
+ *       {@code document}; under {@code speaker-precedence} it decides whether an assistant's claim
+ *       may override a user's, so a caller stating it could take a user's precedence.
  *   <li>Every key under {@code dreaming.} (a pattern note's source, {@code dreaming.patternOf}).
  * </ul>
  *
@@ -207,6 +210,10 @@ public final class EngineProvenance {
           CURRENT_VERSION_OF_SOURCE,
           CURRENT_VERSION_OF_SOURCE_FOR,
           CITED_AS,
+          // Who asserted an extracted claim (#269, owner decision 2026-12-08): stamped from a
+          // session turn's role on promotion and as "document" on the document path. A caller
+          // stating it could give its own write a user's precedence under speaker-precedence.
+          com.integrallis.memory.api.extraction.ExtractionAttribution.ASSERTED_BY_KEY,
           // The repetition counter (#85): counted by admission, never stated by a caller, or a
           // writer could make its own memory outlast decay.
           com.integrallis.memory.api.model.Repetitions.KEY,

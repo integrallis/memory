@@ -21,7 +21,8 @@ import java.util.Objects;
  * How claims are extracted from text or transcripts (#269).
  *
  * @param salience whether to keep every factual claim or only salient ones
- * @param attribution whether extracted records carry speaker origin metadata
+ * @param attribution whether extracted records carry speaker origin metadata, and whether the
+ *     speaker decides a contradiction
  */
 public record ExtractionPolicy(ExtractionSalience salience, ExtractionAttribution attribution) {
 
@@ -45,9 +46,6 @@ public record ExtractionPolicy(ExtractionSalience salience, ExtractionAttributio
 
   /** A one-line rendering for {@code /config}. */
   public String describe() {
-    return "salience="
-        + salience.name().toLowerCase()
-        + " attribution="
-        + attribution.name().toLowerCase();
+    return "salience=" + salience.name().toLowerCase() + " attribution=" + attribution.id();
   }
 }
