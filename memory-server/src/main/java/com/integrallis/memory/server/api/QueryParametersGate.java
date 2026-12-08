@@ -15,6 +15,8 @@
  */
 package com.integrallis.memory.server.api;
 
+import com.integrallis.memory.server.access.IdentityFields;
+import com.integrallis.memory.server.access.RequestIdentity;
 import com.integrallis.memory.server.api.dto.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,7 +43,10 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>Runs before argument binding on every {@code /api/**} handler method. The route's parameters
  * are its {@code @RequestParam}s, by their declared name or, unnamed, by the Java parameter name. A
- * route that binds the whole parameter map takes anything and is not checked.
+ * route that binds the whole parameter map takes anything and is not checked. A route that takes
+ * {@code userId} also takes {@code scope} and {@code actingFor} (#457, {@link IdentityFields}),
+ * which are checked here: a {@code scope} that disagrees with {@code userId} is a 400, and {@code
+ * actingFor} is checked against the credential.
  */
 @Configuration
 public class QueryParametersGate implements WebMvcConfigurer {
@@ -76,8 +81,24 @@ public class QueryParametersGate implements WebMvcConfigurer {
                   return true;
                 }
                 var unknown = new TreeSet<>(request.getParameterMap().keySet());
+                var partition =
+                    takes.contains(IdentityFields.USER_ID) && !takes.contains(IdentityFields.SCOPE);
+                if (partition) {
+                  // #457: a route that takes userId takes scope, its alias, and actingFor.
+                  unknown.removeAll(IdentityFields.ALIASES);
+                } else if (request.getAttribute(IdentityFields.QUERY_USER_ID_FROM_SCOPE) != null) {
+                  // The userId this route was shown was the scope the request sent; name that.
+                  unknown.remove(IdentityFields.USER_ID);
+                }
                 unknown.removeAll(takes);
                 if (unknown.isEmpty()) {
+                  if (partition) {
+                    IdentityFields.partition(
+                        request.getParameter(IdentityFields.USER_ID),
+                        request.getParameter(IdentityFields.SCOPE));
+                    RequestIdentity.current()
+                        .actingFor(request.getParameter(IdentityFields.ACTING_FOR));
+                  }
                   return true;
                 }
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);

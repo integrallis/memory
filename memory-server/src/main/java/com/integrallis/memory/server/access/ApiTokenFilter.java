@@ -84,7 +84,8 @@ public final class ApiTokenFilter extends OncePerRequestFilter {
       // The only place a credential is read (#458 S1): what it resolved to travels with the
       // request, for RequestIdentity to narrow the request's fields against.
       request.setAttribute(CallerBinding.ATTRIBUTE, binding.get());
-      chain.doFilter(request, response);
+      // #457: a scope query parameter reaches the routes that bind userId as that userId.
+      chain.doFilter(IdentityFields.aliasingQuery(request), response);
     } else {
       refuse(response);
     }

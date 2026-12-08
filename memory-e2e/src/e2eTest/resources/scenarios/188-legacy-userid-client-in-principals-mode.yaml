@@ -1,0 +1,68 @@
+name: legacy-userid-client-in-principals-mode
+source: "#457 S2 (docs/proposals/credential-identity.md sections 5 and 11, ent-27); before S2 userId was the only way to name the partition (MemoryApiController.java:1073-1074)"
+story: >-
+  A client written before scope existed keeps sending userId once the server runs on per-principal
+  credentials. Alice's own client, sending her id, reads and writes her memory unchanged; a
+  connector sending a channel id as userId keeps working in its channels. The answers carry the
+  partition as scope beside userId, a client that switches to scope reads the same memory, and a
+  request naming both with different values is refused rather than guessed at.
+# Synthetic functional fixture, not a benchmark. No model is involved.
+principals:
+  alice: {id: alice, type: user, tenants: [acme], authorities: [HUMAN]}
+  slack: {id: slack-connector, type: service, tenants: [acme], partitions: ["ch-*"], sources: [slack], authorities: [HUMAN]}
+server:
+  env:
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
+  config:
+    identity: credential
+    facts: "false"
+steps:
+  - note: Alice's legacy client names her partition as userId
+    as: alice
+    remember: {userId: alice, authority: HUMAN, text: "Alice's badge number is 7731."}
+    expect:
+      status: 201
+      fields: {data.userId: alice, data.scope: alice}
+  - as: alice
+    recall: {userId: alice, query: "badge number", limit: 5}
+    expect:
+      status: 200
+      contains: ["7731"]
+  - note: a client that sends scope reads the same partition
+    as: alice
+    recall: {scope: alice, query: "badge number", limit: 5}
+    expect:
+      status: 200
+      contains: ["7731"]
+  - as: alice
+    request: {method: GET, path: "/api/v1/records?scope=alice"}
+    expect:
+      status: 200
+      contains: ["7731"]
+  - note: the connector's channel-as-userId mapping keeps working in its channels
+    as: slack
+    remember: {userId: ch-general, source: slack, authority: HUMAN, text: "Standup moves to 10:00."}
+    expect:
+      status: 201
+      fields: {data.scope: ch-general}
+  - as: slack
+    recall: {scope: ch-general, query: "When is standup?", limit: 5}
+    expect:
+      status: 200
+      contains: ["10:00"]
+  - note: userId and scope naming different partitions is refused, and nothing is written
+    as: alice
+    remember: {userId: alice, scope: ch-general, authority: HUMAN, text: "Alice's locker is 12."}
+    expect:
+      status: 400
+      contains: ["userId is an alias of scope"]
+  - as: alice
+    request: {method: GET, path: "/api/v1/records?userId=alice&scope=ch-general"}
+    expect:
+      status: 400
+  - as: alice
+    recall: {userId: alice, query: "locker", limit: 5}
+    expect:
+      status: 200
+      excludes: ["locker is 12"]

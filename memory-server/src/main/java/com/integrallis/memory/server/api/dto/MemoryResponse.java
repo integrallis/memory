@@ -83,6 +83,15 @@ public record MemoryResponse(
         Map<String, Object> explain) {
 
   /**
+   * The partition, under the name requests now give it (#457): the same value as {@code userId},
+   * which responses keep for the clients that read it.
+   */
+  @com.fasterxml.jackson.annotation.JsonProperty("scope")
+  public String scope() {
+    return userId;
+  }
+
+  /**
    * This response with {@code explanation} attached as {@code explain}.
    *
    * @param explanation the per-signal contributions

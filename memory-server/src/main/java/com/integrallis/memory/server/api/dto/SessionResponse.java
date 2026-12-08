@@ -48,6 +48,15 @@ public record SessionResponse(
     int promoted) {
 
   /**
+   * The partition, under the name requests now give it (#457): the same value as {@code userId},
+   * which responses keep for the clients that read it.
+   */
+  @com.fasterxml.jackson.annotation.JsonProperty("scope")
+  public String scope() {
+    return userId;
+  }
+
+  /**
    * One raw turn: its id (what {@code DELETE /api/v1/sessions/{id}/messages/{turnId}} forgets,
    * #278), who said it, what, when, whether extraction has consumed it, whether its model call
    * failed (#296), leaving it unanswered and out of extraction and context, and whether a framework

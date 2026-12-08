@@ -39,4 +39,11 @@ public @interface RequestKeys {
 
   /** Where the handler checks the keys itself, when {@link #value()} cannot list them. */
   String checkedBy() default "";
+
+  /**
+   * Whether the keys the {@link #checkedBy()} handler takes include {@code userId}, the partition
+   * (#457). Such a route also takes {@code scope} and {@code actingFor}, read for it by {@link
+   * BodyFieldsAdvice} as on every route whose {@link #value()} lists {@code userId}.
+   */
+  boolean partition() default false;
 }

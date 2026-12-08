@@ -377,7 +377,7 @@ class RoutePrincipalConformanceTest {
     allowed.put(
         "principal-constructed Principal#<init>(Ljava/lang/String;Lapi/security/PrincipalType;"
             + "Ljava/lang/String;Ljava/util/Set;Lapi/security/Sensitivity;)V"
-            + " at RequestIdentity#principal#1",
+            + " at RequestIdentity#unattributed#1",
         RESOLVER_PRINCIPAL);
     for (var lambda :
         List.of("ConsolidationService#lambda$build$1#1", "ConsolidationService#lambda$build$2#1")) {

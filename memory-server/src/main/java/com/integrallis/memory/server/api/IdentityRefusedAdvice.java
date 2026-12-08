@@ -32,6 +32,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class IdentityRefusedAdvice {
 
+  /** A request named its partition twice, as {@code userId} and {@code scope}, differently. */
+  @ExceptionHandler(com.integrallis.memory.server.access.IdentityFields.Conflict.class)
+  public ResponseEntity<ApiResponse<Void>> conflict(
+      com.integrallis.memory.server.access.IdentityFields.Conflict e) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
+  }
+
   @ExceptionHandler(IdentityRefused.class)
   public ResponseEntity<ApiResponse<Void>> refused(IdentityRefused e) {
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(e.getMessage()));
