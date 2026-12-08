@@ -77,8 +77,8 @@ def main(raw):
     out.append("")
     out.append("## Per fork (microseconds)")
     out.append("")
-    out.append("| N | arm | round | median | p95 | mean | generations made in the trial (warm-up included) | remembers | log bytes at end | arm check |")
-    out.append("|---|---|---|---|---|---|---|---|---|---|")
+    out.append("| N | arm | round | median | p95 | mean | generations made in the trial (warm-up included) | remembers | log bytes at end | slowest measured sample (index) | arm check |")
+    out.append("|---|---|---|---|---|---|---|---|---|---|---|")
     for key in sorted(runs):
         n, arm, rnd = key
         s = sorted(runs[key]["samples"])
@@ -90,6 +90,7 @@ def main(raw):
         out.append(
             f"| {n:,} | {arm} | {rnd} | {fmt(percentile(s, 50))} | {fmt(percentile(s, 95))} | "
             f"{fmt(sum(s) / len(s))} | {gens} | {side['remembers']} | {side['write_log_bytes']} | "
+            f"{fmt(max(runs[key]['samples']))} ({runs[key]['samples'].index(max(runs[key]['samples']))}) | "
             f"{'ok' if ok else 'FAIL'} |"
         )
     out.append("")

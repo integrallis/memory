@@ -176,9 +176,10 @@ logoff / main ratios:
   to 24,606 at 1,000; main 1,270 to 1,291 against logoff 84,157 to 88,115 at 10,000.
 - Every sidecar passed the arm check. logoff made one generation per remember (1,100 and 3,100 per
   trial) and left no log; main made one generation per trial at both N, its one fold.
-- The fold fell inside the measured window in the forks checked (round 1): sample 460 of 1,000 at
-  62,567 µs at N=1,000, and sample 2,251 of 3,000 at 156,887 µs at N=10,000 (the slowest measured
-  sample in each JSON). The means therefore include fold cost. One fold in 1,100 or 3,100 remembers
+- The fold fell inside the measured window in every main fork: the slowest measured sample is
+  sample 460 of 1,000 at N=1,000 (50,730 to 63,923 µs) and sample 2,251 of 3,000 at N=10,000
+  (134,942 to 171,168 µs), the same index in every fork because the workload is seeded (`results.md`,
+  per-fork table). The means therefore include fold cost. One fold in 1,100 or 3,100 remembers
   is below the 5 % tail, so p95 does not show it, as expected from the fold schedule.
 - Main's latency at 10,000 is not higher than at 1,000 (p50 1,279 against 1,559 µs): with the log
   the write no longer scales with the collection. Why 10,000 reads slightly lower is not
