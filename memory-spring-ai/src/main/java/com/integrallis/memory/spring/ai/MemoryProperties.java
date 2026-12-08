@@ -48,6 +48,8 @@ public class MemoryProperties {
 
   private final Rerank rerank = new Rerank();
 
+  private final Capture capture = new Capture();
+
   public boolean isEnabled() {
     return enabled;
   }
@@ -90,6 +92,30 @@ public class MemoryProperties {
 
   public Rerank getRerank() {
     return rerank;
+  }
+
+  public Capture getCapture() {
+    return capture;
+  }
+
+  /** The auto-configured {@code ConversationCaptureAdvisor} (#658). */
+  public static class Capture {
+
+    /**
+     * The trust the source writing these conversations earns, recorded against each captured turn
+     * so that what is promoted from it stays held at that level whoever promotes it: reported (the
+     * default, which records nothing) or untrusted. A higher level is refused: capture records only
+     * a hold, never a raise.
+     */
+    private String writerTrust = "reported";
+
+    public String getWriterTrust() {
+      return writerTrust;
+    }
+
+    public void setWriterTrust(String writerTrust) {
+      this.writerTrust = writerTrust;
+    }
   }
 
   /**
