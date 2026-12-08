@@ -49,7 +49,15 @@ class AutoCompactNeedsSummarizerTest {
     try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
       var none = new StaticListableBeanFactory().getBeanProvider(Summarizer.class);
       assertThatThrownBy(
-              () -> new SessionController(memory, none, new SessionCounters(), 60, 2, true))
+              () ->
+                  new SessionController(
+                      memory,
+                      none,
+                      new SessionCounters(),
+                      com.integrallis.memory.api.inference.FactExtractor.none(),
+                      60,
+                      2,
+                      true))
           .isInstanceOf(IllegalStateException.class)
           .hasMessageContaining("auto-compact")
           .hasMessageContaining("summarizer");

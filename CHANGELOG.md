@@ -4,6 +4,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Session promotion runs the document path's `FactExtractor` (#72, one claim path). With fact
+  extraction on, `POST /api/v1/sessions/{id}/promote` (and an auto-compacting append) offers each
+  user or assistant turn to the configured extractor with the caller's known relations, as
+  `POST /api/v1/memories` does, and stages each claim it returns as a semantic memory carrying the
+  same claim metadata (`subject`, `predicate`, `object`, `extractor_single_valued`) and naming that
+  turn as its only source; promotion's admission then supersedes, or routes to review, a later
+  contradicting turn exactly as it does a later document. A turn with no claim, and every turn
+  with extraction off, is promoted as before (`TurnExtractor`). `ExtractedMemory` gains an optional
+  `claim`; both paths write the claim key through `FactExtractor.Fact.claimMetadata()`. The unused
+  `ConsolidationVerb` enum is deleted. Not built: grouped per-session extraction and batched n-to-1
+  consolidation (their measurement arms are spend-blocked). Test:
+  `SessionClaimPathTest.aContradictedSessionFactIsSupersededExactlyAsOnTheDocumentPath` (a session
+  whose second turn contradicts its first promotes two `employer` claims, the later current and
+  the earlier superseded, identical to the same two statements stored through `/memories`).
 - LangChain4j and Spring AI conversations can record their writer's trust per turn (#658), as
   `Memory.append(Principal, ...)` does since #651's review. `MemoryChatMemoryProvider.Builder`,
   `ConversationCaptureListener.Builder` and `ConversationCaptureAdvisor.Builder` take a

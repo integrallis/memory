@@ -67,6 +67,26 @@ public interface FactExtractor {
         throw new IllegalArgumentException("a fact needs a subject, a predicate and text");
       }
     }
+
+    /**
+     * The metadata this claim is stored under, on every path that stores one (#72): a fact from a
+     * stored document and one promoted from a session carry the same keys, so admission keys,
+     * supersedes and reviews them alike. {@code subject} and {@code predicate} are the claim key
+     * admission reads; {@code object} is kept beside it. The extractor's per-claim cardinality is
+     * recorded as {@code extractor_single_valued}, deliberately not under a key admission reads:
+     * cardinality belongs to the relation and is declared once, in the predicate vocabulary.
+     */
+    public Map<String, String> claimMetadata() {
+      return Map.of(
+          "subject",
+          subject,
+          "predicate",
+          predicate,
+          "object",
+          object,
+          "extractor_single_valued",
+          Boolean.toString(singleValued));
+    }
   }
 
   /**

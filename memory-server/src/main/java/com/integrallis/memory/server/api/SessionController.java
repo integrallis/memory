@@ -20,7 +20,7 @@ import com.integrallis.memory.api.model.MemoryMessage;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.WorkingMemory;
 import com.integrallis.memory.api.security.Principal;
-import com.integrallis.memory.core.TurnExtractor;
+import com.integrallis.memory.core.TurnClaimExtractor;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.security.SecuredMemoryStore;
 import com.integrallis.memory.server.api.dto.ApiResponse;
@@ -70,7 +70,10 @@ public class SessionController {
   private final Memory memory;
   private final ObjectProvider<Summarizer> summarizers;
   private final SessionCounters counters;
-  private final TurnExtractor turns = new TurnExtractor();
+
+  /** The document path's extractor (#72); {@code FactExtractor.none()} with extraction off. */
+  private final com.integrallis.memory.api.inference.FactExtractor facts;
+
   private final int maxTokens;
   private final int keepRecent;
   private final boolean autoCompact;
@@ -79,6 +82,7 @@ public class SessionController {
       Memory memory,
       ObjectProvider<Summarizer> summarizers,
       SessionCounters counters,
+      com.integrallis.memory.api.inference.FactExtractor facts,
       @Value("${memory.server.sessions.max-tokens:8000}") int maxTokens,
       @Value("${memory.server.sessions.keep-recent:4}") int keepRecent,
       @Value("${memory.server.sessions.auto-compact:false}") boolean autoCompact) {
@@ -92,6 +96,7 @@ public class SessionController {
     this.memory = memory;
     this.summarizers = summarizers;
     this.counters = counters;
+    this.facts = facts;
     this.maxTokens = maxTokens;
     this.keepRecent = keepRecent;
     this.autoCompact = autoCompact;
@@ -260,7 +265,16 @@ public class SessionController {
   private com.integrallis.memory.api.model.PromotionResult promoteResult(Caller caller) {
     // Extraction marks turns consumed, so it is a write and is checked as one: a caller refused
     // the promotion must not have changed the session on the way to the refusal.
-    memory.extract(caller.who(), caller.scope(), turns);
+    // One claim path (#72): each turn goes to the document path's FactExtractor with the
+    // relations this caller may read, as a stored document's text does, and its claims are staged
+    // under the same claim keys; a turn with no claim, or every turn with extraction off, is kept
+    // as it was said. The known relations are read only when an extractor will be offered them.
+    var known =
+        facts == com.integrallis.memory.api.inference.FactExtractor.none()
+            ? List.<String>of()
+            : memory.knownPredicates(
+                caller.who(), caller.scope(), MemoryApiController.KNOWN_PREDICATES);
+    memory.extract(caller.who(), caller.scope(), new TurnClaimExtractor(facts, known));
     var result = memory.promote(caller.who(), caller.scope());
     counters.promotions.incrementAndGet();
     counters.recordsPromoted.addAndGet(result.admitted());
