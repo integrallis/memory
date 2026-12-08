@@ -3441,18 +3441,45 @@ public final class Memory implements AutoCloseable {
             // this list, so an unfiltered read would derive a summary of memories the principal
             // reads as missing.
             //
-            // The tier's own read, not a caller's request (#581): the engine's records, kept to the
-            // tier's owner first and then to what mayRead admits, shown to the principal. Through
-            // the caller-facing since() it journalled an ACCESS_DENIED line per other owner it
-            // left out on every tier rebuild, so each legacy summary rebuild wrote them again
-            // although it found nothing new.
-            return engine.since(scope, Instant.MIN).stream()
+            // A tier over its own principal's records (the server's per-agent tiers, and the
+            // segment's tier, whose scope names no agent) reads without journalling (#581): through
+            // since() it wrote an ACCESS_DENIED line per other owner withinTier drops anyway, on
+            // every tier rebuild, so each legacy summary rebuild wrote them again although it found
+            // nothing new. Any other tier (this method is public: an agent may build one over
+            // another agent's scope, review of #637) reads through since(), which keeps the grant's
+            // cap and journals the grant used, so its summarizer never sees more than the cap.
+            if (!readsOwnRecords()) {
+              return offered(secured.since(who, scope, Instant.MIN).stream());
+            }
+            if (!who.tenantId().equals(scope.tenantId())) {
+              throw new SecuredMemoryStore.AccessDeniedException(
+                  who, "operate on tenant " + scope.tenantId());
+            }
+            return offered(
+                engine.since(scope, Instant.MIN).stream()
+                    .filter(record -> secured.mayRead(who, record))
+                    .map(record -> secured.shownTo(who, record)));
+          }
+
+          private List<MemoryRecord> offered(java.util.stream.Stream<MemoryRecord> records) {
+            return records
                 .filter(record -> !record.typeId().startsWith("forge."))
                 .filter(record -> !ClaimTrunk.TRUNK_TYPE.equals(record.typeId()))
                 .filter(record -> withinTier(record))
-                .filter(record -> secured.mayRead(who, record))
-                .map(record -> secured.shownTo(who, record))
                 .toList();
+          }
+
+          /**
+           * Whether no grant can decide this tier's read: isolation does not apply to the
+           * principal, or the tier's scope names no agent or names the principal itself. Then
+           * withinTier leaves only records the principal owns or no agent owns, which no grant
+           * governs.
+           */
+          private boolean readsOwnRecords() {
+            return !secured.isolation().agentPrivate()
+                || who.type() != com.integrallis.memory.api.security.PrincipalType.AGENT
+                || scope.agentId().isEmpty()
+                || scope.agentId().get().equals(who.id());
           }
 
           /**
