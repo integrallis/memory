@@ -42,8 +42,8 @@ import org.junit.jupiter.api.Test;
  * 07-isolation-users-and-tenants.yaml}, the dedicated #175 scenario, once per half of it (#598). A
  * run stops at its first failing step, so the whole defect shows only the GET half; the PUT and
  * DELETE halves each get a fault of their own, under which the reads before them still hold. The
- * broken runs of a story share its server after its control run, and each fails before the steps
- * that count the story's records.
+ * control run and each broken run start a server of their own, on an empty data directory, so no
+ * run sees another's records and the outcomes do not depend on the order of the faults.
  *
  * <p>Each outcome is written as a record ({@link #record}) and compared with the committed one
  * under {@code src/e2eTest/resources/broken-server/}, so the committed record is what a run
@@ -115,46 +115,68 @@ class BrokenServerTest {
     runStory(USERS_AND_TENANTS, USERS_AND_TENANTS_175);
   }
 
+  /**
+   * Review of #638: an outcome must not depend on which faults ran before it. Run in the reverse
+   * order, each fault fails at the same step and produces the same committed record.
+   */
+  @Test
+  void theUsersAndTenantsOutcomesDoNotDependOnTheOrderTheFaultsRunIn() {
+    runStory(USERS_AND_TENANTS, USERS_AND_TENANTS_175.reversed());
+  }
+
   private static void runStory(String file, List<Case> cases) {
     E2eSettings.scenarioFilter()
         .filter(filter -> !selects(filter, file))
         .ifPresent(filter -> Assumptions.abort("not selected by -Pe2e.scenario=" + filter));
     var scenario = Scenario.read(scenarioFile(file));
-    try (var server = RunningServer.start("broken-server-" + scenario.name(), scenario.env())) {
-      int controlForwarded;
-      try (var control = FaultProxy.start(FaultProxy.Fault.NONE, server::port)) {
-        new ScenarioRunner(scenario, server, control.client(server.client().token())).run();
-        controlForwarded = control.forwarded();
-        assertThat(controlForwarded)
-            .as("every step's request went through the pass-through proxy")
-            .isEqualTo(scenario.steps().size());
-      }
-
-      for (var each : cases) {
-        Optional<ScenarioRunner.StepFailure> failed;
-        int rewritten;
-        try (var broken = FaultProxy.start(each.fault(), server::port)) {
-          try {
-            new ScenarioRunner(scenario, server, broken.client(server.client().token())).run();
-            failed = Optional.empty();
-          } catch (ScenarioRunner.StepFailure failure) {
-            failed = Optional.of(failure);
-          }
-          rewritten = broken.rewritten();
+    int controlForwarded;
+    var seen = new java.util.HashSet<String>();
+    try (var server = RunningServer.start("broken-server-" + scenario.name(), scenario.env());
+        var control = FaultProxy.start(FaultProxy.Fault.NONE, server::port)) {
+      new ScenarioRunner(scenario, server, control.client(server.client().token())).run();
+      controlForwarded = control.forwarded();
+      seen.addAll(control.written());
+      assertThat(controlForwarded)
+          .as("every step's request went through the pass-through proxy")
+          .isEqualTo(scenario.steps().size());
+    }
+    for (var each : cases) {
+      // Each broken run on a server of its own (review of #638): runs sharing one store acted on
+      // one record, because a repeated write of the same text answers the earlier record's id, so
+      // an outcome depended on which faults ran before it.
+      Optional<ScenarioRunner.StepFailure> failed;
+      int rewritten;
+      try (var server =
+              RunningServer.start(
+                  "broken-server-" + scenario.name() + "-" + each.fault().name(), scenario.env());
+          var broken = FaultProxy.start(each.fault(), server::port)) {
+        try {
+          new ScenarioRunner(scenario, server, broken.client(server.client().token())).run();
+          failed = Optional.empty();
+        } catch (ScenarioRunner.StepFailure failure) {
+          failed = Optional.of(failure);
         }
-        assertThat(failed)
-            .as(
-                "%s must fail against a server with %s; passing means the suite cannot see that"
-                    + " defect",
-                file, each.fault().description())
-            .isPresent();
-        each.expected().judge(scenario.name(), failed);
-        assertThat(rewritten)
-            .as("%s changed the identity of exactly the request that failed", each.fault())
-            .isEqualTo(1);
+        rewritten = broken.rewritten();
+        assertThat(broken.written())
+            .as("%s acted on no memory an earlier run wrote", each.fault())
+            .isNotEmpty()
+            .doesNotContainAnyElementsOf(seen);
+        seen.addAll(broken.written());
+      }
+      assertThat(failed)
+          .as(
+              "%s must fail against a server with %s; passing means the suite cannot see that"
+                  + " defect",
+              file, each.fault().description())
+          .isPresent();
+      each.expected().judge(scenario.name(), failed);
+      assertThat(rewritten)
+          .as("%s changed the identity of exactly the request that failed", each.fault())
+          .isEqualTo(1);
 
-        var name = recordName(file, each.fault());
-        var record = record(file, scenario, each, controlForwarded, failed.get());
+      var name = recordName(file, each.fault());
+      var record = record(file, scenario, each, controlForwarded, failed.get());
+      try {
         var written = E2eSettings.workDir().resolve(name);
         Files.createDirectories(written.getParent());
         Files.writeString(written, record);
@@ -165,9 +187,9 @@ class BrokenServerTest {
                     + " regenerate it by copying %s over it",
                 name, written)
             .isEqualTo(record);
+      } catch (IOException e) {
+        throw new UncheckedIOException(e);
       }
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
     }
   }
 

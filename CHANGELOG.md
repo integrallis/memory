@@ -4,6 +4,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The broken-server e2e runs no longer share a store (review of #638). The broken runs of a story
+  ran one after another on its control run's server. A repeated write of the same text answers the
+  existing record's id, so scenario 07's GET-fault run acted on the control run's record, the
+  PUT-fault run then superseded that record, and whether a run got past its target step depended on
+  which faults ran before it. `BrokenServerTest` now starts a server, on an empty data directory, for
+  the control run and for each broken run. Each broken run must also act on no memory an earlier run
+  wrote (`FaultProxy.written`), which failed on the shared server
+  (`[BY_ID_IGNORES_CALLER acted on no memory an earlier run wrote]`). Test code only.
+  `BrokenServerTest.theUsersAndTenantsOutcomesDoNotDependOnTheOrderTheFaultsRunIn` runs 07's
+  faults in reverse order against the same committed records.
 - Follow-ups from the reviews of #578, #587 and #589 (#612). Re-retracting a retired record lands
   nothing: `MemoryStore.invalidate` writes no claim and no journal line when the record already
   holds a claim by the same writer, of the same reason, cause and provenance, that closes it no
