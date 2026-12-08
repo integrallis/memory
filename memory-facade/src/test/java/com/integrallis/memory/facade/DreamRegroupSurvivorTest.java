@@ -93,7 +93,9 @@ class DreamRegroupSurvivorTest {
         Memory.builder().embedder(EMBEDDER).clock(CLOCK).dreamStages(DreamStages.NAMES).build()) {
       remember(memory, "a1", "AUTHORITATIVE", T0);
       memory.append(
-          JORDAN.withSession("s1"), MemoryMessage.user("No, " + TEXT, T0.plusSeconds(3600)));
+          SessionOwner.of(JORDAN.withSession("s1")),
+          JORDAN.withSession("s1"),
+          MemoryMessage.user("No, " + TEXT, T0.plusSeconds(3600)));
       remember(memory, "r2", "REPORTED", T0.plusSeconds(7200));
       remember(memory, "c3", "CORROBORATED", T0.plusSeconds(7201));
 
@@ -127,7 +129,9 @@ class DreamRegroupSurvivorTest {
         Memory.builder().embedder(EMBEDDER).clock(CLOCK).dreamStages(DreamStages.NAMES).build()) {
       remember(memory, "a1", "AUTHORITATIVE", T0);
       memory.append(
-          JORDAN.withSession("s1"), MemoryMessage.user("No, " + TEXT, T0.plusSeconds(3600)));
+          SessionOwner.of(JORDAN.withSession("s1")),
+          JORDAN.withSession("s1"),
+          MemoryMessage.user("No, " + TEXT, T0.plusSeconds(3600)));
       remember(memory, "r2", "REPORTED", T0.plusSeconds(7200));
       remember(memory, "p3", "CORROBORATED", true, T0.plusSeconds(7201));
       remember(memory, "r4", "REPORTED", T0.plusSeconds(7202));
@@ -154,7 +158,9 @@ class DreamRegroupSurvivorTest {
         Memory.builder().embedder(EMBEDDER).clock(CLOCK).dreamStages(DreamStages.NAMES).build()) {
       remember(memory, "a1", "AUTHORITATIVE", T0);
       memory.append(
-          JORDAN.withSession("s1"), MemoryMessage.user("No, " + TEXT, T0.plusSeconds(3600)));
+          SessionOwner.of(JORDAN.withSession("s1")),
+          JORDAN.withSession("s1"),
+          MemoryMessage.user("No, " + TEXT, T0.plusSeconds(3600)));
       remember(memory, "r2", "REPORTED", T0.plusSeconds(7200));
       remember(memory, "p3", "REPORTED", true, T0.plusSeconds(7201));
       remember(memory, "r4", "REPORTED", T0.plusSeconds(7202));

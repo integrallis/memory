@@ -126,13 +126,22 @@ class DreamIdempotenceTest {
     claim(memory, "stale", "Jordan works at Initech.", "employer");
     claim(memory, "confirmed", "Jordan drinks green tea.", "drinks");
     claim(memory, "recurring", "Jordan runs on Sundays.", "runs-on");
-    memory.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", T1));
     memory.append(
-        JORDAN.withSession("s1"), MemoryMessage.user("Yes, Jordan drinks green tea.", T1));
+        SessionOwner.of(JORDAN.withSession("s1")),
+        JORDAN.withSession("s1"),
+        MemoryMessage.user("No, Jordan works at Initech.", T1));
     memory.append(
-        JORDAN.withSession("s2"), MemoryMessage.user("Reminder: Jordan runs on Sundays.", T1));
+        SessionOwner.of(JORDAN.withSession("s1")),
+        JORDAN.withSession("s1"),
+        MemoryMessage.user("Yes, Jordan drinks green tea.", T1));
     memory.append(
-        JORDAN.withSession("s3"), MemoryMessage.user("As always, Jordan runs on Sundays.", T1));
+        SessionOwner.of(JORDAN.withSession("s2")),
+        JORDAN.withSession("s2"),
+        MemoryMessage.user("Reminder: Jordan runs on Sundays.", T1));
+    memory.append(
+        SessionOwner.of(JORDAN.withSession("s3")),
+        JORDAN.withSession("s3"),
+        MemoryMessage.user("As always, Jordan runs on Sundays.", T1));
   }
 
   private static void remember(Memory memory, String id, String text, String topic, Instant at) {

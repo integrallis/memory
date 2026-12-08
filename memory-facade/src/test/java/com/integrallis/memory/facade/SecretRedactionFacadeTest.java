@@ -180,7 +180,8 @@ class SecretRedactionFacadeTest {
   @Test
   void aSecretInAConversationTurnIsRedactedBeforeTheTurnIsStored() {
     var session = JORDAN.withSession("s-1");
-    memory.append(session, MemoryMessage.user("my key is " + AWS_KEY, T0));
+    memory.append(
+        SessionOwner.of(session), session, MemoryMessage.user("my key is " + AWS_KEY, T0));
 
     assertThat(memory.session(SELF, session).orElseThrow().messages())
         .extracting(MemoryMessage::content)
@@ -190,7 +191,8 @@ class SecretRedactionFacadeTest {
   @Test
   void aSecretStagedInASessionIsRedactedWhenPromoted() {
     var session = JORDAN.withSession("s-1");
-    memory.append(session, MemoryMessage.user("Note the deploy token.", T0));
+    memory.append(
+        SessionOwner.of(session), session, MemoryMessage.user("Note the deploy token.", T0));
     memory
         .sessions()
         .stage(
@@ -303,7 +305,7 @@ class SecretRedactionFacadeTest {
   @Test
   void aLongIdInAStagedMemorysDerivedFromSurvivesPromotion() {
     var session = JORDAN.withSession("s-1");
-    memory.append(session, MemoryMessage.user("Note it.", T0));
+    memory.append(SessionOwner.of(session), session, MemoryMessage.user("Note it.", T0));
     memory
         .sessions()
         .stage(

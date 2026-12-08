@@ -97,8 +97,14 @@ class MemorySessionDiscardTest {
 
   /** Two turns, each staged as one candidate. */
   private void stageTwo() {
-    memory.append(SESSION, MemoryMessage.user("I moved to Lisbon.", clock.instant()));
-    memory.append(SESSION, MemoryMessage.user("I build with Gradle.", clock.instant()));
+    memory.append(
+        SessionOwner.of(SESSION),
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", clock.instant()));
+    memory.append(
+        SessionOwner.of(SESSION),
+        SESSION,
+        MemoryMessage.user("I build with Gradle.", clock.instant()));
     var staged =
         memory.extract(
             SESSION,

@@ -96,7 +96,7 @@ class SecretRedactionSwitchTest {
     try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
       var session = JORDAN.withSession("s-1");
       var turn = MemoryMessage.user("my key is " + KEY, T0);
-      memory.append(session, turn);
+      memory.append(SessionOwner.of(session), session, turn);
 
       assertThat(memory.sessions().markTurnFailed(session, turn, T0)).isTrue();
       assertThat(memory.secured().secretsRedacted()).isEqualTo(1);
@@ -109,7 +109,7 @@ class SecretRedactionSwitchTest {
       assertThat(memory.secured().secretRedaction()).isFalse();
       remember(memory, "m1", "key " + KEY);
       var session = JORDAN.withSession("s-1");
-      memory.append(session, MemoryMessage.user("key " + KEY, T0));
+      memory.append(SessionOwner.of(session), session, MemoryMessage.user("key " + KEY, T0));
 
       assertThat(memory.get(SELF, JORDAN, "m1").orElseThrow().content()).isEqualTo("key " + KEY);
       assertThat(memory.session(SELF, session).orElseThrow().messages())

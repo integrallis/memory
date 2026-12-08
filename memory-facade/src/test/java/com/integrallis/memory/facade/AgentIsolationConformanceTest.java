@@ -1332,7 +1332,6 @@ class AgentIsolationConformanceTest {
    */
   static final Set<String> OPERATOR_PATHS =
       Set.of(
-          "Memory.append(MemoryScope,MemoryMessage)",
           "Memory.session(MemoryScope)",
           "Memory.clearSession(MemoryScope)",
           "Memory.compactSession(MemoryScope,Summarizer,int)",

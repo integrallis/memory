@@ -29,7 +29,6 @@ com.integrallis.memory.core.dreaming.StaleProposalException#proposalId  debt-202
 # WP5 OKF + forget/erase surfaces: reached by Memory.importOkf/exportOkf, /api/v1/okf, /api/v1/config erasure.*, CLI export/import/forget/erase. Library-only, with the reason:
 com.integrallis.memory.api.erasure.ForgetCertificate#<init>  library-only: convenience constructor of a value type (no derived ids)
 com.integrallis.memory.api.erasure.ForgetPreview#<init>  library-only: convenience constructor of a value type (no derived ids)
-com.integrallis.memory.facade.Memory#append(Lcom/integrallis/memory/api/model/MemoryScope;Lcom/integrallis/memory/api/model/MemoryMessage;)V  library-only: append with no principal, so no writer trust is recorded against the turn (benches, library callers); every surface appends through append(Principal, MemoryScope, MemoryMessage) (#651)
 com.integrallis.memory.api.erasure.ForgetSelector#ofPredicate  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
 com.integrallis.memory.api.erasure.ForgetSelector#ofType  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor
 com.integrallis.memory.api.erasure.ForgetSelector#ofQuery  library-only: ForgetSelector value-type factory; surfaces build the canonical constructor

@@ -89,7 +89,8 @@ class MemoryDreamingTest {
       assertThat(memory.dreaming().triggers()).isEqualTo(DreamTriggers.off());
       var session = JORDAN.withSession("s1");
       for (var i = 0; i < 30; i++) {
-        memory.append(session, MemoryMessage.user("turn " + i, clock.instant()));
+        memory.append(
+            SessionOwner.of(session), session, MemoryMessage.user("turn " + i, clock.instant()));
         memory.remember(SELF, note("m" + i));
       }
       memory.clearSession(session);
@@ -104,7 +105,7 @@ class MemoryDreamingTest {
   void everyNTurnsCountsAppendsThroughTheFacadeAndTheSessionsTier() {
     try (var memory = builder(DreamTriggers.off().withEveryTurns(2)).build()) {
       var session = JORDAN.withSession("s1");
-      memory.append(session, MemoryMessage.user("one", clock.instant()));
+      memory.append(SessionOwner.of(session), session, MemoryMessage.user("one", clock.instant()));
       assertThat(memory.dreaming().fired(Cause.TURNS)).isZero();
       // Adapters append through the sessions tier; that is the same write path.
       memory.sessions().append(session, MemoryMessage.assistant("two", clock.instant()), T0);
@@ -137,7 +138,10 @@ class MemoryDreamingTest {
           .isInstanceOf(AdmissionDecision.ExactDuplicate.class);
       assertThat(memory.dreaming().fired(Cause.ADMISSIONS)).isZero();
       var session = JORDAN.withSession("s1");
-      memory.append(session, MemoryMessage.user("I moved to Lisbon.", clock.instant()));
+      memory.append(
+          SessionOwner.of(session),
+          session,
+          MemoryMessage.user("I moved to Lisbon.", clock.instant()));
       memory.extract(
           session,
           (messages, now) ->
@@ -208,7 +212,8 @@ class MemoryDreamingTest {
   void clearingALiveSessionFiresOnceAndTheRunReadsItsTranscript() {
     try (var memory = builder(DreamTriggers.off().withOnSessionEnd(true)).build()) {
       var session = JORDAN.withSession("s1");
-      memory.append(session, MemoryMessage.user("goodbye", clock.instant()));
+      memory.append(
+          SessionOwner.of(session), session, MemoryMessage.user("goodbye", clock.instant()));
       memory.clearSession(session);
       assertThat(memory.session(session)).isEmpty();
       assertThat(memory.dreaming().fired(Cause.SESSION_END)).isEqualTo(1);

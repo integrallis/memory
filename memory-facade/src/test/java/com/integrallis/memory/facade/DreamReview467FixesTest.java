@@ -73,7 +73,10 @@ class DreamReview467FixesTest {
   @Test
   void aConfirmationReachesOnlyWhatWasRecordedBeforeIt() {
     try (var m = memory(List.of("verification-backfill"))) {
-      m.append(JORDAN.withSession("s1"), MemoryMessage.user("Yes, Jordan drinks green tea.", T1));
+      m.append(
+          SessionOwner.of(JORDAN.withSession("s1")),
+          JORDAN.withSession("s1"),
+          MemoryMessage.user("Yes, Jordan drinks green tea.", T1));
       m.remember(SELF, record("later", "Jordan drinks green tea.", T2));
       assertThat(m.dream(SELF, JORDAN).changes()).isEmpty();
     }
@@ -134,7 +137,10 @@ class DreamReview467FixesTest {
                   Map.of("authority", "AGENT"),
                   T0)
               .withAccess(AccessPolicy.ownedBy("planner")));
-      m.append(JORDAN.withSession("u1"), MemoryMessage.user("Yes, Jordan drinks green tea.", T1));
+      m.append(
+          SessionOwner.of(JORDAN.withSession("u1")),
+          JORDAN.withSession("u1"),
+          MemoryMessage.user("Yes, Jordan drinks green tea.", T1));
       m.append(
           PLANNER,
           plannerScope.withSession("p1"),

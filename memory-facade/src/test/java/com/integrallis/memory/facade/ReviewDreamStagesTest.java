@@ -82,9 +82,14 @@ class ReviewDreamStagesTest {
   void staleInvalidationAloneProducesAnAcceptableProposalWhenTwoTurnsRetractOneFact() {
     try (var m = memory(List.of("stale-invalidation"))) {
       remember(m, "stale", "Jordan works at Initech.", "work");
-      m.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", TURN));
       m.append(
-          JORDAN.withSession("s2"), MemoryMessage.user("Wrong: Jordan works at Initech.", TURN));
+          SessionOwner.of(JORDAN.withSession("s1")),
+          JORDAN.withSession("s1"),
+          MemoryMessage.user("No, Jordan works at Initech.", TURN));
+      m.append(
+          SessionOwner.of(JORDAN.withSession("s2")),
+          JORDAN.withSession("s2"),
+          MemoryMessage.user("Wrong: Jordan works at Initech.", TURN));
       var p = m.dream(SELF, JORDAN);
       assertThat(p.changes()).as("the stage fires").isNotEmpty();
       assertThatCode(() -> m.acceptProposal(SELF, JORDAN, p.id())).doesNotThrowAnyException();
@@ -97,7 +102,10 @@ class ReviewDreamStagesTest {
     try (var m = memory(DreamStages.NAMES)) {
       remember(m, "dup-1", "Jordan works at Initech.", "work");
       remember(m, "dup-2", "Jordan works at Initech.", "jobs");
-      m.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", TURN));
+      m.append(
+          SessionOwner.of(JORDAN.withSession("s1")),
+          JORDAN.withSession("s1"),
+          MemoryMessage.user("No, Jordan works at Initech.", TURN));
       var p = m.dream(SELF, JORDAN);
       assertThat(p.changes()).isNotEmpty();
       assertThatCode(() -> m.acceptProposal(SELF, JORDAN, p.id())).doesNotThrowAnyException();
@@ -112,7 +120,10 @@ class ReviewDreamStagesTest {
   void aReassertedFactIsNotInvalidatedAgainByTheOldRetraction() {
     try (var m = memory(List.of("stale-invalidation"))) {
       remember(m, "stale", "Jordan works at Initech.", "work");
-      m.append(JORDAN.withSession("s1"), MemoryMessage.user("No, Jordan works at Initech.", TURN));
+      m.append(
+          SessionOwner.of(JORDAN.withSession("s1")),
+          JORDAN.withSession("s1"),
+          MemoryMessage.user("No, Jordan works at Initech.", TURN));
       var first = m.dream(SELF, JORDAN);
       assertThat(first.changes()).as("the retraction fires").isNotEmpty();
       m.acceptProposal(SELF, JORDAN, first.id());
@@ -149,8 +160,14 @@ class ReviewDreamStagesTest {
               "Jordan runs on Sundays.",
               Map.of("authority", "AGENT", "subject", "jordan", "predicate", "runs_on"),
               T0));
-      m.append(JORDAN.withSession("s1"), MemoryMessage.user("Jordan runs on Sundays.", T0));
-      m.append(JORDAN.withSession("s2"), MemoryMessage.user("Again, Jordan runs on Sundays.", T0));
+      m.append(
+          SessionOwner.of(JORDAN.withSession("s1")),
+          JORDAN.withSession("s1"),
+          MemoryMessage.user("Jordan runs on Sundays.", T0));
+      m.append(
+          SessionOwner.of(JORDAN.withSession("s2")),
+          JORDAN.withSession("s2"),
+          MemoryMessage.user("Again, Jordan runs on Sundays.", T0));
       var p = m.dream(SELF, JORDAN);
       assertThat(p.changes()).isNotEmpty();
       var acceptance = m.acceptProposal(SELF, JORDAN, p.id());

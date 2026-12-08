@@ -187,9 +187,13 @@ class SessionControllerTest {
         com.integrallis.memory.api.model.MemoryScope.of("acme", "cleared").withSession("s-gone");
     var now = java.time.Instant.now();
     memory.append(
-        session, com.integrallis.memory.api.model.MemoryMessage.user("I moved to Lisbon.", now));
+        SessionOwner.of(session),
+        session,
+        com.integrallis.memory.api.model.MemoryMessage.user("I moved to Lisbon.", now));
     memory.append(
-        session, com.integrallis.memory.api.model.MemoryMessage.user("I build with Gradle.", now));
+        SessionOwner.of(session),
+        session,
+        com.integrallis.memory.api.model.MemoryMessage.user("I build with Gradle.", now));
     memory.extract(
         session,
         (messages, at) ->

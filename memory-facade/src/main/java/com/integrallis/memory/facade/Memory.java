@@ -1963,11 +1963,6 @@ public final class Memory implements AutoCloseable {
   // Working memory
   // ------------------------------------------------------------------
 
-  /** Appends one conversation turn to the session, creating it if absent. */
-  public void append(MemoryScope session, MemoryMessage message) {
-    sessions.append(session, message, clock.instant());
-  }
-
   /**
    * Appends a turn as the caller, refused when the caller may not write the session (#157): the
    * path for a caller that does not own the session, such as a tool call.
