@@ -1970,8 +1970,10 @@ public final class Memory implements AutoCloseable {
       java.util.Collection<String> ids,
       java.util.function.Consumer<com.integrallis.memory.core.consolidation.Consolidation> step) {
     var segment = scope.segment();
-    // Nothing to build and nothing to tell: no per-id lookups (#609).
+    // Nothing to build and nothing to tell: no per-id record lookups (#609). The summaries a tier
+    // this facade no longer holds condensed are still closed (#657).
     if (tierBuilder == Builder.NO_TIER_BUILDER && tiersOf(segment).isEmpty()) {
+      retireUntold(segment, ids);
       return;
     }
     var scopes = new java.util.LinkedHashSet<MemoryScope>();
@@ -2006,8 +2008,37 @@ public final class Memory implements AutoCloseable {
         }
       }
     }
+    try {
+      retireUntold(segment, ids);
+    } catch (RuntimeException failed) {
+      tierRemovalFailed(segment, "closing the summaries no live tier was told of", failed);
+      unresolved = firstOf(unresolved, failed);
+    }
     if (unresolved != null) {
       throw unresolved;
+    }
+  }
+
+  /**
+   * Closes, over the store, every current tier summary of the segment still restating a removed
+   * record after the live tiers have been told (#657), as {@link
+   * com.integrallis.memory.core.consolidation.Consolidation#retireCiting(MemoryStore, MemoryScope,
+   * java.util.Collection, Instant, String)} defines it. This facade holds its tiers weakly, so a
+   * library embedder that drops its reference to a tier lets it be collected; a removal then finds
+   * no tier to tell, and under the default derived-source policy nothing else closes the sections,
+   * arcs and global it condensed. A live tier that was told has already re-derived or closed every
+   * summary over the removal, so this closes only what a collected (or never rebuilt) tier left;
+   * when it closes anything while tiers are live, they are rebuilt from the store so none of them
+   * still counts a closed summary as current.
+   */
+  private void retireUntold(MemoryScope segment, java.util.Collection<String> ids) {
+    var closed =
+        com.integrallis.memory.core.consolidation.Consolidation.retireCiting(
+            engine, segment, ids, clock.instant(), MemoryStore.DERIVATION_WRITER);
+    if (!closed.isEmpty()) {
+      for (var tier : tiersOf(segment)) {
+        tier.resync();
+      }
     }
   }
 

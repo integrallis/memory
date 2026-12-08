@@ -107,6 +107,10 @@ class RetirePathConformanceTest {
         "own derivation: the store-backed tier's backend, called only for summaries the tier"
             + " derived (re-derived or every source retired), never for a source");
     paths.put(
+        "Consolidation#retireCiting -> MemoryStore#invalidate",
+        "own derivation: current tier summaries (sections, arcs, globals) restating a removed"
+            + " record, closed after a removal no live tier was told of (#657), never a source");
+    paths.put(
         "ClaimTrunk#retire -> MemoryStore#invalidate",
         "own derivation: a trunk the compactor derived, re-derived after a claim it cites was"
             + " removed or superseded (#267)");

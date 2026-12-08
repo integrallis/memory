@@ -847,6 +847,85 @@ public final class Consolidation {
         });
   }
 
+  /**
+   * {@link #retireCiting(java.util.Collection, Instant)} without a tier (#657): closes, over the
+   * store, every current section, arc and global of the segment that restates a record of {@code
+   * memoryIds} that is no longer current, highest level first, under {@code SOURCE_RETIRED}. For a
+   * removal that finds no live tier over the segment, as when a library embedder let the facade's
+   * weakly held tier be garbage-collected: nothing else would close those summaries under the
+   * default derived-source policy. Nothing here calls a summariser; a tier built later reads what
+   * the closed summaries held, and is still current, back into pending.
+   *
+   * <p>A summary restates a record as {@link #retireCiting(java.util.Collection, Instant)} defines
+   * it: the record is among its {@code derivedFrom}, or among the {@code derivedFrom} of a section
+   * or arc it names, current or not. The walk runs upward through the store's source-to-derived
+   * index ({@link MemoryStore#derivedOf}) rather than a scan, so a removal over a segment no tier
+   * ever condensed costs one index lookup per id. A copy a duplicate merge retired is not a removal
+   * here: its survivor holds its content (#532), and the store leaves what was derived from it
+   * alone.
+   *
+   * @return the ids of the summaries closed, highest level first
+   */
+  public static List<String> retireCiting(
+      MemoryStore store,
+      MemoryScope segment,
+      java.util.Collection<String> memoryIds,
+      Instant now,
+      String writerId) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(segment, "segment");
+    Objects.requireNonNull(memoryIds, "memoryIds");
+    Objects.requireNonNull(now, "now");
+    var restating = new java.util.LinkedHashMap<String, MemoryRecord>();
+    var visited = new java.util.HashSet<String>();
+    var frontier = new java.util.ArrayDeque<String>();
+    for (var id : memoryIds) {
+      var removed = store.get(segment, id).orElse(null);
+      if (removed != null && (isCurrent(removed) || MemoryStore.mergeSurvivorOf(removed) != null)) {
+        continue;
+      }
+      if (visited.add(id)) {
+        frontier.add(id);
+      }
+    }
+    while (!frontier.isEmpty()) {
+      for (var derived : store.derivedOf(segment, frontier.poll())) {
+        var type = derived.typeId();
+        // Only the tier's own levels: a compaction summary over the record is a source a section
+        // condenses, and restating what it folded is what it is for.
+        if (!type.equals(SECTION_TYPE) && !type.equals(ARC_TYPE) && !type.equals(GLOBAL_TYPE)) {
+          continue;
+        }
+        if (isCurrent(derived)) {
+          restating.putIfAbsent(derived.id(), derived);
+        }
+        if (!type.equals(GLOBAL_TYPE) && visited.add(derived.id())) {
+          frontier.add(derived.id());
+        }
+      }
+    }
+    var closed = new ArrayList<String>();
+    for (var level : List.of(GLOBAL_TYPE, ARC_TYPE, SECTION_TYPE)) {
+      for (var summary : restating.values()) {
+        if (!summary.typeId().equals(level)) {
+          continue;
+        }
+        var from = summary.validity().validFrom();
+        var claim =
+            InvalidationClaim.of(
+                    now.isBefore(from) ? from : now,
+                    InvalidationReason.SOURCE_RETIRED,
+                    writerId,
+                    now)
+                .withProvenance("restated a removed record no live tier was told of (#657)");
+        if (store.invalidate(summary.scope(), summary.id(), claim)) {
+          closed.add(summary.id());
+        }
+      }
+    }
+    return List.copyOf(closed);
+  }
+
   /** Whether {@code summary} restates one of {@code removed}, through the summaries it names. */
   private static boolean restates(
       MemoryRecord summary,
