@@ -1162,6 +1162,10 @@ public class MemoryServerConfig {
       // The server is the store's only writer: it repairs what a crash left (#317).
       memory.repairAsWriter();
       var resumed = memory.erasurePurge().resume();
+      // After the erasures resume, as the builder does for a host that resumes on build (#614
+      // item 2): task progress moves to its own key, once per store.
+      var migrated = memory.engine().migrateTaskProgress();
+      System.out.println("[memory-server] task progress: moved " + migrated + " records");
       System.out.println(
           "[memory-server] erasures: window="
               + memory.engine().purgeWindow()

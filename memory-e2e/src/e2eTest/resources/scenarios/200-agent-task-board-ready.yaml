@@ -1,5 +1,5 @@
 name: agent-task-board-ready
-source: "#40 vertical types, made reachable under #448: task records with dependency edges written over POST /api/v1/memories (metadata taskId, status, blockedBy, blocks), the readiness frontier over GET /api/v1/views/tasks/ready, the board over GET /api/v1/views/tasks"
+source: "#40 vertical types, made reachable under #448: task records with dependency edges written over POST /api/v1/memories (metadata taskId, progress, blockedBy, blocks; metadata.status accepted as progress for one release, #614), the readiness frontier over GET /api/v1/views/tasks/ready, the board over GET /api/v1/views/tasks"
 story: >-
   I keep my work as tasks with dependencies. When I ask which tasks I can start now, I get exactly
   the open tasks with nothing unfinished in their way, not one in progress and not one waiting on
@@ -25,8 +25,11 @@ steps:
     expect: {status: 201}
   - remember: {userId: ravi, memoryType: task, authority: HUMAN, text: "Announce the release.", metadata: {taskId: announce, blockedBy: "backfill, docs"}}
     expect: {status: 201}
-  - remember: {userId: ravi, memoryType: task, authority: HUMAN, text: "Profile the slow query.", metadata: {taskId: profile, status: in-progress}}
-    expect: {status: 201}
+  - note: progress has its own key; the old metadata.status is accepted for one release and stored as progress
+    remember: {userId: ravi, memoryType: task, authority: HUMAN, text: "Profile the slow query.", metadata: {taskId: profile, status: in-progress}}
+    expect:
+      status: 201
+      fields: {data.metadata.progress: in-progress}
   - note: a field the task vocabulary does not have is refused, naming it, and nothing is stored
     remember: {userId: ravi, memoryType: task, authority: HUMAN, text: "Ship it.", metadata: {taskId: ship, priority: high}}
     expect:
@@ -53,7 +56,7 @@ steps:
   - request: {method: GET, path: "/api/v1/views/tasks/nope?userId=ravi"}
     expect: {status: 404}
   - note: marking the migration done is an update, a supersession; the task keeps its key
-    update: {type: task, id: "${migrate}", userId: ravi, authority: HUMAN, text: "Write the schema migration.", metadata: {status: done}}
+    update: {type: task, id: "${migrate}", userId: ravi, authority: HUMAN, text: "Write the schema migration.", metadata: {progress: done}}
     expect: {status: 200}
   - request: {method: GET, path: "/api/v1/views/tasks/ready?userId=ravi"}
     expect:

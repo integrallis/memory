@@ -1780,8 +1780,14 @@ public class MemoryApiController {
               + com.integrallis.memory.core.types.AgentTypes.ids()
               + " take metadata, each with its own fields");
     }
+    // For one release a task's progress may still be given as metadata.status (#614 item 2); the
+    // store moves it to its own key at admission.
     var unknown = new java.util.TreeSet<>(given.keySet());
     fields.forEach(unknown::remove);
+    unknown.removeIf(
+        key ->
+            com.integrallis.memory.core.types.AgentTypes.currentKeyOf(typeId, key, given.get(key))
+                .isPresent());
     if (!unknown.isEmpty()) {
       throw new IllegalArgumentException(
           "metadata "
@@ -1796,9 +1802,11 @@ public class MemoryApiController {
     if (given.containsKey(AuthoredStatus.KEY)
         && request.status() != null
         && !request.status().isBlank()) {
-      // One metadata key, two meanings: the authored lifecycle (#58) and a task's progress (#40).
+      // metadata.status is a task's progress, accepted for one release (#614 item 2), and the
+      // top-level status its authored lifecycle (#58): both would be written to the one key.
       throw new IllegalArgumentException(
-          "status and metadata.status both name the record's status; give one");
+          "metadata.status is a task's progress, accepted for one more release; send it as"
+              + " metadata.progress when the top-level status (the authored lifecycle) is given");
     }
     given.forEach(
         (key, value) -> {

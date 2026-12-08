@@ -107,13 +107,13 @@ class AgentTypesContractTest {
                       "set-up-ci",
                       AgentTypes.TASK,
                       "Set up CI",
-                      Map.of("status", "open", "blocks", "write-tests"),
+                      Map.of("progress", "open", "blocks", "write-tests"),
                       T0);
                   admit(store, "write-tests", AgentTypes.TASK, "Write the tests", Map.of(), T0);
                 },
                 "set-up-ci",
                 "Set up CI",
-                List.of(TaskGraph.STATUS_KEY, TaskGraph.BLOCKS_KEY),
+                List.of(TaskGraph.PROGRESS_KEY, TaskGraph.BLOCKS_KEY),
                 "set-up-ci",
                 (store, at) -> {
                   var graph = TaskGraph.of(store.records(SCOPE), at);

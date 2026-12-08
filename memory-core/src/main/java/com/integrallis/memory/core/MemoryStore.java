@@ -3281,7 +3281,8 @@ public final class MemoryStore implements AutoCloseable {
       MemoryGovernor governor,
       Instant now,
       CandidateAccess access) {
-    return admit(candidate, embedding, settings, governor, now, null, access, null);
+    return admit(
+        withCurrentTypeKeys(candidate), embedding, settings, governor, now, null, access, null);
   }
 
   /**
@@ -3302,7 +3303,14 @@ public final class MemoryStore implements AutoCloseable {
       long readEpoch,
       CandidateAccess access) {
     return admit(
-        candidate, embedding, settings, governor, now, Long.valueOf(readEpoch), access, null);
+        withCurrentTypeKeys(candidate),
+        embedding,
+        settings,
+        governor,
+        now,
+        Long.valueOf(readEpoch),
+        access,
+        null);
   }
 
   /**
@@ -5866,6 +5874,33 @@ public final class MemoryStore implements AutoCloseable {
       CandidateAccess access) {
     Objects.requireNonNull(replacement, "replacement");
     Objects.requireNonNull(access, "access");
+    return supersedeCurrent(
+        scope,
+        id,
+        expectedHash,
+        withCurrentTypeKeys(replacement),
+        embedding,
+        settings,
+        governor,
+        now,
+        writerId,
+        readEpoch,
+        access);
+  }
+
+  /** {@link #supersede}, for a replacement whose fields are already under their current keys. */
+  private AdmissionDecision supersedeCurrent(
+      MemoryScope scope,
+      String id,
+      String expectedHash,
+      MemoryRecord replacement,
+      float[] embedding,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Instant now,
+      String writerId,
+      Long readEpoch,
+      CandidateAccess access) {
     // The typed decision gate is asked about the replacement before the lock, as if the version it
     // replaces were already closed, and never about that version (#456 review D2, D5).
     return gated(
@@ -7037,6 +7072,91 @@ public final class MemoryStore implements AutoCloseable {
             problem -> {
               throw new IllegalArgumentException(problem);
             });
+  }
+
+  /**
+   * {@code candidate} with each field an earlier release wrote under another key moved to its
+   * current one (#614 item 2): a task's progress written as {@code status} becomes {@link
+   * com.integrallis.memory.core.types.TaskGraph#PROGRESS_KEY}. Accepted on input for one release;
+   * the same record when nothing moves.
+   */
+  private static MemoryRecord withCurrentTypeKeys(MemoryRecord candidate) {
+    var metadata = candidate.metadata();
+    var current =
+        com.integrallis.memory.core.types.AgentTypes.withCurrentKeys(candidate.typeId(), metadata);
+    if (current == metadata) {
+      return candidate;
+    }
+    var moved = candidate;
+    for (var key : metadata.keySet()) {
+      if (!current.containsKey(key)) {
+        moved = moved.withoutMetadata(key);
+      }
+    }
+    for (var entry : current.entrySet()) {
+      if (!entry.getValue().equals(metadata.get(entry.getKey()))) {
+        moved = moved.withMetadata(entry.getKey(), entry.getValue());
+      }
+    }
+    return moved;
+  }
+
+  /** Marks that {@link #migrateTaskProgress} has run over this store (#614 item 2). */
+  private static final String TASK_PROGRESS_MIGRATION =
+      "migration" + KEY_SEPARATOR + "task-progress";
+
+  /**
+   * Moves every stored task's progress from the key it shared with the authored lifecycle to {@link
+   * com.integrallis.memory.core.types.TaskGraph#PROGRESS_KEY} (#614 item 2), once per store: each
+   * task record, current or closed, that has no progress and whose {@code status} is {@code open},
+   * {@code in-progress} or {@code done} is rewritten in place with that value under the progress
+   * key and no {@code status}. A task whose status is an authored lifecycle, or anything else, and
+   * every other type, are left as they are. A marker in the document store makes a second run a
+   * no-op, so a task written later through {@link #remember} keeps its legacy key; the task board
+   * reads it ({@link com.integrallis.memory.core.types.TaskGraph#progressOf}).
+   *
+   * <p>Called once the store is configured (its erasure ledger installed), because a rewrite keeps
+   * the record's erasure stamp only against the epochs it knows: {@code Memory}'s builder runs it
+   * on a writer after erasures resume. A rewrite changes the record's content hash, which is part
+   * of what a stale {@code If-Match} or a dreaming proposal's basis compares; no journal line is
+   * written, and the marker records the count.
+   *
+   * @return how many records were rewritten; 0 when the store was migrated before
+   */
+  public int migrateTaskProgress() {
+    synchronized (writeLock) {
+      if (rawDocuments.get(TASK_PROGRESS_MIGRATION).isPresent()) {
+        taskProgressMigrated = 0;
+        return 0;
+      }
+      var moved = 0;
+      for (var segment : segments()) {
+        for (var record : segmentRecords(segment)) {
+          if (!com.integrallis.memory.core.types.AgentTypes.TASK.equals(record.typeId())) {
+            continue;
+          }
+          var migrated = withCurrentTypeKeys(record);
+          if (migrated != record) {
+            writeWithExistingEmbedding(migrated);
+            moved++;
+          }
+        }
+      }
+      commitIndexes();
+      rawDocuments.put(TASK_PROGRESS_MIGRATION, "moved " + moved + " task records");
+      taskProgressMigrated = moved;
+      return moved;
+    }
+  }
+
+  private volatile int taskProgressMigrated = -1;
+
+  /**
+   * How many task records {@link #migrateTaskProgress} moved in this process (0 when the store was
+   * migrated before), or -1 when it has not run here, as on a reader (#614 item 2).
+   */
+  public int taskProgressMigrated() {
+    return taskProgressMigrated;
   }
 
   /** The record id of the journal line a settled task scope writes (#292). */
@@ -8917,8 +9037,9 @@ public final class MemoryStore implements AutoCloseable {
     if (candidate.metadata().containsKey(SUPERSESSION_PENDING_KEY)) {
       throw new IllegalArgumentException("reserved metadata: " + SUPERSESSION_PENDING_KEY);
     }
-    requireReadableTypeFields(candidate, null, access);
-    var marked = candidate.withMetadata(SUPERSESSION_PENDING_KEY, "okf-import");
+    var current = withCurrentTypeKeys(candidate);
+    requireReadableTypeFields(current, null, access);
+    var marked = current.withMetadata(SUPERSESSION_PENDING_KEY, "okf-import");
     return gated(
         marked,
         settings,
