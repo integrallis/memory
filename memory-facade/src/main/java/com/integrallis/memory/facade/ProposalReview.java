@@ -209,6 +209,13 @@ public final class ProposalReview {
   private final Clock clock;
 
   /**
+   * Told, after the store's lock is released, which records an acceptance closed: a dreamed merge's
+   * targets and a dreamed invalidation's (#609). The facade hands them to its consolidation tiers,
+   * as it does a deduplication's and a deletion's (#567).
+   */
+  private final java.util.function.BiConsumer<MemoryScope, List<String>> retired;
+
+  /**
    * Review over one store's proposals.
    *
    * @param engine the store the proposals are for
@@ -231,6 +238,37 @@ public final class ProposalReview {
       AdmissionSettings settings,
       MemoryGovernor governor,
       Clock clock) {
+    this(
+        engine,
+        secured,
+        engineToken,
+        cadence,
+        embed,
+        settings,
+        governor,
+        clock,
+        (segment, ids) -> {});
+  }
+
+  /**
+   * Review over one store's proposals, telling {@code retired} what each acceptance closed.
+   *
+   * @param retired told, once per acceptance and after the store's lock is released, the segment
+   *     and the records the acceptance closed without writing a replacement: the targets of a
+   *     dreamed merge ({@code SUPERSEDE} with a survivor) and of an {@code INVALIDATE}, including
+   *     those a partial acceptance closed before it failed. Not called when it closed none.
+   */
+  public ProposalReview(
+      MemoryStore engine,
+      SecuredMemoryStore secured,
+      SecuredMemoryStore.EngineToken engineToken,
+      DreamCadence cadence,
+      Function<String, float[]> embed,
+      AdmissionSettings settings,
+      MemoryGovernor governor,
+      Clock clock,
+      java.util.function.BiConsumer<MemoryScope, List<String>> retired) {
+    this.retired = Objects.requireNonNull(retired, "retired");
     this.engine = Objects.requireNonNull(engine, "engine");
     this.secured = Objects.requireNonNull(secured, "secured");
     this.engineToken = Objects.requireNonNull(engineToken, "engineToken");
@@ -345,27 +383,36 @@ public final class ProposalReview {
     // The typed decision gate, a model call, is asked about each record the proposal adds before
     // the write lock is taken (#456, #475 review); every admission under it uses that answer.
     var adding = gateCandidates(who, proposal, records);
-    // Asked and applied under the accepting principal's reach (#469 review), as each admission and
-    // supersession inside goes through the secured store under it.
-    return engine.atomicallyGated(
-        adding,
-        settings,
-        secured.viewOf(who),
-        () ->
-            engine.atomically(
-                segment,
-                snapshot -> {
-                  engine.requireEpoch(segment, readEpoch);
-                  var current = new Generation(segment, snapshot.records(), snapshot.journal());
-                  if (!current.stateHash().equals(expected)) {
-                    throw StaleProposalException.moved(proposal, current);
-                  }
-                  preflight(who, proposal, records, current);
-                  if (cadence.discard(id).isEmpty()) {
-                    throw StaleProposalException.decided(id, current);
-                  }
-                  return commit(who, segment, proposal, records, lookup, closing);
-                }));
+    // What the commit closed without a replacement (#609), told once the store's lock is released;
+    // a partial acceptance's closures stand, so they are told too.
+    var closed = new ArrayList<String>();
+    try {
+      // Asked and applied under the accepting principal's reach (#469 review), as each admission
+      // and supersession inside goes through the secured store under it.
+      return engine.atomicallyGated(
+          adding,
+          settings,
+          secured.viewOf(who),
+          () ->
+              engine.atomically(
+                  segment,
+                  snapshot -> {
+                    engine.requireEpoch(segment, readEpoch);
+                    var current = new Generation(segment, snapshot.records(), snapshot.journal());
+                    if (!current.stateHash().equals(expected)) {
+                      throw StaleProposalException.moved(proposal, current);
+                    }
+                    preflight(who, proposal, records, current);
+                    if (cadence.discard(id).isEmpty()) {
+                      throw StaleProposalException.decided(id, current);
+                    }
+                    return commit(who, segment, proposal, records, lookup, closing, closed);
+                  }));
+    } finally {
+      if (!closed.isEmpty()) {
+        retired.accept(segment, List.copyOf(closed));
+      }
+    }
   }
 
   /**
@@ -507,7 +554,8 @@ public final class ProposalReview {
       ProposedGeneration proposal,
       List<Optional<MemoryRecord>> records,
       Function<String, float[]> lookup,
-      ReviewResolution closing) {
+      ReviewResolution closing,
+      List<String> closed) {
     var id = proposal.id();
     var now = clock.instant();
     var applied = new ArrayList<Applied>(proposal.changes().size());
@@ -515,7 +563,7 @@ public final class ProposalReview {
     for (var i = 0; i < changes.size(); i++) {
       var change = changes.get(i);
       try {
-        applied.add(apply(who, segment, id, i, change, records.get(i), lookup));
+        applied.add(apply(who, segment, id, i, change, records.get(i), lookup, closed));
       } catch (RuntimeException e) {
         var detail =
             "proposal "
@@ -555,7 +603,8 @@ public final class ProposalReview {
       int index,
       Change change,
       Optional<MemoryRecord> record,
-      Function<String, float[]> lookup) {
+      Function<String, float[]> lookup,
+      List<String> retiredHere) {
     var now = clock.instant();
     return switch (change.operation()) {
       case ADD -> {
@@ -584,6 +633,9 @@ public final class ProposalReview {
           var closed =
               secured.retireInFavourOf(
                   who, segment, change.target().orElseThrow(), survivorId, claim);
+          if (closed) {
+            retiredHere.add(change.target().orElseThrow());
+          }
           // Kept under compaction's rule (a pin, or trust above the survivor's) says why.
           var kept =
               closed
@@ -636,6 +688,9 @@ public final class ProposalReview {
             InvalidationClaim.of(now, InvalidationReason.CONTRADICTED, who.id(), now)
                 .withProvenance(proposalId);
         var closed = secured.invalidate(who, segment, change.target().orElseThrow(), claim);
+        if (closed) {
+          retiredHere.add(change.target().orElseThrow());
+        }
         yield new Applied(
             index,
             change.operation(),

@@ -4,6 +4,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- An accepted dream proposal that closes a record now reaches the consolidation tiers, and a tier
+  failure on a removal path no longer fails the call (#609). A dreamed duplicate merge (`SUPERSEDE`
+  with a survivor) and a dreamed `INVALIDATE` closed their target without telling the tiers, so the
+  section that condensed it stayed current beside the survivor or kept the invalidated text; both
+  are now handed to every tier over the segment as a deduplication's retirements are, including the
+  closures of a partial acceptance, and the stand-in rule (#532) applies. A summariser failure while
+  a tier re-derives after a deletion, forget, maintenance retirement, deduplication, fold or
+  accepted closure, or the host failing to build that tier, is contained: the removal stands, the
+  failing tier reads its state back from the store, and the failure is counted
+  (`Memory.tierRemovalFailures()`).
+  `POST /api/v1/memories/maintenance` answered 500 after the lifecycle retirements had committed and
+  skipped deduplication and the fold; it now answers 200 with every stage. Tests:
+  `DreamedRetirementsReachTierTest`, `MaintenanceSurvivesTierFailureHttpTest`, and
+  `FoldAfterRestartUnderFlagHttpTest` (a fold that is the first thing to reach a tier after a
+  restart, under `flag`).
 - Partition membership (#459, slice S3 of `docs/proposals/credential-identity.md`). Under
   `memory.server.auth=principals` a credential whose `partitions` allowlist matches a partition
   (for example `ch-*`) now reaches it only through membership. Before, the allowlist alone was
