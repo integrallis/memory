@@ -499,7 +499,8 @@ class TierSplitsByAccessTest {
     episode("b3", AccessPolicy.defaults(), null, 3);
     episode("b4", AccessPolicy.defaults(), null, 4);
     storeOnly("x1", LEE, 5);
-    // A summary beta wrote before the split, wider than its sources: beta's to sweep, not alpha's.
+    // A summary beta wrote before the split, wider than its sources: a leak whoever holds it, so
+    // alpha sweeps it (review of #646).
     legacySummary(
         "sum-beta-s9",
         Consolidation.SECTION_TYPE,
@@ -517,12 +518,14 @@ class TierSplitsByAccessTest {
     episode("a4", AccessPolicy.defaults(), null, 14);
     tier.flush(T0.plusSeconds(20));
 
-    for (var id : List.of(betaGlobal, "sum-beta-s9")) {
-      var record = store.get(SCOPE, id).orElseThrow();
-      assertThat(record.validity().isOpenValidity() && record.validity().isCurrentRecord())
-          .as(id + " is still beta's, and current")
-          .isTrue();
-    }
+    var global = store.get(SCOPE, betaGlobal).orElseThrow();
+    assertThat(global.validity().isOpenValidity() && global.validity().isCurrentRecord())
+        .as(betaGlobal + " is still beta's, and current")
+        .isTrue();
+    var wide = store.get(SCOPE, "sum-beta-s9").orElseThrow();
+    assertThat(wide.validity().isOpenValidity() && wide.validity().isCurrentRecord())
+        .as("beta's wide summary is swept")
+        .isFalse();
     var alphaWrote =
         currentSummaries().stream()
             .map(MemoryRecord::id)
@@ -536,6 +539,39 @@ class TierSplitsByAccessTest {
         .as("alpha condenses nothing beta's sections already hold")
         .doesNotContain("b1", "b2", "b3", "b4");
     assertThat(tier.globalSummaryId()).startsWith("sum-alpha-g");
+  }
+
+  @Test
+  void aSummaryOutsideTheTiersNamespaceWiderThanItsSourcesIsStillSwept() {
+    // Review of #646: the namespace filter left another namespace's summary current whatever its
+    // width, and its sources condensed. With agent privacy turned off the segment tier sees the
+    // agent tiers' old summaries, and a store from before #477 holds other ids; a summary over a
+    // segment episode and PLANNER's private one, stored at the default policy, kept serving the
+    // private text to the segment. It is swept whoever wrote it, and what it held is condensed
+    // again within its own groups.
+    storeOnly("d1", AccessPolicy.defaults(), 1);
+    storeOnly("d2", AccessPolicy.defaults(), 2);
+    storeOnly("d3", AccessPolicy.defaults(), 3);
+    storeOnly("p1", PLANNER, 4);
+    legacySummary(
+        "sum-alpha-s1",
+        Consolidation.SECTION_TYPE,
+        "1",
+        List.of("d1", "p1"),
+        5,
+        AccessPolicy.defaults());
+
+    tier = tier();
+    tier.flush(T0.plusSeconds(10));
+
+    var swept = store.get(SCOPE, "sum-alpha-s1").orElseThrow();
+    assertThat(swept.validity().isOpenValidity() && swept.validity().isCurrentRecord())
+        .as("swept")
+        .isFalse();
+    assertThat(currentSummaries().stream().flatMap(summary -> leafIds(summary).stream()))
+        .as("what it held is condensed again")
+        .contains("d1", "p1");
+    assertEveryLevelIsOneAccessGroupAndReadable();
   }
 
   @Test
