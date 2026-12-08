@@ -237,7 +237,7 @@ is then `file:<path> (<AUTHORITY>)`.
 |---|---|
 | a record file's body or `memory.metadata` edited | the record is superseded by a new reading, id `<base id>--<12 hex digits of the edit's digest>`; the old reading renders under `history/` |
 | only `description` edited, or nothing the content hash covers | no-op; the re-render restores the derived text |
-| a record file deleted | the record is retired as `RETRACTED` with writer `file:<path>`; nothing is hard-deleted. Only a file the last render wrote counts: the `index.md` (and `history/index.md`) on disk lists them, so a memory admitted since that render, which has no file yet, is rendered, not retracted |
+| a record file deleted | the record is retired as `RETRACTED` with writer `file:<path>`; nothing is hard-deleted. Only a file this machine's last render wrote counts (#623): the render records them in `.~memory-rendered` (see below), so a memory admitted since that render, which has no file yet, is rendered, not retracted, and a line a commit adds to `index.md` retracts nothing |
 | a pinned record's file, or one above `REPORTED` trust, edited or deleted | refused (#490, #549): an editor holds no credential and acts at `REPORTED`; the refusal is journalled `REFUSED`, the memory stays current, and the re-render restores the file |
 | any other front-matter key changed | refused, naming the key: those keys are the store's |
 | malformed front matter | refused, naming the line and key; nothing reaches the store |
@@ -249,10 +249,24 @@ is then `file:<path> (<AUTHORITY>)`.
 | text added after the `<!-- memory:links -->` line | refused: the content ends at that line, so the text would otherwise be dropped silently |
 | the write policy refuses `FILE_EDIT` (admit or supersede) | refused; the memory stays current |
 
-A retraction's detail is `retracted: listed in index.md, file missing`: the only evidence of a
-deletion is that the `index.md` on disk lists the file and it is gone. The projection is meant to
-be committed (owner decision 2026-12-06), so a teammate's commit can arrange that; the detail makes
-such a retraction visible in every sync's output rather than silent.
+**What counts as a deletion** (#623). The projection is meant to be committed (owner decision
+2026-12-06), so the `index.md` on disk says what some render wrote, not what this machine's did: a
+teammate's commit, or a forged line, can list any record. Each render therefore records the record
+files it left in place, current and closed, in a hidden state file at the projection's root,
+`.~memory-rendered` (one relative path per line, after a `#` comment line). It is local state:
+`memory init` adds `.memory/.~memory-rendered` to `.gitignore`, and it must never be committed. A
+sync on this machine counts a missing file as deleted only when that file lists it. A directory with
+no state file, such as a fresh clone or a projection rendered before #623, counts no deletion: the
+first sync restores every missing file and writes the state, and a file deleted after that is
+retracted. A retraction's detail says what it rests on: `retracted: written by the last local
+render, file missing`.
+
+Over REST (`POST /api/v1/projection/sync`) the directory is a temporary copy of the caller's, with
+no state of this machine's, so the server reads the `index.md` it is sent as the evidence, and the
+detail is `retracted: listed in index.md, file missing`. A remote `memory sync` sends only the index
+lines naming a file its own last sync wrote (by its local `.~memory-rendered`, which it rewrites
+from each answer), so a committed line retracts nothing there either, and a fresh clone sends none.
+A REST caller other than the command line is trusted for the index it sends.
 
 **The directory is untrusted input** (review of #606). The whole directory is read and checked
 before anything is admitted: a file or directory outside the format refuses the sync with nothing
@@ -400,8 +414,9 @@ prepares it, and `memory sync .memory` renders it and admits its edits:
 - the projection directory, `.memory/` by default, left empty: the first sync renders into it, and
   a sync of a directory that is not yet a projection renders rather than reading every memory's
   file as deleted;
-- one `.gitignore` line, `.memory/**/.*.~memory-*.tmp`, so a render's temporary files are never
-  committed;
+- two `.gitignore` lines: `.memory/**/.*.~memory-*.tmp`, so a render's temporary files are never
+  committed, and `.memory/.~memory-rendered`, this machine's render state, which is what a sync
+  counts deletions against (#623) and so must not arrive in a commit;
   everything else, index, topics, `history/` and `log.md`, is meant to be committed, so memory
   changes review as diffs;
 - a block in `AGENTS.md` between `<!-- memory:begin … -->` and `<!-- memory:end -->`, replaced on

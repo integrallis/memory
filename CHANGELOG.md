@@ -4,6 +4,29 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A committed or forged `index.md` line no longer retracts a memory in a local projection sync
+  (#623). Each render now records the record files it left in place in a hidden state file at the
+  projection's root, `.~memory-rendered`, and a sync on that machine (`memory sync` embedded,
+  `Memory.syncProjection(who, scope, dir)`, `ProjectionWriteBack.apply`) counts a missing file as
+  deleted only when that file lists it (`ProjectionWriteBack.DeletionEvidence.RENDER_STATE`, the
+  default); before, any record `index.md` listed with no file was retracted. A local retraction's
+  detail is now `retracted: written by the last local render, file missing`. **A directory with no
+  state file counts no deletion until its first sync**: a fresh clone, and every existing projection
+  on its first sync after upgrading, restores missing files instead of retracting them, so a file
+  deleted before upgrading must be deleted again after that sync. `memory init` adds the line
+  `<dir>/.~memory-rendered` to `.gitignore` beside the temporary-file line, and its document gains
+  `gitignoreRenderState`; a repository initialized before this needs `memory init` re-run (or the
+  line added by hand), since a committed state file would be read like a local one. `POST
+  /api/v1/projection/sync` still reads the sent `index.md` as the evidence
+  (`DeletionEvidence.INDEX`, detail unchanged); a remote `memory sync` sends only the index lines
+  naming a file its own last sync wrote, and rewrites its local state from the answer.
+  `docs/projection-format.md`, `docs/cli/README.md` and `docs/rest-api.md` describe it. Tests:
+  `ProjectionRenderStateTest` (a forged line and a committed index retract nothing, a deleted
+  rendered file is still retracted, a fresh clone counts no deletion until its first render, the
+  state lists what the render wrote, index evidence still retracts), `ProjectionCommandsTest`
+  (`aCommittedIndexLineAndAFreshCloneRetractNothing`, `aRetractionSaysItRestsOnTheLastLocalRender`,
+  init's two lines), `RemoteBackendTest` (`syncSendsOnlyTheIndexLinesThisMachinesLastSyncWrote`,
+  `aFreshCloneSendsNoIndexLineAndSoCountsNoDeletion`), `RepositoryModeTest`.
 - Reachability burn-down (#448), dead and test-only public methods: nine `debt-2026-12-02 #448`
   entries leave `tools/reachability/allowlist.txt` (167 remain). Deleted, with no caller in any
   module, bench or demo: `PromotionResult.total()` (the pre-#292 count; `written()` replaced it),

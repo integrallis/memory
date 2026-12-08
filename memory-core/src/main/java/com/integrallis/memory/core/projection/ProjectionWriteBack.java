@@ -27,7 +27,6 @@ import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.core.MemoryStore;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -56,9 +55,10 @@ import java.util.regex.Pattern;
  *   <li>an edit that changes nothing the content hash covers is a no-op;
  *   <li>a deleted record file retires the record as {@code RETRACTED}, where the write policy lets
  *       the editor retire and the record is neither pinned nor above REPORTED trust (#490); nothing
- *       is hard-deleted. Only a file the last render wrote counts as deleted: a memory admitted
- *       since that render (absent from the {@code index.md} on disk) has no file yet, and the
- *       re-render writes it;
+ *       is hard-deleted. Only a file the last render wrote counts as deleted (#623): by default a
+ *       file this machine's last render recorded in its {@link RenderState} file, so a committed or
+ *       forged {@code index.md} line retracts nothing; a memory admitted since that render has no
+ *       file yet, and the re-render writes it;
  *   <li>an edit of a pinned record, or of one above REPORTED trust, is refused as its deletion is
  *       (#549), and the re-render restores the file;
  *   <li>malformed front matter, a changed store-owned key, an edit under {@code history/}, and a
@@ -72,6 +72,25 @@ import java.util.regex.Pattern;
  * {@code history/index.md}, {@code history/CLOSED.md}) are regenerated, never read: they are views.
  */
 public final class ProjectionWriteBack {
+
+  /**
+   * What a missing record file is checked against before it counts as deleted (#623).
+   *
+   * <p>{@link #RENDER_STATE} is the default, for a directory on this machine. {@link #INDEX} is for
+   * a directory that is a temporary copy of someone else's, as {@code POST /api/v1/projection/sync}
+   * writes one: it holds no local state, so the {@code index.md} it was sent is the only evidence,
+   * and a remote {@code memory sync} sends an index restricted to its own state ({@link
+   * RenderState#restrictIndexes}).
+   */
+  public enum DeletionEvidence {
+    /**
+     * The files this machine's last render recorded ({@link RenderState}); with no state file, no
+     * missing file is a deletion until the next render writes one.
+     */
+    RENDER_STATE,
+    /** The record files {@code index.md} and {@code history/index.md} list. */
+    INDEX
+  }
 
   /** What happened to one file. */
   public enum Kind {
@@ -275,7 +294,8 @@ public final class ProjectionWriteBack {
    * Admits every change as {@code authority}, held to {@code caller}'s checks and read against
    * {@code caller}'s snapshot of the scope: what a surface applies for a principal. A record
    * outside the snapshot is never rendered into {@code dir}, and its absence there is never read as
-   * a deletion.
+   * a deletion. A missing file counts as deleted only when this machine's last render wrote it
+   * ({@link DeletionEvidence#RENDER_STATE}).
    *
    * @throws IllegalArgumentException if {@code authority} is a system authority (#562)
    */
@@ -289,7 +309,38 @@ public final class ProjectionWriteBack {
       WriteAuthority authority,
       Caller caller)
       throws IOException {
+    return apply(
+        store,
+        scope,
+        dir,
+        embedder,
+        settings,
+        now,
+        authority,
+        caller,
+        DeletionEvidence.RENDER_STATE);
+  }
+
+  /**
+   * As {@link #apply(MemoryStore, MemoryScope, Path, Embedder, AdmissionSettings, Instant,
+   * WriteAuthority, Caller)}, with a missing file checked against {@code evidence} before it counts
+   * as deleted.
+   *
+   * @throws IllegalArgumentException if {@code authority} is a system authority (#562)
+   */
+  public static Report apply(
+      MemoryStore store,
+      MemoryScope scope,
+      Path dir,
+      Embedder embedder,
+      AdmissionSettings settings,
+      Instant now,
+      WriteAuthority authority,
+      Caller caller,
+      DeletionEvidence evidence)
+      throws IOException {
     Objects.requireNonNull(caller, "caller");
+    Objects.requireNonNull(evidence, "evidence");
     Objects.requireNonNull(authority, "authority");
     if (com.integrallis.memory.api.provenance.EngineProvenance.isSystemAuthority(authority)) {
       // Only the engine may state a system authority (#562): an edit admitted as CONSOLIDATION
@@ -337,7 +388,11 @@ public final class ProjectionWriteBack {
         Projection.renderTree(
             records, snapshot.journal(), ProjectionPolicy.unlimited(), snapshot.construction());
     // What the last render wrote: a record whose file is absent was deleted only if it was there.
-    var rendered = rendered(dir);
+    // Locally that is the render's own record of it (#623), never the committed index.md.
+    var rendered =
+        evidence == DeletionEvidence.INDEX
+            ? RenderState.listed(seen)
+            : RenderState.read(dir).orElse(Set.of());
     var byPath = new TreeMap<String, MemoryRecord>();
     for (var record : records) {
       byPath.put(Projection.pathOf(record), record);
@@ -411,7 +466,7 @@ public final class ProjectionWriteBack {
       }
       if (!present) {
         if (rendered.contains(path)) {
-          changes.add(retract(caller, store, scope, record, path, now, authority));
+          changes.add(retract(caller, store, scope, record, path, now, authority, evidence));
         }
         // Otherwise the record is newer than the render (admitted, superseded or closed since): it
         // has no file yet, and the re-render writes it.
@@ -462,34 +517,18 @@ public final class ProjectionWriteBack {
     return new Report(changes, render);
   }
 
-  /** A retraction's detail: what it rests on (owner decision 2026-12-06, review of #606). */
+  /**
+   * A retraction's detail under {@link DeletionEvidence#INDEX}: what it rests on (owner decision
+   * 2026-12-06, review of #606).
+   */
   public static final String RETRACTED_DETAIL = "retracted: listed in index.md, file missing";
+
+  /** A retraction's detail under {@link DeletionEvidence#RENDER_STATE} (#623). */
+  public static final String RETRACTED_LOCAL_DETAIL =
+      "retracted: written by the last local render, file missing";
 
   /** The suffix of a refusal whose file the re-render restores rather than keeps. */
   private static final String RESTORED = "; restored";
-
-  private static final Pattern LISTED = Pattern.compile("^- \\[[^\\]]+\\]\\(([^)\\s/]+\\.md)\\)");
-
-  /**
-   * The record files the last render wrote, read from the navigation it wrote beside them: the
-   * {@code index.md} at the root lists the current ones, {@code history/index.md} the closed ones.
-   */
-  private static Set<String> rendered(Path dir) throws IOException {
-    var out = new HashSet<String>();
-    for (var prefix : List.of("", Projection.HISTORY)) {
-      var index = dir.resolve(prefix + Projection.INDEX);
-      if (!Files.isRegularFile(index, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-        continue;
-      }
-      for (var line : Files.readAllLines(index, StandardCharsets.UTF_8)) {
-        var matcher = LISTED.matcher(line);
-        if (matcher.find()) {
-          out.add(prefix + matcher.group(1));
-        }
-      }
-    }
-    return out;
-  }
 
   /**
    * A file no current render produces: a stale copy of a record that has since moved (a conflict),
@@ -621,7 +660,8 @@ public final class ProjectionWriteBack {
       MemoryRecord record,
       String path,
       Instant now,
-      WriteAuthority authority) {
+      WriteAuthority authority,
+      DeletionEvidence evidence) {
     if (Projection.isClosed(record)) {
       // A deleted history file is restored by the re-render: closed readings are not the editor's.
       return new Change(path, record.id(), Kind.REFUSED, "history/ is read-only" + RESTORED);
@@ -649,9 +689,13 @@ public final class ProjectionWriteBack {
       if (refusal != null) {
         return new Change(path, record.id(), Kind.REFUSED, refusal + RESTORED);
       }
-      // The only evidence of a deletion is that index.md lists the file and it is gone, which a
-      // commit to a shared projection can arrange; the detail says so, so it is never silent.
-      return new Change(path, record.id(), Kind.RETRACTED, RETRACTED_DETAIL);
+      // The detail names the evidence the deletion rests on, so it is never silent: over REST
+      // the index.md the caller sent, locally the render's own record of what it wrote (#623).
+      return new Change(
+          path,
+          record.id(),
+          Kind.RETRACTED,
+          evidence == DeletionEvidence.INDEX ? RETRACTED_DETAIL : RETRACTED_LOCAL_DETAIL);
     } catch (StaleWriteException e) {
       return new Change(path, record.id(), Kind.CONFLICT, e.getMessage());
     }

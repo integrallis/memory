@@ -443,8 +443,14 @@ nothing read or written. A memory admitted since the last sync has no file yet a
 retracted. The document is kind `synced`, with `directory`, `counts` (one per outcome) and `changes`
 (each changed file's `path`, `recordId`, `kind` and `detail`). A file the store refuses is reported
 with the reason and kept as it was left, except an edit or deletion of a pinned memory or one above
-`REPORTED` trust, whose file is restored (#549). A retraction's detail is `retracted: listed in
-index.md, file missing`, so a deletion arriving in a teammate's commit is visible. Hidden files
+`REPORTED` trust, whose file is restored (#549). A missing file counts as deleted only when this
+machine's last sync wrote it (#623): each sync records the record files it left in
+`DIR/.~memory-rendered`, which `memory init` git-ignores, and a line a teammate's commit adds to
+`index.md` retracts nothing. A fresh clone has no such file, so its first sync counts no deletion
+and restores every missing file; deletions count from then on. A retraction's detail is
+`retracted: written by the last local render, file missing`. In remote mode the same holds: only
+the `index.md` lines naming a file the last local sync wrote are sent, and the server's answer
+becomes the new local state. Hidden files
 (`.DS_Store`, swap files) are ignored; a symbolic link or a hard link is never read or followed
 (embedded: a refused change naming it; remote: the sync is refused naming it); a file edited while
 the sync runs is left for the next sync, except in the few system calls between that check and the
@@ -465,15 +471,17 @@ that authority.
 ### `memory init`
 
 `memory init` prepares a repository for in-repository memory (#18): the projection directory
-(`--dir`, default `.memory`, relative to the repository and without `..`), the `.gitignore` line that
-keeps a render's temporary files out of commits, and the block in `AGENTS.md` that tells a coding
+(`--dir`, default `.memory`, relative to the repository and without `..`), the `.gitignore` lines that
+keep a render's temporary files and this machine's render state (`.~memory-rendered`, what `memory
+sync` counts deletions against) out of commits, and the block in `AGENTS.md` that tells a coding
 agent where its memory lives and how its edits are admitted, generated from the projection's rules.
 The repository is `--repo` DIR, default the current directory. A second run replaces the block and
 changes nothing else. It writes only files in the repository and needs no store or server; `memory
 sync` then renders the memory into the directory. An `AGENTS.md` or `.gitignore` that is a symbolic
 or hard link (a committed link could point anywhere) is refused with exit 4, naming it, before
 anything is written. The document is kind `initialized`, with
-`repository`, `directory`, `created`, `updated`, `unchanged` and `gitignore`.
+`repository`, `directory`, `created`, `updated`, `unchanged`, `gitignore` (the temporary-file
+line) and `gitignoreRenderState` (the render-state line).
 
 ### `memory erase`
 

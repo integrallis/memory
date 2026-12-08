@@ -65,7 +65,13 @@ class ProjectionRenderTest {
   void theRenderedTreeIsTheSpecFixtureByteForByte() throws IOException {
     var report = Projection.render(store, ProjectionScenario.SCOPE, dir);
 
-    assertThat(tree(dir)).containsExactlyEntriesOf(tree(ProjectionFormatTest.FIXTURE));
+    var rendered = tree(dir);
+    // The local render state (#623) is beside the format, not part of it: hidden and git-ignored.
+    var state = rendered.remove(RenderState.FILE);
+    var fixture = tree(ProjectionFormatTest.FIXTURE);
+    assertThat(rendered).containsExactlyEntriesOf(fixture);
+    assertThat(RenderState.read(dir)).contains(RenderState.recordFiles(fixture.keySet()));
+    assertThat(state).startsWith("#");
     assertThat(report.current()).isEqualTo(3);
     assertThat(report.closed()).isEqualTo(3);
     assertThat(report.journalLines()).isEqualTo(9);

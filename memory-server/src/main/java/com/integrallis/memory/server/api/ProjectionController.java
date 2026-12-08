@@ -167,7 +167,15 @@ public class ProjectionController {
       }
       com.integrallis.memory.core.projection.ProjectionWriteBack.Report report;
       try {
-        report = memory.syncProjection(who, scope, dir);
+        // A temporary copy of the caller's directory holds no render state of this machine's:
+        // the index.md the caller sent is the evidence of what was rendered (#623). A remote
+        // memory sync sends an index restricted to its own local render state.
+        report =
+            memory.syncProjection(
+                who,
+                scope,
+                dir,
+                com.integrallis.memory.core.projection.ProjectionWriteBack.DeletionEvidence.INDEX);
       } catch (IllegalStateException notAProjection) {
         // Files that are not a projection this format wrote (no index.md): nothing was written.
         // 409, as the embedded command line exits 4 for the same directory.

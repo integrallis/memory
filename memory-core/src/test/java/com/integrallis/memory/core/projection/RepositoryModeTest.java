@@ -45,7 +45,8 @@ class RepositoryModeTest {
 
     assertThat(first.created()).containsExactly(".memory/", ".gitignore", "AGENTS.md");
     assertThat(repo.resolve(".memory")).isEmptyDirectory();
-    assertThat(repo.resolve(".gitignore")).hasContent(".memory/**/.*.~memory-*.tmp");
+    assertThat(repo.resolve(".gitignore"))
+        .hasContent(".memory/**/.*.~memory-*.tmp\n.memory/.~memory-rendered");
     assertThat(repo.resolve("AGENTS.md"))
         .content()
         .startsWith(RepositoryMode.BEGIN)
@@ -73,7 +74,8 @@ class RepositoryModeTest {
     var report = RepositoryMode.init(repo, "notes/memory");
 
     assertThat(report.updated()).containsExactly(".gitignore", "AGENTS.md");
-    assertThat(repo.resolve(".gitignore")).hasContent("build/\nnotes/memory/**/.*.~memory-*.tmp");
+    assertThat(repo.resolve(".gitignore"))
+        .hasContent("build/\nnotes/memory/**/.*.~memory-*.tmp\nnotes/memory/.~memory-rendered");
     var agents = Files.readString(repo.resolve("AGENTS.md"));
     assertThat(agents)
         .startsWith("# Agents\n\nRun the tests before pushing.\n\n" + RepositoryMode.BEGIN)
@@ -98,6 +100,7 @@ class RepositoryModeTest {
 
     assertThat(spec).contains(RepositoryMode.agentInstructions(RepositoryMode.DEFAULT_DIR));
     assertThat(spec).contains(RepositoryMode.gitignoreLine(RepositoryMode.DEFAULT_DIR));
+    assertThat(spec).contains(RepositoryMode.renderStateGitignoreLine(RepositoryMode.DEFAULT_DIR));
   }
 
   @Test

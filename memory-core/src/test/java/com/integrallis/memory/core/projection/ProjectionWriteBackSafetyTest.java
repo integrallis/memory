@@ -236,7 +236,21 @@ class ProjectionWriteBackSafetyTest {
     var index = dir.resolve("index.md");
     Files.writeString(index, Files.readString(index) + "- [b-note](b-note.md) - forged\n");
 
-    var report = apply();
+    // Under the index evidence the REST route reads (#623); locally the render state guards this.
+    var report =
+        ProjectionWriteBack.apply(
+            store,
+            ProjectionScenario.SCOPE,
+            dir,
+            text -> new float[] {0, 0, 1},
+            AdmissionSettings.defaults(),
+            NOW,
+            WriteAuthority.FILE_EDIT,
+            ProjectionWriteBack.Caller.unchecked(
+                store,
+                ProjectionScenario.SCOPE,
+                MemoryStore.CandidateAccess.system("test: writes the engine directly")),
+            ProjectionWriteBack.DeletionEvidence.INDEX);
 
     assertThat(report.of(Kind.RETRACTED))
         .singleElement()
