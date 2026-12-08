@@ -425,6 +425,9 @@ public final class Compaction {
       return CompactionStats.refused(old.size());
     }
     var owners = new LinkedHashMap<Owner, List<MemoryRecord>>();
+    var unowned =
+        new MemoryScope(
+            scope.tenantId(), scope.scopeId(), java.util.Optional.empty(), scope.sessionId());
     for (var record : old) {
       // By access group (#633): two policies admitting the same principals fold together. The
       // summary's own access is still the meet of what it folds (foldOwner).
@@ -439,9 +442,11 @@ public final class Compaction {
                       record.scope().agentId(),
                       scope.sessionId()),
                   group)
-              // #611: folds split by access in both modes, as deduplication does (#526); a pass
-              // that is not per owner still writes into the scope it runs over.
-              : new Owner(scope, group);
+              // #611: folds split by access group in both modes (#633), as deduplication does
+              // (#526). A pass that is not per owner writes into the scope it runs over without its
+              // agent (#629): it reads the whole segment, so a summary in an agent's scope would
+              // hand that agent every other agent's episodes as its own.
+              : new Owner(unowned, group);
       owners.computeIfAbsent(owner, unused -> new ArrayList<>()).add(record);
     }
     var tally = new Tally();
@@ -660,6 +665,212 @@ public final class Compaction {
           last.id());
     }
     return false;
+  }
+
+  /**
+   * What {@link #narrowWideSummaries} did (#629).
+   *
+   * @param retired the summaries retired, each readable more widely than what it folds
+   * @param written the summaries written in their place, one per access group of what it folds
+   * @param kept the wide summaries a pin or the trust gate kept current ({@link
+   *     MemoryStore#compactionKeeps}), with nothing written beside them
+   * @param refused why the scope's write policy refused the pass, when it did; nothing changed
+   */
+  public record Narrowed(
+      List<String> retired,
+      List<MemoryRecord> written,
+      List<String> kept,
+      java.util.Optional<String> refused) {
+
+    public Narrowed {
+      retired = List.copyOf(retired);
+      written = List.copyOf(written);
+      kept = List.copyOf(kept);
+      Objects.requireNonNull(refused, "refused");
+    }
+
+    static final Narrowed NONE =
+        new Narrowed(List.of(), List.of(), List.of(), java.util.Optional.empty());
+  }
+
+  /**
+   * Replaces the compaction summaries of {@code typeId} that are readable more widely than what
+   * they fold (#629): a pass before #627 folded a segment's episodes into one summary of the
+   * default policy whatever their access, so a CONFIDENTIAL or owner-private episode stayed
+   * readable through it. A summary is wider when meeting its own policy with the meet of its
+   * sources ({@link com.integrallis.memory.api.security.AccessPolicy#narrowest}) gives a different
+   * access group (the meet of a policy alone, as the tier files groups).
+   *
+   * <p>Each such summary is re-derived, not edited in place: its sources (retired by the fold, and
+   * read from the store's history) are grouped by access, each group is summarised on its own into
+   * a summary carrying that group's meet, derived from that group, and the wide summary is then
+   * retired under a SUPERSEDED claim naming its replacements, through the compaction gates. A
+   * summary a pin or the trust gate keeps is reported kept and nothing is written beside it. A
+   * summary folded from earlier summaries is judged by its sources as they now stand: oldest first,
+   * so a wide summary it folded has been replaced already, and its replacements are what it is
+   * grouped from. A replacement is written in the wide summary's scope, or the segment's when its
+   * sources belong to agents other than that scope's (#629 item 1). A summariser that fails leaves
+   * the summary as it is. A second run finds nothing to do.
+   */
+  public Narrowed narrowWideSummaries(
+      MemoryStore store,
+      MemoryScope scope,
+      String typeId,
+      Summarizer summarizer,
+      Function<String, float[]> embed,
+      Instant now) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(scope, "scope");
+    requireEpisodic(typeId);
+    Objects.requireNonNull(summarizer, "summarizer");
+    Objects.requireNonNull(embed, "embed");
+    Objects.requireNonNull(now, "now");
+    var readEpoch = store.erasureEpoch(scope);
+    var byId = new java.util.HashMap<String, MemoryRecord>();
+    var summaries = new ArrayList<MemoryRecord>();
+    for (var record : store.records(scope)) {
+      byId.put(record.id(), record);
+      if (typeId.equals(record.metadata().get(SUMMARY_KEY))
+          && record.validity().isValidAt(now)
+          && record.validity().isCurrentRecord()) {
+        summaries.add(record);
+      }
+    }
+    summaries.sort(FOLD_ORDER);
+    var subject = scope.scopeId();
+    var replacedBy = new java.util.HashMap<String, List<MemoryRecord>>();
+    var retired = new ArrayList<String>();
+    var written = new ArrayList<MemoryRecord>();
+    var kept = new ArrayList<String>();
+    var checkedPolicy = false;
+    for (var summary : summaries) {
+      var members = new ArrayList<MemoryRecord>();
+      for (var id : summary.metadata().getOrDefault(DERIVED_FROM_KEY, "").split(",")) {
+        var replacements = replacedBy.get(id);
+        if (replacements != null) {
+          members.addAll(replacements);
+        } else if (byId.containsKey(id)) {
+          members.add(byId.get(id));
+        }
+      }
+      if (members.isEmpty()) {
+        continue;
+      }
+      var meet =
+          com.integrallis.memory.api.security.AccessPolicy.narrowest(
+              members.stream().map(MemoryRecord::access).toList(), subject);
+      var own = accessGroup(summary.access(), subject);
+      var met =
+          accessGroup(
+              com.integrallis.memory.api.security.AccessPolicy.narrowest(
+                  List.of(summary.access(), meet), subject),
+              subject);
+      if (met.equals(own)) {
+        continue;
+      }
+      if (!checkedPolicy) {
+        var refusal = store.compactionRefusal(scope, "narrow wide summaries", true, now);
+        if (refusal != null) {
+          return new Narrowed(List.of(), List.of(), List.of(), java.util.Optional.of(refusal));
+        }
+        checkedPolicy = true;
+      }
+      var trust = Trust.AUTHORITATIVE;
+      for (var member : members) {
+        trust = trust.and(Trust.of(member.metadata()));
+      }
+      if (MemoryStore.compactionKeeps(summary, trust) != null) {
+        kept.add(summary.id());
+        continue;
+      }
+      var groups =
+          new LinkedHashMap<com.integrallis.memory.api.security.AccessPolicy, List<MemoryRecord>>();
+      for (var member : members) {
+        groups
+            .computeIfAbsent(accessGroup(member.access(), subject), unused -> new ArrayList<>())
+            .add(member);
+      }
+      // Every group summarised before anything is written, so a failed summariser changes nothing.
+      var texts = new ArrayList<String>();
+      for (var group : groups.values()) {
+        var text =
+            summarizer.summarize(
+                group.stream().map(MemoryRecord::content).toList(), EPISODE_SUMMARY_INSTRUCTION);
+        if (text == null || text.isBlank()) {
+          texts = null;
+          break;
+        }
+        texts.add(text);
+      }
+      if (texts == null) {
+        continue;
+      }
+      var replacements = new ArrayList<MemoryRecord>();
+      var i = 0;
+      for (var group : groups.values()) {
+        var groupTrust = Trust.AUTHORITATIVE;
+        for (var member : group) {
+          groupTrust = groupTrust.and(Trust.of(member.metadata()));
+        }
+        var metadata = new LinkedHashMap<String, String>();
+        metadata.put(
+            DERIVED_FROM_KEY, String.join(",", group.stream().map(MemoryRecord::id).toList()));
+        metadata.put(Trust.TRUST_KEY, groupTrust.declared());
+        metadata.put(WriteAuthority.KEY, WriteAuthority.CONSOLIDATION.name());
+        metadata.put(SUMMARY_KEY, typeId);
+        var agent = summary.scope().agentId();
+        var sameOwner = group.stream().allMatch(member -> member.scope().agentId().equals(agent));
+        var into =
+            sameOwner
+                ? summary.scope()
+                : new MemoryScope(
+                    summary.scope().tenantId(),
+                    summary.scope().scopeId(),
+                    java.util.Optional.empty(),
+                    summary.scope().sessionId());
+        var text = texts.get(i++);
+        var replacement =
+            MemoryRecord.create(
+                    "mem-" + java.util.UUID.randomUUID(), into, typeId, text, metadata, now)
+                .withAccess(
+                    com.integrallis.memory.api.security.AccessPolicy.narrowest(
+                        group.stream().map(MemoryRecord::access).toList(), subject));
+        try {
+          store.remember(replacement, embed.apply(text), readEpoch);
+        } catch (MemoryStore.StaleErasureEpochException erased) {
+          // The segment was erased while this ran: stop, as a fold does.
+          return new Narrowed(retired, written, kept, java.util.Optional.empty());
+        }
+        replacements.add(replacement);
+      }
+      var outcome =
+          store.retireByCompaction(
+              scope,
+              summary.id(),
+              InvalidationClaim.of(now, InvalidationReason.SUPERSEDED, writerId, now)
+                  .withProvenance(
+                      "readable more widely than the episodes it folds (#629); re-derived per"
+                          + " access group as "
+                          + String.join(",", replacements.stream().map(MemoryRecord::id).toList())),
+              trust,
+              replacements.getFirst().id());
+      if (outcome == MemoryStore.CompactionRetirement.RETIRED) {
+        retired.add(summary.id());
+      }
+      written.addAll(replacements);
+      replacedBy.put(summary.id(), replacements);
+    }
+    return retired.isEmpty() && written.isEmpty() && kept.isEmpty()
+        ? Narrowed.NONE
+        : new Narrowed(retired, written, kept, java.util.Optional.empty());
+  }
+
+  /**
+   * A policy's access group: its meet with itself, as a derived record over it alone carries it.
+   */
+  private static com.integrallis.memory.api.security.AccessPolicy accessGroup(
+      com.integrallis.memory.api.security.AccessPolicy access, String subjectId) {
+    return com.integrallis.memory.api.security.AccessPolicy.narrowest(List.of(access), subjectId);
   }
 
   /**

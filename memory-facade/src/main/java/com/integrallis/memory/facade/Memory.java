@@ -1735,16 +1735,7 @@ public final class Memory implements AutoCloseable {
       java.time.Duration olderThan,
       int minimumToFold,
       com.integrallis.memory.api.inference.Summarizer summarizer) {
-    return curation.consolidateOlderThan(
-        engine,
-        scope,
-        typeId,
-        olderThan,
-        minimumToFold,
-        summarizer,
-        embedder::embed,
-        clock.instant(),
-        0,
+    java.util.function.Consumer<MemoryRecord> written =
         summary -> {
           // The episodes it folds leave every tier first (review of #565), as a removal's do
           // (sourcesRemoved): a section that condensed one is re-derived without it and a pending
@@ -1762,7 +1753,37 @@ public final class Memory implements AutoCloseable {
             tier.onFolded(folded, summary.id(), now);
           }
           governor.onAdmission(new AdmissionDecision.Admitted(summary));
-        },
+        };
+    // A summary a pass before #627 folded wider than its episodes is re-derived per access group
+    // first (#629), so this pass never folds it again under its wide policy. Its retirement reaches
+    // the tiers as a removal's does; its replacements reach them as a fold's summary does.
+    var narrowed =
+        curation.narrowWideSummaries(
+            engine, scope, typeId, summarizer, embedder::embed, clock.instant());
+    retireFromTiers(scope, narrowed.retired());
+    narrowed.written().forEach(written);
+    if (!narrowed.retired().isEmpty() || !narrowed.kept().isEmpty()) {
+      System.getLogger(Memory.class.getName())
+          .log(
+              System.Logger.Level.INFO,
+              "compaction summaries in {0} readable more widely than what they fold (#629):"
+                  + " retired {1}, kept by a pin or the trust gate {2}, written {3}",
+              scope.segmentKey(),
+              narrowed.retired(),
+              narrowed.kept(),
+              narrowed.written().stream().map(MemoryRecord::id).toList());
+    }
+    return curation.consolidateOlderThan(
+        engine,
+        scope,
+        typeId,
+        olderThan,
+        minimumToFold,
+        summarizer,
+        embedder::embed,
+        clock.instant(),
+        0,
+        written,
         // Under agent privacy each agent's episodes fold into a summary that agent owns, and
         // those no agent wrote into one no agent owns (#574): a user-level pass must not restate
         // several agents' private memories in one record none of them owns.

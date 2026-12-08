@@ -216,6 +216,37 @@ class CompactionPerOwnerTest {
   }
 
   @Test
+  void withoutPerOwnerAPassScopedToAnAgentNeverWritesOtherAgentsEpisodesIntoItsScope() {
+    // #629 item 1: the pass reads the whole segment, so a library pass over SEGMENT.withAgent
+    // ("alpha") folded beta's episodes into a summary alpha owns; with agent privacy turned on
+    // later, alpha read beta's content as its own. The summary goes to the segment instead, where
+    // the restated-agents rule judges it by the owners of what it folds.
+    episode("a0", "alpha");
+    episode("a1", "alpha");
+    episode("b0", "beta");
+    episode("b1", "beta");
+
+    compaction.consolidateOlderThan(
+        store,
+        SEGMENT.withAgent("alpha"),
+        MemoryType.EPISODIC.id(),
+        Duration.ofDays(1),
+        3,
+        JOIN,
+        text -> new float[] {1, 0, 0},
+        NOW,
+        0,
+        summary -> {},
+        false);
+
+    assertThat(summaries()).hasSize(1);
+    var summary = summaries().getFirst();
+    assertThat(folded(summary)).containsExactlyInAnyOrder("a0", "a1", "b0", "b1");
+    assertThat(summary.scope().agentId()).as("owned by no agent").isEmpty();
+    assertThat(summary.scope()).isEqualTo(SEGMENT);
+  }
+
+  @Test
   void withoutPerOwnerTheSegmentFoldsAsOneOwnerAsBefore() {
     for (var i = 0; i < 3; i++) {
       episode("a" + i, "alpha");
