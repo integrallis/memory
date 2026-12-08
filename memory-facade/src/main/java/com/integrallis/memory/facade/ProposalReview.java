@@ -216,7 +216,7 @@ public final class ProposalReview {
   private final java.util.function.BiConsumer<MemoryScope, List<String>> retired;
 
   /**
-   * Review over one store's proposals.
+   * Review over one store's proposals, telling {@code retired} what each acceptance closed.
    *
    * @param engine the store the proposals are for
    * @param secured the secured face of that store, which every change is written through
@@ -228,31 +228,6 @@ public final class ProposalReview {
    * @param settings the admission settings an ADD or SUPERSEDE is admitted under
    * @param governor what observes each admission
    * @param clock the time each write is stamped with
-   */
-  public ProposalReview(
-      MemoryStore engine,
-      SecuredMemoryStore secured,
-      SecuredMemoryStore.EngineToken engineToken,
-      DreamCadence cadence,
-      Function<String, float[]> embed,
-      AdmissionSettings settings,
-      MemoryGovernor governor,
-      Clock clock) {
-    this(
-        engine,
-        secured,
-        engineToken,
-        cadence,
-        embed,
-        settings,
-        governor,
-        clock,
-        (segment, ids) -> {});
-  }
-
-  /**
-   * Review over one store's proposals, telling {@code retired} what each acceptance closed.
-   *
    * @param retired told, once per acceptance and after the store's lock is released, the segment
    *     and the records the acceptance closed without writing a replacement: the targets of a
    *     dreamed merge ({@code SUPERSEDE} with a survivor) and of an {@code INVALIDATE}, including
@@ -386,33 +361,47 @@ public final class ProposalReview {
     // What the commit closed without a replacement (#609), told once the store's lock is released;
     // a partial acceptance's closures stand, so they are told too.
     var closed = new ArrayList<String>();
+    Acceptance accepted;
     try {
       // Asked and applied under the accepting principal's reach (#469 review), as each admission
       // and supersession inside goes through the secured store under it.
-      return engine.atomicallyGated(
-          adding,
-          settings,
-          secured.viewOf(who),
-          () ->
-              engine.atomically(
-                  segment,
-                  snapshot -> {
-                    engine.requireEpoch(segment, readEpoch);
-                    var current = new Generation(segment, snapshot.records(), snapshot.journal());
-                    if (!current.stateHash().equals(expected)) {
-                      throw StaleProposalException.moved(proposal, current);
-                    }
-                    preflight(who, proposal, records, current);
-                    if (cadence.discard(id).isEmpty()) {
-                      throw StaleProposalException.decided(id, current);
-                    }
-                    return commit(who, segment, proposal, records, lookup, closing, closed);
-                  }));
-    } finally {
+      accepted =
+          engine.atomicallyGated(
+              adding,
+              settings,
+              secured.viewOf(who),
+              () ->
+                  engine.atomically(
+                      segment,
+                      snapshot -> {
+                        engine.requireEpoch(segment, readEpoch);
+                        var current =
+                            new Generation(segment, snapshot.records(), snapshot.journal());
+                        if (!current.stateHash().equals(expected)) {
+                          throw StaleProposalException.moved(proposal, current);
+                        }
+                        preflight(who, proposal, records, current);
+                        if (cadence.discard(id).isEmpty()) {
+                          throw StaleProposalException.decided(id, current);
+                        }
+                        return commit(who, segment, proposal, records, lookup, closing, closed);
+                      }));
+    } catch (RuntimeException | Error failed) {
+      // A partial acceptance's own failure is the one the caller sees; a failure telling the
+      // tiers what it closed is attached to it, never put in its place.
       if (!closed.isEmpty()) {
-        retired.accept(segment, List.copyOf(closed));
+        try {
+          retired.accept(segment, List.copyOf(closed));
+        } catch (RuntimeException later) {
+          failed.addSuppressed(later);
+        }
       }
+      throw failed;
     }
+    if (!closed.isEmpty()) {
+      retired.accept(segment, List.copyOf(closed));
+    }
+    return accepted;
   }
 
   /**

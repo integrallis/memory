@@ -207,7 +207,13 @@ public class ConsolidationService {
     if (!enabled || !consolidates(decision.candidate().typeId())) {
       return;
     }
-    Runnable step = () -> contained(() -> tier(scope, now).onAdmission(decision, now), scope);
+    // A Contradicts retired the reading it names: on a failure, no summary may keep restating it.
+    var retiring =
+        decision instanceof AdmissionDecision.Contradicts contradicts
+            ? List.of(contradicts.invalidatedId())
+            : List.<String>of();
+    Runnable step =
+        () -> contained(() -> tier(scope, now).onAdmission(decision, now), scope, retiring, now);
     var queue = deferred.get();
     if (queue != null) {
       queue.add(step);
@@ -254,8 +260,16 @@ public class ConsolidationService {
    * write's answer: the record is stored, so a client told otherwise would retry and duplicate it.
    * It is counted ({@link #failures()}, {@code consolidationFailures} on {@code /config}) and
    * logged instead.
+   *
+   * <p>When the write retired records ({@code retiring}: the version an update replaced, the
+   * reading a contradiction closed), a failure part way through re-deriving may leave a summary
+   * current over the retired text, and the tier no longer indexes it under that summary, so no
+   * later removal would re-derive it (review of #609). The tier then closes every current summary
+   * still restating one of them and rebuilds its state from the store ({@link
+   * Consolidation#retireCiting}), as the facade does after a failed removal. That closing calls no
+   * summariser; if it fails too, it is counted and logged as well, and the write still stands.
    */
-  private void contained(Runnable step, MemoryScope scope) {
+  private void contained(Runnable step, MemoryScope scope, List<String> retiring, Instant now) {
     try {
       step.run();
     } catch (RuntimeException failed) {
@@ -265,6 +279,20 @@ public class ConsolidationService {
               + scope.segmentKey()
               + " after an admitted write; the write stands: "
               + failed);
+      if (!retiring.isEmpty()) {
+        try {
+          tier(scope, now).retireCiting(retiring, now);
+        } catch (RuntimeException retireFailed) {
+          failures.incrementAndGet();
+          System.err.println(
+              "[memory-server] consolidation could not close the summaries over "
+                  + retiring
+                  + " in "
+                  + scope.segmentKey()
+                  + "; they may still restate the retired text: "
+                  + retireFailed);
+        }
+      }
     }
   }
 
@@ -294,7 +322,11 @@ public class ConsolidationService {
     if (!enabled || !consolidates(typeId)) {
       return;
     }
-    contained(() -> tier(scope, now).onSourcesRetired(List.of(memoryId), now), scope);
+    contained(
+        () -> tier(scope, now).onSourcesRetired(List.of(memoryId), now),
+        scope,
+        List.of(memoryId),
+        now);
   }
 
   /**
