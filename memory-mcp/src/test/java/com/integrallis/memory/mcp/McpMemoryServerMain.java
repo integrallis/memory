@@ -39,6 +39,13 @@ public final class McpMemoryServerMain {
       throw new IllegalStateException(stored);
     }
     var user = args.length > 1 ? args[1] : "jordan";
+    if (args.length > 2 && args[2].equals("--read-only")) {
+      // The bound user's scope attached read-only, so the catalog refuses a write as text.
+      memory.attach(
+          com.integrallis.memory.api.security.Principal.user(user, tenant),
+          com.integrallis.memory.api.model.MemoryScope.of(tenant, user),
+          com.integrallis.memory.api.security.AccessMode.READ_ONLY);
+    }
     var server = new McpMemoryServer(memory, tenant, user);
     server.serveStdio();
   }

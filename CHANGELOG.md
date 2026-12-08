@@ -12,8 +12,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   servers and the catalog's refusal prefixes use it. A thrown denial or read-only attachment answers
   `Not permitted: <message>` and any other failure `Cannot do that: <message>` (the class name when
   there is no message), instead of `Error: <message>`. Only memory-mcp's server changes behaviour.
-  `McpMemoryServerTest.aRefusalTheCatalogAnswersReachesTheClientAsAnError` (stock MCP client over
-  stdio), `McpUndeclaredArgumentsTest.aToolThatThrowsAnswersAsAnErrorResult`.
+  `McpMemoryServerTest.aRefusalTheCatalogAnswersReachesTheClientAsAnError` and
+  `aDenialTheCatalogAnswersReachesTheClientAsAnError` (a write to a read-only attachment; both over
+  a stock MCP client on stdio), `McpUndeclaredArgumentsTest.aToolThatThrowsAnswersAsAnErrorResult`.
 - A consolidation tier over its own principal's records journals nothing it leaves out (#581, item
   2). Each tier rebuild read through the caller-facing `since`, which wrote an `ACCESS_DENIED`
   (read) line per other owner, for example `agent alpha withheld 3 of beta (no grant)`, so every
