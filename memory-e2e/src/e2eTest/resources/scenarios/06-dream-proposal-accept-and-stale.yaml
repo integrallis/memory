@@ -16,7 +16,7 @@ steps:
   - remember: {userId: erin, authority: HUMAN, text: "Erin's team ships on Thursdays."}
   - dream: {userId: erin}
     expect:
-      fields: {data.identity: "true", data.records: "1", data.stages.0: identity}
+      fields: {data.identity: "true", data.stages.0: identity}
     save: {first: data.id}
   - proposal.diff: {id: "${first}", userId: erin}
     expect:

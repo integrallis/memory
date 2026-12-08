@@ -111,7 +111,7 @@ public class DreamingController {
         .map(
             proposal -> {
               var body = summaryOf(proposal);
-              body.put("json", proposal.toJson());
+              body.put("json", callerJson(proposal));
               return ResponseEntity.ok(ApiResponse.success(body));
             })
         .orElseGet(() -> notFound(id, userId));
@@ -178,13 +178,33 @@ public class DreamingController {
     return ResponseEntity.ok(ApiResponse.success(body, "rejected"));
   }
 
+  private static final tools.jackson.databind.ObjectMapper JSON =
+      new tools.jackson.databind.ObjectMapper();
+
+  /**
+   * The proposal's JSON line as a caller is shown it (review of #643): its basis without {@code
+   * hash}, {@code records} and {@code journalEntries}. Those count, and hash, every record and
+   * every journal line of the segment, refusals of reads the caller made of ids hidden from it
+   * included, so they told a hidden id from an absent one. The store keeps the full line, and the
+   * proposal's id is computed from it; acceptance compares the basis's {@code state}, which this
+   * keeps.
+   */
+  static String callerJson(ProposedGeneration proposal) {
+    var line = (tools.jackson.databind.node.ObjectNode) JSON.readTree(proposal.toJson());
+    if (line.get("basis") instanceof tools.jackson.databind.node.ObjectNode basis) {
+      basis.remove(java.util.List.of("hash", "records", "journalEntries"));
+    }
+    return JSON.writeValueAsString(line);
+  }
+
   private static Map<String, Object> summaryOf(ProposedGeneration proposal) {
     var body = new LinkedHashMap<String, Object>();
     body.put("id", proposal.id());
     body.put("proposedAt", proposal.proposedAt().toString());
-    body.put("basis", proposal.basis().hash());
+    // Not the basis's content hash or its record count (review of #643): both are over the whole
+    // segment, so they move with records and refusal lines the caller is not shown. The state hash
+    // stays: acceptance compares it, and a refusal line does not move it.
     body.put("state", proposal.basis().state().orElse(""));
-    body.put("records", proposal.basis().records());
     body.put("transcripts", proposal.transcripts().size());
     body.put("stages", proposal.stages());
     body.put("changes", proposal.changes().size());
