@@ -4,6 +4,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- memory-mcp's `McpMemoryServer` marks a refusal as an error result (review of #634). A refusal the
+  catalog answered as text (`Not permitted: ...`, `Cannot do that: ...`) went to the client with
+  `isError` false, and so did a thrown failure, answered as `Error: ...`, so a client reading
+  `isError` took a denial for success. Both are now error results, under the rule memory-mcp-server
+  already used. That rule now lives in one place, the new `ToolAnswers` class in memory-mcp. Both
+  servers and the catalog's refusal prefixes use it. A thrown denial or read-only attachment answers
+  `Not permitted: <message>` and any other failure `Cannot do that: <message>` (the class name when
+  there is no message), instead of `Error: <message>`. Only memory-mcp's server changes behaviour.
+  `McpMemoryServerTest.aRefusalTheCatalogAnswersReachesTheClientAsAnError` (stock MCP client over
+  stdio), `McpUndeclaredArgumentsTest.aToolThatThrowsAnswersAsAnErrorResult`.
 - A consolidation tier over its own principal's records journals nothing it leaves out (#581, item
   2). Each tier rebuild read through the caller-facing `since`, which wrote an `ACCESS_DENIED`
   (read) line per other owner, for example `agent alpha withheld 3 of beta (no grant)`, so every
