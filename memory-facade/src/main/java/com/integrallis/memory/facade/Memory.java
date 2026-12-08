@@ -1435,11 +1435,13 @@ public final class Memory implements AutoCloseable {
     return List.copyOf(written);
   }
 
-  /** A record's access group: its own policy as a derived record over it alone would carry it. */
+  /**
+   * A record's access group ({@link com.integrallis.memory.api.security.AccessPolicy#group}): the
+   * same for two records exactly when the same principals may read them (#633).
+   */
   private static com.integrallis.memory.api.security.AccessPolicy accessGroupOf(
       MemoryRecord record, MemoryScope scope) {
-    return com.integrallis.memory.api.security.AccessPolicy.narrowest(
-        List.of(record.access()), scope.scopeId());
+    return com.integrallis.memory.api.security.AccessPolicy.group(record.access(), scope.scopeId());
   }
 
   /**

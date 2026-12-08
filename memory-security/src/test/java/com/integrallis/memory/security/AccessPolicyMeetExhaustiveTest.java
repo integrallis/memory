@@ -200,4 +200,52 @@ class AccessPolicyMeetExhaustiveTest {
     }
     assertThat(differ).isEmpty();
   }
+
+  /**
+   * #633 item 6: the tier, the trunk rebuild and compaction file a record under its access group
+   * ({@link AccessPolicy#group}). Two policies share a group exactly when they admit the same
+   * principals for the same permissions, so no pair builds two lanes for one audience (about 1,170
+   * pairs did under {@code narrowest([a])}); a group admits exactly what its policies admit, is its
+   * own group, and the meet of two policies of one group files under that group again.
+   */
+  @Test
+  void twoPoliciesShareAGroupExactlyWhenTheyAdmitTheSamePrincipals() {
+    var policies = policies();
+    var wrong = new ArrayList<String>();
+    for (var policy : policies) {
+      var group = AccessPolicy.group(policy, "jordan");
+      if (!admits(group).equals(admits(policy))) {
+        wrong.add("group admits differently: " + policy + " -> " + group);
+      }
+      if (!AccessPolicy.group(group, "jordan").equals(group)) {
+        wrong.add("not its own group: " + group);
+      }
+    }
+    var split = 0;
+    var merged = 0;
+    for (var a : policies) {
+      for (var b : policies) {
+        var sameGroup = AccessPolicy.group(a, "jordan").equals(AccessPolicy.group(b, "jordan"));
+        var sameAudience = admits(a).equals(admits(b));
+        if (sameAudience && !sameGroup) {
+          split++;
+          if (wrong.size() < 20) {
+            wrong.add("split: " + a + " | " + b);
+          }
+        }
+        if (sameGroup && !sameAudience) {
+          merged++;
+          if (wrong.size() < 20) {
+            wrong.add("merged: " + a + " | " + b);
+          }
+        }
+        if (sameGroup
+            && !AccessPolicy.group(AccessPolicy.narrowest(List.of(a, b), "jordan"), "jordan")
+                .equals(AccessPolicy.group(a, "jordan"))) {
+          wrong.add("meet leaves the group: " + a + " ^ " + b);
+        }
+      }
+    }
+    assertThat(wrong).as("split=" + split + " merged=" + merged).isEmpty();
+  }
 }

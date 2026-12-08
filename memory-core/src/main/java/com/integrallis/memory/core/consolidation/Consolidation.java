@@ -469,11 +469,14 @@ public final class Consolidation {
     return lanes.computeIfAbsent(group, Lane::new);
   }
 
-  /** A policy's access group: its meet with itself, as a summary over it alone carries it. */
+  /**
+   * A policy's access group ({@link com.integrallis.memory.api.security.AccessPolicy#group}): two
+   * policies that admit the same principals share one lane (#633), where their meet with themselves
+   * kept about 1,170 such pairs apart.
+   */
   private com.integrallis.memory.api.security.AccessPolicy groupOf(
       com.integrallis.memory.api.security.AccessPolicy access) {
-    return com.integrallis.memory.api.security.AccessPolicy.narrowest(
-        List.of(access), scope.scopeId());
+    return com.integrallis.memory.api.security.AccessPolicy.group(access, scope.scopeId());
   }
 
   /**
@@ -501,8 +504,9 @@ public final class Consolidation {
       // Wider than the group: meeting it with the group narrows it.
       var stored = groupOf(summary.access());
       var wider =
-          !com.integrallis.memory.api.security.AccessPolicy.narrowest(
-                  List.of(summary.access(), group), scope.scopeId())
+          !groupOf(
+                  com.integrallis.memory.api.security.AccessPolicy.narrowest(
+                      List.of(summary.access(), group), scope.scopeId()))
               .equals(stored);
       if (mixed || groups.size() > 1 || wider) {
         swept.add(summary);
@@ -830,6 +834,7 @@ public final class Consolidation {
       if (!live.isEmpty() && ownGroup) {
         replacement =
             write(
+                lane,
                 unusedId(idPrefix + "s", () -> ++sectionCount),
                 SECTION_TYPE,
                 "1",
@@ -889,6 +894,7 @@ public final class Consolidation {
         if (!rewritten.isEmpty() && ownGroup) {
           replacement =
               write(
+                  lane,
                   unusedId(idPrefix + "a", () -> ++arcCount),
                   ARC_TYPE,
                   "2",
@@ -1391,6 +1397,7 @@ public final class Consolidation {
   private String deriveSection(Lane lane, List<String> members, Instant now) {
     var id =
         write(
+            lane,
             unusedId(idPrefix + "s", () -> ++sectionCount),
             SECTION_TYPE,
             "1",
@@ -1443,6 +1450,7 @@ public final class Consolidation {
   private String deriveArc(Lane lane, Instant now) {
     var id =
         write(
+            lane,
             unusedId(idPrefix + "a", () -> ++arcCount),
             ARC_TYPE,
             "2",
@@ -1487,7 +1495,7 @@ public final class Consolidation {
         now = current.get().validity().validFrom();
       }
     }
-    var id = write(candidateId, GLOBAL_TYPE, "3", lane.arcIds, GLOBAL_INSTRUCTION, now);
+    var id = write(lane, candidateId, GLOBAL_TYPE, "3", lane.arcIds, GLOBAL_INSTRUCTION, now);
     if (id.equals(globalId)) {
       // The re-derived understanding is byte-identical to the current one: nothing to supersede.
       return id;
@@ -1504,8 +1512,18 @@ public final class Consolidation {
     return id;
   }
 
-  /** Derives one summary record; answers with the id that holds it. */
+  /**
+   * Derives one summary record in {@code lane}; answers with the id that holds it.
+   *
+   * <p>A section is readable only as widely as the meet of its sources. An arc or a global is
+   * readable as widely as its lane's sources, every one of which admits exactly the lane's group
+   * (#633), and not as the meet of the sections under it: a section whose own text PII annotation
+   * raised to CONFIDENTIAL otherwise made its arc and every later global of the lane CONFIDENTIAL,
+   * whatever their own text held. The admission path still raises an arc or a global for PII in its
+   * own text, as it raises a section.
+   */
   private String write(
+      Lane lane,
       String id,
       String typeId,
       String level,
@@ -1526,7 +1544,9 @@ public final class Consolidation {
       }
     }
     var access =
-        com.integrallis.memory.api.security.AccessPolicy.narrowest(policies, scope.scopeId());
+        SECTION_TYPE.equals(typeId)
+            ? com.integrallis.memory.api.security.AccessPolicy.narrowest(policies, scope.scopeId())
+            : lane.access;
     var summary = summarizer.summarize(List.copyOf(texts), instruction);
     if (summary == null || summary.isBlank()) {
       // One retry, then fail loudly: silently dropping a summary caps recall for reasons
