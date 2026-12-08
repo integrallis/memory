@@ -3440,10 +3440,18 @@ public final class Memory implements AutoCloseable {
             // what the principal may read (#469 review): a tier summarizes its pending sources from
             // this list, so an unfiltered read would derive a summary of memories the principal
             // reads as missing.
-            return secured.since(who, scope, Instant.MIN).stream()
+            //
+            // The tier's own read, not a caller's request (#581): the engine's records, kept to the
+            // tier's owner first and then to what mayRead admits, shown to the principal. Through
+            // the caller-facing since() it journalled an ACCESS_DENIED line per other owner it
+            // left out on every tier rebuild, so each legacy summary rebuild wrote them again
+            // although it found nothing new.
+            return engine.since(scope, Instant.MIN).stream()
                 .filter(record -> !record.typeId().startsWith("forge."))
                 .filter(record -> !ClaimTrunk.TRUNK_TYPE.equals(record.typeId()))
                 .filter(record -> withinTier(record))
+                .filter(record -> secured.mayRead(who, record))
+                .map(record -> secured.shownTo(who, record))
                 .toList();
           }
 
