@@ -5,15 +5,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 - The MemoryAgentBench harness's summary tier (`run_memory_bench.py --lru-mode tier`) now reads
-  every lane's `summary.global` instead of one (#631). Since #630 a segment holds one global per
-  access group; the harness asked for one with limit 1 and silently dropped the other lanes'. It now
-  asks for up to `TIER_GLOBAL_LIMIT` (50), records the lanes it read per question (`tier_lanes`) and
-  per sample (`summary_tier_lanes` in the result file), and counts and prints every read whose
-  globals filled the limit, where the lane count is a floor. Tested by
-  `memory-bench/harness/test_summary_tier_lanes.py` against a stand-in server: a two-lane segment
-  returns both globals and reports two lanes; a one-lane segment reports one; a segment with more
-  lanes than the limit is reported as capped.
-
+  every readable lane's `summary.global` instead of one (#631). Since #630 a segment holds one global
+  per access group; the harness asked for one with limit 1 and silently dropped the other lanes'. It
+  now asks for up to `TIER_GLOBAL_LIMIT` (50). The count it records is of the globals the bench
+  principal could read, not the lanes that exist: per question (`tier_globals_read`,
+  `tier_globals_capped`) and in the result file's `summary_tier_globals` block (`per_sample`, the
+  most any of the sample's questions read; `max`; the requested and effective limits;
+  `global_limit_hits`). The effective limit is read from `/config`: a `retrieveNum` on
+  `summary.global` replaces the request's limit on the server, and a read that fills the effective
+  limit is flagged as a floor, counted and printed. Tested by
+  `memory-bench/harness/test_summary_tier_lanes.py` against a stand-in server: one, two and more
+  lanes than the limit; a `retrieveNum` below the request; the row fields and the result block,
+  including `per_sample` over a sample whose questions read different counts.
 - The per-segment trunk lock map no longer grows with every segment a process touches (#656). An
   entry is counted under the map's per-key lock before its lock is taken and removed when the last
   holder or waiter leaves, so a lock in use is never evicted and every thread on a segment locks the
