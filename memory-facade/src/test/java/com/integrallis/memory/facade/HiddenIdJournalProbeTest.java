@@ -54,6 +54,75 @@ class HiddenIdJournalProbeTest {
 
   private static final MemoryScope SCOPE = MemoryScope.of("acme", "dana");
 
+  /** One axis per text, so distinct markers are never duplicates of one another. */
+  private static final Embedder DISTINCT =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var v = new float[16];
+          v[Math.floorMod(text.hashCode(), 16)] = 1;
+          return v;
+        }
+
+        @Override
+        public int dimension() {
+          return 16;
+        }
+      };
+
+  /**
+   * Review of #643: sequences are per segment, so a refusal line the caller cannot see must not
+   * take one, or the gap between two lines it can see tells a hidden id from an absent one. The
+   * caller writes a marker before and after each probe and compares the gaps between the markers'
+   * lines.
+   */
+  @Test
+  void aHiddenIdLeavesNoGapInTheSequencesTheCallerSees() {
+    var lines = new ArrayList<AdmissionJournal.Entry>();
+    try (var memory = Memory.builder().embedder(DISTINCT).build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      var user = Principal.user("dana", "acme");
+      memory.remember(
+          user,
+          MemoryRecord.create(
+              "m1",
+              SCOPE,
+              MemoryType.SEMANTIC,
+              "Page the on-call at 415-555-0192.",
+              Map.of("authority", "HUMAN"),
+              Instant.parse("2026-12-01T00:00:00Z")));
+      var service = Principal.service("svc", "acme", "dana");
+
+      var s0 = marker(memory, user, service, "marker-0", "The kettle is in the kitchen.");
+      assertThat(memory.get(service, SCOPE, "nope")).isEmpty();
+      assertThat(memory.invalidate(service, SCOPE, "nope", InvalidationReason.RETRACTED)).isFalse();
+      var s1 = marker(memory, user, service, "marker-1", "The bike is in the shed.");
+      assertThat(memory.get(service, SCOPE, "m1")).isEmpty();
+      assertThat(memory.invalidate(service, SCOPE, "m1", InvalidationReason.RETRACTED)).isFalse();
+      var s2 = marker(memory, user, service, "marker-2", "The ladder is in the garage.");
+
+      assertThat(s2 - s1).as("gap after the hidden probe").isEqualTo(s1 - s0);
+      // The refusals are still journalled.
+      assertThat(lines)
+          .filteredOn(line -> line.outcome() == AdmissionJournal.Outcome.ACCESS_DENIED)
+          .hasSizeGreaterThanOrEqualTo(2);
+    }
+  }
+
+  /** Writes a marker as the user and answers its line's sequence as the service sees it. */
+  private static long marker(
+      Memory memory, Principal user, Principal service, String id, String text) {
+    memory.remember(
+        user,
+        MemoryRecord.create(
+            id, SCOPE, MemoryType.SEMANTIC, text, Map.of("authority", "HUMAN"), Instant.now()));
+    return memory.journal(service, SCOPE).orElseThrow().stream()
+        .filter(line -> line.recordId().equals(id))
+        .mapToLong(AdmissionJournal.Entry::sequence)
+        .max()
+        .orElseThrow();
+  }
+
   @Test
   void aHiddenIdLeavesTheCallersJournalViewAsAnAbsentIdDoes() {
     var lines = new ArrayList<AdmissionJournal.Entry>();

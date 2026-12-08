@@ -150,4 +150,36 @@ class QueuedConsolidationPlanBoundTest {
     assertThat(openPlans(BOREAS)).extracting(ReviewItem::id).containsExactly(other.id());
     assertThat(store.queuedPlansHeld(BOREAS)).isEqualTo(1);
   }
+
+  /**
+   * Review of #643: queued at one instant, the plans are dropped in the order they were queued, not
+   * by their random item ids, so the plan just queued is never the one dropped.
+   */
+  @Test
+  void atOneInstantTheOldestQueuedIsDroppedAndNeverTheOneJustQueued() {
+    var bound = MemoryStore.QUEUED_PLANS_PER_SEGMENT;
+    var queued = new java.util.ArrayList<ReviewItem>();
+    for (int i = 0; i < bound + 5; i++) {
+      var plan = store.proposePredicateConsolidation(ATLAS, SIGNAL, "same instant #" + i);
+      queued.add(store.queuePredicateConsolidation(plan, NOW));
+      var justQueued = queued.getLast();
+      assertThat(store.reviewItem(ATLAS, justQueued.id()).orElseThrow().status())
+          .as("plan %d, just queued", i)
+          .isEqualTo(ReviewItem.Status.OPEN);
+    }
+    assertThat(openPlans(ATLAS))
+        .extracting(ReviewItem::id)
+        .containsExactlyInAnyOrderElementsOf(
+            queued.subList(5, queued.size()).stream().map(ReviewItem::id).toList());
+  }
+
+  @Test
+  void anotherSegmentIsUntouched() {
+    var other = queue(BOREAS, 0);
+    for (int i = 1; i <= MemoryStore.QUEUED_PLANS_PER_SEGMENT + 2; i++) {
+      queue(ATLAS, i);
+    }
+    assertThat(openPlans(BOREAS)).extracting(ReviewItem::id).containsExactly(other.id());
+    assertThat(store.queuedPlansHeld(BOREAS)).isEqualTo(1);
+  }
 }
