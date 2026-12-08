@@ -99,18 +99,10 @@ public final class AgentTypes {
    * values. The key is also the authored lifecycle's ({@code AuthoredStatus.KEY}, #58), so a write
    * path checks the metadata it is about to store, whichever request field put the value there; a
    * value refused here would otherwise be stored and then reported by the task board as a {@link
-   * Problem}. Types with no constrained field answer empty.
-   */
-  public static java.util.Optional<String> invalidFields(
-      String typeId, java.util.Map<String, String> metadata) {
-    return invalidFields(typeId, metadata, java.util.Map.of());
-  }
-
-  /**
-   * As {@link #invalidFields(String, java.util.Map)}, checking only the fields being set: a field
-   * whose value is the one {@code previous} (the version this one replaces) already holds is not
-   * checked, so a record stored before a rule existed does not make an update that leaves the field
-   * alone fail (review of #643).
+   * Problem}. Types with no constrained field answer empty. Only the fields being set are checked:
+   * a field whose value is the one {@code previous} (the version this one replaces, or an empty
+   * map) already holds is not, so a record stored before a rule existed does not make an update
+   * that leaves the field alone fail (review of #643).
    */
   public static java.util.Optional<String> invalidFields(
       String typeId,

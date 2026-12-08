@@ -196,7 +196,12 @@ class TaskGraphTest {
 
   @Test
   void anUnknownStatusIsReportedAndCountsAsUnfinished() {
-    task("t-1", "Set up CI", "status", "blocked");
+    // Admission refuses a status the board cannot read (#614), so this is a task stored before
+    // that rule, planted through the engine's direct write, which bypasses admission.
+    store.remember(
+        com.integrallis.memory.api.model.MemoryRecord.create(
+            "t-1", SCOPE, AgentTypes.TASK, "Set up CI", Map.of("status", "blocked"), T0),
+        AgentTypesFixture.vector("t-1"));
     task("t-2", "Write the integration tests", "blockedBy", "t-1");
 
     var graph = TaskGraph.of(store.records(SCOPE), NOW);

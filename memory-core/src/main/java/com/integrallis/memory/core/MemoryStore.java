@@ -3326,7 +3326,7 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(settings, "settings");
     Objects.requireNonNull(governor, "governor");
     Objects.requireNonNull(now, "now");
-    requireReadableTypeFields(candidate, closes);
+    requireReadableTypeFields(candidate, closes, access);
 
     AdmissionDecision decision;
     var authority = com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata());
@@ -5908,7 +5908,7 @@ public final class MemoryStore implements AutoCloseable {
       requireOwnedSupersessionMarker(replacement);
       var current = requireCurrent(scope, id, expectedHash, replacement, now, access);
       // Before the old version closes, as every other reason the replacement might be refused.
-      requireReadableTypeFields(replacement, current.id());
+      requireReadableTypeFields(replacement, current.id(), access);
       // Every reason the replacement might not be stored is settled BEFORE the old version is
       // closed (#15). Closing first and admitting second left a refused replacement with the
       // memory retired and nothing in its place, and a duplicate one pointing at an id never
@@ -7013,16 +7013,19 @@ public final class MemoryStore implements AutoCloseable {
    * so the facade, MCP, OKF import and a library caller are held to it as REST is. A field left as
    * the version being replaced holds it ({@code closes}, or the version the candidate's {@link
    * #SUPERSEDES_KEY} names) is not checked, so a task stored before the rule can still be updated.
-   * The engine's direct write ({@link #remember}) is not an admission and is not checked.
+   * The replaced version is read through the caller's access view, so a version it may not read
+   * counts as none. The engine's direct write ({@link #remember}) is not an admission and is not
+   * checked.
    *
    * @throws IllegalArgumentException naming the field and the values it takes
    */
-  private void requireReadableTypeFields(MemoryRecord candidate, String closes) {
+  private void requireReadableTypeFields(
+      MemoryRecord candidate, String closes, CandidateAccess access) {
     var replaced = closes != null ? closes : candidate.metadata().get(SUPERSEDES_KEY);
     var previous =
         replaced == null || replaced.isBlank()
             ? java.util.Map.<String, String>of()
-            : get(candidate.scope(), replaced)
+            : candidate(candidate.scope(), replaced, access)
                 .map(MemoryRecord::metadata)
                 .orElse(java.util.Map.of());
     com.integrallis.memory.core.types.AgentTypes.invalidFields(
@@ -8911,7 +8914,7 @@ public final class MemoryStore implements AutoCloseable {
     if (candidate.metadata().containsKey(SUPERSESSION_PENDING_KEY)) {
       throw new IllegalArgumentException("reserved metadata: " + SUPERSESSION_PENDING_KEY);
     }
-    requireReadableTypeFields(candidate, null);
+    requireReadableTypeFields(candidate, null, access);
     var marked = candidate.withMetadata(SUPERSESSION_PENDING_KEY, "okf-import");
     return gated(
         marked,
