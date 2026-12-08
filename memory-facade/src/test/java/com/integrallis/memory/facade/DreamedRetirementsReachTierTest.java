@@ -139,6 +139,8 @@ class DreamedRetirementsReachTierTest {
           .doesNotContain("second")
           .doesNotHaveDuplicates()
           .containsExactlyInAnyOrder("first", "bike", "chess");
+      // The facade holds its tiers weakly: keep this one reachable throughout.
+      java.lang.ref.Reference.reachabilityFence(tier);
     }
   }
 
@@ -170,6 +172,8 @@ class DreamedRetirementsReachTierTest {
       assertThat(currentSections(memory))
           .extracting(MemoryRecord::content)
           .noneMatch(text -> text.contains("Berlin"));
+      // The facade holds its tiers weakly: keep this one reachable throughout.
+      java.lang.ref.Reference.reachabilityFence(tier);
     }
   }
 
@@ -205,6 +209,8 @@ class DreamedRetirementsReachTierTest {
           .doesNotContain("second")
           .doesNotHaveDuplicates()
           .contains("first", "bike");
+      // The facade holds its tiers weakly: keep this one reachable throughout.
+      java.lang.ref.Reference.reachabilityFence(tier);
     }
   }
 }
