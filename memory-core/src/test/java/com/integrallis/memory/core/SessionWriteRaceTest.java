@@ -167,7 +167,11 @@ class SessionWriteRaceTest {
         work.add(
             () -> {
               for (var k = 0; k < TURNS; k++) {
-                sessions.append(CHAT, MemoryMessage.user("turn " + appender + "-" + k, NOW), NOW);
+                sessions.append(
+                    CHAT,
+                    MemoryMessage.user("turn " + appender + "-" + k, NOW),
+                    NOW,
+                    com.integrallis.memory.api.provenance.Trust.REPORTED);
               }
             });
       }
@@ -195,7 +199,12 @@ class SessionWriteRaceTest {
                 window.remove(0);
               }
               var messages = window.stream().map(text -> MemoryMessage.user(text, NOW)).toList();
-              sessions.replaceMessages(WINDOW, messages, NOW);
+              sessions.replaceMessages(
+                  WINDOW,
+                  messages,
+                  NOW,
+                  turns -> {},
+                  com.integrallis.memory.api.provenance.Trust.REPORTED);
               lastWindow.set(List.copyOf(window));
             }
           });

@@ -49,21 +49,20 @@ class SessionTurnRedactionConformanceTest {
   /** Public methods that apply the redactor to what they are given (name/arity). */
   private static final Set<String> APPLY =
       Set.of(
-          "append/3",
           "append/4",
           "appendTurn/3",
           "appendTurn/4",
-          "setSystemMessage/3",
+          "appendTurn/5",
+          "setSystemMessage/4",
           "hideTurns/4",
           "unmarkTurnFailed/3",
           "showTurn/3",
           "markTurnFailed/3",
-          "recordExchange/4",
+          "recordExchange/5",
           "save/1",
-          "replaceMessages/3",
-          "replaceMessages/4",
-          "saveWindowChange/5",
-          "extendWindow/4",
+          "replaceMessages/5",
+          "saveWindowChange/6",
+          "extendWindow/5",
           "stage/3");
 
   /** Public methods that take such a value but store no text of the caller's, with why. */
@@ -146,15 +145,23 @@ class SessionTurnRedactionConformanceTest {
 
   @Test
   void appendAppendTurnSystemAndExchangeStoreRedactedText() {
-    sessions.append(SESSION, MemoryMessage.user("a hunter2", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("a hunter2", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var turn = sessions.appendTurn(SESSION, MemoryMessage.user("b hunter2", T0), T0);
     sessions.setSystemMessage(
-        SESSION, MemoryMessage.of(MemoryMessage.Role.SYSTEM, "c hunter2", T0), T0);
+        SESSION,
+        MemoryMessage.of(MemoryMessage.Role.SYSTEM, "c hunter2", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.recordExchange(
         SESSION,
         MemoryMessage.user("d hunter2", T0.plusSeconds(1)),
         MemoryMessage.assistant("e hunter2", T0.plusSeconds(2)),
-        T0);
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     assertThat(turn.content()).isEqualTo("b [REDACTED:secret]");
     assertThat(String.join("|", stored())).doesNotContain("hunter2");
@@ -164,15 +171,25 @@ class SessionTurnRedactionConformanceTest {
   @Test
   void windowSavesRedactAndCountOnlyTheTurnsTheyAdd() {
     var first = MemoryMessage.user("a hunter2", T0);
-    sessions.replaceMessages(SESSION, List.of(first), T0);
     sessions.replaceMessages(
-        SESSION, List.of(first, MemoryMessage.assistant("b hunter2", T0.plusSeconds(1))), T0);
+        SESSION,
+        List.of(first),
+        T0,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.replaceMessages(
+        SESSION,
+        List.of(first, MemoryMessage.assistant("b hunter2", T0.plusSeconds(1))),
+        T0,
+        turns -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.saveWindowChange(
         SESSION,
         List.of(),
         List.of(MemoryMessage.user("c hunter2", T0.plusSeconds(2))),
         T0,
-        f -> {});
+        f -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extendWindow(
         SESSION,
         List.of(
@@ -181,7 +198,8 @@ class SessionTurnRedactionConformanceTest {
             MemoryMessage.user("c hunter2", T0.plusSeconds(2)),
             MemoryMessage.assistant("d hunter2", T0.plusSeconds(3))),
         T0,
-        f -> {});
+        f -> {},
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     assertThat(stored())
         .containsExactly(
@@ -195,7 +213,7 @@ class SessionTurnRedactionConformanceTest {
   @Test
   void aTurnNamedByItsUnredactedWordsIsFoundAndNotCounted() {
     var turn = MemoryMessage.user("a hunter2", T0);
-    sessions.append(SESSION, turn, T0);
+    sessions.append(SESSION, turn, T0, com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     assertThat(sessions.markTurnFailed(SESSION, turn, T0)).isTrue();
     assertThat(sessions.unmarkTurnFailed(SESSION, turn, T0)).isTrue();

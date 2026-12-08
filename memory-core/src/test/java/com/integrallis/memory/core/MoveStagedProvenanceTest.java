@@ -87,11 +87,19 @@ class MoveStagedProvenanceTest {
 
   /** The child says something at T0, extracted there; the parent has its own turn at T0. */
   private void stagedInTheChildMovedToTheParent() {
-    sessions.append(CHILD, MemoryMessage.user("I moved to Lisbon.", T0), T0);
+    sessions.append(
+        CHILD,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(CHILD, new TurnExtractor(), T1);
     childIncarnation =
         sessions.get(CHILD, T1).orElseThrow().data().get(WorkingMemorySessions.INCARNATION_KEY);
-    sessions.append(PARENT, MemoryMessage.user("Unrelated words.", T0), T0);
+    sessions.append(
+        PARENT,
+        MemoryMessage.user("Unrelated words.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.moveStaged(CHILD, PARENT, T1);
     sessions.promote(
         PARENT,

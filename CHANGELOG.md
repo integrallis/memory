@@ -4,6 +4,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- LangChain4j and Spring AI conversations can record their writer's trust per turn (#658), as
+  `Memory.append(Principal, ...)` does since #651's review. `MemoryChatMemoryProvider.Builder`,
+  `ConversationCaptureListener.Builder` and `ConversationCaptureAdvisor.Builder` take a
+  `writerTrust`, and `MemoryChatMemoryStore` a constructor argument; each defaults to `REPORTED`,
+  which records nothing, so behaviour is unchanged unless configured. Every adapter write path
+  (chat memory append, system message and replacement insert; store replace, extend and
+  window-change saves; listener append and exchange; advisor append) now goes through new
+  `WorkingMemorySessions` overloads (`appendTurn`, `setSystemMessage`, `replaceMessages`,
+  `extendWindow`, `saveWindowChange`, `recordExchange`) that record it under
+  `wm.turnTrust.<turnId>`. A recorded turn trust can no longer be dropped or raised by a later
+  write (a caller's `save`, or the data an adapter answers for an appended turn): each key keeps
+  the weaker of the stored and written level. The forms without a trust that no shipped surface calls any
+  more are deleted (`append/3`, `extendWindow/4`, `replaceMessages/3` and `/4`,
+  `saveWindowChange/5`, `setSystemMessage/3`, `recordExchange/4`); callers pass `Trust.REPORTED`. Tests: `AdapterWriterTrustTest` (memory-langchain4j,
+  two writers per path, one held `UNTRUSTED`, the user promoting both) and
+  `CaptureWriterTrustTest` (memory-spring-ai).
+
 - New switch `memory.server.retrieval.append-current-version` (`MEMORY_RETRIEVAL_APPEND_CURRENT_VERSION`,
   `MemoryStore.appendCurrentVersion`), off by default and reported on `/api/v1/config` as
   `appendCurrentVersion` (#520, owner decision 2026-12-08). When on, a secured recall that serves a

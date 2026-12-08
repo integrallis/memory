@@ -86,8 +86,16 @@ class SessionSerializationTest {
         sessions.serialized(
             session,
             () -> {
-              sessions.append(session, MemoryMessage.user("one", T0), T0);
-              sessions.append(session, MemoryMessage.user("two", T0), T0);
+              sessions.append(
+                  session,
+                  MemoryMessage.user("one", T0),
+                  T0,
+                  com.integrallis.memory.api.provenance.Trust.REPORTED);
+              sessions.append(
+                  session,
+                  MemoryMessage.user("two", T0),
+                  T0,
+                  com.integrallis.memory.api.provenance.Trust.REPORTED);
               return List.copyOf(heard);
             });
 
@@ -98,7 +106,11 @@ class SessionSerializationTest {
   @Test
   void aReadDoesNotWaitForAWriterHoldingTheSessionLock() throws Exception {
     var session = SEGMENT.withSession("s");
-    sessions.append(session, MemoryMessage.user("hello", T0), T0);
+    sessions.append(
+        session,
+        MemoryMessage.user("hello", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var held = new CountDownLatch(1);
     var release = new CountDownLatch(1);
     try (var pool = Executors.newSingleThreadExecutor()) {
@@ -161,7 +173,13 @@ class SessionSerializationTest {
         .withMessageContaining("session lock order");
     // Inside an exclusion, session calls on the segment run.
     sessions.exclusive(
-        SEGMENT, () -> sessions.append(session, MemoryMessage.user("inside", T0), T0));
+        SEGMENT,
+        () ->
+            sessions.append(
+                session,
+                MemoryMessage.user("inside", T0),
+                T0,
+                com.integrallis.memory.api.provenance.Trust.REPORTED));
     assertThat(heard).containsExactly("inside");
 
     // A session call waits for the exclusion to end.
@@ -183,7 +201,14 @@ class SessionSerializationTest {
                         return null;
                       }));
       excluded.await();
-      var writer = pool.submit(() -> sessions.append(session, MemoryMessage.user("after", T0), T0));
+      var writer =
+          pool.submit(
+              () ->
+                  sessions.append(
+                      session,
+                      MemoryMessage.user("after", T0),
+                      T0,
+                      com.integrallis.memory.api.provenance.Trust.REPORTED));
       Thread.sleep(100);
       assertThat(writer.isDone())
           .as("a session call waits while the segment is excluded")
@@ -198,7 +223,11 @@ class SessionSerializationTest {
   @Test
   void updateKeepsWhatTheChangeDidNotTouchAndRefusesToMoveTheSession() {
     var session = SEGMENT.withSession("s");
-    sessions.append(session, MemoryMessage.user("hello", T0), T0);
+    sessions.append(
+        session,
+        MemoryMessage.user("hello", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.stage(
         session,
         MemoryRecord.create("n-1", session, MemoryType.SEMANTIC, "A note.", Map.of(), T0),

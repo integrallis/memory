@@ -93,6 +93,9 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
   private final Clock clock;
   private final int order;
 
+  /** The trust recorded against each turn this advisor appends (#658). */
+  private final com.integrallis.memory.api.provenance.Trust writerTrust;
+
   /** A user turn this advisor recorded, and where, so a failed call can settle exactly it. */
   private record Recorded(MemoryScope scope, MemoryMessage message) {}
 
@@ -138,6 +141,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     this.clock = Objects.requireNonNull(builder.clock, "clock");
     this.order = builder.order;
     this.capturedElsewhere = builder.capturedElsewhere;
+    this.writerTrust = builder.writerTrust;
   }
 
   public static Builder builder() {
@@ -371,7 +375,7 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
       Map<String, Object> context, MemoryMessage.Role role, String text, Instant at) {
     var scope = scopes.apply(context);
     var message = MemoryMessage.of(role, text, at);
-    sessions.append(scope, message, clock.instant());
+    sessions.append(scope, message, clock.instant(), writerTrust);
     return new Recorded(scope, message);
   }
 
@@ -421,6 +425,8 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
     private Clock clock = Clock.systemUTC();
     private int order = DEFAULT_ORDER;
     private CapturedElsewhere capturedElsewhere;
+    private com.integrallis.memory.api.provenance.Trust writerTrust =
+        com.integrallis.memory.api.provenance.Trust.REPORTED;
 
     public Builder sessions(WorkingMemorySessions sessions) {
       this.sessions = sessions;
@@ -466,6 +472,18 @@ public final class ConversationCaptureAdvisor implements BaseAdvisor {
      */
     public Builder capturedElsewhere(CapturedElsewhere capturedElsewhere) {
       this.capturedElsewhere = Objects.requireNonNull(capturedElsewhere, "capturedElsewhere");
+      return this;
+    }
+
+    /**
+     * The trust the source writing these conversations earns (#658), recorded against each turn
+     * this advisor appends ({@code WorkingMemorySessions.TURN_TRUST_PREFIX}), as the facade's
+     * {@code Memory.append(Principal, ...)} records its writer's: what extraction stages from a
+     * turn below {@code REPORTED} stays held at that level, whoever promotes it. {@code REPORTED}
+     * by default, which records nothing.
+     */
+    public Builder writerTrust(com.integrallis.memory.api.provenance.Trust writerTrust) {
+      this.writerTrust = Objects.requireNonNull(writerTrust, "writerTrust");
       return this;
     }
 

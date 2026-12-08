@@ -163,6 +163,10 @@ public final class ConversationCaptureListener {
   private final Clock clock;
   private final Executor executor;
   private final Mode mode;
+
+  /** The trust recorded against each turn this listener appends (#658). */
+  private final com.integrallis.memory.api.provenance.Trust writerTrust;
+
   private final List<AiServiceListener<?>> listeners;
 
   /** The newest write per session; each write starts when the one before it has finished. */
@@ -192,20 +196,26 @@ public final class ConversationCaptureListener {
 
   private ConversationCaptureListener(Builder builder) {
     if (builder.memory != null) {
-      if (builder.sessions != null || builder.scopes != null) {
+      if (builder.sessions != null || builder.scopes != null || builder.writerTrust != null) {
         throw new IllegalStateException(
-            "A listener built on a MemoryChatMemoryProvider takes its sessions and scope"
-                + " resolution from that provider; do not also set sessions or scopes");
+            "A listener built on a MemoryChatMemoryProvider takes its sessions, scope"
+                + " resolution and writer trust from that provider; do not also set sessions,"
+                + " scopes or writerTrust");
       }
       this.sessions = builder.memory.sessions();
       this.scopes = builder.memory.scopes();
       this.turns = builder.memory.turns();
       this.memory = builder.memory;
+      this.writerTrust = builder.memory.writerTrust();
     } else {
       this.sessions = Objects.requireNonNull(builder.sessions, "sessions");
       this.scopes = Objects.requireNonNull(builder.scopes, "scopes");
       this.turns = null;
       this.memory = null;
+      this.writerTrust =
+          builder.writerTrust == null
+              ? com.integrallis.memory.api.provenance.Trust.REPORTED
+              : builder.writerTrust;
     }
     this.clock = Objects.requireNonNull(builder.clock, "clock");
     this.executor = Objects.requireNonNull(builder.executor, "executor");
@@ -632,7 +642,7 @@ public final class ConversationCaptureListener {
                 scope,
                 () -> {
                   for (var turn : turns) {
-                    sessions.append(scope, turn, now);
+                    sessions.append(scope, turn, now, writerTrust);
                   }
                   return null;
                 }));
@@ -645,7 +655,7 @@ public final class ConversationCaptureListener {
       record(memoryId, answer == null ? List.of() : List.of(answer), now);
       return;
     }
-    enqueue(memoryId, scope -> sessions.recordExchange(scope, question, answer, now));
+    enqueue(memoryId, scope -> sessions.recordExchange(scope, question, answer, now, writerTrust));
   }
 
   /** Resolves the session on the caller's thread and hands the write to the executor. */
@@ -750,6 +760,7 @@ public final class ConversationCaptureListener {
     private Executor executor = VirtualThreads.EXECUTOR;
     private Mode mode;
     private MemoryChatMemoryProvider memory;
+    private com.integrallis.memory.api.provenance.Trust writerTrust;
 
     /**
      * Builds this listener on the {@link MemoryChatMemoryProvider} its AI Service keeps its chat
@@ -795,6 +806,19 @@ public final class ConversationCaptureListener {
     /** Where writes run; one virtual thread per write unless given another. */
     public Builder executor(Executor executor) {
       this.executor = Objects.requireNonNull(executor, "executor");
+      return this;
+    }
+
+    /**
+     * The trust the source writing these conversations earns (#658), recorded against each turn
+     * this listener appends ({@code WorkingMemorySessions.TURN_TRUST_PREFIX}), as the facade's
+     * {@code Memory.append(Principal, ...)} records its writer's: what extraction stages from a
+     * turn below {@code REPORTED} stays held at that level, whoever promotes it. {@code REPORTED}
+     * by default, which records nothing. A listener built on a {@link MemoryChatMemoryProvider}
+     * takes the provider's ({@link MemoryChatMemoryProvider.Builder#writerTrust}) instead.
+     */
+    public Builder writerTrust(com.integrallis.memory.api.provenance.Trust writerTrust) {
+      this.writerTrust = Objects.requireNonNull(writerTrust, "writerTrust");
       return this;
     }
 

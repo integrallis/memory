@@ -78,11 +78,22 @@ class SecretRedactionSwitchTest {
       var session = JORDAN.withSession("s-1");
       var now = Instant.now();
       var first = MemoryMessage.user("my key is " + KEY, now);
-      memory.sessions().replaceMessages(session, List.of(first), now);
       memory
           .sessions()
           .replaceMessages(
-              session, List.of(first, MemoryMessage.assistant("noted", now.plusMillis(1))), now);
+              session,
+              List.of(first),
+              now,
+              turns -> {},
+              com.integrallis.memory.api.provenance.Trust.REPORTED);
+      memory
+          .sessions()
+          .replaceMessages(
+              session,
+              List.of(first, MemoryMessage.assistant("noted", now.plusMillis(1))),
+              now,
+              turns -> {},
+              com.integrallis.memory.api.provenance.Trust.REPORTED);
 
       assertThat(memory.session(SELF, session).orElseThrow().messages())
           .extracting(MemoryMessage::content)

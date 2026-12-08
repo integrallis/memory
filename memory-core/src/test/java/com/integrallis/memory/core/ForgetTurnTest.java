@@ -113,8 +113,16 @@ class ForgetTurnTest {
 
   /** Two turns, extracted turn by turn (the session path's own extractor), promoted. */
   private void twoTurnsExtractedAndPromoted() {
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
-    sessions.append(SESSION, MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(SESSION, new TurnExtractor(), T1);
     promote();
   }
@@ -135,8 +143,16 @@ class ForgetTurnTest {
 
   @Test
   void anExtractorThatNamesNoSourceStillGetsEveryOfferedTurn() {
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
-    sessions.append(SESSION, MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(
         SESSION,
         (messages, now) -> List.of(ExtractedMemory.semantic("Jordan lives in Lisbon.")),
@@ -149,7 +165,11 @@ class ForgetTurnTest {
 
   @Test
   void aSourceTurnTheExtractorWasNotOfferedIsIgnored() {
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(
         SESSION,
         (messages, now) ->
@@ -218,8 +238,16 @@ class ForgetTurnTest {
   @Test
   void aFactFromTwoTurnsIsFlaggedUntilBothAreForgotten() {
     longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
-    sessions.append(SESSION, MemoryMessage.user("Lisbon is home now.", T0.plusSeconds(1)), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("Lisbon is home now.", T0.plusSeconds(1)),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(
         SESSION,
         (messages, now) -> List.of(ExtractedMemory.semantic("Jordan lives in Lisbon.")),
@@ -240,8 +268,16 @@ class ForgetTurnTest {
   /** A staged memory extracted from the turn, not yet promoted, leaves with it. */
   @Test
   void aStagedMemoryFromTheTurnIsDropped() {
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
-    sessions.append(SESSION, MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I bought a red bike.", T0.plusSeconds(1)),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(SESSION, new TurnExtractor(), T1);
 
     var result = forget(SESSION, turnId(0), T2);
@@ -254,7 +290,11 @@ class ForgetTurnTest {
 
   @Test
   void aTurnTheSessionDoesNotHoldIsNotFound() {
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     var result = forget(SESSION, "no-such-turn", T2);
 
@@ -266,7 +306,11 @@ class ForgetTurnTest {
   @Test
   void aCallerStatedDerivedFromIsNotReadByTheCascade() {
     longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var turn = turnId(0);
     longTerm.remember(
         MemoryRecord.create(
@@ -294,12 +338,20 @@ class ForgetTurnTest {
   @Test
   void aReusedSessionIdDoesNotReachAnEarlierIncarnationsFacts() {
     longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(SESSION, new TurnExtractor(), T1);
     promote();
     var earlier = turnId(0);
     sessions.delete(SESSION, T1);
-    sessions.append(SESSION, MemoryMessage.user("Unrelated words.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("Unrelated words.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var again = turnId(0);
     assertThat(again).isEqualTo(earlier);
 
@@ -411,7 +463,11 @@ class ForgetTurnTest {
   @Test
   void anotherAgentsPromotionFromTheSessionIsNotReached() {
     longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
-    sessions.append(SESSION.withAgent("planner"), MemoryMessage.user("I moved to Lisbon.", T0), T0);
+    sessions.append(
+        SESSION.withAgent("planner"),
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(SESSION.withAgent("coder"), new TurnExtractor(), T1);
     promote();
     assertThat(fact("user: I moved to Lisbon.").scope().agentId()).contains("coder");
@@ -468,7 +524,11 @@ class ForgetTurnTest {
   @Test
   void theCallersOwnPromotionFromAUserOpenedSessionIsReached() {
     longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.extractAndStage(SESSION.withAgent("planner"), new TurnExtractor(), T1);
     promote();
 

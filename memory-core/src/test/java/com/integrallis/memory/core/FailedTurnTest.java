@@ -130,11 +130,19 @@ class FailedTurnTest {
   @Test
   void markingKeepsTheTurnMarkedAndOutOfExtractionAndContext() {
     var failed = MemoryMessage.user("I moved to Lisbon.", T0);
-    sessions.append(SESSION, failed, T0);
+    sessions.append(SESSION, failed, T0, com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     assertThat(sessions.markTurnFailed(SESSION, failed, T0)).isTrue();
-    sessions.append(SESSION, MemoryMessage.user("I prefer window seats.", T1), T1);
-    sessions.append(SESSION, MemoryMessage.assistant("Noted.", T1), T1);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I prefer window seats.", T1),
+        T1,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.assistant("Noted.", T1),
+        T1,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     assertThat(transcript())
         .containsExactly(
@@ -148,9 +156,17 @@ class FailedTurnTest {
   @Test
   void theSameWordsAskedEarlierAndAnsweredAreADifferentTurn() {
     var failed = MemoryMessage.user("Where do I live?", T1);
-    sessions.append(SESSION, MemoryMessage.user("Where do I live?", T0), T0);
-    sessions.append(SESSION, MemoryMessage.assistant("Lisbon.", T0), T0);
-    sessions.append(SESSION, failed, T1);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("Where do I live?", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.assistant("Lisbon.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(SESSION, failed, T1, com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     assertThat(sessions.markTurnFailed(SESSION, failed, T1)).isTrue();
 
@@ -166,10 +182,18 @@ class FailedTurnTest {
    */
   @Test
   void whatAPassStagedFromTheFailedTurnIsDiscardedAndItsOtherTurnsAreOfferedAgain() {
-    sessions.append(SESSION, MemoryMessage.user("I prefer window seats.", T0), T0);
-    sessions.append(SESSION, MemoryMessage.assistant("Noted.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I prefer window seats.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.assistant("Noted.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var failed = MemoryMessage.user("I moved to Lisbon.", T1);
-    sessions.append(SESSION, failed, T1);
+    sessions.append(SESSION, failed, T1, com.integrallis.memory.api.provenance.Trust.REPORTED);
     extract(T1);
     assertThat(staged()).containsExactly("I prefer window seats.", "I moved to Lisbon.");
 
@@ -189,10 +213,14 @@ class FailedTurnTest {
    */
   @Test
   void anEarlierPassThatNeverSawTheTurnKeepsWhatItStaged() {
-    sessions.append(SESSION, MemoryMessage.user("I prefer window seats.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I prefer window seats.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     extract(T0);
     var failed = MemoryMessage.user("I moved to Lisbon.", T1);
-    sessions.append(SESSION, failed, T1);
+    sessions.append(SESSION, failed, T1, com.integrallis.memory.api.provenance.Trust.REPORTED);
     extract(T1);
 
     sessions.markTurnFailed(SESSION, failed, T2);
@@ -203,7 +231,11 @@ class FailedTurnTest {
 
   @Test
   void theMarkerThatNamesAPassesTurnsNeverReachesLongTermMemory() {
-    sessions.append(SESSION, MemoryMessage.user("I prefer window seats.", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I prefer window seats.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     extract(T0);
     var staged = sessions.get(SESSION, T0).orElseThrow().staged().getFirst();
     assertThat(staged.metadata()).containsKey(WorkingMemorySessions.EXTRACTED_FROM);
@@ -229,7 +261,7 @@ class FailedTurnTest {
     var failed = MemoryMessage.user("I moved to Lisbon.", T0);
 
     assertThat(sessions.markTurnFailed(SESSION, failed, T0)).isFalse();
-    sessions.append(SESSION, failed, T0);
+    sessions.append(SESSION, failed, T0, com.integrallis.memory.api.provenance.Trust.REPORTED);
     sessions.delete(SESSION, T0);
     assertThat(sessions.markTurnFailed(SESSION, failed, T0)).isFalse();
   }
@@ -238,10 +270,20 @@ class FailedTurnTest {
   @Test
   void aCompletedExchangeUnmarksItsQuestionInPlace() {
     var question = MemoryMessage.user("first", T0);
-    sessions.append(SESSION, question.markFailed(), T0);
-    sessions.append(SESSION, MemoryMessage.user("second", T1).markFailed(), T1);
+    sessions.append(
+        SESSION, question.markFailed(), T0, com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("second", T1).markFailed(),
+        T1,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
 
-    sessions.recordExchange(SESSION, question, MemoryMessage.assistant("one", T2), T2);
+    sessions.recordExchange(
+        SESSION,
+        question,
+        MemoryMessage.assistant("one", T2),
+        T2,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     assertThat(transcript()).containsExactly("USER first", "USER [failed] second", "ASSISTANT one");
   }
@@ -249,7 +291,11 @@ class FailedTurnTest {
   @Test
   void anExchangeWithNoMarkedCopyAppendsBothTurns() {
     sessions.recordExchange(
-        SESSION, MemoryMessage.user("Hi.", T0), MemoryMessage.assistant("Hello.", T0), T0);
+        SESSION,
+        MemoryMessage.user("Hi.", T0),
+        MemoryMessage.assistant("Hello.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     assertThat(transcript()).containsExactly("USER Hi.", "ASSISTANT Hello.");
   }
@@ -307,14 +353,27 @@ class FailedTurnTest {
    */
   @Test
   void savingAHistoryWindowKeepsTheFailedTurnsItDoesNotCarry() {
-    sessions.append(SESSION, MemoryMessage.user("Hi.", T0), T0);
-    sessions.append(SESSION, MemoryMessage.assistant("Hello.", T0), T0);
-    sessions.append(SESSION, MemoryMessage.user("I moved to Lisbon.", T1).markFailed(), T1);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("Hi.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.assistant("Hello.", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("I moved to Lisbon.", T1).markFailed(),
+        T1,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     var window = new ArrayList<>(sessions.get(SESSION, T1).orElseThrow().contextMessages());
     window.add(MemoryMessage.user("Book me to Porto.", T2));
     window.add(MemoryMessage.assistant("Booked.", T2));
-    sessions.replaceMessages(SESSION, window, T2);
+    sessions.replaceMessages(
+        SESSION, window, T2, turns -> {}, com.integrallis.memory.api.provenance.Trust.REPORTED);
 
     assertThat(transcript())
         .containsExactly(
@@ -430,9 +489,13 @@ class FailedTurnTest {
    */
   @Test
   void withdrawingAHiddenTurnDiscardsWhatWasStagedFromIt() {
-    sessions.append(SESSION, MemoryMessage.user("Where do I live?", T0), T0);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("Where do I live?", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var answer = MemoryMessage.assistant("You live in Madrid.", T1);
-    sessions.append(SESSION, answer, T1);
+    sessions.append(SESSION, answer, T1, com.integrallis.memory.api.provenance.Trust.REPORTED);
     extract(T1);
     var stored = sessions.get(SESSION, T1).orElseThrow().messages();
     assertThat(staged()).containsExactly("Where do I live?");
@@ -455,8 +518,16 @@ class FailedTurnTest {
    */
   @Test
   void aPassOfferedATurnHiddenWhileItRanStagesNothing() {
-    sessions.append(SESSION, MemoryMessage.user("Where do I live?", T0), T0);
-    sessions.append(SESSION, MemoryMessage.assistant("You live in Madrid.", T1), T1);
+    sessions.append(
+        SESSION,
+        MemoryMessage.user("Where do I live?", T0),
+        T0,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
+    sessions.append(
+        SESSION,
+        MemoryMessage.assistant("You live in Madrid.", T1),
+        T1,
+        com.integrallis.memory.api.provenance.Trust.REPORTED);
     var answer = sessions.get(SESSION, T1).orElseThrow().messages().get(1);
 
     sessions.extractAndStage(

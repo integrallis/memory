@@ -659,17 +659,11 @@ public final class WorkingMemorySessions {
    * #replaceMessages} for a framework that saves its whole window; both announce each new turn.
    * Callers who assemble and {@link #save} a session directly bypass observation on purpose (bulk
    * import, replication).
-   */
-  public WorkingMemory append(MemoryScope session, MemoryMessage given, Instant now) {
-    return append(session, given, now, com.integrallis.memory.api.provenance.Trust.REPORTED);
-  }
-
-  /**
-   * As {@link #append(MemoryScope, MemoryMessage, Instant)}, recording {@code writerTrust}, the
-   * trust the turn's writer's source earns, against the turn when it is below {@link
-   * com.integrallis.memory.api.provenance.Trust#REPORTED} ({@link #TURN_TRUST_PREFIX}, #651
-   * review): what extraction stages from the turn carries it, so a promotion by someone else does
-   * not release it. A level at or above REPORTED records nothing.
+   *
+   * <p>Records {@code writerTrust}, the trust the turn's writer's source earns, against the turn
+   * when it is below {@link com.integrallis.memory.api.provenance.Trust#REPORTED} ({@link
+   * #TURN_TRUST_PREFIX}, #651 review): what extraction stages from the turn carries it, so a
+   * promotion by someone else does not release it. A level at or above REPORTED records nothing.
    */
   public WorkingMemory append(
       MemoryScope session,
@@ -683,13 +677,9 @@ public final class WorkingMemorySessions {
         session,
         () -> {
           var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
-          var updated = current.append(message).touched(now);
-          if (writerTrust.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0) {
-            var data = new HashMap<>(updated.data());
-            data.put(
-                TURN_TRUST_PREFIX + updated.messages().getLast().turnId(), writerTrust.declared());
-            updated = withData(updated, data);
-          }
+          var appended = current.append(message).touched(now);
+          var updated =
+              withTurnTrust(appended, List.of(appended.messages().getLast()), writerTrust);
           write(updated);
           announce(() -> listener.messageAppended(session, message));
           return updated;
@@ -718,9 +708,27 @@ public final class WorkingMemorySessions {
       MemoryMessage given,
       Instant now,
       java.util.function.BiFunction<MemoryMessage, WorkingMemory, Map<String, String>> data) {
+    return appendTurn(
+        session, given, now, data, com.integrallis.memory.api.provenance.Trust.REPORTED);
+  }
+
+  /**
+   * {@link #appendTurn(MemoryScope, MemoryMessage, Instant, java.util.function.BiFunction)},
+   * recording {@code writerTrust} against the stored turn as {@link #append(MemoryScope,
+   * MemoryMessage, Instant, com.integrallis.memory.api.provenance.Trust)} does (#658): the path a
+   * framework adapter whose writer's source is held appends through. What {@code data} answers
+   * cannot drop or raise it ({@link #TURN_TRUST_PREFIX}).
+   */
+  public MemoryMessage appendTurn(
+      MemoryScope session,
+      MemoryMessage given,
+      Instant now,
+      java.util.function.BiFunction<MemoryMessage, WorkingMemory, Map<String, String>> data,
+      com.integrallis.memory.api.provenance.Trust writerTrust) {
     Objects.requireNonNull(session, "session");
     var message = written(Objects.requireNonNull(given, "message"));
     Objects.requireNonNull(data, "data");
+    Objects.requireNonNull(writerTrust, "writerTrust");
     return serialized(
         session,
         () -> {
@@ -743,10 +751,33 @@ public final class WorkingMemorySessions {
           var appended = current.append(stored);
           var withId = appended.messages().getLast();
           var nextData = Objects.requireNonNull(data.apply(withId, current), "data");
-          write(withData(appended, nextData).touched(now));
+          write(
+              withTurnTrust(withData(appended, nextData), List.of(withId), writerTrust)
+                  .touched(now));
           announce(() -> listener.messageAppended(session, withId));
           return withId;
         });
+  }
+
+  /**
+   * {@code memory} with {@code writerTrust} recorded against each of {@code turns} ({@link
+   * #TURN_TRUST_PREFIX}) when it is below {@link
+   * com.integrallis.memory.api.provenance.Trust#REPORTED}; {@code memory} itself otherwise (#651
+   * review, #658).
+   */
+  private static WorkingMemory withTurnTrust(
+      WorkingMemory memory,
+      java.util.Collection<MemoryMessage> turns,
+      com.integrallis.memory.api.provenance.Trust writerTrust) {
+    if (turns.isEmpty()
+        || writerTrust.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) >= 0) {
+      return memory;
+    }
+    var data = new HashMap<>(memory.data());
+    for (var turn : turns) {
+      data.put(TURN_TRUST_PREFIX + turn.turnId(), writerTrust.declared());
+    }
+    return withData(memory, data);
   }
 
   private static WorkingMemory withData(WorkingMemory memory, Map<String, String> data) {
@@ -768,9 +799,17 @@ public final class WorkingMemorySessions {
    * is put first. A framework's chat memory replaces its system message the same way, keeping one;
    * this keeps it first, where model APIs expect it.
    *
+   * <p>Records {@code writerTrust} against the new system turn as {@link #append(MemoryScope,
+   * MemoryMessage, Instant, com.integrallis.memory.api.provenance.Trust)} does (#658).
+   *
    * @return whether the session changed
    */
-  public boolean setSystemMessage(MemoryScope session, MemoryMessage given, Instant now) {
+  public boolean setSystemMessage(
+      MemoryScope session,
+      MemoryMessage given,
+      Instant now,
+      com.integrallis.memory.api.provenance.Trust writerTrust) {
+    Objects.requireNonNull(writerTrust, "writerTrust");
     var system = written(Objects.requireNonNull(given, "system"));
     if (system.role() != MemoryMessage.Role.SYSTEM) {
       throw new IllegalArgumentException("not a system message: " + system.role());
@@ -801,7 +840,8 @@ public final class WorkingMemorySessions {
             }
           }
           // The replaced system turns are retired: their ids are never given again (#349).
-          write(current.retiring(replaced).withMessages(next).touched(now));
+          var updated = current.retiring(replaced).withMessages(next).touched(now);
+          write(withTurnTrust(updated, List.of(updated.messages().getFirst()), writerTrust));
           announce(() -> listener.messageAppended(session, system));
           return true;
         });
@@ -1417,9 +1457,17 @@ public final class WorkingMemorySessions {
    * (an adapter writes it that way when it starts, because it cannot always learn of a failure),
    * that copy is unmarked in place rather than appended again; otherwise it is appended. New turns
    * are announced to the listener as {@link #append} announces them.
+   *
+   * <p>Records {@code writerTrust} against each turn it appends as {@link #append} does (#658). A
+   * failed copy it unmarks keeps the trust recorded when it was appended.
    */
   public WorkingMemory recordExchange(
-      MemoryScope session, MemoryMessage asked, MemoryMessage answered, Instant now) {
+      MemoryScope session,
+      MemoryMessage asked,
+      MemoryMessage answered,
+      Instant now,
+      com.integrallis.memory.api.provenance.Trust writerTrust) {
+    Objects.requireNonNull(writerTrust, "writerTrust");
     var question = written(Objects.requireNonNull(asked, "question"));
     var answer = answered == null ? null : written(answered);
     return serialized(
@@ -1448,9 +1496,11 @@ public final class WorkingMemorySessions {
             }
           }
           if (!revived) {
-            append(session, question, now);
+            append(session, question, now, writerTrust);
           }
-          return answer == null ? get(session, now).orElseThrow() : append(session, answer, now);
+          return answer == null
+              ? get(session, now).orElseThrow()
+              : append(session, answer, now, writerTrust);
         });
   }
 
@@ -1687,26 +1737,24 @@ public final class WorkingMemorySessions {
    * arrives through a framework's history store counts toward dreaming's every-N-turns trigger as
    * one appended through any other surface does.
    *
+   * <p>{@code beforeWrite} is handed the new turns as they will be stored (with their turn ids), in
+   * order, in the same step under the session's lock and before the session is written (#349): a
+   * framework adapter attributes a new turn to the invocation that added it before any extraction
+   * pass can read it, as {@link #appendTurn(MemoryScope, MemoryMessage, Instant,
+   * java.util.function.BiFunction)} lets it for an appended turn. A turn matched to a stored one is
+   * not new and is not handed over.
+   *
+   * <p>Records {@code writerTrust} against each new turn as {@link #append} does (#658). A turn
+   * matched to a stored one keeps what was recorded when it was stored.
+   *
    * @return the session as stored
-   */
-  public WorkingMemory replaceMessages(
-      MemoryScope scope, List<MemoryMessage> messages, Instant now) {
-    return replaceMessages(scope, messages, now, fresh -> {});
-  }
-
-  /**
-   * {@link #replaceMessages(MemoryScope, List, Instant)}, handing {@code beforeWrite} the new turns
-   * as they will be stored (with their turn ids), in order, in the same step under the session's
-   * lock and before the session is written (#349): a framework adapter attributes a new turn to the
-   * invocation that added it before any extraction pass can read it, as {@link
-   * #appendTurn(MemoryScope, MemoryMessage, Instant, java.util.function.BiFunction)} lets it for an
-   * appended turn. A turn matched to a stored one is not new and is not handed over.
    */
   public WorkingMemory replaceMessages(
       MemoryScope scope,
       List<MemoryMessage> messages,
       Instant now,
-      java.util.function.Consumer<List<MemoryMessage>> beforeWrite) {
+      java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
+      com.integrallis.memory.api.provenance.Trust writerTrust) {
     Objects.requireNonNull(messages, "messages");
     var found = new IdentityHashMap<MemoryMessage, Integer>();
     var incoming = windowed(messages, found);
@@ -1714,6 +1762,7 @@ public final class WorkingMemorySessions {
         scope,
         now,
         beforeWrite,
+        writerTrust,
         found,
         (current, transcript) -> {
           // A failed (#296) or hidden (#349) turn is never in a framework's window, so no message
@@ -1766,6 +1815,8 @@ public final class WorkingMemorySessions {
    * drop each other's turns nor bring a dropped turn back as new. A failed or hidden turn named as
    * evicted is kept: no window carries it.
    *
+   * <p>Records {@code writerTrust} against each turn it adds as {@link #append} does (#658).
+   *
    * @return the session as stored
    */
   public WorkingMemory saveWindowChange(
@@ -1773,7 +1824,8 @@ public final class WorkingMemorySessions {
       java.util.Collection<String> evicted,
       List<MemoryMessage> added,
       Instant now,
-      java.util.function.Consumer<List<MemoryMessage>> beforeWrite) {
+      java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
+      com.integrallis.memory.api.provenance.Trust writerTrust) {
     var gone = java.util.Set.copyOf(Objects.requireNonNull(evicted, "evicted"));
     var found = new IdentityHashMap<MemoryMessage, Integer>();
     var incoming = windowed(Objects.requireNonNull(added, "added"), found);
@@ -1781,6 +1833,7 @@ public final class WorkingMemorySessions {
         scope,
         now,
         beforeWrite,
+        writerTrust,
         found,
         (current, transcript) -> {
           var next = new ArrayList<MemoryMessage>(transcript.size() + incoming.size());
@@ -1839,13 +1892,15 @@ public final class WorkingMemorySessions {
       MemoryScope scope,
       List<MemoryMessage> messages,
       Instant now,
-      java.util.function.Consumer<List<MemoryMessage>> beforeWrite) {
+      java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
+      com.integrallis.memory.api.provenance.Trust writerTrust) {
     var found = new IdentityHashMap<MemoryMessage, Integer>();
     var incoming = windowed(Objects.requireNonNull(messages, "messages"), found);
     return saveWindow(
         scope,
         now,
         beforeWrite,
+        writerTrust,
         found,
         (current, transcript) -> {
           var stored =
@@ -1922,26 +1977,28 @@ public final class WorkingMemorySessions {
       MemoryScope scope,
       Instant now,
       java.util.function.Consumer<List<MemoryMessage>> beforeWrite,
+      com.integrallis.memory.api.provenance.Trust writerTrust,
       Map<MemoryMessage, Integer> found,
       java.util.function.BiFunction<WorkingMemory, List<MemoryMessage>, WindowPlan> plan) {
     Objects.requireNonNull(beforeWrite, "beforeWrite");
+    Objects.requireNonNull(writerTrust, "writerTrust");
     return serialized(
         scope,
         () -> {
           var current = get(scope, now).orElseGet(() -> WorkingMemory.create(scope, now));
           var planned = plan.apply(current, current.messages());
-          var updated =
-              current.retiring(planned.dropped()).withMessages(planned.next()).touched(now);
+          var saved = current.retiring(planned.dropped()).withMessages(planned.next()).touched(now);
           // The stored copies carry the turn ids the session gave them; withMessages keeps order.
           var freshSet = Collections.newSetFromMap(new IdentityHashMap<MemoryMessage, Boolean>());
           freshSet.addAll(planned.fresh());
-          var stored = updated.messages();
+          var stored = saved.messages();
           var freshStored = new ArrayList<MemoryMessage>(planned.fresh().size());
           for (var i = 0; i < planned.next().size(); i++) {
             if (freshSet.contains(planned.next().get(i))) {
               freshStored.add(stored.get(i));
             }
           }
+          var updated = withTurnTrust(saved, freshStored, writerTrust);
           beforeWrite.accept(List.copyOf(freshStored));
           write(updated);
           // Secrets are counted for the turns this save adds (#463), not for a window's old turns.
@@ -2651,6 +2708,16 @@ public final class WorkingMemorySessions {
                 previous == null ? current : previous.session(), memory, messages, staged)));
   }
 
+  /** The weaker of two declared trust levels. */
+  private static String weakerLevel(String a, String b) {
+    return trustOf(a).and(trustOf(b)).declared();
+  }
+
+  private static com.integrallis.memory.api.provenance.Trust trustOf(String level) {
+    return com.integrallis.memory.api.provenance.Trust.of(
+        Map.of(com.integrallis.memory.api.provenance.Trust.TRUST_KEY, level));
+  }
+
   /** {@code memory} with the engine's session data as {@link #write} keeps it (#278). */
   private static WorkingMemory withEngineData(
       WorkingMemory memory, WorkingMemory previous, String forgotten, String moved) {
@@ -2662,6 +2729,18 @@ public final class WorkingMemorySessions {
     data.put(
         INCARNATION_KEY,
         incarnation != null ? incarnation : java.util.UUID.randomUUID().toString());
+    // A turn's recorded writer trust (#651 review, #658) is never dropped or raised by a later
+    // write: a caller's save, or the data a framework adapter answers for an appended turn, could
+    // otherwise release a held author's turn before extraction reads it. Each key keeps the weaker
+    // of what was stored and what is written.
+    for (var entry : prior.entrySet()) {
+      if (entry.getKey().startsWith(TURN_TRUST_PREFIX)) {
+        var written = data.get(entry.getKey());
+        data.put(
+            entry.getKey(),
+            written == null ? entry.getValue() : weakerLevel(entry.getValue(), written));
+      }
+    }
     if (marked == null || marked.isEmpty()) {
       data.remove(FORGOTTEN_TURNS_KEY);
     } else {

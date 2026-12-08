@@ -102,6 +102,9 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
   private final Clock clock;
   private final Executor executor;
 
+  /** The trust recorded against each turn this store writes (#658). */
+  private final com.integrallis.memory.api.provenance.Trust writerTrust;
+
   /** The provider whose invocations this store's saves are attributed to (#349), or null. */
   private final MemoryChatMemoryProvider provider;
 
@@ -117,10 +120,27 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
   /** As above, with the executor the asynchronous methods run their blocking call on. */
   public MemoryChatMemoryStore(
       WorkingMemorySessions sessions, ConversationScope scopes, Clock clock, Executor executor) {
+    this(sessions, scopes, clock, executor, com.integrallis.memory.api.provenance.Trust.REPORTED);
+  }
+
+  /**
+   * As above, recording {@code writerTrust}, the trust the source writing these conversations
+   * earns, against each new turn a save stores ({@code WorkingMemorySessions.TURN_TRUST_PREFIX},
+   * #658), as the facade's {@code Memory.append(Principal, ...)} records its writer's: what
+   * extraction stages from a turn below {@code REPORTED} stays held at that level, whoever promotes
+   * it. The other constructors pass {@code REPORTED}, which records nothing.
+   */
+  public MemoryChatMemoryStore(
+      WorkingMemorySessions sessions,
+      ConversationScope scopes,
+      Clock clock,
+      Executor executor,
+      com.integrallis.memory.api.provenance.Trust writerTrust) {
     this.sessions = Objects.requireNonNull(sessions, "sessions");
     this.scopes = Objects.requireNonNull(scopes, "scopes");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.executor = Objects.requireNonNull(executor, "executor");
+    this.writerTrust = Objects.requireNonNull(writerTrust, "writerTrust");
     this.provider = null;
   }
 
@@ -131,6 +151,7 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     this.scopes = provider.scopes();
     this.clock = provider.clock();
     this.executor = provider.executor();
+    this.writerTrust = provider.writerTrust();
   }
 
   /**
@@ -251,7 +272,7 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     // not drop a staged candidate that was never promoted.
     var scope = scopes.resolve(memoryId);
     if (provider == null) {
-      sessions.replaceMessages(scope, turnsOf(messages, now), now);
+      sessions.replaceMessages(scope, turnsOf(messages, now), now, fresh -> {}, writerTrust);
       return;
     }
     SessionProviders.sweepAll(sessions);
@@ -280,7 +301,7 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
       // apart. Whatever other writers stored is kept; the window is appended, or, when it continues
       // all of what is stored, only its remaining messages. At worst a turn is stored twice; a
       // replacement would delete turns this window was never computed from.
-      sessions.extendWindow(scope, turnsOf(messages, now), now, attribute);
+      sessions.extendWindow(scope, turnsOf(messages, now), now, attribute, writerTrust);
       return;
     }
     // The new turns come back from the save with any system message first, as it stores them.
@@ -312,7 +333,8 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
               reads.stored(read, inStoredOrder.get(i), fresh.get(i).turnId());
             }
           }
-        });
+        },
+        writerTrust);
   }
 
   /**
@@ -369,11 +391,11 @@ public final class MemoryChatMemoryStore implements ChatMemoryStore {
     var now = clock.instant();
     var scope = scopes.resolve(memoryId);
     if (provider == null) {
-      sessions.replaceMessages(scope, turnsOf(messages, now), now);
+      sessions.replaceMessages(scope, turnsOf(messages, now), now, fresh -> {}, writerTrust);
       return;
     }
     SessionProviders.sweepAll(sessions);
-    sessions.replaceMessages(scope, turnsOf(messages, now), now, attribution(scope));
+    sessions.replaceMessages(scope, turnsOf(messages, now), now, attribution(scope), writerTrust);
   }
 
   private static List<MemoryMessage> turnsOf(List<ChatMessage> messages, java.time.Instant now) {
