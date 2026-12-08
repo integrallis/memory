@@ -121,7 +121,7 @@ public final class RenderState {
    * ProjectionWriteBack.DeletionEvidence#INDEX}), where the directory is a temporary copy of the
    * caller's.
    */
-  static Set<String> listed(Map<String, String> files) {
+  public static Set<String> listed(Map<String, String> files) {
     var out = new java.util.HashSet<String>();
     for (var prefix : java.util.List.of("", Projection.HISTORY)) {
       var index = files.get(prefix + Projection.INDEX);
