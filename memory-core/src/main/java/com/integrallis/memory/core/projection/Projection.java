@@ -865,15 +865,25 @@ public final class Projection {
     return "." + fileName + ".~memory-" + token + ".tmp";
   }
 
+  /**
+   * Where {@link #readRegular} runs its opens: daemon platform threads, reused while idle. Never
+   * virtual threads (#624): an open blocked in the kernel pins its carrier, and on a two-CPU Linux
+   * machine a few abandoned opens were enough for every later open, of regular files too, to time
+   * out. A stuck open holds only its own thread here.
+   */
+  private static final java.util.concurrent.ExecutorService OPENS =
+      java.util.concurrent.Executors.newCachedThreadPool(
+          Thread.ofPlatform().daemon().name("memory-projection-open-", 0).factory());
+
   /** How many opens {@link #readRegular} has abandoned, blocked on a FIFO. */
   private static final java.util.concurrent.atomic.AtomicLong ABANDONED_OPENS =
       new java.util.concurrent.atomic.AtomicLong();
 
   /**
    * How many opens {@link #readRegular} has abandoned since the JVM started (#624): each is a
-   * virtual thread left blocked opening a FIFO, either the read-open of a FIFO that was unlinked or
-   * replaced while it waited, or a release open that did not return within its bound, or the
-   * read-open of a read whose caller was interrupted.
+   * daemon platform thread left blocked opening a FIFO, either the read-open of a FIFO that was
+   * unlinked or replaced while it waited, or a release open that did not return within its bound,
+   * or the read-open of a read whose caller was interrupted.
    */
   static long abandonedOpens() {
     return ABANDONED_OPENS.get();
@@ -891,17 +901,17 @@ public final class Projection {
    * As {@link #readRegular(Path)}, running {@code afterCheck} between the type check and the open
    * (a test seam for a file swapped in between). The file read must be the one checked: the same
    * file key after opening, still regular. Opening a FIFO blocks until it has a writer, and Java
-   * opens nothing non-blocking, so the open runs on its own virtual thread; if it has not returned
+   * opens nothing non-blocking, so the open runs on its own platform thread; if it has not returned
    * after a moment and the path is no longer a regular file, the open is released by opening the
    * FIFO for reading and writing and closing it at once, and the read answers null (review round
    * 3).
    *
-   * <p>The caller never waits on a FIFO itself (#624): the release open also runs on a virtual
+   * <p>The caller never waits on a FIFO itself (#624): the release open also runs on a platform
    * thread, with its own bound, so a second FIFO swapped in during the wait cannot block the
    * caller. If the FIFO was unlinked or replaced, nothing can pair with the blocked open any more;
    * it is abandoned, counted in {@link #abandonedOpens()}, and closed should it ever return. Each
-   * such event leaves one virtual thread blocked in the open, which Java gives no way to cancel; a
-   * release open that itself blocks is abandoned and counted the same way.
+   * such event leaves one daemon platform thread blocked in the open, which Java gives no way to
+   * cancel; a release open that itself blocks is abandoned and counted the same way.
    */
   static String readRegular(Path file, Runnable afterCheck) throws IOException {
     java.nio.file.attribute.BasicFileAttributes before;
@@ -926,7 +936,7 @@ public final class Projection {
                 throw new java.io.UncheckedIOException(e);
               }
             },
-            command -> Thread.ofVirtual().start(command));
+            OPENS);
     java.nio.channels.FileChannel channel;
     try {
       channel = opening.get(2, java.util.concurrent.TimeUnit.SECONDS);
@@ -970,7 +980,7 @@ public final class Projection {
 
   /**
    * Releases {@code opening}, blocked opening the FIFO at {@code file} for reading, by opening that
-   * path for reading and writing on a virtual thread, which pairs with the blocked open and writes
+   * path for reading and writing on a platform thread, which pairs with the blocked open and writes
    * nothing. Opening a FIFO for both does not wait for a partner on Linux or macOS; the release is
    * still bounded, so a FIFO that makes it wait cannot hold the caller. An open that has not
    * returned after the release is abandoned, and so is a release open that has not returned.
@@ -991,7 +1001,7 @@ public final class Projection {
                 throw new java.io.UncheckedIOException(e);
               }
             },
-            command -> Thread.ofVirtual().start(command));
+            OPENS);
     try {
       try {
         releasing.get(1, java.util.concurrent.TimeUnit.SECONDS);
