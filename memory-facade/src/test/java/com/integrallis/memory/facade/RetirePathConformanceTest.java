@@ -107,8 +107,9 @@ class RetirePathConformanceTest {
         "own derivation: the store-backed tier's backend, called only for summaries the tier"
             + " derived (re-derived or every source retired), never for a source");
     paths.put(
-        "ClaimTrunk#retireCiting -> MemoryStore#invalidate",
-        "own derivation: trunks the compactor derived, citing a retired source (#267)");
+        "ClaimTrunk#retire -> MemoryStore#invalidate",
+        "own derivation: a trunk the compactor derived, re-derived after a claim it cites was"
+            + " removed or superseded (#267)");
     paths.put(
         "LifecycleMaintenance#applyTtl -> MemoryStore#invalidate",
         "lifecycle: the type's TTL, which a pin bypasses where the type says so");

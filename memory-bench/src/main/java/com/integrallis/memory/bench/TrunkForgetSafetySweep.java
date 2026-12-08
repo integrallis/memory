@@ -61,7 +61,7 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>{@code a-as-today}: nothing happens to trunks; the later rebuild compacts every claim.
  *   <li>{@code b-retire}: every current trunk citing a removed claim is retired ({@link
- *       ClaimTrunk#retireCiting}); the later rebuild is today's.
+ *       TrunkRetirement#retireCiting}); the later rebuild is today's.
  *   <li>{@code c-retire-then-forget-aware-rebuild}: {@code b}'s retirement; the later rebuild skips
  *       claims closed by a removal ({@link ClaimTrunk#removed}).
  *   <li>{@code d-rederive-forget-aware}: each retired trunk is re-derived at once, by the harness,
@@ -266,12 +266,12 @@ public final class TrunkForgetSafetySweep {
       if (removal.equals("delete")) {
         for (var id : shared.removedInOrder()) {
           retiredB.addAll(
-              ClaimTrunk.retireCiting(
+              TrunkRetirement.retireCiting(
                   shared.store(), shared.scope(), List.of(id), shared.removeAt(), WRITER));
         }
       } else {
         retiredB.addAll(
-            ClaimTrunk.retireCiting(
+            TrunkRetirement.retireCiting(
                 shared.store(),
                 shared.scope(),
                 shared.removedInOrder(),
@@ -490,7 +490,7 @@ public final class TrunkForgetSafetySweep {
    */
   private static void rederive(
       Arm d, Prepared p, List<String> ids, String segmentId, int[] counter) {
-    var retired = ClaimTrunk.retireCiting(p.store(), p.scope(), ids, p.removeAt(), WRITER);
+    var retired = TrunkRetirement.retireCiting(p.store(), p.scope(), ids, p.removeAt(), WRITER);
     d.trunksRetiredAtRemoval += retired.size();
     for (var trunkId : retired) {
       var trunk = p.store().get(p.scope(), trunkId).orElseThrow();

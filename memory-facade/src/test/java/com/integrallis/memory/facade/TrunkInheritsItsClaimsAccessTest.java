@@ -317,4 +317,74 @@ class TrunkInheritsItsClaimsAccessTest {
       assertThat(trunks).anySatisfy(trunk -> assertThat(sources(trunk)).containsExactly("open2"));
     }
   }
+
+  @Test
+  void supersedingAClaimALegacyMixedTrunkCitesNeverThrows() {
+    // Review of #645: the supersede path re-derived a trunk over open claims and kim's PRIVATE one
+    // as one record, so the caller's admission threw after its own write had committed, and the
+    // legacy trunk was already retired with no replacement. A trunk the caller may not rewrite in
+    // full is left current, never retired part way.
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      memory.remember(USER, claim("open", "Acme is based in Leeds.", "based-in", "Leeds"));
+      memory.remember(USER, claim("open2", "Acme employs Bob.", "employs", "Bob"));
+      memory.rebuildTrunks(USER, JORDAN, TrunkStrategy.fixed(1), 1, 50, T0);
+      memory.remember(
+          Principal.agent("kim", "acme", "jordan"),
+          claim("k1", "Acme is acquiring Globex.", "acquiring", "Globex")
+              .withAccess(AccessPolicy.ownedBy("kim")));
+      legacyTrunk(memory, List.of("open", "open2", "k1"), AccessPolicy.ownedBy("kim"), "trunk-old");
+
+      var decision =
+          memory.supersede(
+              USER,
+              JORDAN,
+              "open",
+              null,
+              claim("open-v2", "Acme moved to York.", "based-in", "York"));
+
+      assertThat(decision)
+          .isNotInstanceOf(com.integrallis.memory.api.admission.AdmissionDecision.Refused.class);
+      var trunks = currentTrunks(memory, java.time.Instant.now().plusSeconds(60));
+      assertThat(trunks).extracting(MemoryRecord::id).contains("trunk-old");
+      assertThat(trunks)
+          .anySatisfy(trunk -> assertThat(sources(trunk)).contains("open-v2", "open2"));
+    }
+  }
+
+  @Test
+  void aLegacyMixedTrunkTheCallerMayNotRewriteInFullIsNeverRetiredPartWay() {
+    // Review of #645: with the legacy trunk the only one over the open claims, its open group's
+    // replacement would be admitted, and retiring it would drop kim's claim from every trunk. It
+    // stays current, and nothing is written for it.
+    try (var memory = Memory.builder().embedder(EMBEDDER).build()) {
+      memory.remember(USER, claim("open", "Acme is based in Leeds.", "based-in", "Leeds"));
+      memory.remember(USER, claim("open2", "Acme employs Bob.", "employs", "Bob"));
+      memory.rebuildTrunks(USER, JORDAN, TrunkStrategy.fixed(1), 1, 50, T0);
+      memory.remember(
+          Principal.agent("kim", "acme", "jordan"),
+          claim("k1", "Acme is acquiring Globex.", "acquiring", "Globex")
+              .withAccess(AccessPolicy.ownedBy("kim")));
+      legacyTrunk(memory, List.of("open", "open2", "k1"), AccessPolicy.ownedBy("kim"), "trunk-old");
+      for (var trunk : currentTrunks(memory, T0.plusSeconds(2))) {
+        if (!trunk.id().equals("trunk-old")) {
+          memory
+              .engine()
+              .invalidate(
+                  JORDAN,
+                  trunk.id(),
+                  com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                      T0.plusSeconds(2),
+                      com.integrallis.memory.api.temporal.InvalidationReason.SOURCE_RETIRED,
+                      "test",
+                      T0.plusSeconds(2)));
+        }
+      }
+
+      memory.supersede(
+          USER, JORDAN, "open", null, claim("open-v2", "Acme moved to York.", "based-in", "York"));
+
+      var trunks = currentTrunks(memory, java.time.Instant.now().plusSeconds(60));
+      assertThat(trunks).extracting(MemoryRecord::id).containsExactly("trunk-old");
+    }
+  }
 }

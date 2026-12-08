@@ -4,6 +4,32 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A claim trunk written before one of its claims was superseded no longer keeps narrating the
+  superseded value as current (#267). After `Memory.supersede` (the server's `PUT`), a contradicting
+  `remember` (a stated correction), a session promotion, a proposal acceptance or resolution, or an
+  edited projection file, each current trunk citing the closed claim is written again under its
+  anchor, partitioned by access as a rebuild writes it: the superseded claim stays as history with
+  its end time, followed by the current version that replaced it, within the rebuild's claim limit
+  (now recorded on each trunk as `trunkMaxClaims`) (`ClaimTrunk.rederiveSuperseded`; the removal
+  re-derivation adds a cited claim's current successor the same way). The replacements are admitted
+  before the old trunk is retired, which happens only when every access group stands in a current
+  trunk; a trunk with a group the caller may not write, or whose replacement was refused, is left
+  current and logged at WARN, never retired part way. A write that throws part way (an accepted
+  proposal, a projection sync) still re-derives the trunks of what it committed. Every trunk re-derivation, removal or
+  supersession, now runs under one per-segment lock and re-reads each trunk and its claims there,
+  and `Memory.rebuildTrunks` (`POST /trunks`) takes the same lock, so two concurrent writes, or a
+  write beside a rebuild, cannot leave two current trunks for one anchor or a rebuilt trunk
+  narrating a superseded claim as current. A re-derivation that
+  fails after its write (the embedder, an admission) is counted and logged at WARN and never fails
+  the write; on the supersede path the trunk stays current, on the removal path it is still retired.
+  `syncProjection` reports every admission and supersession a file makes to the facade's governor,
+  as other admitting paths do (#561), so a host's consolidation tier is offered an edited or new
+  file's reading, and the version an edit replaced leaves every tier over the segment. Tests:
+  `SupersessionReachesDerivedTest` (supersede, contradiction, promotion, proposal accept and
+  resolve, projection edit, claim limit, a failing derivation, two concurrent supersessions, a
+  rebuild beside a supersession),
+  `TrunkInheritsItsClaimsAccessTest.supersedingAClaimALegacyMixedTrunkCitesNeverThrows` and
+  `TrunkForgetSafetyHttpTest.aSupersededClaimIsNotNarratedAsCurrentByATrunkWrittenBeforeIt`.
 - The broken-server e2e runs no longer share a store (review of #638). The broken runs of a story
   ran one after another on its control run's server. A repeated write of the same text answers the
   existing record's id, so scenario 07's GET-fault run acted on the control run's record, the

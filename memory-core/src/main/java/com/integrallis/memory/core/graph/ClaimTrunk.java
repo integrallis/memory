@@ -104,6 +104,20 @@ public final class ClaimTrunk {
    */
   public static final String TRUST_KEY = com.integrallis.memory.api.provenance.Trust.TRUST_KEY;
 
+  /**
+   * The claim limit of the rebuild that wrote a trunk ({@code memory.server.trunk.max-claims}),
+   * recorded on it so a re-derivation that adds the version a closed claim was superseded into
+   * never grows the trunk past it (review of #645). Carried over to the trunks written in its
+   * place.
+   */
+  public static final String MAX_CLAIMS_KEY = "trunkMaxClaims";
+
+  /**
+   * The limit taken for a trunk written before {@link #MAX_CLAIMS_KEY} was recorded:
+   * memory-server's default {@code memory.server.trunk.max-claims}.
+   */
+  public static final int DEFAULT_MAX_CLAIMS = 40;
+
   private ClaimTrunk() {}
 
   /**
@@ -232,59 +246,6 @@ public final class ClaimTrunk {
   }
 
   /**
-   * Retires every current trunk of the segment whose {@code derivedFrom} names one of {@code
-   * removedIds}, under a {@code SOURCE_RETIRED} claim (E127), whatever the store's derived-source
-   * policy; nothing is deleted. Found through the source-to-derived index, not a scan. Returns the
-   * ids retired, in the order found.
-   */
-  public static List<String> retireCiting(
-      MemoryStore store,
-      MemoryScope scope,
-      java.util.Collection<String> removedIds,
-      Instant at,
-      String writerId) {
-    return retireCiting(
-        store,
-        scope,
-        removedIds,
-        at,
-        writerId,
-        source -> "compacted claim " + source + " was removed");
-  }
-
-  private static List<String> retireCiting(
-      MemoryStore store,
-      MemoryScope scope,
-      java.util.Collection<String> sourceIds,
-      Instant at,
-      String writerId,
-      java.util.function.Function<String, String> provenance) {
-    Objects.requireNonNull(store, "store");
-    Objects.requireNonNull(scope, "scope");
-    Objects.requireNonNull(at, "at");
-    var retired = new LinkedHashSet<String>();
-    for (var source : sourceIds) {
-      for (var derived : store.currentDerivedOf(scope, source)) {
-        if (!TRUNK_TYPE.equals(derived.typeId()) || retired.contains(derived.id())) {
-          continue;
-        }
-        var from = derived.validity().validFrom();
-        var claim =
-            com.integrallis.memory.api.temporal.InvalidationClaim.of(
-                    at.isBefore(from) ? from : at,
-                    com.integrallis.memory.api.temporal.InvalidationReason.SOURCE_RETIRED,
-                    writerId,
-                    at)
-                .withProvenance(provenance.apply(source));
-        if (store.invalidate(derived.scope(), derived.id(), claim)) {
-          retired.add(derived.id());
-        }
-      }
-    }
-    return List.copyOf(retired);
-  }
-
-  /**
    * What {@link #rederiveCiting} did.
    *
    * @param retired the trunks retired: those that cited a removed claim, then those that cited only
@@ -319,7 +280,7 @@ public final class ClaimTrunk {
    * Makes the segment's trunks forget-safe after a removal (#267, E128 arm d, owner decision
    * 2026-11-09). Of {@code ids}, only the claims that were removed ({@link #removed}) count; a
    * superseded or contradicted claim is history and changes nothing here. Every current trunk whose
-   * {@code derivedFrom} names one is retired ({@link #retireCiting}), and then written again under
+   * {@code derivedFrom} names one is retired ({@code SOURCE_RETIRED}), and then written again under
    * the same anchor from its cited claims that pass {@link #notRemoved}, in the same order, through
    * {@code admit}. A trunk left with no claim is not written again.
    *
@@ -356,100 +317,399 @@ public final class ClaimTrunk {
     Objects.requireNonNull(at, "at");
     Objects.requireNonNull(admit, "admit");
     Objects.requireNonNull(mayWrite, "mayWrite");
-    var removedIds = new ArrayList<String>();
-    for (var id : ids) {
-      store.get(scope, id).filter(ClaimTrunk::removed).ifPresent(r -> removedIds.add(r.id()));
+    synchronized (segmentLock(scope)) {
+      var removedIds = new ArrayList<String>();
+      for (var id : ids) {
+        store.get(scope, id).filter(ClaimTrunk::removed).ifPresent(r -> removedIds.add(r.id()));
+      }
+      if (removedIds.isEmpty()) {
+        return Rederived.NONE;
+      }
+      var targets = new LinkedHashMap<String, String>();
+      citing(
+          store,
+          scope,
+          removedIds,
+          targets,
+          source -> "compacted claim " + source + " was removed");
+      var undated = new LinkedHashSet<String>();
+      for (var id : removedIds) {
+        for (var closed : closedBy(store, store.get(scope, id).orElseThrow())) {
+          undated.add(closed.id());
+        }
+      }
+      var cited = new LinkedHashSet<>(targets.keySet());
+      citing(
+          store,
+          scope,
+          undated,
+          targets,
+          source -> "compacted claim " + source + " lost the end time a removed claim gave it");
+      var forEndTime = new LinkedHashSet<>(targets.keySet());
+      forEndTime.removeAll(cited);
+      return rederive(store, scope, targets, forEndTime, true, at, writerId, mayWrite, admit);
     }
-    if (removedIds.isEmpty()) {
-      return Rederived.NONE;
+  }
+
+  /**
+   * Makes the segment's trunks current after claims they cite were superseded, contradicted or
+   * corrected (#267, the supersede path). A trunk written before the supersession narrated the
+   * earlier value as current. Of {@code ids}, only claims that are closed and not removed count; a
+   * removal is {@link #rederiveCiting}'s. Each current trunk citing one is written again under the
+   * same anchor from its cited claims, partitioned by access as {@link #rederiveCiting} writes
+   * them: the superseded claim stays, as history with its end time (E128), and the current version
+   * it was superseded into is added within the trunk's claim limit ({@link #MAX_CLAIMS_KEY}). The
+   * replacements are admitted first and the trunk is retired ({@code SOURCE_RETIRED}) only when
+   * every group stands in a current trunk (admitted, or an exact duplicate of one already current):
+   * a failed or refused admission leaves it current, and what was written for it is retired again.
+   * A trunk with any group the caller may not write is left current too. Either way it is named in
+   * {@link Rederived#leftOut}, never retired part way (review of #645).
+   *
+   * @param ids the memories just closed by a supersession; the others are ignored
+   * @param at when the supersession happened: the retirement's time and the narration's "now"
+   * @param writerId who the retirement claims name
+   * @param mayWrite whether the caller may write a re-derived trunk
+   * @param admit how a re-derived trunk is stored (the facade's secured admission)
+   */
+  public static Rederived rederiveSuperseded(
+      MemoryStore store,
+      MemoryScope scope,
+      java.util.Collection<String> ids,
+      Instant at,
+      String writerId,
+      java.util.function.Predicate<MemoryRecord> mayWrite,
+      java.util.function.Function<
+              MemoryRecord, com.integrallis.memory.api.admission.AdmissionDecision>
+          admit) {
+    Objects.requireNonNull(store, "store");
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(ids, "ids");
+    Objects.requireNonNull(at, "at");
+    Objects.requireNonNull(mayWrite, "mayWrite");
+    Objects.requireNonNull(admit, "admit");
+    synchronized (segmentLock(scope)) {
+      var closed = new ArrayList<String>();
+      for (var id : ids) {
+        store
+            .get(scope, id)
+            .filter(ClaimTrunk::notRemoved)
+            .filter(record -> !current(record))
+            .ifPresent(record -> closed.add(record.id()));
+      }
+      if (closed.isEmpty()) {
+        return Rederived.NONE;
+      }
+      var targets = new LinkedHashMap<String, String>();
+      citing(
+          store, scope, closed, targets, source -> "compacted claim " + source + " was superseded");
+      return rederive(store, scope, targets, Set.of(), false, at, writerId, mayWrite, admit);
     }
-    var retired = new ArrayList<>(retireCiting(store, scope, removedIds, at, writerId));
-    var undated = new LinkedHashSet<String>();
-    for (var id : removedIds) {
-      for (var closed : closedBy(store, store.get(scope, id).orElseThrow())) {
-        undated.add(closed.id());
+  }
+
+  /**
+   * One lock per segment for every re-derivation (review of #645). A re-derivation runs after the
+   * write that caused it, outside the store's lock; without this, two supersessions of claims one
+   * trunk cites could each retire and rewrite it (two current trunks), or a trunk read before c2 ->
+   * c3 committed could be written narrating c2 as current. Under the lock each trunk is found
+   * through the index, and its claims read, only after the previous re-derivation has written. It
+   * holds within one process, which is the store's one writer.
+   */
+  private static final java.util.concurrent.ConcurrentHashMap<String, Object> SEGMENT_LOCKS =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  private static Object segmentLock(MemoryScope scope) {
+    return SEGMENT_LOCKS.computeIfAbsent(scope.segment().segmentKey(), key -> new Object());
+  }
+
+  /**
+   * Runs {@code work} holding the segment's trunk lock, the one every re-derivation holds (review
+   * of #645): a rebuild ({@code POST /trunks}) runs under it, so a re-derivation beside it waits
+   * for the rebuild's trunks and then re-derives those, rather than finding the trunks the rebuild
+   * retired and the rebuild then writing a trunk over claims superseded meanwhile. Reentrant.
+   */
+  public static <T> T underSegmentLock(MemoryScope scope, java.util.function.Supplier<T> work) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(work, "work");
+    synchronized (segmentLock(scope)) {
+      return work.get();
+    }
+  }
+
+  private static boolean current(MemoryRecord record) {
+    return record.validity().isOpenValidity() && record.validity().isCurrentRecord();
+  }
+
+  /** Adds each current trunk citing one of {@code sources} to {@code targets}, with its cause. */
+  private static void citing(
+      MemoryStore store,
+      MemoryScope scope,
+      java.util.Collection<String> sources,
+      Map<String, String> targets,
+      java.util.function.Function<String, String> provenance) {
+    for (var source : sources) {
+      for (var derived : store.currentDerivedOf(scope, source)) {
+        if (TRUNK_TYPE.equals(derived.typeId())) {
+          targets.putIfAbsent(derived.id(), provenance.apply(source));
+        }
       }
     }
-    var forEndTime =
-        retireCiting(
-            store,
-            scope,
-            undated,
-            at,
-            writerId,
-            source -> "compacted claim " + source + " lost the end time a removed claim gave it");
-    retired.addAll(forEndTime);
+  }
+
+  private static boolean retire(
+      MemoryStore store, MemoryRecord trunk, Instant at, String writerId, String provenance) {
+    var from = trunk.validity().validFrom();
+    var claim =
+        com.integrallis.memory.api.temporal.InvalidationClaim.of(
+                at.isBefore(from) ? from : at,
+                com.integrallis.memory.api.temporal.InvalidationReason.SOURCE_RETIRED,
+                writerId,
+                at)
+            .withProvenance(provenance);
+    return store.invalidate(trunk.scope(), trunk.id(), claim);
+  }
+
+  /**
+   * The current version a closed claim was superseded into, following {@link
+   * MemoryStore#SUPERSEDED_BY_KEY} within the claim's segment and owning agent (another agent's
+   * version is never pulled into a trunk over this one); empty when none is current or the chain
+   * reaches a removed version.
+   */
+  private static java.util.Optional<MemoryRecord> currentSuccessorOf(
+      MemoryStore store, MemoryRecord claim) {
+    var seen = new java.util.HashSet<String>(List.of(claim.id()));
+    var cursor = claim;
+    while (!current(cursor)) {
+      var next = cursor.metadata().get(MemoryStore.SUPERSEDED_BY_KEY);
+      if (next == null || next.isBlank() || !seen.add(next)) {
+        return java.util.Optional.empty();
+      }
+      var found = store.get(claim.scope(), next);
+      if (found.isEmpty() || removed(found.get()) || !sameOwner(found.get(), claim)) {
+        return java.util.Optional.empty();
+      }
+      cursor = found.get();
+    }
+    return cursor == claim ? java.util.Optional.empty() : java.util.Optional.of(cursor);
+  }
+
+  /**
+   * Same segment and same owning agent (or none); a session the version was promoted from aside.
+   */
+  private static boolean sameOwner(MemoryRecord a, MemoryRecord b) {
+    return a.scope().segment().equals(b.scope().segment())
+        && a.scope().agentId().equals(b.scope().agentId());
+  }
+
+  private static int maxClaimsOf(MemoryRecord trunk) {
+    try {
+      return Integer.parseInt(
+          trunk.metadata().getOrDefault(MAX_CLAIMS_KEY, String.valueOf(DEFAULT_MAX_CLAIMS)));
+    } catch (NumberFormatException unreadable) {
+      return DEFAULT_MAX_CLAIMS;
+    }
+  }
+
+  /**
+   * A trunk's replacements, one per access group, and the lines for groups the caller may not
+   * write.
+   */
+  private record Replacements(List<MemoryRecord> records, List<String> leftOut, int unreadable) {}
+
+  private static Replacements replacements(
+      MemoryStore store,
+      MemoryRecord trunk,
+      Instant at,
+      java.util.function.Predicate<MemoryRecord> mayWrite,
+      int[] claimsRead) {
+    var scope = trunk.scope();
+    var kept = new LinkedHashMap<String, MemoryRecord>();
+    for (var source : com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk)) {
+      claimsRead[0]++;
+      store.get(scope, source).filter(ClaimTrunk::notRemoved).ifPresent(c -> kept.put(c.id(), c));
+    }
+    // The version each closed claim was superseded into, within the rebuild's claim limit.
+    var limit = maxClaimsOf(trunk);
+    for (var claim : List.copyOf(kept.values())) {
+      if (kept.size() >= limit) {
+        break;
+      }
+      currentSuccessorOf(store, claim).ifPresent(next -> kept.putIfAbsent(next.id(), next));
+    }
+    var records = new ArrayList<MemoryRecord>();
+    var leftOut = new ArrayList<String>();
+    var unreadable = 0;
+    if (kept.isEmpty()) {
+      return new Replacements(records, leftOut, unreadable);
+    }
+    var anchor = key(trunk.metadata().getOrDefault(ANCHOR_KEY, ""));
+    // Partitioned by audience as a rebuild partitions them (review of #630, #633): one trunk per
+    // group, each carrying that group's access (AccessPolicy.narrowest, #477, #451, #628).
+    var byGroup =
+        new LinkedHashMap<com.integrallis.memory.api.security.AccessPolicy, List<MemoryRecord>>();
+    for (var claim : kept.values()) {
+      byGroup
+          .computeIfAbsent(
+              com.integrallis.memory.api.security.AccessPolicy.group(
+                  claim.access(), scope.scopeId()),
+              group -> new ArrayList<>())
+          .add(claim);
+    }
+    for (var group : byGroup.values()) {
+      var access =
+          com.integrallis.memory.api.security.AccessPolicy.narrowest(
+              group.stream().map(MemoryRecord::access).toList(), scope.scopeId());
+      if (access.admitsNoOne()) {
+        unreadable++;
+        continue;
+      }
+      var replacement =
+          toRecord(
+                  describe(anchor, group, at, claim -> shownEnd(store, claim)),
+                  scope,
+                  "trunk-" + java.util.UUID.randomUUID(),
+                  at)
+              .withAccess(access)
+              .withMetadata(MAX_CLAIMS_KEY, String.valueOf(limit));
+      if (!mayWrite.test(replacement)) {
+        leftOut.add(
+            "trunk "
+                + trunk.id()
+                + ": claims "
+                + group.stream().map(MemoryRecord::id).toList()
+                + " of access "
+                + access
+                + " got no replacement, since its admission would refuse it for the caller"
+                + " (access, attachment, ownership or PII policy)");
+        continue;
+      }
+      records.add(replacement);
+    }
+    return new Replacements(records, leftOut, unreadable);
+  }
+
+  /**
+   * Re-derives each target trunk still current, under the segment's lock. For a removal every
+   * target is retired first, whatever happens to its replacement, so no trunk keeps narrating what
+   * was removed; groups the caller may not write get none. For a supersession nothing is retired
+   * unless every group can be written, and the replacements are admitted before the trunk is
+   * retired; one admitted before a later one failed is retired again, so the trunk stays the only
+   * current one.
+   */
+  private static Rederived rederive(
+      MemoryStore store,
+      MemoryScope scope,
+      Map<String, String> targets,
+      Set<String> forEndTime,
+      boolean removal,
+      Instant at,
+      String writerId,
+      java.util.function.Predicate<MemoryRecord> mayWrite,
+      java.util.function.Function<
+              MemoryRecord, com.integrallis.memory.api.admission.AdmissionDecision>
+          admit) {
+    var retired = new ArrayList<String>();
     var written = new ArrayList<String>();
     var leftOut = new ArrayList<String>();
     var notAdmitted = 0;
-    var claimsRead = 0;
-    for (var trunkId : retired) {
-      var trunk = store.get(scope, trunkId).orElseThrow();
-      var kept = new ArrayList<MemoryRecord>();
-      for (var source : com.integrallis.memory.api.model.Derivation.sourceIdsOf(trunk)) {
-        claimsRead++;
-        store.get(scope, source).filter(ClaimTrunk::notRemoved).ifPresent(kept::add);
+    var claimsRead = new int[1];
+    var trunks = new ArrayList<MemoryRecord>();
+    for (var target : targets.entrySet()) {
+      var trunk = store.get(scope, target.getKey()).filter(ClaimTrunk::current);
+      if (trunk.isEmpty()) {
+        continue; // retired by a re-derivation that ran first
       }
-      if (kept.isEmpty()) {
-        continue;
-      }
-      var anchor = key(trunk.metadata().getOrDefault(ANCHOR_KEY, ""));
-      // The re-derived trunk restates the claims it keeps, partitioned by access as a rebuild
-      // partitions them (review of #630): one trunk per group, each carrying that group's access
-      // (AccessPolicy.narrowest, #477, #451, #628).
-      var byGroup =
-          new LinkedHashMap<com.integrallis.memory.api.security.AccessPolicy, List<MemoryRecord>>();
-      for (var claim : kept) {
-        byGroup
-            .computeIfAbsent(
-                // By audience (#633), as a rebuild groups them.
-                com.integrallis.memory.api.security.AccessPolicy.group(
-                    claim.access(), trunk.scope().scopeId()),
-                group -> new ArrayList<>())
-            .add(claim);
-      }
-      for (var entry : byGroup.entrySet()) {
-        var group = entry.getValue();
-        var access =
-            com.integrallis.memory.api.security.AccessPolicy.narrowest(
-                group.stream().map(MemoryRecord::access).toList(), trunk.scope().scopeId());
-        if (access.admitsNoOne()) {
-          // A group no one can read: counted as not admitted, as a refused replacement is.
-          notAdmitted++;
-          continue;
+      if (removal) {
+        if (retire(store, trunk.get(), at, writerId, target.getValue())) {
+          retired.add(trunk.get().id());
+          trunks.add(trunk.get());
         }
-        var replacement =
-            toRecord(
-                    describe(anchor, group, at, claim -> shownEnd(store, claim)),
-                    trunk.scope(),
-                    "trunk-" + java.util.UUID.randomUUID(),
-                    at)
-                .withAccess(access);
-        if (!mayWrite.test(replacement)) {
-          leftOut.add(
-              "trunk "
-                  + trunkId
-                  + ": claims "
-                  + group.stream().map(MemoryRecord::id).toList()
-                  + " of access "
-                  + access
-                  + " got no replacement, since its admission would refuse it for the caller"
-                  + " (access, attachment, ownership or PII policy)");
-          // A group the caller may not write (a trunk from before #630 over its claims and
-          // another owner's): left out, counted as not admitted, never refused part way. The
-          // trunk citing the removed claim is still retired, since it restates what was removed.
-          notAdmitted++;
-          continue;
-        }
-        if (admit.apply(replacement)
-            instanceof com.integrallis.memory.api.admission.AdmissionDecision.Admitted) {
-          written.add(replacement.id());
-        } else {
-          notAdmitted++;
-        }
+      } else {
+        trunks.add(trunk.get());
       }
     }
-    return new Rederived(retired, forEndTime.size(), written, notAdmitted, claimsRead, leftOut);
+    for (var trunk : trunks) {
+      var plan = replacements(store, trunk, at, mayWrite, claimsRead);
+      notAdmitted += plan.unreadable();
+      leftOut.addAll(plan.leftOut());
+      if (removal) {
+        notAdmitted += plan.leftOut().size();
+        for (var replacement : plan.records()) {
+          if (admit.apply(replacement)
+              instanceof com.integrallis.memory.api.admission.AdmissionDecision.Admitted) {
+            written.add(replacement.id());
+          } else {
+            notAdmitted++;
+          }
+        }
+        continue;
+      }
+      if (!plan.leftOut().isEmpty()) {
+        leftOut.add("trunk " + trunk.id() + " left current: the caller may not rewrite all of it");
+        continue;
+      }
+      var mine = new ArrayList<String>();
+      var uncovered = 0;
+      try {
+        for (var replacement : plan.records()) {
+          var decision = admit.apply(replacement);
+          if (decision instanceof com.integrallis.memory.api.admission.AdmissionDecision.Admitted) {
+            mine.add(replacement.id());
+          } else {
+            notAdmitted++;
+            // An exact duplicate is a current trunk that already narrates the group, so its claims
+            // stay covered; any other answer (a refusal) leaves them in no trunk.
+            if (!(decision
+                instanceof com.integrallis.memory.api.admission.AdmissionDecision.ExactDuplicate)) {
+              uncovered++;
+            }
+          }
+        }
+      } catch (RuntimeException failed) {
+        unwind(store, scope, mine, trunk, at, writerId, "failed part way");
+        throw failed;
+      }
+      if (uncovered > 0 || plan.records().isEmpty()) {
+        // Retired only when every group stands in a current trunk: a refused group would leave
+        // its claims in none, so the trunk stays current and what was written for it is retired.
+        unwind(store, scope, mine, trunk, at, writerId, "left a group with no trunk");
+        leftOut.add(
+            "trunk "
+                + trunk.id()
+                + " left current: "
+                + uncovered
+                + " of its groups' replacements were not admitted");
+        continue;
+      }
+      written.addAll(mine);
+      if (retire(store, trunk, at, writerId, targets.get(trunk.id()))) {
+        retired.add(trunk.id());
+      }
+    }
+    var retiredForEndTime = (int) retired.stream().filter(forEndTime::contains).count();
+    return new Rederived(retired, retiredForEndTime, written, notAdmitted, claimsRead[0], leftOut);
+  }
+
+  /** Retires the replacements {@code written} for {@code trunk}, which is left current. */
+  private static void unwind(
+      MemoryStore store,
+      MemoryScope scope,
+      List<String> written,
+      MemoryRecord trunk,
+      Instant at,
+      String writerId,
+      String why) {
+    for (var id : written) {
+      store
+          .get(scope, id)
+          .ifPresent(
+              replacement ->
+                  retire(
+                      store,
+                      replacement,
+                      at,
+                      writerId,
+                      "re-derivation of trunk " + trunk.id() + " " + why));
+    }
   }
 
   /**

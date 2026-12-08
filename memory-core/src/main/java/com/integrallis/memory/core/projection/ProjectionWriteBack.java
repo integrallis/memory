@@ -170,17 +170,22 @@ public final class ProjectionWriteBack {
    * @param view whose reach every admission, supersession and retirement acts with
    * @param snapshot the scope as the caller may read it, taken before the changes are read and
    *     again for the re-render
+   * @param governor what every admission and supersession a file makes is reported to, as every
+   *     other admitting path reports (#561): a host's consolidation tier sees an edit or a
+   *     contradicting new file this way (#267)
    */
   public record Caller(
       java.util.function.UnaryOperator<MemoryRecord> admissible,
       java.util.function.Consumer<MemoryRecord> retirable,
       com.integrallis.memory.core.MemoryStore.CandidateAccess view,
-      java.util.function.Supplier<Snapshot> snapshot) {
+      java.util.function.Supplier<Snapshot> snapshot,
+      com.integrallis.memory.api.admission.MemoryGovernor governor) {
     public Caller {
       Objects.requireNonNull(admissible, "admissible");
       Objects.requireNonNull(retirable, "retirable");
       Objects.requireNonNull(view, "view");
       Objects.requireNonNull(snapshot, "snapshot");
+      Objects.requireNonNull(governor, "governor");
     }
 
     /** No checks beyond the engine's, the whole scope readable, acting with {@code view}. */
@@ -194,7 +199,8 @@ public final class ProjectionWriteBack {
           view,
           () ->
               new Snapshot(
-                  store.records(scope), store.journalEntries(scope), store.constructionOf(scope)));
+                  store.records(scope), store.journalEntries(scope), store.constructionOf(scope)),
+          com.integrallis.memory.api.admission.MemoryGovernor.none());
     }
   }
 
@@ -606,7 +612,12 @@ public final class ProjectionWriteBack {
     }
     var decision =
         store.admit(
-            record, embedder.embed(record.content()), settings, d -> {}, now, caller.view());
+            record,
+            embedder.embed(record.content()),
+            settings,
+            caller.governor(),
+            now,
+            caller.view());
     return switch (decision) {
       case AdmissionDecision.Refused refused ->
           new Change(path, id, Kind.REFUSED, refused.reason());
@@ -819,7 +830,7 @@ public final class ProjectionWriteBack {
               candidate,
               embedder.embed(candidate.content()),
               settings,
-              d -> {},
+              caller.governor(),
               now,
               writerOf(authority, path),
               caller.view());

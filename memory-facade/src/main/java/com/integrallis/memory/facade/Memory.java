@@ -263,6 +263,7 @@ public final class Memory implements AutoCloseable {
         decision -> {
           observer.onAdmission(decision);
           cadence.admitted(decision);
+          noteSuperseded(decision);
         };
     // Acceptance writes through the same secured store, embedder, settings and governor as
     // remember and supersede (#29): a proposal is never applied around them.
@@ -352,14 +353,17 @@ public final class Memory implements AutoCloseable {
    * system's own.
    */
   public AdmissionDecision remember(Principal who, MemoryRecord record, long readEpoch) {
-    return secured.admit(
+    return superseding(
         who,
-        heldAsWriter(who, record),
-        embedder::embed,
-        admission,
-        governor,
-        clock.instant(),
-        readEpoch);
+        () ->
+            secured.admit(
+                who,
+                heldAsWriter(who, record),
+                embedder::embed,
+                admission,
+                governor,
+                clock.instant(),
+                readEpoch));
   }
 
   /**
@@ -371,8 +375,16 @@ public final class Memory implements AutoCloseable {
    */
   public AdmissionDecision remember(
       Principal who, MemoryRecord record, AdmissionSettings settings) {
-    return secured.admit(
-        who, heldAsWriter(who, record), embedder::embed, settings, governor, clock.instant());
+    return superseding(
+        who,
+        () ->
+            secured.admit(
+                who,
+                heldAsWriter(who, record),
+                embedder::embed,
+                settings,
+                governor,
+                clock.instant()));
   }
 
   /**
@@ -382,14 +394,17 @@ public final class Memory implements AutoCloseable {
    */
   public AdmissionDecision remember(
       Principal who, MemoryRecord record, AdmissionSettings settings, long readEpoch) {
-    return secured.admit(
+    return superseding(
         who,
-        heldAsWriter(who, record),
-        embedder::embed,
-        settings,
-        governor,
-        clock.instant(),
-        readEpoch);
+        () ->
+            secured.admit(
+                who,
+                heldAsWriter(who, record),
+                embedder::embed,
+                settings,
+                governor,
+                clock.instant(),
+                readEpoch));
   }
 
   /**
@@ -1163,17 +1178,22 @@ public final class Memory implements AutoCloseable {
       String expectedHash,
       MemoryRecord replacement,
       long readEpoch) {
-    return secured.supersede(
+    return superseding(
         who,
-        scope,
-        id,
-        expectedHash,
-        heldAsWriter(who, replacement),
-        embedder::embed,
-        admission,
-        governor,
-        clock.instant(),
-        readEpoch);
+        () -> {
+          noteClosed(scope, id);
+          return secured.supersede(
+              who,
+              scope,
+              id,
+              expectedHash,
+              heldAsWriter(who, replacement),
+              embedder::embed,
+              admission,
+              governor,
+              clock.instant(),
+              readEpoch);
+        });
   }
 
   /**
@@ -1192,16 +1212,210 @@ public final class Memory implements AutoCloseable {
    */
   public AdmissionDecision supersede(
       Principal who, MemoryScope scope, String id, String expectedHash, MemoryRecord replacement) {
-    return secured.supersede(
+    return superseding(
         who,
+        () -> {
+          noteClosed(scope, id);
+          return secured.supersede(
+              who,
+              scope,
+              id,
+              expectedHash,
+              heldAsWriter(who, replacement),
+              embedder::embed,
+              admission,
+              governor,
+              clock.instant());
+        });
+  }
+
+  /**
+   * The claims closed by a supersession on this thread while a write runs ({@link #superseding}),
+   * by scope: a contradiction the governor saw, or the version a {@link #supersede} replaced. Null
+   * when no write is collecting.
+   */
+  private final ThreadLocal<java.util.Map<MemoryScope, java.util.Set<String>>> closedByWrite =
+      new ThreadLocal<>();
+
+  /**
+   * Claims admitted on this thread while a write runs ({@link #superseding}), by scope: after the
+   * write, a claim of the same subject and predicate that names one as its {@code supersededBy} was
+   * closed by it, whichever path closed it (an accepted dreaming proposal or a promotion supersedes
+   * through the engine, not through {@link #supersede}).
+   */
+  private final ThreadLocal<java.util.Map<MemoryScope, java.util.Set<String>>> admittedByWrite =
+      new ThreadLocal<>();
+
+  /** Notes what an admission closed, or may have closed, for {@link #superseding} (#267). */
+  private void noteSuperseded(AdmissionDecision decision) {
+    if (decision instanceof AdmissionDecision.Contradicts contradicts) {
+      noteClosed(contradicts.candidate().scope(), contradicts.invalidatedId());
+    }
+    var admitted = admittedByWrite.get();
+    var candidate = decision.candidate();
+    if (admitted != null
+        && !(decision instanceof AdmissionDecision.Refused)
+        && candidate
+            .metadata()
+            .containsKey(com.integrallis.memory.core.graph.ClaimGraph.SUBJECT_KEY)
+        && candidate
+            .metadata()
+            .containsKey(com.integrallis.memory.core.graph.ClaimGraph.PREDICATE_KEY)) {
+      admitted
+          .computeIfAbsent(candidate.scope(), s -> new java.util.LinkedHashSet<>())
+          .add(candidate.id());
+    }
+  }
+
+  /** The claims of {@code scope} closed in favour of one of {@code admitted}. */
+  private java.util.Set<String> closedInFavourOf(
+      MemoryScope scope, java.util.Set<String> admitted) {
+    var closed = new java.util.LinkedHashSet<String>();
+    try {
+      for (var id : admitted) {
+        engine
+            .get(scope, id)
+            .ifPresent(
+                claim -> {
+                  for (var earlier : engine.withClaimKeyOf(claim)) {
+                    if (!earlier.id().equals(id)
+                        && id.equals(earlier.metadata().get(MemoryStore.SUPERSEDED_BY_KEY))
+                        && !(earlier.validity().isOpenValidity()
+                            && earlier.validity().isCurrentRecord())) {
+                      closed.add(earlier.id());
+                    }
+                  }
+                });
+      }
+    } catch (RuntimeException failed) {
+      // Read after a write that already happened, possibly in a finally: never thrown over it.
+      trunkDerivationFailures.incrementAndGet();
+      System.getLogger(Memory.class.getName())
+          .log(
+              System.Logger.Level.WARNING,
+              "finding the claims a write superseded in "
+                  + scope.segmentKey()
+                  + " failed: "
+                  + failed);
+    }
+    return closed;
+  }
+
+  private void noteClosed(MemoryScope scope, String id) {
+    var closed = closedByWrite.get();
+    if (closed != null) {
+      closed.computeIfAbsent(scope, s -> new java.util.LinkedHashSet<>()).add(id);
+    }
+  }
+
+  /**
+   * Runs {@code write} as {@code who}, then makes current again every trunk citing a claim the
+   * write superseded (#267, {@link ClaimTrunk#rederiveSuperseded}): re-derived after the write
+   * returns, holding no lock of the store, admitted as the caller like a removal's re-derived
+   * trunks. A nested write leaves the work to the outermost one. A version the write did not in
+   * fact close (a refusal, an unchanged text) is skipped there.
+   */
+  private <T> T superseding(Principal who, java.util.function.Supplier<T> write) {
+    if (closedByWrite.get() != null) {
+      return write.get();
+    }
+    var closed = new java.util.LinkedHashMap<MemoryScope, java.util.Set<String>>();
+    var admitted = new java.util.LinkedHashMap<MemoryScope, java.util.Set<String>>();
+    closedByWrite.set(closed);
+    admittedByWrite.set(admitted);
+    try {
+      return write.get();
+    } finally {
+      closedByWrite.remove();
+      admittedByWrite.remove();
+      // In a finally (review of #645): a multi-step write that throws part way (an accepted
+      // proposal, a projection sync) has committed its earlier steps, and the trunks citing what
+      // those closed are re-derived before the failure reaches the caller. A version noted but not
+      // in fact closed is skipped there; the re-derivation itself never throws (deriveTrunks).
+      admitted.forEach(
+          (scope, ids) ->
+              closed
+                  .computeIfAbsent(scope, s -> new java.util.LinkedHashSet<>())
+                  .addAll(closedInFavourOf(scope, ids)));
+      closed.forEach((scope, ids) -> trunksSuperseded(who, scope, List.copyOf(ids)));
+    }
+  }
+
+  /** {@link ClaimTrunk#rederiveSuperseded} for {@code ids}, as the caller (#267). */
+  private void trunksSuperseded(Principal who, MemoryScope scope, List<String> ids) {
+    var now = clock.instant();
+    deriveTrunks(
         scope,
-        id,
-        expectedHash,
-        heldAsWriter(who, replacement),
-        embedder::embed,
-        admission,
-        governor,
-        clock.instant());
+        "a supersession",
+        readEpoch ->
+            ClaimTrunk.rederiveSuperseded(
+                engine,
+                scope,
+                ids,
+                now,
+                MemoryStore.DERIVATION_WRITER,
+                // The question admission asks, whole (#633): access, attachment, ownership, PII.
+                trunk -> secured.mayAdmitDerived(engineToken, who, trunk),
+                trunk -> admitTrunk(who, trunk, now, readEpoch)));
+  }
+
+  /** A re-derived trunk, admitted on the engine's path for the caller (CONSOLIDATION, #22). */
+  private AdmissionDecision admitTrunk(
+      Principal who, MemoryRecord trunk, java.time.Instant now, long readEpoch) {
+    return secured.admitDerived(
+        engineToken, who, trunk, embedder::embed, DERIVED_RECORDS, governor, now, readEpoch);
+  }
+
+  private final java.util.concurrent.atomic.AtomicLong trunkDerivationFailures =
+      new java.util.concurrent.atomic.AtomicLong();
+
+  /** Trunk re-derivations that failed after the write that caused them (review of #645). */
+  long trunkDerivationFailures() {
+    return trunkDerivationFailures.get();
+  }
+
+  /**
+   * Runs a trunk re-derivation that follows a write which already succeeded, the one place both the
+   * removal and the supersede paths contain it (review of #645). The segment's erasure epoch is
+   * captured before the trunks' claims are read (#317, #340); an erasure in between drops the
+   * derivation ({@link #followOnDropped}). Any other failure (the embedder, an admission refusal)
+   * is counted ({@link #trunkDerivationFailures}) and logged at WARN, never thrown at the caller of
+   * the write: on the supersede path the trunk stays current, on the removal path it was retired
+   * first ({@link ClaimTrunk#rederiveCiting}). Trunks the caller may not write are logged at WARN.
+   */
+  private void deriveTrunks(
+      MemoryScope scope,
+      String after,
+      java.util.function.LongFunction<ClaimTrunk.Rederived> derive) {
+    var log = System.getLogger(Memory.class.getName());
+    var readEpoch = engine.erasureEpoch(scope);
+    try {
+      var done = derive.apply(readEpoch);
+      // What the caller may not write got no trunk (review 3 of #630): said, not dropped.
+      for (var line : done.leftOut()) {
+        log.log(
+            System.Logger.Level.WARNING,
+            "trunk re-derivation in {0}: {1}",
+            scope.segmentKey(),
+            line);
+      }
+    } catch (MemoryStore.StaleErasureEpochException erased) {
+      followOnDropped.incrementAndGet();
+      log.log(
+          System.Logger.Level.DEBUG,
+          "trunk re-derivation for {0} dropped: the segment was erased while it ran",
+          scope.segmentKey());
+    } catch (RuntimeException failed) {
+      trunkDerivationFailures.incrementAndGet();
+      log.log(
+          System.Logger.Level.WARNING,
+          "trunk re-derivation after "
+              + after
+              + " in "
+              + scope.segmentKey()
+              + " failed; the write stands: "
+              + failed);
+    }
   }
 
   /**
@@ -1273,53 +1487,19 @@ public final class Memory implements AutoCloseable {
     }
     var now = clock.instant();
     retireFromTiers(scope, ids);
-    // Captured before the trunks' claims are read (#317, #340).
-    var readEpoch = engine.erasureEpoch(scope);
-    try {
-      var done =
-          ClaimTrunk.rederiveCiting(
-              engine,
-              scope,
-              ids,
-              now,
-              MemoryStore.DERIVATION_WRITER,
-              // Checked before any trunk is retired, so a replacement the caller may not write is
-              // left out, never refused part way (review 2 of #630). The question admission asks,
-              // whole (#633): a read-only attachment, an ownership rule or a PII REJECT refused the
-              // replacement only after the trunk it replaces was retired.
-              trunk -> secured.mayAdmitDerived(engineToken, who, trunk),
-              // A trunk is the engine's derivation (CONSOLIDATION, derivedFrom its claims):
-              // admitted on
-              // the engine's path, for the caller.
-              trunk ->
-                  secured.admitDerived(
-                      engineToken,
-                      who,
-                      trunk,
-                      embedder::embed,
-                      DERIVED_RECORDS,
-                      governor,
-                      now,
-                      readEpoch));
-      // What the caller may not write got no trunk (review 3 of #630): said, not dropped.
-      for (var line : done.leftOut()) {
-        System.getLogger(Memory.class.getName())
-            .log(
-                System.Logger.Level.WARNING,
-                "trunk re-derivation in {0}: {1}",
-                scope.segmentKey(),
-                line);
-      }
-    } catch (MemoryStore.StaleErasureEpochException erased) {
-      // A follow-on derivation of the caller's removal, which already succeeded (#317): the
-      // segment was erased while the trunks were re-derived, so they are dropped, not the request.
-      followOnDropped.incrementAndGet();
-      System.getLogger(Memory.class.getName())
-          .log(
-              System.Logger.Level.DEBUG,
-              "trunk re-derivation for {0} dropped: the segment was erased while it ran",
-              scope.segmentKey());
-    }
+    deriveTrunks(
+        scope,
+        "a removal",
+        readEpoch ->
+            ClaimTrunk.rederiveCiting(
+                engine,
+                scope,
+                ids,
+                now,
+                MemoryStore.DERIVATION_WRITER,
+                // The question admission asks, whole (#633): access, attachment, ownership, PII.
+                trunk -> secured.mayAdmitDerived(engineToken, who, trunk),
+                trunk -> admitTrunk(who, trunk, now, readEpoch)));
   }
 
   private final List<com.integrallis.memory.store.embedded.FileDocumentStore> fileStores;
@@ -1416,6 +1596,20 @@ public final class Memory implements AutoCloseable {
       int maxClaims,
       Instant now) {
     requireCurates(who, scope, "rebuild trunks");
+    // Under the segment's trunk lock, as every re-derivation is (review of #645): a supersession
+    // committed while the rebuild reads its claims is re-derived over the rebuild's trunks once
+    // the rebuild has written them, so no rebuilt trunk narrates a superseded claim as current.
+    return ClaimTrunk.underSegmentLock(
+        scope, () -> rebuildTrunksLocked(who, scope, strategy, maxHops, maxClaims, now));
+  }
+
+  private List<String> rebuildTrunksLocked(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.core.graph.TrunkStrategy strategy,
+      int maxHops,
+      int maxClaims,
+      Instant now) {
     // Retired at `now`, the instant the new trunks start at, not at the clock's later reading: a
     // trunk still valid at its successor's start is that successor's exact duplicate, so a rebuild
     // over unchanged claims would admit nothing and leave no trunk current.
@@ -1480,6 +1674,7 @@ public final class Memory implements AutoCloseable {
       }
       var record =
           ClaimTrunk.toRecord(trunk, scope, "trunk-" + java.util.UUID.randomUUID(), now)
+              .withMetadata(ClaimTrunk.MAX_CLAIMS_KEY, String.valueOf(maxClaims))
               .withAccess(access);
       if (!secured.mayAdmitDerived(engineToken, who, record)) {
         // A trunk the curator may not write (all of an entity's claims private to another owner,
@@ -2232,7 +2427,7 @@ public final class Memory implements AutoCloseable {
    * is applied. Each change is written through the path a direct write takes, as the caller.
    */
   public ProposalReview.Acceptance acceptProposal(Principal who, MemoryScope scope, String id) {
-    return review.accept(who, scope, id);
+    return superseding(who, () -> review.accept(who, scope, id));
   }
 
   /**
@@ -2764,7 +2959,7 @@ public final class Memory implements AutoCloseable {
         engine.reviewItems(scope, com.integrallis.memory.api.review.ReviewItem.Status.OPEN)) {
       if (item.id().equals(itemId)
           && item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL) {
-        return review.resolve(who, scope, item, action, authority, reason);
+        return superseding(who, () -> review.resolve(who, scope, item, action, authority, reason));
       }
       if (item.id().equals(itemId)
           && item.kind()
@@ -2977,18 +3172,50 @@ public final class Memory implements AutoCloseable {
                       .map(entries -> visibleLines(who, segment, entries, readable)),
                   // As projection(who, scope) renders it (#55), so both write the same index.md.
                   engine.constructionOf(segment));
-            });
-    var report =
-        com.integrallis.memory.core.projection.ProjectionWriteBack.apply(
-            engine,
-            scope,
-            dir,
-            embedder,
-            admission,
-            clock.instant(),
-            com.integrallis.memory.api.provenance.WriteAuthority.FILE_EDIT,
-            caller,
-            evidence);
+            },
+            // Every edit and new file reaches the governor as any admission does (#561), so a
+            // host's tier sees a contradicting file, and a contradiction is noted for the trunks.
+            governor);
+    var supersededBefore = new java.util.ArrayList<String>();
+    com.integrallis.memory.core.projection.ProjectionWriteBack.Report report;
+    try {
+      report =
+          superseding(
+              who,
+              () -> {
+                com.integrallis.memory.core.projection.ProjectionWriteBack.Report applied;
+                try {
+                  applied =
+                      com.integrallis.memory.core.projection.ProjectionWriteBack.apply(
+                          engine,
+                          scope,
+                          dir,
+                          embedder,
+                          admission,
+                          clock.instant(),
+                          com.integrallis.memory.api.provenance.WriteAuthority.FILE_EDIT,
+                          caller,
+                          evidence);
+                } catch (java.io.IOException failed) {
+                  throw new java.io.UncheckedIOException(failed);
+                }
+                // An edited file superseded the record it rendered (#267): its trunks are
+                // re-derived after the write, as a supersede's are.
+                for (var change :
+                    applied.of(
+                        com.integrallis.memory.core.projection.ProjectionWriteBack.Kind
+                            .SUPERSEDED)) {
+                  noteClosed(segment, change.recordId());
+                  supersededBefore.add(change.recordId());
+                }
+                return applied;
+              });
+    } catch (java.io.UncheckedIOException failed) {
+      throw failed.getCause();
+    }
+    // The version an edit replaced leaves every tier over the segment, as an update's does on the
+    // server (#276): no section keeps condensing it beside its new reading.
+    retireFromTiers(segment, supersededBefore);
     sourcesRemoved(
         who,
         segment,
@@ -3175,31 +3402,41 @@ public final class Memory implements AutoCloseable {
       com.integrallis.memory.api.provenance.WriteAuthority unstated) {
     requireWritable(who, session, "promote session");
     // The checks and the promotion are one step on the session (#305), so a memory staged after
-    // the checks cannot be promoted without them.
-    return sessions.serialized(
-        session,
-        () -> {
-          // Promotion admits through the engine, so the isolation policy is applied here to each
-          // staged memory (#83): its components, and whose it is.
-          for (var staged :
-              sessions.get(session, clock.instant()).map(WorkingMemory::staged).orElse(List.of())) {
-            secured.requireComponents(staged.scope(), staged.id());
-            secured.requireOwnsOrShared(who, staged.scope(), "promote memory " + staged.id());
-          }
-          // Admitted as the caller (#469 review): a promoted memory is compared only with what
-          // the caller may write, so a coder's promotion never closes the planner's claim.
-          return sessions.promote(
-              session,
-              embedder,
-              admission,
-              governor,
-              clock.instant(),
-              true,
-              unstated,
-              // Held as the writer's source is (#651), as a remember is.
-              writerTrustFor(who, session),
-              secured.viewOf(who));
-        });
+    // the checks cannot be promoted without them. A trunk citing a claim the promotion superseded
+    // is re-derived after it, outside the session's lock (#267).
+    return superseding(
+        who,
+        () ->
+            sessions.serialized(
+                session,
+                () -> {
+                  // Promotion admits through the engine, so the isolation policy is applied here to
+                  // each
+                  // staged memory (#83): its components, and whose it is.
+                  for (var staged :
+                      sessions
+                          .get(session, clock.instant())
+                          .map(WorkingMemory::staged)
+                          .orElse(List.of())) {
+                    secured.requireComponents(staged.scope(), staged.id());
+                    secured.requireOwnsOrShared(
+                        who, staged.scope(), "promote memory " + staged.id());
+                  }
+                  // Admitted as the caller (#469 review): a promoted memory is compared only with
+                  // what
+                  // the caller may write, so a coder's promotion never closes the planner's claim.
+                  return sessions.promote(
+                      session,
+                      embedder,
+                      admission,
+                      governor,
+                      clock.instant(),
+                      true,
+                      unstated,
+                      // Held as the writer's source is (#651), as a remember is.
+                      writerTrustFor(who, session),
+                      secured.viewOf(who));
+                }));
   }
 
   // ------------------------------------------------------------------

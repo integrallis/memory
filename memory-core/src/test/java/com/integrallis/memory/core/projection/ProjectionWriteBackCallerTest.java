@@ -110,7 +110,8 @@ class ProjectionWriteBackCallerTest {
                 new ProjectionWriteBack.Snapshot(
                     store.records(ProjectionScenario.SCOPE),
                     store.journalEntries(ProjectionScenario.SCOPE),
-                    store.constructionOf(ProjectionScenario.SCOPE)));
+                    store.constructionOf(ProjectionScenario.SCOPE)),
+            com.integrallis.memory.api.admission.MemoryGovernor.none());
     Files.delete(dir.resolve("parking-rule.md"));
 
     var report =
@@ -164,7 +165,8 @@ class ProjectionWriteBackCallerTest {
                         .filter(record -> !record.id().equals(hidden))
                         .toList(),
                     java.util.Optional.empty(),
-                    store.constructionOf(ProjectionScenario.SCOPE)));
+                    store.constructionOf(ProjectionScenario.SCOPE)),
+            com.integrallis.memory.api.admission.MemoryGovernor.none());
     var first =
         ProjectionWriteBack.apply(
             store,
