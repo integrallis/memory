@@ -4,6 +4,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A removal whose tier re-derivation fails leaves no current summary over the removed text
+  (review of #609). The contained failure only read the tier back from the store, which kept every
+  current section, so a forget or deletion whose section, arc or global re-derivation failed
+  answered success while the old summary kept serving the removed text. The tier now closes, under
+  `SOURCE_RETIRED` and highest level first, every current section, arc and global that restates a
+  removed record, following the summaries it names whether current or not, and rebuilds its state
+  from the store, so what they held is condensed again by its next derivation
+  (`Consolidation.retireCiting`, no summariser call). When that fails, or the host cannot build a
+  tier the removal must reach, the call fails as before #609. Tests:
+  `ForgetUnderFailingTierReviewTest` (forget and deletion, failing at each level; recovery; a tier
+  that cannot be built).
+
 - An accepted dream proposal that closes a record now reaches the consolidation tiers, and a tier
   failure on a removal path no longer fails the call (#609). A dreamed duplicate merge (`SUPERSEDE`
   with a survivor) and a dreamed `INVALIDATE` closed their target without telling the tiers, so the

@@ -784,6 +784,99 @@ public final class Consolidation {
     return background(() -> onSourcesRetiredLocked(memoryIds, now));
   }
 
+  /**
+   * Closes every current summary that still restates a record of {@code memoryIds} that is no
+   * longer current, then reads the tier back from the store (#609). For a host whose {@link
+   * #onSourcesRetired} (or {@link #onFolded}, {@link #onUnfolded}) failed part way, typically the
+   * summariser failing while a section, arc or global was re-derived: the removal has committed,
+   * but a section over the removed record may still be current, or a section was replaced and the
+   * arc or global over the old one was not. Nothing here calls the summariser.
+   *
+   * <p>A summary restates a record when the record is among its {@code derivedFrom}, or among the
+   * {@code derivedFrom} of a summary it names, followed down whether or not that summary is still
+   * current: an arc over a section a failed re-derivation already replaced still carries the old
+   * section's text. Each is closed {@code SOURCE_RETIRED}, the highest level first (globals, then
+   * arcs, then sections), as the start-up sweep closes (#630), so a retirement that stops part way
+   * never leaves a summary current over one it already closed. The tier's state is then rebuilt
+   * from the store, which puts what the closed summaries held, and is still current, back in
+   * pending, to be condensed again by the next derivation.
+   *
+   * @return the ids of the summaries closed, highest level first
+   */
+  public List<String> retireCiting(java.util.Collection<String> memoryIds, Instant now) {
+    Objects.requireNonNull(memoryIds, "memoryIds");
+    Objects.requireNonNull(now, "now");
+    return locked(
+        () -> {
+          var removed = new java.util.HashSet<String>();
+          for (var id : memoryIds) {
+            if (!isCurrent(id)) {
+              removed.add(id);
+            }
+          }
+          var closed = new ArrayList<String>();
+          if (!removed.isEmpty()) {
+            var records = backend.records();
+            var byId = new java.util.HashMap<String, MemoryRecord>();
+            records.forEach(record -> byId.put(record.id(), record));
+            var memo = new java.util.HashMap<String, Boolean>();
+            for (var level : List.of(GLOBAL_TYPE, ARC_TYPE, SECTION_TYPE)) {
+              for (var record : records) {
+                if (record.typeId().equals(level)
+                    && isCurrent(record)
+                    && restates(record, removed, byId, memo, new java.util.HashSet<>())) {
+                  closed.add(record.id());
+                }
+              }
+            }
+            for (var id : closed) {
+              backend.invalidate(
+                  id,
+                  InvalidationClaim.of(now, InvalidationReason.SOURCE_RETIRED, writerId, now)
+                      .withProvenance(
+                          "restated a retired record its re-derivation failed to leave out (#609)"));
+            }
+          }
+          // Rebuilt from the store when the lock is released, as after an erasure.
+          resetPending = true;
+          return List.copyOf(closed);
+        });
+  }
+
+  /** Whether {@code summary} restates one of {@code removed}, through the summaries it names. */
+  private static boolean restates(
+      MemoryRecord summary,
+      java.util.Set<String> removed,
+      Map<String, MemoryRecord> byId,
+      Map<String, Boolean> memo,
+      java.util.Set<String> visiting) {
+    var known = memo.get(summary.id());
+    if (known != null) {
+      return known;
+    }
+    var found = false;
+    if (visiting.add(summary.id())) {
+      for (var memberId : derivedFrom(summary)) {
+        if (removed.contains(memberId)) {
+          found = true;
+          break;
+        }
+        var member = byId.get(memberId);
+        // Only the tier's own levels are followed: a compaction summary a section condenses is a
+        // source, and restating what it folded is what it is for.
+        if (member != null
+            && (member.typeId().equals(SECTION_TYPE) || member.typeId().equals(ARC_TYPE))
+            && restates(member, removed, byId, memo, visiting)) {
+          found = true;
+          break;
+        }
+      }
+      visiting.remove(summary.id());
+    }
+    memo.put(summary.id(), found);
+    return found;
+  }
+
   private List<String> onSourcesRetiredLocked(java.util.Collection<String> memoryIds, Instant now) {
     // Read before the retirement drops the copies from the tier: the survivors the tier must hold
     // in their place (#532, #567).

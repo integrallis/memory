@@ -1787,8 +1787,8 @@ public final class Memory implements AutoCloseable {
    * Hands memories retired by curation or by a removal to every consolidation tier over the segment
    * ({@link com.integrallis.memory.core.consolidation.Consolidation#onSourcesRetired}): a section
    * that condensed one is re-derived without it, and a merged copy's current survivor stands in for
-   * it (#532, #567). The tiers a removal reaches are built first, and a failure there is contained
-   * ({@link #eachRemovalTier}).
+   * it (#532, #567). The tiers a removal reaches are built first; see {@link #eachRemovalTier} for
+   * what a failure does.
    */
   private void retireFromTiers(MemoryScope scope, java.util.Collection<String> ids) {
     if (ids.isEmpty()) {
@@ -1806,12 +1806,19 @@ public final class Memory implements AutoCloseable {
    * removal, the tier still reads the section as condensing the removed record and re-derives it
    * when the removal reaches it.
    *
-   * <p>The removal has committed by the time this runs, so a failure here (the summariser failing
-   * while a section is re-derived, or the host failing to build a tier) never becomes the removal's
-   * answer, and never stops the curation stages after it (#609): it is contained, counted ({@link
-   * #tierRemovalFailures()}) and logged, and the failing tier reads its state back from the store
-   * ({@link com.integrallis.memory.core.consolidation.Consolidation#resync}), so a derivation it
-   * left half done is not built on. The other tiers are still told.
+   * <p>The removal has committed by the time this runs. When a tier's step fails (the summariser
+   * failing while a section, arc or global is re-derived), the failure is counted ({@link
+   * #tierRemovalFailures()}) and logged, and the tier closes every current summary that still
+   * restates a removed record and rebuilds its state from the store ({@link
+   * com.integrallis.memory.core.consolidation.Consolidation#retireCiting}), which calls no
+   * summariser. Nothing then serves the removed text, so the failure does not become the call's
+   * answer and the curation stages after it still run (#609); what the closed summaries held is
+   * condensed again by the tier's next derivation. The other tiers are still told.
+   *
+   * <p>When the removed text cannot be shown gone, the call fails as it did before #609, after
+   * every tier has been told: when that retirement itself fails, or when the host fails to build a
+   * tier the removal must reach, so that a summary over the removed record may still be current.
+   * The first such failure is thrown, the others added to it as suppressed.
    */
   private void eachRemovalTier(
       MemoryScope scope,
@@ -1831,11 +1838,13 @@ public final class Memory implements AutoCloseable {
               record ->
                   scopes.add(record.scope().agentId().map(segment::withAgent).orElse(segment)));
     }
+    RuntimeException unresolved = null;
     for (var built : scopes) {
       try {
         tierBuilder.accept(built);
       } catch (RuntimeException failed) {
         tierRemovalFailed(segment, "building the tier of " + built.segmentKey(), failed);
+        unresolved = firstOf(unresolved, failed);
       }
     }
     for (var tier : tiersOf(segment)) {
@@ -1844,12 +1853,25 @@ public final class Memory implements AutoCloseable {
       } catch (RuntimeException failed) {
         tierRemovalFailed(segment, "re-deriving after a removal", failed);
         try {
-          tier.resync();
-        } catch (RuntimeException resyncFailed) {
-          tierRemovalFailed(segment, "reading the tier back from the store", resyncFailed);
+          tier.retireCiting(ids, clock.instant());
+        } catch (RuntimeException retireFailed) {
+          retireFailed.addSuppressed(failed);
+          tierRemovalFailed(segment, "closing the summaries over the removal", retireFailed);
+          unresolved = firstOf(unresolved, retireFailed);
         }
       }
     }
+    if (unresolved != null) {
+      throw unresolved;
+    }
+  }
+
+  private static RuntimeException firstOf(RuntimeException first, RuntimeException next) {
+    if (first == null) {
+      return next;
+    }
+    first.addSuppressed(next);
+    return first;
   }
 
   /** Counts and logs a tier step that failed after the removal it followed had committed. */
@@ -1872,7 +1894,9 @@ public final class Memory implements AutoCloseable {
    * How many consolidation tier steps failed after the removal they followed had committed (#609):
    * a re-derivation after a deletion, a forget, a deduplication, a maintenance retirement, a
    * compaction fold or an accepted proposal's closure, or the host building the tier such a removal
-   * must reach. Each was contained: the removal stood and the call went on.
+   * must reach. The removal stood each time. A tier whose step failed closed every summary still
+   * restating the removal and the call went on; when that could not be done, or the tier could not
+   * be built, the call failed.
    */
   public long tierRemovalFailures() {
     return tierRemovalFailures.get();
