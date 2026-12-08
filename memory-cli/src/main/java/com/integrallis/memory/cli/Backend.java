@@ -336,12 +336,15 @@ public interface Backend extends AutoCloseable {
    * and the file's path as writer, and the directory is rendered again as the principal may read
    * the scope. A directory not yet rendered (absent or empty) is rendered.
    *
+   * @param allowMassRetract confirms a sync retracting more than the server's unconfirmed bound
+   *     ({@code allowMassRetract} on {@code POST /api/v1/projection/sync}, #623); the embedded
+   *     store has no such bound and ignores it
    * @return {@code changes}, one map per changed file ({@code path}, {@code recordId}, {@code
    *     kind}, {@code detail}), in path order
-   * @throws CliException conflict (4) when the server's write path is off, or {@code dir} holds
-   *     files a projection does not
+   * @throws CliException conflict (4) when the server's write path is off, the server refuses a
+   *     mass retraction, or {@code dir} holds files a projection does not
    */
-  java.util.Map<String, Object> syncProjection(java.nio.file.Path dir);
+  java.util.Map<String, Object> syncProjection(java.nio.file.Path dir, boolean allowMassRetract);
 
   // ------------------------------------------------------------------ scoped forget (#85)
 

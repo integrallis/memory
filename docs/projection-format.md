@@ -253,7 +253,11 @@ is then `file:<path> (<AUTHORITY>)`.
 2026-12-06), so the `index.md` on disk says what some render wrote, not what this machine's did: a
 teammate's commit, or a forged line, can list any record. Each render therefore records the record
 files it left in place, current and closed, in a hidden state file at the projection's root,
-`.~memory-rendered` (one relative path per line, after a `#` comment line). It is local state:
+`.~memory-rendered` (a `#` comment line, a `directory: ` line naming the projection directory's
+absolute real path, then one relative path per line). A state file whose recorded directory is not
+the one being synced (copied with the directory, committed from another checkout, or left behind
+when the directory moved) is ignored, so it counts no deletion until that directory's own first
+sync. It is local state:
 `memory init` adds `.memory/.~memory-rendered` to `.gitignore`, and it must never be committed. A
 sync on this machine counts a missing file as deleted only when that file lists it. A directory with
 no state file, such as a fresh clone or a projection rendered before #623, counts no deletion: the
@@ -266,7 +270,10 @@ no state of this machine's, so the server reads the `index.md` it is sent as the
 detail is `retracted: listed in index.md, file missing`. A remote `memory sync` sends only the index
 lines naming a file its own last sync wrote (by its local `.~memory-rendered`, which it rewrites
 from each answer), so a committed line retracts nothing there either, and a fresh clone sends none.
-A REST caller other than the command line is trusted for the index it sends.
+A REST caller other than the command line is trusted for the index it sends, within a bound: a
+body whose index lists more than 10 record files missing from `files` is refused with 409 unless it
+carries `"allowMassRetract": true`, which `memory sync --allow-mass-retract` sends. The bound is the
+server's; an embedded sync has none, since there a deletion counts only against the local state.
 
 **The directory is untrusted input** (review of #606). The whole directory is read and checked
 before anything is admitted: a file or directory outside the format refuses the sync with nothing

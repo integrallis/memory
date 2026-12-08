@@ -177,6 +177,37 @@ class ProjectionRenderStateTest {
     assertThat(second.of(Kind.RETRACTED)).extracting(c -> c.recordId()).containsExactly("a-note");
   }
 
+  /**
+   * The state file names the directory it was written for (owner decision 2026-12-07): a copy of it
+   * in another directory, the state file included, counts no deletion there until that directory's
+   * own first render.
+   */
+  @Test
+  void aStateFileCopiedToAnotherDirectoryCountsNoDeletion() throws IOException {
+    var copy = root.resolve("copy");
+    Files.createDirectories(copy.resolve("history"));
+    try (var files = Files.walk(dir)) {
+      for (var file : files.filter(Files::isRegularFile).toList()) {
+        Files.copy(file, copy.resolve(dir.relativize(file)));
+      }
+    }
+    assertThat(copy.resolve(RenderState.FILE)).exists();
+    assertThat(RenderState.read(copy)).isEmpty();
+    Files.delete(copy.resolve("a-note.md"));
+
+    var first = apply(copy);
+
+    assertThat(first.of(Kind.RETRACTED)).isEmpty();
+    assertThat(current("a-note")).isTrue();
+    assertThat(copy.resolve("a-note.md")).exists();
+    assertThat(RenderState.read(copy)).hasValueSatisfying(f -> assertThat(f).contains("a-note.md"));
+
+    Files.delete(copy.resolve("a-note.md"));
+    var second = apply(copy);
+
+    assertThat(second.of(Kind.RETRACTED)).extracting(c -> c.recordId()).containsExactly("a-note");
+  }
+
   /** The state file lists what the render wrote, current and closed, and no navigation file. */
   @Test
   void theRenderRecordsTheRecordFilesItWrote() throws IOException {

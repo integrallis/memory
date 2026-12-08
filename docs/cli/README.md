@@ -448,9 +448,11 @@ machine's last sync wrote it (#623): each sync records the record files it left 
 `DIR/.~memory-rendered`, which `memory init` git-ignores, and a line a teammate's commit adds to
 `index.md` retracts nothing. A fresh clone has no such file, so its first sync counts no deletion
 and restores every missing file; deletions count from then on. A retraction's detail is
-`retracted: written by the last local render, file missing`. In remote mode the same holds: only
-the `index.md` lines naming a file the last local sync wrote are sent, and the server's answer
-becomes the new local state. Hidden files
+`retracted: written by the last local render, file missing`. The state file names the projection
+directory's absolute real path; one copied to or left in another directory is ignored, so it counts
+no deletion there until that directory's first sync. In remote mode the same holds: only the
+`index.md` lines naming a file the last local sync wrote are sent, and the server's answer becomes
+the new local state. Hidden files
 (`.DS_Store`, swap files) are ignored; a symbolic link or a hard link is never read or followed
 (embedded: a refused change naming it; remote: the sync is refused naming it); a file edited while
 the sync runs is left for the next sync, except in the few system calls between that check and the
@@ -464,7 +466,10 @@ read, is reported on stderr and the watcher keeps running; the next change, such
 file, is synced. It holds the
 store only while a sync runs. In remote mode it uses `POST /api/v1/projection/sync`, which a server
 enables with `memory.server.projection.write-back` (exit 4 otherwise), and writes the server's
-answer back over DIR. Against a server in `memory.server.auth=principals` mode, the credential in
+answer back over DIR. The server refuses a sync that would retract more than 10 memories (exit 4,
+nothing written) unless `--allow-mass-retract` is given, which sends `allowMassRetract`; against an
+embedded store the flag has no effect, since there a deletion counts only against this machine's
+render state and there is no such bound. Against a server in `memory.server.auth=principals` mode, the credential in
 `MEMORY_TOKEN` must list `FILE_EDIT` in its `authorities`, since every edit the sync admits carries
 that authority.
 

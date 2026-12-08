@@ -476,9 +476,13 @@ final class EmbeddedBackend implements Backend {
 
   // ------------------------------------------------------------------ projection (#15)
 
-  /** As memory-server's {@code POST /api/v1/projection/sync}: as the principal, in its scope. */
+  /**
+   * As memory-server's {@code POST /api/v1/projection/sync}: as the principal, in its scope. The
+   * mass-retraction bound is the server's (#623): locally a deletion counts only against this
+   * machine's render state, so {@code allowMassRetract} changes nothing here.
+   */
   @Override
-  public Map<String, Object> syncProjection(Path dir) {
+  public Map<String, Object> syncProjection(Path dir, boolean allowMassRetract) {
     try {
       var report = open(true, true).syncProjection(principal(), ownScope(), dir);
       var changes = new ArrayList<Map<String, Object>>();
