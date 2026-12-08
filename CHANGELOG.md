@@ -4,6 +4,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Compaction follow-ups (#629). A pass that is not per owner writes its summaries into the pass
+  scope without its agent: it reads the whole segment, so a library pass over
+  `segment.withAgent("alpha")` folded beta's episodes into a summary alpha owned, which alpha would
+  read as its own once agent privacy was on. A consolidation pass (`Memory.consolidate`) first
+  re-derives any compaction summary of the type readable more widely than the episodes it folds,
+  as a pass before #627 wrote them (new `Compaction.narrowWideSummaries`): the episodes are
+  grouped by access, each group is summarised into a summary carrying its meet, and the wide
+  summary is retired under a SUPERSEDED claim naming the replacements, through the compaction
+  gates (a pinned one is kept and nothing is written beside it). The retirement reaches the tiers
+  as a removal does and the replacements as a fold's summary does. A second pass changes nothing.
+  Tests: `CompactionPerOwnerTest.withoutPerOwnerAPassScopedToAnAgentNeverWritesOtherAgentsEpisodesIntoItsScope`,
+  `WideCompactionSummaryMigrationTest`.
 - A FIFO race no longer hangs a projection read or holds it for twelve seconds (#624).
   `Projection.readRegular` released an open blocked on a FIFO swapped in after its type check by
   opening the path for writing on the caller's thread: a second FIFO swapped in during the wait
