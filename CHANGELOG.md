@@ -4,13 +4,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
-- A consolidation tier's own read of its owner's records journals nothing it leaves out (#581, item
+- A consolidation tier over its own principal's records journals nothing it leaves out (#581, item
   2). Each tier rebuild read through the caller-facing `since`, which wrote an `ACCESS_DENIED`
   (read) line per other owner, for example `agent alpha withheld 3 of beta (no grant)`, so every
-  legacy summary rebuild added such lines even when it found nothing new. The tier now reads the
-  engine's records, keeps its owner's, then those `SecuredMemoryStore.mayRead` admits, shown to the
-  principal (`shownTo`): the same records, and no line. Caller reads are unchanged. Test:
-  `LegacySummaryRebuildTest.aRebuildThatFindsNothingNewWritesNoJournalLine`.
+  legacy summary rebuild added such lines even when it found nothing new. A tier whose scope names
+  no agent or names its own agent (the server's tiers) now reads the engine's records through
+  `SecuredMemoryStore.mayRead` and `shownTo`, and writes no line; a principal outside the scope's
+  tenant is still refused. A tier an agent builds over another agent's scope still reads through
+  `since`, so the grant's cap and its `GRANT_USED` line hold. Tests:
+  `LegacySummaryRebuildTest.aRebuildThatFindsNothingNewWritesNoJournalLine`,
+  `ConsolidationTierReadTest`.
 - Consolidation tier follow-ups from the third review of #630 (#633). A tier whose build throws
   (its startup sweep refused part way) is no longer rebuilt and re-swept by every later write: the
   failure is logged at WARNING and counted (`ConsolidationService.tierBuildFailures()`, and every
