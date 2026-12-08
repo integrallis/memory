@@ -25,6 +25,7 @@ import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -42,18 +43,19 @@ class McpMemoryServerTest {
     server.close();
   }
 
-  private McpSyncClient connect() {
+  private McpSyncClient connect(String... extra) {
     var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-    var parameters =
-        ServerParameters.builder(java)
-            .args(
+    var args =
+        new java.util.ArrayList<String>(
+            List.of(
                 "--add-modules=jdk.incubator.vector",
                 "-cp",
                 System.getProperty("java.class.path"),
                 McpMemoryServerMain.class.getName(),
                 server.tenant(),
-                "jordan")
-            .build();
+                "jordan"));
+    args.addAll(List.of(extra));
+    var parameters = ServerParameters.builder(java).args(args).build();
     var transport = new StdioClientTransport(parameters, McpJsonDefaults.getMapper());
     var client = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(60)).build();
     client.initialize();
@@ -128,6 +130,25 @@ class McpMemoryServerTest {
                   .arguments(Map.of("text", "Jordan likes tea.", "userId", "jordan"))
                   .build());
       assertThat(stored.isError()).isFalse();
+    }
+  }
+
+  /**
+   * A denial the catalog answers as text ({@code Not permitted: ...}, here a write to a scope
+   * attached read-only, which {@code MemoryTools.guarded} turns into text) reaches the client as an
+   * error result.
+   */
+  @Test
+  void aDenialTheCatalogAnswersReachesTheClientAsAnError() {
+    try (var client = connect("--read-only")) {
+      var denied =
+          client.callTool(
+              McpSchema.CallToolRequest.builder("memory_store")
+                  .arguments(Map.of("text", "Jordan now prefers aisle seats.", "userId", "jordan"))
+                  .build());
+      assertThat(((McpSchema.TextContent) denied.content().getFirst()).text())
+          .startsWith("Not permitted");
+      assertThat(denied.isError()).isTrue();
     }
   }
 
