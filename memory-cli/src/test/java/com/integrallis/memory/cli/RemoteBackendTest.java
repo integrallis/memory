@@ -543,7 +543,8 @@ class RemoteBackendTest {
     java.nio.file.Files.createDirectories(dir.resolve("history"));
     var index = "---\nmemory.projection: 1\n---\n- [a](a.md) - mine\n- [b](b.md) - committed\n";
     java.nio.file.Files.writeString(dir.resolve("index.md"), index);
-    java.nio.file.Files.writeString(dir.resolve(".~memory-rendered"), "# state\na.md\n");
+    java.nio.file.Files.writeString(
+        dir.resolve(".~memory-rendered"), "# state\ndirectory: " + dir.toRealPath() + "\na.md\n");
     body =
         "{\"success\":true,\"data\":{\"changes\":[],"
             + "\"files\":{\"index.md\":\"new index\",\"c.md\":\"rendered\"}}}";
@@ -556,6 +557,41 @@ class RemoteBackendTest {
         .contains("c.md")
         .doesNotContain("a.md")
         .doesNotContain("index.md");
+  }
+
+  /** #623: a state file written for another directory is ignored, as a missing one is. */
+  @Test
+  void aStateFileForAnotherDirectoryIsIgnored() throws Exception {
+    var dir = home.resolve(".memory");
+    java.nio.file.Files.createDirectories(dir.resolve("history"));
+    java.nio.file.Files.writeString(
+        dir.resolve("index.md"), "---\nmemory.projection: 1\n---\n- [a](a.md) - mine\n");
+    java.nio.file.Files.writeString(
+        dir.resolve(".~memory-rendered"), "# state\ndirectory: /elsewhere/.memory\na.md\n");
+    body = "{\"success\":true,\"data\":{\"changes\":[],\"files\":{\"index.md\":\"x\"}}}";
+
+    var run = CliRun.in(home, "--server", url(), "sync", dir.toString(), "-o", "json");
+
+    assertThat(run.exit()).as(run.err()).isZero();
+    assertThat(lastBody.get()).doesNotContain("(a.md)");
+  }
+
+  /** #623: --allow-mass-retract sends the confirmation; without it the field is absent. */
+  @Test
+  void allowMassRetractSendsTheConfirmationField() throws Exception {
+    var dir = home.resolve(".memory");
+    java.nio.file.Files.createDirectories(dir);
+    body = "{\"success\":true,\"data\":{\"changes\":[],\"files\":{}}}";
+
+    var plain = CliRun.in(home, "--server", url(), "sync", dir.toString(), "-o", "json");
+    assertThat(plain.exit()).as(plain.err()).isZero();
+    assertThat(lastBody.get()).doesNotContain("allowMassRetract");
+
+    var confirmed =
+        CliRun.in(
+            home, "--server", url(), "sync", dir.toString(), "--allow-mass-retract", "-o", "json");
+    assertThat(confirmed.exit()).as(confirmed.err()).isZero();
+    assertThat(lastBody.get()).contains("\"allowMassRetract\":true");
   }
 
   /** #623: a fresh clone has no local state, so no index line naming a record file is sent. */

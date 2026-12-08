@@ -87,16 +87,17 @@ public class ProjectionController {
       Pattern.compile("^(history/)?[A-Za-z0-9_][A-Za-z0-9._-]*\\.md$");
 
   /**
-   * PENDING OWNER DECISION (#623): the most retractions one sync may make unless the request
-   * confirms them with {@link #CONFIRM_FIELD}. Counted before anything is written, as the record
-   * files the sent {@code index.md} lists that are absent from {@code files}, which is what this
-   * route reads as deletions ({@code DeletionEvidence.INDEX}). Proposed: 10.
+   * The most retractions one sync may make unless the request confirms them with {@link
+   * #CONFIRM_FIELD} (#623; owner decision 2026-12-07). Counted before anything is written, as the
+   * record files the sent {@code index.md} lists that are absent from {@code files}, which is what
+   * this route reads as deletions ({@code DeletionEvidence.INDEX}).
    */
   static final int MAX_UNCONFIRMED_RETRACTIONS = 10;
 
   /**
-   * PENDING OWNER DECISION (#623): the request field that confirms a sync retracting more than
-   * {@link #MAX_UNCONFIRMED_RETRACTIONS} records. Must equal {@link SyncCommand}'s component name.
+   * The request field that confirms a sync retracting more than {@link
+   * #MAX_UNCONFIRMED_RETRACTIONS} records (#623; owner decision 2026-12-07). Must equal {@link
+   * SyncCommand}'s component name; {@code memory sync --allow-mass-retract} sends it.
    */
   static final String CONFIRM_FIELD = "allowMassRetract";
 
@@ -118,7 +119,7 @@ public class ProjectionController {
    *     own memories
    * @param files the caller's projection directory: relative path to text, empty when not rendered
    * @param allowMassRetract true to let this sync retract more than {@link
-   *     #MAX_UNCONFIRMED_RETRACTIONS} records (#623, pending an owner decision)
+   *     #MAX_UNCONFIRMED_RETRACTIONS} records (#623)
    */
   public record SyncCommand(
       String userId,

@@ -55,7 +55,8 @@ final class ProjectionCommands {
         "With --watch it keeps running, syncing again whenever a file changes (compared every"
             + " --interval milliseconds), and prints one document per sync that changed something."
             + " Against a server, the server must enable memory.server.projection.write-back"
-            + " (exit 4 otherwise)."
+            + " (exit 4 otherwise), and refuses a sync that would retract more than 10 memories"
+            + " (exit 4) unless --allow-mass-retract is given."
       })
   static final class Sync extends SubCommand {
 
@@ -68,6 +69,14 @@ final class ProjectionCommands {
 
     @Option(names = "--watch", description = "Keep running, and sync whenever a file changes.")
     boolean watch;
+
+    @Option(
+        names = "--allow-mass-retract",
+        description =
+            "Against a server: let a sync retract more than 10 memories, which the server"
+                + " otherwise refuses (exit 4). Has no effect on an embedded store, where a"
+                + " deletion counts only if this machine's last sync wrote the file.")
+    boolean allowMassRetract;
 
     @Option(
         names = "--interval",
@@ -83,7 +92,7 @@ final class ProjectionCommands {
       }
       var target =
           (dir == null ? Path.of(RepositoryMode.DEFAULT_DIR) : dir).toAbsolutePath().normalize();
-      var first = once(invocation, target);
+      var first = once(invocation, target, allowMassRetract);
       if (!watch) {
         return document(target, first);
       }
@@ -117,7 +126,7 @@ final class ProjectionCommands {
         syncs++;
         Map<String, Object> result;
         try {
-          result = once(invocation, target);
+          result = once(invocation, target, allowMassRetract);
         } catch (java.io.UncheckedIOException ioFailure) {
           // An I/O error during the sync (a file that cannot be read, one removed mid-read) fails
           // this sync, not the watcher (review round 2 of #606).
@@ -156,9 +165,10 @@ final class ProjectionCommands {
      * One sync, through a backend opened for it alone: a watcher holds no store lock between syncs,
      * so other commands run on the store meanwhile.
      */
-    private static Map<String, Object> once(Invocation invocation, Path target) {
+    private static Map<String, Object> once(
+        Invocation invocation, Path target, boolean allowMassRetract) {
       try (var backend = Backend.open(invocation)) {
-        return backend.syncProjection(target);
+        return backend.syncProjection(target, allowMassRetract);
       }
     }
 

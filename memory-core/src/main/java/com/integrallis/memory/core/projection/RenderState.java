@@ -38,6 +38,10 @@ import java.util.regex.Pattern;
  * this file lists it. A directory with no state file (a fresh clone, or one rendered before #623)
  * counts no deletion until its first local render writes one.
  *
+ * <p>The file names the projection directory it was written for, by its absolute real path. A state
+ * file whose recorded directory is not the one being synced (copied, committed from another
+ * checkout, or the directory moved) is ignored and counts no deletion, as a missing one does.
+ *
  * <p>Hidden, so the scans ignore it like any other hidden entry; written as every render file is,
  * through a fresh temporary file moved over it, never through a link; read without following one.
  */
@@ -49,6 +53,9 @@ public final class RenderState {
   private static final String HEADER =
       "# Record files this machine's last render of the projection wrote (#623). Local state:"
           + " git-ignored, never committed.\n";
+
+  /** The line naming the directory the state was written for: this prefix, then its real path. */
+  private static final String DIRECTORY = "directory: ";
 
   /** A listed record in {@code index.md} or {@code history/index.md}, as the renderer writes it. */
   private static final Pattern LISTED = Pattern.compile("^- \\[[^\\]]+\\]\\(([^)\\s/]+\\.md)\\)");
@@ -64,19 +71,27 @@ public final class RenderState {
   private RenderState() {}
 
   /**
-   * The record files the state file lists, or empty when {@code dir} holds none (or it is not a
-   * regular file): then nothing was rendered here, and no missing file is a deletion.
+   * The record files the state file lists, or empty when {@code dir} holds none, it is not a
+   * regular file, or it was written for another directory (its recorded real path is not {@code
+   * dir}'s): then nothing was rendered here, and no missing file is a deletion.
    */
   public static Optional<Set<String>> read(Path dir) throws IOException {
     var text = Projection.readRegular(dir.resolve(FILE));
     if (text == null) {
       return Optional.empty();
     }
+    var here = dir.toRealPath().toString();
+    String recorded = null;
     var out = new TreeSet<String>();
     for (var line : text.split("\n", -1)) {
-      if (!line.isBlank() && !line.startsWith("#")) {
+      if (line.startsWith(DIRECTORY)) {
+        recorded = line.substring(DIRECTORY.length());
+      } else if (!line.isBlank() && !line.startsWith("#")) {
         out.add(line.strip());
       }
+    }
+    if (!here.equals(recorded)) {
+      return Optional.empty();
     }
     return Optional.of(java.util.Collections.unmodifiableSet(out));
   }
@@ -100,6 +115,7 @@ public final class RenderState {
       }
     }
     var text = new StringBuilder(HEADER);
+    text.append(DIRECTORY).append(dir.toRealPath()).append('\n');
     files.forEach(file -> text.append(file).append('\n'));
     Projection.replace(dir.resolve(FILE), FILE, text.toString().getBytes(StandardCharsets.UTF_8));
   }

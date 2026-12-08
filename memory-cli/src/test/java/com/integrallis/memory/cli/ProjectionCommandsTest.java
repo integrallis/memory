@@ -339,6 +339,39 @@ class ProjectionCommandsTest {
     assertThat(dir.resolve(".~memory-rendered")).exists();
   }
 
+  /**
+   * #623: the mass-retraction bound is the server's; an embedded sync retracts every file this
+   * machine's last sync wrote and the user deleted, however many, with or without the flag.
+   */
+  @Test
+  void anEmbeddedSyncHasNoMassRetractionBound() throws Exception {
+    var ids = new ArrayList<String>();
+    for (var text :
+        List.of(
+            "Deploys happen on Tuesdays.",
+            "The standup moved to 9:30.",
+            "Lunch is at the corner cafe.",
+            "The build uses Gradle 9.",
+            "Jordan prefers phone calls.",
+            "The March invoice total is 42.50.",
+            "Staging runs on two nodes.",
+            "Backups are kept for thirty days.",
+            "The office closes at six on Fridays.",
+            "Code review needs two approvals.",
+            "The VPN certificate expires in June.")) {
+      ids.add(remember(text));
+    }
+    var dir = home.resolve(".memory");
+    sync(dir);
+    for (var id : ids) {
+      Files.delete(dir.resolve(id + ".md"));
+    }
+
+    var second = sync(dir);
+
+    assertThat(second.get("counts").get("RETRACTED").asInt()).isEqualTo(11);
+  }
+
   private interface Check {
     boolean holds() throws Exception;
   }

@@ -320,8 +320,11 @@ final class RemoteBackend implements Backend {
    * clone) no deletion is counted. The answer is then recorded as the new local state.
    */
   @Override
-  public Map<String, Object> syncProjection(java.nio.file.Path dir) {
+  public Map<String, Object> syncProjection(java.nio.file.Path dir, boolean allowMassRetract) {
     var body = principalBody();
+    if (allowMassRetract) {
+      body.put("allowMassRetract", true);
+    }
     var sent = ProjectionFiles.read(dir);
     java.util.Optional<java.util.Set<String>> state;
     try {

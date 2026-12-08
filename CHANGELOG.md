@@ -5,13 +5,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
 ## Unreleased
 
 - `POST /api/v1/projection/sync` refuses a mass retraction unless the request confirms it (#623;
-  **the threshold and the field name are pending an owner decision**). A body whose `index.md`
+  owner decision 2026-12-07). A body whose `index.md`
   lists more than `ProjectionController.MAX_UNCONFIRMED_RETRACTIONS` (10) root record files absent
   from `files` is answered 409 with nothing written, unless it carries `"allowMassRetract": true`
-  (`CONFIRM_FIELD`); before, a body holding `index.md` alone retracted every record it listed. The
-  command line has no flag that sends the field, so a remote `memory sync` deleting more than 10
-  files is refused. `docs/rest-api.md` describes it. Tests: `ProjectionSyncHttpTest`
-  (`aMassRetractionIsRefusedUnlessConfirmed`, `retractionsUpToTheThresholdNeedNoConfirmation`).
+  (`CONFIRM_FIELD`); before, a body holding `index.md` alone retracted every record it listed.
+  `memory sync --allow-mass-retract` sends the field on a remote sync; a remote sync deleting more
+  than 10 files without it exits 4 with nothing written. An embedded sync has no such bound and the
+  flag changes nothing there. `docs/rest-api.md`, `docs/cli/README.md` and
+  `docs/projection-format.md` describe it. Tests: `ProjectionSyncHttpTest`
+  (`aMassRetractionIsRefusedUnlessConfirmed`, `retractionsUpToTheThresholdNeedNoConfirmation`),
+  `ProjectionMassRetractCliTest` (memory-server: a real remote `memory sync` deleting 11 files is
+  refused without the flag and retracts all 11 with it), `RemoteBackendTest`
+  (`allowMassRetractSendsTheConfirmationField`), `ProjectionCommandsTest`
+  (`anEmbeddedSyncHasNoMassRetractionBound`).
 - A committed or forged `index.md` line no longer retracts a memory in a local projection sync
   (#623). Each render now records the record files it left in place in a hidden state file at the
   projection's root, `.~memory-rendered`, and a sync on that machine (`memory sync` embedded,
@@ -24,7 +30,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   deleted before upgrading must be deleted again after that sync. `memory init` adds the line
   `<dir>/.~memory-rendered` to `.gitignore` beside the temporary-file line, and its document gains
   `gitignoreRenderState`; a repository initialized before this needs `memory init` re-run (or the
-  line added by hand), since a committed state file would be read like a local one. `POST
+  line added by hand). The state file names the projection directory's absolute real path, and
+  one whose recorded directory is not the one being synced (copied, committed from another
+  checkout, or the directory moved) is ignored and counts no deletion until that directory's own
+  first sync (`ProjectionRenderStateTest.aStateFileCopiedToAnotherDirectoryCountsNoDeletion`,
+  `RemoteBackendTest.aStateFileForAnotherDirectoryIsIgnored`). `POST
   /api/v1/projection/sync` still reads the sent `index.md` as the evidence
   (`DeletionEvidence.INDEX`, detail unchanged); a remote `memory sync` sends only the index lines
   naming a file its own last sync wrote, and rewrites its local state from the answer.
