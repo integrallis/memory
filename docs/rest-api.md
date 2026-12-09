@@ -529,8 +529,8 @@ MCP [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-06-18/b
 endpoint serving the same tools and projection resources as the stdio server (`memory-mcp-server`,
 see the README's MCP server section): one implementation registers both, so the two list the same
 tool names. With the setting off the path answers 404. `/api/v1/config` reports `mcp` (`true` or
-`false`), `mcpEndpoint` (`/api/v1/mcp`, or `none`) and `mcpCallers` (how many callers' MCP servers
-are open). The server refuses to start with the setting on and `memory.server.auth=none`, or while
+`false`), `mcpEndpoint` (`/api/v1/mcp`, or `none`) and `mcpSessions` (how many MCP sessions are open,
+server-wide). The server refuses to start with the setting on and `memory.server.auth=none`, or while
 `memory.server.surfaces.tools` or `memory.server.surfaces.projection` is off, since the endpoint
 serves both.
 
@@ -550,13 +550,16 @@ a valid credential is 401 before the MCP transport sees it. Then:
   server token (asserted identity) `userId` is required (400 without it), as on the REST routes. A
   connection URL is therefore, for example, `http://127.0.0.1:8080/api/v1/mcp` with
   `Authorization: Bearer mem_<keyId>_<secret>`.
-- **Sessions**: nothing is opened for a caller until it sends an `initialize` request; any other
-  request for a caller without a session is 404. A session belongs to the credential that opened
-  it: another credential presenting its `mcp-session-id` gets 404, even one reaching the same
-  tenant and partition. At most `memory.server.mcp.max-callers` (default 256) callers' servers are
-  kept; the least recently used is closed to make room, one idle for 30 minutes is closed, and a
-  reload of the principals file closes every credential-bound one. A client whose session was
-  closed gets 404 and initializes again, as the transport specification says.
+- **Sessions**: nothing is opened until an `initialize` request; any other request without a
+  session is 404. A session belongs to the credential, tenant and user that opened it: another
+  credential presenting its `Mcp-Session-Id` gets 404, even one reaching the same tenant and
+  partition. One credential holds at most `memory.server.mcp.max-sessions-per-credential` sessions
+  (default 16); at that cap its own least recently used session is closed, never another
+  credential's. `memory.server.mcp.max-sessions` (default 256) bounds the server; an initialize
+  that meets it from a credential with no session of its own to close is refused with 503. A
+  session without a request for `memory.server.mcp.session-idle-timeout` (default `30m`) is closed,
+  and a reload of the principals file closes every credential-bound session. A client whose
+  session was closed gets 404 and initializes again, as the transport specification says.
 
 Every tool call passes the same checks as `POST /api/v1/memories/tools/{name}` (one shared gate):
 an argument the tool does not declare is refused naming it, a credential that may not write with

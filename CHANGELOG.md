@@ -14,17 +14,23 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `memory.server.mcp.allowed-origins` is 403, `Host` outside loopback, the bind address and
   `memory.server.mcp.allowed-hosts` is 421. Under `auth=principals` a connection acts for its
   credential (optional `namespace` and `userId` query parameters, 403 beyond it; `userId` required
-  under asserted identity). A caller's server is opened only by an `initialize` request, belongs to
-  the credential that opened it, runs no threads of its own, and is closed when least recently used
-  beyond `memory.server.mcp.max-callers` (default 256), after 30 idle minutes, or when the
-  principals file reloads (`PrincipalsFile.generation`). Off, the path answers 404; `/api/v1/config`
-  reports `mcp`, `mcpEndpoint` and `mcpCallers`; start is refused with the setting on and
+  under asserted identity). Each session is its own server, opened only by an `initialize`,
+  owned by the credential, tenant and user that opened it, and running no threads of its own; one
+  credential holds at most `memory.server.mcp.max-sessions-per-credential` (default 16, closing
+  its own least recently used), `memory.server.mcp.max-sessions` (default 256) refuses with 503
+  rather than closing another credential's, one shared sweeper closes sessions idle for
+  `memory.server.mcp.session-idle-timeout` (default `30m`), and a principals-file reload closes
+  the credential-bound ones (`PrincipalsFile.generation`); a session closed while a request runs
+  on it closes when that request ends. Off, the path answers 404; `/api/v1/config` reports `mcp`,
+  `mcpEndpoint` and `mcpSessions`; start is refused with the setting on and
   `auth=none` or a tools or projection surface off. `McpMemoryServer.Builder` gains `callers`,
   `callScope`, `guard` and a Streamable-transport `build`. Tests: `McpHttpEndpointTest` (SDK HTTP
   client lists tools and resources, tool names equal the stdio server's, store and search as a
   credential, a HUMAN-only credential and an undeclared argument refused over MCP as over REST,
   401/403 refusals, a session refused to a second credential on the same partition, Origin and Host
-  checks, callers bounded and allocated only by initialize, reload closes sessions, asserted
+  checks, nothing allocated before an initialize, sessions bounded per credential and server-wide
+  and reclaimed when idle with a churning connector unable to close another's, reload closes
+  sessions, asserted
   identity needs `userId`, off by default, start refused with `auth=none` or `surfaces.tools=false`),
   e2e scenario 260 (`mcp-over-http-acts-as-the-credential`, new `mcp` step `via: http`),
   `McpStepTest.viaHttpItCallsTheServersEndpointForTheUserAndTenant`.

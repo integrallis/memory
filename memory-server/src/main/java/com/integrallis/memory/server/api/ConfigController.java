@@ -319,13 +319,14 @@ public class ConfigController {
     config.put("callerKeyId", caller.keyId().orElse("none"));
     config.put("callerTenants", String.join(",", new java.util.TreeSet<>(caller.tenants())));
     // MCP over HTTP (#46): whether the Streamable HTTP endpoint is mounted, where, and how many
-    // callers' servers it holds (bounded by memory.server.mcp.max-callers).
+    // sessions are open server-wide (a count naming nobody, like attachments and the session
+    // counters; bounded by memory.server.mcp.max-sessions).
     var mcp = mcpEndpoint.getIfAvailable();
     config.put("mcp", String.valueOf(mcp != null));
     config.put(
         "mcpEndpoint",
         mcp != null ? com.integrallis.memory.server.mcp.McpHttpEndpoint.PATH : "none");
-    config.put("mcpCallers", String.valueOf(mcp == null ? 0 : mcp.callers()));
+    config.put("mcpSessions", String.valueOf(mcp == null ? 0 : mcp.sessions()));
     config.put("retrieval", retrieval.describe());
     config.put("graphHops", String.valueOf(retrieval.graphHops()));
     config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));
