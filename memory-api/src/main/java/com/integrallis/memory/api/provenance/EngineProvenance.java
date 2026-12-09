@@ -183,6 +183,8 @@ public final class EngineProvenance {
           "proposal",
           "wm.sourceTurns",
           "wm.sourceSession",
+          // Turns of other sessions that restated a session-path memory (#72).
+          "wm.sourceTurnRefs",
           RESTATES_AGENTS,
           COMPACTION_SUMMARY,
           MERGED_INTO,

@@ -1058,14 +1058,21 @@ public final class WorkingMemorySessions {
   public static final String SOURCE_TURNS = "wm.sourceTurns";
 
   /**
-   * A session turn as a promoted memory names it in {@link #SOURCE_TURNS} when the turn belongs to
-   * another session, or another incarnation, than the one the memory was promoted from (#72, owner
-   * decision 2026-12-08). The memory's own session's turns are named by their bare ids, read
-   * against its scope's session and {@link #SOURCE_SESSION}; a turn of any other session that
-   * restates the memory is added as this reference, so forgetting it reaches the memory too.
+   * Metadata a promoted memory carries naming the turns of other sessions, or other incarnations,
+   * that restated it (#72, owner decision 2026-12-08), as encoded {@link TurnRef}s separated by
+   * commas. Kept apart from {@link #SOURCE_TURNS}, whose bare turn ids a caller may choose (a
+   * framework adapter passes its event ids through), so a bare id is never read as a reference.
+   * Only the engine stamps it ({@code EngineProvenance}), and no caller is shown it: it names
+   * another session and its incarnation.
+   */
+  public static final String SOURCE_TURN_REFS = "wm.sourceTurnRefs";
+
+  /**
+   * A session turn of another session or incarnation than the one a memory was promoted from, as
+   * {@link #SOURCE_TURN_REFS} names it (#72).
    *
-   * <p>Encoded as its three parts, each URL-encoded so it holds neither {@code |} nor {@code ,},
-   * joined by {@code |}: a bare turn id is a message id or an instant and never holds {@code |}.
+   * <p>Encoded as its three parts, each base64url without padding, joined by {@code .}: neither
+   * {@code .} nor {@code ,} can occur inside a part, whatever the ids hold.
    */
   public record TurnRef(String sessionId, String incarnation, String turnId) {
 
@@ -1075,27 +1082,43 @@ public final class WorkingMemorySessions {
       Objects.requireNonNull(turnId, "turnId");
     }
 
-    /** The reference as it is written into {@link #SOURCE_TURNS}. */
+    /** The reference as it is written into {@link #SOURCE_TURN_REFS}. */
     public String encode() {
-      return part(sessionId) + "|" + part(incarnation) + "|" + part(turnId);
+      return part(sessionId) + "." + part(incarnation) + "." + part(turnId);
     }
 
-    /** The reference {@code entry} encodes; empty for a bare turn id. */
-    public static Optional<TurnRef> decode(String entry) {
-      Objects.requireNonNull(entry, "entry");
-      var parts = entry.split("\\|", -1);
-      if (parts.length != 3) {
-        return Optional.empty();
+    /**
+     * The references a {@link #SOURCE_TURN_REFS} value holds, in order; an entry that does not
+     * decode is skipped, never thrown: what reads this runs over every record of a segment.
+     */
+    public static List<TurnRef> decodeAll(String value) {
+      if (value == null || value.isBlank()) {
+        return List.of();
       }
-      return Optional.of(new TurnRef(unpart(parts[0]), unpart(parts[1]), unpart(parts[2])));
+      var out = new ArrayList<TurnRef>();
+      for (var entry : value.split(",")) {
+        var parts = entry.strip().split("\\.", -1);
+        if (parts.length != 3) {
+          continue;
+        }
+        try {
+          out.add(new TurnRef(unpart(parts[0]), unpart(parts[1]), unpart(parts[2])));
+        } catch (IllegalArgumentException malformed) {
+          // Not an encoding this engine wrote; it names no turn.
+        }
+      }
+      return List.copyOf(out);
     }
 
     private static String part(String value) {
-      return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
+      return java.util.Base64.getUrlEncoder()
+          .withoutPadding()
+          .encodeToString(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private static String unpart(String value) {
-      return java.net.URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8);
+      return new String(
+          java.util.Base64.getUrlDecoder().decode(value), java.nio.charset.StandardCharsets.UTF_8);
     }
   }
 
@@ -1412,14 +1435,14 @@ public final class WorkingMemorySessions {
 
   /**
    * Whether a turn of another session or incarnation still supports a memory that names it (#72):
-   * read from that session as it is stored, without its lock. A turn its session forgot does not;
-   * one whose session is gone, or holds another incarnation now, can no longer be forgotten there
-   * and still does.
+   * read from that session as it is stored, without its lock. A turn its session forgot does not,
+   * and neither does one whose session was deleted or now holds another incarnation (owner decision
+   * 2026-12-08): that incarnation is gone, so the turn supports nothing.
    */
   private boolean otherSessionTurnLive(MemoryScope owner, TurnRef ref) {
     var other = stored(keyOf(owner.segment().withSession(ref.sessionId())));
     if (other.isEmpty() || !ref.incarnation().equals(other.get().data().get(INCARNATION_KEY))) {
-      return true;
+      return false;
     }
     return !forgottenTurns(other.get()).contains(ref.turnId());
   }
