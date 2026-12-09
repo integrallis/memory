@@ -160,7 +160,9 @@ its token names. The server token is not a credential in this mode, and setting
   - A `service` holding `ingest` may ingest into a partition for any speaker, member or not, on the
     two ingestion routes only: `POST /api/v1/memories` and `POST /api/v1/sessions/{id}/messages`. A
     request only `ingest` admitted is answered with an acknowledgement and no data: neither the
-    stored record nor the session's transcript. Every other route, the tool catalog included, gives
+    stored record nor the session's transcript, and none of the route's headers (no
+    `Memory-Decision`), so the answer is the same whatever the partition already held. A route is
+    recognised by the handler that serves it, not by the request's path. Every other route, the tool catalog included, gives
     such a service nothing.
   - Reads are `GET`, `HEAD` and the `POST` routes that only read (search, search explain and replay,
     context, walk, forget and task-revert previews); every other request counts as a write. On the

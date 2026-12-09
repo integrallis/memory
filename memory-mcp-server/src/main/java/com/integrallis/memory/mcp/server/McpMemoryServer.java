@@ -83,14 +83,7 @@ public final class McpMemoryServer implements AutoCloseable {
    * tool, catalog or host-bound, is refused before it runs, whatever principal or agentId the call
    * names: read-only means write-free, and a list of what may run cannot miss a new writing tool.
    */
-  static final java.util.Set<String> READ_TOOLS =
-      java.util.Set.of(
-          "memory_search",
-          "memory_source_search",
-          "memory_get",
-          "working_memory_get",
-          "task_status",
-          "memory_types_list");
+  static final java.util.Set<String> READ_TOOLS = com.integrallis.memory.mcp.MemoryTools.READ_TOOLS;
 
   private final MemoryResources resources;
   private final String user;
