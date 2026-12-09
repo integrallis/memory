@@ -2401,8 +2401,7 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(callerAgent, "callerAgent");
     Objects.requireNonNull(turnId, "turnId");
     for (var record : segmentRecords(owner)) {
-      if (promotedFromSession(record, owner, callerAgent, incarnation)
-          && sessionTurnsOf(record).contains(turnId)) {
+      if (namesTurn(record, owner, callerAgent, incarnation, turnId)) {
         return true;
       }
     }
@@ -2455,6 +2454,8 @@ public final class MemoryStore implements AutoCloseable {
    * @param incarnation the session's incarnation; null reaches nothing
    * @param liveTurn whether a turn of this incarnation still supports what names it: every turn not
    *     forgotten, including one compaction folded out of the transcript
+   * @param otherSessionTurnLive whether a turn of another session or incarnation, which a memory
+   *     names because that turn restated it (#72), still supports it
    */
   public TurnCascade sessionTurnForgotten(
       MemoryScope owner,
@@ -2462,15 +2463,25 @@ public final class MemoryStore implements AutoCloseable {
       String incarnation,
       String turnId,
       java.util.function.Predicate<String> liveTurn,
+      java.util.function.Predicate<WorkingMemorySessions.TurnRef> otherSessionTurnLive,
       Instant at) {
     Objects.requireNonNull(owner, "owner");
     Objects.requireNonNull(callerAgent, "callerAgent");
     Objects.requireNonNull(turnId, "turnId");
     Objects.requireNonNull(liveTurn, "liveTurn");
+    Objects.requireNonNull(otherSessionTurnLive, "otherSessionTurnLive");
     Objects.requireNonNull(at, "at");
-    owner
-        .sessionId()
-        .orElseThrow(() -> new IllegalArgumentException("a session scope names its session"));
+    var ownSession =
+        owner
+            .sessionId()
+            .orElseThrow(() -> new IllegalArgumentException("a session scope names its session"));
+    // A turn of this incarnation is live unless forgotten here; a turn of another session that
+    // restated the memory (#72) is asked of that session.
+    java.util.function.Predicate<WorkingMemorySessions.TurnRef> live =
+        ref ->
+            ref.sessionId().equals(ownSession) && ref.incarnation().equals(incarnation)
+                ? liveTurn.test(ref.turnId())
+                : otherSessionTurnLive.test(ref);
     var policy = derivedSourcePolicy;
     var retired = new ArrayList<String>();
     var flagged = new ArrayList<String>();
@@ -2484,8 +2495,7 @@ public final class MemoryStore implements AutoCloseable {
                 var reached = new java.util.LinkedHashMap<String, MemoryRecord>();
                 var folded = new java.util.ArrayDeque<MemoryRecord>();
                 for (var record : segmentRecords(owner)) {
-                  if (!promotedFromSession(record, owner, callerAgent, incarnation)
-                      || !sessionTurnsOf(record).contains(turnId)) {
+                  if (!namesTurn(record, owner, callerAgent, incarnation, turnId)) {
                     continue;
                   }
                   if (isCurrent(record)) {
@@ -2532,7 +2542,7 @@ public final class MemoryStore implements AutoCloseable {
                         owner,
                         callerAgent,
                         incarnation,
-                        liveTurn,
+                        live,
                         plan,
                         new java.util.HashSet<>());
                     var refusal = unfoldRefusal(record, plan);
@@ -2567,7 +2577,7 @@ public final class MemoryStore implements AutoCloseable {
                           owner,
                           callerAgent,
                           incarnation,
-                          liveTurn,
+                          live,
                           new java.util.HashSet<>())) {
                     var refusal =
                         retirementRefusal(
@@ -2630,7 +2640,9 @@ public final class MemoryStore implements AutoCloseable {
    * forgetting the last retires it under {@code retire-exclusive}. Only a candidate at least as
    * trusted as the held memory adds support, and the held memory's trust is never changed: a less
    * trusted restatement answers {@code true} and adds nothing, so it is neither admitted over the
-   * memory nor counted among the turns that keep it current (#651).
+   * memory nor counted among the turns that keep it current (#651). Every restatement handled here
+   * is journalled as {@code EXACT_DUPLICATE} and, under the repetition counter, counted on the
+   * memory, as an admission duplicate is.
    *
    * <p>A memory id is deterministic over its segment, agent, type and text, so the same claim (or
    * the same turn's words) stated twice in a session promotes under one id. Admitting the second
@@ -2658,46 +2670,88 @@ public final class MemoryStore implements AutoCloseable {
       var held = get(candidate.scope().segment(), candidate.id()).orElse(null);
       if (held == null
           || !isCurrent(held)
-          || !held.scope().equals(candidate.scope())
+          || !held.scope().sameSegment(candidate.scope())
+          || !held.scope().agentId().equals(candidate.scope().agentId())
           || !held.typeId().equals(candidate.typeId())
           || !held.content().equals(candidate.content())
-          || !incarnation.equals(held.metadata().get(WorkingMemorySessions.SOURCE_SESSION))) {
+          || held.metadata().get(WorkingMemorySessions.SOURCE_SESSION) == null) {
         return false;
       }
+      // A turn of the held memory's own session and incarnation is named by its bare id; a turn of
+      // any other session or incarnation by a session-qualified reference (owner decision
+      // 2026-12-08: a restatement from another session never overwrites the held claim).
+      var sameSession =
+          held.scope().sessionId().equals(candidate.scope().sessionId())
+              && incarnation.equals(held.metadata().get(WorkingMemorySessions.SOURCE_SESSION));
+      var candidateSession = candidate.scope().sessionId().orElse("");
+      java.util.function.UnaryOperator<String> qualified =
+          entry ->
+              sameSession || WorkingMemorySessions.TurnRef.decode(entry).isPresent()
+                  ? entry
+                  : new WorkingMemorySessions.TurnRef(candidateSession, incarnation, entry)
+                      .encode();
+      var added = turns.stream().map(qualified).toList();
       // Support comes only from a turn at least as trusted as the claim (#72 review N1): a claim is
       // held as the weakest author of its turns (#651), so a less trusted turn may neither raise
       // nor lower it. Such a restatement is a plain duplicate: it adds nothing, and is not admitted
-      // over the claim it repeats.
-      if (!com.integrallis.memory.api.provenance.Trust.of(candidate.metadata())
-          .atLeast(com.integrallis.memory.api.provenance.Trust.of(held.metadata()))) {
-        return true;
+      // over the claim it repeats. Either way it is journalled and, under the repetition counter,
+      // counted, as an admission duplicate is (#72 review J1).
+      var candidateTrust = com.integrallis.memory.api.provenance.Trust.of(candidate.metadata());
+      var heldTrust = com.integrallis.memory.api.provenance.Trust.of(held.metadata());
+      var supports = candidateTrust.atLeast(heldTrust);
+      var updated = held;
+      String detail;
+      if (supports) {
+        var mergedTurns = union(sessionTurnsOf(held), added);
+        var derivedKey = com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY;
+        var mergedDerived =
+            union(
+                com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+                    held.metadata().get(derivedKey)),
+                com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+                        candidate.metadata().get(derivedKey))
+                    .stream()
+                    .map(qualified)
+                    .toList());
+        updated =
+            updated.withMetadata(WorkingMemorySessions.SOURCE_TURNS, String.join(",", mergedTurns));
+        if (!mergedDerived.isEmpty()) {
+          updated = updated.withMetadata(derivedKey, String.join(",", mergedDerived));
+        }
+        detail =
+            "restated by session turns "
+                + String.join(",", added)
+                + "; source turns now "
+                + String.join(",", mergedTurns);
+      } else {
+        detail =
+            "restated by session turns "
+                + String.join(",", added)
+                + " at trust "
+                + candidateTrust.declared()
+                + ", below the claim's "
+                + heldTrust.declared()
+                + "; not added as support";
       }
-      var mergedTurns = union(sessionTurnsOf(held), turns);
-      var derivedKey = com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY;
-      var mergedDerived =
-          union(
-              com.integrallis.memory.api.model.Derivation.sourceIdsOf(
-                  held.metadata().get(derivedKey)),
-              com.integrallis.memory.api.model.Derivation.sourceIdsOf(
-                  candidate.metadata().get(derivedKey)));
-      var updated =
-          held.withMetadata(WorkingMemorySessions.SOURCE_TURNS, String.join(",", mergedTurns));
-      if (!mergedDerived.isEmpty()) {
-        updated = updated.withMetadata(derivedKey, String.join(",", mergedDerived));
+      if (repetitionCounter) {
+        updated =
+            updated
+                .withMetadata(
+                    com.integrallis.memory.api.model.Repetitions.KEY,
+                    String.valueOf(
+                        com.integrallis.memory.api.model.Repetitions.count(held.metadata()) + 1))
+                .withMetadata(
+                    com.integrallis.memory.api.model.Repetitions.REPEATED_AT_KEY, at.toString());
       }
-      if (updated.metadata().equals(held.metadata())) {
-        return true;
+      if (!updated.metadata().equals(held.metadata())) {
+        writeWithExistingEmbedding(updated);
+        commitIndexes();
       }
-      writeWithExistingEmbedding(updated);
-      commitIndexes();
       journalConsolidation(
           updated,
           AdmissionJournal.Outcome.EXACT_DUPLICATE,
           held.id(),
-          "restated by session turns "
-              + String.join(",", turns)
-              + "; source turns now "
-              + String.join(",", mergedTurns),
+          detail,
           authority.orElse(com.integrallis.memory.api.provenance.WriteAuthority.AGENT),
           at);
       return true;
@@ -2719,10 +2773,51 @@ public final class MemoryStore implements AutoCloseable {
   private static boolean promotedFromSession(
       MemoryRecord record, MemoryScope owner, Optional<String> callerAgent, String incarnation) {
     var agent = record.scope().agentId();
-    return incarnation != null
-        && owner.sessionId().equals(record.scope().sessionId())
-        && (owner.agentId().equals(agent) || callerAgent.equals(agent))
-        && incarnation.equals(record.metadata().get(WorkingMemorySessions.SOURCE_SESSION));
+    if (incarnation == null
+        || owner.sessionId().isEmpty()
+        || !(owner.agentId().equals(agent) || callerAgent.equals(agent))) {
+      return false;
+    }
+    var session = owner.sessionId().get();
+    // Its own session's turns, or a turn of this session that restated it (#72): either names it.
+    return turnRefsOf(record).stream()
+        .anyMatch(ref -> ref.sessionId().equals(session) && ref.incarnation().equals(incarnation));
+  }
+
+  /**
+   * Whether {@code record} names the turn {@code turnId} of {@code owner}'s session in the
+   * incarnation {@code incarnation}, and the forgetting agent may reach it ({@link
+   * #promotedFromSession}).
+   */
+  private static boolean namesTurn(
+      MemoryRecord record,
+      MemoryScope owner,
+      Optional<String> callerAgent,
+      String incarnation,
+      String turnId) {
+    return promotedFromSession(record, owner, callerAgent, incarnation)
+        && turnRefsOf(record)
+            .contains(
+                new WorkingMemorySessions.TurnRef(
+                    owner.sessionId().orElseThrow(), incarnation, turnId));
+  }
+
+  /**
+   * Every session turn {@code record} names, each with its session and incarnation: a bare id in
+   * {@code wm.sourceTurns} is a turn of the record's own session and {@code wm.sourceSession}; an
+   * encoded {@link WorkingMemorySessions.TurnRef} is a turn of another session that restated it
+   * (#72).
+   */
+  private static List<WorkingMemorySessions.TurnRef> turnRefsOf(MemoryRecord record) {
+    var home = record.scope().sessionId().orElse("");
+    var incarnation =
+        Objects.requireNonNullElse(record.metadata().get(WorkingMemorySessions.SOURCE_SESSION), "");
+    return sessionTurnsOf(record).stream()
+        .map(
+            entry ->
+                WorkingMemorySessions.TurnRef.decode(entry)
+                    .orElseGet(() -> new WorkingMemorySessions.TurnRef(home, incarnation, entry)))
+        .toList();
   }
 
   private static List<String> sessionTurnsOf(MemoryRecord record) {
@@ -2931,7 +3026,7 @@ public final class MemoryStore implements AutoCloseable {
       MemoryScope owner,
       Optional<String> callerAgent,
       String incarnation,
-      java.util.function.Predicate<String> liveTurn,
+      java.util.function.Predicate<WorkingMemorySessions.TurnRef> liveTurn,
       java.util.Set<String> visited) {
     if (!visited.add(record.id())) {
       return false;
@@ -2939,7 +3034,7 @@ public final class MemoryStore implements AutoCloseable {
     var turns = sessionTurnsOf(record);
     if (!turns.isEmpty()) {
       return promotedFromSession(record, owner, callerAgent, incarnation)
-          && turns.stream().noneMatch(liveTurn);
+          && turnRefsOf(record).stream().noneMatch(liveTurn);
     }
     var sources = com.integrallis.memory.api.model.Derivation.sourceIdsOf(record);
     if (sources.isEmpty()) {
@@ -3046,7 +3141,7 @@ public final class MemoryStore implements AutoCloseable {
       MemoryScope owner,
       Optional<String> callerAgent,
       String incarnation,
-      java.util.function.Predicate<String> liveTurn,
+      java.util.function.Predicate<WorkingMemorySessions.TurnRef> liveTurn,
       UnfoldPlan plan,
       java.util.Set<String> visited) {
     if (!visited.add(summary.id())) {
@@ -3086,7 +3181,7 @@ public final class MemoryStore implements AutoCloseable {
       MemoryScope owner,
       Optional<String> callerAgent,
       String incarnation,
-      java.util.function.Predicate<String> liveTurn,
+      java.util.function.Predicate<WorkingMemorySessions.TurnRef> liveTurn,
       java.util.Set<String> visited) {
     if (!visited.add(record.id())) {
       return false;
@@ -3094,7 +3189,7 @@ public final class MemoryStore implements AutoCloseable {
     var turns = sessionTurnsOf(record);
     if (!turns.isEmpty()) {
       return promotedFromSession(record, owner, callerAgent, incarnation)
-          && !turns.stream().allMatch(liveTurn);
+          && !turnRefsOf(record).stream().allMatch(liveTurn);
     }
     for (var sourceId : foldedSourceIdsOf(record)) {
       var source = get(record.scope(), sourceId).orElse(null);

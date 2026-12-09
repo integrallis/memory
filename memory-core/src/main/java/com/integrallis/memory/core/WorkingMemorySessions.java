@@ -1058,6 +1058,48 @@ public final class WorkingMemorySessions {
   public static final String SOURCE_TURNS = "wm.sourceTurns";
 
   /**
+   * A session turn as a promoted memory names it in {@link #SOURCE_TURNS} when the turn belongs to
+   * another session, or another incarnation, than the one the memory was promoted from (#72, owner
+   * decision 2026-12-08). The memory's own session's turns are named by their bare ids, read
+   * against its scope's session and {@link #SOURCE_SESSION}; a turn of any other session that
+   * restates the memory is added as this reference, so forgetting it reaches the memory too.
+   *
+   * <p>Encoded as its three parts, each URL-encoded so it holds neither {@code |} nor {@code ,},
+   * joined by {@code |}: a bare turn id is a message id or an instant and never holds {@code |}.
+   */
+  public record TurnRef(String sessionId, String incarnation, String turnId) {
+
+    public TurnRef {
+      Objects.requireNonNull(sessionId, "sessionId");
+      Objects.requireNonNull(incarnation, "incarnation");
+      Objects.requireNonNull(turnId, "turnId");
+    }
+
+    /** The reference as it is written into {@link #SOURCE_TURNS}. */
+    public String encode() {
+      return part(sessionId) + "|" + part(incarnation) + "|" + part(turnId);
+    }
+
+    /** The reference {@code entry} encodes; empty for a bare turn id. */
+    public static Optional<TurnRef> decode(String entry) {
+      Objects.requireNonNull(entry, "entry");
+      var parts = entry.split("\\|", -1);
+      if (parts.length != 3) {
+        return Optional.empty();
+      }
+      return Optional.of(new TurnRef(unpart(parts[0]), unpart(parts[1]), unpart(parts[2])));
+    }
+
+    private static String part(String value) {
+      return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static String unpart(String value) {
+      return java.net.URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8);
+    }
+  }
+
+  /**
    * Metadata a promoted memory carries naming the incarnation of the session it was promoted from
    * ({@link #INCARNATION_KEY}), beside {@link #SOURCE_TURNS} (#278, #512 review). A turn id is a
    * time and the session key names no agent, so a session id cleared and opened again, by the same
@@ -1347,7 +1389,13 @@ public final class WorkingMemorySessions {
           discard(session, Discard.FORGOTTEN_TURN, dropped, "extracted from a forgotten turn", now);
           var cascade =
               longTerm.sessionTurnForgotten(
-                  owner, callerAgent, incarnation, turnId, id -> !forgotten.contains(id), now);
+                  owner,
+                  callerAgent,
+                  incarnation,
+                  turnId,
+                  id -> !forgotten.contains(id),
+                  ref -> otherSessionTurnLive(owner, ref),
+                  now);
           return new TurnForgotten(
               true,
               dropped.size(),
@@ -1360,6 +1408,20 @@ public final class WorkingMemorySessions {
               cascade.reinstated(),
               cascade.unfolded());
         });
+  }
+
+  /**
+   * Whether a turn of another session or incarnation still supports a memory that names it (#72):
+   * read from that session as it is stored, without its lock. A turn its session forgot does not;
+   * one whose session is gone, or holds another incarnation now, can no longer be forgotten there
+   * and still does.
+   */
+  private boolean otherSessionTurnLive(MemoryScope owner, TurnRef ref) {
+    var other = stored(keyOf(owner.segment().withSession(ref.sessionId())));
+    if (other.isEmpty() || !ref.incarnation().equals(other.get().data().get(INCARNATION_KEY))) {
+      return true;
+    }
+    return !forgottenTurns(other.get()).contains(ref.turnId());
   }
 
   /** The turns forgotten in this incarnation of {@code memory} ({@link #FORGOTTEN_TURNS_KEY}). */
