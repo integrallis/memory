@@ -51,6 +51,7 @@ import org.junit.jupiter.api.Test;
 class SessionSupportMergeTest {
 
   private static final MemoryScope SESSION = MemoryScope.of("acme", "ada").withSession("s-1");
+  private static final MemoryScope OTHER = MemoryScope.of("acme", "ada").withSession("s-2");
   private static final Instant T0 = Instant.parse("2026-03-01T00:00:00Z");
   private static final Instant T1 = Instant.parse("2026-03-01T00:01:00Z");
   private static final Instant T2 = Instant.parse("2026-03-01T00:02:00Z");
@@ -101,13 +102,21 @@ class SessionSupportMergeTest {
   }
 
   private void say(String text, Instant at, Trust trust) {
-    sessions.append(SESSION, MemoryMessage.user(text, at), at, trust);
+    say(SESSION, text, at, trust);
+  }
+
+  private void say(MemoryScope session, String text, Instant at, Trust trust) {
+    sessions.append(session, MemoryMessage.user(text, at), at, trust);
   }
 
   private void extractAndPromote(Instant at) {
-    sessions.extractAndStage(SESSION, new TurnClaimExtractor(FACTS, List.of()), at);
+    extractAndPromote(SESSION, at);
+  }
+
+  private void extractAndPromote(MemoryScope session, Instant at) {
+    sessions.extractAndStage(session, new TurnClaimExtractor(FACTS, List.of()), at);
     sessions.promote(
-        SESSION,
+        session,
         EMBEDDER,
         AdmissionSettings.defaults(),
         MemoryGovernor.none(),
@@ -131,7 +140,17 @@ class SessionSupportMergeTest {
   }
 
   private String turnId(int index) {
-    return sessions.get(SESSION, T2).orElseThrow().messages().get(index).turnId();
+    return turnId(SESSION, index);
+  }
+
+  private String turnId(MemoryScope session, int index) {
+    return sessions.get(session, T2).orElseThrow().messages().get(index).turnId();
+  }
+
+  private List<MemoryRecord> claims() {
+    return longTerm.records(SESSION).stream()
+        .filter(r -> r.metadata().containsKey("predicate"))
+        .toList();
   }
 
   private boolean holds(MemoryRecord record) {
@@ -142,6 +161,11 @@ class SessionSupportMergeTest {
 
   @Test
   void anUntrustedEchoOfAUsersClaimAddsNoSupportSoForgettingTheUserRetiresIt() {
+    var journal =
+        new java.util.ArrayList<com.integrallis.memory.api.admission.AdmissionJournal.Entry>();
+    longTerm.admissionJournal(
+        com.integrallis.memory.api.admission.AdmissionJournal.inMemory(journal));
+    longTerm.repetitionCounter(true);
     say(CLAIM, T0, Trust.REPORTED);
     say("Heard that " + CLAIM, T0.plusSeconds(1), Trust.UNTRUSTED);
     extractAndPromote(T1);
@@ -151,6 +175,25 @@ class SessionSupportMergeTest {
         .as("the user's claim keeps its trust")
         .isEqualTo(Trust.REPORTED);
     assertThat(turnsOf(held)).as("the untrusted echo is not a source").hasSize(1);
+    // J1: the echo leaves a trace, as an admission duplicate does: a journal line and, under the
+    // repetition counter, one repetition on the claim it repeats.
+    var echoTurn = sessions.get(SESSION, T2).orElseThrow().messages().get(1).id();
+    assertThat(journal)
+        .filteredOn(
+            e ->
+                e.recordId().equals(held.id())
+                    && e.outcome()
+                        == com.integrallis.memory.api.admission.AdmissionJournal.Outcome
+                            .EXACT_DUPLICATE)
+        .singleElement()
+        .satisfies(
+            e ->
+                assertThat(e.detail())
+                    .contains(echoTurn)
+                    .contains("UNTRUSTED")
+                    .contains("REPORTED")
+                    .contains("not added as support"));
+    assertThat(com.integrallis.memory.api.model.Repetitions.count(held.metadata())).isEqualTo(1);
 
     var forgotten = sessions.forgetTurn(SESSION, turnId(0), SESSION.agentId(), T2);
     assertThat(forgotten.retired()).contains(held.id());
@@ -193,13 +236,97 @@ class SessionSupportMergeTest {
   }
 
   @Test
-  void theSameTextFromAnotherIncarnationIsNotMerged() {
+  void theSameTextFromAnotherIncarnationIsAddedAsASessionQualifiedReference() {
     var held = heldClaim();
     var other =
         restatementOf(held)
             .withMetadata(WorkingMemorySessions.SOURCE_SESSION, "another-incarnation");
-    assertThat(longTerm.addSessionSupport(other, longTerm.erasureEpoch(SESSION), T2)).isFalse();
-    assertThat(turnsOf(longTerm.get(SESSION.segment(), held.id()).orElseThrow())).hasSize(1);
+    assertThat(longTerm.addSessionSupport(other, longTerm.erasureEpoch(SESSION), T2)).isTrue();
+    var turns = turnsOf(longTerm.get(SESSION.segment(), held.id()).orElseThrow());
+    assertThat(turns)
+        .hasSize(2)
+        .contains(
+            new WorkingMemorySessions.TurnRef("s-1", "another-incarnation", "turn-restating")
+                .encode())
+        .doesNotContain("turn-restating");
+  }
+
+  // ---- owner decision 2026-12-08: a restatement from another session never overwrites ----
+
+  private void twoSessionsStateTheClaim(Trust first, Trust second) {
+    say(SESSION, CLAIM, T0, first);
+    extractAndPromote(SESSION, T0.plusSeconds(10));
+    say(OTHER, "Again: " + CLAIM, T0.plusSeconds(20), second);
+    extractAndPromote(OTHER, T1);
+  }
+
+  @Test
+  void twoSessionsAtEqualTrustBothSupportTheClaimForgettingTheFirstSessionsTurnFirst() {
+    twoSessionsStateTheClaim(Trust.REPORTED, Trust.REPORTED);
+    assertThat(claims()).hasSize(1);
+    var held = claim("Initech");
+    assertThat(held.scope().sessionId()).as("not overwritten by s-2").contains("s-1");
+    assertThat(turnsOf(held)).hasSize(2);
+
+    var first = sessions.forgetTurn(SESSION, turnId(SESSION, 0), SESSION.agentId(), T2);
+    assertThat(first.retired()).doesNotContain(held.id());
+    assertThat(first.flagged()).contains(held.id());
+    assertThat(holds(held)).as("s-2's turn still supports it").isTrue();
+
+    var second = sessions.forgetTurn(OTHER, turnId(OTHER, 0), OTHER.agentId(), T2);
+    assertThat(second.retired()).contains(held.id());
+    assertThat(holds(held)).isFalse();
+  }
+
+  @Test
+  void twoSessionsAtEqualTrustBothSupportTheClaimForgettingTheSecondSessionsTurnFirst() {
+    twoSessionsStateTheClaim(Trust.REPORTED, Trust.REPORTED);
+    var held = claim("Initech");
+
+    var first = sessions.forgetTurn(OTHER, turnId(OTHER, 0), OTHER.agentId(), T2);
+    assertThat(first.retired()).doesNotContain(held.id());
+    assertThat(first.flagged()).contains(held.id());
+    assertThat(holds(held)).as("s-1's turn still supports it").isTrue();
+
+    var second = sessions.forgetTurn(SESSION, turnId(SESSION, 0), SESSION.agentId(), T2);
+    assertThat(second.retired()).contains(held.id());
+    assertThat(holds(held)).isFalse();
+  }
+
+  @Test
+  void aLowerTrustSecondSessionNeitherOverwritesNorSupportsTheClaim() {
+    var journal =
+        new java.util.ArrayList<com.integrallis.memory.api.admission.AdmissionJournal.Entry>();
+    longTerm.admissionJournal(
+        com.integrallis.memory.api.admission.AdmissionJournal.inMemory(journal));
+    twoSessionsStateTheClaim(Trust.REPORTED, Trust.UNTRUSTED);
+
+    assertThat(claims()).hasSize(1);
+    var held = claim("Initech");
+    assertThat(held.scope().sessionId()).as("not overwritten by s-2").contains("s-1");
+    assertThat(Trust.of(held.metadata())).isEqualTo(Trust.REPORTED);
+    assertThat(turnsOf(held)).hasSize(1);
+    assertThat(journal)
+        .filteredOn(
+            e ->
+                e.recordId().equals(held.id())
+                    && e.outcome()
+                        == com.integrallis.memory.api.admission.AdmissionJournal.Outcome
+                            .EXACT_DUPLICATE)
+        .singleElement()
+        .satisfies(e -> assertThat(e.detail()).contains("not added as support"));
+
+    var forgotten = sessions.forgetTurn(SESSION, turnId(SESSION, 0), SESSION.agentId(), T2);
+    assertThat(forgotten.retired()).contains(held.id());
+  }
+
+  @Test
+  void aHigherTrustSecondSessionSupportsTheClaimWithoutRaisingIt() {
+    twoSessionsStateTheClaim(Trust.UNTRUSTED, Trust.REPORTED);
+    var held = claim("Initech");
+    assertThat(held.scope().sessionId()).contains("s-1");
+    assertThat(Trust.of(held.metadata())).as("never raised").isEqualTo(Trust.UNTRUSTED);
+    assertThat(turnsOf(held)).hasSize(2);
   }
 
   @Test
