@@ -8,15 +8,26 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (`MEMORY_MCP_ENABLED`, off by default) `/api/v1/mcp` is a Streamable HTTP endpoint on the MCP
   Java SDK's servlet transport, serving the stdio server's tool catalog and projection resources
   through the same `McpMemoryServer` (memory-mcp-server), behind the server's bind and credential
-  auth. Under `auth=principals` a connection acts for its credential (optional `namespace` and
-  `userId` query parameters, 403 beyond the credential); a session belongs to the credential that
-  opened it. Off, the path answers 404; `/api/v1/config` reports `mcp` and `mcpEndpoint`; start is
-  refused with the setting on and a tools or projection surface off. `McpMemoryServer.Builder`
-  gains `callers`, `callScope` and a Streamable-transport `build`. Tests:
-  `McpHttpEndpointTest` (SDK HTTP client lists tools and resources, tool names equal the stdio
-  server's, store and search as a credential, 401/403/404 refusals, session bound to its
-  credential, off by default), e2e scenario 252 (`mcp-over-http-acts-as-the-credential`, new `mcp`
-  step `via: http`), `McpStepTest.viaHttpItCallsTheServersEndpointForTheUserAndTenant`.
+  auth. Every MCP tool call passes the same gate as `POST /api/v1/memories/tools/{name}`
+  (`ToolCallGate`: undeclared arguments, the `AGENT_TOOL` authority, partition and agent
+  narrowing), answered in the tool's channel. `Origin` outside loopback and
+  `memory.server.mcp.allowed-origins` is 403, `Host` outside loopback, the bind address and
+  `memory.server.mcp.allowed-hosts` is 421. Under `auth=principals` a connection acts for its
+  credential (optional `namespace` and `userId` query parameters, 403 beyond it; `userId` required
+  under asserted identity). A caller's server is opened only by an `initialize` request, belongs to
+  the credential that opened it, runs no threads of its own, and is closed when least recently used
+  beyond `memory.server.mcp.max-callers` (default 256), after 30 idle minutes, or when the
+  principals file reloads (`PrincipalsFile.generation`). Off, the path answers 404; `/api/v1/config`
+  reports `mcp`, `mcpEndpoint` and `mcpCallers`; start is refused with the setting on and
+  `auth=none` or a tools or projection surface off. `McpMemoryServer.Builder` gains `callers`,
+  `callScope`, `guard` and a Streamable-transport `build`. Tests: `McpHttpEndpointTest` (SDK HTTP
+  client lists tools and resources, tool names equal the stdio server's, store and search as a
+  credential, a HUMAN-only credential and an undeclared argument refused over MCP as over REST,
+  401/403 refusals, a session refused to a second credential on the same partition, Origin and Host
+  checks, callers bounded and allocated only by initialize, reload closes sessions, asserted
+  identity needs `userId`, off by default, start refused with `auth=none` or `surfaces.tools=false`),
+  e2e scenario 260 (`mcp-over-http-acts-as-the-credential`, new `mcp` step `via: http`),
+  `McpStepTest.viaHttpItCallsTheServersEndpointForTheUserAndTenant`.
 
 - New record `benchmark-results/2026-12-08-277-c11-fold-at-latest-event` (#277 C11, second
   follow-up): **PASS** under its frozen rule. It is pre-registered like the earlier C11 records,

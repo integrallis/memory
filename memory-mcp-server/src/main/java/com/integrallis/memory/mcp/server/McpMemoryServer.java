@@ -97,12 +97,14 @@ public final class McpMemoryServer implements AutoCloseable {
   private final boolean readOnly;
   private final McpSyncServer server;
   private final CallScope scope;
+  private final ToolGuard guard;
   private final Map<String, McpSchema.Resource> published = new ConcurrentHashMap<>();
 
   private McpMemoryServer(Builder builder, McpServer.SyncSpecification<?> specification) {
     this.user = builder.user;
     this.readOnly = builder.readOnly;
     this.scope = builder.scope;
+    this.guard = builder.guard;
     this.resources = new MemoryResources(builder.memory, builder.tenant, builder.callers);
     if (builder.readOnly) {
       builder.memory.attach(
@@ -229,8 +231,9 @@ public final class McpMemoryServer implements AutoCloseable {
       error = true;
     } else {
       try {
-        answer = spec.call(arguments);
-        error = ToolAnswers.isRefusal(answer);
+        var refused = guard.refusal(spec, arguments);
+        answer = refused.isPresent() ? refused.get() : spec.call(arguments);
+        error = refused.isPresent() || ToolAnswers.isRefusal(answer);
       } catch (RuntimeException failed) {
         answer = ToolAnswers.ofFailure(failed);
         error = true;
@@ -315,6 +318,7 @@ public final class McpMemoryServer implements AutoCloseable {
     private final List<MemoryToolSpec> extraTools = new ArrayList<>();
     private ToolCallers callers = ToolCallers.ASSERTED;
     private CallScope scope = CallScope.NONE;
+    private ToolGuard guard = ToolGuard.NONE;
     private boolean readOnly;
     private String version = "dev";
 
@@ -373,6 +377,18 @@ public final class McpMemoryServer implements AutoCloseable {
      */
     public Builder callScope(CallScope scope) {
       this.scope = Objects.requireNonNull(scope, "scope");
+      return this;
+    }
+
+    /**
+     * The host's own checks, run before every tool, catalog or host-bound; a refusal is answered in
+     * the tool's channel. {@link ToolGuard#NONE} by default.
+     *
+     * @param guard the checks
+     * @return this builder
+     */
+    public Builder guard(ToolGuard guard) {
+      this.guard = Objects.requireNonNull(guard, "guard");
       return this;
     }
 

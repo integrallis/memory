@@ -529,23 +529,43 @@ MCP [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-06-18/b
 endpoint serving the same tools and projection resources as the stdio server (`memory-mcp-server`,
 see the README's MCP server section): one implementation registers both, so the two list the same
 tool names. With the setting off the path answers 404. `/api/v1/config` reports `mcp` (`true` or
-`false`) and `mcpEndpoint` (`/api/v1/mcp`, or `none`).
+`false`), `mcpEndpoint` (`/api/v1/mcp`, or `none`) and `mcpCallers` (how many callers' MCP servers
+are open). The server refuses to start with the setting on and `memory.server.auth=none`, or while
+`memory.server.surfaces.tools` or `memory.server.surfaces.projection` is off, since the endpoint
+serves both.
 
 It is behind the same listen address and authentication as every other route: a request without
-a valid credential is 401 before the MCP transport sees it. Under `auth=principals` the
-connection acts for the credential: the optional query parameters `namespace` and `userId` name
-the tenant and partition, default to the credential's one tenant and its own id, and are refused
-with 403 when the credential does not reach them. Under the server token (asserted identity)
-`userId` is required (400 without it), as on the REST routes. A connection URL is therefore, for
-example, `http://127.0.0.1:8080/api/v1/mcp` with `Authorization: Bearer mem_<keyId>_<secret>`.
+a valid credential is 401 before the MCP transport sees it. Then:
 
-Each tool call is then narrowed like the REST routes: a call naming a `userId` other than the
-connection's is refused in the tool's channel (`isError`, `Not permitted: ...`), and an agent
-credential always acts as its own agent. Resources are the connection's projection
-(`memory://<tenant>/<user>/<path>`), and the listing follows writes. An MCP session belongs to the
-credential that opened it: another credential presenting its `mcp-session-id` gets 404. Starting
-with the setting on while `memory.server.surfaces.tools` or `memory.server.surfaces.projection` is
-off is refused, since the endpoint serves both.
+- **Origin and Host** (DNS rebinding): a request whose `Origin` is not a loopback origin
+  (`http(s)://localhost`, `127.0.0.1` or `[::1]`, any port) or one listed in
+  `memory.server.mcp.allowed-origins` is 403; a request without `Origin` (a command-line client) is
+  not checked. A `Host` that is not a loopback name, the bind address, or one listed in
+  `memory.server.mcp.allowed-hosts` is refused with 421 (the MCP SDK validator's status). On a
+  wildcard bind (`0.0.0.0`) `Host` is checked only when `allowed-hosts` lists the names clients
+  use, and the server logs that at start.
+- **Who the connection acts for**: under `auth=principals` the optional query parameters
+  `namespace` and `userId` name the tenant and partition, default to the credential's one tenant
+  and its own id, and are refused with 403 when the credential does not reach them. Under the
+  server token (asserted identity) `userId` is required (400 without it), as on the REST routes. A
+  connection URL is therefore, for example, `http://127.0.0.1:8080/api/v1/mcp` with
+  `Authorization: Bearer mem_<keyId>_<secret>`.
+- **Sessions**: nothing is opened for a caller until it sends an `initialize` request; any other
+  request for a caller without a session is 404. A session belongs to the credential that opened
+  it: another credential presenting its `mcp-session-id` gets 404, even one reaching the same
+  tenant and partition. At most `memory.server.mcp.max-callers` (default 256) callers' servers are
+  kept; the least recently used is closed to make room, one idle for 30 minutes is closed, and a
+  reload of the principals file closes every credential-bound one. A client whose session was
+  closed gets 404 and initializes again, as the transport specification says.
+
+Every tool call passes the same checks as `POST /api/v1/memories/tools/{name}` (one shared gate):
+an argument the tool does not declare is refused naming it, a credential that may not write with
+the `AGENT_TOOL` authority may not call the catalog, and the `userId` and `agentId` a call names
+must be within the credential. Over MCP a refused call answers in the tool's channel (`isError`,
+with `Not permitted: ...` or `Cannot do that: ...`) where REST answers 403 or 400. A call naming a
+`userId` other than the connection's is refused the same way, and an agent credential always acts
+as its own agent. Resources are the connection's projection (`memory://<tenant>/<user>/<path>`),
+and the listing follows writes.
 
 ### Optional structured interfaces
 

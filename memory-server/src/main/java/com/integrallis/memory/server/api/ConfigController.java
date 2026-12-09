@@ -318,11 +318,14 @@ public class ConfigController {
     config.put("callerPrincipal", caller.principal().orElse("asserted"));
     config.put("callerKeyId", caller.keyId().orElse("none"));
     config.put("callerTenants", String.join(",", new java.util.TreeSet<>(caller.tenants())));
-    // MCP over HTTP (#46): whether the Streamable HTTP endpoint is mounted, and where.
-    var mcp = mcpEndpoint.getIfAvailable() != null;
-    config.put("mcp", String.valueOf(mcp));
+    // MCP over HTTP (#46): whether the Streamable HTTP endpoint is mounted, where, and how many
+    // callers' servers it holds (bounded by memory.server.mcp.max-callers).
+    var mcp = mcpEndpoint.getIfAvailable();
+    config.put("mcp", String.valueOf(mcp != null));
     config.put(
-        "mcpEndpoint", mcp ? com.integrallis.memory.server.mcp.McpHttpEndpoint.PATH : "none");
+        "mcpEndpoint",
+        mcp != null ? com.integrallis.memory.server.mcp.McpHttpEndpoint.PATH : "none");
+    config.put("mcpCallers", String.valueOf(mcp == null ? 0 : mcp.callers()));
     config.put("retrieval", retrieval.describe());
     config.put("graphHops", String.valueOf(retrieval.graphHops()));
     config.put("narrateExpansion", String.valueOf(retrieval.narrateExpansion()));
