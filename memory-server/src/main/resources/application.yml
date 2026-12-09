@@ -145,8 +145,9 @@ memory:
       # ("name:*" for any port); any other Host is refused (421). On a wildcard bind (0.0.0.0) the
       # Host is checked only when this lists the names clients use.
       allowed-hosts: ${MEMORY_MCP_ALLOWED_HOSTS:}
-      # MCP sessions open at once, server-wide: a backstop. An initialize that meets it from a
-      # credential with no session of its own to close is refused (503), never another's closed.
+      # MCP sessions open at once, server-wide, shared fairly: when full, a newcomer closes the
+      # least recently used idle session of the credential holding the most, if that is more than
+      # an equal share, otherwise one of its own; with neither it is refused (503).
       max-sessions: ${MEMORY_MCP_MAX_SESSIONS:256}
       # MCP sessions one credential holds at once; at the cap its own least recently used session
       # is closed. Under the server token every request is one credential.

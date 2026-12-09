@@ -32,6 +32,7 @@ import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTrans
 import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 import io.modelcontextprotocol.server.transport.ServerTransportSecurityException;
 import io.modelcontextprotocol.spec.HttpHeaders;
+import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -91,12 +92,15 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * <ul>
  *   <li>per credential binding, {@code maxPerCredential}: a credential at its cap closes its own
  *       least recently used session, never another credential's;
- *   <li>server-wide, {@code maxSessions}, a backstop: when it is reached by a credential with no
- *       session of its own to close, the initialize is refused (503) rather than closing someone
- *       else's;
+ *   <li>server-wide, {@code maxSessions}, a backstop shared fairly: a newcomer closes the least
+ *       recently used idle session of the credential holding the most, when that credential holds
+ *       more than an equal share; otherwise its own; with neither, the initialize is refused (503);
  *   <li>idle for {@code idleTimeout}: one shared sweeper thread closes it. The transports run no
  *       threads of their own (no keep-alive pings, no per-transport sweeper).
  * </ul>
+ *
+ * <p>An {@code initialize} that names a session is refused (400, the SDK's JSON-RPC error): the SDK
+ * would open a second session on that transport before reading the header.
  *
  * <p>A reload of the principals file closes every credential-bound session, so a changed grant
  * never keeps one. A session closed while a request on it is still running is closed when that
@@ -116,6 +120,9 @@ public final class McpHttpEndpoint extends HttpServlet {
 
   /** The largest {@code initialize} body read before a session exists. */
   static final int INITIALIZE_MAX_BYTES = 1 << 20;
+
+  /** The largest body sent to a session: the SDK transport's own limit (16 MiB). */
+  static final int NAMED_MAX_BYTES = 16 << 20;
 
   /** The transport-context key the servlet request travels under to the handlers. */
   static final String REQUEST = HttpServletRequest.class.getName();
@@ -161,8 +168,11 @@ public final class McpHttpEndpoint extends HttpServlet {
    */
   private final transient List<Key> opening = new ArrayList<>();
 
-  private final transient ScheduledExecutorService sweeper;
+  private transient ScheduledExecutorService sweeper;
   private transient long principalsGeneration;
+
+  /** Set by {@link #destroy}: nothing is opened or kept after it; guarded by sessions. */
+  private transient boolean shutDown;
 
   /**
    * @param memory the server's memory
@@ -200,13 +210,26 @@ public final class McpHttpEndpoint extends HttpServlet {
     this.maxPerCredential = maxPerCredential;
     this.idleTimeout = idleTimeout;
     this.principalsGeneration = generation();
-    this.sweeper =
-        Executors.newSingleThreadScheduledExecutor(
-            runnable -> {
-              var thread = new Thread(runnable, "mcp-http-idle-sessions");
-              thread.setDaemon(true);
-              return thread;
-            });
+  }
+
+  /**
+   * Starts the idle-session sweeper with the servlet (registered to load on startup), paired with
+   * {@link #destroy}, which stops it.
+   */
+  @Override
+  public void init() {
+    synchronized (sessions) {
+      if (sweeper != null || shutDown) {
+        return;
+      }
+      sweeper =
+          Executors.newSingleThreadScheduledExecutor(
+              runnable -> {
+                var thread = new Thread(runnable, "mcp-http-idle-sessions");
+                thread.setDaemon(true);
+                return thread;
+              });
+    }
     var every =
         Math.max(100L, Math.min(Duration.ofMinutes(1).toMillis(), idleTimeout.toMillis() / 2));
     sweeper.scheduleWithFixedDelay(this::sweepIdle, every, every, TimeUnit.MILLISECONDS);
@@ -248,8 +271,28 @@ public final class McpHttpEndpoint extends HttpServlet {
         return;
       }
       try {
+        var forward = request;
+        if ("POST".equals(request.getMethod())) {
+          // The SDK answers an initialize before it reads the session header, opening a session
+          // nothing here would count or close: an initialize never reaches a session's transport.
+          var body = readCapped(request, NAMED_MAX_BYTES);
+          if (body == null) {
+            response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+            return;
+          }
+          if (isInitialize(body)) {
+            session.transport.responseError(
+                response,
+                HttpServletResponse.SC_BAD_REQUEST,
+                McpError.builder(McpSchema.ErrorCodes.INVALID_REQUEST)
+                    .message("initialize opens a session; send it without Mcp-Session-Id")
+                    .build());
+            return;
+          }
+          forward = new Replayed(request, body);
+        }
         session.lastUsed = System.nanoTime();
-        session.transport.service(request, response);
+        session.transport.service(forward, response);
       } finally {
         finished(session);
         if ("DELETE".equals(request.getMethod())) {
@@ -263,7 +306,7 @@ public final class McpHttpEndpoint extends HttpServlet {
       response.sendError(HttpServletResponse.SC_NOT_FOUND, "no MCP session for this caller");
       return;
     }
-    var body = readCapped(request);
+    var body = readCapped(request, INITIALIZE_MAX_BYTES);
     if (body == null) {
       response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
       return;
@@ -320,36 +363,110 @@ public final class McpHttpEndpoint extends HttpServlet {
   }
 
   /**
-   * Makes room for and opens a new session for {@code key}: a credential at its cap, or meeting the
-   * server-wide cap, closes its own least recently used session; with none of its own to close at
-   * the server-wide cap, nothing is opened (null).
+   * Makes room for and opens a new session for {@code key}, or answers null (503) when there is no
+   * room it may take:
+   *
+   * <ul>
+   *   <li>a credential at {@code maxPerCredential} closes its own least recently used session;
+   *   <li>at {@code maxSessions}, fair share: the credential holding the most sessions loses its
+   *       least recently used idle one if it holds more than an equal share ({@code maxSessions}
+   *       over the credentials holding sessions, the newcomer counted); otherwise the newcomer
+   *       closes its own least recently used, and with none of its own the answer is null.
+   * </ul>
    */
   private Session reserve(Key key) {
     var closing = new ArrayList<Session>();
+    var reserved = false;
     try {
       synchronized (sessions) {
+        if (shutDown) {
+          return null;
+        }
         while (held(key.binding()) >= maxPerCredential
             || sessions.size() + opening.size() >= maxSessions) {
-          var own = eldestOf(key.binding());
-          if (own == null) {
+          var victim =
+              held(key.binding()) >= maxPerCredential
+                  ? eldestOf(key.binding())
+                  : fairShareVictim(key.binding());
+          if (victim == null) {
             return null;
           }
-          sessions.remove(own.id);
-          closing.add(own);
+          sessions.remove(victim.id);
+          closing.add(victim);
         }
         opening.add(key);
+        reserved = true;
       }
     } finally {
-      closing.forEach(this::retire);
+      closing.forEach(this::retireQuietly);
     }
     // Built outside the lock: listing the caller's projection must not hold up other sessions.
+    var built = false;
     try {
-      return open(key);
-    } catch (RuntimeException failed) {
-      synchronized (sessions) {
-        opening.remove(key);
+      var session = open(key);
+      built = true;
+      return session;
+    } finally {
+      if (reserved && !built) {
+        synchronized (sessions) {
+          opening.remove(key);
+        }
       }
-      throw failed;
+    }
+  }
+
+  /**
+   * At the server-wide cap: the least recently used idle session of the credential holding the
+   * most, when that is more than an equal share; else the newcomer's own least recently used idle
+   * session; else null. Under the lock.
+   */
+  private Session fairShareVictim(CallerBinding newcomer) {
+    var counts = new LinkedHashMap<CallerBinding, Integer>();
+    for (var each : sessions.values()) {
+      counts.merge(each.key.binding(), 1, Integer::sum);
+    }
+    for (var each : opening) {
+      counts.merge(each.binding(), 1, Integer::sum);
+    }
+    var holders = counts.size() + (counts.containsKey(newcomer) ? 0 : 1);
+    var share = (double) maxSessions / holders;
+    CallerBinding most = null;
+    var mostCount = 0;
+    // Access order: among equals, the first met holds the least recently used session.
+    for (var each : sessions.values()) {
+      var count = counts.get(each.key.binding());
+      if (count > mostCount) {
+        most = each.key.binding();
+        mostCount = count;
+      }
+    }
+    if (most != null && mostCount > share) {
+      var victim = eldestIdleOf(most);
+      if (victim != null) {
+        return victim;
+      }
+    }
+    return eldestIdleOf(newcomer);
+  }
+
+  /** This binding's least recently used session with no request running, or null. */
+  private Session eldestIdleOf(CallerBinding binding) {
+    for (var each : sessions.values()) {
+      if (each.key.binding().equals(binding) && each.inFlight == 0) {
+        return each;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * {@link #retire(Session)}, logging rather than throwing: a failed close must not leak a slot.
+   */
+  private void retireQuietly(Session session) {
+    try {
+      retire(session);
+    } catch (RuntimeException failed) {
+      log("MCP session close failed", failed);
     }
   }
 
@@ -357,14 +474,14 @@ public final class McpHttpEndpoint extends HttpServlet {
   private void opened(Session session, String id) {
     synchronized (sessions) {
       opening.remove(session.key);
-      if (id != null) {
+      if (id != null && !shutDown) {
         session.id = id;
         session.lastUsed = System.nanoTime();
         sessions.put(id, session);
         return;
       }
     }
-    retire(session);
+    retireQuietly(session);
   }
 
   /** Sessions this binding holds, opening ones included; under the lock. */
@@ -450,7 +567,7 @@ public final class McpHttpEndpoint extends HttpServlet {
                 return true;
               });
     }
-    closing.forEach(this::retire);
+    closing.forEach(this::retireQuietly);
   }
 
   /** The shared sweeper's pass: closes every session idle for {@link #idleTimeout}. */
@@ -470,7 +587,7 @@ public final class McpHttpEndpoint extends HttpServlet {
                   return true;
                 });
       }
-      closing.forEach(this::retire);
+      closing.forEach(this::retireQuietly);
     } catch (RuntimeException failed) {
       // A failed pass must not end the schedule; the next pass tries again.
       log("MCP idle-session sweep failed", failed);
@@ -540,9 +657,9 @@ public final class McpHttpEndpoint extends HttpServlet {
     };
   }
 
-  /** The body, or null when it is longer than {@link #INITIALIZE_MAX_BYTES}. */
-  private static byte[] readCapped(HttpServletRequest request) throws IOException {
-    if (request.getContentLengthLong() > INITIALIZE_MAX_BYTES) {
+  /** The body, or null when it is longer than {@code max} bytes. */
+  private static byte[] readCapped(HttpServletRequest request, int max) throws IOException {
+    if (request.getContentLengthLong() > max) {
       return null;
     }
     var out = new ByteArrayOutputStream();
@@ -551,7 +668,7 @@ public final class McpHttpEndpoint extends HttpServlet {
     int read;
     while ((read = in.read(buffer)) != -1) {
       out.write(buffer, 0, read);
-      if (out.size() > INITIALIZE_MAX_BYTES) {
+      if (out.size() > max) {
         return null;
       }
     }
@@ -571,16 +688,19 @@ public final class McpHttpEndpoint extends HttpServlet {
 
   @Override
   public void destroy() {
-    sweeper.shutdownNow();
+    ScheduledExecutorService stopping;
     var closing = new ArrayList<Session>();
     synchronized (sessions) {
+      shutDown = true;
+      stopping = sweeper;
       closing.addAll(sessions.values());
       sessions.clear();
-      opening.clear();
     }
-    for (var each : closing) {
-      each.server.close();
+    if (stopping != null) {
+      stopping.shutdownNow();
     }
+    // Through retire, so each server closes once; one still opening is closed by opened().
+    closing.forEach(this::retireQuietly);
     super.destroy();
   }
 
