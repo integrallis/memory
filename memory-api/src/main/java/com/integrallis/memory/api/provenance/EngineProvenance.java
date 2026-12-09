@@ -228,6 +228,12 @@ public final class EngineProvenance {
    * verifications (#515 review). They describe the old text; carried onto new text, a writer could
    * put its own words at a source's trust or under a verification of other words. The same text
    * re-stored keeps them.
+   *
+   * <p>New text also drops {@link com.integrallis.memory.api.model.SourceLayer#SOURCE_SPAN_KEY}
+   * (#266): its offsets were found for the old text, so a span check would read the wrong bytes of
+   * the source. It keeps {@link com.integrallis.memory.api.model.SourceLayer#SOURCE_ID_KEY}: an
+   * edited fact stays derived from its source (owner decision 2026-12-08, as an edited summary
+   * does, #554), so forgetting the source applies the derived-source policy to the edit.
    */
   public static java.util.HashMap<String, String> forNewVersion(
       Map<String, String> metadata, String oldText, String newText) {
@@ -236,6 +242,7 @@ public final class EngineProvenance {
       out.remove(Trust.TRUST_KEY);
       out.remove(Trust.RAISED_BY_KEY);
       out.remove(Verification.VERIFIED_KEY);
+      out.remove(com.integrallis.memory.api.model.SourceLayer.SOURCE_SPAN_KEY);
     }
     return out;
   }

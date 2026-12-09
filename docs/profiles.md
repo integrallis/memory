@@ -166,3 +166,10 @@ source text into text recall; it is a property, not a profile key.
 `memory.server.admission.source-layer` (default `false`, #266) is a property, not a profile key: it
 keeps the text facts were extracted from as a `source` record each fact cites. A profile file does
 not carry it yet; `/config` reports it in `admission` when on.
+
+A fact citing a source is derived from it, and the derived-source policy applies when the source is
+retired. Under `flag` the fact is marked `staleSource` and a review item is raised. Under
+`retire-exclusive` a fact with no other source is retired (`SOURCE_RETIRED`). An edited fact stays
+derived from its source, as an edited summary does (#554): a `PUT` keeps `sourceId`, so forgetting
+the source applies the policy to the edit. New text drops `sourceSpan`, whose offsets were found for
+the old text; the same text re-stored keeps it.

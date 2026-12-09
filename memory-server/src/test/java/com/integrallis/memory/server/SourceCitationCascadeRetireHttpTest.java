@@ -40,14 +40,44 @@ class SourceCitationCascadeRetireHttpTest extends SourceCitationCascadeHttpTestB
 
   @Test
   void forgettingTheOnlySourceRetiresTheFactThatCitesIt() throws Exception {
-    var factId = storeFact();
-    var sourceId = sourceOf(factId);
+    var user = "retire-plain";
+    var factId = storeFact(user);
+    var sourceId = sourceOf(user, factId);
 
-    forgetSources();
+    forgetSources(user);
 
-    assertThat(isCurrent(stored(sourceId))).isFalse();
-    var fact = stored(factId);
+    assertThat(isCurrent(stored(user, sourceId))).isFalse();
+    var fact = stored(user, factId);
     assertThat(isCurrent(fact)).isFalse();
     assertThat(reasons(fact)).contains(InvalidationReason.SOURCE_RETIRED);
+  }
+
+  /**
+   * An edit stays derived from the source (owner decision 2026-12-08): a human's new text over the
+   * fact, its source then forgotten, is retired with {@code SOURCE_RETIRED}.
+   */
+  @Test
+  void aHumanEditIsRetiredWhenItsOnlySourceIsForgotten() throws Exception {
+    assertEditRetired("retire-edit", EDITED);
+  }
+
+  /** The same text re-stored by a human behaves identically. */
+  @Test
+  void aSameTextHumanUpdateIsRetiredWhenItsOnlySourceIsForgotten() throws Exception {
+    assertEditRetired("retire-same", TEXT);
+  }
+
+  private void assertEditRetired(String user, String text) throws Exception {
+    var factId = storeFact(user);
+    var sourceId = sourceOf(user, factId);
+    var editId = editAsHuman(user, factId, text);
+    assertThat(stored(user, editId).metadata())
+        .containsEntry(com.integrallis.memory.api.model.SourceLayer.SOURCE_ID_KEY, sourceId);
+
+    forgetSources(user);
+
+    var edit = stored(user, editId);
+    assertThat(isCurrent(edit)).isFalse();
+    assertThat(reasons(edit)).contains(InvalidationReason.SOURCE_RETIRED);
   }
 }
