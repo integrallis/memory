@@ -213,13 +213,29 @@ public class ApiAccessConfiguration {
    * memory.server.allowed-origins} ({@code MEMORY_ALLOWED_ORIGINS}) and {@code
    * memory.server.allowed-hosts} ({@code MEMORY_ALLOWED_HOSTS}), comma-separated, allow origins and
    * {@code Host} names besides the loopback ones and the bind address ({@link HostOriginFilter}).
+   * The MCP endpoint reads the same filter. Refused at start under {@code auth=none} on a wildcard
+   * bind with no {@code allowed-hosts}.
    */
   @Bean
   HostOriginFilter hostOriginFilter(
       Bind bind,
+      ApiAccess access,
       @Value("${memory.server.allowed-origins:}") String allowedOrigins,
       @Value("${memory.server.allowed-hosts:}") String allowedHosts) {
-    return HostOriginFilter.forBind(bind.address(), list(allowedOrigins), list(allowedHosts));
+    var hosts = list(allowedHosts);
+    if (ApiAccess.Mode.parse(access.mode()) == ApiAccess.Mode.NONE
+        && HostOriginFilter.wildcard(bind.address())
+        && hosts.isEmpty()) {
+      // Owner decision 2026-12-08: no credential and no Host check would leave DNS rebinding open.
+      throw new IllegalArgumentException(
+          "memory.server.auth=none on "
+              + bind.address()
+              + " with no memory.server.allowed-hosts: nothing would stop a web page reaching the"
+              + " server by DNS rebinding. List the names clients use in"
+              + " memory.server.allowed-hosts (MEMORY_ALLOWED_HOSTS), bind to loopback, or"
+              + " require a credential.");
+    }
+    return HostOriginFilter.forBind(bind.address(), list(allowedOrigins), hosts);
   }
 
   private static java.util.List<String> list(String value) {

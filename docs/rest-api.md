@@ -18,6 +18,30 @@ parameter and status code.
 - **Bind address.** The server listens on `127.0.0.1` unless `memory.server.bind` (`MEMORY_BIND`)
   names another address. The container image binds every interface, because a loopback bind inside
   a container cannot be published; see [container-image.md](container-image.md).
+- **Origin and Host.** Every route, the MCP endpoint and the health probes included, refuses DNS
+  rebinding before the credential is read, in every auth mode. Under DNS rebinding, a web page
+  reaches a server on loopback under the page's own host name. A request is answered 403 with an
+  empty body when:
+  - its `Origin` header is present and is not a loopback origin (`http` or `https` on `localhost`,
+    `127.0.0.1` or `[::1]`, any port) or one listed in `memory.server.allowed-origins`
+    (`MEMORY_ALLOWED_ORIGINS`). An `Origin` of `null` is refused.
+  - its `Host` header is not a loopback name, the bind address, or one listed in
+    `memory.server.allowed-hosts` (`MEMORY_ALLOWED_HOSTS`).
+
+  Both settings are comma-separated. An entry ending in `:*` matches its name on any port, and any
+  other entry matches exactly, for example `https://app.example.com` or `memory.internal:*`.
+  Matching ignores case. The CLI, the SDKs and `curl` send no `Origin` and a loopback `Host`, so
+  they pass unchanged. A browser application served from another origin needs that origin listed.
+  A proxy that forwards its own `Host` needs that name listed.
+
+  On a wildcard bind (`0.0.0.0` or `::`, as the container image sets), the server cannot know the
+  names it is reached by. There the `Host` is checked only when `allowed-hosts` lists them, and the
+  server logs at start when it does not. With `memory.server.auth=none` on a wildcard bind and no
+  `allowed-hosts`, nothing would stop a rebinding page, so the server refuses to start.
+  `/api/v1/config` reports what is admitted:
+  - `allowedOrigins`: the loopback origins followed by the listed ones.
+  - `allowedHosts`: the loopback names, the bind address and the listed names, or `unchecked` on a
+    wildcard bind with none listed.
 - **The caller.** With the server token (`auth=token`, the default, or `none`) every request names
   the principal it acts as: `userId`, an optional `namespace` (the tenant, `default` when absent)
   and an optional `agentId` (an agent acting for that user). This is *asserted* identity:
@@ -558,7 +582,7 @@ and the notes each kind of end discarded as `sessionStagedFailed`, `sessionStage
 | `PUT /api/v1/partitions/{id}/members` | Replace the whole ACL: `{"kind": "SHARED", "entries": {"u-mei": "OWNER", ...}}`, optional `namespace`, as a connector mirroring a channel's membership does. |
 | `DELETE /api/v1/partitions/{id}/members/{principal}`, `DELETE .../members` | Remove an entry (the ACL stays, even empty, and keeps the partition closed), or drop the ACL, returning the partition to the closed default. Query: optional `namespace`. The membership routes (#459) are open to a credential that reaches the partition (its own id or its `partitions`) and holds `membership:admin` or is the partition's `OWNER`; with the server token, to every request. |
 | `GET /api/v1/whoami` | What the presented credential resolved to: `identity` (`asserted` or `credential`), and under a credential `principal`, `type`, `keyId`, `tenants`, `partitions`, `agents`, `actsFor`, `capabilities`, `sources`, `authorities`, `roles`, `groups` and `clearance`. Never the secret or its digest. Under the server token there is no `principal`, since each request names its own; `tenants`, `partitions`, `agents`, `actsFor`, `capabilities`, `sources` and `authorities` are `["*"]`, `roles` and `groups` are `[]`, and `clearance` is `INTERNAL`. |
-| `GET /api/v1/config` | Every setting that changes what a result means (including `maxRequestBytes`: every API request body over `memory.server.max-request-bytes` is answered 413 before it is parsed): index, embedder, stage models and their routes, profile, bind address, authentication mode, counters. Identity: `identity` (`asserted` or `credential`), `identityPrincipalsFile` (the file, or `none`), `identityReloadError` (why the last change to that file did not load, or `none`), and the caller's own `callerPrincipal` (`asserted` under the server token), `callerKeyId` and `callerTenants`. The write policy is reported as `admissionPolicy`, the default policy only (`default: admit=... supersede=...`), and `admissionPolicyOverrides`, how many segments have their own policy; `profile.admission.scopes` is the same count for the profile. No segment is named. `profileHash` covers each override's policy but not the segment it names, so it cannot confirm a guessed segment: renaming an override's segment, or moving policies between segments, leaves the hash unchanged; changing the default policy, any other profile field, or the set of override policies changes it. Two profiles that restrict different tenants the same way therefore share a hash. The boot log likewise prints the default policy and the override count. |
+| `GET /api/v1/config` | Every setting that changes what a result means (including `maxRequestBytes`: every API request body over `memory.server.max-request-bytes` is answered 413 before it is parsed): index, embedder, stage models and their routes, profile, bind address, the origins and hosts admitted (`allowedOrigins`, `allowedHosts`; see Conventions), authentication mode, counters. Identity: `identity` (`asserted` or `credential`), `identityPrincipalsFile` (the file, or `none`), `identityReloadError` (why the last change to that file did not load, or `none`), and the caller's own `callerPrincipal` (`asserted` under the server token), `callerKeyId` and `callerTenants`. The write policy is reported as `admissionPolicy`, the default policy only (`default: admit=... supersede=...`), and `admissionPolicyOverrides`, how many segments have their own policy; `profile.admission.scopes` is the same count for the profile. No segment is named. `profileHash` covers each override's policy but not the segment it names, so it cannot confirm a guessed segment: renaming an override's segment, or moving policies between segments, leaves the hash unchanged; changing the default policy, any other profile field, or the set of override policies changes it. Two profiles that restrict different tenants the same way therefore share a hash. The boot log likewise prints the default policy and the override count. |
 
 ### MCP over HTTP
 
@@ -575,13 +599,10 @@ serves both.
 It is behind the same listen address and authentication as every other route: a request without
 a valid credential is 401 before the MCP transport sees it. Then:
 
-- **Origin and Host** (DNS rebinding): a request whose `Origin` is not a loopback origin
-  (`http(s)://localhost`, `127.0.0.1` or `[::1]`, any port) or one listed in
-  `memory.server.mcp.allowed-origins` is 403; a request without `Origin` (a command-line client) is
-  not checked. A `Host` that is not a loopback name, the bind address, or one listed in
-  `memory.server.mcp.allowed-hosts` is refused with 421 (the MCP SDK validator's status). On a
-  wildcard bind (`0.0.0.0`) `Host` is checked only when `allowed-hosts` lists the names clients
-  use, and the server logs that at start.
+- **Origin and Host** (DNS rebinding): the endpoint has the same check as every route,
+  configured by the same `memory.server.allowed-origins` and `memory.server.allowed-hosts` (see
+  [Conventions](#conventions)). A foreign `Origin` or `Host` gets 403 before the MCP transport
+  sees the request.
 - **Who the connection acts for**: under `auth=principals` the optional query parameters
   `namespace` and `userId` name the tenant and partition, default to the credential's one tenant
   and its own id, and are refused with 403 when the credential does not reach them. Under the
