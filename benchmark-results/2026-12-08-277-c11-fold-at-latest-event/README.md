@@ -198,8 +198,8 @@ What the table shows:
   question in the 20 moved cases ("What this cannot say").
 - **Run time.** 3,226 s against #620's 568 s, for the same arms and sample on the same shared
   laptop. Cell times rose on LoCoMo-10 too, where the work is identical (170 s against 40 s for
-  `claims`). The run shared the machine with other builds, so the difference is not attributed to
-  the change.
+  `claims`). The difference is not attributed to the change. That other builds were running on
+  the laptop at the time is believed, not measured: nothing in `raw/` records the machine's load.
 
 ## Run commit
 
