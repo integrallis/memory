@@ -13,9 +13,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (owner decision D2). A service naming `actingFor` reaches only what that user reaches. A service
   holding `ingest` may ingest for any speaker on `POST /api/v1/memories` and
   `POST /api/v1/sessions/{id}/messages` only, and a request only `ingest` admitted is answered
-  without data (`IngestOnlyAnswerAdvice`), so it never sees the record or the transcript. The tool
-  catalog's reads and writes are classified per tool, the same way over REST and MCP
-  (`ToolCallGate.READ_TOOLS`). `auth=token` is unchanged: ACLs are not consulted.
+  without data or route headers (`IngestOnlyAnswerAdvice`; no `Memory-Decision`), so it never sees
+  the record or the transcript and cannot tell a duplicate from a new write. Routes are classified
+  by their handler pattern. The tool catalog's reads and writes are classified per tool, the same
+  way over REST and MCP, from one list, `MemoryTools.READ_TOOLS`, which the read-only stdio MCP
+  server uses too. `auth=token` is unchanged: ACLs are not consulted.
   - `PartitionAcl` and `PartitionAcls` (memory-security) are kept in the attachment store under
     `acl:` and replayed on open. Erasing a segment drops its ACL.
   - New routes `GET`/`PUT`/`DELETE /api/v1/partitions/{id}/members[/{principal}]`. They are open

@@ -52,6 +52,22 @@ import java.util.UUID;
  */
 public final class MemoryTools {
 
+  /**
+   * The tools that read and write nothing: the one list every surface classifies a call by. A
+   * read-only MCP server answers only these (#46 review), and memory-server's partition gate lets a
+   * {@code READER} call them and admits none of them to a service's {@code ingest} (#459 S3). Every
+   * other tool, catalog or host-bound, one added later included, is a write until it is listed
+   * here.
+   */
+  public static final java.util.Set<String> READ_TOOLS =
+      java.util.Set.of(
+          "memory_search",
+          "memory_source_search",
+          "memory_get",
+          "working_memory_get",
+          "task_status",
+          "memory_types_list");
+
   private final Memory memory;
   private final String tenant;
   private final Clock clock;

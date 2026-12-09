@@ -96,8 +96,9 @@ public final class RequestIdentity {
   /** The request attribute set when only {@value #INGEST} admitted a partition on this request. */
   private static final String INGEST_ONLY_ATTRIBUTE = Access.class.getName() + ".ingestOnly";
 
-  private static final java.util.regex.Pattern SESSION_APPEND =
-      java.util.regex.Pattern.compile("/api/v1/sessions/[^/]+/messages");
+  /** The handler patterns of the ingestion routes. */
+  static final Set<String> INGEST_ROUTES =
+      Set.of("/api/v1/memories", "/api/v1/sessions/{sessionId}/messages");
 
   /**
    * The {@code POST} routes that only read (#459 S3): a {@code READER} may call them. Every other
@@ -314,9 +315,9 @@ public final class RequestIdentity {
 
   /**
    * What the current request does: what a surface {@linkplain #declare declared}, otherwise {@code
-   * GET}, {@code HEAD} and the {@link #READ_ONLY_POSTS} read, the two ingestion routes ingest, and
-   * anything else writes. Outside a servlet request, a write, so nothing is admitted as a read or
-   * as ingestion by default.
+   * GET} and {@code HEAD} read, a {@code POST} by its handler pattern: the {@link #READ_ONLY_POSTS}
+   * read, the {@link #INGEST_ROUTES} ingest, and anything else writes. Outside a servlet request, a
+   * write, so nothing is admitted as a read or as ingestion by default.
    */
   private static Access currentAccess() {
     var attributes = RequestContextHolder.getRequestAttributes();
@@ -336,13 +337,18 @@ public final class RequestIdentity {
     if (!"POST".equals(method)) {
       return Access.WRITE;
     }
-    var servletPath = request.getServletPath();
-    var pathInfo = request.getPathInfo();
-    var path = (servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo);
-    if (READ_ONLY_POSTS.contains(path)) {
+    // The pattern of the handler Spring chose, never the request's path: a path that normalises
+    // to an ingestion route's (POST /memories/tools/..) is classified by the route that serves it.
+    var pattern =
+        request.getAttribute(
+            org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+    if (!(pattern instanceof String matched)) {
+      return Access.WRITE;
+    }
+    if (READ_ONLY_POSTS.contains(matched)) {
       return Access.READ;
     }
-    if ("/api/v1/memories".equals(path) || SESSION_APPEND.matcher(path).matches()) {
+    if (INGEST_ROUTES.contains(matched)) {
       return Access.INGEST;
     }
     return Access.WRITE;

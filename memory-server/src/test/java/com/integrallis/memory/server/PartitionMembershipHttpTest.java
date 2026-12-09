@@ -52,6 +52,8 @@ import org.springframework.context.ConfigurableApplicationContext;
 class PartitionMembershipHttpTest {
 
   private static final List<String> HUMAN = List.of("HUMAN");
+  private static final tools.jackson.databind.json.JsonMapper JSON =
+      tools.jackson.databind.json.JsonMapper.builder().build();
 
   /** A connector that mirrors channel membership, writing for the people it lists. */
   static final Entry SLACK =
@@ -465,6 +467,55 @@ class PartitionMembershipHttpTest {
     assertThat(closed.statusCode()).as(closed.body()).isEqualTo(403);
     assertThat(call("GET", "/api/v1/memories/semantic/" + id + "?scope=" + scope, null, TOM).body())
         .contains("4411");
+  }
+
+  /** What an answer says, without what differs between any two answers: its time and length. */
+  private static String shape(HttpResponse<String> answer) {
+    var headers = new java.util.TreeMap<String, List<String>>(answer.headers().map());
+    headers.remove("date");
+    headers.remove("content-length");
+    var body = JSON.readTree(answer.body());
+    if (body instanceof tools.jackson.databind.node.ObjectNode object) {
+      object.remove("timestamp");
+    }
+    return answer.statusCode() + " " + headers + " " + body;
+  }
+
+  @Test
+  void anIngestOnlyAnswerIsTheSameWhateverThePartitionAlreadyHolds() throws Exception {
+    var scope = "ch-oracle";
+    assertThat(member(scope, "u-tom", "MEMBER").statusCode()).isEqualTo(200);
+    var secret = "The merger code name is Bluebird.";
+    assertThat(call("POST", "/api/v1/memories", remember(secret, "scope", scope), TOM).statusCode())
+        .isEqualTo(201);
+    // A member is told the decision: storing the same text again is an exact duplicate.
+    var again = call("POST", "/api/v1/memories", remember(secret, "scope", scope), TOM);
+    assertThat(again.headers().firstValue("Memory-Decision")).contains("EXACT_DUPLICATE");
+
+    // A non-member admitted only by ingest learns nothing from the answer: guessing the secret,
+    // repeating its own earlier write, and writing something new all answer alike.
+    var guess =
+        call(
+            "POST",
+            "/api/v1/memories",
+            remember(secret, "scope", scope, "source", "slack"),
+            IMPORTER);
+    var fresh =
+        call(
+            "POST",
+            "/api/v1/memories",
+            remember("Imported: lunch moved to noon.", "scope", scope, "source", "slack"),
+            IMPORTER);
+    var repeat =
+        call(
+            "POST",
+            "/api/v1/memories",
+            remember("Imported: lunch moved to noon.", "scope", scope, "source", "slack"),
+            IMPORTER);
+    assertThat(guess.statusCode()).as(guess.body()).isEqualTo(201);
+    assertThat(shape(guess)).isEqualTo(shape(fresh));
+    assertThat(shape(repeat)).isEqualTo(shape(fresh));
+    assertThat(fresh.headers().firstValue("Memory-Decision")).isEmpty();
   }
 
   @Test

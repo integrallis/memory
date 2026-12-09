@@ -29,8 +29,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
  * The answer to a request that only a service's {@code ingest} capability admitted (#459 S3): its
  * caller is not a member of the partition it wrote to, so a successful answer carries nothing of
  * that partition. Not the stored record, which an exact duplicate would answer with the incumbent,
- * nor a session's transcript, which a turn's answer otherwise lists in full: only that the write
- * was accepted. Refusals keep their message, which names nothing the caller did not send.
+ * nor a session's transcript, which a turn's answer otherwise lists in full, nor any header the
+ * route set (the admission decision among them): only that the write was accepted, the same answer
+ * whatever the partition already held. Refusals keep their message.
  */
 @RestControllerAdvice
 public class IngestOnlyAnswerAdvice implements ResponseBodyAdvice<Object> {
@@ -57,6 +58,15 @@ public class IngestOnlyAnswerAdvice implements ResponseBodyAdvice<Object> {
     if (body instanceof ApiResponse<?> answer
         && answer.success()
         && RequestIdentity.admittedOnlyByIngest()) {
+      // The headers too: the admission decision (Memory-Decision), an ETag or a Location would
+      // tell the caller what the partition already held, an exact duplicate confirming a guess.
+      // Every header the route set goes, whatever it is, so a header added later cannot leak.
+      var headers = response.getHeaders();
+      for (var name : java.util.List.copyOf(headers.headerNames())) {
+        if (!org.springframework.http.HttpHeaders.CONTENT_TYPE.equalsIgnoreCase(name)) {
+          headers.remove(name);
+        }
+      }
       return ApiResponse.success(null, ACCEPTED);
     }
     return body;
