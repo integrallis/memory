@@ -39,8 +39,9 @@ history/<file>.md        one per closed record
 root. Every record renders exactly once.
 
 **File names.** A record's file is `<id>.md` when the id matches `^[a-z0-9][a-z0-9_.-]*$`, does
-not start with `m-`, and is not one of `index`, `log`, `memory`, `closed`, `agents` or `readme`
-(compared ignoring case, because the default macOS and Windows file systems ignore case).
+not start with `m-`, is not one of `index`, `log`, `memory`, `closed`, `agents` or `readme`, and is
+not `more-<n>`, an overflow page's name (#135) (all compared ignoring case, because the default
+macOS and Windows file systems ignore case).
 Otherwise the file is `m-<first 16 hex digits of SHA-256(id)>.md`. Names in the `m-` space can
 only come from hashing, so a verbatim name never collides with one. `memory.id` always holds the
 real id.
@@ -187,8 +188,11 @@ lines or 25,000 bytes. A line before the closed-readings line links `MORE-0.md` 
 records are not listed: `- [More memories](MORE-0.md) — <count> more not listed here; search finds
 any of them`. `MORE-<i>.md` (type `memory-more`) lists the rest, `n` per page, each linking the
 previous and next page. Every record keeps its own file and stays reachable by search. The served
-projection and the directory a sync writes cap alike, and the write path reads `MORE-<i>.md` as
-navigation, never as a memory. Not yet checked: OKF `--strict`/drift and the six-tool
+projection and the directory a sync writes cap alike. The write path reads `MORE-<i>.md` as
+navigation, never as a memory, while the render it compares with writes that page or this machine's
+last render did; with the cap off, a `MORE-<i>.md` nobody's render wrote is refused and kept, as any
+file with a name a memory cannot have is. An OKF import skips `memory-more` concepts as it skips
+`memory-index`. Not yet checked: OKF `--strict`/drift and the six-tool
 `AutoMemoryTools` test against a capped projection, and which records a capped index should keep
 (#135's retrieval-parity measurement).
 

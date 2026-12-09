@@ -94,6 +94,36 @@ class ProjectionSyncTest {
     return lines;
   }
 
+  /**
+   * The facade's projection policy (#135) reaches the directory a sync writes, as it reaches the
+   * served projection: both hold the same capped MEMORY.md and overflow page, and a second sync
+   * reads the page as navigation (review of #695).
+   */
+  @Test
+  void aCappedMemorySyncsTheSameCappedIndexItServes() throws IOException {
+    try (var capped =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .projectionPolicy(com.integrallis.memory.core.projection.ProjectionPolicy.capped(1))
+            .build()) {
+      capped.remember(SELF, note(SCOPE, "deploy-day", "Deploys happen on Tuesdays."));
+      capped.remember(SELF, note(SCOPE, "standup", "Standup is at nine."));
+      var projection = dir.resolve(".memory");
+
+      var first = capped.syncProjection(SELF, SCOPE, projection);
+      var served = capped.projection(SELF, SCOPE);
+
+      assertThat(first.changes()).isEmpty();
+      assertThat(Files.readString(projection.resolve("MEMORY.md")))
+          .isEqualTo(served.get("MEMORY.md"))
+          .contains("[More memories](MORE-0.md)");
+      assertThat(Files.readString(projection.resolve("MORE-0.md")))
+          .isEqualTo(served.get("MORE-0.md"));
+      assertThat(capped.syncProjection(SELF, SCOPE, projection).changes()).isEmpty();
+      assertThat(capped.engine().records(SCOPE)).hasSize(2);
+    }
+  }
+
   @Test
   void aFirstSyncRendersAndAnEditIsAFileEditAdmissionNamingTheFile() throws IOException {
     memory.remember(SELF, note(SCOPE, "deploy-day", "Deploys happen on Tuesdays."));

@@ -11,9 +11,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `INDEX_MAX_BYTES`). The rest go on linked `MORE-<n>.md` pages, and the overflow line states how
   many are not listed. The served projection (REST, MCP resources) and the directory
   `syncProjection` writes cap alike, and the write path treats `MORE-<n>.md` as navigation.
-  `/api/v1/config` reports `projection.indexMaxEntries`. Tests: `ProjectionIndexCapOnHttpTest`
+  `/api/v1/config` reports `projection.indexMaxEntries`. The write path treats `MORE-<n>.md` as
+  navigation only while the render or this machine's last render wrote it; with the cap off, one
+  nobody rendered is refused and kept, as before. An OKF import skips `memory-more` concepts, and a
+  record named `more-<n>` (any case) gets a hashed file name. Tests: `ProjectionIndexCapOnHttpTest`
   (10,000 memories), `ProjectionIndexCapOffHttpTest`,
-  `ProjectionWriteBackCallerTest.aCappedSyncWritesOverflowPagesAndNeverReadsThemBack`.
+  `ProjectionWriteBackCallerTest.aCappedSyncWritesOverflowPagesAndNeverReadsThemBack` and
+  `withTheCapOffAnOverflowPageNobodyRenderedIsRefusedAndKept`,
+  `OkfImportTest.aCappedProjectionImportsOnlyItsRecords`,
+  `ProjectionSyncTest.aCappedMemorySyncsTheSameCappedIndexItServes`, and `ProjectionCapIT`'s byte-
+  and line-ceiling cases.
 - The trust occupancy quota is reachable (#390). `memory.server.retrieval.trust-quota`
   (`MEMORY_RETRIEVAL_TRUST_QUOTA`, default `1.0`, off) and the profile key `retrieval.trust-quota`
   build the server's `RetrievalSettings.withTrustQuota`, so a recall returns at most

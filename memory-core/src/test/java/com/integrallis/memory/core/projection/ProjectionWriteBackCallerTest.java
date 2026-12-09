@@ -134,6 +134,27 @@ class ProjectionWriteBackCallerTest {
   }
 
   /**
+   * With the cap off and no render of this directory having written one, a {@code MORE-<n>.md} (or
+   * a {@code more-<n>.md}) is a file a memory cannot be named, as before #135: refused and kept,
+   * nothing admitted, never deleted as navigation (review of #695).
+   */
+  @Test
+  void withTheCapOffAnOverflowPageNobodyRenderedIsRefusedAndKept() throws IOException {
+    var before = store.records(ProjectionScenario.SCOPE).size();
+    Files.writeString(dir.resolve("MORE-0.md"), "An agent's notes.\n");
+    Files.writeString(dir.resolve("more-1.md"), "More of an agent's notes.\n");
+
+    var report = sync(ProjectionPolicy.unlimited());
+
+    assertThat(report.of(Kind.REFUSED))
+        .extracting(ProjectionWriteBack.Change::path)
+        .containsExactlyInAnyOrder("MORE-0.md", "more-1.md");
+    assertThat(dir.resolve("MORE-0.md")).hasContent("An agent's notes.");
+    assertThat(dir.resolve("more-1.md")).exists();
+    assertThat(store.records(ProjectionScenario.SCOPE)).hasSize(before);
+  }
+
+  /**
    * A caller's write-back (#15 surfaces): each new or edited reading passes the caller's own
    * admission checks, a refusal is that file's REFUSED outcome naming the reason while the other
    * files still apply, and a deletion passes the caller's retirement check.

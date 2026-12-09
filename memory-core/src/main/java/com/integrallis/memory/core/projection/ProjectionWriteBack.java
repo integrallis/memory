@@ -257,11 +257,17 @@ public final class ProjectionWriteBack {
   private ProjectionWriteBack() {}
 
   /**
-   * Whether a render writes {@code path} as navigation, never read back as a memory: the indexes,
-   * the log, and a capped index's overflow pages (#135), whether or not this render caps.
+   * Whether {@code path} is navigation a render writes, never read back as a memory: the indexes
+   * and the log always; a capped index's overflow page ({@code MORE-<n>.md}, #135) only when this
+   * render writes it ({@code expected}) or this machine's last render did ({@code lastRender}), so
+   * with the cap off a file of that name someone else wrote is read as any unknown file is (review
+   * of #695).
    */
-  private static boolean isNavigation(String path) {
-    return NAVIGATION.contains(path) || Projection.isOverflowPage(path);
+  private static boolean isNavigation(
+      String path, java.util.Map<String, String> expected, Set<String> lastRender) {
+    return NAVIGATION.contains(path)
+        || (Projection.isOverflowPage(path)
+            && (expected.containsKey(path) || lastRender.contains(path)));
   }
 
   /**
@@ -392,9 +398,10 @@ public final class ProjectionWriteBack {
     // Both must vouch for it (review of #650): the state alone would read a git checkout, reset
     // or pull that removed committed files (the ignored state file stays) as deletions, and the
     // index alone can be forged or committed. A line the state does not list counts nothing.
+    var lastRender = RenderState.read(dir).orElse(Set.of());
     var rendered = new HashSet<>(RenderState.listed(seen));
     if (evidence == DeletionEvidence.RENDER_STATE) {
-      rendered.retainAll(RenderState.read(dir).orElse(Set.of()));
+      rendered.retainAll(lastRender);
     }
     var byPath = new TreeMap<String, MemoryRecord>();
     for (var record : records) {
@@ -413,7 +420,7 @@ public final class ProjectionWriteBack {
     // the new name and the canonical name is restored on re-render.
     var moved = new TreeMap<String, String>();
     for (var path : onDisk) {
-      if (expected.containsKey(path) || isNavigation(path)) {
+      if (expected.containsKey(path) || isNavigation(path, expected, lastRender)) {
         continue;
       }
       var id = idOf(seen, path);
@@ -452,7 +459,7 @@ public final class ProjectionWriteBack {
         keep.add(path);
         continue;
       }
-      if (isNavigation(path) || moved.containsValue(path)) {
+      if (isNavigation(path, expected, lastRender) || moved.containsValue(path)) {
         continue;
       }
       var record = byPath.get(path);
