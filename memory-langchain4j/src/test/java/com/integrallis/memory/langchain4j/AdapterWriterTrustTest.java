@@ -170,7 +170,8 @@ class AdapterWriterTrustTest {
    */
   @Test
   void aProvidersReplacementOfAShownMessageRecordsItsWritersTrust() {
-    var chat = provider(Trust.UNTRUSTED).get("chat-1");
+    // MemoryChatMemory's own set: ChatMemory.set is absent from LangChain4j 1.6.0's interface.
+    var chat = (MemoryChatMemory) provider(Trust.UNTRUSTED).get("chat-1");
     chat.add(UserMessage.from("Hello."));
     chat.add(AiMessage.from("Hi."));
     var shown = chat.messages();
