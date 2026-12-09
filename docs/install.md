@@ -74,7 +74,8 @@ sh install.sh --dry-run
    `~/.local` never needs `sudo`. If the directory is not writable and `--sudo` was not given, the
    script stops with exit 3 before downloading, and installs nothing. The JVM build is unpacked
    into `PREFIX/lib/memory-cli`, staged beside it and renamed into place so a failed copy leaves
-   an earlier install working, and `PREFIX/bin/memory` is a small wrapper that runs its launcher;
+   an earlier install working (if the rename fails or the run is interrupted between the two
+   renames, the earlier tree is moved back, at once or by the next run), and `PREFIX/bin/memory` is a small wrapper that runs its launcher;
    the launcher passes the JVM flags the CLI needs (`--add-modules=jdk.incubator.vector`,
    `--enable-native-access=ALL-UNNAMED`). Installing a native image removes an earlier JVM build,
    and on Windows switching between the two leaves one command, `memory.exe` or `memory`.
