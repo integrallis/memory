@@ -14,11 +14,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
   duplicate, a refused supersession) was shown to every principal of the segment even when its
   `otherId` named a record the reader may not read, carrying that record's claim (subject,
   predicate). Such a line is now not shown to that reader (`Memory.aboutUnreadableOther`); a line
-  about a record the reader reads keeps the #493 rendering, its unreadable `otherId` withheld. Test:
+  about a record the reader reads keeps the #493 rendering, its unreadable `otherId` withheld. A
+  semantic near-duplicate refusal named its original only in its detail (`semantic near-duplicate
+  of <id>`), which no filter read; `AdmissionDecision.Refused` gains an `otherId` (the two-argument
+  constructor stays), the refusal names its original there, and a line names another record in
+  `otherId`, never in its detail alone (`JournalDetailIdsConformanceTest`). Lines that name several
+  records in their detail by design (`STALE_SOURCE`, `PROPOSAL_ACCEPTED`) are guarded on read: a
+  stored record the reader may not read, named in a detail, hides a line about no record it reads
+  and is withheld from one about a record it reads. `docs/journal-format.md` records two known
+  disclosures for decision: a never-stored candidate's `REFUSED` line shows its subject and
+  predicate to every non-isolated principal (#683), and a purged `otherId` passes the rules (#684).
+  Tests:
   `HiddenIdJournalProbeTest.aHiddenDecisionDisclosesOnlyACountGapNeverItsIdOrContent` (two
   decisions about a claim above the reader's clearance, its admission, an exact duplicate under
   another id and its invalidation, widen the reader's sequence gap by exactly three, and no line it
-  sees by `journal` or `journalHistory` carries the claim's id, subject, predicate or content).
+  sees by `journal` or `journalHistory` carries the claim's id, subject, predicate or content),
+  `HiddenIdJournalProbeTest.aNearDuplicateRefusalOfAHiddenRecordNamesItToNoReaderWhoCannotReadIt`,
+  `HiddenIdJournalProbeTest.aRecordNamedOnlyInADetailIsWithheldFromAReaderWhoCannotReadIt`,
+  `JournalDetailIdsConformanceTest`.
 - memory-server can serve MCP over HTTP (#46): with `memory.server.mcp.enabled=true`
   (`MEMORY_MCP_ENABLED`, off by default) `/api/v1/mcp` is a Streamable HTTP endpoint on the MCP
   Java SDK's servlet transport, serving the stdio server's tool catalog and projection resources

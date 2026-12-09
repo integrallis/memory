@@ -1,0 +1,141 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.facade;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.integrallis.memory.api.admission.AdmissionJournal;
+import com.integrallis.memory.api.admission.AdmissionSettings;
+import com.integrallis.memory.api.inference.Embedder;
+import com.integrallis.memory.api.model.MemoryRecord;
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.temporal.InvalidationReason;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Review of #669: a journal line names another record only in {@code otherId}, never in its detail
+ * alone. The visibility filters ({@code Memory.visibleLines}) act on {@code recordId} and {@code
+ * otherId}; an id that appeared only in the detail passed them, so a reader who may not read a
+ * record read its id there ({@code semantic near-duplicate of hidden-1}). Every admission outcome
+ * this test can reach is driven, and every id in every line's detail must be the line's {@code
+ * recordId} or its {@code otherId}.
+ */
+class JournalDetailIdsConformanceTest {
+
+  private static final MemoryScope SCOPE = MemoryScope.of("acme", "dana");
+  private static final Principal USER = Principal.user("dana", "acme");
+  private static final Pattern ID = Pattern.compile("rec-[a-z0-9]+");
+
+  /** Every text the same vector, so similarity decides nothing and content decides everything. */
+  private static final Embedder SAME =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          return new float[] {1, 0, 0, 0};
+        }
+
+        @Override
+        public int dimension() {
+          return 4;
+        }
+      };
+
+  /** One axis per text, so distinct texts are never near one another. */
+  private static final Embedder DISTINCT =
+      new Embedder() {
+        @Override
+        public float[] embed(String text) {
+          var v = new float[16];
+          v[Math.floorMod(text.hashCode(), 16)] = 1;
+          return v;
+        }
+
+        @Override
+        public int dimension() {
+          return 16;
+        }
+      };
+
+  private static MemoryRecord record(String id, String content, Map<String, String> metadata) {
+    var all = new java.util.HashMap<String, String>(metadata);
+    all.put("authority", "HUMAN");
+    return MemoryRecord.create(
+        id, SCOPE, MemoryType.SEMANTIC, content, all, Instant.parse("2026-12-01T00:00:00Z"));
+  }
+
+  @Test
+  void anIdInADetailIsTheLinesRecordIdOrItsOtherId() {
+    var lines = new ArrayList<AdmissionJournal.Entry>();
+
+    // Exact duplicate, semantic near-duplicate rejection, and an id already in use.
+    try (var memory =
+        Memory.builder()
+            .embedder(SAME)
+            .admission(AdmissionSettings.defaults().withSemanticNearDuplicateRejection(0.5))
+            .build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      memory.remember(USER, record("rec-a1", "alpha beta gamma delta", Map.of()));
+      memory.remember(USER, record("rec-a2", "alpha beta gamma delta", Map.of()));
+      memory.remember(USER, record("rec-a3", "alpha beta gamma delta epsilon", Map.of()));
+      memory.remember(USER, record("rec-a1", "an unrelated sentence entirely", Map.of()));
+    }
+    // Near duplicate admitted.
+    try (var memory = Memory.builder().embedder(SAME).build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      memory.remember(USER, record("rec-c1", "the kettle is in the kitchen", Map.of()));
+      memory.remember(USER, record("rec-c2", "a bicycle leans on the shed", Map.of()));
+    }
+    // Contradiction (supersession) and invalidation.
+    try (var memory = Memory.builder().embedder(DISTINCT).build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      var claim = Map.of("subject", "office", "predicate", "city");
+      memory.remember(USER, record("rec-b1", "The office is in Leeds.", claim));
+      memory.remember(USER, record("rec-b2", "The office is in York.", claim));
+      memory.invalidate(USER, SCOPE, "rec-b2", InvalidationReason.RETRACTED);
+    }
+
+    var outcomes = EnumSet.noneOf(AdmissionJournal.Outcome.class);
+    lines.forEach(line -> outcomes.add(line.outcome()));
+    assertThat(outcomes)
+        .as("the scenario reaches the outcomes whose detail can name another record")
+        .contains(
+            AdmissionJournal.Outcome.EXACT_DUPLICATE,
+            AdmissionJournal.Outcome.NEAR_DUPLICATE,
+            AdmissionJournal.Outcome.REFUSED,
+            AdmissionJournal.Outcome.SUPERSEDED,
+            AdmissionJournal.Outcome.RETIRED);
+
+    var offending = new ArrayList<String>();
+    for (var line : lines) {
+      var matcher = ID.matcher(line.detail());
+      while (matcher.find()) {
+        var named = matcher.group();
+        if (!named.equals(line.recordId()) && !line.otherId().filter(named::equals).isPresent()) {
+          offending.add(line.toJsonLine());
+        }
+      }
+    }
+    assertThat(offending).as("lines naming a record in the detail only").isEqualTo(List.of());
+  }
+}

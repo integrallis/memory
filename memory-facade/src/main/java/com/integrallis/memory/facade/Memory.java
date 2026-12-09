@@ -1070,11 +1070,39 @@ public final class Memory implements AutoCloseable {
       com.integrallis.memory.api.admission.AdmissionJournal.Entry entry,
       java.util.function.Predicate<String> stored,
       java.util.function.Predicate<String> readable) {
-    var other = entry.otherId().filter(id -> !id.isBlank());
-    if (other.isEmpty() || !stored.test(other.get()) || readable.test(other.get())) {
+    if (stored.test(entry.recordId()) && readable.test(entry.recordId())) {
       return false;
     }
-    return !(stored.test(entry.recordId()) && readable.test(entry.recordId()));
+    var other = entry.otherId().filter(id -> !id.isBlank());
+    return (other.isPresent() && stored.test(other.get()) && !readable.test(other.get()))
+        || !unreadableNamedInDetail(entry, stored, readable).isEmpty();
+  }
+
+  /** How a journal detail is split into the words a record id can be: on spaces and punctuation. */
+  private static final java.util.regex.Pattern DETAIL_WORDS =
+      java.util.regex.Pattern.compile("[\\s,;:()'\"=\\[\\]{}]+");
+
+  /**
+   * The stored records a line's detail names, other than its own record, that the reader may not
+   * read (review of #669). A writer names another record as the line's {@code otherId} ({@code
+   * JournalDetailIdsConformanceTest}), but two kinds of line name several by design (a {@code
+   * STALE_SOURCE} line's marked sources, a {@code PROPOSAL_ACCEPTED} line's changes), which one
+   * {@code otherId} cannot carry; this catches those, and any line a writer gets wrong.
+   */
+  private static java.util.Set<String> unreadableNamedInDetail(
+      com.integrallis.memory.api.admission.AdmissionJournal.Entry entry,
+      java.util.function.Predicate<String> stored,
+      java.util.function.Predicate<String> readable) {
+    var named = new java.util.LinkedHashSet<String>();
+    for (var word : DETAIL_WORDS.split(entry.detail())) {
+      if (!word.isEmpty()
+          && !word.equals(entry.recordId())
+          && stored.test(word)
+          && !readable.test(word)) {
+        named.add(word);
+      }
+    }
+    return named;
   }
 
   /** What a journal line says in place of a record id its reader may not read (#493). */
@@ -1091,8 +1119,18 @@ public final class Memory implements AutoCloseable {
       java.util.function.Predicate<String> stored,
       java.util.function.Predicate<String> readable) {
     var other = entry.otherId().orElse(null);
-    if (other == null || other.isBlank() || !stored.test(other) || readable.test(other)) {
+    var unreadableOther =
+        other != null && !other.isBlank() && stored.test(other) && !readable.test(other);
+    var inDetail = unreadableNamedInDetail(entry, stored, readable);
+    if (!unreadableOther && inDetail.isEmpty()) {
       return entry;
+    }
+    var detail = entry.detail();
+    if (unreadableOther) {
+      detail = detail.replace(other, WITHHELD_ID);
+    }
+    for (var id : inDetail) {
+      detail = detail.replace(id, WITHHELD_ID);
     }
     return new com.integrallis.memory.api.admission.AdmissionJournal.Entry(
         entry.sequence(),
@@ -1102,8 +1140,8 @@ public final class Memory implements AutoCloseable {
         entry.outcome(),
         entry.subject(),
         entry.predicate(),
-        Optional.empty(),
-        entry.detail().replace(other, WITHHELD_ID),
+        unreadableOther ? Optional.empty() : entry.otherId(),
+        detail,
         entry.authority(),
         entry.agent(),
         entry.epoch());
