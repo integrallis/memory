@@ -15,14 +15,18 @@
  */
 package com.integrallis.memory.server.access;
 
+import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.security.PrincipalType;
+import com.integrallis.memory.security.PartitionAcl;
+import com.integrallis.memory.security.PartitionAcls;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * A request's identity fields, narrowed against its credential (#458 S1,
@@ -38,7 +42,7 @@ import org.springframework.web.context.request.RequestContextHolder;
  *   <li>{@code namespace} must be one of the credential's tenants; none named means its only
  *       tenant, and is a 400 when it holds several;
  *   <li>{@code userId} names the partition, never the principal: the principal's own id, or one its
- *       {@code partitions} allow (closed by default, owner decision D2);
+ *       {@code partitions} allow, and then only through membership ({@link #requirePartition});
  *   <li>{@code agentId}: an AGENT credential is always its own agent, named or not; any other
  *       credential may name only an agent in its {@code agents};
  *   <li>{@code source} must be in {@code sources}; none named means the principal's own id;
@@ -58,6 +62,30 @@ import org.springframework.web.context.request.RequestContextHolder;
  * it as a parameter annotated {@link Caller}.
  */
 public final class RequestIdentity {
+
+  /**
+   * The request attribute {@link ApiTokenFilter} puts the deployment's {@link PartitionAcls} under
+   * (#459 S3). A request without it is gated as though no partition had an ACL, the closed default.
+   */
+  public static final String ACLS_ATTRIBUTE = PartitionAcls.class.getName();
+
+  /** The capability under which a service's writes attribute a message whatever its membership. */
+  public static final String INGEST = "ingest";
+
+  /**
+   * The {@code POST} routes that only read (#459 S3): a {@code READER} may call them. Every other
+   * {@code POST}, {@code PUT}, {@code PATCH} and {@code DELETE} counts as a write, so a route added
+   * later is refused to a reader until it is listed here, never admitted by omission.
+   */
+  static final Set<String> READ_ONLY_POSTS =
+      Set.of(
+          "/api/v1/memories/search",
+          "/api/v1/memories/search/explain",
+          "/api/v1/memories/search/replay",
+          "/api/v1/memories/context",
+          "/api/v1/memories/walk",
+          "/api/v1/memories/forget/preview",
+          "/api/v1/memories/task-revert/preview");
 
   /** The namespace a request without one is stored under, under asserted identity. */
   public static final String DEFAULT_NAMESPACE = "default";
@@ -152,7 +180,7 @@ public final class RequestIdentity {
   public static void requireSegment(String tenant, String partition) {
     var binding = currentBinding();
     requireTenant(binding, tenant);
-    requirePartition(binding, partition);
+    requirePartition(binding, tenant, partition);
   }
 
   private static void requireTenant(CallerBinding binding, String tenant) {
@@ -161,13 +189,127 @@ public final class RequestIdentity {
     }
   }
 
-  private static void requirePartition(CallerBinding binding, String partition) {
+  /**
+   * The partition gate (proposal sections 4.2 step 3, 6.3 and 6.4; #459 S3). Under asserted
+   * identity nothing is checked and ACLs are not consulted, as before. Under a credential both must
+   * pass:
+   *
+   * <ol>
+   *   <li>the binding's allowlist: the principal's own id, or one its {@code partitions} allow;
+   *   <li>membership of the <em>effective</em> principal: the user a service names in {@code
+   *       actingFor} (the intersection of section 3.3), otherwise the credential's own principal (a
+   *       user credential naming one of its agents stays that user). When the partition has an ACL,
+   *       the effective principal needs a role on it, by id, by one of the credential's groups (its
+   *       own principal only), or as the implicit owner of a {@code PERSON} partition named after
+   *       it; a {@code READER}'s writes are refused. When it has none (owner decision D2), it is
+   *       reachable only by the principal it is named after and by a service acting as itself,
+   *       whose allowlist step 1 already checked.
+   * </ol>
+   *
+   * <p>The one exception is a service holding {@value #INGEST} on a write, which attributes a
+   * message to its speaker whether or not the speaker is a member, and never reads. A refusal is
+   * the same 403 whether or not the partition exists or has an ACL.
+   */
+  private static void requirePartition(CallerBinding binding, String tenant, String partition) {
     if (binding.asserted() || partition == null || partition.isBlank()) {
       return;
     }
-    if (!partition.equals(binding.principal().orElseThrow())
-        && !binding.allowsPartition(partition)) {
+    var own = binding.principal().orElseThrow();
+    if (!partition.equals(own) && !binding.allowsPartition(partition)) {
       throw new IdentityRefused("this credential does not reach that partition");
+    }
+    var service = binding.type() == PrincipalType.SERVICE;
+    var actingFor = service ? checkedActingFor() : Optional.<String>empty();
+    var effective = actingFor.orElse(own);
+    var write = currentRequestWrites();
+    var ingest = service && write && CallerBinding.allows(binding.capabilities(), INGEST);
+    var acl = currentAcls().find(MemoryScope.of(tenant, partition));
+    if (acl.isPresent()) {
+      var groups = effective.equals(own) ? binding.groups() : Set.<String>of();
+      var role = acl.get().roleOf(partition, effective, groups);
+      if (ingest) {
+        return;
+      }
+      if (role.isEmpty()) {
+        throw new IdentityRefused("this credential does not reach that partition");
+      }
+      if (write && !role.get().mayWrite()) {
+        throw new IdentityRefused("a reader of this partition may not write to it");
+      }
+      return;
+    }
+    if (partition.equals(effective) || (service && actingFor.isEmpty()) || ingest) {
+      return;
+    }
+    throw new IdentityRefused("this credential does not reach that partition");
+  }
+
+  /** The ACLs {@link ApiTokenFilter} put on the current request; none outside one. */
+  private static PartitionAcls currentAcls() {
+    var attributes = RequestContextHolder.getRequestAttributes();
+    var acls =
+        attributes == null
+            ? null
+            : attributes.getAttribute(ACLS_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
+    return acls instanceof PartitionAcls held ? held : NO_ACLS;
+  }
+
+  private static final PartitionAcls NO_ACLS = new PartitionAcls();
+
+  /**
+   * Whether the current request writes: anything but {@code GET}, {@code HEAD} and the {@link
+   * #READ_ONLY_POSTS}. Outside a servlet request, a write, so nothing is admitted as a read by
+   * default.
+   */
+  private static boolean currentRequestWrites() {
+    if (!(RequestContextHolder.getRequestAttributes()
+        instanceof ServletRequestAttributes servlet)) {
+      return true;
+    }
+    var request = servlet.getRequest();
+    var method = request.getMethod();
+    if ("GET".equals(method) || "HEAD".equals(method)) {
+      return false;
+    }
+    if (!"POST".equals(method)) {
+      return true;
+    }
+    var servletPath = request.getServletPath();
+    var pathInfo = request.getPathInfo();
+    var path = (servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo);
+    return !READ_ONLY_POSTS.contains(path);
+  }
+
+  /** The capability that administers the ACLs of every partition a credential reaches. */
+  public static final String MEMBERSHIP_ADMIN = "membership:admin";
+
+  /**
+   * Refuses a caller that may not administer the partition's ACL (proposal section 6.2). Under the
+   * bootstrap token every caller may, as on every other route. Under a credential the caller must
+   * reach the tenant and the partition (its own id or its {@code partitions} allowlist) and either
+   * hold {@value #MEMBERSHIP_ADMIN} or be the partition's {@code OWNER}: by its entry or a group
+   * entry, or as the implicit owner of the person's partition named after it (with no ACL, or a
+   * {@code PERSON} one).
+   *
+   * @throws IdentityRefused for any other caller, alike whether or not the partition exists
+   */
+  public void requireAdministrator(PartitionAcls acls, String tenant, String partition) {
+    if (binding.asserted()) {
+      return;
+    }
+    requireTenant(binding, tenant);
+    var own = binding.principal().orElseThrow();
+    var reaches = partition.equals(own) || binding.allowsPartition(partition);
+    var acl = acls.find(MemoryScope.of(tenant, partition));
+    var owner =
+        acl.isEmpty()
+            ? partition.equals(own)
+            : acl.get()
+                .roleOf(partition, own, binding.groups())
+                .map(PartitionAcl.Role::administers)
+                .orElse(false);
+    if (!reaches || !(owner || CallerBinding.allows(binding.capabilities(), MEMBERSHIP_ADMIN))) {
+      throw new IdentityRefused("this credential does not administer that partition");
     }
   }
 
@@ -258,13 +400,15 @@ public final class RequestIdentity {
 
   /**
    * Refuses a partition the credential does not reach: under a credential, the principal's own id
-   * or one its {@code partitions} allow.
+   * or one its {@code partitions} allow, and then only through membership (#459 S3; see {@link
+   * #requireSegment}).
    *
+   * @param tenant the tenant {@link #tenant} answered
    * @param partition the request's {@code userId} (or {@code subjectId})
    * @throws IdentityRefused for a partition outside the credential's
    */
-  public void requirePartition(String partition) {
-    requirePartition(binding, partition);
+  public void requirePartition(String tenant, String partition) {
+    requirePartition(binding, tenant, partition);
   }
 
   /**
@@ -347,7 +491,7 @@ public final class RequestIdentity {
       throw new IllegalArgumentException("userId is required");
     }
     requireTenant(binding, tenant);
-    requirePartition(binding, userId);
+    requirePartition(binding, tenant, userId);
     var agent = agent(agentId);
     var own = binding.principal().orElseThrow();
     if (agent != null && !agent.equals(own)) {

@@ -4,6 +4,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Partition membership (#459, slice S3 of `docs/proposals/credential-identity.md`). Under
+  `memory.server.auth=principals` a credential whose `partitions` allowlist matches a partition
+  (for example `ch-*`) now reaches it only through membership. Before, the allowlist alone was
+  enough. A partition with an ACL needs a role on it. A `READER`'s writes are refused, and the
+  `POST` routes that only read are listed in `RequestIdentity.READ_ONLY_POSTS`. A partition without
+  an ACL is reachable only by the principal it is named after and by a service acting as itself
+  (owner decision D2). A service naming `actingFor` reaches only what that user reaches. A service
+  holding `ingest` may write for any speaker, and is never given a read by it. `auth=token` is
+  unchanged: ACLs are not consulted.
+  - `PartitionAcl` and `PartitionAcls` (memory-security) are kept in the attachment store under
+    `acl:` and replayed on open. Erasing a segment drops its ACL.
+  - New routes `GET`/`PUT`/`DELETE /api/v1/partitions/{id}/members[/{principal}]`. They are open
+    to a credential with `membership:admin`, or to the partition's `OWNER`, provided it reaches
+    the partition.
+  - e2e `62-ent-03` steps 5 and 6 now return 403, and its `expectedToFail` is removed. It gains a
+    guest step. `189-connector-acts-for-listed-users` mirrors `#general`'s membership before acting
+    for Tom and Priya.
+  - Tests: `PartitionMembershipHttpTest`, `PartitionAclsTest`, `PartitionAclLifecycleTest`.
 - Session promotion runs the document path's `FactExtractor` (#72, one claim path). With fact
   extraction on, `POST /api/v1/sessions/{id}/promote` (and an auto-compacting append) offers each
   user or assistant turn to the configured extractor with the caller's known relations, as

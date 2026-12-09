@@ -1908,7 +1908,7 @@ public class MemoryApiController {
     // Under a credential the partition is checked before anything reads it, and an agent
     // credential's writes carry its own agent whether or not the request names it (#458 S1).
     var caller = RequestIdentity.current();
-    caller.requirePartition(userId);
+    caller.requirePartition(tenant, userId);
     var agentId = caller.agent(requestedAgent);
     var scope = MemoryScope.of(tenant, userId);
     if (agentId != null && !agentId.isBlank()) {

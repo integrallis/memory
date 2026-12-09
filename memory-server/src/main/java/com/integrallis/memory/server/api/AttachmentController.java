@@ -59,7 +59,7 @@ public class AttachmentController {
     // only narrows the caller itself (#458 S1); naming who else to attach is slice S2.
     var identity = com.integrallis.memory.server.access.RequestIdentity.current();
     var tenant = identity.tenant(request.get("namespace"));
-    identity.requirePartition(scopeOwner);
+    identity.requirePartition(tenant, scopeOwner);
     var who = identity.principal(tenant, userId, null);
     memory.attach(who, MemoryScope.of(tenant, scopeOwner), mode);
     // The caller's attachments only (#489 review): never every tenant's.

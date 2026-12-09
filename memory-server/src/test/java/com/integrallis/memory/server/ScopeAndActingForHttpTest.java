@@ -86,6 +86,8 @@ class ScopeAndActingForHttpTest {
               List.of("ch-*"),
               "actsFor",
               List.of("tom", "priya"),
+              "capabilities",
+              List.of("membership:admin"),
               "sources",
               List.of("slack"),
               "authorities",
@@ -326,6 +328,19 @@ class ScopeAndActingForHttpTest {
 
   @Test
   void actingForIsTakenOnlyFromAServiceCredentialForAUserItLists() throws Exception {
+    // Acting for someone reaches only what they reach (#459 S3): the connector mirrors #general.
+    var mirrored =
+        send(
+            principals,
+            "PUT",
+            "/api/v1/partitions/ch-general/members",
+            body(
+                "kind",
+                "SHARED",
+                "entries",
+                Map.of("tom", "MEMBER", "priya", "MEMBER", "slack-connector", "MEMBER")),
+            SLACK.token());
+    assertThat(mirrored.statusCode()).as(mirrored.body()).isEqualTo(200);
     var forTom =
         send(
             principals,

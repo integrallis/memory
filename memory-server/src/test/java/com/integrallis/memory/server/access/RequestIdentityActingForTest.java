@@ -73,6 +73,18 @@ class RequestIdentityActingForTest {
   void aConnectorActingForAUserItListsActsInTheChannelOnBehalfOfThatUser() {
     var identity = new RequestIdentity(SLACK);
     identity.actingFor("tom");
+    // Acting for Tom reaches only what Tom reaches (#459 S3): he is a member of #general.
+    var acls = new com.integrallis.memory.security.PartitionAcls();
+    acls.put(
+        com.integrallis.memory.api.model.MemoryScope.of("acme", "ch-general"),
+        "tom",
+        com.integrallis.memory.security.PartitionAcl.Role.MEMBER,
+        com.integrallis.memory.security.PartitionAcl.Kind.SHARED);
+    RequestContextHolder.getRequestAttributes()
+        .setAttribute(
+            RequestIdentity.ACLS_ATTRIBUTE,
+            acls,
+            org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
 
     var principal = identity.principal("acme", "ch-general", null);
 

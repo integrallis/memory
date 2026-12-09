@@ -5,11 +5,12 @@ story: >-
   is written in #general with actingFor tom; a message attributed to someone the connector does not
   act for is refused, on the write, the read and the event routes alike, and so is actingFor from a
   credential that is not a service. Recording the connector as writer and Tom as author on the
-  record (the rest of ent-26) is author stamping, slice S4 (#460).
+  record (the rest of ent-26) is author stamping, slice S4 (#460). Since slice S3 (#459) acting for
+  someone reaches only what they reach, so the connector first mirrors #general's membership.
 # Synthetic functional fixture, not a benchmark. No model is involved.
 principals:
   alice: {id: alice, type: user, tenants: [acme], authorities: [HUMAN]}
-  slack: {id: slack-connector, type: service, tenants: [acme], partitions: ["ch-*"], actsFor: [tom, priya], sources: [slack], authorities: [HUMAN, PIPELINE]}
+  slack: {id: slack-connector, type: service, tenants: [acme], partitions: ["ch-*"], actsFor: [tom, priya], capabilities: ["membership:admin"], sources: [slack], authorities: [HUMAN, PIPELINE]}
 server:
   env:
     MEMORY_AUTH: principals
@@ -19,6 +20,11 @@ server:
     identity: credential
     facts: "false"
 steps:
+  - note: the connector mirrors #general's membership, itself included (#459 S3)
+    as: slack
+    request: {method: PUT, path: "/api/v1/partitions/ch-general/members", body: {kind: SHARED, entries: {tom: MEMBER, priya: MEMBER, slack-connector: MEMBER}}}
+    expect:
+      status: 200
   - note: the connector writes what Tom said in #general
     as: slack
     remember: {scope: ch-general, actingFor: tom, source: slack, authority: HUMAN, text: "The demo moved to Friday."}

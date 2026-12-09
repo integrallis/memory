@@ -110,6 +110,8 @@
             <Method name="sessions"/>
             <Method name="erasurePurge"/>
             <Method name="dreaming"/>
+            <!-- #459 S3: the partition ACLs the server's gate and membership routes consult. -->
+            <Method name="partitionAcls"/>
         </Or>
         <Bug pattern="EI_EXPOSE_REP"/>
     </Match>

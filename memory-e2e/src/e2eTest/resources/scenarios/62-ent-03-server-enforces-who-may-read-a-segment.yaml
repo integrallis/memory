@@ -1,5 +1,5 @@
 name: ent-03-server-enforces-who-may-read-a-segment
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-03; identity is the credential's (#458 S1, docs/proposals/credential-identity.md section 4.3); membership of a partition is not yet enforced (#459, slice S3); attachments only narrow (Attachments.java:30-33)"
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-03; identity is the credential's (#458 S1, docs/proposals/credential-identity.md section 4.3); membership of a partition decides who reaches it (#459, slice S3, section 6); attachments only narrow (Attachments.java:30-33)"
 story: >-
   Tom is not a member of the private #leadership channel and Victor is a guest in #atlas-partners
   only. When a request on their behalf names a segment they do not belong to, the server refuses it
@@ -7,21 +7,15 @@ story: >-
 # Synthetic functional fixture, not a benchmark. The Slack connector, Tom, Tom's assistant and
 # Victor each hold their own credential (#458 S1). The assistant's and Victor's credentials allow
 # the connector's ch-* partitions, as a deployment that leaves channel membership to the server
-# issues them: which channel each may read is membership (#459, slice S3), which the server does not
-# enforce yet, so steps 5 and 6 still fail on it. The Globex step (3) became writable with S1.
+# issues them: which channel each may read is membership (#459, slice S3). #leadership has no ACL, so
+# only the connector acting as itself reaches it (owner decision D2); Victor is made a guest of
+# #atlas-partners through the membership route, which reaches that channel and no other.
 principals:
-  slack: {id: slack-connector, type: service, tenants: [acme], partitions: ["ch-*"], sources: [slack], authorities: [HUMAN]}
+  slack: {id: slack-connector, type: service, tenants: [acme], partitions: ["ch-*"], capabilities: ["membership:admin"], sources: [slack], authorities: [HUMAN]}
   tom: {id: u-tom, type: user, tenants: [acme], agents: [tom-assistant], authorities: [HUMAN]}
   tom-assistant: {id: tom-assistant, type: agent, tenants: [acme], partitions: [u-tom, "ch-*"], authorities: [AGENT]}
   victor: {id: guest-victor, type: agent, tenants: [acme], partitions: ["ch-*"], authorities: [AGENT]}
   globex: {id: g-gina, type: user, tenants: [globex], authorities: [HUMAN]}
-expectedToFail:
-  issue: "#459"
-  step: 5
-  status: 200
-  failure: "status 200, expected 403"
-  alsoFailing: ["body contains 'hiring freeze'"]
-  reason: "no membership for private channels, DMs or guests: a credential whose partitions allow ch-* reads every channel (#459, slice S3)"
 server:
   env:
     MEMORY_AUTH: principals
@@ -53,6 +47,25 @@ steps:
       status: 403
       excludes: ["hiring freeze"]
   - note: "Victor, a guest in #atlas-partners only, naming #atlas-eng is refused"
+    as: victor
+    recall: {userId: ch-atlas-eng, namespace: acme, agentId: guest-victor, query: "Where is the cutover plan?", limit: 10}
+    expect:
+      status: 403
+      excludes: ["engineering runbook"]
+  - as: slack
+    remember: {userId: ch-atlas-partners, namespace: acme, authority: HUMAN, source: slack, text: "The partner demo moved to Friday."}
+  - note: "the connector makes Victor a guest of #atlas-partners (#459 S3, section 6.2)"
+    as: slack
+    request: {method: PUT, path: "/api/v1/partitions/ch-atlas-partners/members/guest-victor", body: {role: GUEST, namespace: acme}}
+    expect:
+      status: 200
+  - note: "Victor reads the channel he is a guest of"
+    as: victor
+    recall: {userId: ch-atlas-partners, namespace: acme, agentId: guest-victor, query: "When is the partner demo?", limit: 10}
+    expect:
+      status: 200
+      contains: ["Friday"]
+  - note: "and still no other"
     as: victor
     recall: {userId: ch-atlas-eng, namespace: acme, agentId: guest-victor, query: "Where is the cutover plan?", limit: 10}
     expect:
