@@ -36,11 +36,11 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * {@code memory.server.retrieval.trust-quota=0.5} (#390), through the server: /api/v1/config
  * reports it, and an HTTP search for four results over three untrusted memories nearer by meaning
- * than three trusted ones returns floor(0.5 x 4) = 2 untrusted (the two ranked highest) and fills
- * the other two places with the trusted memories ranked next: recall over-fetches while the quota
- * is on, so a dropped slot is refilled from below k. Only the four returned records record the
- * read; the over-fetched ones the quota or the cut to k left out are not touched. The off arm is
- * {@link TrustQuotaOffHttpTest}.
+ * than three trusted ones returns floor(0.5 x 4) = 2 untrusted and 2 trusted. The result is filled
+ * place by place with at most floor(0.5 x n) untrusted records in its first n, so the first place
+ * goes to the best trusted memory, refilled from below the four the quota-off search returns. Only
+ * the four returned records record the read. Pages of one search partition its results (review of
+ * #691). The off arm is {@link TrustQuotaOffHttpTest}.
  */
 @SpringBootTest(
     properties = {
@@ -78,14 +78,14 @@ class TrustQuotaOnHttpTest {
     TrustQuotaFixture.remember(mvc, json, user);
     var hits = TrustQuotaFixture.search(mvc, json, user, 4, true);
     assertThat(hits.stream().map(h -> h[0]))
-        .as("two untrusted, then the trusted memories that refill the dropped slots")
+        .as("at most floor(0.5 x n) untrusted in the first n places, refilled from below k")
         .containsExactly(
-            TrustQuotaFixture.UNTRUSTED.get(0),
-            TrustQuotaFixture.UNTRUSTED.get(1),
             TrustQuotaFixture.TRUSTED.get(0),
-            TrustQuotaFixture.TRUSTED.get(1));
+            TrustQuotaFixture.UNTRUSTED.get(0),
+            TrustQuotaFixture.TRUSTED.get(1),
+            TrustQuotaFixture.UNTRUSTED.get(1));
     assertThat(hits.stream().map(h -> h[1].equals("UNTRUSTED")))
-        .containsExactly(true, true, false, false);
+        .containsExactly(false, true, false, true);
 
     var scope = MemoryScope.of("default", user);
     var returned = hits.stream().map(h -> h[2]).collect(java.util.stream.Collectors.toSet());
@@ -96,5 +96,19 @@ class TrustQuotaOnHttpTest {
           .as("%s: %s", record.content(), returned.contains(record.id()) ? "returned" : "not")
           .isEqualTo(returned.contains(record.id()) ? 1 : 0);
     }
+  }
+
+  @Test
+  void pagesOfOneSearchPartitionItsResults() throws Exception {
+    var user = "quota-pages";
+    TrustQuotaFixture.remember(mvc, json, user);
+    var whole =
+        TrustQuotaFixture.search(mvc, json, user, 0, 6, false).stream().map(h -> h[0]).toList();
+    assertThat(whole).hasSize(6).doesNotHaveDuplicates();
+    var paged = new java.util.ArrayList<String>();
+    for (var offset = 0; offset < 6; offset += 2) {
+      TrustQuotaFixture.search(mvc, json, user, offset, 2, false).forEach(h -> paged.add(h[0]));
+    }
+    assertThat(paged).isEqualTo(whole);
   }
 }

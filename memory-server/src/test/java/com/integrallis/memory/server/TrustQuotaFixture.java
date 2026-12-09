@@ -103,9 +103,19 @@ final class TrustQuotaFixture {
    */
   static List<String[]> search(
       MockMvc mvc, ObjectMapper json, String user, int limit, boolean touch) throws Exception {
+    return search(mvc, json, user, 0, limit, touch);
+  }
+
+  /**
+   * As {@link #search(MockMvc, ObjectMapper, String, int, boolean)}, one page at {@code offset}.
+   */
+  static List<String[]> search(
+      MockMvc mvc, ObjectMapper json, String user, int offset, int limit, boolean touch)
+      throws Exception {
     var body = new LinkedHashMap<String, Object>();
     body.put("query", QUESTION);
     body.put("userId", user);
+    body.put("offset", offset);
     body.put("limit", limit);
     body.put("touch", touch);
     var response =

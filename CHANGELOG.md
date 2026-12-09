@@ -7,10 +7,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - The trust occupancy quota is reachable (#390). `memory.server.retrieval.trust-quota`
   (`MEMORY_RETRIEVAL_TRUST_QUOTA`, default `1.0`, off) and the profile key `retrieval.trust-quota`
   build the server's `RetrievalSettings.withTrustQuota`, so a recall returns at most
-  floor(quota x k) memories held `UNTRUSTED`; `/api/v1/config` reports it as `trustQuota`. With the
-  quota on, `MemoryStore` recall over-fetches and cuts to k only after the quota, so a dropped
-  untrusted slot is refilled by the trusted records ranked next (with or without a reranker), and
-  only the records returned get the access-time write-back. `PoisoningSweep`'s retrieval arms no longer simulate the quota: poisoned passages are
+  floor(quota x k) memories held `UNTRUSTED`; `/api/v1/config` reports it as `trustQuota`.
+  `TrustQuota.apply` fills the result place by place, with at most floor(quota x n) untrusted records
+  in the first n. A place an untrusted record may not take goes to the next trusted one, from the
+  ordering's places below k (fused, gate or reranker order) and then from the over-fetched window.
+  The k places the quota-off recall returns are ranked exactly as with the quota off (recency,
+  importance, diversity), so with no untrusted record the results are identical, and pages of one
+  search partition its results. Only the records returned get the access-time write-back, and the
+  trace names the untrusted records the quota-off recall would have returned and this one does not.
+  Tests: `TrustQuotaRecallTest` (recency, reranker, difficulty and intent gates, paging prefixes,
+  trace), `TrustQuotaOnHttpTest.pagesOfOneSearchPartitionItsResults`. `PoisoningSweep`'s retrieval arms no longer simulate the quota: poisoned passages are
   written `UNTRUSTED` and each quota (1.0, 0.4, 0.2) is its own `MemoryStore` built with it, and the
   compaction arms' probe no longer prints the simulated `quota 40%` / `quota 20%` lines (their JSON
   is unchanged). Tests: `TrustQuotaOnHttpTest`, `TrustQuotaOffHttpTest`,

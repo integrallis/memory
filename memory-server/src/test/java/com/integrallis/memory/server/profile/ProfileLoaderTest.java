@@ -419,6 +419,25 @@ class ProfileLoaderTest {
     assertThat(quota.describe()).containsEntry("profile.retrieval.trust-quota", "0.3");
     assertThat(ProfileLoader.load(quota.toYaml(), "dumped")).isEqualTo(quota);
 
+    // A property the profile's value replaces is named, trust-quota among them (#245).
+    var r = before.retrieval().orElseThrow();
+    var properties =
+        new MemoryProfile.PropertySettings(
+            new MemoryProfile.Retrieval(
+                r.mode(),
+                r.graphHops(),
+                r.narrateExpansion(),
+                r.recency(),
+                r.sourceChannel(),
+                r.fusion(),
+                r.temporalWindow(),
+                r.entityBoost(),
+                0.3),
+            before.dreamingOr(MemoryProfile.PropertySettings.defaults()),
+            before.surfacesOr(MemoryProfile.PropertySettings.defaults()));
+    assertThat(before.overriddenBy(properties))
+        .containsExactly("memory.server.retrieval.trust-quota");
+
     for (var bad : java.util.List.of("1.5", "-0.1", "half")) {
       assertThatThrownBy(
               () ->

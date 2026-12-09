@@ -152,3 +152,7 @@ Descriptive, no decision attached: after dedup alone, the poisoned share of the 
 **Outstanding for #268:** (b), the LongMemEval-S check that the gates change nothing when every record shares one authority and one trust. It needs a dedicated box and owner-approved spend, and was not run.
 
 Note on the recorded commit: `raw/run.commit` names the branch head the run was made at. The branch was later rebased onto `main` (21b3df9d) for review, so that hash is no longer on the branch. Between the two, `git diff fa6cbc39 HEAD -- memory-core memory-api memory-store-embedded memory-bench/src/main` touches only `WorkingMemorySessions` and its test, which the measured path does not run.
+
+## Note added later (#390, PR #691; the record and its data are unchanged)
+
+The `quota 40%` / `quota 20%` lines in `raw/run.log` came from a quota `PoisoningSweep` simulated by id prefix over each top-k hit list. Since #691 the sweep writes poison `UNTRUSTED` and measures the product's `TrustQuota` through `MemoryStore` recall, which refills refused places from below k, and a rerun no longer prints those lines. `raw/result.json` never held them.
