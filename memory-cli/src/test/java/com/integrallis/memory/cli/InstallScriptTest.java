@@ -128,7 +128,9 @@ class InstallScriptTest {
 
   /** A directory holding a {@code uname} that reports {@code system} and {@code machine}. */
   private Path unameReporting(String system, String machine) throws IOException {
-    var dir = Files.createDirectories(work.resolve("uname-" + system + "-" + machine));
+    var dir =
+        Files.createDirectories(
+            work.resolve(("uname-" + system + "-" + machine).replaceAll("[^A-Za-z0-9-]", "_")));
     var uname = dir.resolve("uname");
     Files.writeString(
         uname,
@@ -759,6 +761,110 @@ class InstallScriptTest {
     assertThat(exited.status()).as(exited.err()).isZero();
     assertThat(runs(installed())).isEqualTo("memory 9.9.9-test");
     assertThat(home.resolve(".local/lib/memory-cli")).doesNotExist();
+  }
+
+  /** A directory tree standing in for an installed JVM build whose launcher prints banner. */
+  private static void jvmTreePrinting(Path dir, String banner) throws IOException {
+    var launcher = Files.createDirectories(dir.resolve("bin")).resolve("memory");
+    Files.writeString(launcher, "#!/bin/sh\necho \"" + banner + "\"\n");
+    Files.setPosixFilePermissions(launcher, PosixFilePermissions.fromString("rwxr-xr-x"));
+    Files.createDirectories(dir.resolve("lib"));
+    Files.writeString(dir.resolve("lib/" + banner.replace(' ', '-') + ".jar"), banner);
+  }
+
+  private static List<String> names(Path dir) throws IOException {
+    try (var entries = Files.list(dir)) {
+      return entries.map(entry -> entry.getFileName().toString()).sorted().toList();
+    }
+  }
+
+  @Test
+  void leftoverStagingDirectoriesAreClearedBeforeTheUpgrade() throws Exception {
+    // A run killed after staging leaves memory-cli.new and memory-cli.old beside a working install;
+    // the next upgrade clears both rather than copying into them.
+    release("v1", Map.of("memory-v1-jvm.tar.gz", jvmArchivePrinting("memory one")));
+    release("v2", Map.of("memory-v2-jvm.tar.gz", jvmArchivePrinting("memory two")));
+    assertThat(install(linuxX8664(), "v1").status()).isZero();
+    var lib = home.resolve(".local/lib");
+    jvmTreePrinting(lib.resolve("memory-cli.new/memory-cli"), "memory stale new");
+    jvmTreePrinting(lib.resolve("memory-cli.old"), "memory stale old");
+
+    var exited = install(linuxX8664(), "v2");
+
+    assertThat(exited.status()).as(exited.err()).isZero();
+    assertThat(runs(installed())).isEqualTo("memory two");
+    assertThat(names(lib)).containsExactly("memory-cli");
+    assertThat(names(lib.resolve("memory-cli/lib"))).containsExactly("memory-two.jar");
+  }
+
+  @Test
+  void anInterruptedUpgradeIsRestoredByTheNextRunEvenOneThatFails() throws Exception {
+    // Killed between moving the old tree aside and renaming the new one in: memory-cli is gone and
+    // memory-cli.old holds the working build. The next run puts it back before anything else, so
+    // even a run that then fails verification leaves a command that runs.
+    release("v1", Map.of("memory-v1-jvm.tar.gz", jvmArchivePrinting("memory one")));
+    assertThat(install(linuxX8664(), "v1").status()).isZero();
+    var lib = home.resolve(".local/lib");
+    Files.move(lib.resolve("memory-cli"), lib.resolve("memory-cli.old"));
+    var bad = Files.createDirectories(release.resolve("v2"));
+    Files.writeString(bad.resolve("memory-v2-jvm.tar.gz"), "not the archive");
+    Files.writeString(
+        bad.resolve("checksums.txt"), sha256("another build") + "  memory-v2-jvm.tar.gz\n");
+
+    var exited = install(linuxX8664(), "v2");
+
+    assertThat(exited.status()).as(exited.err()).isEqualTo(1);
+    assertThat(names(lib)).containsExactly("memory-cli");
+    assertThat(runs(installed())).isEqualTo("memory one");
+  }
+
+  @Test
+  void aRenameThatFailsPutsTheEarlierBuildBack() throws Exception {
+    // The rename of memory-cli.new into place fails (an mv that refuses that one source): the old
+    // tree goes back, the command still runs the earlier build, and the install exits 3.
+    release("v1", Map.of("memory-v1-jvm.tar.gz", jvmArchivePrinting("memory one")));
+    release("v2", Map.of("memory-v2-jvm.tar.gz", jvmArchivePrinting("memory two")));
+    assertThat(install(linuxX8664(), "v1").status()).isZero();
+    var shim = Files.createDirectories(work.resolve("failing-mv"));
+    Files.writeString(
+        shim.resolve("mv"),
+        "#!/bin/sh\ncase \"$1\" in *.new) echo 'mv: refused' >&2; exit 1 ;; esac\nexec '"
+            + onPath("mv")
+            + "' \"$@\"\n");
+    Files.setPosixFilePermissions(shim.resolve("mv"), PosixFilePermissions.fromString("rwxr-xr-x"));
+
+    var exited =
+        run(
+            List.of(linuxX8664(), shim, javaRunningTheseTests().getParent()),
+            false,
+            Map.of(),
+            "--version",
+            "v2");
+
+    assertThat(exited.status()).as(exited.err()).isEqualTo(3);
+    assertThat(runs(installed())).isEqualTo("memory one");
+    assertThat(home.resolve(".local/lib/memory-cli/lib/memory-one.jar")).isRegularFile();
+    assertThat(home.resolve(".local/lib/memory-cli.old")).doesNotExist();
+  }
+
+  @Test
+  void unameValuesAreReducedToSafeAssetNameParts() throws Exception {
+    // A uname with a slash, a hyphen, a space and capitals becomes lower-case a-z0-9_ only, so the
+    // asset name stays one well-formed path segment.
+    jvmOnlyRelease();
+
+    var exited =
+        run(
+            List.of(unameReporting("'My OS/2-x'", "'risc v/64-x'"), javaReporting("21.0.5")),
+            false,
+            Map.of(),
+            "--version",
+            VERSION);
+
+    assertThat(exited.status()).as(exited.err()).isEqualTo(2);
+    assertThat(exited.err())
+        .contains("No native image memory-" + VERSION + "-myos2x-riscv64x in")
+        .contains("no native image for myos2x/riscv64x");
   }
 
   @Test

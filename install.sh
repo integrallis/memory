@@ -211,8 +211,25 @@ if [ -n "$SUDO" ] && ! command -v sudo >/dev/null 2>&1; then
   fail 3 "installing to $BINDIR needs sudo, which is not installed; pass --prefix DIR with a writable DIR"
 fi
 
+# A cleanup that fails after the install succeeded is reported, never the exit status.
+warn_unless() {
+  "$@" || echo "install.sh: warning: could not run: $*" >&2
+}
+
+# An upgrade of the JVM build moves LIBDIR aside as LIBDIR.old before renaming the new tree in.
+# Whenever LIBDIR is missing and LIBDIR.old exists (a rename that failed, a run interrupted
+# between the two renames, or an earlier run that was), the old tree goes back, so a broken
+# install is never left in place of a working one.
+restore_old() {
+  if [ ! -e "$LIBDIR" ] && [ -e "$LIBDIR.old" ]; then
+    $SUDO mv "$LIBDIR.old" "$LIBDIR" \
+      || echo "install.sh: warning: could not restore $LIBDIR from $LIBDIR.old; move it back by hand" >&2
+  fi
+}
+restore_old
+
 WORK="$(mktemp -d 2>/dev/null || mktemp -d -t memory-install)" || fail 3 "cannot create a temporary directory"
-trap 'rm -rf "$WORK"' EXIT
+trap 'restore_old; rm -rf "$WORK"' EXIT
 trap 'exit 3' HUP INT TERM
 
 echo "Downloading memory $VERSION for $OS/$ARCH..."
@@ -285,20 +302,24 @@ if [ "$ASSET" = "$FALLBACK" ]; then
   if [ -e "$LIBDIR" ]; then
     $SUDO mv "$LIBDIR" "$LIBDIR.old" || fail 3 "cannot move $LIBDIR aside"
   fi
-  $SUDO mv "$LIBDIR.new" "$LIBDIR" || fail 3 "cannot move $LIBDIR.new into place"
-  $SUDO rm -rf "$LIBDIR.old"
+  if ! $SUDO mv "$LIBDIR.new" "$LIBDIR"; then
+    warn_unless $SUDO rm -rf "$LIBDIR.new"
+    restore_old
+    fail 3 "cannot move $LIBDIR.new into place; the earlier install was put back"
+  fi
+  warn_unless $SUDO rm -rf "$LIBDIR.old"
   $SUDO install -m 755 "$WORK/wrapper" "$TARGET" || fail 3 "cannot write $TARGET"
   # Under MSYS or Cygwin an earlier native memory.exe would shadow the wrapper.
   if [ "$OS" = "windows" ]; then
-    $SUDO rm -f "$BINDIR/memory.exe"
+    warn_unless $SUDO rm -f "$BINDIR/memory.exe"
   fi
 else
   $SUDO install -m 755 "$WORK/asset" "$TARGET" || fail 3 "cannot write $TARGET"
   # A native image replaces an earlier JVM build: its tree, and under MSYS or Cygwin its wrapper,
   # which is bin/memory beside memory.exe.
-  $SUDO rm -rf "$LIBDIR"
+  warn_unless $SUDO rm -rf "$LIBDIR" "$LIBDIR.new" "$LIBDIR.old"
   if [ "$OS" = "windows" ]; then
-    $SUDO rm -f "$BINDIR/memory"
+    warn_unless $SUDO rm -f "$BINDIR/memory"
   fi
 fi
 

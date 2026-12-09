@@ -15,13 +15,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
   or later, the build's toolchain version; otherwise it exits 2 naming the JDK to install, before
   downloading. No platform is refused up front any more: Intel macOS (previously exit 2), Windows
   on aarch64 and any OS or architecture install.sh does not name have no native image, so they
-  take the JVM path. The JVM tree is staged as `memory-cli.new` and renamed into place; a native
+  take the JVM path. The JVM tree is staged as `memory-cli.new` and renamed into place, and the
+  earlier tree is moved back if that rename fails, on exit or interrupt, or by the next run; cleanup
+  failures after a successful install are warnings, not a failed exit. A native
   install removes an earlier JVM tree, and on Windows a switch leaves one of `memory.exe` and
   `memory`. The archive's top directory is `memory-cli/`, and the workflow's tar steps use
   relative paths (Git Bash's tar read `D:` as a host). `InstallScriptTest` (JVM build with Java,
   wrapper flags, no Java, an older Java, the JAVA_HOME rule, native preferred, Intel macOS, an
   unnamed OS and architecture, reinstall, a prefix with a space and a quote, native after JVM,
-  switching on Windows), `ReleaseAssetsTest` (runs the workflow's release-assets naming step and
+  switching on Windows, staging leftovers, an interrupted upgrade, a failed rename, uname values
+  reduced to safe asset-name parts), `ReleaseAssetsTest` (runs the workflow's release-assets naming step and
   install.sh against its output on every platform install.sh names, plus an unnamed OS and
   architecture).
 - Journal sequence numbers stay per segment, and the docs now say what that discloses (#653, owner
