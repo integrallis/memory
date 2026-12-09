@@ -157,10 +157,19 @@ its token names. The server token is not a credential in this mode, and setting
     naming the user's id is not enough; the user, as that partition's owner, grants it once:
     `PUT /api/v1/partitions/<user-id>/members/<agent-id>` with `{"role": "MEMBER"}`, sent with the
     user's credential.
-  - A `service` holding `ingest` may write into a partition for any speaker, member or not, and gets
-    no read from it.
+  - A `service` holding `ingest` may ingest into a partition for any speaker, member or not, on the
+    two ingestion routes only: `POST /api/v1/memories` and `POST /api/v1/sessions/{id}/messages`. A
+    request only `ingest` admitted is answered with an acknowledgement and no data: neither the
+    stored record nor the session's transcript. Every other route, the tool catalog included, gives
+    such a service nothing.
   - Reads are `GET`, `HEAD` and the `POST` routes that only read (search, search explain and replay,
-    context, walk, forget and task-revert previews); every other request counts as a write.
+    context, walk, forget and task-revert previews); every other request counts as a write. On the
+    tool catalog (`POST /api/v1/memories/tools/{name}` and MCP alike) the tool decides:
+    `memory_search`, `memory_source_search`, `memory_get`, `working_memory_get`, `task_status` and
+    `memory_types_list` are reads, every other tool a write. Opening an MCP session on a partition
+    counts as a read.
+  - Invalid input to the membership routes (an unknown role or kind, a missing `entries`, an entry
+    key that is blank, holds a control character or is a bare `group:`) is 400.
   - A refusal is the same 403 whether or not the partition exists or has an ACL. ACLs are kept in
     `attachments.log` (under `acl:` keys) beside the attachments and survive a restart; erasing a
     segment drops its ACL.

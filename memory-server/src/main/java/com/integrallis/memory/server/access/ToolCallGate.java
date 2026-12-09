@@ -40,6 +40,20 @@ public final class ToolCallGate {
   private ToolCallGate() {}
 
   /**
+   * The catalog's tools that only read (#459 S3): a partition {@code READER} may call them, and a
+   * service's {@code ingest} capability admits none of them. Every other tool, one added later
+   * included, is a write until it is listed here.
+   */
+  public static final java.util.Set<String> READ_TOOLS =
+      java.util.Set.of(
+          "memory_search",
+          "memory_source_search",
+          "memory_get",
+          "working_memory_get",
+          "task_status",
+          "memory_types_list");
+
+  /**
    * Refuses a call the server does not serve.
    *
    * @param spec the tool called
@@ -65,6 +79,11 @@ public final class ToolCallGate {
     if (caller.asserted()) {
       return;
     }
+    // What the call does decides the membership gate, never the route it came by (#459 S3).
+    RequestIdentity.declare(
+        READ_TOOLS.contains(spec.name())
+            ? RequestIdentity.Access.READ
+            : RequestIdentity.Access.WRITE);
     caller.authority(WriteAuthority.AGENT_TOOL);
     var userId = arguments.get("userId");
     if (userId != null && !String.valueOf(userId).isBlank()) {

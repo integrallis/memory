@@ -368,7 +368,10 @@ public final class McpHttpEndpoint extends HttpServlet {
       }
       user = caller.binding().principal().orElseThrow();
     }
-    // Refuses a tenant or partition the credential does not reach, as every route does.
+    // Refuses a tenant or partition the credential does not reach, as every route does. Binding a
+    // session to the partition reads nothing of it; each tool call is gated again as the read or
+    // write it is (ToolCallGate), so a partition's READER may open a session (#459 S3).
+    RequestIdentity.declare(RequestIdentity.Access.READ);
     caller.principal(tenant, user, null);
     return new Key(caller.binding(), tenant, user);
   }

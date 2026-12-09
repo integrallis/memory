@@ -69,8 +69,35 @@ public final class RequestIdentity {
    */
   public static final String ACLS_ATTRIBUTE = PartitionAcls.class.getName();
 
-  /** The capability under which a service's writes attribute a message whatever its membership. */
+  /**
+   * The capability under which a service's ingestion attributes a message to its speaker whatever
+   * its membership. It admits only the {@link Access#INGEST} routes, and the answer to a request it
+   * admitted carries nothing of the partition ({@link #admittedOnlyByIngest}).
+   */
   public static final String INGEST = "ingest";
+
+  /** What a request does to the partitions it names, for the membership gate. */
+  public enum Access {
+    /** Reads: a {@code READER} may. */
+    READ,
+    /** Writes other than ingestion: a {@code READER} may not, and {@code ingest} admits none. */
+    WRITE,
+    /**
+     * Ingestion: storing a memory ({@code POST /api/v1/memories}) or appending a session turn
+     * ({@code POST /api/v1/sessions/{id}/messages}). A write, and the only one {@code ingest}
+     * admits for a non-member.
+     */
+    INGEST
+  }
+
+  /** The request attribute a surface sets to say what the current call does ({@link #declare}). */
+  private static final String ACCESS_ATTRIBUTE = Access.class.getName();
+
+  /** The request attribute set when only {@value #INGEST} admitted a partition on this request. */
+  private static final String INGEST_ONLY_ATTRIBUTE = Access.class.getName() + ".ingestOnly";
+
+  private static final java.util.regex.Pattern SESSION_APPEND =
+      java.util.regex.Pattern.compile("/api/v1/sessions/[^/]+/messages");
 
   /**
    * The {@code POST} routes that only read (#459 S3): a {@code READER} may call them. Every other
@@ -221,27 +248,56 @@ public final class RequestIdentity {
     var service = binding.type() == PrincipalType.SERVICE;
     var actingFor = service ? checkedActingFor() : Optional.<String>empty();
     var effective = actingFor.orElse(own);
-    var write = currentRequestWrites();
-    var ingest = service && write && CallerBinding.allows(binding.capabilities(), INGEST);
+    var access = currentAccess();
     var acl = currentAcls().find(MemoryScope.of(tenant, partition));
+    boolean admitted;
     if (acl.isPresent()) {
       var groups = effective.equals(own) ? binding.groups() : Set.<String>of();
       var role = acl.get().roleOf(partition, effective, groups);
-      if (ingest) {
-        return;
-      }
-      if (role.isEmpty()) {
-        throw new IdentityRefused("this credential does not reach that partition");
-      }
-      if (write && !role.get().mayWrite()) {
-        throw new IdentityRefused("a reader of this partition may not write to it");
-      }
+      admitted = role.isPresent() && (access == Access.READ || role.get().mayWrite());
+    } else {
+      admitted = partition.equals(effective) || (service && actingFor.isEmpty());
+    }
+    if (admitted) {
       return;
     }
-    if (partition.equals(effective) || (service && actingFor.isEmpty()) || ingest) {
+    if (service
+        && access == Access.INGEST
+        && CallerBinding.allows(binding.capabilities(), INGEST)) {
+      markIngestOnly();
       return;
     }
     throw new IdentityRefused("this credential does not reach that partition");
+  }
+
+  /**
+   * Says what the current call does, for a surface whose route does not: the tool catalog, where
+   * one route runs reads and writes alike (REST {@code /memories/tools/{name}} and MCP). Lasts for
+   * the rest of the request, or until declared again.
+   */
+  public static void declare(Access access) {
+    var attributes = RequestContextHolder.getRequestAttributes();
+    if (attributes != null) {
+      attributes.setAttribute(ACCESS_ATTRIBUTE, access, RequestAttributes.SCOPE_REQUEST);
+    }
+  }
+
+  /**
+   * Whether only {@value #INGEST} admitted a partition on the current request: its caller is not a
+   * member, so the answer must carry nothing of the partition.
+   */
+  public static boolean admittedOnlyByIngest() {
+    var attributes = RequestContextHolder.getRequestAttributes();
+    return attributes != null
+        && Boolean.TRUE.equals(
+            attributes.getAttribute(INGEST_ONLY_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST));
+  }
+
+  private static void markIngestOnly() {
+    var attributes = RequestContextHolder.getRequestAttributes();
+    if (attributes != null) {
+      attributes.setAttribute(INGEST_ONLY_ATTRIBUTE, Boolean.TRUE, RequestAttributes.SCOPE_REQUEST);
+    }
   }
 
   /** The ACLs {@link ApiTokenFilter} put on the current request; none outside one. */
@@ -257,27 +313,39 @@ public final class RequestIdentity {
   private static final PartitionAcls NO_ACLS = new PartitionAcls();
 
   /**
-   * Whether the current request writes: anything but {@code GET}, {@code HEAD} and the {@link
-   * #READ_ONLY_POSTS}. Outside a servlet request, a write, so nothing is admitted as a read by
-   * default.
+   * What the current request does: what a surface {@linkplain #declare declared}, otherwise {@code
+   * GET}, {@code HEAD} and the {@link #READ_ONLY_POSTS} read, the two ingestion routes ingest, and
+   * anything else writes. Outside a servlet request, a write, so nothing is admitted as a read or
+   * as ingestion by default.
    */
-  private static boolean currentRequestWrites() {
-    if (!(RequestContextHolder.getRequestAttributes()
-        instanceof ServletRequestAttributes servlet)) {
-      return true;
+  private static Access currentAccess() {
+    var attributes = RequestContextHolder.getRequestAttributes();
+    if (attributes != null
+        && attributes.getAttribute(ACCESS_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST)
+            instanceof Access declared) {
+      return declared;
+    }
+    if (!(attributes instanceof ServletRequestAttributes servlet)) {
+      return Access.WRITE;
     }
     var request = servlet.getRequest();
     var method = request.getMethod();
     if ("GET".equals(method) || "HEAD".equals(method)) {
-      return false;
+      return Access.READ;
     }
     if (!"POST".equals(method)) {
-      return true;
+      return Access.WRITE;
     }
     var servletPath = request.getServletPath();
     var pathInfo = request.getPathInfo();
     var path = (servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo);
-    return !READ_ONLY_POSTS.contains(path);
+    if (READ_ONLY_POSTS.contains(path)) {
+      return Access.READ;
+    }
+    if ("/api/v1/memories".equals(path) || SESSION_APPEND.matcher(path).matches()) {
+      return Access.INGEST;
+    }
+    return Access.WRITE;
   }
 
   /** The capability that administers the ACLs of every partition a credential reaches. */
