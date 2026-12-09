@@ -1271,8 +1271,10 @@ public final class WorkingMemorySessions {
    * turn is retired ({@code SOURCE_RETIRED}); one with support left, and every one under {@code
    * flag}, is marked {@code staleSource}; under {@code off} they are left as they are and listed as
    * untouched. A turn not forgotten supports what names it, in the transcript or folded out of it
-   * by compaction. A session-path fact names its own turn ({@link
-   * com.integrallis.memory.api.extraction.ExtractedMemory#sourceTurnIds()}), so its case is exact.
+   * by compaction. A session-path fact names the turn it was extracted from ({@link
+   * com.integrallis.memory.api.extraction.ExtractedMemory#sourceTurnIds()}), and every later turn
+   * of the incarnation that restated it ({@link MemoryStore#addSessionSupport}, #72), so it is
+   * retired only when the last of them is forgotten.
    *
    * <p>A turn compaction folded out of the transcript is found through what was promoted from it. A
    * turn of a session that was cleared, expired or erased is not found: that incarnation is gone,
@@ -3056,6 +3058,12 @@ public final class WorkingMemorySessions {
       // Redacted before it is embedded (#463): a memory staged straight into the session, or saved
       // with it, reaches the store with no secret in its text or its vector.
       promoted = written(promoted);
+      // The same claim, or the same words, stated again in this incarnation (#72 review B1): the
+      // memory already promoted gains this turn as a source rather than being replaced by it.
+      if (longTerm.addSessionSupport(promoted, readEpoch, now)) {
+        duplicates++;
+        continue;
+      }
       var decision =
           longTerm.admit(
               promoted,
@@ -3165,19 +3173,36 @@ public final class WorkingMemorySessions {
     if (memory == null) {
       return List.of();
     }
-    var unconsumed =
+    var eligible =
         memory.unpersistedMessages().stream()
             .filter(
                 message -> extractionGates.stream().allMatch(gate -> gate.eligible(scope, message)))
             .toList();
-    if (unconsumed.isEmpty()) {
+    if (eligible.isEmpty()) {
       return List.of();
+    }
+
+    // An extractor that failed part way (#72) hands back what the turns it finished yielded: those
+    // turns are committed as if they alone had been offered, and the failure is rethrown after.
+    List<com.integrallis.memory.api.extraction.ExtractedMemory> found;
+    RuntimeException failure = null;
+    var unconsumed = eligible;
+    try {
+      found = extractor.extract(eligible, now);
+    } catch (com.integrallis.memory.api.extraction.PartialExtractionException partial) {
+      failure = partial.getCause();
+      var completed = java.util.Set.copyOf(partial.completedTurnIds());
+      unconsumed = eligible.stream().filter(m -> completed.contains(m.turnId())).toList();
+      found = partial.extracted();
+      if (unconsumed.isEmpty()) {
+        throw failure;
+      }
     }
 
     var staged = new ArrayList<MemoryRecord>();
     var offeredKeys =
         String.join(",", unconsumed.stream().map(WorkingMemorySessions::turnKey).toList());
-    for (var extracted : extractor.extract(unconsumed, now)) {
+    for (var extracted : found) {
       var metadata = new HashMap<String, String>();
       var from = extractedFromKeys(extracted, unconsumed, offeredKeys);
       metadata.put(EXTRACTED_FROM, from);
@@ -3203,68 +3228,95 @@ public final class WorkingMemorySessions {
               extracted.typeId(),
               extracted.text(),
               metadata,
-              now));
+              claimTime(extracted, unconsumed, now)));
     }
 
     // The extractor ran outside the session lock (#305). The commit marks consumed exactly the
     // messages it was offered, one for one, so a turn appended meanwhile stays unconsumed for the
     // next extraction rather than being marked as seen.
-    return serialized(
-        scope,
-        () -> {
-          var current = get(scope, now).orElse(null);
-          if (current == null || longTerm.erasureEpoch(scope) != readEpoch) {
-            // The session is gone, or the segment was erased while the extractor ran: what it
-            // found came from turns the erasure removed, so nothing is staged.
-            return List.<MemoryRecord>of();
-          }
-          var offered = new java.util.HashSet<String>();
-          unconsumed.forEach(message -> offered.add(message.turnId()));
-          // A turn offered to this pass that has since failed (#296) or been hidden (#349) while
-          // the extractor ran: nothing this pass found survives, and its other turns stay
-          // unconsumed for the next pass, which is not offered that turn.
-          Discard withdrawn = null;
-          for (var message : current.messages()) {
-            if (offered.contains(message.turnId())) {
-              if (current.isHidden(message)) {
-                withdrawn = Discard.HIDDEN_TURN;
-                break;
+    var unconsumedCommitted = unconsumed;
+    var committed =
+        serialized(
+            scope,
+            () -> {
+              var current = get(scope, now).orElse(null);
+              if (current == null || longTerm.erasureEpoch(scope) != readEpoch) {
+                // The session is gone, or the segment was erased while the extractor ran: what it
+                // found came from turns the erasure removed, so nothing is staged.
+                return List.<MemoryRecord>of();
               }
-              if (message.isFailed()) {
-                withdrawn = Discard.FAILED_TURN;
+              var offered = new java.util.HashSet<String>();
+              unconsumedCommitted.forEach(message -> offered.add(message.turnId()));
+              // A turn offered to this pass that has since failed (#296) or been hidden (#349)
+              // while
+              // the extractor ran: nothing this pass found survives, and its other turns stay
+              // unconsumed for the next pass, which is not offered that turn.
+              Discard withdrawn = null;
+              for (var message : current.messages()) {
+                if (offered.contains(message.turnId())) {
+                  if (current.isHidden(message)) {
+                    withdrawn = Discard.HIDDEN_TURN;
+                    break;
+                  }
+                  if (message.isFailed()) {
+                    withdrawn = Discard.FAILED_TURN;
+                  }
+                }
               }
-            }
-          }
-          if (withdrawn != null) {
-            discard(
-                scope,
-                withdrawn,
-                staged,
-                "extracted from a pass offered a turn that was then "
-                    + (withdrawn == Discard.HIDDEN_TURN ? "hidden" : "failed"),
-                now);
-            return List.<MemoryRecord>of();
-          }
-          var marked = new ArrayList<MemoryMessage>(current.messages().size());
-          for (var message : current.messages()) {
-            if (offered.contains(message.turnId()) && !message.isPersisted()) {
-              marked.add(message.markPersisted(now));
-            } else {
-              marked.add(message);
-            }
-          }
-          var updated = current.withMessages(marked);
-          for (var record : staged) {
-            updated = updated.stage(record);
-          }
-          // Provenance (#317): each staged record takes the lowest epoch of the turns it was
-          // extracted from, as a derived record in the long-term store does.
-          var turnEpoch = offeredTurnsEpoch(scope, unconsumed);
-          var stamps = new HashMap<String, Long>();
-          staged.forEach(record -> stamps.put(record.id(), turnEpoch));
-          write(updated.touched(now), stamps);
-          return List.copyOf(staged);
-        });
+              if (withdrawn != null) {
+                discard(
+                    scope,
+                    withdrawn,
+                    staged,
+                    "extracted from a pass offered a turn that was then "
+                        + (withdrawn == Discard.HIDDEN_TURN ? "hidden" : "failed"),
+                    now);
+                return List.<MemoryRecord>of();
+              }
+              var marked = new ArrayList<MemoryMessage>(current.messages().size());
+              for (var message : current.messages()) {
+                if (offered.contains(message.turnId()) && !message.isPersisted()) {
+                  marked.add(message.markPersisted(now));
+                } else {
+                  marked.add(message);
+                }
+              }
+              var updated = current.withMessages(marked);
+              for (var record : staged) {
+                updated = updated.stage(record);
+              }
+              // Provenance (#317): each staged record takes the lowest epoch of the turns it was
+              // extracted from, as a derived record in the long-term store does.
+              var turnEpoch = offeredTurnsEpoch(scope, unconsumedCommitted);
+              var stamps = new HashMap<String, Long>();
+              staged.forEach(record -> stamps.put(record.id(), turnEpoch));
+              write(updated.touched(now), stamps);
+              return List.copyOf(staged);
+            });
+    if (failure != null) {
+      throw failure;
+    }
+    return committed;
+  }
+
+  /**
+   * When a staged memory was stated: for a claim (#72), its source turn's time, as a fact stored
+   * through the document path takes the request's {@code occurredAt}; otherwise {@code now}, the
+   * extraction instant, as before.
+   */
+  private static Instant claimTime(
+      com.integrallis.memory.api.extraction.ExtractedMemory extracted,
+      List<MemoryMessage> offered,
+      Instant now) {
+    if (extracted.claim().isEmpty() || extracted.sourceTurnIds().isEmpty()) {
+      return now;
+    }
+    var source = extracted.sourceTurnIds().getFirst();
+    return offered.stream()
+        .filter(message -> source.equals(message.turnId()) && message.createdAt() != null)
+        .map(MemoryMessage::createdAt)
+        .findFirst()
+        .orElse(now);
   }
 
   /**

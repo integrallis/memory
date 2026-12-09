@@ -7,23 +7,30 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - Session promotion runs the document path's `FactExtractor` (#72, one claim path). With fact
   extraction on, `POST /api/v1/sessions/{id}/promote` (and an auto-compacting append) offers each
   user or assistant turn to the configured extractor with the caller's known relations, as
-  `POST /api/v1/memories` does, and stages each claim it returns as a semantic memory carrying the
-  same claim metadata (`subject`, `predicate`, `object`, `extractor_single_valued`) and naming that
-  turn as its only source; promotion's admission then supersedes, or routes to review, a later
-  contradicting turn exactly as it does a later document. A turn with no claim, and every turn
-  with extraction off, is promoted as before (`TurnExtractor`). `ExtractedMemory` gains an optional
-  `claim`; both paths write the claim key through `FactExtractor.Fact.claimMetadata()`. A type's
-  `extractClaims` policy means the same on both paths: it is read off the type of the text being
-  atomised (`MemoryApiController.extractsClaims`), which for a session turn is `episodic`, the
-  type it is kept under when not atomised; with that type's policy off, promotion keeps every turn
-  as it was said. The unused
-  `ConsolidationVerb` enum is deleted. Not built: grouped per-session extraction and batched n-to-1
-  consolidation (their measurement arms are spend-blocked). Test:
-  `SessionClaimPathTest.aContradictedSessionFactIsSupersededExactlyAsOnTheDocumentPath` (a session
-  whose second turn contradicts its first promotes two `employer` claims, the later current and
-  the earlier superseded, identical to the same two statements stored through `/memories`);
-  `SessionClaimPathTypePolicyTest` (with the turn type's `extractClaims` off, neither a promoted
-  turn nor a stored `episodic` document produces a claim-keyed record).
+  `POST /api/v1/memories` does, one call per turn with no cap per promotion. Each claim it returns
+  is staged with the same claim metadata (`subject`, `predicate`, `object`,
+  `extractor_single_valued`, written by `FactExtractor.Fact.claimMetadata()` on both paths), under
+  the turn's type (`episodic`) and dated by the turn, as a stored memory's facts take its type and
+  `occurredAt`, naming that turn as its source; promotion's admission then supersedes, or routes to
+  review, a later contradicting claim by the same rules. A turn with no claim, and every turn with
+  extraction off, is promoted as before (`TurnExtractor`). A type's `extractClaims` policy means
+  the same on both paths (`MemoryApiController.extractsClaims`, read off the type of the text being
+  atomised; for a turn, `episodic`). When several turns of one session incarnation state the same
+  claim or the same words, in one promotion or a later one, the memory already promoted gains the
+  later turn as a source instead of being replaced by it (`MemoryStore.addSessionSupport`), so
+  forgetting one turn leaves it supported and forgetting the last retires it. With
+  `memory.facts.fail-on-error`, a call that fails still fails the promotion, but the turns before
+  it stay consumed with their claims staged (`PartialExtractionException`), so a retry asks only
+  about the rest. `ExtractedMemory` gains an optional `claim`. The unused `ConsolidationVerb` enum
+  is deleted. Not built: grouped per-session extraction and batched n-to-1 consolidation (their
+  measurement arms are spend-blocked). Tests: `SessionClaimPathTest` (a contradicting turn
+  supersedes as on the document path, claims stored as `episodic` like the document's facts, a
+  dated turn dates its claim as `occurredAt` dates a stored fact, system and tool turns not
+  offered, known relations offered), `SessionClaimPathTypePolicyTest` (with `episodic`
+  `extractClaims` off, neither path produces a claim-keyed record), `SessionClaimForgetTurnTest`
+  (single-source claim reached only by its own turn; a claim two turns state, in one pass or two,
+  retired only when both are forgotten), `SessionClaimPartialFailureTest` (a failed call keeps
+  the turns before it and the retry redoes only the rest).
 - LangChain4j and Spring AI conversations can record their writer's trust per turn (#658), as
   `Memory.append(Principal, ...)` does since #651's review. `MemoryChatMemoryProvider.Builder`,
   `ConversationCaptureListener.Builder` and `ConversationCaptureAdvisor.Builder` take a
