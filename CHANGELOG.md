@@ -11,8 +11,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `POST` routes that only read are listed in `RequestIdentity.READ_ONLY_POSTS`. A partition without
   an ACL is reachable only by the principal it is named after and by a service acting as itself
   (owner decision D2). A service naming `actingFor` reaches only what that user reaches. A service
-  holding `ingest` may write for any speaker, and is never given a read by it. `auth=token` is
-  unchanged: ACLs are not consulted.
+  holding `ingest` may ingest for any speaker on `POST /api/v1/memories` and
+  `POST /api/v1/sessions/{id}/messages` only, and a request only `ingest` admitted is answered
+  without data (`IngestOnlyAnswerAdvice`), so it never sees the record or the transcript. The tool
+  catalog's reads and writes are classified per tool, the same way over REST and MCP
+  (`ToolCallGate.READ_TOOLS`). `auth=token` is unchanged: ACLs are not consulted.
   - `PartitionAcl` and `PartitionAcls` (memory-security) are kept in the attachment store under
     `acl:` and replayed on open. Erasing a segment drops its ACL.
   - New routes `GET`/`PUT`/`DELETE /api/v1/partitions/{id}/members[/{principal}]`. They are open

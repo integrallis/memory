@@ -1,0 +1,64 @@
+/*
+ * Copyright 2026 Integrallis Software, LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.integrallis.memory.server.api;
+
+import com.integrallis.memory.server.access.RequestIdentity;
+import com.integrallis.memory.server.api.dto.ApiResponse;
+import org.springframework.core.MethodParameter;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.server.ServerHttpRequest;
+import org.springframework.http.server.ServerHttpResponse;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
+
+/**
+ * The answer to a request that only a service's {@code ingest} capability admitted (#459 S3): its
+ * caller is not a member of the partition it wrote to, so a successful answer carries nothing of
+ * that partition. Not the stored record, which an exact duplicate would answer with the incumbent,
+ * nor a session's transcript, which a turn's answer otherwise lists in full: only that the write
+ * was accepted. Refusals keep their message, which names nothing the caller did not send.
+ */
+@RestControllerAdvice
+public class IngestOnlyAnswerAdvice implements ResponseBodyAdvice<Object> {
+
+  /** What an ingest-only write is told. */
+  static final String ACCEPTED =
+      "accepted for ingestion; nothing of the partition is returned to a credential that is not a"
+          + " member of it";
+
+  @Override
+  public boolean supports(
+      MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
+    return true;
+  }
+
+  @Override
+  public Object beforeBodyWrite(
+      Object body,
+      MethodParameter returnType,
+      MediaType selectedContentType,
+      Class<? extends HttpMessageConverter<?>> selectedConverterType,
+      ServerHttpRequest request,
+      ServerHttpResponse response) {
+    if (body instanceof ApiResponse<?> answer
+        && answer.success()
+        && RequestIdentity.admittedOnlyByIngest()) {
+      return ApiResponse.success(null, ACCEPTED);
+    }
+    return body;
+  }
+}

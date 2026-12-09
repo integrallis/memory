@@ -188,6 +188,18 @@ class McpHttpEndpointTest {
     off =
         CredentialIdentityHttpTest.boot(
             "--memory.server.token=" + TOKEN, "--memory.server.data-dir=" + temp.resolve("off"));
+    // Alice's delegate reaches her partition through membership (#459 S3): its allowlist names
+    // the partition, and Alice, its implicit owner, grants it a role.
+    for (var app : List.of(on, bounded)) {
+      var granted =
+          HTTP.send(
+              request(app, ALICE.token(), "/api/v1/partitions/alice/members/alice-delegate")
+                  .header("Content-Type", "application/json")
+                  .PUT(HttpRequest.BodyPublishers.ofString("{\"role\":\"MEMBER\"}"))
+                  .build(),
+              HttpResponse.BodyHandlers.ofString());
+      assertThat(granted.statusCode()).as(granted.body()).isEqualTo(200);
+    }
   }
 
   @AfterAll

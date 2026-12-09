@@ -147,6 +147,11 @@ public class PartitionController {
     return ApiResponse.success(describe(segment, null));
   }
 
+  @org.springframework.web.bind.annotation.ExceptionHandler(IllegalArgumentException.class)
+  public ResponseEntity<ApiResponse<Void>> badRequest(IllegalArgumentException e) {
+    return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+  }
+
   private PartitionAcls acls() {
     return acls;
   }
