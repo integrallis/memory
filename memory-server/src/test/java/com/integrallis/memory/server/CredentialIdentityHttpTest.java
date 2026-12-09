@@ -343,6 +343,24 @@ class CredentialIdentityHttpTest {
             ASSISTANT.token());
     assertThat(asOther.statusCode()).as("an agent credential naming another agent").isEqualTo(403);
 
+    // An agent credential reaches Alice's partition through membership (#459 S3, owner decision
+    // D2): its allowlist naming the partition is a ceiling, and Alice, its implicit owner, grants
+    // it.
+    var before =
+        send(
+            "POST",
+            "/api/v1/memories",
+            remember("alice", "Before the grant.", "authority", "AGENT"),
+            ASSISTANT.token());
+    assertThat(before.statusCode()).as(before.body()).isEqualTo(403);
+    var granted =
+        send(
+            "PUT",
+            "/api/v1/partitions/alice/members/alice-assistant",
+            java.util.Map.of("role", "MEMBER"),
+            ALICE.token());
+    assertThat(granted.statusCode()).as(granted.body()).isEqualTo(200);
+
     var implicit =
         send(
             "POST",

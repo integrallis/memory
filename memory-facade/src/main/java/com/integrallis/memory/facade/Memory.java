@@ -102,6 +102,13 @@ public final class Memory implements AutoCloseable {
   private final ProposalReview review;
   private final Map<String, Long> tornBytesDropped;
   private final DocumentStore attachmentStore;
+
+  /**
+   * The partition ACLs (#459 S3), kept beside the attachments in their store under their own
+   * prefix, so they survive a restart wherever attachments do.
+   */
+  private final com.integrallis.memory.security.PartitionAcls partitionAcls;
+
   private final boolean taskOutcomeGate;
   private final java.util.function.BiFunction<
           Principal, MemoryScope, com.integrallis.memory.api.provenance.Trust>
@@ -160,6 +167,10 @@ public final class Memory implements AutoCloseable {
             attachmentStore == null
                 ? new com.integrallis.memory.security.Attachments()
                 : new com.integrallis.memory.security.Attachments(attachmentStore));
+    this.partitionAcls =
+        attachmentStore == null
+            ? new com.integrallis.memory.security.PartitionAcls()
+            : new com.integrallis.memory.security.PartitionAcls(attachmentStore);
     this.engineToken = secured.claimEngineToken();
     this.clock = builder.clock;
     // Dreaming's triggers (#30) are observed where the events happen: turns on the sessions
@@ -1893,6 +1904,8 @@ public final class Memory implements AutoCloseable {
                       for (var step : erasureSteps) {
                         step.accept(begun);
                       }
+                      // Erasing a segment removes its ACL with it (#459 S3, proposal section 6.2).
+                      partitionAcls.drop(segment);
                       java.util.function.Supplier<ErasureCertificate> erasure =
                           () -> {
                             sessions.erase(segment, now);
@@ -3404,6 +3417,15 @@ public final class Memory implements AutoCloseable {
       MemoryScope scope,
       com.integrallis.memory.api.temporal.InvalidationEvent event) {
     return secured.applyEvent(who, scope, event);
+  }
+
+  /**
+   * The partition ACLs (#459 S3): who may reach each shared partition, and how. Kept in the
+   * attachment store when one is configured, so a restart neither widens nor drops one; the
+   * server's request gate consults them, the library's own calls do not.
+   */
+  public com.integrallis.memory.security.PartitionAcls partitionAcls() {
+    return partitionAcls;
   }
 
   /**

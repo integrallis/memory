@@ -817,6 +817,16 @@ public class MemoryServerConfig {
     return MemoryDirectory.open(dataDir);
   }
 
+  /**
+   * The partition ACLs (#459 S3), held by the memory beside its attachments so they persist
+   * wherever attachments do. The request gate and the membership routes take them from here; they
+   * describe who may reach a partition and hold no memory.
+   */
+  @Bean
+  com.integrallis.memory.security.PartitionAcls partitionAcls(Memory memory) {
+    return memory.partitionAcls();
+  }
+
   @Bean(destroyMethod = "close")
   public Memory memory(
       Embedder embedder,

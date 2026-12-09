@@ -210,7 +210,11 @@ public class ApiAccessConfiguration {
 
   @Bean
   ApiTokenFilter apiTokenFilter(
-      IdentityResolver identity, ObjectProvider<RouteCredentials> delegated) {
-    return new ApiTokenFilter(identity, delegated.orderedStream().toList());
+      IdentityResolver identity,
+      ObjectProvider<RouteCredentials> delegated,
+      ObjectProvider<com.integrallis.memory.security.PartitionAcls> acls) {
+    // Without ACLs (a context that wires no memory) no partition has one, and the gate applies the
+    // closed default (#459 S3, owner decision D2).
+    return new ApiTokenFilter(identity, delegated.orderedStream().toList(), acls::getIfAvailable);
   }
 }

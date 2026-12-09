@@ -621,8 +621,9 @@ public class ConfigController {
     config.put("constructionScopes", census.isEmpty() ? "none" : census.toString());
     if (userId != null && !userId.isBlank()) {
       var identity = com.integrallis.memory.server.access.RequestIdentity.current();
-      identity.requirePartition(userId);
-      var scope = MemoryScope.of(identity.tenant(namespace), userId);
+      var tenant = identity.tenant(namespace);
+      identity.requirePartition(tenant, userId);
+      var scope = MemoryScope.of(tenant, userId);
       var history = engine.constructionHistory(scope);
       config.put(
           "scopeConstruction",

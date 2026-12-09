@@ -46,14 +46,21 @@ public final class ApiTokenFilter extends OncePerRequestFilter {
 
   private final IdentityResolver identity;
   private final List<RouteCredentials> delegated;
+  private final java.util.function.Supplier<com.integrallis.memory.security.PartitionAcls> acls;
 
   /**
    * @param identity who a credential names (#458 S1): the bootstrap token or the principals file
    * @param delegated route families that check their own credentials instead
+   * @param acls the deployment's partition ACLs (#459 S3), put on every request it resolves for the
+   *     partition gate; asked per request, so the store's current ACLs are the ones consulted
    */
-  public ApiTokenFilter(IdentityResolver identity, List<RouteCredentials> delegated) {
+  public ApiTokenFilter(
+      IdentityResolver identity,
+      List<RouteCredentials> delegated,
+      java.util.function.Supplier<com.integrallis.memory.security.PartitionAcls> acls) {
     this.identity = identity;
     this.delegated = List.copyOf(delegated);
+    this.acls = java.util.Objects.requireNonNull(acls, "acls");
   }
 
   @Override
@@ -84,6 +91,10 @@ public final class ApiTokenFilter extends OncePerRequestFilter {
       // The only place a credential is read (#458 S1): what it resolved to travels with the
       // request, for RequestIdentity to narrow the request's fields against.
       request.setAttribute(CallerBinding.ATTRIBUTE, binding.get());
+      var held = acls.get();
+      if (held != null) {
+        request.setAttribute(RequestIdentity.ACLS_ATTRIBUTE, held);
+      }
       // #457: a scope query parameter reaches the routes that bind userId as that userId.
       chain.doFilter(IdentityFields.aliasingQuery(request), response);
     } else {

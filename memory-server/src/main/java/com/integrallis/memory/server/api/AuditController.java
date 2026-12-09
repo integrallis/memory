@@ -210,8 +210,7 @@ public class AuditController {
     var scope = MemoryScope.of(command.tenantId(), command.subjectId());
     // The bearer credential must reach the segment (#458 S1) before the verifier's is consulted.
     var identity = com.integrallis.memory.server.access.RequestIdentity.current();
-    identity.tenant(command.tenantId());
-    identity.requirePartition(command.subjectId());
+    identity.requirePartition(identity.tenant(command.tenantId()), command.subjectId());
     // Only a verifier the deployment credentialed may record a verification, and it confers no
     // more trust than the deployment gives its own id (#504 review, owner decision "restrict
     // first"). The server token proves only API access, which every writer has, so without the

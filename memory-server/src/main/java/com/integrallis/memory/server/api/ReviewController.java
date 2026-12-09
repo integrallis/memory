@@ -129,7 +129,7 @@ public class ReviewController {
     // Narrowed against the credential (#458 S1): its tenant, and a partition it reaches.
     var identity = com.integrallis.memory.server.access.RequestIdentity.current();
     var tenant = identity.tenant(request.get("namespace"));
-    identity.requirePartition(userId);
+    identity.requirePartition(tenant, userId);
     // Who vouches for the resolution is a credential's to say, never the body's (#518): with a
     // reviewer credential (verifier or operator role) the resolution runs as that reviewer, a
     // service acting for the subject, at the trust the deployment gives its id; without one it is
