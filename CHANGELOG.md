@@ -18,7 +18,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   atomised; for a turn, `episodic`). When several turns of one session incarnation state the same
   claim or the same words, in one promotion or a later one, the memory already promoted gains the
   later turn as a source instead of being replaced by it (`MemoryStore.addSessionSupport`), so
-  forgetting one turn leaves it supported and forgetting the last retires it. With
+  forgetting one turn leaves it supported and forgetting the last retires it; only a turn at least
+  as trusted as the memory adds support, and the memory's trust is never changed (#651). Under a
+  `supersede-types` list without `episodic`, session claims are stored beside what they
+  contradict, as an `episodic` stored memory's facts are. With
   `memory.facts.fail-on-error`, a call that fails still fails the promotion, but the turns before
   it stay consumed with their claims staged (`PartialExtractionException`), so a retry asks only
   about the rest. `ExtractedMemory` gains an optional `claim`. The unused `ConsolidationVerb` enum
@@ -29,7 +32,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   offered, known relations offered), `SessionClaimPathTypePolicyTest` (with `episodic`
   `extractClaims` off, neither path produces a claim-keyed record), `SessionClaimForgetTurnTest`
   (single-source claim reached only by its own turn; a claim two turns state, in one pass or two,
-  retired only when both are forgotten), `SessionClaimPartialFailureTest` (a failed call keeps
+  retired only when both are forgotten), `SessionSupportMergeTest` (an untrusted echo adds no
+  support; a user restating an untrusted claim supports it and leaves it untrusted; no merge across
+  incarnations, onto a closed claim, under a refusing write policy or across an erasure),
+  `SessionClaimPartialFailureTest` (a failed call keeps
   the turns before it and the retry redoes only the rest).
 - LangChain4j and Spring AI conversations can record their writer's trust per turn (#658), as
   `Memory.append(Principal, ...)` does since #651's review. `MemoryChatMemoryProvider.Builder`,

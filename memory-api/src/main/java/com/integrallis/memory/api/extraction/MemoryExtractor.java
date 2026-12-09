@@ -28,6 +28,17 @@ import java.util.List;
  *
  * <p>An extractor returning nothing is a correct answer: most small talk contains nothing worth
  * remembering, and inventing memories to have something to return is the failure mode.
+ *
+ * <p>Each memory returned should name the turns it came from ({@link
+ * ExtractedMemory#sourceTurnIds()}). One that names none is attributed to every turn the pass was
+ * offered, so forgetting any of them reaches it, and it is retired only when all of them are
+ * forgotten.
+ *
+ * <p>An extractor that makes a call per turn and fails part way may throw {@link
+ * PartialExtractionException} with what the turns it finished yielded: the pipeline commits those
+ * turns (consumed, their memories staged), leaves the rest unconsumed for the next pass, and
+ * rethrows the cause. Any other exception fails the pass with nothing committed and every offered
+ * turn left unconsumed.
  */
 @FunctionalInterface
 public interface MemoryExtractor {
