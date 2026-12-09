@@ -110,6 +110,7 @@ public final class Memory implements AutoCloseable {
   private final com.integrallis.memory.security.PartitionAcls partitionAcls;
 
   private final boolean taskOutcomeGate;
+  private final com.integrallis.memory.core.projection.ProjectionPolicy projectionPolicy;
   private final java.util.function.BiFunction<
           Principal, MemoryScope, com.integrallis.memory.api.provenance.Trust>
       writerTrust;
@@ -152,6 +153,7 @@ public final class Memory implements AutoCloseable {
     engine.intentClassifier(builder.intentClassifier);
     this.attachmentStore = builder.attachmentStore;
     this.taskOutcomeGate = builder.taskOutcomeGate;
+    this.projectionPolicy = builder.projectionPolicy;
     this.writerTrust = builder.writerTrust;
     this.contextAssembler =
         com.integrallis.memory.core.packing.ContextAssembler.builder()
@@ -3541,10 +3543,7 @@ public final class Memory implements AutoCloseable {
         engine.journalEntries(scope).map(entries -> visibleLines(who, scope, entries, readable));
     // With the scope's construction (#55), so this served index equals the one render writes.
     return com.integrallis.memory.core.projection.Projection.renderTree(
-        records,
-        journal,
-        com.integrallis.memory.core.projection.ProjectionPolicy.unlimited(),
-        engine.constructionOf(scope));
+        records, journal, projectionPolicy, engine.constructionOf(scope));
   }
 
   /**
@@ -3623,8 +3622,10 @@ public final class Memory implements AutoCloseable {
                   engine
                       .journalEntries(segment)
                       .map(entries -> visibleLines(who, segment, entries, readable)),
-                  // As projection(who, scope) renders it (#55), so both write the same index.md.
-                  engine.constructionOf(segment));
+                  // As projection(who, scope) renders it (#55, #135), so both write the same
+                  // index.md and the same MEMORY.md.
+                  engine.constructionOf(segment),
+                  projectionPolicy);
             },
             // Every edit and new file reaches the governor as any admission does (#561), so a
             // host's tier sees a contradicting file, and a contradiction is noted for the trunks.
@@ -4447,6 +4448,8 @@ public final class Memory implements AutoCloseable {
     private com.integrallis.memory.core.dreaming.DreamCadence.Ticker dreamTicker =
         com.integrallis.memory.core.dreaming.DreamCadence.Ticker.daemon();
     private boolean taskOutcomeGate;
+    private com.integrallis.memory.core.projection.ProjectionPolicy projectionPolicy =
+        com.integrallis.memory.core.projection.ProjectionPolicy.unlimited();
     private java.util.function.BiFunction<
             Principal, MemoryScope, com.integrallis.memory.api.provenance.Trust>
         writerTrust = (who, scope) -> com.integrallis.memory.api.provenance.Trust.REPORTED;
@@ -4830,6 +4833,18 @@ public final class Memory implements AutoCloseable {
                 Principal, MemoryScope, com.integrallis.memory.api.provenance.Trust>
             trust) {
       this.writerTrust = Objects.requireNonNull(trust, "trust");
+      return this;
+    }
+
+    /**
+     * How the projection caps MEMORY.md (#135): {@link Memory#projection} serves, and {@link
+     * Memory#syncProjection} writes, an index of at most the policy's entries and within its line
+     * and byte ceilings, with the rest on linked overflow pages and every memory in its own file.
+     * Unlimited unless given: which entries a capped index should keep has not been measured.
+     */
+    public Builder projectionPolicy(
+        com.integrallis.memory.core.projection.ProjectionPolicy policy) {
+      this.projectionPolicy = Objects.requireNonNull(policy, "policy");
       return this;
     }
 

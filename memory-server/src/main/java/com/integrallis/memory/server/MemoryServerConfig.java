@@ -370,6 +370,22 @@ public class MemoryServerConfig {
   }
 
   /**
+   * {@code memory.server.projection.index-max-entries} as a projection policy (#135): 0 is
+   * unlimited, a positive number caps MEMORY.md at that many entries (and within the policy's line
+   * and byte ceilings); a negative number stops the server.
+   */
+  public static com.integrallis.memory.core.projection.ProjectionPolicy projectionPolicy(
+      int maxEntries) {
+    if (maxEntries < 0) {
+      throw new IllegalArgumentException(
+          "memory.server.projection.index-max-entries must be 0 (off) or positive: " + maxEntries);
+    }
+    return maxEntries == 0
+        ? com.integrallis.memory.core.projection.ProjectionPolicy.unlimited()
+        : com.integrallis.memory.core.projection.ProjectionPolicy.capped(maxEntries);
+  }
+
+  /**
    * Which writers this deployment believes, from configuration the caller cannot reach.
    *
    * <p>Format: {@code memory.server.trust.authoritative=payroll,hr-system} and the same for {@code
@@ -895,6 +911,7 @@ public class MemoryServerConfig {
                   + "}")
           double gateContradictsAt,
       @Value("${memory.server.admission.decision-gate.timeout:PT10S}") String gateTimeout,
+      @Value("${memory.server.projection.index-max-entries:0}") int indexMaxEntries,
       org.springframework.beans.factory.ObjectProvider<
               com.integrallis.memory.api.admission.TypedDecisionGate>
           decisionGates,
@@ -924,6 +941,9 @@ public class MemoryServerConfig {
             // Packed recall context (#73), POST /api/v1/memories/context: greedy with no ceiling
             // unless set; /config reports contextPacking and contextBudgetTokens.
             .contextPacking(contextStrategy(contextPacking), contextBudget(contextBudgetTokens))
+            // The capped MEMORY.md (#135): off (0) unless set; the served projection and the
+            // directory a sync writes cap alike. /config reports projection.indexMaxEntries.
+            .projectionPolicy(projectionPolicy(indexMaxEntries))
             // #463: secrets are redacted on write unless switched off; /config reports it.
             .secretRedaction(secretsRedact)
             // Erasure purges in the background, by erasedAt + the window (#317). Resumed once

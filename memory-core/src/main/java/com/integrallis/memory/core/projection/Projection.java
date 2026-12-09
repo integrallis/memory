@@ -158,7 +158,7 @@ public final class Projection {
       Optional<List<AdmissionJournal.Entry>> journal,
       Optional<com.integrallis.memory.api.provenance.Construction.Revision> construction)
       throws IOException {
-    return render(dir, keep, records, journal, construction, null);
+    return render(dir, keep, records, journal, construction, ProjectionPolicy.unlimited(), null);
   }
 
   /**
@@ -168,6 +168,8 @@ public final class Projection {
    * since is left as it now is, for the next sync to read (review of #606). With {@code seen} null
    * every file is rendered.
    *
+   * @param policy how MEMORY.md is capped (#135); the same policy the caller's served projection
+   *     uses
    * @param seen relative path to the text read before the changes were admitted, or null
    */
   static Report render(
@@ -176,6 +178,7 @@ public final class Projection {
       List<MemoryRecord> records,
       Optional<List<AdmissionJournal.Entry>> journal,
       Optional<com.integrallis.memory.api.provenance.Construction.Revision> construction,
+      ProjectionPolicy policy,
       java.util.Map<String, String> seen)
       throws IOException {
     Objects.requireNonNull(keep, "keep");
@@ -183,7 +186,7 @@ public final class Projection {
     Objects.requireNonNull(records, "records");
     Objects.requireNonNull(journal, "journal");
     Objects.requireNonNull(construction, "construction");
-    var tree = renderTree(records, journal, ProjectionPolicy.unlimited(), construction);
+    var tree = renderTree(records, journal, policy, construction);
 
     var listing = scan(dir);
     var untouchable = new java.util.HashSet<String>(listing.links());
@@ -316,15 +319,22 @@ public final class Projection {
   private static SortedMap<String, String> cappedMemoryIndex(
       List<MemoryRecord> current, ProjectionPolicy policy) {
     var tree = new TreeMap<String, String>();
-    if (!policy.isCapped() || current.size() <= policy.maxMemories()) {
+    if (!policy.isCapped()) {
       tree.put(MEMORY_INDEX, memoryIndex(current, Optional.empty()));
       return tree;
     }
-    var kept = current.subList(0, policy.maxMemories());
-    var overflow = current.subList(policy.maxMemories(), current.size());
+    var whole = memoryIndex(current, Optional.empty());
+    if (current.size() <= policy.maxMemories() && withinCeilings(whole)) {
+      tree.put(MEMORY_INDEX, whole);
+      return tree;
+    }
+    var keep = keptWithinCeilings(current, policy.maxMemories());
+    var kept = current.subList(0, keep);
+    var overflow = current.subList(keep, current.size());
     int pages = (overflow.size() + policy.maxMemories() - 1) / policy.maxMemories();
     var firstOverflow = Optional.of(MORE + "0.md");
-    tree.put(MEMORY_INDEX, memoryIndex(kept, firstOverflow));
+    var index = memoryIndex(kept, firstOverflow, overflow.size());
+    tree.put(MEMORY_INDEX, index);
     for (int i = 0; i < pages; i++) {
       var from = i * policy.maxMemories();
       var to = Math.min((i + 1) * policy.maxMemories(), overflow.size());
@@ -338,6 +348,49 @@ public final class Projection {
   }
 
   private static final String MORE = "MORE-";
+
+  private static final java.util.regex.Pattern OVERFLOW_PAGE =
+      java.util.regex.Pattern.compile("^MORE-(0|[1-9][0-9]*)\\.md$");
+
+  /**
+   * Whether {@code path} is a capped index's overflow page ({@code MORE-<n>.md}, #135): navigation
+   * a render writes, which the write path never reads back as a memory.
+   */
+  static boolean isOverflowPage(String path) {
+    return OVERFLOW_PAGE.matcher(path).matches();
+  }
+
+  /** Whether a MEMORY.md is within {@link ProjectionPolicy}'s line and byte ceilings. */
+  private static boolean withinCeilings(String index) {
+    return index.chars().filter(c -> c == '\n').count() <= ProjectionPolicy.INDEX_MAX_LINES
+        && index.getBytes(StandardCharsets.UTF_8).length <= ProjectionPolicy.INDEX_MAX_BYTES;
+  }
+
+  /**
+   * How many of {@code current}, in order, a capped MEMORY.md lists: at most {@code maxMemories},
+   * and no more than keep it, with its overflow line, within both ceilings.
+   */
+  private static int keptWithinCeilings(List<MemoryRecord> current, int maxMemories) {
+    var overflow = Optional.of(MORE + "0.md");
+    var fixed = memoryIndex(List.of(), overflow, current.size());
+    long lines = fixed.chars().filter(c -> c == '\n').count();
+    long bytes = fixed.getBytes(StandardCharsets.UTF_8).length;
+    var keep = 0;
+    var limit = Math.min(maxMemories, current.size());
+    while (keep < limit) {
+      var line = new StringBuilder();
+      listing(line, current.get(keep), " — ");
+      var lineBytes = line.toString().getBytes(StandardCharsets.UTF_8).length;
+      if (lines + 1 > ProjectionPolicy.INDEX_MAX_LINES
+          || bytes + lineBytes > ProjectionPolicy.INDEX_MAX_BYTES) {
+        break;
+      }
+      lines++;
+      bytes += lineBytes;
+      keep++;
+    }
+    return keep;
+  }
 
   private static String morePage(
       List<MemoryRecord> records, int page, Optional<String> previous, Optional<String> next) {
@@ -442,6 +495,15 @@ public final class Projection {
   }
 
   private static String memoryIndex(List<MemoryRecord> current, Optional<String> morePage) {
+    return memoryIndex(current, morePage, 0);
+  }
+
+  /**
+   * MEMORY.md listing {@code current}; with {@code morePage}, one line linking the first overflow
+   * page that says how many memories are not listed and that search reaches every one (#135).
+   */
+  private static String memoryIndex(
+      List<MemoryRecord> current, Optional<String> morePage, int notListed) {
     var out = new StringBuilder();
     navigationFrontMatter(out, "memory-index", "MEMORY", MEMORY_DESCRIPTION);
     for (var record : current) {
@@ -452,7 +514,8 @@ public final class Projection {
             out.append("\n- [More memories](")
                 .append(mp)
                 .append(") — ")
-                .append("additional entries not shown above")
+                .append(notListed)
+                .append(" more not listed here; search finds any of them")
                 .append('\n'));
     out.append("- [Closed readings](history/CLOSED.md) — ").append(CLOSED_HOOK).append('\n');
     return out.toString();

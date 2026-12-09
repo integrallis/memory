@@ -83,6 +83,56 @@ class ProjectionWriteBackCallerTest {
     Projection.render(store, ProjectionScenario.SCOPE, dir);
   }
 
+  private ProjectionWriteBack.Caller callerWith(ProjectionPolicy policy) {
+    return new ProjectionWriteBack.Caller(
+        record -> record,
+        record -> {},
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system("test: a caller"),
+        () ->
+            new ProjectionWriteBack.Snapshot(
+                store.records(ProjectionScenario.SCOPE),
+                store.journalEntries(ProjectionScenario.SCOPE),
+                store.constructionOf(ProjectionScenario.SCOPE),
+                policy),
+        com.integrallis.memory.api.admission.MemoryGovernor.none());
+  }
+
+  private ProjectionWriteBack.Report sync(ProjectionPolicy policy) throws IOException {
+    return ProjectionWriteBack.apply(
+        store,
+        ProjectionScenario.SCOPE,
+        dir,
+        text -> new float[] {0, 0, 1},
+        AdmissionSettings.defaults(),
+        NOW,
+        WriteAuthority.FILE_EDIT,
+        callerWith(policy),
+        ProjectionWriteBack.DeletionEvidence.RENDER_STATE);
+  }
+
+  /**
+   * A capped sync (#135) writes the MEMORY.md and overflow pages the caller's policy renders, a
+   * sync after it reads the overflow pages as navigation (no change, nothing admitted), and a sync
+   * with the cap off removes them.
+   */
+  @Test
+  void aCappedSyncWritesOverflowPagesAndNeverReadsThemBack() throws IOException {
+    var before = store.records(ProjectionScenario.SCOPE).size();
+    var capped = sync(ProjectionPolicy.capped(1));
+    assertThat(capped.changes()).isEmpty();
+    assertThat(dir.resolve("MORE-0.md")).exists();
+    assertThat(Files.readString(dir.resolve("MEMORY.md"))).contains("[More memories](MORE-0.md)");
+
+    var again = sync(ProjectionPolicy.capped(1));
+    assertThat(again.changes()).as("overflow pages are navigation").isEmpty();
+    assertThat(store.records(ProjectionScenario.SCOPE)).hasSize(before);
+
+    var off = sync(ProjectionPolicy.unlimited());
+    assertThat(off.changes()).isEmpty();
+    assertThat(dir.resolve("MORE-0.md")).doesNotExist();
+    assertThat(Files.readString(dir.resolve("MEMORY.md"))).doesNotContain("MORE-0.md");
+  }
+
   /**
    * A caller's write-back (#15 surfaces): each new or edited reading passes the caller's own
    * admission checks, a refusal is that file's REFUSED outcome naming the reason while the other
@@ -110,7 +160,8 @@ class ProjectionWriteBackCallerTest {
                 new ProjectionWriteBack.Snapshot(
                     store.records(ProjectionScenario.SCOPE),
                     store.journalEntries(ProjectionScenario.SCOPE),
-                    store.constructionOf(ProjectionScenario.SCOPE)),
+                    store.constructionOf(ProjectionScenario.SCOPE),
+                    ProjectionPolicy.unlimited()),
             com.integrallis.memory.api.admission.MemoryGovernor.none());
     Files.delete(dir.resolve("parking-rule.md"));
 
@@ -165,7 +216,8 @@ class ProjectionWriteBackCallerTest {
                         .filter(record -> !record.id().equals(hidden))
                         .toList(),
                     java.util.Optional.empty(),
-                    store.constructionOf(ProjectionScenario.SCOPE)),
+                    store.constructionOf(ProjectionScenario.SCOPE),
+                    ProjectionPolicy.unlimited()),
             com.integrallis.memory.api.admission.MemoryGovernor.none());
     var first =
         ProjectionWriteBack.apply(
