@@ -208,6 +208,29 @@ public class ApiAccessConfiguration {
     }
   }
 
+  /**
+   * The DNS rebinding check on every route (#678), ahead of the credential: {@code
+   * memory.server.allowed-origins} ({@code MEMORY_ALLOWED_ORIGINS}) and {@code
+   * memory.server.allowed-hosts} ({@code MEMORY_ALLOWED_HOSTS}), comma-separated, allow origins and
+   * {@code Host} names besides the loopback ones and the bind address ({@link HostOriginFilter}).
+   */
+  @Bean
+  HostOriginFilter hostOriginFilter(
+      Bind bind,
+      @Value("${memory.server.allowed-origins:}") String allowedOrigins,
+      @Value("${memory.server.allowed-hosts:}") String allowedHosts) {
+    return HostOriginFilter.forBind(bind.address(), list(allowedOrigins), list(allowedHosts));
+  }
+
+  private static java.util.List<String> list(String value) {
+    return value == null || value.isBlank()
+        ? java.util.List.of()
+        : java.util.Arrays.stream(value.split(","))
+            .map(String::strip)
+            .filter(s -> !s.isEmpty())
+            .toList();
+  }
+
   @Bean
   ApiTokenFilter apiTokenFilter(
       IdentityResolver identity,

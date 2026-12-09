@@ -33,6 +33,16 @@ memory:
     # for every interface) is an explicit choice, and the token below is still required on it. An
     # empty value (MEMORY_BIND= passed through unset) is the default, never every interface (#251).
     bind: ${MEMORY_BIND:127.0.0.1}
+    # DNS rebinding (#678), on every route and in every auth mode, before the credential is read.
+    # Origins allowed besides the loopback ones (http(s)://localhost, 127.0.0.1, [::1], any port),
+    # comma-separated; "https://host:*" allows any port. Any other Origin is 403. A request without
+    # an Origin (the CLI, the SDKs, curl) is not checked.
+    allowed-origins: ${MEMORY_ALLOWED_ORIGINS:}
+    # Host header values allowed besides the loopback names and the bind address, comma-separated
+    # ("name:*" for any port); any other Host is 403. On a wildcard bind (0.0.0.0, as the container
+    # image sets) the Host is checked only when this lists the names clients use, and the server
+    # says so at start. Behind a proxy that forwards its own Host, list that name here.
+    allowed-hosts: ${MEMORY_ALLOWED_HOSTS:}
     # token (the default): every request but the health probes needs `Authorization: Bearer
     # <token>`, and the request's userId, agentId and namespace name who is acting (asserted
     # identity); bound off loopback, the server warns of that at every start (#458 decision D1).
