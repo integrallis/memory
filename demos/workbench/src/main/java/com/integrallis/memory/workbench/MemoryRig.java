@@ -133,7 +133,10 @@ public class MemoryRig implements AutoCloseable {
               this::embed,
               AdmissionSettings.defaults(),
               MemoryGovernor.none(),
-              clock);
+              clock,
+              // The facade hands what an acceptance closed to its consolidation tiers (#609).
+              // This rig builds no tier, so nothing holds a summary of a closed record.
+              (scope, ids) -> {});
       sessions =
           new WorkingMemorySessions(
               new com.integrallis.memory.store.embedded.FileDocumentStore(
