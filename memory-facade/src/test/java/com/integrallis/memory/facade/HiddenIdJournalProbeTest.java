@@ -111,11 +111,13 @@ class HiddenIdJournalProbeTest {
 
   /**
    * #653, owner decision 2026-12-08: sequences stay per segment, so the gap between two lines a
-   * reader sees counts the decision lines it was not shown, and that count is all it discloses. Two
-   * decisions about a record above the reader's clearance (its admission and its invalidation)
-   * happen between two markers: the reader's sequences jump by exactly that many, and no line it
-   * can see, by {@code journal} or by {@code journalHistory}, carries the hidden record's id or any
-   * part of its content.
+   * reader sees counts the decision lines it was not shown, and that count is all it discloses.
+   * Three decisions about a claim above the reader's clearance happen between two markers: its
+   * admission, an exact duplicate of it written under another id, and its invalidation. The
+   * reader's sequences jump by exactly that many, and no line it can see, by {@code journal} or by
+   * {@code journalHistory}, carries the hidden record's id, its claim (subject, predicate) or any
+   * part of its content. The duplicate's line, which names no stored record of its own, used to be
+   * shown to the reader with the hidden claim's subject and predicate (review of #669).
    */
   @Test
   void aHiddenDecisionDisclosesOnlyACountGapNeverItsIdOrContent() {
@@ -136,8 +138,24 @@ class HiddenIdJournalProbeTest {
               SCOPE,
               MemoryType.SEMANTIC,
               hiddenContent,
-              Map.of("authority", "HUMAN"),
+              Map.of("authority", "HUMAN", "subject", "nightdesk", "predicate", "pager"),
               Instant.parse("2026-12-01T00:00:00Z")));
+      memory.remember(
+          user,
+          MemoryRecord.create(
+              "dup-2",
+              SCOPE,
+              MemoryType.SEMANTIC,
+              hiddenContent,
+              Map.of("authority", "HUMAN", "subject", "nightdesk", "predicate", "pager"),
+              Instant.parse("2026-12-01T00:00:00Z")));
+      assertThat(lines)
+          .as("the duplicate was journalled, naming the hidden claim")
+          .anyMatch(
+              line ->
+                  line.recordId().equals("dup-2")
+                      && line.otherId().equals(java.util.Optional.of(hiddenId))
+                      && line.subject().equals(java.util.Optional.of("nightdesk")));
       assertThat(memory.get(service, SCOPE, hiddenId)).as("above the clearance").isEmpty();
       assertThat(memory.invalidate(user, SCOPE, hiddenId, InvalidationReason.RETRACTED)).isTrue();
       // The service's refused read journals an ACCESS_DENIED line too, which shares the last
@@ -151,8 +169,8 @@ class HiddenIdJournalProbeTest {
       var s2 = marker(memory, user, service, "marker-2", "The ladder is in the garage.");
 
       assertThat(hiddenLines)
-          .as("the hidden record's admission and invalidation took a sequence each")
-          .isEqualTo(2);
+          .as("the hidden claim's admission, duplicate and invalidation took a sequence each")
+          .isEqualTo(3);
       assertThat((s1 - s0) - (s2 - s1))
           .as("the gap counts the hidden decision lines")
           .isEqualTo(hiddenLines);
@@ -177,6 +195,9 @@ class HiddenIdJournalProbeTest {
         assertThat(shown)
             .as("a line the reader sees: " + line)
             .doesNotContain(hiddenId)
+            .doesNotContain("dup-2")
+            .doesNotContain("nightdesk")
+            .doesNotContain("pager")
             .doesNotContain("night desk")
             .doesNotContain("415-555-0177");
       }

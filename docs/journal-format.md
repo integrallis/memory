@@ -25,10 +25,17 @@ A reader is shown only the lines it may see ([agent-isolation.md](agent-isolatio
 but `seq` is numbered over every line of the segment, so the gaps between the sequences a reader
 sees count the decision lines it was not shown (#653, owner decision to keep the format stable). A
 gap discloses activity counts only: that N decisions about records hidden from the reader happened
-between two lines it can see. It never discloses which ids or what content; no line a reader is
-shown names a record it may not read (`HiddenIdJournalProbeTest`). Read-side lines (`ACCESS_DENIED`,
-`GRANT_USED`, withheld reads) share the sequence of the last decision and leave no gap (#643), so a
-probe for an id cannot tell a hidden id from an absent one.
+between two lines it can see, and so within the time between those two lines' `at` values. It never
+discloses which ids or what content. A line about a record the reader may not read is not shown,
+and neither is a line whose own record was not stored (a duplicate, a refused supersession) when
+its `otherId` names a record the reader may not read, since its claim and detail describe that
+record; a line about a record the reader does read shows no `otherId` it may not read
+(`HiddenIdJournalProbeTest`, review of #669). Read-side lines (`ACCESS_DENIED`, `GRANT_USED`,
+withheld reads) share the sequence of the last decision and leave no gap (#643), so a probe for an
+id cannot tell a hidden id from an absent one. A reader that can also write can still learn about
+hidden activity: a write takes the next sequence, so writing before and after an event and
+comparing its own lines' sequences tells whether hidden decisions happened in between, and a write
+that is answered as a duplicate of a hidden record leaves a gap where its own line would be.
 
 Keys appear in the order above. A field that changes meaning bumps `v`; an added field does not, but
 the committed fixture (`memory-core/src/test/resources/journal/v1-fixture.ndjson`) must round-trip

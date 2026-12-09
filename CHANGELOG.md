@@ -8,10 +8,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   decision): the gaps between the `seq` values a reader sees count the decision lines it was not
   shown, which is a disclosure of activity counts only, never of ids or content. The statement is in
   `docs/journal-format.md`, `docs/agent-isolation.md` (the journal) and the `sequence` javadoc of
-  `AdmissionJournal.Entry`; the line format is unchanged. Test:
+  `AdmissionJournal.Entry`, with the gap's time bound (the neighbouring lines' `at`) and the probe
+  a reader that can write has; the line format is unchanged. Review of #669 found a leak the
+  statement did not hold for, fixed here: a line whose own record was not stored (an exact or near
+  duplicate, a refused supersession) was shown to every principal of the segment even when its
+  `otherId` named a record the reader may not read, carrying that record's claim (subject,
+  predicate). Such a line is now not shown to that reader (`Memory.aboutUnreadableOther`); a line
+  about a record the reader reads keeps the #493 rendering, its unreadable `otherId` withheld. Test:
   `HiddenIdJournalProbeTest.aHiddenDecisionDisclosesOnlyACountGapNeverItsIdOrContent` (two
-  decisions about a record above the reader's clearance widen the reader's sequence gap by exactly
-  two, and no line it sees by `journal` or `journalHistory` carries the record's id or content).
+  decisions about a claim above the reader's clearance, its admission, an exact duplicate under
+  another id and its invalidation, widen the reader's sequence gap by exactly three, and no line it
+  sees by `journal` or `journalHistory` carries the claim's id, subject, predicate or content).
 - memory-server can serve MCP over HTTP (#46): with `memory.server.mcp.enabled=true`
   (`MEMORY_MCP_ENABLED`, off by default) `/api/v1/mcp` is a Streamable HTTP endpoint on the MCP
   Java SDK's servlet transport, serving the stdio server's tool catalog and projection resources
