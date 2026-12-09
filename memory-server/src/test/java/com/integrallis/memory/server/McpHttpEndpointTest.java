@@ -621,6 +621,150 @@ class McpHttpEndpointTest {
         .isEqualTo("initialize opens a session; send it without Mcp-Session-Id");
   }
 
+  /**
+   * A malformed request from an authenticated caller is a 400 that names the JSON-RPC error only
+   * (review of #692): the SDK's own handling answered some with its exception text (a Jackson
+   * exception and the SDK's class names, an NPE) and some with 500 and Tomcat's async-state text.
+   * Each body here carries the request's id where it has one, a code, and that code's fixed
+   * message.
+   */
+  @Test
+  void malformedRequestsAre400WithTheCodesFixedMessageOnly() throws Exception {
+    var invalidParams = new java.util.LinkedHashMap<String, String>();
+    invalidParams.put(
+        "initialize, protocolVersion an object",
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":"
+            + "{\"a\":1},\"capabilities\":{},\"clientInfo\":{\"name\":\"raw\",\"version\":\"1\"}}}");
+    invalidParams.put(
+        "initialize, params a string",
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":\"x\"}");
+    for (var probe : invalidParams.entrySet()) {
+      assertRefused(
+          rpc(on, ALICE.token(), "", null, probe.getValue(), Map.of()),
+          probe.getKey(),
+          1,
+          -32602,
+          "Invalid params");
+    }
+    var onSession = new java.util.LinkedHashMap<String, Object[]>();
+    onSession.put(
+        "tools/call, name an object",
+        new Object[] {
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":{\"a\":1},"
+              + "\"arguments\":{}}}",
+          3,
+          -32602,
+          "Invalid params"
+        });
+    onSession.put(
+        "tools/call, params an array",
+        new Object[] {
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":[1]}",
+          3,
+          -32602,
+          "Invalid params"
+        });
+    onSession.put(
+        "resources/read, uri an array",
+        new Object[] {
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"resources/read\",\"params\":{\"uri\":[1]}}",
+          4,
+          -32602,
+          "Invalid params"
+        });
+    onSession.put("body null", new Object[] {"null", null, -32600, "Invalid request"});
+    onSession.put("body a number", new Object[] {"7", null, -32600, "Invalid request"});
+    onSession.put("body an empty batch", new Object[] {"[]", null, -32600, "Invalid request"});
+    onSession.put("body not JSON", new Object[] {"[{\"jsonrpc\":", null, -32700, "Parse error"});
+    onSession.put(
+        "method a number",
+        new Object[] {"{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":7}", 8, -32600, "Invalid request"});
+    for (var probe : onSession.entrySet()) {
+      var session = sessionOf(initialize(on, ALICE.token(), "", Map.of()));
+      var given = probe.getValue();
+      assertRefused(
+          rpc(on, ALICE.token(), "", session, (String) given[0], Map.of()),
+          probe.getKey(),
+          (Integer) given[1],
+          (Integer) given[2],
+          (String) given[3]);
+      assertThat(live(on, ALICE.token(), "", session)).as("the session survives").isEqualTo(200);
+    }
+  }
+
+  /**
+   * Errors the SDK answers inside a session, as a JSON-RPC response on the event stream, carry the
+   * code's fixed message and no {@code data} either (review of #692).
+   */
+  @Test
+  void errorsInsideASessionCarryTheCodesFixedMessageAndNoData() throws Exception {
+    var session = sessionOf(initialize(on, ALICE.token(), "", Map.of()));
+    var unknownTool =
+        rpc(
+            on,
+            ALICE.token(),
+            "",
+            session,
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":42,"
+                + "\"arguments\":{}}}",
+            Map.of());
+    assertAnswered(unknownTool, "unknown tool", 3, -32602, "Invalid params");
+    var unknownMethod =
+        rpc(
+            on,
+            ALICE.token(),
+            "",
+            session,
+            "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"no/such\",\"params\":{}}",
+            Map.of());
+    assertAnswered(unknownMethod, "unknown method", 5, -32601, "Method not found");
+    var unknownResource =
+        rpc(
+            on,
+            ALICE.token(),
+            "",
+            session,
+            "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"resources/read\",\"params\":{\"uri\":"
+                + "\"memory://nope\"}}",
+            Map.of());
+    assertAnswered(unknownResource, "unknown resource", 6, -32002, "Resource not found");
+  }
+
+  private static void assertRefused(
+      HttpResponse<String> response, String probe, Integer id, int code, String message)
+      throws Exception {
+    assertThat(response.statusCode()).as(probe + ": " + response.body()).isEqualTo(400);
+    assertError(response.body(), probe, id, code, message);
+  }
+
+  /** An answer on the session's event stream: 200, its one message the JSON-RPC error. */
+  private static void assertAnswered(
+      HttpResponse<String> response, String probe, Integer id, int code, String message)
+      throws Exception {
+    assertThat(response.statusCode()).as(probe + ": " + response.body()).isEqualTo(200);
+    var data = response.body().lines().filter(l -> l.startsWith("data:")).findFirst().orElseThrow();
+    assertError(data.substring("data:".length()).strip(), probe, id, code, message);
+  }
+
+  private static void assertError(String body, String probe, Integer id, int code, String message)
+      throws Exception {
+    assertThat(body)
+        .as(probe)
+        .doesNotContain("stackTrace", "Exception", "asyncComplete", "Calling [", "\"data\"")
+        .doesNotContainPattern("[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.[A-Za-z0-9_.$]*[A-Z]");
+    var tree = JSON.readTree(body);
+    assertThat(tree.get("jsonrpc").asString()).as(probe + ": " + body).isEqualTo("2.0");
+    if (id == null) {
+      assertThat(tree.get("id").isNull()).as(probe + ": " + body).isTrue();
+    } else {
+      assertThat(tree.get("id").asInt()).as(probe + ": " + body).isEqualTo(id);
+    }
+    var error = tree.get("error");
+    assertThat(error.get("code").asInt()).as(probe + ": " + body).isEqualTo(code);
+    assertThat(error.get("message").asString()).as(probe + ": " + body).isEqualTo(message);
+    assertThat(error.size()).as(probe + ": code and message only, " + body).isEqualTo(2);
+  }
+
   /** The sessions every SDK transport behind the endpoint holds, read from the SDK's own maps. */
   private static int sdkSessions(ConfigurableApplicationContext app) throws Exception {
     var endpoint = app.getBean(com.integrallis.memory.server.mcp.McpHttpEndpoint.class);

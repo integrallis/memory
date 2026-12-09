@@ -33,7 +33,6 @@ import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTrans
 import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 import io.modelcontextprotocol.server.transport.ServerTransportSecurityException;
 import io.modelcontextprotocol.spec.HttpHeaders;
-import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -129,7 +128,10 @@ public final class McpHttpEndpoint extends HttpServlet {
   /** The largest body sent to a session: the SDK transport's own limit (16 MiB). */
   static final int NAMED_MAX_BYTES = 16 << 20;
 
-  /** The SDK's default mapper, writing an {@code McpError} as its code and message only. */
+  /**
+   * The SDK's default mapper, writing every error as its code and fixed message ({@link
+   * ErrorBodies}).
+   */
   private static final McpJsonMapper ERROR_BODIES = new ErrorBodies(McpJsonDefaults.getMapper());
 
   /** The transport-context key the servlet request travels under to the handlers. */
@@ -282,15 +284,18 @@ public final class McpHttpEndpoint extends HttpServlet {
           response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
           return;
         }
+        if (refusedShape(body, response)) {
+          return;
+        }
         // The SDK answers an initialize before it reads the session header, opening a session
         // nothing here would count or close: an initialize never reaches a session's transport.
         if (isInitialize(body)) {
           session.transport.responseError(
               response,
               HttpServletResponse.SC_BAD_REQUEST,
-              McpError.builder(McpSchema.ErrorCodes.INVALID_REQUEST)
-                  .message("initialize opens a session; send it without Mcp-Session-Id")
-                  .build());
+              ErrorBodies.refusal(
+                  McpSchema.ErrorCodes.INVALID_REQUEST,
+                  "initialize opens a session; send it without Mcp-Session-Id"));
           return;
         }
         forward = new Replayed(request, body);
@@ -330,6 +335,9 @@ public final class McpHttpEndpoint extends HttpServlet {
     }
     if (!isInitialize(body)) {
       response.sendError(HttpServletResponse.SC_NOT_FOUND, "no MCP session for this caller");
+      return;
+    }
+    if (refusedShape(body, response)) {
       return;
     }
     var session = reserve(key);
@@ -733,6 +741,28 @@ public final class McpHttpEndpoint extends HttpServlet {
       }
     }
     return out.toByteArray();
+  }
+
+  /**
+   * Answers 400 with the JSON-RPC code alone when {@code body} is a request the SDK cannot read
+   * ({@link RequestCheck}), before the SDK's transport sees it.
+   */
+  private static boolean refusedShape(byte[] body, HttpServletResponse response)
+      throws IOException {
+    var refused = RequestCheck.check(McpJsonDefaults.getMapper(), body);
+    if (refused.isEmpty()) {
+      return false;
+    }
+    var code = refused.get().code();
+    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+    response.setContentType("application/json");
+    response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+    response
+        .getWriter()
+        .write(
+            ERROR_BODIES.writeValueAsString(
+                ErrorBodies.error(refused.get().id(), code, ErrorBodies.fixedMessage(code))));
+    return true;
   }
 
   private static boolean isInitialize(byte[] body) {

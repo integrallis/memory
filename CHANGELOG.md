@@ -139,12 +139,29 @@ Records what has changed in the codebase. Entries are factual and added as work 
   read the whole segment and shown to one who may), `SourceSpanInertCitationHttpTest` (through the
   server's `source-span` validator setting, a fact citing a hidden record is UNRESOLVABLE), and
   `AgentPrivateAdmissionTest` unchanged.
-- MCP over HTTP error bodies carry the JSON-RPC code and message only (#688). The SDK serialized
-  the whole `McpError` into the body, so its stack trace (class names, files, line numbers),
-  `cause` and `localizedMessage` reached the caller. That happened in the SDK's own 400 for a
-  malformed batch and in the endpoint's refusal of an `initialize` sent on a named session. The
-  transport's JSON mapper now writes any `McpError` as `{"jsonrpc":"2.0","id":null,"error":
-  {"code":...,"message":...}}`. Test: `McpHttpEndpointTest.errorBodiesCarryOnlyTheCodeAndMessage`.
+- MCP over HTTP error bodies carry only the JSON-RPC code and that code's fixed message (#688).
+  Previously they carried the SDK's internal detail:
+  - the whole `McpError` (stack trace, `cause`, class names);
+  - messages built from exception text: a Jackson exception naming the SDK's
+    `McpSchema$InitializeRequest`, an NPE for a `null` body;
+  - for some malformed requests, a 500 with Tomcat's async-state message.
+
+  Changes:
+  - The transport's JSON mapper (`ErrorBodies`) now writes any `McpError`, and any error response
+    inside a session, as the code plus one fixed message: `Parse error`, `Invalid request`,
+    `Method not found`, `Invalid params`, `Internal error`, `Resource not found`, or `Server error`
+    for any other code. An in-session response keeps its id and loses `data`. Only refusals the
+    endpoint builds keep their own text. The original detail is logged on the server.
+  - Malformed requests are refused as 400 before the SDK reads them (`RequestCheck`):
+    - a body that is not JSON: `-32700`;
+    - a body that is not an object or a non-empty batch of objects, or a non-string `method`:
+      `-32600`;
+    - `params` that are not an object, or that the SDK's own request type for the method cannot be
+      built from: `-32602`, with the request's id.
+
+  Tests: `McpHttpEndpointTest`'s `errorBodiesCarryOnlyTheCodeAndMessage`,
+  `malformedRequestsAre400WithTheCodesFixedMessageOnly` and
+  `errorsInsideASessionCarryTheCodesFixedMessageAndNoData`; `ErrorBodiesTest`.
 
 - Leak checks in server and CLI tests no longer match a seeded secret inside a timestamp (#700).
   `CredentialIdentityHttpTest` and `PartitionMembershipHttpTest` check a response body without its
