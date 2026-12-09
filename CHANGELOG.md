@@ -17,6 +17,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `memory-bench/harness/test_summary_tier_lanes.py` against a stand-in server: one, two and more
   lanes than the limit; a `retrieveNum` below the request; the row fields and the result block,
   including `per_sample` over a sample whose questions read different counts.
+
 - The per-segment trunk lock map no longer grows with every segment a process touches (#656). An
   entry is counted under the map's per-key lock before its lock is taken and removed when the last
   holder or waiter leaves, so a lock in use is never evicted and every thread on a segment locks the

@@ -221,3 +221,17 @@ def test_effective_limit_reads_retrieve_num_and_otherwise_keeps_the_request():
     assert limit({}) == run_memory_bench.TIER_GLOBAL_LIMIT
     assert limit({"type.summary.global": "extractClaims=true retrieveNum=7"}) == 7
     assert limit({"type.summary.global": "retrieveNum=80"}) == 80
+
+
+def test_run_writes_the_row_fields_and_the_result_block():
+    # The helpers above are tested directly; this proves run() uses them. A helper nobody calls is
+    # a declaration without effect (the check_construction.py guard, applied here). Comment lines
+    # are dropped first, so a commented-out call does not count.
+    import inspect
+
+    source = "\n".join(line for line in inspect.getsource(run_memory_bench.run).splitlines()
+                       if not line.strip().startswith("#"))
+    for needle in ("**tier_row_fields(client, summarization and args.lru_mode == \"tier\")",
+                   "tier_block = summary_tier_block(results[\"individual_results\"], client)",
+                   "results[\"summary_tier_globals\"] = tier_block"):
+        assert needle in source, f"run_memory_bench.run() lost {needle}"
