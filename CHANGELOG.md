@@ -21,6 +21,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   - e2e `62-ent-03` steps 5 and 6 now return 403, and its `expectedToFail` is removed. It gains a
     guest step. `189-connector-acts-for-listed-users` mirrors `#general`'s membership before acting
     for Tom and Priya.
+  - An `agent` credential needs membership even on its own user's partition: the user grants it
+    `MEMBER` once (owner decision 2026-12-08). Documented in `docs/rest-api.md`.
   - Tests: `PartitionMembershipHttpTest`, `PartitionAclsTest`, `PartitionAclLifecycleTest`.
 - Session promotion runs the document path's `FactExtractor` (#72, one claim path). With fact
   extraction on, `POST /api/v1/sessions/{id}/promote` (and an auto-compacting append) offers each
