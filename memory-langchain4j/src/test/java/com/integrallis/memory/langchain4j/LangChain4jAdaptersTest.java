@@ -154,6 +154,75 @@ class LangChain4jAdaptersTest {
     engine.close();
   }
 
+  /**
+   * #520: with append-current-version on, a derived record marked staleSource brings the current
+   * successor of its retired source. The retriever keeps it outside the limit (one ranked result,
+   * then the appended one) and carries the marks as metadata and beside the text, in the
+   * staleSource wording: the derived record is current, not historical, and the successor is a
+   * version of its retired source, not of the derived record.
+   */
+  @Test
+  void theRetrieverAnnotatesAnAppendedCurrentVersionAndKeepsItOutsideTheLimit() {
+    engine.appendCurrentVersion(true);
+    var source = "The replica lags ten minutes.";
+    engine.remember(
+        MemoryRecord.create(
+            "s", JORDAN, MemoryType.SEMANTIC, source, Map.of(), T0.minusSeconds(60)),
+        EMBEDDER.embed(source));
+    var decision = "Serve reports from the replica.";
+    engine.remember(
+        MemoryRecord.create(
+            "d",
+            JORDAN,
+            MemoryType.SEMANTIC,
+            decision,
+            Map.of(
+                com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, "s",
+                com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY, "s"),
+            T0.minusSeconds(60)),
+        EMBEDDER.embed(decision));
+    var corrected = "The replica lags an hour.";
+    engine.supersede(
+        JORDAN,
+        "s",
+        null,
+        MemoryRecord.create(
+            "s2", JORDAN, MemoryType.SEMANTIC, corrected, Map.of(), T0.minusSeconds(30)),
+        EMBEDDER.embed(corrected),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T0.minusSeconds(30),
+        "jordan",
+        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+            "test: writes the engine directly"));
+
+    var contents =
+        MemoryContentRetriever.builder()
+            .store(secured)
+            .actingAs(SELF, JORDAN)
+            .embedder(EMBEDDER)
+            .clock(CLOCK)
+            .limit(1)
+            .build()
+            .retrieve(Query.from("Serve reports"));
+
+    assertThat(contents).hasSize(2);
+    var ranked = contents.get(0).textSegment();
+    assertThat(ranked.metadata().getString("memoryId")).isEqualTo("d");
+    assertThat(ranked.metadata().getString("staleSourceRetired")).isEqualTo("s");
+    assertThat(ranked.metadata().getString("staleSourceCurrent")).isEqualTo("s2");
+    assertThat(ranked.metadata().getString("currentVersion")).isNull();
+    assertThat(ranked.text())
+        .isEqualTo(decision + " [derived from retired s; its current version: s2]");
+    var appended = contents.get(1).textSegment();
+    assertThat(appended.metadata().getString("memoryId")).isEqualTo("s2");
+    assertThat(appended.metadata().getString("currentVersionOfSource")).isEqualTo("s");
+    assertThat(appended.metadata().getString("currentVersionOfSourceFor")).isEqualTo("d");
+    assertThat(appended.metadata().getString("currentVersionOf")).isNull();
+    assertThat(appended.text())
+        .isEqualTo(corrected + " [current version of s, a retired source of d]");
+  }
+
   @Test
   void theChatMemoryStoreRoundTripsAConversation() {
     store.updateMessages(

@@ -1148,6 +1148,18 @@ public class MemoryApiController {
           new ArrayList<>(
               memory.recall(who, scope, request.query(), fetch, filter, request.effectiveTouch()));
     }
+    // #520: the current records recall appended for historical ones (currentVersionOf) are not
+    // ranked results. They take no place in the page and pass no topic or entity filter of their
+    // own; each follows the page when a historical record it stands for is on it.
+    // Only while the switch is on: off, every result is a ranked one and paged as before.
+    var appended =
+        memory.engine().appendCurrentVersion()
+            ? results.stream()
+                .filter(
+                    com.integrallis.memory.core.packing.ContextAssembler::appendedCurrentVersion)
+                .toList()
+            : List.<MemoryRecord>of();
+    results.removeAll(appended);
     // KNOWN LIMITATION: topics and entities are still trimmed after retrieval, and so under-return
     // in exactly the way the type filter did — a selective topic will come back short or empty. The
     // filter matches metadata by equality and these are CSV set-intersections, so narrowing
@@ -1178,9 +1190,18 @@ public class MemoryApiController {
         selected.set(selected.size() - 1, last);
       }
     }
+    var onPage = new java.util.HashSet<String>();
+    selected.forEach(record -> onPage.add(record.id()));
+    for (var current : appended) {
+      if (com.integrallis.memory.core.packing.ContextAssembler.appendedFor(current).stream()
+          .anyMatch(onPage::contains)) {
+        selected.add(current);
+      }
+    }
     if (manifest != null) {
       var afterFilters = new java.util.HashSet<String>();
       results.forEach(record -> afterFilters.add(record.id()));
+      appended.forEach(record -> afterFilters.add(record.id()));
       var served = selected.stream().map(MemoryRecord::id).toList();
       manifest =
           manifest.servedOnly(

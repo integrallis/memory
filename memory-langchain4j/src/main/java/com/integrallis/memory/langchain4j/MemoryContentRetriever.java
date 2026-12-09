@@ -116,8 +116,20 @@ public final class MemoryContentRetriever implements ContentRetriever {
       com.integrallis.memory.api.provenance.Attestation.of(memory.metadata())
           .filter(a -> !a.computation().isEmpty())
           .ifPresent(a -> metadata.put("computation", a.computation()));
+      // #520: recall's current-version marks, as metadata and beside the text as the packed
+      // context renders them. A current record recall appended for a historical one comes after
+      // the ranked results and is not counted against the limit.
+      for (var key : com.integrallis.memory.api.provenance.EngineProvenance.RECALL_MARKS) {
+        var value = memory.metadata().get(key);
+        if (value != null) {
+          metadata.put(key, value);
+        }
+      }
       var segment =
-          TextSegment.from(memory.content(), dev.langchain4j.data.document.Metadata.from(metadata));
+          TextSegment.from(
+              memory.content()
+                  + com.integrallis.memory.core.packing.ContextAssembler.currentVersionNote(memory),
+              dev.langchain4j.data.document.Metadata.from(metadata));
       contents.add(Content.from(segment));
     }
     return List.copyOf(contents);

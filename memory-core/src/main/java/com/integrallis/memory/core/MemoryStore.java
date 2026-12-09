@@ -521,6 +521,9 @@ public final class MemoryStore implements AutoCloseable {
   /** Whether recall applies an authored stale_after at read time (#58); off by default. */
   private volatile boolean excludeStale;
 
+  /** Whether a secured recall appends the current version of a historical record (#520). */
+  private volatile boolean appendCurrentVersion;
+
   /** The most invalidation claims one record may hold (#503); see {@link #maxClaimsPerRecord}. */
   private volatile int maxClaimsPerRecord = DEFAULT_MAX_CLAIMS_PER_RECORD;
 
@@ -797,6 +800,103 @@ public final class MemoryStore implements AutoCloseable {
   /** Whether recall applies an authored {@code stale_after} at read time (#58). */
   public boolean excludeStale() {
     return excludeStale;
+  }
+
+  /**
+   * Couples a historical record to its current version at recall (#520, owner decision 2026-12-08):
+   * when on, a secured recall that serves a historical record also serves, after the ranked
+   * results, each current record {@link #currentVersionsOf} finds for it, and marks both ({@link
+   * #CURRENT_VERSION_KEY}, {@link #CURRENT_VERSION_OF_KEY}). Off by default: whether the coupling
+   * improves answers on knowledge updates is unmeasured.
+   */
+  public void appendCurrentVersion(boolean on) {
+    this.appendCurrentVersion = on;
+  }
+
+  /** Whether a secured recall appends the current version of a historical record (#520). */
+  public boolean appendCurrentVersion() {
+    return appendCurrentVersion;
+  }
+
+  /**
+   * The current records {@code served} has been replaced by (#520): for a record that is not
+   * current, the current record at the end of its {@link #SUPERSEDED_BY_KEY} chain; for a derived
+   * record marked {@link com.integrallis.memory.api.model.Derivation#STALE_SOURCE_KEY}, the current
+   * record at the end of each retired source's chain. A source that was forgotten or erased, rather
+   * than superseded or corrected, names no successor and brings nothing.
+   *
+   * <p>The chain is followed only through records {@code through} admits, the retired source
+   * included, so a caller's read rule decides every hop: a chain that passes through a record the
+   * caller may not read ends there and brings nothing. The record found must be current, not
+   * pending review, not stale at {@code now} under {@link #excludeStale}, and, when the recall
+   * names a known-at instant, held as known then ({@code knownAt}: a record recorded after it is
+   * not served by a recall as of what the store knew then); the first current record of a chain
+   * that fails one of these ends that chain. A chain longer than 64 hops, or one that loops, brings
+   * nothing.
+   *
+   * <p>The recall's other narrowing (types, metadata equality, minimum importance, owner agents) is
+   * not applied: the record found is not a match for the query but the current version of a record
+   * that was, so it comes whatever its type or importance. Access is applied, by {@code through}
+   * and by the caller's own checks on what is served.
+   *
+   * @param knownAt the recall's known-at instant, empty for what the store knows now
+   * @return the current records found, in the order found, each with the retired source it was
+   *     found through (none for the served record's own chain); empty when there is none
+   */
+  public List<CurrentVersion> currentVersionsOf(
+      MemoryRecord served,
+      java.util.function.Predicate<MemoryRecord> through,
+      Instant now,
+      Optional<Instant> knownAt) {
+    Objects.requireNonNull(served, "served");
+    Objects.requireNonNull(through, "through");
+    Objects.requireNonNull(now, "now");
+    Objects.requireNonNull(knownAt, "knownAt");
+    var found = new ArrayList<CurrentVersion>();
+    if (!isCurrent(served)) {
+      headOf(served, through, now, knownAt)
+          .filter(head -> !head.id().equals(served.id()))
+          .ifPresent(head -> found.add(new CurrentVersion(head, Optional.empty())));
+    }
+    for (var sourceId :
+        com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+            served.metadata().get(com.integrallis.memory.api.model.Derivation.STALE_SOURCE_KEY))) {
+      get(served.scope(), sourceId)
+          .filter(through)
+          .filter(source -> !isCurrent(source))
+          .flatMap(source -> headOf(source, through, now, knownAt))
+          .filter(head -> !head.id().equals(served.id()))
+          .ifPresent(head -> found.add(new CurrentVersion(head, Optional.of(sourceId))));
+    }
+    return List.copyOf(found);
+  }
+
+  /** The servable current record at the end of {@code closed}'s supersededBy chain (#520). */
+  private Optional<MemoryRecord> headOf(
+      MemoryRecord closed,
+      java.util.function.Predicate<MemoryRecord> through,
+      Instant now,
+      Optional<Instant> knownAt) {
+    var seen = new java.util.HashSet<String>(List.of(closed.id()));
+    var cursor = closed;
+    for (var hop = 0; hop < 64; hop++) {
+      var next = cursor.metadata().get(SUPERSEDED_BY_KEY);
+      if (next == null || next.isBlank() || !seen.add(next)) {
+        return Optional.empty();
+      }
+      var record = get(cursor.scope(), next).filter(through);
+      if (record.isEmpty()) {
+        return Optional.empty();
+      }
+      if (isCurrent(record.get())) {
+        return Optional.of(record.get())
+            .filter(head -> !"pending".equals(head.metadata().get(REVIEW_KEY)))
+            .filter(head -> !staleAtRead(head, now))
+            .filter(head -> holdsAt(head, now, knownAt));
+      }
+      cursor = record.get();
+    }
+    return Optional.empty();
   }
 
   /**
@@ -8655,8 +8755,10 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * The recall policy in force, as text (#519): the retrieval settings, the reranker and its
-   * over-fetch, the deepening cap, the intent gate and the review queue. A manifest records its
-   * digest, so a recall can be told apart from one taken under another policy.
+   * over-fetch, the deepening cap, the intent gate, the review queue, and the two read-time
+   * switches that change what a recall serves, exclude-stale (#58) and append-current-version
+   * (#520). A manifest records its digest, so a recall can be told apart from one taken under
+   * another policy.
    */
   public String recallPolicy() {
     return settings
@@ -8669,7 +8771,11 @@ public final class MemoryStore implements AutoCloseable {
         + " intentGate="
         + (intentClassifier != null)
         + " reviewQueue="
-        + reviewQueue;
+        + reviewQueue
+        + " excludeStale="
+        + excludeStale
+        + " appendCurrentVersion="
+        + appendCurrentVersion;
   }
 
   /**
@@ -8851,6 +8957,65 @@ public final class MemoryStore implements AutoCloseable {
 
   /** Metadata key on a retired claim naming the record that replaced it. */
   public static final String SUPERSEDED_BY_KEY = "supersededBy";
+
+  /**
+   * Recall's mark on a served historical record under {@link #appendCurrentVersion} (#520): the
+   * current records appended for it. {@link
+   * com.integrallis.memory.api.provenance.EngineProvenance#CURRENT_VERSION}; never stored.
+   */
+  public static final String CURRENT_VERSION_KEY =
+      com.integrallis.memory.api.provenance.EngineProvenance.CURRENT_VERSION;
+
+  /**
+   * Recall's mark on a current record appended under {@link #appendCurrentVersion} (#520): the
+   * historical records it is the current version of. {@link
+   * com.integrallis.memory.api.provenance.EngineProvenance#CURRENT_VERSION_OF}; never stored.
+   */
+  public static final String CURRENT_VERSION_OF_KEY =
+      com.integrallis.memory.api.provenance.EngineProvenance.CURRENT_VERSION_OF;
+
+  /**
+   * Recall's marks on a served current derived record under {@link #appendCurrentVersion} (#520):
+   * its retired sources and, by position, their current versions. {@link
+   * com.integrallis.memory.api.provenance.EngineProvenance#STALE_SOURCE_RETIRED}; never stored.
+   */
+  public static final String STALE_SOURCE_RETIRED_KEY =
+      com.integrallis.memory.api.provenance.EngineProvenance.STALE_SOURCE_RETIRED;
+
+  /** {@link com.integrallis.memory.api.provenance.EngineProvenance#STALE_SOURCE_CURRENT} (#520). */
+  public static final String STALE_SOURCE_CURRENT_KEY =
+      com.integrallis.memory.api.provenance.EngineProvenance.STALE_SOURCE_CURRENT;
+
+  /**
+   * Recall's marks on a current record appended for a derived record's retired source (#520): the
+   * sources it is the current version of and, by position, the derived records. {@link
+   * com.integrallis.memory.api.provenance.EngineProvenance#CURRENT_VERSION_OF_SOURCE}; never
+   * stored.
+   */
+  public static final String CURRENT_VERSION_OF_SOURCE_KEY =
+      com.integrallis.memory.api.provenance.EngineProvenance.CURRENT_VERSION_OF_SOURCE;
+
+  /**
+   * {@link com.integrallis.memory.api.provenance.EngineProvenance#CURRENT_VERSION_OF_SOURCE_FOR}
+   * (#520).
+   */
+  public static final String CURRENT_VERSION_OF_SOURCE_FOR_KEY =
+      com.integrallis.memory.api.provenance.EngineProvenance.CURRENT_VERSION_OF_SOURCE_FOR;
+
+  /**
+   * A current record {@link #currentVersionsOf} found for a served record (#520).
+   *
+   * @param head the current record
+   * @param retiredSource empty when {@code head} ends the served record's own {@link
+   *     #SUPERSEDED_BY_KEY} chain (the served record is historical); otherwise the id of the
+   *     retired source, named in the served record's {@code staleSource}, whose chain it ends
+   */
+  public record CurrentVersion(MemoryRecord head, Optional<String> retiredSource) {
+    public CurrentVersion {
+      Objects.requireNonNull(head, "head");
+      Objects.requireNonNull(retiredSource, "retiredSource");
+    }
+  }
 
   /**
    * Metadata key on a copy a duplicate merge retired, naming its survivor beside {@link

@@ -197,6 +197,12 @@ public final class MemoryRecordCodec {
     for (var i = 0; i < metadataSize; i++) {
       metadata.put(cursor.next(), cursor.next());
     }
+    // #520: recall's current-version marks exist only on the copies a recall serves, set by the
+    // engine. A stored value (a raw engine write, a record from before the keys were reserved) is
+    // never read back, so no surface serves or renders a mark the engine did not set.
+    metadata
+        .keySet()
+        .removeAll(com.integrallis.memory.api.provenance.EngineProvenance.RECALL_MARKS);
 
     return new MemoryRecord(
         id,

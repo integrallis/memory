@@ -49,6 +49,11 @@ import java.util.Set;
  *       it reinstates (#554).
  *   <li>{@code taskRevert} and {@code reinstates} mark what a task revert retired or wrote, and the
  *       belief a revert version restores (#293, review of #558).
+ *   <li>{@code currentVersion}, {@code currentVersionOf}, {@code staleSourceRetired}, {@code
+ *       staleSourceCurrent}, {@code currentVersionOfSource} and {@code currentVersionOfSourceFor}
+ *       are recall's marks under {@code appendCurrentVersion} (#520): set on the copies a recall
+ *       serves, never stored. A caller stating them could make its own text read as the current
+ *       version of another record.
  *   <li>Every key under {@code dreaming.} (a pattern note's source, {@code dreaming.patternOf}).
  * </ul>
  *
@@ -106,6 +111,70 @@ public final class EngineProvenance {
    */
   public static final String REINSTATES = "reinstates";
 
+  /**
+   * On a historical record a recall served under {@code appendCurrentVersion} (#520): the ids of
+   * the current records the recall appended for it, comma-separated. Set on the served copy only,
+   * never stored, so only the engine may state it.
+   */
+  public static final String CURRENT_VERSION = "currentVersion";
+
+  /**
+   * On a current record a recall appended under {@code appendCurrentVersion} (#520): the ids of the
+   * historical records it is the current version of, comma-separated. Set on the served copy only,
+   * never stored, so only the engine may state it.
+   */
+  public static final String CURRENT_VERSION_OF = "currentVersionOf";
+
+  /**
+   * On a current derived record a recall served under {@code appendCurrentVersion} (#520): the ids
+   * of its retired sources whose current versions the recall appended, comma-separated. Paired by
+   * position with {@link #STALE_SOURCE_CURRENT}. Set on the served copy only, never stored.
+   */
+  public static final String STALE_SOURCE_RETIRED = "staleSourceRetired";
+
+  /**
+   * On the same derived record: the ids of those sources' current versions, comma-separated, the
+   * n-th the current version of {@link #STALE_SOURCE_RETIRED}'s n-th. Never stored.
+   */
+  public static final String STALE_SOURCE_CURRENT = "staleSourceCurrent";
+
+  /**
+   * On a current record a recall appended under {@code appendCurrentVersion} (#520) for a derived
+   * record's retired source: the ids of the retired sources it is the current version of,
+   * comma-separated. Paired by position with {@link #CURRENT_VERSION_OF_SOURCE_FOR}; the record is
+   * a version of the source, not of the derived record. Never stored.
+   */
+  public static final String CURRENT_VERSION_OF_SOURCE = "currentVersionOfSource";
+
+  /**
+   * On the same appended record: the ids of the derived records the recall served, the n-th citing
+   * {@link #CURRENT_VERSION_OF_SOURCE}'s n-th as a retired source. Never stored.
+   */
+  public static final String CURRENT_VERSION_OF_SOURCE_FOR = "currentVersionOfSourceFor";
+
+  /**
+   * Recall's paired marks (#520), each key with the key its entries correspond to by position. An
+   * id may contain any character but ',' (the separator every link key uses), so a pair is two
+   * keys, never one value with a second separator.
+   */
+  public static final Map<String, String> PAIRED_RECALL_MARKS =
+      Map.of(
+          STALE_SOURCE_RETIRED, STALE_SOURCE_CURRENT,
+          CURRENT_VERSION_OF_SOURCE, CURRENT_VERSION_OF_SOURCE_FOR);
+
+  /**
+   * Recall's current-version marks (#520): never stored, never read back from storage, and outside
+   * a record's content hash.
+   */
+  public static final Set<String> RECALL_MARKS =
+      Set.of(
+          CURRENT_VERSION,
+          CURRENT_VERSION_OF,
+          STALE_SOURCE_RETIRED,
+          STALE_SOURCE_CURRENT,
+          CURRENT_VERSION_OF_SOURCE,
+          CURRENT_VERSION_OF_SOURCE_FOR);
+
   /** The metadata keys only the engine writes. */
   public static final Set<String> RESERVED_KEYS =
       Set.of(
@@ -120,6 +189,12 @@ public final class EngineProvenance {
           UNFOLDED_FROM,
           TASK_REVERT,
           REINSTATES,
+          CURRENT_VERSION,
+          CURRENT_VERSION_OF,
+          STALE_SOURCE_RETIRED,
+          STALE_SOURCE_CURRENT,
+          CURRENT_VERSION_OF_SOURCE,
+          CURRENT_VERSION_OF_SOURCE_FOR,
           // The repetition counter (#85): counted by admission, never stated by a caller, or a
           // writer could make its own memory outlast decay.
           com.integrallis.memory.api.model.Repetitions.KEY,

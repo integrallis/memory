@@ -1,0 +1,28 @@
+name: recall-serves-history-alone-by-default
+source: "#520: with memory.server.retrieval.append-current-version at its default (false), a recall as of a past validAt serves the historical record alone and unmarked, as before the switch existed, so the switch in 252 is observable"
+story: >-
+  I corrected where Lena works. By default, asking what was true before the correction gives me
+  the old reading alone, with no current reading appended and no annotation.
+# Synthetic functional fixture, not a benchmark. No generation model; dates fixed.
+server:
+  env:
+    MEMORY_RETRIEVAL_APPEND_CURRENT_VERSION: "false"
+  config:
+    facts: "false"
+    appendCurrentVersion: "false"
+steps:
+  - remember: {userId: lena, authority: HUMAN, text: "Lena works at zqxv Acme.", subject: lena, predicate: employer, object: zqxv Acme, validFrom: "2000-01-01T00:00:00Z"}
+    save: {old: data.id}
+  - remember: {userId: lena, authority: HUMAN, text: "Lena works at zqxv Globex.", subject: lena, predicate: employer, object: zqxv Globex, validFrom: "2020-01-01T00:00:00Z"}
+    save: {new: data.id}
+  - recall: {userId: lena, query: "Where does Lena work?", limit: 5, validAt: "2010-01-01T00:00:00Z"}
+    expect:
+      count: {data: 1}
+      fields: {data.0.id: "${old}", data.0.metadata.supersededBy: "${new}"}
+      excludes: ["currentVersion", "zqxv Globex"]
+  - request: {method: POST, path: /api/v1/memories/context, body: {userId: lena, query: "Where does Lena work?", limit: 5, validAt: "2010-01-01T00:00:00Z"}}
+    expect:
+      excludes: ["current version", "zqxv Globex"]
+  - config: {}
+    expect:
+      fields: {data.appendCurrentVersion: "false"}

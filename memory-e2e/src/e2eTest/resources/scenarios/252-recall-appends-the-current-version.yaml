@@ -1,0 +1,55 @@
+name: recall-appends-the-current-version
+source: "#520 owner decision 2026-12-08: memory.server.retrieval.append-current-version; a recall that serves a historical record (validAt in the past) also serves the current record at the end of its supersededBy chain, after the ranked results and outside the limit, marked currentVersion / currentVersionOf and annotated in /context; another agent's private current record is never appended nor named; /api/v1/config reports appendCurrentVersion"
+story: >-
+  I corrected where Lena works. Asking what was true before the correction gives me the old
+  reading, and with the server set to couple history to the present, the current reading comes
+  right after it, marked as the current version, so I cannot mistake the history for today. An
+  agent that may read the old reading but not a private correction gets the old reading alone.
+# Synthetic functional fixture, not a benchmark. No generation model. The dates are fixed so the
+# outcome does not depend on the day the suite runs. The values use z, q, x and v, which no id or
+# timestamp can contain, so `excludes` cannot match by accident.
+server:
+  env:
+    MEMORY_RETRIEVAL_APPEND_CURRENT_VERSION: "true"
+    MEMORY_ISOLATION_AGENT_PRIVATE: "true"
+  config:
+    facts: "false"
+    appendCurrentVersion: "true"
+steps:
+  - remember: {userId: lena, authority: HUMAN, text: "Lena works at zqxv Acme.", subject: lena, predicate: employer, object: zqxv Acme, validFrom: "2000-01-01T00:00:00Z"}
+    save: {old: data.id}
+  - remember: {userId: lena, authority: HUMAN, text: "Lena works at zqxv Globex.", subject: lena, predicate: employer, object: zqxv Globex, validFrom: "2020-01-01T00:00:00Z"}
+    save: {new: data.id}
+  - note: as of 2010 the old reading ranks, and the current one follows it outside the limit
+    recall: {userId: lena, query: "Where does Lena work?", limit: 1, validAt: "2010-01-01T00:00:00Z"}
+    expect:
+      count: {data: 2}
+      fields: {data.0.id: "${old}", data.0.metadata.currentVersion: "${new}", data.1.id: "${new}", data.1.metadata.currentVersionOf: "${old}"}
+  - note: the packed context annotates both
+    request: {method: POST, path: /api/v1/memories/context, body: {userId: lena, query: "Where does Lena work?", limit: 5, validAt: "2010-01-01T00:00:00Z"}}
+    expect:
+      contains: ["[historical; current version: ${new}]", "[current version of ${old}]"]
+  - note: believed now nothing is historical, so nothing is appended or marked
+    recall: {userId: lena, query: "Where does Lena work?", limit: 5}
+    expect:
+      count: {data: 1}
+      fields: {data.0.id: "${new}"}
+      excludes: ["currentVersion"]
+  - note: a private correction by the planner
+    remember: {userId: omar, authority: HUMAN, text: "Omar parks on level zqxv1.", subject: omar, predicate: parks on, object: level zqxv1, validFrom: "2000-01-01T00:00:00Z"}
+    save: {shared: data.id}
+  - remember: {userId: omar, agentId: planner, authority: AGENT, text: "Omar parks on level zqxv2.", subject: omar, predicate: parks on, object: level zqxv2, validFrom: "2020-01-01T00:00:00Z"}
+    save: {private: data.id}
+  - recall: {userId: omar, agentId: planner, query: "Where does Omar park?", limit: 5, validAt: "2010-01-01T00:00:00Z"}
+    expect:
+      count: {data: 2}
+      fields: {data.0.id: "${shared}", data.1.id: "${private}"}
+  - note: the coder may read the old reading only, and is never told the private one exists
+    recall: {userId: omar, agentId: coder, query: "Where does Omar park?", limit: 5, validAt: "2010-01-01T00:00:00Z"}
+    expect:
+      count: {data: 1}
+      fields: {data.0.id: "${shared}"}
+      excludes: ["${private}", "zqxv2", "currentVersion"]
+  - config: {}
+    expect:
+      fields: {data.appendCurrentVersion: "true"}

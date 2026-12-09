@@ -22,6 +22,7 @@ import com.integrallis.memory.api.packing.PackingStrategy;
 import com.integrallis.memory.api.provenance.Attestation;
 import com.integrallis.memory.api.text.CharactersPerTokenEstimator;
 import com.integrallis.memory.api.text.TokenEstimator;
+import com.integrallis.memory.core.MemoryStore;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -45,6 +46,12 @@ import java.util.Set;
  * When nothing fits, nothing is injected. {@link PackedContext#tokensUsed()} is the measured cost
  * of the text, and the footer states it. Every ranked memory the context does not carry is listed
  * in {@link PackedContext#dropped()}; truncation is never silent.
+ *
+ * <p>Under {@code MemoryStore#appendCurrentVersion} (#520) a historical record is annotated {@code
+ * [historical; current version: <ids>]} and a current record recall appended for it {@code [current
+ * version of <ids>]}. The appended records come after the ranked ones, so under a budget the
+ * historical record is kept first and a current record is packed only if it still fits; one that
+ * does not is listed in {@link PackedContext#dropped()} like any other.
  *
  * <p>A budget of 0 sets no ceiling: every ranked memory is packed and there is no footer.
  *
@@ -199,8 +206,135 @@ public final class ContextAssembler {
                         .append(a.computation().isEmpty() ? "" : ": " + a.computation())
                         .append(']'));
       }
+      // #520: recall's marks under appendCurrentVersion, rendered beside the content and never
+      // part of it, in both strategies. Absent unless the switch is on.
+      text.append(currentVersionNote(entry));
     }
     return text.toString();
+  }
+
+  /**
+   * The annotation for recall's current-version marks on {@code record} (#520), each led by a
+   * space, or empty for a record with none. Each case has its own words:
+   *
+   * <ul>
+   *   <li>a historical record: {@code [historical; current version: <ids>]}, and the current record
+   *       recall appended for it: {@code [current version of <ids>]};
+   *   <li>a current derived record whose source was retired: {@code [derived from retired <S>; its
+   *       current version: <S'>]} per source, and the source's current version recall appended:
+   *       {@code [current version of <S>, a retired source of <D>]}. The derived record is not
+   *       historical, and the appended record is a version of its source, not of it.
+   * </ul>
+   *
+   * Only the engine sets the marks (a stored value is never read back), so a record served with the
+   * switch off renders nothing. Every surface that renders recalled records as text uses it.
+   */
+  public static String currentVersionNote(MemoryRecord record) {
+    var metadata = record.metadata();
+    var note = new StringBuilder();
+    var current = metadata.get(MemoryStore.CURRENT_VERSION_KEY);
+    if (current != null && !current.isBlank()) {
+      note.append(" [historical; current version: ").append(current).append(']');
+    }
+    for (var pair :
+        pairs(
+            metadata, MemoryStore.STALE_SOURCE_RETIRED_KEY, MemoryStore.STALE_SOURCE_CURRENT_KEY)) {
+      note.append(" [derived from retired ")
+          .append(pair[0])
+          .append("; its current version: ")
+          .append(pair[1])
+          .append(']');
+    }
+    var versionOf = metadata.get(MemoryStore.CURRENT_VERSION_OF_KEY);
+    if (versionOf != null && !versionOf.isBlank()) {
+      note.append(" [current version of ").append(versionOf).append(']');
+    }
+    for (var pair :
+        pairs(
+            metadata,
+            MemoryStore.CURRENT_VERSION_OF_SOURCE_KEY,
+            MemoryStore.CURRENT_VERSION_OF_SOURCE_FOR_KEY)) {
+      note.append(" [current version of ")
+          .append(pair[0])
+          .append(", a retired source of ")
+          .append(pair[1])
+          .append(']');
+    }
+    return note.toString();
+  }
+
+  /**
+   * The pairs recall's paired marks hold (#520): {@code left}'s and {@code right}'s comma-separated
+   * ids, matched by position. Each id is taken whole (an id may contain '=' or any character but
+   * ','). Keys that cannot be paired (one absent, unequal lengths, an empty entry) yield none.
+   */
+  private static List<String[]> pairs(
+      java.util.Map<String, String> metadata, String left, String right) {
+    var lefts = metadata.get(left);
+    var rights = metadata.get(right);
+    if (lefts == null || rights == null) {
+      return List.of();
+    }
+    var l = lefts.split(",", -1);
+    var r = rights.split(",", -1);
+    if (l.length != r.length) {
+      return List.of();
+    }
+    var out = new ArrayList<String[]>(l.length);
+    for (var i = 0; i < l.length; i++) {
+      var a = l[i].strip();
+      var b = r[i].strip();
+      if (a.isEmpty() || b.isEmpty()) {
+        return List.of();
+      }
+      out.add(new String[] {a, b});
+    }
+    return out;
+  }
+
+  /**
+   * Whether recall appended {@code record} as a current version (#520): of a historical record it
+   * served, or of a served derived record's retired source. Such a record is not a ranked result,
+   * takes no place in a recall's limit, and follows the record it was found for.
+   */
+  public static boolean appendedCurrentVersion(MemoryRecord record) {
+    return record.metadata().containsKey(MemoryStore.CURRENT_VERSION_OF_KEY)
+        || record.metadata().containsKey(MemoryStore.CURRENT_VERSION_OF_SOURCE_KEY);
+  }
+
+  /**
+   * The ids of the served records recall appended {@code record} for (#520): the historical records
+   * it is the current version of, and the derived records whose retired source it is the current
+   * version of. Empty for a record recall did not append.
+   */
+  public static List<String> appendedFor(MemoryRecord record) {
+    var out = new ArrayList<String>();
+    var versionOf = record.metadata().get(MemoryStore.CURRENT_VERSION_OF_KEY);
+    if (versionOf != null) {
+      for (var id : versionOf.split(",")) {
+        if (!id.isBlank()) {
+          out.add(id.strip());
+        }
+      }
+    }
+    for (var pair :
+        pairs(
+            record.metadata(),
+            MemoryStore.CURRENT_VERSION_OF_SOURCE_KEY,
+            MemoryStore.CURRENT_VERSION_OF_SOURCE_FOR_KEY)) {
+      out.add(pair[1]);
+    }
+    return out;
+  }
+
+  /**
+   * Whether recall appended {@code record} as the current version of a served derived record's
+   * retired source only (#520), and not of a historical record it served: a corrected source, as a
+   * surface counting appended records names it.
+   */
+  public static boolean appendedCorrectedSource(MemoryRecord record) {
+    return record.metadata().containsKey(MemoryStore.CURRENT_VERSION_OF_SOURCE_KEY)
+        && !record.metadata().containsKey(MemoryStore.CURRENT_VERSION_OF_KEY);
   }
 
   /**
