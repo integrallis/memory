@@ -2104,10 +2104,47 @@ public final class MemoryStore implements AutoCloseable {
               record ->
                   com.integrallis.memory.api.model.Derivation.sourceIdsOf(record)
                       .contains(sourceId))
+          .filter(record -> liveCitation(record, sourceId))
           .ifPresent(out::add);
     }
     out.sort(Comparator.comparing(MemoryRecord::id));
     return out;
+  }
+
+  /**
+   * Whether a record's citation of another is followed by the derived-source cascade (#685). A
+   * caller may cite a record it may not read; that citation must be inert, exactly as one of an id
+   * nothing holds, or the cascade (a stale mark, a review item, a retirement, or a record kept
+   * current) would tell the caller the hidden record exists. The secured store installs the rule; a
+   * store with none follows every citation.
+   */
+  @FunctionalInterface
+  public interface CitationReach {
+    /** Whether {@code citing}'s citation of {@code cited}, a stored record, is live. */
+    boolean live(MemoryRecord citing, MemoryRecord cited);
+  }
+
+  private volatile CitationReach citationReach = (citing, cited) -> true;
+
+  /** Installs the rule deciding which citations the derived-source cascade follows (#685). */
+  public void citationReach(CitationReach reach) {
+    this.citationReach = Objects.requireNonNull(reach, "reach");
+  }
+
+  /**
+   * The record {@code citing} cites as {@code citedId}, as a reader of the citation may follow it
+   * (#685): the stored record in {@code citing}'s scope when the citation is live ({@link
+   * CitationReach}), empty when nothing holds the id or the citation is inert, alike. What a
+   * validator re-reading a fact's source looks the source up with.
+   */
+  public Optional<MemoryRecord> cited(MemoryRecord citing, String citedId) {
+    return get(citing.scope(), citedId).filter(cited -> citationReach.live(citing, cited));
+  }
+
+  /** Whether {@code citing}'s citation of {@code citedId} is live; one naming nothing stored is. */
+  private boolean liveCitation(MemoryRecord citing, String citedId) {
+    var cited = get(citing.scope(), citedId);
+    return cited.isEmpty() || citationReach.live(citing, cited.get());
   }
 
   /**
@@ -2227,7 +2264,10 @@ public final class MemoryStore implements AutoCloseable {
   private boolean allSourcesRetired(MemoryRecord derived) {
     for (var sourceId : com.integrallis.memory.api.model.Derivation.sourceIdsOf(derived)) {
       var source = get(derived.scope(), sourceId);
-      if (source.isPresent() && believed(source.get(), new java.util.HashSet<>())) {
+      // An inert citation (#685) is a source that is not there, as an id nothing holds is.
+      if (source.isPresent()
+          && citationReach.live(derived, source.get())
+          && believed(source.get(), new java.util.HashSet<>())) {
         return false;
       }
     }
@@ -3076,7 +3116,7 @@ public final class MemoryStore implements AutoCloseable {
     }
     for (var sourceId : sources) {
       var source = get(record.scope(), sourceId).orElse(null);
-      if (source == null) {
+      if (source == null || !citationReach.live(record, source)) {
         continue;
       }
       if (believed(source, new java.util.HashSet<>())) {
@@ -3427,21 +3467,22 @@ public final class MemoryStore implements AutoCloseable {
     }
     var item =
         new com.integrallis.memory.api.review.ReviewItem(
-            "review-" + java.util.UUID.randomUUID(),
-            derived.scope().segment(),
-            com.integrallis.memory.api.review.ReviewItem.Kind.STALE_SOURCE,
-            derived.id(),
-            Optional.empty(),
-            com.integrallis.memory.api.model.Derivation.sourceIdsOf(derived),
-            "source "
-                + sourceId
-                + " retired ("
-                + reasons
-                + "): re-derive or retire "
-                + derived.id(),
-            com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
-            at,
-            Optional.empty());
+                "review-" + java.util.UUID.randomUUID(),
+                derived.scope().segment(),
+                com.integrallis.memory.api.review.ReviewItem.Kind.STALE_SOURCE,
+                derived.id(),
+                Optional.empty(),
+                com.integrallis.memory.api.model.Derivation.sourceIdsOf(derived),
+                "source "
+                    + sourceId
+                    + " retired ("
+                    + reasons
+                    + "): re-derive or retire "
+                    + derived.id(),
+                com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+                at,
+                Optional.empty())
+            .naming(List.of(sourceId));
     putReview(reviewKeyOf(derived.scope(), item.id()), ReviewItemCodec.encode(item));
   }
 
@@ -5014,28 +5055,29 @@ public final class MemoryStore implements AutoCloseable {
               .toList();
       var item =
           new com.integrallis.memory.api.review.ReviewItem(
-              "review-" + java.util.UUID.randomUUID(),
-              scope.segment(),
-              com.integrallis.memory.api.review.ReviewItem.Kind.PREDICATE_CONSOLIDATION,
-              plan.id(),
-              java.util.Optional.empty(),
-              moved,
-              "predicate consolidation "
-                  + plan.id()
-                  + " under "
-                  + plan.signal()
-                  + ": "
-                  + String.join("; ", merges)
-                  + "; "
-                  + plan.moves().size()
-                  + " claims move key, "
-                  + plan.newlyFiring().size()
-                  + " supersessions start firing, "
-                  + plan.stoppedFiring().size()
-                  + " stop",
-              com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
-              now,
-              java.util.Optional.empty());
+                  "review-" + java.util.UUID.randomUUID(),
+                  scope.segment(),
+                  com.integrallis.memory.api.review.ReviewItem.Kind.PREDICATE_CONSOLIDATION,
+                  plan.id(),
+                  java.util.Optional.empty(),
+                  moved,
+                  "predicate consolidation "
+                      + plan.id()
+                      + " under "
+                      + plan.signal()
+                      + ": "
+                      + String.join("; ", merges)
+                      + "; "
+                      + plan.moves().size()
+                      + " claims move key, "
+                      + plan.newlyFiring().size()
+                      + " supersessions start firing, "
+                      + plan.stoppedFiring().size()
+                      + " stop",
+                  com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+                  now,
+                  java.util.Optional.empty())
+              .naming(List.of());
       putReviewAt(reviewKeyOf(scope, item.id()), ReviewItemCodec.encode(item), plan.erasureEpoch());
       dropOldestQueuedPlans(scope, now);
       return item;
@@ -5912,19 +5954,20 @@ public final class MemoryStore implements AutoCloseable {
                 : held.currentId().map(id -> restoredIds.getOrDefault(id, id));
         var item =
             new com.integrallis.memory.api.review.ReviewItem(
-                "review-" + java.util.UUID.randomUUID(),
-                segment,
-                kind,
-                candidate,
-                incumbent,
-                kind == com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED
-                        && held.kind() != TaskRevertPlan.Held.Kind.PINNED
-                    ? List.of(held.recordId())
-                    : List.of(),
-                cause + ": " + held.reason(),
-                com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
-                now,
-                java.util.Optional.empty());
+                    "review-" + java.util.UUID.randomUUID(),
+                    segment,
+                    kind,
+                    candidate,
+                    incumbent,
+                    kind == com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED
+                            && held.kind() != TaskRevertPlan.Held.Kind.PINNED
+                        ? List.of(held.recordId())
+                        : List.of(),
+                    cause + ": " + held.reason(),
+                    com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+                    now,
+                    java.util.Optional.empty())
+                .naming(held.named());
         putReview(reviewKeyOf(segment, item.id()), ReviewItemCodec.encode(item));
         items.add(item.id());
         journalRevert(
@@ -6129,23 +6172,27 @@ public final class MemoryStore implements AutoCloseable {
           }
           var item =
               new com.integrallis.memory.api.review.ReviewItem(
-                  "review-" + java.util.UUID.randomUUID(),
-                  segment,
-                  com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT,
-                  lateId,
-                  java.util.Optional.of(earlierId),
-                  List.of(),
-                  cause
-                      + ": "
-                      + late.id()
-                      + " was bounded by the reverted task write and comes back beside "
-                      + group.get(j).id()
-                      + ", which it may not supersede ("
-                      + decision.getClass().getSimpleName()
-                      + ")",
-                  com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
-                  now,
-                  java.util.Optional.empty());
+                      "review-" + java.util.UUID.randomUUID(),
+                      segment,
+                      com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT,
+                      lateId,
+                      java.util.Optional.of(earlierId),
+                      List.of(),
+                      cause
+                          + ": "
+                          + late.id()
+                          + " was bounded by the reverted task write and comes back beside "
+                          + group.get(j).id()
+                          + ", which it may not supersede ("
+                          + decision.getClass().getSimpleName()
+                          + ")",
+                      com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+                      now,
+                      java.util.Optional.empty())
+                  .naming(
+                      List.copyOf(
+                          new java.util.LinkedHashSet<>(
+                              List.of(lateId, earlierId, late.id(), group.get(j).id()))));
           putReview(reviewKeyOf(segment, item.id()), ReviewItemCodec.encode(item));
           items.add(item.id());
           journalRevert(
@@ -6155,7 +6202,8 @@ public final class MemoryStore implements AutoCloseable {
               cause + ": " + item.evidence() + "; review " + item.id(),
               authority,
               now,
-              List.of(earlierId));
+              // The evidence quoted names the records the revert found, as the item does.
+              item.namedIds().orElse(List.of()));
         }
       }
     }
@@ -7619,16 +7667,17 @@ public final class MemoryStore implements AutoCloseable {
     writeWithExistingEmbedding(candidate.withMetadata(REVIEW_KEY, "pending"));
     var item =
         new com.integrallis.memory.api.review.ReviewItem(
-            "review-" + java.util.UUID.randomUUID(),
-            candidate.scope().segment(),
-            com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT,
-            candidate.id(),
-            java.util.Optional.of(incumbent),
-            List.of(),
-            evidence,
-            com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
-            now,
-            java.util.Optional.empty());
+                "review-" + java.util.UUID.randomUUID(),
+                candidate.scope().segment(),
+                com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT,
+                candidate.id(),
+                java.util.Optional.of(incumbent),
+                List.of(),
+                evidence,
+                com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+                now,
+                java.util.Optional.empty())
+            .naming(List.of());
     putReview(reviewKeyOf(candidate.scope(), item.id()), ReviewItemCodec.encode(item));
   }
 
@@ -7679,16 +7728,17 @@ public final class MemoryStore implements AutoCloseable {
     }
     var item =
         new com.integrallis.memory.api.review.ReviewItem(
-            "review-" + java.util.UUID.randomUUID(),
-            candidate.scope().segment(),
-            com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED,
-            candidate.id(),
-            java.util.Optional.empty(),
-            sources,
-            "inferred from " + String.join(",", sources),
-            com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
-            now,
-            java.util.Optional.empty());
+                "review-" + java.util.UUID.randomUUID(),
+                candidate.scope().segment(),
+                com.integrallis.memory.api.review.ReviewItem.Kind.INFERRED,
+                candidate.id(),
+                java.util.Optional.empty(),
+                sources,
+                "inferred from " + String.join(",", sources),
+                com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+                now,
+                java.util.Optional.empty())
+            .naming(sources);
     var held = candidate.withMetadata(REVIEW_KEY, "pending");
     synchronized (writeLock) {
       requireEpoch(candidate.scope(), readEpoch);
@@ -7756,16 +7806,17 @@ public final class MemoryStore implements AutoCloseable {
       }
       var item =
           new com.integrallis.memory.api.review.ReviewItem(
-              "review-" + java.util.UUID.randomUUID(),
-              segment.segment(),
-              com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL,
-              proposalId,
-              java.util.Optional.empty(),
-              actsOn,
-              evidence,
-              com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
-              now,
-              java.util.Optional.empty());
+                  "review-" + java.util.UUID.randomUUID(),
+                  segment.segment(),
+                  com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL,
+                  proposalId,
+                  java.util.Optional.empty(),
+                  actsOn,
+                  evidence,
+                  com.integrallis.memory.api.review.ReviewItem.Status.OPEN,
+                  now,
+                  java.util.Optional.empty())
+              .naming(actsOn);
       putReviewAt(reviewKeyOf(segment, item.id()), ReviewItemCodec.encode(item), epoch);
       return item;
     }

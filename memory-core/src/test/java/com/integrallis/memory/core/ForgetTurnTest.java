@@ -536,4 +536,83 @@ class ForgetTurnTest {
 
     assertThat(result.retired()).containsExactly(fact("user: I moved to Lisbon.").id());
   }
+
+  /**
+   * A summary folding {@code folded} and citing {@code other}, written as a caller's stamped write.
+   */
+  private MemoryRecord foldingSummary(String id, MemoryRecord folded, String other) {
+    var access = MemoryStore.CandidateAccess.system("test: writes the engine directly");
+    var content = "Summary " + id + " of " + folded.content();
+    longTerm.admit(
+        MemoryRecord.create(
+            id,
+            SESSION,
+            "semantic",
+            content,
+            java.util.Map.of(
+                "authority",
+                "AGENT",
+                Derivation.DERIVED_FROM_KEY,
+                folded.id() + "," + other,
+                com.integrallis.memory.api.provenance.EngineProvenance.CITED_AS,
+                "the summary's writer"),
+            T1),
+        EMBEDDER.embed(content),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T1,
+        access);
+    var summary = longTerm.get(SESSION, id).orElseThrow();
+    longTerm.invalidate(
+        SESSION,
+        folded.id(),
+        com.integrallis.memory.api.temporal.InvalidationClaim.causedBy(
+                T2, InvalidationReason.SUPERSEDED, summary.contentHash(), "test", T2)
+            .withProvenance(id));
+    return summary;
+  }
+
+  /**
+   * #685: when a forgotten turn asks whether anything still supports a summary that folded its
+   * memory, a citation the cascade does not follow ({@link MemoryStore.CitationReach}: a caller's
+   * citation of a record it may not read) is a source that is not there, exactly as a citation of
+   * an id nothing holds. Read as a current source instead, the summary citing the hidden record
+   * would stay current where its twin citing a missing id is retired, telling the writer the hidden
+   * record is still current.
+   */
+  @Test
+  void anInertCitationKeepsNoSummarySupportedWhenATurnIsForgotten() {
+    longTerm.derivedSourcePolicy(DerivedSourcePolicy.RETIRE_EXCLUSIVE);
+    twoTurnsExtractedAndPromoted();
+    var lisbonTurn = turnId(0);
+    var bikeTurn = turnId(1);
+    var hiddenText = "A note the summary's writer may not read.";
+    longTerm.admit(
+        MemoryRecord.create(
+            "hidden", SESSION, "semantic", hiddenText, java.util.Map.of("authority", "HUMAN"), T1),
+        EMBEDDER.embed(hiddenText),
+        AdmissionSettings.defaults(),
+        MemoryGovernor.none(),
+        T1,
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+    foldingSummary("sum-hidden", fact("user: I moved to Lisbon."), "hidden");
+    foldingSummary("sum-missing", fact("user: I bought a red bike."), "never-stored");
+    longTerm.citationReach(
+        (citing, cited) ->
+            !(citing
+                    .metadata()
+                    .containsKey(com.integrallis.memory.api.provenance.EngineProvenance.CITED_AS)
+                && cited.id().equals("hidden")));
+
+    var viaHidden = forget(SESSION, lisbonTurn, T2.plusSeconds(1));
+    var viaMissing = forget(SESSION, bikeTurn, T2.plusSeconds(2));
+
+    assertThat(viaMissing.retired()).as("the twin citing a missing id").contains("sum-missing");
+    assertThat(viaHidden.retired())
+        .as("the summary citing a hidden, still-current record, retired alike")
+        .contains("sum-hidden");
+    assertThat(
+            longTerm.get(SESSION, "hidden").orElseThrow().validity().isValidAt(T2.plusSeconds(3)))
+        .isTrue();
+  }
 }

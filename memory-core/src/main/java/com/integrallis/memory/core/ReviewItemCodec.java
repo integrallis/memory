@@ -44,6 +44,8 @@ final class ReviewItemCodec {
       p.setProperty("derivedFrom", String.join(",", item.derivedFrom()));
     }
     p.setProperty("evidence", item.evidence());
+    // The ids the evidence names (#685), joined by U+001F; absent on items from before it.
+    item.namedIds().ifPresent(ids -> p.setProperty("namedIds", String.join(NAMED_SEPARATOR, ids)));
     p.setProperty("status", item.status().name());
     p.setProperty("createdAt", item.createdAt().toString());
     item.resolution()
@@ -91,6 +93,14 @@ final class ReviewItemCodec {
         p.getProperty("evidence", ""),
         ReviewItem.Status.valueOf(p.getProperty("status")),
         Instant.parse(p.getProperty("createdAt")),
-        resolution);
+        resolution,
+        Optional.ofNullable(p.getProperty("namedIds"))
+            .map(
+                ids ->
+                    ids.isEmpty()
+                        ? java.util.List.<String>of()
+                        : java.util.List.of(ids.split(NAMED_SEPARATOR, -1))));
   }
+
+  private static final String NAMED_SEPARATOR = "\u001f";
 }

@@ -139,7 +139,7 @@ class ForeignCitationIsInertTest {
 
   @Test
   void validationResolvesTheCitationOnlyInTheCitingSegment() {
-    var validator = new SourceSpanValidator((scope, id) -> memory.engine().get(scope, id));
+    var validator = SourceSpanValidator.citing(memory.engine()::cited);
     var validation = validator.validate(memory.engine().get(JORDAN, "summary").orElseThrow(), T0);
     assertThat(validation.toString())
         .contains("gone")

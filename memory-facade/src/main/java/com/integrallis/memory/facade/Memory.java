@@ -3046,7 +3046,8 @@ public final class Memory implements AutoCloseable {
     // An item is as private as the memories it weighs (#83).
     var visible = all.stream().filter(item -> reviewable(who, scope, item)).toList();
     secured.journalWithheld(who, scope, "review items", all.size() - visible.size());
-    return visible;
+    var readsAll = readsAll(who, scope);
+    return visible.stream().map(item -> shownItem(who, scope, item, readsAll)).toList();
   }
 
   /**
@@ -3067,7 +3068,8 @@ public final class Memory implements AutoCloseable {
     // An item is as private as the memories it weighs (#83), on this listing as on the other.
     var visible = all.stream().filter(item -> reviewable(who, scope, item)).toList();
     secured.journalWithheld(who, scope, "review items", all.size() - visible.size());
-    return visible;
+    var readsAll = readsAll(who, scope);
+    return visible.stream().map(item -> shownItem(who, scope, item, readsAll)).toList();
   }
 
   /**
@@ -3144,11 +3146,90 @@ public final class Memory implements AutoCloseable {
         }
       }
     }
-    return engine.resolve(
-        scope, itemId, action, who.id(), authority, vouched, reason, clock.instant());
+    return shownItem(
+        who,
+        scope,
+        engine.resolve(
+            scope, itemId, action, who.id(), authority, vouched, reason, clock.instant()),
+        readsAll(who, scope));
   }
 
-  /** Whether every memory a review item weighs is one the caller may reach (#83). */
+  /**
+   * Whether {@code who} may read every stored record of the segment, listed once and only when
+   * asked: what a review item raised before #685 is shown to as written.
+   */
+  private java.util.function.BooleanSupplier readsAll(Principal who, MemoryScope scope) {
+    return new java.util.function.BooleanSupplier() {
+      private Boolean all;
+
+      @Override
+      public boolean getAsBoolean() {
+        if (all == null) {
+          all = engine.records(scope.segment()).stream().allMatch(r -> secured.mayRead(who, r));
+        }
+        return all;
+      }
+    };
+  }
+
+  /** What a review item's evidence says when it names a record its reader may not read. */
+  static final String WITHHELD_EVIDENCE = "evidence withheld: names a record you cannot read";
+
+  /**
+   * What the evidence of an item raised before {@code namedIds} says to a reader who may not read
+   * the whole segment: whether it names a hidden record cannot be told.
+   */
+  static final String WITHHELD_LEGACY_EVIDENCE = "evidence withheld: item predates namedIds";
+
+  /**
+   * A review item as {@code who} may be shown it (#685): the ids in its {@code derivedFrom} that
+   * name a stored record the caller may not read are left out, as {@link
+   * SecuredMemoryStore#shownTo} leaves them out of a record's id-valued metadata, and when its
+   * evidence names such a record ({@code namedIds}, which every writer states) the evidence is
+   * replaced whole by {@link #WITHHELD_EVIDENCE}. The evidence text is never read. An item raised
+   * before {@code namedIds} existed does not say what its evidence names, so its evidence is shown
+   * as written only to a reader of every record in the segment, and replaced by {@link
+   * #WITHHELD_LEGACY_EVIDENCE} for any other.
+   */
+  private com.integrallis.memory.api.review.ReviewItem shownItem(
+      Principal who,
+      MemoryScope scope,
+      com.integrallis.memory.api.review.ReviewItem item,
+      java.util.function.BooleanSupplier readsAll) {
+    var known = new java.util.HashMap<String, Optional<Boolean>>();
+    java.util.function.Function<String, Optional<Boolean>> readableIfStored =
+        id ->
+            known.computeIfAbsent(
+                id, unseen -> engine.get(scope, unseen).map(r -> secured.mayRead(who, r)));
+    java.util.function.Predicate<String> hidden =
+        id -> readableIfStored.apply(id).map(readable -> !readable).orElse(false);
+    var derivedFrom = item.derivedFrom().stream().filter(hidden.negate()).toList();
+    var legacy = item.namedIds().isEmpty();
+    var withheld =
+        legacy ? !readsAll.getAsBoolean() : item.namedIds().get().stream().anyMatch(hidden);
+    if (derivedFrom.size() == item.derivedFrom().size() && !withheld) {
+      return item;
+    }
+    return new com.integrallis.memory.api.review.ReviewItem(
+        item.id(),
+        item.segment(),
+        item.kind(),
+        item.candidateId(),
+        item.incumbentId(),
+        derivedFrom,
+        !withheld ? item.evidence() : legacy ? WITHHELD_LEGACY_EVIDENCE : WITHHELD_EVIDENCE,
+        item.status(),
+        item.createdAt(),
+        item.resolution(),
+        item.namedIds().map(ids -> ids.stream().filter(hidden.negate()).toList()));
+  }
+
+  /**
+   * Whether every memory a review item weighs is one the caller may reach (#83) and read (#685):
+   * its candidate and incumbent are stored records the caller may read, not merely in a scope it
+   * acts for, so an item about a record above the caller's clearance, or another agent's under
+   * agent privacy, is not shown.
+   */
   private boolean reviewable(
       Principal who, MemoryScope scope, com.integrallis.memory.api.review.ReviewItem item) {
     if (item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL
@@ -3160,7 +3241,9 @@ public final class Memory implements AutoCloseable {
     }
     for (var id : reviewedIds(item)) {
       var record = engine.get(scope, id);
-      if (record.isPresent() && !secured.ownsOrShared(who, record.get().scope())) {
+      if (record.isPresent()
+          && !(secured.ownsOrShared(who, record.get().scope())
+              && secured.mayRead(who, record.get()))) {
         return false;
       }
     }

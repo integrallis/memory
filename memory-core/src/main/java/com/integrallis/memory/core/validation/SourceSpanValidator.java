@@ -16,7 +16,6 @@
 package com.integrallis.memory.core.validation;
 
 import com.integrallis.memory.api.model.MemoryRecord;
-import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.SourceLayer;
 import com.integrallis.memory.api.provenance.Validation;
 import com.integrallis.memory.api.provenance.Validator;
@@ -36,13 +35,23 @@ import java.util.function.BiFunction;
  */
 public final class SourceSpanValidator implements Validator {
 
-  private final BiFunction<MemoryScope, String, Optional<MemoryRecord>> sources;
+  private final BiFunction<MemoryRecord, String, Optional<MemoryRecord>> sources;
+
+  private SourceSpanValidator(BiFunction<MemoryRecord, String, Optional<MemoryRecord>> sources) {
+    this.sources = sources;
+  }
 
   /**
-   * @param sources looks a source record up by scope and id; the store's own {@code get}
+   * A validator that looks a fact's source up as the fact cites it (#685): {@code
+   * MemoryStore::cited}, so a citation the derived-source cascade does not follow (a caller's
+   * citation of a record it may not read) resolves exactly as one of an id nothing holds, and the
+   * outcome never depends on a hidden record's text.
+   *
+   * @param sources the record a citing record cites by an id, empty when it cannot follow it
    */
-  public SourceSpanValidator(BiFunction<MemoryScope, String, Optional<MemoryRecord>> sources) {
-    this.sources = Objects.requireNonNull(sources, "sources");
+  public static SourceSpanValidator citing(
+      BiFunction<MemoryRecord, String, Optional<MemoryRecord>> sources) {
+    return new SourceSpanValidator(Objects.requireNonNull(sources, "sources"));
   }
 
   @Override
@@ -56,7 +65,7 @@ public final class SourceSpanValidator implements Validator {
     if (sourceId == null || sourceId.isBlank()) {
       return unresolvable("no source citation");
     }
-    var source = sources.apply(record.scope(), sourceId);
+    var source = sources.apply(record, sourceId);
     if (source.isEmpty()) {
       return unresolvable("source " + sourceId + " is gone");
     }

@@ -37,6 +37,10 @@ import java.util.Optional;
  * @param derivedFrom the records an inferred candidate was derived from, or the records a
  *     proposal's changes act on; empty for a conflict
  * @param evidence why it was queued, in the detector's words
+ * @param namedIds every record id {@code evidence} names (#685): what the review queue checks
+ *     before it shows the evidence to a reader who may not read every record. Empty when the writer
+ *     did not say, as on every item raised before it existed; a present, empty list says the
+ *     evidence names no record
  */
 public record ReviewItem(
     String id,
@@ -48,7 +52,8 @@ public record ReviewItem(
     String evidence,
     Status status,
     Instant createdAt,
-    Optional<ReviewResolution> resolution) {
+    Optional<ReviewResolution> resolution,
+    Optional<List<String>> namedIds) {
 
   /** What kind of thing awaits review. */
   public enum Kind {
@@ -101,6 +106,49 @@ public record ReviewItem(
     Objects.requireNonNull(status, "status");
     Objects.requireNonNull(createdAt, "createdAt");
     Objects.requireNonNull(resolution, "resolution");
+    namedIds = Objects.requireNonNull(namedIds, "namedIds").map(List::copyOf);
+  }
+
+  /** An item that does not say which records its evidence names: one raised before #685. */
+  public ReviewItem(
+      String id,
+      MemoryScope segment,
+      Kind kind,
+      String candidateId,
+      Optional<String> incumbentId,
+      List<String> derivedFrom,
+      String evidence,
+      Status status,
+      Instant createdAt,
+      Optional<ReviewResolution> resolution) {
+    this(
+        id,
+        segment,
+        kind,
+        candidateId,
+        incumbentId,
+        derivedFrom,
+        evidence,
+        status,
+        createdAt,
+        resolution,
+        Optional.empty());
+  }
+
+  /** This item, saying its evidence names exactly {@code ids} (#685). */
+  public ReviewItem naming(java.util.Collection<String> ids) {
+    return new ReviewItem(
+        id,
+        segment,
+        kind,
+        candidateId,
+        incumbentId,
+        derivedFrom,
+        evidence,
+        status,
+        createdAt,
+        resolution,
+        Optional.of(List.copyOf(ids)));
   }
 
   /** This item, settled. */
@@ -115,6 +163,7 @@ public record ReviewItem(
         evidence,
         Status.RESOLVED,
         createdAt,
-        Optional.of(how));
+        Optional.of(how),
+        namedIds);
   }
 }
