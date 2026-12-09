@@ -412,4 +412,83 @@ class ScopeAndActingForHttpTest {
             TOKEN);
     assertThat(asserted.statusCode()).as(asserted.body()).isEqualTo(201);
   }
+
+  static HttpResponse<String> form(
+      ConfigurableApplicationContext app, String path, String form, String bearer)
+      throws Exception {
+    var port = ((WebServerApplicationContext) app).getWebServer().getPort();
+    return HTTP.send(
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .timeout(Duration.ofSeconds(60))
+            .header("Authorization", "Bearer " + bearer)
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(HttpRequest.BodyPublishers.ofString(form))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void aFormBodyIsCheckedAsTheQueryIs() throws Exception {
+    // A form body's fields are request parameters too (review of #673): the disagreement and the
+    // acting-for check hold for them, though the unknown-parameter check leaves forms to the route.
+    var conflict =
+        form(
+            principals,
+            "/api/v1/sessions/s2-form/promote?userId=alice",
+            "scope=ch-general",
+            ALICE.token());
+    assertThat(conflict.statusCode()).as(conflict.body()).isEqualTo(400);
+    assertThat(conflict.body()).contains("userId is an alias of scope");
+
+    var acting =
+        form(
+            principals,
+            "/api/v1/sessions/s2-form/promote?userId=alice",
+            "actingFor=tom",
+            ALICE.token());
+    assertThat(acting.statusCode())
+        .as("only a service credential names actingFor: " + acting.body())
+        .isEqualTo(403);
+  }
+
+  @Test
+  void aUserIdThatIsNotAStringBesideAScopeIsRefused() throws Exception {
+    for (var app : List.of(principals, token)) {
+      var bearer = app == principals ? ALICE.token() : TOKEN;
+      var written =
+          send(
+              app,
+              "POST",
+              "/api/v1/memories",
+              remember("Alice's numeric alias.", "userId", 7, "scope", "alice"),
+              bearer);
+      assertThat(written.statusCode()).as(written.body()).isEqualTo(400);
+    }
+  }
+
+  @Test
+  void aRepeatedPartitionOrActingForParameterIsRefused() throws Exception {
+    for (var query :
+        List.of(
+            "userId=alice&scope=alice&scope=ch-general",
+            "scope=alice&scope=ch-general",
+            "userId=alice&userId=ch-general",
+            "userId=alice&actingFor=tom&actingFor=priya")) {
+      var answer = send(token, "GET", "/api/v1/records?" + query, null, TOKEN);
+      assertThat(answer.statusCode()).as(query + ": " + answer.body()).isEqualTo(400);
+    }
+  }
+
+  @Test
+  void theAttachmentListTakesNoScopeBecauseItsUserIdIsThePrincipalNotAPartition() throws Exception {
+    // On attachments scope is the partition and userId the attached principal (the POST); the list
+    // names a principal only, so scope is not an alias of its userId (review of #673).
+    var list = send(token, "GET", "/api/v1/attachments?scope=helper", null, TOKEN);
+    assertThat(list.statusCode()).as(list.body()).isEqualTo(400);
+    assertThat(list.body()).contains("scope");
+    var acting = send(token, "GET", "/api/v1/attachments?userId=helper&actingFor=tom", null, TOKEN);
+    assertThat(acting.statusCode()).as(acting.body()).isEqualTo(400);
+    var own = send(token, "GET", "/api/v1/attachments?userId=helper", null, TOKEN);
+    assertThat(own.statusCode()).as(own.body()).isEqualTo(200);
+  }
 }

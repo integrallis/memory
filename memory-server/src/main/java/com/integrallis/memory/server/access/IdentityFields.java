@@ -73,7 +73,7 @@ public final class IdentityFields {
   public static final class Conflict extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
-    Conflict(String message) {
+    public Conflict(String message) {
       super(message);
     }
   }
@@ -133,6 +133,21 @@ public final class IdentityFields {
         return Collections.enumeration(view.keySet());
       }
     };
+  }
+
+  /**
+   * Refuses a request that repeats {@code userId}, {@code scope} or {@code actingFor} as a
+   * parameter: a binding reads only the first value, so a second would be dropped unread.
+   *
+   * @throws Conflict for a repeated one
+   */
+  public static void requireSingle(HttpServletRequest request) {
+    for (var name : new String[] {USER_ID, SCOPE, ACTING_FOR}) {
+      var values = request.getParameterValues(name);
+      if (values != null && values.length > 1) {
+        throw new Conflict(name + " is named more than once; name it once");
+      }
+    }
   }
 
   private static String blankToNull(String value) {

@@ -73,7 +73,8 @@ its token names. The server token is not a credential in this mode, and setting
   | `sources` | the trust sources a write may name in `source`; its own id is always allowed and is the default |
   | `authorities` | the write authorities a write may claim (`HUMAN`, `AGENT`, ...; `*` for any) |
   | `clearance` | the highest sensitivity it may read; `INTERNAL` when absent |
-  | `actsFor`, `capabilities`, `roles`, `groups` | read and reported by `whoami`; enforced by later slices |
+  | `actsFor` | the users a `service` credential may name in `actingFor` (exact, or `*`) |
+  | `capabilities`, `roles`, `groups` | read and reported by `whoami`; enforced by later slices |
   | `notBefore`, `notAfter`, `revoked` | ISO-8601 instants and a flag; outside its window or revoked, the token is 401 |
 
   An unknown field, a key given twice, and a loose type are refused: `revoked` is the JSON boolean
@@ -104,13 +105,29 @@ its token names. The server token is not a credential in this mode, and setting
   Each refusal is logged at ERROR. `/api/v1/config` reports it as `identityReloadError` until a file
   loads, readable by any credential still live, and `none` when the last change loaded. While every
   token is refused nothing can read `/api/v1/config`, so the log is then the only signal.
+- **`scope` and `actingFor`** (#457, slice S2). Every route that takes `userId`, in the body or the
+  query string, also takes `scope` and `actingFor`:
+  - `scope` names the partition, and `userId` is its alias. Send either; a request naming both with
+    different values is 400, in every mode. Attachments are the exception: there `scope` is the
+    partition and `userId` the attached principal, as before, and `GET /api/v1/attachments` takes
+    no `scope`.
+  - `actingFor` names the user a connector speaks for. Under `principals` it is accepted only from a
+    `service` credential, and only for a user its `actsFor` lists (403 otherwise). With the server
+    token the request names it, as it names every identity; the principal is still the one `userId`
+    and `agentId` name, and `actingFor` is carried beside it as the user it acts on behalf of.
+    Recording that user on what is written (`author`) is not done yet (#460).
+  - A route that takes no `userId` refuses both as unknown fields. Each of `userId`, `scope` and
+    `actingFor` may appear once: a repeated query parameter, or a non-string body value beside
+    `scope`, is 400. Form-encoded fields are checked the same way.
+  - Memory and session responses carry `scope` beside `userId`, with the same value.
 - **What request fields may do.** They narrow and never widen; a field that would widen is 403,
   before anything is read or written, and says nothing about what exists:
 
   | field | under `principals` |
   |---|---|
   | `namespace` (`tenantId` on audit and erasure) | one of the credential's `tenants`; absent means its only tenant (400 when it has several) |
-  | `userId` (`subjectId` on audit and erasure) | names the partition, never the principal: the credential's own id or one its `partitions` allow |
+  | `userId` or `scope` (`subjectId` on audit and erasure) | names the partition, never the principal: the credential's own id or one its `partitions` allow |
+  | `actingFor` | a `service` credential only, naming one of its `actsFor` |
   | `agentId` | an `agent` credential acts as itself, named or not, and may name no other; any other credential may name only one of its `agents` |
   | `source` | one of its `sources`, or its own id; absent means its own id (under asserted identity, `userId`) |
   | `authority` | one of its `authorities` |

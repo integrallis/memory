@@ -72,7 +72,10 @@ public class AttachmentController {
    */
   @GetMapping
   public ResponseEntity<ApiResponse<String>> list(
-      @org.springframework.web.bind.annotation.RequestParam(required = false) String userId,
+      // The principal whose attachments are listed, not a partition: scope and actingFor are not
+      // its aliases here (review of #673; on POST, scope is the partition).
+      @NamesAPrincipal @org.springframework.web.bind.annotation.RequestParam(required = false)
+          String userId,
       @org.springframework.web.bind.annotation.RequestParam(required = false) String namespace) {
     if (userId == null || userId.isBlank()) {
       throw new IllegalArgumentException("userId is required");

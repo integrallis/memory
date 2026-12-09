@@ -74,17 +74,29 @@ public class QueryParametersGate implements WebMvcConfigurer {
                 if (takes == null || takes.contains(ANY)) {
                   return true;
                 }
+                var partition =
+                    takes.contains(IdentityFields.USER_ID)
+                        && !takes.contains(IdentityFields.SCOPE)
+                        && !namesAPrincipal(method);
+                if (partition) {
+                  // #457: a route that takes userId takes scope, its alias, and actingFor. Checked
+                  // before anything else, form fields included (review of #673): a form body's
+                  // fields are parameters too, and the aliasing already read them.
+                  IdentityFields.requireSingle(request);
+                  IdentityFields.partition(
+                      request.getParameter(IdentityFields.USER_ID),
+                      request.getParameter(IdentityFields.SCOPE));
+                  RequestIdentity.current()
+                      .actingFor(request.getParameter(IdentityFields.ACTING_FOR));
+                }
                 // A form body's fields are parameters too; this API takes JSON bodies, so a form
-                // post is left to the route, which refuses the media type.
+                // post is otherwise left to the route, which refuses the media type.
                 var type = request.getContentType();
                 if (type != null && type.startsWith(MediaType.APPLICATION_FORM_URLENCODED_VALUE)) {
                   return true;
                 }
                 var unknown = new TreeSet<>(request.getParameterMap().keySet());
-                var partition =
-                    takes.contains(IdentityFields.USER_ID) && !takes.contains(IdentityFields.SCOPE);
                 if (partition) {
-                  // #457: a route that takes userId takes scope, its alias, and actingFor.
                   unknown.removeAll(IdentityFields.ALIASES);
                 } else if (request.getAttribute(IdentityFields.QUERY_USER_ID_FROM_SCOPE) != null) {
                   // The userId this route was shown was the scope the request sent; name that.
@@ -92,13 +104,6 @@ public class QueryParametersGate implements WebMvcConfigurer {
                 }
                 unknown.removeAll(takes);
                 if (unknown.isEmpty()) {
-                  if (partition) {
-                    IdentityFields.partition(
-                        request.getParameter(IdentityFields.USER_ID),
-                        request.getParameter(IdentityFields.SCOPE));
-                    RequestIdentity.current()
-                        .actingFor(request.getParameter(IdentityFields.ACTING_FOR));
-                  }
                   return true;
                 }
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -118,6 +123,16 @@ public class QueryParametersGate implements WebMvcConfigurer {
   }
 
   private static final String ANY = "\0any";
+
+  /** Whether the handler's {@code userId} parameter is marked {@link NamesAPrincipal}. */
+  static boolean namesAPrincipal(HandlerMethod method) {
+    for (MethodParameter parameter : method.getMethodParameters()) {
+      if (parameter.hasParameterAnnotation(NamesAPrincipal.class)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /** The query parameter names a handler declares; {@link #ANY} when it binds the whole map. */
   static Set<String> paramsOf(HandlerMethod method) {
