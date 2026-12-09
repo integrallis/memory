@@ -35,24 +35,42 @@ import org.junit.jupiter.api.Test;
 class CitationKeysConformanceTest {
 
   /** Keys that name a record without restating it, with what the link is instead. */
-  private static final Map<String, String> NOT_A_CITATION =
-      Map.of(
-          com.integrallis.memory.core.MemoryStore.SUPERSEDED_BY_KEY,
-          "a version link to the newer version; supersession is the retirement itself",
-          com.integrallis.memory.core.MemoryStore.SUPERSEDES_KEY,
-          "a version link to the older version the record replaced, not content it restates",
-          Derivation.STALE_SOURCE_KEY,
-          "the cascade's own mark naming sources already retired",
-          com.integrallis.memory.core.TaskRevertPlan.REINSTATES_KEY,
-          "a stand-in link; the cascade follows it through MemoryStore.standingFor (#554)",
-          com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_FROM_KEY,
-          "a re-key moves the same content; the cascade ignores a re-key by design",
-          com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_TO_KEY,
-          "a re-key moves the same content; the cascade ignores a re-key by design",
-          com.integrallis.memory.core.MemoryStore.MERGED_INTO_KEY,
-          "a stand-in link; the cascade follows it through MemoryStore.standingFor (#532)",
-          com.integrallis.memory.core.MemoryStore.UNFOLDED_FROM_KEY,
-          "a reinstated version of the folded memory itself, not a restatement of it (#530)");
+  private static final Map<String, String> NOT_A_CITATION = notACitation();
+
+  private static Map<String, String> notACitation() {
+    var keys = new TreeMap<String, String>();
+    keys.put(
+        com.integrallis.memory.core.MemoryStore.SUPERSEDED_BY_KEY,
+        "a version link to the newer version; supersession is the retirement itself");
+    keys.put(
+        com.integrallis.memory.core.MemoryStore.SUPERSEDES_KEY,
+        "a version link to the older version the record replaced, not content it restates");
+    keys.put(Derivation.STALE_SOURCE_KEY, "the cascade's own mark naming sources already retired");
+    keys.put(
+        com.integrallis.memory.core.TaskRevertPlan.REINSTATES_KEY,
+        "a stand-in link; the cascade follows it through MemoryStore.standingFor (#554)");
+    keys.put(
+        com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_FROM_KEY,
+        "a re-key moves the same content; the cascade ignores a re-key by design");
+    keys.put(
+        com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_TO_KEY,
+        "a re-key moves the same content; the cascade ignores a re-key by design");
+    keys.put(
+        com.integrallis.memory.core.MemoryStore.MERGED_INTO_KEY,
+        "a stand-in link; the cascade follows it through MemoryStore.standingFor (#532)");
+    keys.put(
+        com.integrallis.memory.core.MemoryStore.UNFOLDED_FROM_KEY,
+        "a reinstated version of the folded memory itself, not a restatement of it (#530)");
+    var recallMark =
+        "an engine recall mark on a served record (#520), never stored: not a citation";
+    keys.put(com.integrallis.memory.core.MemoryStore.CURRENT_VERSION_KEY, recallMark);
+    keys.put(com.integrallis.memory.core.MemoryStore.CURRENT_VERSION_OF_KEY, recallMark);
+    keys.put(com.integrallis.memory.core.MemoryStore.STALE_SOURCE_RETIRED_KEY, recallMark);
+    keys.put(com.integrallis.memory.core.MemoryStore.STALE_SOURCE_CURRENT_KEY, recallMark);
+    keys.put(com.integrallis.memory.core.MemoryStore.CURRENT_VERSION_OF_SOURCE_KEY, recallMark);
+    keys.put(com.integrallis.memory.core.MemoryStore.CURRENT_VERSION_OF_SOURCE_FOR_KEY, recallMark);
+    return java.util.Collections.unmodifiableMap(keys);
+  }
 
   @Test
   void everyKeyThatNamesARecordIsClassifiedAsACitationOrNot() {
