@@ -209,6 +209,151 @@ class HiddenIdJournalProbeTest {
     }
   }
 
+  /**
+   * Review of #669: a candidate refused as a semantic near-duplicate of a record the reader may not
+   * read journals a REFUSED line about itself. Its detail named the hidden record ({@code semantic
+   * near-duplicate of hidden-1}) with no {@code otherId}, so no filter acted on it and the reader
+   * read the hidden id. The line now names the hidden record as its other id, so the reader is not
+   * shown it.
+   */
+  @Test
+  void aNearDuplicateRefusalOfAHiddenRecordNamesItToNoReaderWhoCannotReadIt() {
+    var lines = new ArrayList<AdmissionJournal.Entry>();
+    try (var memory =
+        Memory.builder()
+            .embedder(EMBEDDER)
+            .admission(
+                com.integrallis.memory.api.admission.AdmissionSettings.defaults()
+                    .withSemanticNearDuplicateRejection(0.5))
+            .build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      var user = Principal.user("dana", "acme");
+      var service = Principal.service("svc", "acme", "dana");
+      memory.remember(
+          user,
+          MemoryRecord.create(
+              "hidden-1",
+              SCOPE,
+              MemoryType.SEMANTIC,
+              "Page the night desk at 415-555-0177.",
+              Map.of("authority", "HUMAN"),
+              Instant.parse("2026-12-01T00:00:00Z")));
+      memory.remember(
+          user,
+          MemoryRecord.create(
+              "near-2",
+              SCOPE,
+              MemoryType.SEMANTIC,
+              "Page the night desk at 415-555-0177 tonight.",
+              Map.of("authority", "HUMAN"),
+              Instant.parse("2026-12-01T00:00:00Z")));
+      assertThat(memory.get(service, SCOPE, "hidden-1")).as("above the clearance").isEmpty();
+      assertThat(lines)
+          .as("the refusal was journalled, naming the hidden record")
+          .anyMatch(
+              line ->
+                  line.recordId().equals("near-2")
+                      && line.outcome() == AdmissionJournal.Outcome.REFUSED
+                      && line.detail().contains("hidden-1"));
+
+      for (var line : memory.journal(service, SCOPE).orElseThrow()) {
+        assertThat(line.toJsonLine())
+            .as("a line the service sees")
+            .doesNotContain("hidden-1")
+            .doesNotContain("near-2")
+            .doesNotContain("night desk");
+      }
+      // The user, who may read hidden-1, still sees the refusal and what it names.
+      assertThat(memory.journal(user, SCOPE).orElseThrow())
+          .anyMatch(
+              line ->
+                  line.recordId().equals("near-2")
+                      && line.otherId().equals(java.util.Optional.of("hidden-1")));
+    }
+  }
+
+  /**
+   * Review of #669, the reader-side guard: a line that names a hidden record only in its detail
+   * (two kinds name several records by design: an accepted proposal's changes, a stale source's
+   * marked sources) is not shown when it is about no record the reader reads, and is shown with the
+   * hidden id withheld when it is about one the reader reads. The lines are written straight into
+   * the journal, so the rule is pinned whatever a writer puts in a detail.
+   */
+  @Test
+  void aRecordNamedOnlyInADetailIsWithheldFromAReaderWhoCannotReadIt() {
+    var lines = new ArrayList<AdmissionJournal.Entry>();
+    try (var memory = Memory.builder().embedder(DISTINCT).build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      var user = Principal.user("dana", "acme");
+      var service = Principal.service("svc", "acme", "dana");
+      memory.remember(
+          user,
+          MemoryRecord.create(
+              "hidden-1",
+              SCOPE,
+              MemoryType.SEMANTIC,
+              "Page the night desk at 415-555-0177.",
+              Map.of("authority", "HUMAN"),
+              Instant.parse("2026-12-01T00:00:00Z")));
+      memory.remember(
+          user,
+          MemoryRecord.create(
+              "open-1",
+              SCOPE,
+              MemoryType.SEMANTIC,
+              "The kettle is in the kitchen.",
+              Map.of("authority", "HUMAN"),
+              Instant.parse("2026-12-01T00:00:00Z")));
+      assertThat(memory.get(service, SCOPE, "hidden-1")).isEmpty();
+      assertThat(memory.get(service, SCOPE, "open-1")).isPresent();
+      var authority =
+          java.util.Optional.of(com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION);
+      lines.add(
+          new AdmissionJournal.Entry(
+              100,
+              Instant.now(),
+              SCOPE.segmentKey(),
+              "(proposal)",
+              AdmissionJournal.Outcome.PROPOSAL_ACCEPTED,
+              java.util.Optional.empty(),
+              java.util.Optional.empty(),
+              java.util.Optional.of("proposal-9"),
+              "accepted by dana: retired hidden-1, kept open-1",
+              authority));
+      lines.add(
+          new AdmissionJournal.Entry(
+              101,
+              Instant.now(),
+              SCOPE.segmentKey(),
+              "open-1",
+              AdmissionJournal.Outcome.STALE_SOURCE,
+              java.util.Optional.empty(),
+              java.util.Optional.empty(),
+              java.util.Optional.of("source-gone"),
+              "source source-gone retired; still current, marked staleSource=hidden-1,source-gone",
+              authority));
+
+      var seen = memory.journal(service, SCOPE).orElseThrow();
+      assertThat(seen).noneMatch(line -> line.recordId().equals("(proposal)"));
+      assertThat(seen)
+          .filteredOn(line -> line.outcome() == AdmissionJournal.Outcome.STALE_SOURCE)
+          .singleElement()
+          .satisfies(
+              line ->
+                  assertThat(line.detail())
+                      .doesNotContain("hidden-1")
+                      .contains(Memory.WITHHELD_ID)
+                      .contains("source-gone"));
+      for (var line : seen) {
+        assertThat(line.toJsonLine()).doesNotContain("hidden-1");
+      }
+      // The user reads hidden-1, so both lines are shown to it as written.
+      assertThat(memory.journal(user, SCOPE).orElseThrow())
+          .anyMatch(line -> line.detail().contains("retired hidden-1"))
+          .anyMatch(line -> line.detail().contains("staleSource=hidden-1"));
+    }
+  }
+
   /** Writes a marker as the user and answers its line's sequence as the service sees it. */
   private static long marker(
       Memory memory, Principal user, Principal service, String id, String text) {

@@ -30,7 +30,19 @@ discloses which ids or what content. A line about a record the reader may not re
 and neither is a line whose own record was not stored (a duplicate, a refused supersession) when
 its `otherId` names a record the reader may not read, since its claim and detail describe that
 record; a line about a record the reader does read shows no `otherId` it may not read
-(`HiddenIdJournalProbeTest`, review of #669). Read-side lines (`ACCESS_DENIED`, `GRANT_USED`,
+(`HiddenIdJournalProbeTest`, review of #669). A line names another record in `otherId`, never in
+its `detail` alone (`JournalDetailIdsConformanceTest`); a semantic near-duplicate refusal names its
+original there. Two kinds of line name several records in their detail by design (a
+`STALE_SOURCE` line's marked sources, a `PROPOSAL_ACCEPTED` line's changes): a stored record the
+reader may not read, named in a detail, hides the line when it is about no record the reader
+reads, and is replaced by `(a record you cannot read)` when it is.
+
+Known disclosures, not yet decided (#683, #684): a `REFUSED` line for a candidate that was never stored (refused
+by write policy, quota or a locked segment) is a line naming no stored memory, so every principal
+of the segment that is not an isolated agent sees it, with the candidate's own `subject` and
+`predicate`, whatever clearance the candidate's content would have needed. Likewise a line whose
+`otherId` names a record that has since been purged is shown as an ordinary line: once the record
+is gone, its id cannot be told from a task, proposal or preview id. Read-side lines (`ACCESS_DENIED`, `GRANT_USED`,
 withheld reads) share the sequence of the last decision and leave no gap (#643), so a probe for an
 id cannot tell a hidden id from an absent one. A reader that can also write can still learn about
 hidden activity: a write takes the next sequence, so writing before and after an event and

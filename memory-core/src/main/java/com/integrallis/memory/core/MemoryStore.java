@@ -1198,7 +1198,12 @@ public final class MemoryStore implements AutoCloseable {
                       + p.reason(),
                   now);
           case AdmissionDecision.Refused r ->
-              entryFor(r.candidate(), AdmissionJournal.Outcome.REFUSED, null, r.reason(), now);
+              entryFor(
+                  r.candidate(),
+                  AdmissionJournal.Outcome.REFUSED,
+                  r.otherId().orElse(null),
+                  r.reason(),
+                  now);
         };
     if (reasserted != null) {
       entry =
@@ -4086,13 +4091,16 @@ public final class MemoryStore implements AutoCloseable {
         }
         if (jaccard(record.content(), candidate.content())
             >= settings.semanticNearDuplicateRejection()) {
+          // The original is the line's other id, so the journal's visibility rules act on it
+          // (review of #669): a reader who may not read it is not shown the refusal.
           return new AdmissionDecision.Refused(
               candidate,
               "semantic near-duplicate of "
                   + record.id()
                   + " (embedding="
                   + neighbour.score()
-                  + ")");
+                  + ")",
+              java.util.Optional.of(record.id()));
         }
       }
     }

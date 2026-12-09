@@ -106,8 +106,31 @@ public sealed interface AdmissionDecision {
    * <p>The one decision that stores nothing new. It is not a loss of raw memory in the sense the
    * other decisions avoid: the write was never the store's to keep, because no one with the
    * authority to write here made it. The refusal itself is journalled.
+   *
+   * @param candidate the refused candidate
+   * @param reason why, for the journal's detail
+   * @param otherId the stored record the refusal names, when its reason names one (a semantic
+   *     near-duplicate's original): journalled as the line's {@code otherId}, so a reader who may
+   *     not read that record is not shown the line (review of #669). A reason never names a record
+   *     that is not here
    */
-  record Refused(MemoryRecord candidate, String reason) implements AdmissionDecision {}
+  record Refused(MemoryRecord candidate, String reason, java.util.Optional<String> otherId)
+      implements AdmissionDecision {
+
+    public Refused {
+      java.util.Objects.requireNonNull(otherId, "otherId");
+    }
+
+    /**
+     * A refusal naming no other record.
+     *
+     * @param candidate the refused candidate
+     * @param reason why
+     */
+    public Refused(MemoryRecord candidate, String reason) {
+      this(candidate, reason, java.util.Optional.empty());
+    }
+  }
 
   /**
    * The candidate contradicts a memory, and its authority may admit here but may not supersede
