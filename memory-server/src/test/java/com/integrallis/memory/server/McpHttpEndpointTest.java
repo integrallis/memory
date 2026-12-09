@@ -130,8 +130,8 @@ class McpHttpEndpointTest {
   private ConfigurableApplicationContext bounded;
   private ConfigurableApplicationContext fair;
 
-  /** Seventeen credentials for the fair-share probe at the default bounds (256, 16 each). */
-  private static final List<CredentialIdentityHttpTest.Entry> CROWD = crowd(17);
+  /** Eighteen credentials for the fair-share probes at the default bounds (256, 16 each). */
+  private static final List<CredentialIdentityHttpTest.Entry> CROWD = crowd(18);
 
   private static List<CredentialIdentityHttpTest.Entry> crowd(int size) {
     var out = new ArrayList<CredentialIdentityHttpTest.Entry>();
@@ -426,6 +426,31 @@ class McpHttpEndpointTest {
     try (var again = connect(bounded, ALICE.token(), "")) {
       assertThat(again.listTools().tools()).isNotEmpty();
     }
+
+    // Slow uploads pin nothing (fourth review of #674). Full, with Alice the one holder above an
+    // equal share; every one of her sessions has a POST whose body never finishes. Were a stalled
+    // upload counted as busy, nobody would be left to close and the newcomer would get 503.
+    var aliceHeld = new ArrayList<String>();
+    for (var i = 0; i < PER_CREDENTIAL; i++) {
+      aliceHeld.add(sessionOf(initialize(bounded, ALICE.token(), "", Map.of())));
+    }
+    sessionOf(initialize(bounded, DAN.token(), "", Map.of()));
+    sessionOf(initialize(bounded, CONNECTOR.token(), "", Map.of()));
+    sessionOf(initialize(bounded, DELEGATE.token(), "?userId=alice", Map.of()));
+    sessionOf(initialize(bounded, GINA.token(), "", Map.of()));
+    assertThat(sessions(bounded, ALICE.token())).isEqualTo(MAX_SESSIONS);
+    var pinned = new ArrayList<Socket>();
+    try {
+      for (var id : aliceHeld) {
+        pinned.add(slowPost(bounded, ALICE.token(), id));
+      }
+      Thread.sleep(500);
+      assertThat(initialize(bounded, BOB.token(), "", Map.of()).statusCode()).isEqualTo(200);
+    } finally {
+      for (var socket : pinned) {
+        socket.close();
+      }
+    }
   }
 
   /**
@@ -435,15 +460,88 @@ class McpHttpEndpointTest {
   @Test
   void aNewcomerGetsASessionWhenTheServerIsFullOfOtherCredentials() throws Exception {
     var token = CROWD.getFirst().token();
+    var held = new ArrayList<List<String>>();
     for (var holder : CROWD.subList(0, 16)) {
+      var ids = new ArrayList<String>();
       for (var i = 0; i < 16; i++) {
-        sessionOf(initialize(fair, holder.token(), "", Map.of()));
+        ids.add(sessionOf(initialize(fair, holder.token(), "", Map.of())));
       }
+      held.add(ids);
     }
     assertThat(sessions(fair, token)).isEqualTo(256);
     var newcomer = sessionOf(initialize(fair, CROWD.get(16).token(), "", Map.of()));
     assertThat(live(fair, CROWD.get(16).token(), "", newcomer)).isEqualTo(200);
     assertThat(sessions(fair, token)).isEqualTo(256);
+
+    // The fourth review's probe. Empty the server, then fill it so the first credential is the one
+    // largest holder (16) and sixteen others hold 15 each, all above an equal share (256/18). The
+    // largest holder keeps every session busy; a newcomer still gets a session from the others.
+    held.get(0).add(newcomer);
+    for (var i = 0; i < 16; i++) {
+      for (var id : held.get(i)) {
+        var owner = i == 0 && id.equals(newcomer) ? CROWD.get(16) : CROWD.get(i);
+        delete(fair, owner.token(), id);
+      }
+    }
+    assertThat(sessions(fair, token)).isZero();
+    var largest = new ArrayList<String>();
+    for (var i = 0; i < 16; i++) {
+      largest.add(sessionOf(initialize(fair, CROWD.getFirst().token(), "", Map.of())));
+    }
+    for (var holder : CROWD.subList(1, 17)) {
+      for (var i = 0; i < 15; i++) {
+        sessionOf(initialize(fair, holder.token(), "", Map.of()));
+      }
+    }
+    assertThat(sessions(fair, token)).isEqualTo(256);
+    var pinned = new ArrayList<Socket>();
+    try {
+      for (var id : largest) {
+        pinned.add(slowPost(fair, CROWD.getFirst().token(), id));
+      }
+      Thread.sleep(500);
+      var another = sessionOf(initialize(fair, CROWD.get(17).token(), "", Map.of()));
+      assertThat(live(fair, CROWD.get(17).token(), "", another)).isEqualTo(200);
+      assertThat(sessions(fair, token)).isEqualTo(256);
+    } finally {
+      for (var socket : pinned) {
+        socket.close();
+      }
+    }
+  }
+
+  /** DELETE of an MCP session, as a client ending it does. */
+  private static void delete(ConfigurableApplicationContext app, String token, String session)
+      throws Exception {
+    var response =
+        HTTP.send(
+            request(app, token, ENDPOINT).header("mcp-session-id", session).DELETE().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(response.statusCode()).as(response.body()).isIn(200, 404);
+  }
+
+  /**
+   * A POST to {@code session} that sends its headers and the start of a body, then stalls: the
+   * server's read of the body blocks until the socket closes.
+   */
+  private static Socket slowPost(ConfigurableApplicationContext app, String token, String session)
+      throws Exception {
+    var socket = new Socket("127.0.0.1", port(app));
+    var head =
+        "POST "
+            + ENDPOINT
+            + " HTTP/1.1\r\nHost: 127.0.0.1:"
+            + port(app)
+            + "\r\nAuthorization: Bearer "
+            + token
+            + "\r\nMcp-Session-Id: "
+            + session
+            + "\r\nContent-Type: application/json\r\nAccept: application/json,"
+            + " text/event-stream\r\nContent-Length: 100000\r\n\r\n{\"jsonrpc\":";
+    var out = socket.getOutputStream();
+    out.write(head.getBytes(StandardCharsets.US_ASCII));
+    out.flush();
+    return socket;
   }
 
   /**

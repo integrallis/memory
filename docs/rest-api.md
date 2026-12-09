@@ -557,9 +557,11 @@ a valid credential is 401 before the MCP transport sees it. Then:
   (default 16); at that cap its own least recently used session is closed, never another
   credential's. `memory.server.mcp.max-sessions` (default 256) bounds the server and is shared
   fairly: when it is full, a newcomer's initialize closes the least recently used idle session of
-  the credential holding the most sessions, if that is more than an equal share (the bound divided
-  by the credentials holding sessions, the newcomer included), and otherwise one of the newcomer's
-  own; only when neither exists is it refused with 503. An `initialize` naming a session is
+  the credential holding the most sessions among those holding more than an equal share (the bound
+  divided by the credentials holding sessions, the newcomer included) that have an idle session,
+  and otherwise one of the newcomer's own; only when neither exists is it refused with 503. A
+  session counts as busy only once a request's body has been read, so a slow upload does not keep
+  it from being closed. An `initialize` naming a session is
   refused with 400 (it would open a second session on that session's transport). A
   session without a request for `memory.server.mcp.session-idle-timeout` (default `30m`) is closed,
   and a reload of the principals file closes every credential-bound session. A client whose
