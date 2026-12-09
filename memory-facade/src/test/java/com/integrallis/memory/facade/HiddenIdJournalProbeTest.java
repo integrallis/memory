@@ -277,7 +277,7 @@ class HiddenIdJournalProbeTest {
    * (two kinds name several records by design: an accepted proposal's changes, a stale source's
    * marked sources) is not shown when it is about no record the reader reads, and is shown with the
    * hidden id withheld when it is about one the reader reads. The lines are written straight into
-   * the journal, so the rule is pinned whatever a writer puts in a detail.
+   * the journal as their writers word them, with the ids each names (#686).
    */
   @Test
   void aRecordNamedOnlyInADetailIsWithheldFromAReaderWhoCannotReadIt() {
@@ -310,46 +310,45 @@ class HiddenIdJournalProbeTest {
           java.util.Optional.of(com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION);
       lines.add(
           new AdmissionJournal.Entry(
-              100,
-              Instant.now(),
-              SCOPE.segmentKey(),
-              "(proposal)",
-              AdmissionJournal.Outcome.PROPOSAL_ACCEPTED,
-              java.util.Optional.empty(),
-              java.util.Optional.empty(),
-              java.util.Optional.of("proposal-9"),
-              "accepted by dana: retired hidden-1, kept open-1",
-              authority));
+                  100,
+                  Instant.now(),
+                  SCOPE.segmentKey(),
+                  "(proposal)",
+                  AdmissionJournal.Outcome.PROPOSAL_ACCEPTED,
+                  java.util.Optional.empty(),
+                  java.util.Optional.empty(),
+                  java.util.Optional.of("proposal-9"),
+                  "proposal proposal-9 accepted by dana at state abc: 2 changes; INVALIDATE hidden-1"
+                      + " invalidated; VERIFY open-1 verified",
+                  authority)
+              .naming(java.util.List.of("hidden-1", "open-1")));
       lines.add(
           new AdmissionJournal.Entry(
-              101,
-              Instant.now(),
-              SCOPE.segmentKey(),
-              "open-1",
-              AdmissionJournal.Outcome.STALE_SOURCE,
-              java.util.Optional.empty(),
-              java.util.Optional.empty(),
-              java.util.Optional.of("source-gone"),
-              "source source-gone retired; still current, marked staleSource=hidden-1,source-gone",
-              authority));
+                  101,
+                  Instant.now(),
+                  SCOPE.segmentKey(),
+                  "open-1",
+                  AdmissionJournal.Outcome.STALE_SOURCE,
+                  java.util.Optional.empty(),
+                  java.util.Optional.empty(),
+                  java.util.Optional.of("source-gone"),
+                  "source source-gone retired (RETRACTED); still current, marked"
+                      + " staleSource=hidden-1,source-gone",
+                  authority)
+              .naming(java.util.List.of("source-gone", "hidden-1")));
 
       var seen = memory.journal(service, SCOPE).orElseThrow();
       assertThat(seen).noneMatch(line -> line.recordId().equals("(proposal)"));
       assertThat(seen)
           .filteredOn(line -> line.outcome() == AdmissionJournal.Outcome.STALE_SOURCE)
           .singleElement()
-          .satisfies(
-              line ->
-                  assertThat(line.detail())
-                      .doesNotContain("hidden-1")
-                      .contains(Memory.WITHHELD_ID)
-                      .contains("source-gone"));
+          .satisfies(line -> assertThat(line.detail()).isEqualTo(Memory.WITHHELD_DETAIL));
       for (var line : seen) {
         assertThat(line.toJsonLine()).doesNotContain("hidden-1");
       }
       // The user reads hidden-1, so both lines are shown to it as written.
       assertThat(memory.journal(user, SCOPE).orElseThrow())
-          .anyMatch(line -> line.detail().contains("retired hidden-1"))
+          .anyMatch(line -> line.detail().contains("INVALIDATE hidden-1"))
           .anyMatch(line -> line.detail().contains("staleSource=hidden-1"));
     }
   }

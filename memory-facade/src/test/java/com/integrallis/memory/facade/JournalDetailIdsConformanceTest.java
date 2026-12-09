@@ -16,6 +16,7 @@
 package com.integrallis.memory.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.memory.api.admission.AdmissionJournal;
 import com.integrallis.memory.api.admission.AdmissionSettings;
@@ -34,12 +35,12 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * Review of #669: a journal line names another record only in {@code otherId}, never in its detail
- * alone. The visibility filters ({@code Memory.visibleLines}) act on {@code recordId} and {@code
- * otherId}; an id that appeared only in the detail passed them, so a reader who may not read a
- * record read its id there ({@code semantic near-duplicate of hidden-1}). Every admission outcome
- * this test can reach is driven, and every id in every line's detail must be the line's {@code
- * recordId} or its {@code otherId}.
+ * Review of #669 and #686: every record a journal line's detail names, other than the line's own,
+ * is in the line's {@code namedIds}, which a journal read checks before it shows the detail ({@code
+ * Memory.visibleLines}); and every line states {@code namedIds}, so none is read as a line from
+ * before #686. Every outcome this test can reach is driven, among them a reassertion of a closed
+ * reading and the derived-source cascade. {@code JournalEntrySitesTest} holds every writer to
+ * stating {@code namedIds} at all.
  */
 class JournalDetailIdsConformanceTest {
 
@@ -114,6 +115,74 @@ class JournalDetailIdsConformanceTest {
       memory.remember(USER, record("rec-b2", "The office is in York.", claim));
       memory.invalidate(USER, SCOPE, "rec-b2", InvalidationReason.RETRACTED);
     }
+    // Possible update: the update gate holds a claim on an incumbent's key without an update
+    // signal (#70); and a conditional replace naming a stale hash (CONFLICT, #686).
+    try (var memory =
+        Memory.builder()
+            .embedder(DISTINCT)
+            .admission(AdmissionSettings.defaults().withUpdateGate(true, 0.5))
+            .build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      var claim = Map.of("subject", "kai", "predicate", "editor");
+      memory.remember(USER, record("rec-d1", "Kai prefers vim.", claim));
+      memory.remember(USER, record("rec-d2", "Kai prefers emacs.", claim));
+      memory.remember(USER, record("rec-e1", "The shed is painted green.", Map.of()));
+      assertThatThrownBy(
+              () ->
+                  memory.supersede(
+                      USER,
+                      SCOPE,
+                      "rec-e1",
+                      "not-the-current-hash",
+                      record("rec-e2", "The shed is painted blue.", Map.of())))
+          .isInstanceOf(com.integrallis.memory.api.admission.StaleWriteException.class);
+    }
+
+    // A reassertion of a closed reading (#686, third review of #689) and the derived-source
+    // cascade, whose lines name records in their details by design.
+    try (var memory =
+        Memory.builder()
+            .embedder(DISTINCT)
+            .clock(
+                java.time.Clock.fixed(
+                    Instant.parse("2026-12-01T12:00:00Z"), java.time.ZoneOffset.UTC))
+            .build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      memory.remember(USER, record("rec-f1", "The gate code changed.", Map.of()));
+      memory.invalidate(USER, SCOPE, "rec-f1", InvalidationReason.RETRACTED);
+      memory.remember(
+          USER,
+          MemoryRecord.create(
+              "rec-f2",
+              SCOPE,
+              MemoryType.SEMANTIC,
+              "The gate code changed.",
+              Map.of("authority", "HUMAN"),
+              Instant.parse("2026-12-02T00:00:00Z")));
+    }
+    for (var policy :
+        List.of(
+            com.integrallis.memory.api.model.DerivedSourcePolicy.FLAG,
+            com.integrallis.memory.api.model.DerivedSourcePolicy.RETIRE_EXCLUSIVE)) {
+      try (var memory = Memory.builder().embedder(DISTINCT).build()) {
+        memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+        memory.engine().derivedSourcePolicy(policy);
+        memory.remember(USER, record("rec-g1", "The van is blue.", Map.of()));
+        memory.remember(
+            USER,
+            record(
+                "rec-g2",
+                "The van is a colour.",
+                Map.of(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, "rec-g1")));
+        memory.remember(
+            USER,
+            record(
+                "rec-g3",
+                "Vehicles have colours.",
+                Map.of(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, "rec-g2")));
+        memory.invalidate(USER, SCOPE, "rec-g1", InvalidationReason.RETRACTED);
+      }
+    }
 
     var outcomes = EnumSet.noneOf(AdmissionJournal.Outcome.class);
     lines.forEach(line -> outcomes.add(line.outcome()));
@@ -124,14 +193,24 @@ class JournalDetailIdsConformanceTest {
             AdmissionJournal.Outcome.NEAR_DUPLICATE,
             AdmissionJournal.Outcome.REFUSED,
             AdmissionJournal.Outcome.SUPERSEDED,
-            AdmissionJournal.Outcome.RETIRED);
+            AdmissionJournal.Outcome.RETIRED,
+            AdmissionJournal.Outcome.POSSIBLE_UPDATE,
+            AdmissionJournal.Outcome.CONFLICT,
+            AdmissionJournal.Outcome.STALE_SOURCE);
+    assertThat(lines)
+        .as("the reassertion and the cascade's retirement were journalled")
+        .anyMatch(line -> line.detail().contains("reasserts closed reading rec-f1"))
+        .anyMatch(line -> line.detail().contains("every source of rec-g2 is retired"));
+    assertThat(lines)
+        .as("every line states the records its detail names (#686)")
+        .allMatch(line -> line.namedIds().isPresent());
 
     var offending = new ArrayList<String>();
     for (var line : lines) {
       var matcher = ID.matcher(line.detail());
       while (matcher.find()) {
         var named = matcher.group();
-        if (!named.equals(line.recordId()) && !line.otherId().filter(named::equals).isPresent()) {
+        if (!named.equals(line.recordId()) && !line.namedIds().orElse(List.of()).contains(named)) {
           offending.add(line.toJsonLine());
         }
       }

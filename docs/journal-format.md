@@ -20,6 +20,7 @@ auditor asks about are journalled too (`GRANT_USED`, `ACCESS_DENIED`, #83).
 | `otherId` | when there is one | the record duplicated, superseded, or replacing this one; for NEAR_DUPLICATE the neighbour, for SUPERSESSION_REFUSED the incumbent left standing |
 | `detail` | yes | a short human-readable reason |
 | `agent` | when there is one | the agent that produced the line (#307): the agent component of the scope the memory, staged memory or task was written under. Journal reads use it under agent privacy ([agent-isolation.md](agent-isolation.md#the-journal)); lines written before it existed carry none |
+| `namedIds` | on lines written since #686 | every stored record id the detail names, joined by U+001F; empty when it names none. Lines written before it carry none, and a v1 reader that predates it skips it |
 
 A reader is shown only the lines it may see ([agent-isolation.md](agent-isolation.md#the-journal)),
 but `seq` is numbered over every line of the segment, so the gaps between the sequences a reader
@@ -31,11 +32,18 @@ and neither is a line whose own record was not stored (a duplicate, a refused su
 its `otherId` names a record the reader may not read, since its claim and detail describe that
 record; a line about a record the reader does read shows no `otherId` it may not read
 (`HiddenIdJournalProbeTest`, review of #669). A line names another record in `otherId`, never in
-its `detail` alone (`JournalDetailIdsConformanceTest`); a semantic near-duplicate refusal names its
-original there. Two kinds of line name several records in their detail by design (a
-`STALE_SOURCE` line's marked sources, a `PROPOSAL_ACCEPTED` line's changes): a stored record the
-reader may not read, named in a detail, hides the line when it is about no record the reader
-reads, and is replaced by `(a record you cannot read)` when it is.
+its `detail` alone; a semantic near-duplicate refusal names its original there. Every line also
+states in `namedIds` the stored records its detail names, `otherId` included when the detail
+repeats it (#686): a `STALE_SOURCE` line's marked sources, a `PROPOSAL_ACCEPTED` line's changes, a
+reassertion's closed reading, a task revert's records. A journal read checks those ids, never the
+detail text. When one is a record the reader may not read, the line is not shown if it is about no
+record the reader reads, and otherwise is shown with its detail replaced by `detail withheld: names
+a record you cannot read` (`JournalNamedIdsTest`, `JournalDetailIdsConformanceTest`; every writer
+states `namedIds`, `JournalEntrySitesTest`). A line written before `namedIds` existed does not say
+what its detail names: its detail is shown as written to a reader who may read every record of the
+segment, and replaced so for every other reader. A caller's own words in a detail (an
+invalidation's reason or reference) are not read for ids: they name only what their author already
+knew.
 
 Known disclosures, not yet decided (#683, #684): a `REFUSED` line for a candidate that was never stored (refused
 by write policy, quota or a locked segment) is a line naming no stored memory, so every principal
@@ -66,7 +74,10 @@ characters of the construction's fingerprint, and the fields that changed (`docs
 A `PROPOSAL_ACCEPTED` line (#29) follows the lines an accepted dreaming proposal's changes wrote on
 their own paths. Its `recordId` is `(proposal)`, its `otherId` the proposal id, its authority
 `CONSOLIDATION`, and its detail names who accepted it, the state hash it was accepted at, and what
-each change did. A rejected proposal writes no line (`docs/dreaming.md`).
+each change did. A rejected proposal writes no line (`docs/dreaming.md`). One whose changes stopped
+partway writes a line saying `PARTIALLY accepted`, how many changes were applied, and the kind of
+exception the failing change threw; its message, which may name any record, is handed to the caller
+that accepted and is not journalled (#686).
 
 A settled task scope (#292, [task-scopes.md](task-scopes.md)) writes one `TASK_SETTLED` line:
 `recordId` `(task)`, `otherId` the task id, the authority the settlement carried (the success's, or

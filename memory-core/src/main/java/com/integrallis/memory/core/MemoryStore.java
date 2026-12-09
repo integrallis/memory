@@ -1190,20 +1190,21 @@ public final class MemoryStore implements AutoCloseable {
         }
         journalling.record(
             new AdmissionJournal.Entry(
-                nextSequence(scope),
-                now,
-                segment,
-                "(construction)",
-                AdmissionJournal.Outcome.CONSTRUCTED,
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                "revision "
-                    + revision.number()
-                    + " construction "
-                    + current.fingerprint().substring(0, 12)
-                    + "; "
-                    + changed));
+                    nextSequence(scope),
+                    now,
+                    segment,
+                    "(construction)",
+                    AdmissionJournal.Outcome.CONSTRUCTED,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    "revision "
+                        + revision.number()
+                        + " construction "
+                        + current.fingerprint().substring(0, 12)
+                        + "; "
+                        + changed)
+                .naming(List.of()));
       }
     }
   }
@@ -1251,42 +1252,48 @@ public final class MemoryStore implements AutoCloseable {
     var entry =
         switch (decision) {
           case AdmissionDecision.Admitted a ->
-              entryFor(a.candidate(), AdmissionJournal.Outcome.ADMITTED, null, "stored", now);
+              entryFor(
+                  a.candidate(), AdmissionJournal.Outcome.ADMITTED, null, "stored", now, List.of());
           case AdmissionDecision.ExactDuplicate d ->
               entryFor(
                   d.candidate(),
                   AdmissionJournal.Outcome.EXACT_DUPLICATE,
                   d.existingId(),
                   "identical content already stored",
-                  now);
+                  now,
+                  List.of());
           case AdmissionDecision.NearDuplicate d ->
               entryFor(
                   d.candidate(),
                   AdmissionJournal.Outcome.NEAR_DUPLICATE,
                   d.existingId(),
                   "similarity " + String.format("%.3f", d.similarity()),
-                  now);
+                  now,
+                  List.of());
           case AdmissionDecision.Contradicts c ->
               entryFor(
                   c.candidate(),
                   AdmissionJournal.Outcome.SUPERSEDED,
                   c.invalidatedId(),
                   "later claim bounded the earlier one",
-                  now);
+                  now,
+                  List.of());
           case AdmissionDecision.ContradictsUntrusted c ->
               entryFor(
                   c.candidate(),
                   AdmissionJournal.Outcome.SUPERSESSION_REFUSED,
                   c.unseatedId(),
                   "candidate less trusted than the incumbent",
-                  now);
+                  now,
+                  List.of());
           case AdmissionDecision.SupersessionDenied d ->
               entryFor(
                   d.candidate(),
                   AdmissionJournal.Outcome.SUPERSESSION_REFUSED,
                   d.unseatedId(),
                   "authority " + d.deniedAuthority() + " may not supersede in this scope",
-                  now);
+                  now,
+                  List.of());
           case AdmissionDecision.PossibleUpdate p ->
               entryFor(
                   p.candidate(),
@@ -1296,50 +1303,61 @@ public final class MemoryStore implements AutoCloseable {
                       + String.format("%.3f", p.similarity())
                       + "): "
                       + p.reason(),
-                  now);
+                  now,
+                  List.of());
           case AdmissionDecision.Refused r ->
               entryFor(
                   r.candidate(),
                   AdmissionJournal.Outcome.REFUSED,
                   r.otherId().orElse(null),
                   r.reason(),
-                  now);
+                  now,
+                  // A refusal's reason may repeat the record it names (a near duplicate's
+                  // original).
+                  r.otherId().map(List::of).orElse(List.of()));
         };
     if (reasserted != null) {
       entry =
           new AdmissionJournal.Entry(
-              entry.sequence(),
-              entry.at(),
-              entry.scope(),
-              entry.recordId(),
-              entry.outcome(),
-              entry.subject(),
-              entry.predicate(),
-              entry.otherId(),
-              entry.detail() + "; reasserts closed reading " + reasserted,
-              entry.authority());
+                  entry.sequence(),
+                  entry.at(),
+                  entry.scope(),
+                  entry.recordId(),
+                  entry.outcome(),
+                  entry.subject(),
+                  entry.predicate(),
+                  entry.otherId(),
+                  entry.detail() + "; reasserts closed reading " + reasserted,
+                  entry.authority())
+              .naming(union(entry.namedIds().orElse(List.of()), List.of(reasserted)));
     }
     current.record(entry);
   }
 
+  /**
+   * A line about {@code record}. {@code named} is every other record id the detail names (#686):
+   * each writer states it, so a journal read checks ids, never the text.
+   */
   private AdmissionJournal.Entry entryFor(
       MemoryRecord record,
       AdmissionJournal.Outcome outcome,
       String otherId,
       String detail,
-      Instant now) {
+      Instant now,
+      List<String> named) {
     return new AdmissionJournal.Entry(
-        nextSequence(record.scope()),
-        now,
-        record.scope().segmentKey(),
-        record.id(),
-        outcome,
-        java.util.Optional.ofNullable(record.metadata().get("subject")),
-        java.util.Optional.ofNullable(record.metadata().get("predicate")),
-        java.util.Optional.ofNullable(otherId),
-        detail,
-        authorityOf(record),
-        record.scope().agentId());
+            nextSequence(record.scope()),
+            now,
+            record.scope().segmentKey(),
+            record.id(),
+            outcome,
+            java.util.Optional.ofNullable(record.metadata().get("subject")),
+            java.util.Optional.ofNullable(record.metadata().get("predicate")),
+            java.util.Optional.ofNullable(otherId),
+            detail,
+            authorityOf(record),
+            record.scope().agentId())
+        .naming(named);
   }
 
   /**
@@ -2198,7 +2216,8 @@ public final class MemoryStore implements AutoCloseable {
               named.id(),
               "derived memory kept current although every source is retired: " + refusal,
               com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
-              at);
+              at,
+              List.of());
         }
         flagDerived(derived, named.id(), reasons, at, new java.util.HashSet<>());
       }
@@ -2565,7 +2584,8 @@ public final class MemoryStore implements AutoCloseable {
                         turnId,
                         "summary kept current although a folded turn was forgotten: " + refusal,
                         com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
-                        at);
+                        at,
+                        List.of());
                     flagDerived(record, turnId, "FORGOTTEN", at, new java.util.HashSet<>());
                     flagged.add(record.id());
                     continue;
@@ -2596,7 +2616,8 @@ public final class MemoryStore implements AutoCloseable {
                         turnId,
                         "memory kept current although no supporting turn is left: " + refusal,
                         com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
-                        at);
+                        at,
+                        List.of());
                   }
                   flagDerived(record, turnId, "FORGOTTEN", at, new java.util.HashSet<>());
                   flagged.add(record.id());
@@ -2762,7 +2783,8 @@ public final class MemoryStore implements AutoCloseable {
           held.id(),
           detail,
           authority.orElse(com.integrallis.memory.api.provenance.WriteAuthority.AGENT),
-          at);
+          at,
+          List.of());
       return true;
     }
   }
@@ -3281,7 +3303,8 @@ public final class MemoryStore implements AutoCloseable {
             + turnId
             + " was forgotten",
         com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
-        at);
+        at,
+        List.of(folded.id(), summary.id()));
     return version.id();
   }
 
@@ -3307,7 +3330,8 @@ public final class MemoryStore implements AutoCloseable {
             + turnId
             + ")",
         com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
-        at);
+        at,
+        List.of());
     closeStaleItems(derived, "no supporting session turn left; retired by SOURCE_RETIRED", at);
     noteCascaded(derived.id());
   }
@@ -3338,7 +3362,8 @@ public final class MemoryStore implements AutoCloseable {
             + reasons
             + ")",
         com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
-        at);
+        at,
+        List.of(source.id()));
     closeStaleItems(derived, "every source retired; retired by SOURCE_RETIRED", at);
     noteCascaded(derived.id());
   }
@@ -3379,7 +3404,8 @@ public final class MemoryStore implements AutoCloseable {
               + "); still current, marked staleSource="
               + String.join(",", marked),
           com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
-          at);
+          at,
+          union(List.of(sourceId), marked));
       raiseStaleItem(flagged, sourceId, reasons, at);
       noteCascaded(derived.id());
     }
@@ -3556,7 +3582,8 @@ public final class MemoryStore implements AutoCloseable {
                 AdmissionJournal.Outcome.ADMITTED,
                 null,
                 "direct write (no admission checks)",
-                record.validity().recordedAt()));
+                record.validity().recordedAt(),
+                List.of()));
       }
     }
   }
@@ -5176,7 +5203,8 @@ public final class MemoryStore implements AutoCloseable {
                 + ", current "
                 + fingerprint,
             authority,
-            now);
+            now,
+            List.of());
         throw new StaleWriteException(plan.id(), plan.fingerprint(), fingerprint, null);
       }
       requireMayRekey(scope, plan.id(), authority, now);
@@ -5266,14 +5294,16 @@ public final class MemoryStore implements AutoCloseable {
             replacement.id(),
             "re-keyed by " + detail,
             authority,
-            now);
+            now,
+            List.of());
         journalConsolidation(
             replacement,
             AdmissionJournal.Outcome.ADMITTED,
             old.id(),
             "re-keyed by " + detail,
             authority,
-            now);
+            now,
+            List.of());
       }
       for (var pair : fired) {
         journalConsolidation(
@@ -5284,7 +5314,8 @@ public final class MemoryStore implements AutoCloseable {
                 + plan.id()
                 + ": later claim bounded the earlier one under the merged key",
             authority,
-            now);
+            now,
+            List.of());
       }
       return new com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.Outcome(
           plan.id(), versions, fired.size());
@@ -5385,9 +5416,21 @@ public final class MemoryStore implements AutoCloseable {
         versions.put(version.id(), restored.id());
         var detail = "predicate consolidation " + planId + " reverted";
         journalConsolidation(
-            version, AdmissionJournal.Outcome.RETIRED, restored.id(), detail, authority, now);
+            version,
+            AdmissionJournal.Outcome.RETIRED,
+            restored.id(),
+            detail,
+            authority,
+            now,
+            List.of());
         journalConsolidation(
-            restored, AdmissionJournal.Outcome.ADMITTED, version.id(), detail, authority, now);
+            restored,
+            AdmissionJournal.Outcome.ADMITTED,
+            version.id(),
+            detail,
+            authority,
+            now,
+            List.of());
       }
       commitIndexes();
       return new com.integrallis.memory.core.consolidation.PredicateConsolidationPlan.Outcome(
@@ -5482,18 +5525,21 @@ public final class MemoryStore implements AutoCloseable {
           null,
           refusal,
           authority,
-          now);
+          now,
+          List.of());
       throw new IllegalStateException(refusal);
     }
   }
 
+  /** A line about {@code record}; {@code named} is every other record id the detail names. */
   private void journalConsolidation(
       MemoryRecord record,
       AdmissionJournal.Outcome outcome,
       String otherId,
       String detail,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
-      Instant now) {
+      Instant now,
+      List<String> named) {
     journalConsolidation(
         record.scope(),
         record.id(),
@@ -5503,7 +5549,8 @@ public final class MemoryStore implements AutoCloseable {
         otherId,
         detail,
         authority,
-        now);
+        now,
+        named);
   }
 
   private void journalConsolidation(
@@ -5515,23 +5562,25 @@ public final class MemoryStore implements AutoCloseable {
       String otherId,
       String detail,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
-      Instant now) {
+      Instant now,
+      List<String> named) {
     var current = journal;
     if (current == null) {
       return;
     }
     current.record(
         new AdmissionJournal.Entry(
-            nextSequence(scope),
-            now,
-            scope.segmentKey(),
-            id,
-            outcome,
-            Optional.ofNullable(subject),
-            Optional.ofNullable(predicate),
-            Optional.ofNullable(otherId),
-            detail,
-            Optional.ofNullable(authority)));
+                nextSequence(scope),
+                now,
+                scope.segmentKey(),
+                id,
+                outcome,
+                Optional.ofNullable(subject),
+                Optional.ofNullable(predicate),
+                Optional.ofNullable(otherId),
+                detail,
+                Optional.ofNullable(authority))
+            .naming(named));
   }
 
   /**
@@ -5622,7 +5671,8 @@ public final class MemoryStore implements AutoCloseable {
                 AdmissionJournal.Outcome.RETIRED,
                 null,
                 "retired by " + claim.reason() + " (writer " + claim.writerId() + ")",
-                claim.recordedAt()));
+                claim.recordedAt(),
+                List.of()));
       }
       cascadeRetiredSources();
       return true;
@@ -5736,7 +5786,8 @@ public final class MemoryStore implements AutoCloseable {
             null,
             "task revert by " + by + " refused: the segment moved since the dry run",
             authority,
-            now);
+            now,
+            List.of());
         throw new TaskRevertPlan.StaleException(fingerprint, plan.fingerprint());
       }
       if (plan.isEmpty()) {
@@ -5752,7 +5803,9 @@ public final class MemoryStore implements AutoCloseable {
             null,
             "task revert by " + by + " refused: " + refusal,
             authority,
-            now);
+            now,
+            // The refusal may name the HUMAN-written record it would not retire.
+            plan.retire());
         throw new TaskRevertPlan.RefusedException(refusal);
       }
       var cause = "task revert " + revertId + " by " + by;
@@ -5785,7 +5838,8 @@ public final class MemoryStore implements AutoCloseable {
                     ? ""
                     : "; review " + String.join(", ", withdrawn) + " withdrawn"),
             authority,
-            now);
+            now,
+            List.of());
       }
       var restored = new ArrayList<TaskRevertPlan.Restored>();
       var restoredIds = new java.util.HashMap<String, String>();
@@ -5815,7 +5869,8 @@ public final class MemoryStore implements AutoCloseable {
             version.id(),
             cause + ": reinstated as " + version.id(),
             authority,
-            now);
+            now,
+            List.of(version.id()));
         journalRevert(
             version,
             AdmissionJournal.Outcome.ADMITTED,
@@ -5826,7 +5881,8 @@ public final class MemoryStore implements AutoCloseable {
                 + ", superseded by task write "
                 + reinstatement.supersededBy(),
             authority,
-            now);
+            now,
+            List.of(original.id(), reinstatement.supersededBy()));
       }
       var items = new ArrayList<String>();
       settleReinstated(segment, plan, records, restoredIds, by, cause, authority, now, items);
@@ -5879,7 +5935,8 @@ public final class MemoryStore implements AutoCloseable {
             held.kind() == TaskRevertPlan.Held.Kind.PINNED ? null : held.recordId(),
             cause + ": " + held.reason() + "; review " + item.id(),
             authority,
-            now);
+            now,
+            held.named());
       }
       commitIndexes();
       cascadeRetiredSources();
@@ -5928,24 +5985,26 @@ public final class MemoryStore implements AutoCloseable {
       String otherId,
       String detail,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
-      Instant now) {
+      Instant now,
+      List<String> named) {
     var current = journal;
     if (current == null) {
       return;
     }
     current.record(
         new AdmissionJournal.Entry(
-            nextSequence(record.scope()),
-            now,
-            record.scope().segmentKey(),
-            record.id(),
-            outcome,
-            Optional.ofNullable(record.metadata().get("subject")),
-            Optional.ofNullable(record.metadata().get("predicate")),
-            Optional.ofNullable(otherId),
-            detail,
-            Optional.ofNullable(authority),
-            record.scope().agentId()));
+                nextSequence(record.scope()),
+                now,
+                record.scope().segmentKey(),
+                record.id(),
+                outcome,
+                Optional.ofNullable(record.metadata().get("subject")),
+                Optional.ofNullable(record.metadata().get("predicate")),
+                Optional.ofNullable(otherId),
+                detail,
+                Optional.ofNullable(authority),
+                record.scope().agentId())
+            .naming(named));
   }
 
   /** A revert's journal line naming no stored record (a refusal or a conflict). */
@@ -5957,8 +6016,10 @@ public final class MemoryStore implements AutoCloseable {
       String subject,
       String detail,
       com.integrallis.memory.api.provenance.WriteAuthority authority,
-      Instant now) {
-    journalConsolidation(segment, id, subject, null, outcome, otherId, detail, authority, now);
+      Instant now,
+      List<String> named) {
+    journalConsolidation(
+        segment, id, subject, null, outcome, otherId, detail, authority, now, named);
   }
 
   /**
@@ -6062,7 +6123,8 @@ public final class MemoryStore implements AutoCloseable {
                 earlierId,
                 cause + ": " + lateId + " and " + earlierId + " settled as admission would have",
                 authority,
-                now);
+                now,
+                List.of(earlierId));
             continue;
           }
           var item =
@@ -6092,7 +6154,8 @@ public final class MemoryStore implements AutoCloseable {
               earlierId,
               cause + ": " + item.evidence() + "; review " + item.id(),
               authority,
-              now);
+              now,
+              List.of(earlierId));
         }
       }
     }
@@ -6353,7 +6416,8 @@ public final class MemoryStore implements AutoCloseable {
                 AdmissionJournal.Outcome.RETIRED,
                 successorId,
                 "superseded by " + successorId + " (writer " + writerId + ")",
-                now));
+                now,
+                List.of(successorId)));
       }
       cascadeRetiredSources();
       if (openDuplicate != null) {
@@ -6426,7 +6490,8 @@ public final class MemoryStore implements AutoCloseable {
                         + " is above the survivor's "
                         + survivorTrust),
             com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
-            claim.recordedAt());
+            claim.recordedAt(),
+            List.of());
         return false;
       }
       var closed =
@@ -6444,7 +6509,8 @@ public final class MemoryStore implements AutoCloseable {
                 AdmissionJournal.Outcome.RETIRED,
                 survivorId,
                 "superseded by " + survivorId + " (writer " + claim.writerId() + ")",
-                claim.recordedAt()));
+                claim.recordedAt(),
+                List.of(survivorId)));
       }
       cascadeRetiredSources();
       return true;
@@ -6533,7 +6599,8 @@ public final class MemoryStore implements AutoCloseable {
             null,
             reason + " by " + writerId + " refused: " + refusal,
             authority,
-            now);
+            now,
+            List.of());
         return refusal;
       }
       invalidate(scope, id, InvalidationClaim.of(now, reason, writerId, now));
@@ -6587,7 +6654,8 @@ public final class MemoryStore implements AutoCloseable {
           null,
           "edit by " + writerId + " refused: " + refusal,
           authority,
-          now);
+          now,
+          List.of());
       return refusal;
     }
   }
@@ -6637,18 +6705,19 @@ public final class MemoryStore implements AutoCloseable {
       var subjectOf = attempted != null ? attempted : current;
       journalling.record(
           new AdmissionJournal.Entry(
-              nextSequence(scope),
-              now,
-              scope.segmentKey(),
-              id,
-              AdmissionJournal.Outcome.CONFLICT,
-              java.util.Optional.ofNullable(current.metadata().get("subject")),
-              java.util.Optional.ofNullable(current.metadata().get("predicate")),
-              java.util.Optional.ofNullable(live ? head.id() : null),
-              "expected "
-                  + expectedHash
-                  + (live ? ", current " + head.contentHash() : ", memory retired"),
-              authorityOf(subjectOf)));
+                  nextSequence(scope),
+                  now,
+                  scope.segmentKey(),
+                  id,
+                  AdmissionJournal.Outcome.CONFLICT,
+                  java.util.Optional.ofNullable(current.metadata().get("subject")),
+                  java.util.Optional.ofNullable(current.metadata().get("predicate")),
+                  java.util.Optional.ofNullable(live ? head.id() : null),
+                  "expected "
+                      + expectedHash
+                      + (live ? ", current " + head.contentHash() : ", memory retired"),
+                  authorityOf(subjectOf))
+              .naming(List.of()));
     }
     throw stale;
   }
@@ -6741,35 +6810,37 @@ public final class MemoryStore implements AutoCloseable {
         var record = matching.stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow();
         current.record(
             new AdmissionJournal.Entry(
-                nextSequence(scope),
-                event.recordedAt(),
-                scope.segmentKey(),
-                id,
-                AdmissionJournal.Outcome.RETIRED,
-                java.util.Optional.ofNullable(record.metadata().get("subject")),
-                java.util.Optional.ofNullable(record.metadata().get("predicate")),
-                java.util.Optional.empty(),
-                "closed by " + cause,
-                java.util.Optional.of(event.authority())));
+                    nextSequence(scope),
+                    event.recordedAt(),
+                    scope.segmentKey(),
+                    id,
+                    AdmissionJournal.Outcome.RETIRED,
+                    java.util.Optional.ofNullable(record.metadata().get("subject")),
+                    java.util.Optional.ofNullable(record.metadata().get("predicate")),
+                    java.util.Optional.empty(),
+                    "closed by " + cause,
+                    java.util.Optional.of(event.authority()))
+                .naming(List.of()));
       }
       if (closed.isEmpty()) {
         current.record(
             new AdmissionJournal.Entry(
-                nextSequence(scope),
-                event.recordedAt(),
-                scope.segmentKey(),
-                "(event)",
-                AdmissionJournal.Outcome.EVENT_NO_MATCH,
-                java.util.Optional.of(event.subject()),
-                java.util.Optional.empty(),
-                java.util.Optional.empty(),
-                "no open claim of "
-                    + event.subject()
-                    + " matches "
-                    + event.predicatePattern()
-                    + "; "
-                    + cause,
-                java.util.Optional.of(event.authority())));
+                    nextSequence(scope),
+                    event.recordedAt(),
+                    scope.segmentKey(),
+                    "(event)",
+                    AdmissionJournal.Outcome.EVENT_NO_MATCH,
+                    java.util.Optional.of(event.subject()),
+                    java.util.Optional.empty(),
+                    java.util.Optional.empty(),
+                    "no open claim of "
+                        + event.subject()
+                        + " matches "
+                        + event.predicatePattern()
+                        + "; "
+                        + cause,
+                    java.util.Optional.of(event.authority()))
+                .naming(List.of()));
       }
     }
   }
@@ -6805,16 +6876,17 @@ public final class MemoryStore implements AutoCloseable {
       if (current != null) {
         current.record(
             new AdmissionJournal.Entry(
-                nextSequence(scope),
-                claim.recordedAt(),
-                scope.segmentKey(),
-                id,
-                AdmissionJournal.Outcome.RETIRED,
-                java.util.Optional.ofNullable(record.get().metadata().get("subject")),
-                java.util.Optional.ofNullable(record.get().metadata().get("predicate")),
-                java.util.Optional.empty(),
-                detail,
-                java.util.Optional.ofNullable(authority)));
+                    nextSequence(scope),
+                    claim.recordedAt(),
+                    scope.segmentKey(),
+                    id,
+                    AdmissionJournal.Outcome.RETIRED,
+                    java.util.Optional.ofNullable(record.get().metadata().get("subject")),
+                    java.util.Optional.ofNullable(record.get().metadata().get("predicate")),
+                    java.util.Optional.empty(),
+                    detail,
+                    java.util.Optional.ofNullable(authority))
+                .naming(List.of()));
       }
       cascadeRetiredSources();
       return true;
@@ -6860,7 +6932,8 @@ public final class MemoryStore implements AutoCloseable {
             null,
             operation + " refused: " + refusal,
             authority.get(),
-            now);
+            now,
+            List.of());
       }
     }
     return refusal;
@@ -6985,7 +7058,8 @@ public final class MemoryStore implements AutoCloseable {
           replacementId,
           detail,
           com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
-          claim.recordedAt());
+          claim.recordedAt(),
+          List.of());
       return kept;
     }
   }
@@ -7059,7 +7133,8 @@ public final class MemoryStore implements AutoCloseable {
               replacementId,
               detail,
               com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION,
-              claim.recordedAt());
+              claim.recordedAt(),
+              List.of());
         }
         outcomes.put(id, kept);
       }
@@ -7124,7 +7199,8 @@ public final class MemoryStore implements AutoCloseable {
               AdmissionJournal.Outcome.RETIRED,
               replacementId,
               "retired by " + claim.reason() + " (writer " + claim.writerId() + ")",
-              claim.recordedAt()));
+              claim.recordedAt(),
+              List.of()));
     }
     cascadeRetiredSources();
   }
@@ -7183,16 +7259,17 @@ public final class MemoryStore implements AutoCloseable {
       }
       current.record(
           new AdmissionJournal.Entry(
-              nextSequence(scope),
-              now,
-              scope.segmentKey(),
-              FORGET_LINE,
-              outcome,
-              java.util.Optional.empty(),
-              java.util.Optional.empty(),
-              java.util.Optional.of(previewId),
-              detail,
-              java.util.Optional.ofNullable(authority)));
+                  nextSequence(scope),
+                  now,
+                  scope.segmentKey(),
+                  FORGET_LINE,
+                  outcome,
+                  java.util.Optional.empty(),
+                  java.util.Optional.empty(),
+                  java.util.Optional.of(previewId),
+                  detail,
+                  java.util.Optional.ofNullable(authority))
+              .naming(List.of()));
     }
   }
 
@@ -7297,7 +7374,7 @@ public final class MemoryStore implements AutoCloseable {
    * accepted it and what it changed. A no-op when no journal is installed.
    */
   public void journalProposalAccepted(
-      MemoryScope scope, String proposalId, String detail, Instant now) {
+      MemoryScope scope, String proposalId, String detail, Instant now, List<String> named) {
     Objects.requireNonNull(proposalId, "proposalId");
     Objects.requireNonNull(detail, "detail");
     synchronized (writeLock) {
@@ -7307,17 +7384,18 @@ public final class MemoryStore implements AutoCloseable {
       }
       current.record(
           new AdmissionJournal.Entry(
-              nextSequence(scope),
-              now,
-              scope.segmentKey(),
-              PROPOSAL_LINE,
-              AdmissionJournal.Outcome.PROPOSAL_ACCEPTED,
-              java.util.Optional.empty(),
-              java.util.Optional.empty(),
-              java.util.Optional.of(proposalId),
-              detail,
-              java.util.Optional.of(
-                  com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION)));
+                  nextSequence(scope),
+                  now,
+                  scope.segmentKey(),
+                  PROPOSAL_LINE,
+                  AdmissionJournal.Outcome.PROPOSAL_ACCEPTED,
+                  java.util.Optional.empty(),
+                  java.util.Optional.empty(),
+                  java.util.Optional.of(proposalId),
+                  detail,
+                  java.util.Optional.of(
+                      com.integrallis.memory.api.provenance.WriteAuthority.CONSOLIDATION))
+              .naming(named));
     }
   }
 
@@ -7336,7 +7414,8 @@ public final class MemoryStore implements AutoCloseable {
       if (current == null) {
         return;
       }
-      current.record(entryFor(staged, AdmissionJournal.Outcome.RETIRED, null, detail, now));
+      current.record(
+          entryFor(staged, AdmissionJournal.Outcome.RETIRED, null, detail, now, List.of()));
     }
   }
 
@@ -7366,17 +7445,18 @@ public final class MemoryStore implements AutoCloseable {
       }
       current.record(
           new AdmissionJournal.Entry(
-              nextSequence(scope),
-              now,
-              scope.segmentKey(),
-              TASK_LINE,
-              AdmissionJournal.Outcome.TASK_SETTLED,
-              java.util.Optional.empty(),
-              java.util.Optional.empty(),
-              java.util.Optional.of(taskId),
-              detail,
-              java.util.Optional.ofNullable(authority),
-              scope.agentId()));
+                  nextSequence(scope),
+                  now,
+                  scope.segmentKey(),
+                  TASK_LINE,
+                  AdmissionJournal.Outcome.TASK_SETTLED,
+                  java.util.Optional.empty(),
+                  java.util.Optional.empty(),
+                  java.util.Optional.of(taskId),
+                  detail,
+                  java.util.Optional.ofNullable(authority),
+                  scope.agentId())
+              .naming(List.of()));
     }
   }
 
@@ -7501,16 +7581,17 @@ public final class MemoryStore implements AutoCloseable {
     }
     current.record(
         new AdmissionJournal.Entry(
-            readSequence(scope),
-            now,
-            scope.segmentKey(),
-            "(read)",
-            outcome,
-            java.util.Optional.empty(),
-            java.util.Optional.empty(),
-            java.util.Optional.ofNullable(namedId),
-            detail,
-            java.util.Optional.ofNullable(authority)));
+                readSequence(scope),
+                now,
+                scope.segmentKey(),
+                "(read)",
+                outcome,
+                java.util.Optional.empty(),
+                java.util.Optional.empty(),
+                java.util.Optional.ofNullable(namedId),
+                detail,
+                java.util.Optional.ofNullable(authority))
+            .naming(List.of()));
   }
 
   /** Queues a conflict admission left standing (#84). Called under the write lock. */
@@ -7628,7 +7709,9 @@ public final class MemoryStore implements AutoCloseable {
                 AdmissionJournal.Outcome.ADMITTED,
                 null,
                 "held for review " + item.id() + " (" + item.evidence() + ")",
-                now));
+                now,
+                // The evidence names what the record was inferred from.
+                item.derivedFrom()));
       }
     }
     return item;
@@ -7974,16 +8057,17 @@ public final class MemoryStore implements AutoCloseable {
       if (current != null) {
         current.record(
             new AdmissionJournal.Entry(
-                nextSequence(scope),
-                now,
-                scope.segmentKey(),
-                journalled.id(),
-                outcome,
-                java.util.Optional.ofNullable(journalled.metadata().get("subject")),
-                java.util.Optional.ofNullable(journalled.metadata().get("predicate")),
-                java.util.Optional.ofNullable(otherId),
-                cause,
-                java.util.Optional.of(authority)));
+                    nextSequence(scope),
+                    now,
+                    scope.segmentKey(),
+                    journalled.id(),
+                    outcome,
+                    java.util.Optional.ofNullable(journalled.metadata().get("subject")),
+                    java.util.Optional.ofNullable(journalled.metadata().get("predicate")),
+                    java.util.Optional.ofNullable(otherId),
+                    cause,
+                    java.util.Optional.of(authority))
+                .naming(List.of()));
       }
       cascadeRetiredSources();
       return resolved;
@@ -8025,7 +8109,8 @@ public final class MemoryStore implements AutoCloseable {
           item.incumbentId().orElse(null),
           cause + " refused: " + refusal,
           authority,
-          now);
+          now,
+          List.of());
       throw new com.integrallis.memory.api.review.ResolutionRefusedException(refusal);
     }
   }
@@ -8077,7 +8162,8 @@ public final class MemoryStore implements AutoCloseable {
         item.incumbentId().orElse(null),
         cause + " refused: " + refusal,
         authority,
-        now);
+        now,
+        List.of());
     throw new com.integrallis.memory.api.review.ResolutionRefusedException(refusal);
   }
 
@@ -9655,7 +9741,8 @@ public final class MemoryStore implements AutoCloseable {
                     + " at "
                     + verification.at()
                     + verification.note().map(note -> "; " + note).orElse(""),
-                verification.at()));
+                verification.at(),
+                List.of()));
       }
     }
     return Optional.of(updated);
@@ -9739,7 +9826,8 @@ public final class MemoryStore implements AutoCloseable {
                     + " as "
                     + verification.conferred().declared()
                     + verification.note().map(note -> "; " + note).orElse(""),
-                verification.at()));
+                verification.at(),
+                List.of()));
       }
       return Optional.of(updated);
     }
@@ -10036,15 +10124,16 @@ public final class MemoryStore implements AutoCloseable {
                 ? "; journal lines naming this segment hidden, removed by the purge pass"
                 : "; JOURNAL CANNOT REDACT -- entries naming this segment remain");
     return new AdmissionJournal.Entry(
-        nextSequence(segment),
-        at,
-        segment.segmentKey(),
-        requestId,
-        AdmissionJournal.Outcome.EXCISED,
-        java.util.Optional.empty(),
-        java.util.Optional.empty(),
-        java.util.Optional.empty(),
-        detail);
+            nextSequence(segment),
+            at,
+            segment.segmentKey(),
+            requestId,
+            AdmissionJournal.Outcome.EXCISED,
+            java.util.Optional.empty(),
+            java.util.Optional.empty(),
+            java.util.Optional.empty(),
+            detail)
+        .naming(List.of());
   }
 
   /** The number of memories stored. */

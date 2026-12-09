@@ -81,7 +81,7 @@ class GenerationStateHashTest {
     store.invalidate(
         SCOPE, "m2", InvalidationClaim.of(T0, InvalidationReason.RETRACTED, "jordan", T0));
     states.add(Generation.of(store, SCOPE).stateHash());
-    store.journalProposalAccepted(SCOPE, "p1", "accepted", T0);
+    store.journalProposalAccepted(SCOPE, "p1", "accepted", T0, java.util.List.of());
     states.add(Generation.of(store, SCOPE).stateHash());
 
     assertThat(states).doesNotHaveDuplicates();

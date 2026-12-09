@@ -4,6 +4,34 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A journal line states the records its detail names, and a journal read checks those ids instead
+  of the text (#686). The guard split a `STALE_SOURCE` or `PROPOSAL_ACCEPTED` detail on spaces and
+  punctuation, so a hidden id holding a space or a colon (`plan: alpha/v2`, which a library caller
+  or an OKF import may supply) or ending in punctuation (`x=y.`) was shown intact, and it redacted by
+  substring, so a hidden `rec-1` turned a readable `rec-12` into `(a record you cannot read)2`.
+  Searching each detail for stored ids, then parsing the two formats (reviews of #689), was
+  quadratic in crafted ids and missed lines no parser knew: an admission reasserting a closed
+  reading appends `; reasserts closed reading <id>`, and a refused task revert names the record it
+  would not retire. `AdmissionJournal.Entry` gains `namedIds`, written as an additive `namedIds`
+  field (the ids joined by U+001F) that a v1 reader skips; the existing canonical constructor stays
+  as an overload, and `naming(ids)` states them. Every writer states them (a reassertion's closed
+  reading, a stale source and its marked sources, an accepted proposal's targets, records and
+  survivors, a task revert's records, `TaskRevertPlan.Held.named` for a held record's reason, a
+  merge's survivor, a retirement's last source). A line naming a record the reader may not read is
+  not shown when it is about no record the reader reads, and otherwise shows `detail withheld:
+  names a record you cannot read`; its `otherId` is withheld as before. A line written before
+  `namedIds` is shown as written to a reader of every record in the segment, and with that detail
+  to anyone else. A partially accepted proposal's line and review item record the failing change's
+  exception kind, not its message; the caller that accepted still receives the message. A record's
+  history looks up only the ids its lines name. Tests: `JournalNamedIdsTest` (hidden ids with `:`,
+  a space, `/`, `=` and a trailing full stop withhold the detail; a hidden `otherId` the detail does
+  not name keeps it; old lines withheld from a partial reader and shown to the owner; a reassertion
+  of another agent's private reading is named to nobody else; `namedIds` round-trips),
+  `JournalDetailIdsConformanceTest` (every line states `namedIds`, and every id in a detail is in
+  them, across admission outcomes, `POSSIBLE_UPDATE`, `CONFLICT`, a reassertion and the cascade
+  under `flag` and `retire-exclusive`), `JournalEntrySitesTest` (every
+  `new AdmissionJournal.Entry(...)` in the repository's main code calls `.naming(...)`), and
+  `HiddenIdJournalProbeTest`.
 - A removal whose tier re-derivation fails leaves no current summary over the removed text
   (review of #609). The contained failure only read the tier back from the store, which kept every
   current section, so a forget or deletion whose section, arc or global re-derivation failed

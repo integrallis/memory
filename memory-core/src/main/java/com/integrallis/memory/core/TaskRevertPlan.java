@@ -114,9 +114,35 @@ public record TaskRevertPlan(
    * @param currentId what is current in its place now, written by someone other than the task;
    *     empty when nothing is
    * @param reason the same, for a person
+   * @param named every record id {@code reason} names (#686), which the journal line and the review
+   *     item quoting it carry, so a reader who may not read one is not shown the reason
    */
   public record Held(
-      Kind kind, String recordId, String taskWriteId, Optional<String> currentId, String reason) {
+      Kind kind,
+      String recordId,
+      String taskWriteId,
+      Optional<String> currentId,
+      String reason,
+      List<String> named) {
+
+    public Held {
+      named = List.copyOf(named);
+    }
+
+    /** A held record whose reason names only its own ids. */
+    public Held(
+        Kind kind, String recordId, String taskWriteId, Optional<String> currentId, String reason) {
+      this(kind, recordId, taskWriteId, currentId, reason, idsOf(recordId, taskWriteId, currentId));
+    }
+
+    private static List<String> idsOf(
+        String recordId, String taskWriteId, Optional<String> currentId) {
+      var ids = new java.util.LinkedHashSet<String>();
+      ids.add(recordId);
+      ids.add(taskWriteId);
+      currentId.ifPresent(ids::add);
+      return List.copyOf(ids);
+    }
 
     /** Why a record is held or left. */
     public enum Kind {
@@ -550,7 +576,14 @@ public record TaskRevertPlan(
                                   + taskWrite.id()
                                   + " was superseded since by "
                                   + foreign.id()
-                                  + ", which the task did not write"))
+                                  + ", which the task did not write",
+                              List.copyOf(
+                                  new java.util.LinkedHashSet<>(
+                                      List.of(
+                                          incumbent.id(),
+                                          taskWrite.id(),
+                                          current.id(),
+                                          foreign.id())))))
                   .orElseGet(
                       () ->
                           new Held(
@@ -562,7 +595,10 @@ public record TaskRevertPlan(
                                   + taskWrite.id()
                                   + " was superseded since by "
                                   + foreign.id()
-                                  + ", which the task did not write, and nothing is current")));
+                                  + ", which the task did not write, and nothing is current",
+                              List.copyOf(
+                                  new java.util.LinkedHashSet<>(
+                                      List.of(incumbent.id(), taskWrite.id(), foreign.id()))))));
           break;
         }
         if (isCurrent(cursor)) {
@@ -593,7 +629,10 @@ public record TaskRevertPlan(
                     "task write "
                         + cursor.id()
                         + " was closed since by something other than the task,"
-                        + " and nothing replaces it"));
+                        + " and nothing replaces it",
+                    List.copyOf(
+                        new java.util.LinkedHashSet<>(
+                            List.of(incumbent.id(), taskWrite.id(), cursor.id())))));
           }
           break;
         }

@@ -204,6 +204,11 @@ public interface AdmissionJournal {
    *     memory, staged memory or task was written under; empty when none was named. Under agent
    *     privacy a journal read shows an agent the lines it produced even when they name no stored
    *     memory, and no other agent's such lines
+   * @param epoch the segment's erasure epoch when the line was recorded (#317)
+   * @param namedIds every stored record id the detail names, the line's {@code otherId} included
+   *     when the detail repeats it (#686): what a journal read checks before it shows the detail to
+   *     a reader who may not read every record. Empty when the writer did not say, as on every line
+   *     written before it existed; a present, empty list says the detail names no record
    */
   record Entry(
       long sequence,
@@ -217,7 +222,8 @@ public interface AdmissionJournal {
       String detail,
       Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority,
       Optional<String> agent,
-      long epoch) {
+      long epoch,
+      Optional<List<String>> namedIds) {
 
     /** The line format's version. Bumped when a field changes meaning, never when one is added. */
     public static final int FORMAT_VERSION = 1;
@@ -239,6 +245,55 @@ public interface AdmissionJournal {
       if (epoch < 0) {
         throw new IllegalArgumentException("epoch must not be negative: " + epoch);
       }
+      namedIds = Objects.requireNonNull(namedIds, "namedIds").map(List::copyOf);
+    }
+
+    /** An entry that does not say which records its detail names (#686): a line from before it. */
+    public Entry(
+        long sequence,
+        Instant at,
+        String scope,
+        String recordId,
+        Outcome outcome,
+        Optional<String> subject,
+        Optional<String> predicate,
+        Optional<String> otherId,
+        String detail,
+        Optional<com.integrallis.memory.api.provenance.WriteAuthority> authority,
+        Optional<String> agent,
+        long epoch) {
+      this(
+          sequence,
+          at,
+          scope,
+          recordId,
+          outcome,
+          subject,
+          predicate,
+          otherId,
+          detail,
+          authority,
+          agent,
+          epoch,
+          Optional.empty());
+    }
+
+    /** This entry, saying its detail names exactly {@code ids} (#686). */
+    public Entry naming(java.util.Collection<String> ids) {
+      return new Entry(
+          sequence,
+          at,
+          scope,
+          recordId,
+          outcome,
+          subject,
+          predicate,
+          otherId,
+          detail,
+          authority,
+          agent,
+          epoch,
+          Optional.of(List.copyOf(ids)));
     }
 
     /**
@@ -266,7 +321,7 @@ public interface AdmissionJournal {
     public Entry withEpoch(long value) {
       return new Entry(
           sequence, at, scope, recordId, outcome, subject, predicate, otherId, detail, authority,
-          agent, value);
+          agent, value, namedIds);
     }
 
     /** An entry naming no agent: every path that writes for no agent component. */
@@ -351,8 +406,15 @@ public interface AdmissionJournal {
       otherId.ifPresent(v -> field(out, "otherId", v));
       field(out, "detail", detail);
       agent.ifPresent(v -> field(out, "agent", v));
+      // Added after v1 shipped, so a v1 reader skips it (#686). One string, the ids joined by
+      // U+001F
+      // as the segment key joins its parts, so every reader's string parser reads it.
+      namedIds.ifPresent(ids -> field(out, "namedIds", String.join(NAMED_SEPARATOR, ids)));
       return out.append('}').toString();
     }
+
+    /** What joins {@link #namedIds} in a line. */
+    private static final String NAMED_SEPARATOR = "\u001f";
 
     private static void field(StringBuilder out, String key, String value) {
       out.append(",\"").append(key).append("\":\"").append(escape(value)).append('"');
@@ -440,7 +502,11 @@ public interface AdmissionJournal {
               : Optional.of(
                   com.integrallis.memory.api.provenance.WriteAuthority.valueOf(authority)),
           Optional.ofNullable(fields.get("agent")),
-          fields.containsKey("epoch") ? Long.parseLong(fields.get("epoch")) : 0L);
+          fields.containsKey("epoch") ? Long.parseLong(fields.get("epoch")) : 0L,
+          Optional.ofNullable(fields.get("namedIds"))
+              .map(
+                  ids ->
+                      ids.isEmpty() ? List.<String>of() : List.of(ids.split(NAMED_SEPARATOR, -1))));
     }
 
     /** Package-private so {@link FileJournal} can build the same encoding when it matches lines. */

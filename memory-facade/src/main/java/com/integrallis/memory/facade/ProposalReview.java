@@ -554,7 +554,7 @@ public final class ProposalReview {
       try {
         applied.add(apply(who, segment, id, i, change, records.get(i), lookup, closed));
       } catch (RuntimeException e) {
-        var detail =
+        var failed =
             "proposal "
                 + id
                 + " PARTIALLY accepted by "
@@ -567,19 +567,23 @@ public final class ProposalReview {
                 + i
                 + " ("
                 + change.operation()
-                + ") failed: "
-                + e.getMessage();
-        engine.journalProposalAccepted(segment, id, detail, now);
+                + ") failed: ";
+        // The journal and the review item say only the exception's kind (#686): its message is
+        // the engine's text and may name any record, which no reader's view could tell apart
+        // from the format around it. The caller that accepted is handed the message.
+        var detail = failed + e.getClass().getSimpleName();
+        engine.journalProposalAccepted(segment, id, detail, now, List.of());
         // The proposal is no longer held, so its item is closed too, saying what happened.
         engine.closeProposalReview(
             segment,
             id,
             new ReviewResolution(
                 closing.action(), closing.by(), closing.authority(), closing.at(), detail));
-        throw new AcceptanceIncompleteException(detail, applied, e);
+        throw new AcceptanceIncompleteException(failed + e.getMessage(), applied, e);
       }
     }
-    engine.journalProposalAccepted(segment, id, detailOf(who, proposal, applied), now);
+    engine.journalProposalAccepted(
+        segment, id, detailOf(who, proposal, applied), now, namedBy(proposal, applied));
     engine.closeProposalReview(segment, id, closing);
     return new Acceptance(
         id, proposal.basis(), who.id(), applied, Generation.of(engine, segment).stateHash());
@@ -833,6 +837,23 @@ public final class ProposalReview {
 
   private static String name(AdmissionDecision decision) {
     return decision.getClass().getSimpleName();
+  }
+
+  /**
+   * Every record id {@link #detailOf} names (#686): each change's target and the survivor a merge
+   * kept, and each record a change wrote.
+   */
+  private static List<String> namedBy(ProposedGeneration proposal, List<Applied> applied) {
+    var ids = new java.util.LinkedHashSet<String>();
+    for (var change : proposal.changes()) {
+      change.target().ifPresent(ids::add);
+      change.survivor().ifPresent(ids::add);
+    }
+    for (var each : applied) {
+      each.target().ifPresent(ids::add);
+      each.recordId().ifPresent(ids::add);
+    }
+    return List.copyOf(ids);
   }
 
   private static String detailOf(
