@@ -95,6 +95,29 @@ class ColourOutputTest {
     assertThat(plain).contains("Usage:").doesNotContain(ESC + "[");
   }
 
+  /**
+   * Review of #665: bare {@code memory} writes its usage to stderr, so the colour decision for it
+   * is stderr's own. With stdout a terminal and stderr redirected to a file, the file is plain;
+   * with stderr a terminal it keeps colour; with {@code NO_COLOR} it is plain on a terminal too.
+   */
+  @Test
+  void bareMemoryDecidesTheColourOfItsStderrUsageFromStderr() throws Exception {
+    assumeTrue(Files.isExecutable(Path.of("/usr/bin/script")), "script(1) provides a pty");
+    var errFile = home.resolve("err.txt");
+    var terminal = Map.of("TERM", "xterm-256color");
+
+    var redirected = launchRedirecting(terminal, " 2>" + shellQuote(errFile.toString()));
+    assertThat(redirected.exit()).isEqualTo(ExitCode.USAGE.code());
+    assertThat(Files.readString(errFile)).contains("Usage: memory ").doesNotContain(ESC);
+
+    var onTerminal = launchRedirecting(terminal, "");
+    assertThat(onTerminal.exit()).isEqualTo(ExitCode.USAGE.code());
+    assertThat(onTerminal.out()).contains("Usage:").contains(ESC + "[");
+
+    var noColor = launchRedirecting(Map.of("TERM", "xterm-256color", "NO_COLOR", "1"), "");
+    assertThat(noColor.out()).contains("Usage:").doesNotContain(ESC + "[");
+  }
+
   private List<String> javaCommand(String... args) {
     var command = new ArrayList<String>();
     command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
@@ -105,22 +128,33 @@ class ColourOutputTest {
   }
 
   private String launch(Map<String, String> variables, String... args) throws Exception {
-    return run(javaCommand(args), variables);
+    var run = run(javaCommand(args), variables);
+    assertThat(run.exit()).as(run.err()).isZero();
+    return run.out();
   }
 
   private String launchInTerminal(Map<String, String> variables, String... args) throws Exception {
-    var java = javaCommand(args);
+    var run = launchRedirecting(variables, "", args);
+    assertThat(run.exit()).as(run.err()).isZero();
+    return run.out();
+  }
+
+  /**
+   * Runs the CLI under {@code script(1)}, every stream a pseudo-terminal unless {@code redirect}
+   * (shell syntax appended to the command, such as {@code 2>file}) sends one elsewhere.
+   */
+  private Run launchRedirecting(Map<String, String> variables, String redirect, String... args)
+      throws Exception {
+    var line =
+        String.join(" ", javaCommand(args).stream().map(ColourOutputTest::shellQuote).toList())
+            + redirect;
     var command = new ArrayList<String>();
     command.add("/usr/bin/script");
     command.add("-q");
     if (System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("mac")) {
-      command.add("/dev/null");
-      command.addAll(java);
+      command.addAll(List.of("/dev/null", "/bin/sh", "-c", line));
     } else {
-      command.add("-e");
-      command.add("-c");
-      command.add(String.join(" ", java.stream().map(ColourOutputTest::shellQuote).toList()));
-      command.add("/dev/null");
+      command.addAll(List.of("-e", "-c", line, "/dev/null"));
     }
     return run(command, variables);
   }
@@ -129,7 +163,9 @@ class ColourOutputTest {
     return "'" + word.replace("'", "'\\''") + "'";
   }
 
-  private String run(List<String> command, Map<String, String> variables) throws Exception {
+  private record Run(int exit, String out, String err) {}
+
+  private Run run(List<String> command, Map<String, String> variables) throws Exception {
     var builder = new ProcessBuilder(command);
     var environment = builder.environment();
     environment
@@ -148,8 +184,7 @@ class ColourOutputTest {
     var err = CompletableFuture.supplyAsync(() -> readAll(process.getErrorStream()));
     var out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
-    assertThat(process.exitValue()).as(err.get()).isZero();
-    return out;
+    return new Run(process.exitValue(), out, err.get());
   }
 
   private static String readAll(java.io.InputStream stream) {

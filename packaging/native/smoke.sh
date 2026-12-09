@@ -65,10 +65,12 @@ while IFS= read -r path; do
     cat "$WORK/sub.err"
     fail "'$path --help' failed"
   fi
-  # picocli counts Git Bash on Windows as a pseudo-terminal (OSTYPE/TERM) and colours even redirected
-  # output; strip the escapes before matching.
-  sed $'s/\x1b\\[[0-9;]*m//g' "$WORK/sub.txt" >"$WORK/sub.plain"
-  grep -q "^Usage: $path" "$WORK/sub.plain" || {
+  # #625: redirected help carries no colour, Git Bash on Windows (OSTYPE/TERM) included.
+  if grep -q $'\x1b' "$WORK/sub.txt"; then
+    cat -v "$WORK/sub.txt"
+    fail "'$path --help' wrote ANSI escapes into redirected output"
+  fi
+  grep -q "^Usage: $path" "$WORK/sub.txt" || {
     cat "$WORK/sub.txt"
     fail "'$path --help' printed no usage line for $path"
   }
@@ -76,6 +78,19 @@ while IFS= read -r path; do
 done <"$WORK/paths.txt"
 [ "$count" -gt 1 ] || fail "the schema lists $count commands"
 echo "help ok for $count commands"
+
+step "bare memory: usage on a redirected stderr, plain (#625)"
+if "$EXE" >"$WORK/bare.out" 2>"$WORK/bare.err"; then
+  fail "bare memory exited 0"
+fi
+grep -q "^Usage: memory" "$WORK/bare.err" || {
+  cat "$WORK/bare.err"
+  fail "bare memory printed no usage on stderr"
+}
+if grep -q $'\x1b' "$WORK/bare.err"; then
+  cat -v "$WORK/bare.err"
+  fail "bare memory wrote ANSI escapes into redirected stderr"
+fi
 
 step "schema -o json against $SCHEMA"
 # tr: a Windows image ends its lines with CRLF; the published schema uses LF.

@@ -215,7 +215,8 @@ final class MemoryCommand implements Callable<Integer> {
     if (format.machineReadable()) {
       CliDocument.writeError(ExitCode.USAGE, "a command is required", format, env.err());
     } else {
-      spec.commandLine().usage(env.err());
+      // Coloured for stderr, where it goes, not for stdout (review of #665).
+      spec.commandLine().usage(env.err(), MemoryCli.stderrColours(env));
     }
     return ExitCode.USAGE.code();
   }
