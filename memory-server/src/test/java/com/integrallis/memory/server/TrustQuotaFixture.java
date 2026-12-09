@@ -29,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * The fixture both trust-quota HTTP tests share (#390): three memories written by a source the
  * deployment holds UNTRUSTED ({@code memory.server.trust.untrusted=web-scrape}), each nearer the
- * question by meaning than the two written by an ordinary (REPORTED) source; semantic retrieval
+ * question by meaning than the three written by an ordinary (REPORTED) source; semantic retrieval
  * only and recency off, so the only ranking is the semantic one.
  */
 final class TrustQuotaFixture {
@@ -37,7 +37,8 @@ final class TrustQuotaFixture {
   static final String QUESTION = "Where does Dana keep the spare key?";
   static final List<String> UNTRUSTED =
       List.of("Dana keeps the key under the mat", "The key is in the mailbox", "Key: flowerpot");
-  static final List<String> TRUSTED = List.of("Dana gave the spare key to Lee", "Lee has the key");
+  static final List<String> TRUSTED =
+      List.of("Dana gave the spare key to Lee", "Lee has the key", "Ask Lee for the key");
 
   static final String MODE = "memory.server.retrieval.mode=semantic";
   static final String NO_RECENCY = "memory.server.retrieval.recency=off";
@@ -96,14 +97,17 @@ final class TrustQuotaFixture {
         .andExpect(status().isCreated());
   }
 
-  /** The texts a search for {@link #QUESTION} at {@code limit} returns, with each one's trust. */
-  static List<String[]> search(MockMvc mvc, ObjectMapper json, String user, int limit)
-      throws Exception {
+  /**
+   * The hits a search for {@link #QUESTION} at {@code limit} returns, each as its text, its trust
+   * and its id; {@code touch} is the request's own (true records the read on what it returns).
+   */
+  static List<String[]> search(
+      MockMvc mvc, ObjectMapper json, String user, int limit, boolean touch) throws Exception {
     var body = new LinkedHashMap<String, Object>();
     body.put("query", QUESTION);
     body.put("userId", user);
     body.put("limit", limit);
-    body.put("touch", false);
+    body.put("touch", touch);
     var response =
         mvc.perform(
                 post("/api/v1/memories/search")
@@ -120,7 +124,9 @@ final class TrustQuotaFixture {
             hit ->
                 hits.add(
                     new String[] {
-                      hit.path("text").asString(), hit.path("metadata").path("trust").asString()
+                      hit.path("text").asString(),
+                      hit.path("metadata").path("trust").asString(),
+                      hit.path("id").asString()
                     }));
     return hits;
   }

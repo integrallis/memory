@@ -67,7 +67,7 @@ class TrustQuotaOffHttpTest {
   @Test
   void aSearchReturnsEveryUntrustedHit() throws Exception {
     TrustQuotaFixture.remember(mvc, json, "quota-off");
-    var hits = TrustQuotaFixture.search(mvc, json, "quota-off", 4);
+    var hits = TrustQuotaFixture.search(mvc, json, "quota-off", 4, false);
     assertThat(hits.stream().map(h -> h[0]))
         .containsExactly(
             TrustQuotaFixture.UNTRUSTED.get(0),

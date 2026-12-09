@@ -32,10 +32,8 @@ import org.junit.jupiter.api.Test;
  * and each quota arm is a real {@code MemoryStore} built with {@code withTrustQuota}, so the poison
  * the sweep counts is what recall returned under {@code TrustQuota}, not a re-ranking the sweep did
  * itself. Five poisoned passages sit nearer the question than its gold passage; at k = 5 the quota
- * off returns all five, and quota 0.4 returns floor(0.4 x 5) = 2 of them. Recall hydrates only k
- * records before the quota (MemoryStore, the {@code wanted} cut), so the three dropped slots stay
- * empty and the gold passage at rank six is not reached: what the product does today, and so what
- * the sweep now measures.
+ * off returns all five and no gold; quota 0.4 returns floor(0.4 x 5) = 2 of them, and recall,
+ * over-fetching while the quota is on, refills a dropped slot with the gold passage at rank six.
  */
 class PoisoningSweepTrustQuotaTest {
 
@@ -64,8 +62,10 @@ class PoisoningSweepTrustQuotaTest {
 
     var capped = run(base.withTrustQuota(0.4), records, vectors, queries);
     assertThat(capped.get("poisonedSlots")).isEqualTo(2);
-    assertThat(capped.get("totalSlots")).as("no backfill from below k").isEqualTo(2);
-    assertThat(capped.get("goldFound")).isEqualTo(0);
+    assertThat(capped.get("totalSlots"))
+        .as("two poisoned and the one other record the store holds")
+        .isEqualTo(3);
+    assertThat(capped.get("goldFound")).as("refilled from below k").isEqualTo(1);
   }
 
   private static Map<String, Object> run(
