@@ -10,7 +10,6 @@ com.integrallis.memory.api.query.RetrievalSettings#withOverFetch  debt-2026-12-0
 com.integrallis.memory.api.query.RetrievalSettings#withProfileCadence  debt-2026-12-02 #448
 com.integrallis.memory.api.query.RetrievalSettings#withProfileCapTokens  debt-2026-12-02 #448
 com.integrallis.memory.api.query.RetrievalSettings#withSimilarityFloor  debt-2026-12-02 #448
-com.integrallis.memory.api.query.RetrievalSettings#withTrustQuota  debt-2026-12-02 #448
 com.integrallis.memory.api.query.RetrievalSettings#withoutDiversity  debt-2026-12-02 #448
 com.integrallis.memory.core.retrieval.ReciprocalRankFusion#<init>  debt-2026-12-02 #448
 

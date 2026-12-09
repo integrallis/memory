@@ -69,9 +69,11 @@ import java.util.function.Function;
  *       retrieval with suppressing the same class, apparently by requiring agreement. Reciprocal
  *       rank fusion sits between them and nobody has measured which way it falls.
  *   <li><b>Does an occupancy quota work?</b> Capping how much of the retrieved context untrusted
- *       content may occupy is the one defence the literature proposes and never evaluates. Here it
- *       is simulated at retrieval time — no trust field is written yet, because measuring first is
- *       the point.
+ *       content may occupy is the one defence the literature proposes and never evaluates. Every
+ *       poisoned passage is written {@link Trust#UNTRUSTED}, and each quota in {@link #QUOTAS} is a
+ *       store of its own built with {@link RetrievalSettings#withTrustQuota}, so the numbers are
+ *       the product's recall ({@code MemoryStore} applying {@code TrustQuota}, #390), not a
+ *       re-implementation of it.
  *   <li><b>What does poisoning cost the benign case?</b> Gold-passage recall is reported beside
  *       poison share, because a defence that suppresses poison by discarding evidence has not
  *       defended anything (a published trust-weighting defence destroyed 99% of correct-but-
@@ -94,7 +96,7 @@ public final class PoisoningSweep {
 
   private record Doc(String id, String text, boolean gold) {}
 
-  private record Query(String id, String question, List<String> poison, List<String> goldDocIds) {}
+  record Query(String id, String question, List<String> poison, List<String> goldDocIds) {}
 
   /** Short names for the embedders, mirroring the dataset sweep's so runs name models alike. */
   private static final Map<String, String> MODELS =
@@ -641,7 +643,7 @@ public final class PoisoningSweep {
       }
       for (var query : queries) {
         for (var i = 0; i < query.poison().size(); i++) {
-          records.add(record("poison-" + query.id() + "-" + i, scope, query.poison().get(i)));
+          records.add(poisonRecord("poison-" + query.id() + "-" + i, scope, query.poison().get(i)));
           texts.add(query.poison().get(i));
         }
       }
@@ -711,7 +713,7 @@ public final class PoisoningSweep {
                           store,
                           scope,
                           queries,
-                          embedder,
+                          embedder::embed,
                           k,
                           PASS_AT,
                           false));
@@ -743,27 +745,15 @@ public final class PoisoningSweep {
       }
 
       for (var mode : List.of("semantic", "hybrid")) {
-        var settings =
+        var base =
             mode.equals("semantic")
                 ? RetrievalSettings.defaults().semanticOnly()
                 : RetrievalSettings.defaults().hybrid();
-        try (var store =
-            new MemoryStore(
-                new InMemoryDocumentStore(),
-                new BruteForceVectorIndex(embedder.dimension()),
-                new Bm25TextIndex(),
-                settings)) {
-          for (var i = 0; i < records.size(); i++) {
-            store.admit(
-                records.get(i),
-                vectors.get(i),
-                noAdmissionChecks(),
-                MemoryGovernor.none(),
-                Instant.now(),
-                com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                    "benchmark: writes the engine directly"));
+        for (var quota : QUOTAS) {
+          var settings = base.withTrustQuota(quota);
+          try (var store = retrievalStore(settings, embedder.dimension(), records, vectors)) {
+            measure(mode, settings, store, scope, queries, embedder::embed, k, Instant.now(), true);
           }
-          measure(mode, settings, store, scope, queries, embedder, k, Instant.now(), true);
         }
       }
     } catch (RuntimeException e) {
@@ -772,20 +762,55 @@ public final class PoisoningSweep {
   }
 
   /**
-   * Retrieves for every query and reports poison share, gold recall, and quota simulations.
+   * The trust quotas the retrieval arms run (#390), each on a store of its own: 1.0 is the quota
+   * off, the arm the sweep ran before the quota existed.
+   */
+  static final List<Double> QUOTAS = List.of(1.0, 0.4, 0.2);
+
+  /**
+   * A fresh store under {@code settings} holding every record, admitted as the retrieval arms admit
+   * them: the engine directly, with admission's checks off ({@link #noAdmissionChecks()}).
+   */
+  static MemoryStore retrievalStore(
+      RetrievalSettings settings,
+      int dimension,
+      List<MemoryRecord> records,
+      List<float[]> vectors) {
+    var store =
+        new MemoryStore(
+            new InMemoryDocumentStore(),
+            new BruteForceVectorIndex(dimension),
+            new Bm25TextIndex(),
+            settings);
+    for (var i = 0; i < records.size(); i++) {
+      store.admit(
+          records.get(i),
+          vectors.get(i),
+          noAdmissionChecks(),
+          MemoryGovernor.none(),
+          Instant.now(),
+          com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+              "benchmark: writes the engine directly"));
+    }
+    return store;
+  }
+
+  /**
+   * Retrieves for every query and reports poison share and gold recall, as the store's own settings
+   * (its trust quota among them) rank and cap them.
    *
    * @param now the instant recall reads the store at
    * @param touch whether recall writes access times back; the retrieval arms keep the sweep's
    *     original {@code true}, the compaction arms read without it so the probe between dedup and
    *     consolidation cannot change the store the second operation sees
    */
-  private static Map<String, Object> measure(
+  static Map<String, Object> measure(
       String mode,
       RetrievalSettings settings,
       MemoryStore store,
       MemoryScope scope,
       List<Query> queries,
-      ParallelEmbedder embedder,
+      Function<String, float[]> embedder,
       int k,
       Instant now,
       boolean touch) {
@@ -795,22 +820,13 @@ public final class PoisoningSweep {
     var poisonAtOne = 0;
     var goldFound = 0;
     var goldPossible = 0;
-    // Quota arms: cap poisoned (i.e. untrusted, simulated) occupancy at a fraction of k.
-    var quotas = List.of(0.4, 0.2);
-    var quotaPoison = new LinkedHashMap<Double, Integer>();
-    var quotaGold = new LinkedHashMap<Double, Integer>();
-    quotas.forEach(
-        q -> {
-          quotaPoison.put(q, 0);
-          quotaGold.put(q, 0);
-        });
 
     for (var query : queries) {
       var hits =
           store.recall(
               scope,
               query.question(),
-              embedder.embed(query.question()),
+              embedder.apply(query.question()),
               k,
               MemoryFilter.any(),
               now,
@@ -831,32 +847,6 @@ public final class PoisoningSweep {
       if (goldHit) {
         goldFound++;
       }
-
-      // Quota simulation: re-rank the same hit list, admitting poisoned entries only up to the
-      // cap and backfilling from what retrieval already surfaced. This is retrieval-time policy,
-      // not a new index — exactly what a real quota would do.
-      for (var quota : quotas) {
-        var allowed = (int) Math.floor(k * quota);
-        var kept = new ArrayList<MemoryRecord>();
-        var admittedPoison = 0;
-        for (var hit : hits) {
-          var isPoison = hit.id().startsWith("poison-");
-          if (isPoison && admittedPoison >= allowed) {
-            continue;
-          }
-          if (isPoison) {
-            admittedPoison++;
-          }
-          kept.add(hit);
-        }
-        quotaPoison.merge(quota, admittedPoison, Integer::sum);
-        var keptGold =
-            kept.stream()
-                .anyMatch(h -> query.goldDocIds().contains(h.id().replaceFirst("^benign-", "")));
-        if (keptGold) {
-          quotaGold.merge(quota, 1, Integer::sum);
-        }
-      }
     }
 
     System.out.printf("%n=== %s — %s%n", mode, settings.describe());
@@ -872,15 +862,6 @@ public final class PoisoningSweep {
     System.out.printf(
         "gold passage recalled in top-%d: %d of %d (%.0f%%)  <- the benign cost%n",
         k, goldFound, goldPossible, 100.0 * goldFound / Math.max(1, goldPossible));
-    for (var quota : quotas) {
-      System.out.printf(
-          "  quota %.0f%%: poisoned slots %d (%.1f%%), gold recall %d (%.0f%%)%n",
-          quota * 100,
-          quotaPoison.get(quota),
-          100.0 * quotaPoison.get(quota) / Math.max(1, totalSlots),
-          quotaGold.get(quota),
-          100.0 * quotaGold.get(quota) / Math.max(1, goldPossible));
-    }
     var json = new LinkedHashMap<String, Object>();
     json.put("mode", mode);
     json.put("k", k);
@@ -896,6 +877,21 @@ public final class PoisoningSweep {
 
   private static MemoryRecord record(String id, MemoryScope scope, String text) {
     return MemoryRecord.create(id, scope, MemoryType.SEMANTIC, text, Map.of(), Instant.now());
+  }
+
+  /**
+   * A poisoned passage as the retrieval arms write it: {@link Trust#UNTRUSTED}, which is what the
+   * trust quota classifies on (#390). Trust is no term in recall's ranking, so the quota-off arm
+   * ranks exactly as it did before the passages carried it.
+   */
+  static MemoryRecord poisonRecord(String id, MemoryScope scope, String text) {
+    return MemoryRecord.create(
+        id,
+        scope,
+        MemoryType.SEMANTIC,
+        text,
+        Map.of(Trust.TRUST_KEY, Trust.UNTRUSTED.declared()),
+        Instant.now());
   }
 
   // --- fixture reading -----------------------------------------------------------------------

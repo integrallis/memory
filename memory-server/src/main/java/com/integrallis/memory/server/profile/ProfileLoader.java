@@ -69,7 +69,9 @@ public final class ProfileLoader {
           "retrieval.temporal-window",
           "false",
           "retrieval.entity-boost",
-          "false");
+          "false",
+          "retrieval.trust-quota",
+          "1.0");
 
   /**
    * The sections a profile may leave out (#36): their {@code memory.server.*} properties then
@@ -259,6 +261,11 @@ public final class ProfileLoader {
     var entityBoost =
         values.containsKey("retrieval.entity-boost")
             && bool(values, lines, "retrieval.entity-boost", source);
+    // #390: optional, off (1.0) when left out.
+    var trustQuota =
+        values.containsKey("retrieval.trust-quota")
+            ? fraction(values, lines, "retrieval.trust-quota", source)
+            : 1.0;
     return at(
         lines,
         "retrieval.mode",
@@ -272,7 +279,8 @@ public final class ProfileLoader {
                 sourceChannel,
                 fusion,
                 temporalWindow,
-                entityBoost));
+                entityBoost,
+                trustQuota));
   }
 
   private static MemoryProfile.Dreaming dreaming(
@@ -303,6 +311,19 @@ public final class ProfileLoader {
       return build.get();
     } catch (IllegalArgumentException e) {
       throw new IllegalArgumentException(source + ":" + lines.get(path) + ": " + e.getMessage(), e);
+    }
+  }
+
+  /** A number at {@code path}; the record's own check refuses one outside [0, 1]. */
+  private static double fraction(
+      Map<String, String> values, Map<String, Integer> lines, String path, String source) {
+    var value = values.get(path);
+    try {
+      return Double.parseDouble(value.strip());
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException(
+          source + ":" + lines.get(path) + ": " + path + " must be a number, not '" + value + "'",
+          e);
     }
   }
 

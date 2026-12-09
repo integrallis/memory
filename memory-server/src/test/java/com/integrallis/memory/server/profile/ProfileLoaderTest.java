@@ -399,6 +399,40 @@ class ProfileLoaderTest {
         .hasMessageContaining("fuses rankings");
   }
 
+  /**
+   * #390 in a profile's retrieval section: {@code trust-quota} is an optional key, 1.0 (off) when
+   * left out and then not part of the canonical YAML, so a profile written before it keeps its
+   * hash; set, it reaches the settings the server builds, round-trips, and a value outside [0, 1]
+   * is refused with the file and line.
+   */
+  @Test
+  void aProfileMaySetTheTrustQuota() throws Exception {
+    var full = resource("settings-test.yml");
+    var before = ProfileLoader.load(full, "settings-test.yml");
+    assertThat(before.retrieval().orElseThrow().settings().trustQuota()).isEqualTo(1.0);
+    assertThat(before.toYaml()).doesNotContain("trust-quota");
+
+    var quota =
+        ProfileLoader.load(
+            full.replace("  fusion: rrf\n", "  fusion: rrf\n  trust-quota: 0.3\n"), "quota.yml");
+    assertThat(quota.retrieval().orElseThrow().settings().trustQuota()).isEqualTo(0.3);
+    assertThat(quota.describe()).containsEntry("profile.retrieval.trust-quota", "0.3");
+    assertThat(ProfileLoader.load(quota.toYaml(), "dumped")).isEqualTo(quota);
+
+    for (var bad : java.util.List.of("1.5", "-0.1", "half")) {
+      assertThatThrownBy(
+              () ->
+                  ProfileLoader.load(
+                      full.replace(
+                          "  fusion: rrf\n", "  fusion: rrf\n  trust-quota: " + bad + "\n"),
+                      "b.yml"))
+          .as(bad)
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("b.yml")
+          .hasMessageContaining("trust-quota");
+    }
+  }
+
   /** A copy of the profile with one record component replaced, by name. */
   private static MemoryProfile with(MemoryProfile base, String component, Object value)
       throws Exception {

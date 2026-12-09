@@ -350,6 +350,8 @@ public class ConfigController {
     // #68 and #71: the further fusion inputs, each a switch.
     config.put("temporalWindow", String.valueOf(retrieval.temporalWindow()));
     config.put("entityBoost", String.valueOf(retrieval.entityBoost()));
+    // #390: the occupancy quota on untrusted results; 1.0 is off.
+    config.put("trustQuota", String.valueOf(retrieval.trustQuota()));
     // #12: adaptive fusion's gate as recalls exercised it, read from the store that fuses:
     // fusion.gate (the rule, or off), and under adaptive the fusion, zeroed-channel and all-flat
     // counts. Counts only: a recall's scores belong to whoever recalled (review of #600).

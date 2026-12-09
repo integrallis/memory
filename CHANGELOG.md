@@ -4,6 +4,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The trust occupancy quota is reachable (#390). `memory.server.retrieval.trust-quota`
+  (`MEMORY_RETRIEVAL_TRUST_QUOTA`, default `1.0`, off) and the profile key `retrieval.trust-quota`
+  build the server's `RetrievalSettings.withTrustQuota`, so a recall returns at most
+  floor(quota x k) memories held `UNTRUSTED`; `/api/v1/config` reports it as `trustQuota`. Recall
+  hydrates k records before the quota, so dropped slots stay empty rather than being refilled from
+  below k. `PoisoningSweep`'s retrieval arms no longer simulate the quota: poisoned passages are
+  written `UNTRUSTED` and each quota (1.0, 0.4, 0.2) is its own `MemoryStore` built with it, and the
+  compaction arms' probe no longer prints the simulated `quota 40%` / `quota 20%` lines (their JSON
+  is unchanged). Tests: `TrustQuotaOnHttpTest`, `TrustQuotaOffHttpTest`,
+  `ProfileLoaderTest.aProfileMaySetTheTrustQuota`, `PoisoningSweepTrustQuotaTest`.
 - A forget or deletion after a library embedder let its consolidation tier be garbage-collected no
   longer leaves the tier's summaries current over the removed text (#657). The facade holds the
   tiers it builds weakly, so a removal could find none to tell, and under the default `off`
