@@ -128,6 +128,24 @@ class McpHttpEndpointTest {
   private ConfigurableApplicationContext on;
   private ConfigurableApplicationContext asserted;
   private ConfigurableApplicationContext bounded;
+  private ConfigurableApplicationContext fair;
+
+  /** Seventeen credentials for the fair-share probe at the default bounds (256, 16 each). */
+  private static final List<CredentialIdentityHttpTest.Entry> CROWD = crowd(17);
+
+  private static List<CredentialIdentityHttpTest.Entry> crowd(int size) {
+    var out = new ArrayList<CredentialIdentityHttpTest.Entry>();
+    for (var i = 0; i < size; i++) {
+      out.add(
+          CredentialIdentityHttpTest.entry(
+              "fair" + String.format("%08d", i),
+              "crowd-" + i,
+              "user",
+              Map.of("tenants", List.of("acme"), "authorities", List.of("AGENT_TOOL"))));
+    }
+    return List.copyOf(out);
+  }
+
   private ConfigurableApplicationContext off;
 
   @BeforeAll
@@ -158,6 +176,15 @@ class McpHttpEndpointTest {
             "--memory.server.mcp.max-sessions=" + MAX_SESSIONS,
             "--memory.server.mcp.max-sessions-per-credential=" + PER_CREDENTIAL,
             "--memory.server.mcp.session-idle-timeout=" + IDLE.toSeconds() + "s");
+    var crowdPrincipals = temp.resolve("crowd-principals.json");
+    CredentialIdentityHttpTest.write(crowdPrincipals, CredentialIdentityHttpTest.fields(CROWD));
+    fair =
+        CredentialIdentityHttpTest.boot(
+            "--memory.server.token=",
+            "--memory.server.auth=principals",
+            "--memory.server.principals.file=" + crowdPrincipals,
+            "--memory.server.data-dir=" + temp.resolve("fair"),
+            "--memory.server.mcp.enabled=true");
     off =
         CredentialIdentityHttpTest.boot(
             "--memory.server.token=" + TOKEN, "--memory.server.data-dir=" + temp.resolve("off"));
@@ -165,7 +192,7 @@ class McpHttpEndpointTest {
 
   @AfterAll
   void stop() {
-    for (var app : new ConfigurableApplicationContext[] {on, asserted, bounded, off}) {
+    for (var app : new ConfigurableApplicationContext[] {on, asserted, bounded, fair, off}) {
       if (app != null) {
         app.close();
       }
@@ -376,13 +403,15 @@ class McpHttpEndpointTest {
     assertThat(sessions(bounded, ALICE.token())).isEqualTo(2 * PER_CREDENTIAL);
     assertThat(live(bounded, ALICE.token(), "", aliceLast)).isEqualTo(200);
 
-    // The server-wide backstop: full, a newcomer with nothing of its own to close is refused.
+    // The server-wide bound, shared fairly: full, a newcomer takes the oldest idle session of a
+    // credential holding more than an equal share, never the live one that was just used.
     for (var i = 0; i < PER_CREDENTIAL; i++) {
       assertThat(initialize(bounded, DAN.token(), "", Map.of()).statusCode()).isEqualTo(200);
     }
     assertThat(sessions(bounded, ALICE.token())).isEqualTo(MAX_SESSIONS);
     assertThat(initialize(bounded, DELEGATE.token(), "?userId=alice", Map.of()).statusCode())
-        .isEqualTo(503);
+        .isEqualTo(200);
+    assertThat(sessions(bounded, ALICE.token())).isEqualTo(MAX_SESSIONS);
     assertThat(initialize(bounded, DAN.token(), "", Map.of()).statusCode()).isEqualTo(200);
     assertThat(live(bounded, ALICE.token(), "", aliceLast)).isEqualTo(200);
     assertThat(sdkSweeperThreads()).isLessThanOrEqualTo(threadsBefore);
@@ -397,6 +426,68 @@ class McpHttpEndpointTest {
     try (var again = connect(bounded, ALICE.token(), "")) {
       assertThat(again.listTools().tools()).isNotEmpty();
     }
+  }
+
+  /**
+   * The reviewer's probe at the default bounds (third review of #674): sixteen credentials holding
+   * sixteen sessions each fill the server, and a seventeenth still gets a session.
+   */
+  @Test
+  void aNewcomerGetsASessionWhenTheServerIsFullOfOtherCredentials() throws Exception {
+    var token = CROWD.getFirst().token();
+    for (var holder : CROWD.subList(0, 16)) {
+      for (var i = 0; i < 16; i++) {
+        sessionOf(initialize(fair, holder.token(), "", Map.of()));
+      }
+    }
+    assertThat(sessions(fair, token)).isEqualTo(256);
+    var newcomer = sessionOf(initialize(fair, CROWD.get(16).token(), "", Map.of()));
+    assertThat(live(fair, CROWD.get(16).token(), "", newcomer)).isEqualTo(200);
+    assertThat(sessions(fair, token)).isEqualTo(256);
+  }
+
+  /**
+   * An initialize naming a live session opens nothing (third review of #674): the SDK would open a
+   * second, uncounted session on that transport, so the endpoint refuses it, and the sessions it
+   * counts are exactly the sessions the SDK transports hold.
+   */
+  @Test
+  void anInitializeNamingASessionOpensNoHiddenSession() throws Exception {
+    var session = sessionOf(initialize(on, ALICE.token(), "", Map.of()));
+    for (var i = 0; i < 50; i++) {
+      var again = rpc(on, ALICE.token(), "", session, INITIALIZE, Map.of());
+      assertThat(again.statusCode()).isEqualTo(400);
+      assertThat(again.headers().firstValue("mcp-session-id")).isEmpty();
+      assertThat(again.body()).contains("initialize opens a session");
+    }
+    assertThat(live(on, ALICE.token(), "", session)).isEqualTo(200);
+    var counted = sessions(on, ALICE.token());
+    assertThat(sdkSessions(on)).isEqualTo(counted);
+  }
+
+  /** The sessions every SDK transport behind the endpoint holds, read from the SDK's own maps. */
+  private static int sdkSessions(ConfigurableApplicationContext app) throws Exception {
+    var endpoint = app.getBean(com.integrallis.memory.server.mcp.McpHttpEndpoint.class);
+    var field = endpoint.getClass().getDeclaredField("sessions");
+    field.setAccessible(true);
+    var open = (Map<?, ?>) field.get(endpoint);
+    List<Object> served;
+    synchronized (open) {
+      served = new ArrayList<>(open.values());
+    }
+    var total = 0;
+    for (var each : served) {
+      var transportField = each.getClass().getDeclaredField("transport");
+      transportField.setAccessible(true);
+      var transport = transportField.get(each);
+      var held =
+          io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider
+              .class
+              .getDeclaredField("sessions");
+      held.setAccessible(true);
+      total += ((Map<?, ?>) held.get(transport)).size();
+    }
+    return total;
   }
 
   @Test

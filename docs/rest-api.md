@@ -555,8 +555,12 @@ a valid credential is 401 before the MCP transport sees it. Then:
   credential presenting its `Mcp-Session-Id` gets 404, even one reaching the same tenant and
   partition. One credential holds at most `memory.server.mcp.max-sessions-per-credential` sessions
   (default 16); at that cap its own least recently used session is closed, never another
-  credential's. `memory.server.mcp.max-sessions` (default 256) bounds the server; an initialize
-  that meets it from a credential with no session of its own to close is refused with 503. A
+  credential's. `memory.server.mcp.max-sessions` (default 256) bounds the server and is shared
+  fairly: when it is full, a newcomer's initialize closes the least recently used idle session of
+  the credential holding the most sessions, if that is more than an equal share (the bound divided
+  by the credentials holding sessions, the newcomer included), and otherwise one of the newcomer's
+  own; only when neither exists is it refused with 503. An `initialize` naming a session is
+  refused with 400 (it would open a second session on that session's transport). A
   session without a request for `memory.server.mcp.session-idle-timeout` (default `30m`) is closed,
   and a reload of the principals file closes every credential-bound session. A client whose
   session was closed gets 404 and initializes again, as the transport specification says.

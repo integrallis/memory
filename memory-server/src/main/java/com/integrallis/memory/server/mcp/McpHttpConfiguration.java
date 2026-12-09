@@ -154,6 +154,8 @@ public class McpHttpConfiguration {
     registration.setName("mcp");
     // The SDK's transport answers each request on an asynchronous response stream.
     registration.setAsyncSupported(true);
+    // Initialized with the server, so the idle-session sweeper runs from start to destroy.
+    registration.setLoadOnStartup(1);
     return registration;
   }
 }
