@@ -18,8 +18,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   owned by the credential, tenant and user that opened it, and running no threads of its own; one
   credential holds at most `memory.server.mcp.max-sessions-per-credential` (default 16, closing
   its own least recently used), `memory.server.mcp.max-sessions` (default 256) is shared fairly
-  (when full, a newcomer closes the oldest idle session of the credential holding the most when
-  that is over an equal share, else its own, else 503), an `initialize` naming a session is
+  (when full, a newcomer closes the oldest idle session of the largest holder over an equal share
+  that has one, else its own, else 503; a session is busy only once a request body is read), an `initialize` naming a session is
   refused (400) so the SDK opens no uncounted session, one shared sweeper closes sessions idle for
   `memory.server.mcp.session-idle-timeout` (default `30m`), and a principals-file reload closes
   the credential-bound ones (`PrincipalsFile.generation`); a session closed while a request runs
@@ -33,10 +33,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   checks, nothing allocated before an initialize, sessions bounded per credential and server-wide
   and reclaimed when idle with a churning connector unable to close another's, a newcomer served
   at 16 credentials x 16 sessions, an initialize naming a session refused with the endpoint's count
-  equal to the SDK transports', reload closes
+  equal to the SDK transports', stalled uploads pinning nothing, reload closes
   sessions, asserted
   identity needs `userId`, off by default, start refused with `auth=none` or `surfaces.tools=false`),
-  e2e scenario 260 (`mcp-over-http-acts-as-the-credential`, new `mcp` step `via: http`),
+  `FairShareVictimTest` (holders ranked by count, a busy largest holder passed over), e2e scenario
+  260 (`mcp-over-http-acts-as-the-credential`, new `mcp` step `via: http`),
   `McpStepTest.viaHttpItCallsTheServersEndpointForTheUserAndTenant`.
 
 - New record `benchmark-results/2026-12-08-277-c11-fold-at-latest-event` (#277 C11, second

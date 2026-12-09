@@ -59,6 +59,8 @@ import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -218,6 +220,9 @@ public final class McpHttpEndpoint extends HttpServlet {
    */
   @Override
   public void init() {
+    var every =
+        Math.max(100L, Math.min(Duration.ofMinutes(1).toMillis(), idleTimeout.toMillis() / 2));
+    // Under the lock, so a concurrent destroy sees either no sweeper or a scheduled one.
     synchronized (sessions) {
       if (sweeper != null || shutDown) {
         return;
@@ -229,10 +234,8 @@ public final class McpHttpEndpoint extends HttpServlet {
                 thread.setDaemon(true);
                 return thread;
               });
+      sweeper.scheduleWithFixedDelay(this::sweepIdle, every, every, TimeUnit.MILLISECONDS);
     }
-    var every =
-        Math.max(100L, Math.min(Duration.ofMinutes(1).toMillis(), idleTimeout.toMillis() / 2));
-    sweeper.scheduleWithFixedDelay(this::sweepIdle, every, every, TimeUnit.MILLISECONDS);
   }
 
   @Override
@@ -260,7 +263,35 @@ public final class McpHttpEndpoint extends HttpServlet {
       Session session;
       synchronized (sessions) {
         session = sessions.get(named);
-        if (session == null || !session.key.equals(key)) {
+      }
+      if (session == null || !session.key.equals(key)) {
+        response.sendError(HttpServletResponse.SC_NOT_FOUND, "no such MCP session");
+        return;
+      }
+      var forward = request;
+      if ("POST".equals(request.getMethod())) {
+        // Read before the session counts as busy: a slow upload must not pin it against eviction.
+        var body = readCapped(request, NAMED_MAX_BYTES);
+        if (body == null) {
+          response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+          return;
+        }
+        // The SDK answers an initialize before it reads the session header, opening a session
+        // nothing here would count or close: an initialize never reaches a session's transport.
+        if (isInitialize(body)) {
+          session.transport.responseError(
+              response,
+              HttpServletResponse.SC_BAD_REQUEST,
+              McpError.builder(McpSchema.ErrorCodes.INVALID_REQUEST)
+                  .message("initialize opens a session; send it without Mcp-Session-Id")
+                  .build());
+          return;
+        }
+        forward = new Replayed(request, body);
+      }
+      synchronized (sessions) {
+        // It may have been closed while the body was read.
+        if (sessions.get(named) != session) {
           session = null;
         } else {
           session.inFlight++;
@@ -271,26 +302,6 @@ public final class McpHttpEndpoint extends HttpServlet {
         return;
       }
       try {
-        var forward = request;
-        if ("POST".equals(request.getMethod())) {
-          // The SDK answers an initialize before it reads the session header, opening a session
-          // nothing here would count or close: an initialize never reaches a session's transport.
-          var body = readCapped(request, NAMED_MAX_BYTES);
-          if (body == null) {
-            response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-            return;
-          }
-          if (isInitialize(body)) {
-            session.transport.responseError(
-                response,
-                HttpServletResponse.SC_BAD_REQUEST,
-                McpError.builder(McpSchema.ErrorCodes.INVALID_REQUEST)
-                    .message("initialize opens a session; send it without Mcp-Session-Id")
-                    .build());
-            return;
-          }
-          forward = new Replayed(request, body);
-        }
         session.lastUsed = System.nanoTime();
         session.transport.service(forward, response);
       } finally {
@@ -416,43 +427,67 @@ public final class McpHttpEndpoint extends HttpServlet {
   }
 
   /**
-   * At the server-wide cap: the least recently used idle session of the credential holding the
-   * most, when that is more than an equal share; else the newcomer's own least recently used idle
-   * session; else null. Under the lock.
+   * {@link #fairShareVictim(List, Function, Predicate, List, Object, int)} over the open sessions.
    */
   private Session fairShareVictim(CallerBinding newcomer) {
-    var counts = new LinkedHashMap<CallerBinding, Integer>();
-    for (var each : sessions.values()) {
-      counts.merge(each.key.binding(), 1, Integer::sum);
+    return fairShareVictim(
+        List.copyOf(sessions.values()),
+        each -> each.key.binding(),
+        each -> each.inFlight == 0,
+        opening.stream().map(Key::binding).toList(),
+        newcomer,
+        maxSessions);
+  }
+
+  /**
+   * The session a newcomer takes at the server-wide cap. Holders are ranked by how many sessions
+   * they hold (reservations included), most first, ties by whose session was used longest ago; the
+   * first holding more than an equal share ({@code max} over the holders, the newcomer counted)
+   * that has an idle session loses its least recently used idle one. With none, the newcomer's own
+   * least recently used idle session; else null.
+   *
+   * @param accessOrder the open sessions, least recently used first
+   * @param owner who holds a session
+   * @param idle whether no request is running on a session
+   * @param reserved the holders of sessions still opening
+   * @param newcomer who asks for a session
+   * @param max the server-wide bound
+   */
+  static <S, K> S fairShareVictim(
+      List<S> accessOrder,
+      Function<S, K> owner,
+      Predicate<S> idle,
+      List<K> reserved,
+      K newcomer,
+      int max) {
+    var counts = new LinkedHashMap<K, Integer>();
+    for (var each : accessOrder) {
+      counts.merge(owner.apply(each), 1, Integer::sum);
     }
-    for (var each : opening) {
-      counts.merge(each.binding(), 1, Integer::sum);
+    for (var each : reserved) {
+      counts.merge(each, 1, Integer::sum);
     }
     var holders = counts.size() + (counts.containsKey(newcomer) ? 0 : 1);
-    var share = (double) maxSessions / holders;
-    CallerBinding most = null;
-    var mostCount = 0;
-    // Access order: among equals, the first met holds the least recently used session.
-    for (var each : sessions.values()) {
-      var count = counts.get(each.key.binding());
-      if (count > mostCount) {
-        most = each.key.binding();
-        mostCount = count;
+    var share = (double) max / holders;
+    var ranked = new ArrayList<>(counts.entrySet());
+    // Stable: equal counts keep the order of first appearance, least recently used first.
+    ranked.sort((x, y) -> Integer.compare(y.getValue(), x.getValue()));
+    for (var holder : ranked) {
+      if (holder.getValue() <= share) {
+        break;
       }
-    }
-    if (most != null && mostCount > share) {
-      var victim = eldestIdleOf(most);
+      var victim = eldestIdle(accessOrder, owner, idle, holder.getKey());
       if (victim != null) {
         return victim;
       }
     }
-    return eldestIdleOf(newcomer);
+    return eldestIdle(accessOrder, owner, idle, newcomer);
   }
 
-  /** This binding's least recently used session with no request running, or null. */
-  private Session eldestIdleOf(CallerBinding binding) {
-    for (var each : sessions.values()) {
-      if (each.key.binding().equals(binding) && each.inFlight == 0) {
+  private static <S, K> S eldestIdle(
+      List<S> accessOrder, Function<S, K> owner, Predicate<S> idle, K holder) {
+    for (var each : accessOrder) {
+      if (owner.apply(each).equals(holder) && idle.test(each)) {
         return each;
       }
     }
