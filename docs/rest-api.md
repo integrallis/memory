@@ -68,13 +68,15 @@ its token names. The server token is not a credential in this mode, and setting
   | `keyId`, `secretSha256` | required; the key id and the lowercase hex SHA-256 of the secret |
   | `id`, `type` | required; the principal and `user`, `agent` or `service` |
   | `tenants` | required; the namespaces it reaches (`*` for any) |
-  | `partitions` | the partitions (`userId` values) it reaches besides its own id: exact, `*`, or a prefix such as `ch-*` |
+  | `partitions` | the partitions (`userId` values) it may reach besides its own id: exact, `*`, or a prefix such as `ch-*`. A ceiling, not a grant: membership decides within it (below) |
   | `agents` | the agents a request may name in `agentId` (a user's delegated assistants) |
   | `sources` | the trust sources a write may name in `source`; its own id is always allowed and is the default |
   | `authorities` | the write authorities a write may claim (`HUMAN`, `AGENT`, ...; `*` for any) |
   | `clearance` | the highest sensitivity it may read; `INTERNAL` when absent |
   | `actsFor` | the users a `service` credential may name in `actingFor` (exact, or `*`) |
-  | `capabilities`, `roles`, `groups` | read and reported by `whoami`; enforced by later slices |
+  | `capabilities` | named capabilities: `membership:admin` administers partition ACLs, `ingest` lets a `service` write for any speaker (below); others are reported by `whoami` and enforced by later slices |
+  | `groups` | the principal's groups, matched by `group:<name>` entries in partition ACLs |
+  | `roles` | read and reported by `whoami`; enforced by a later slice |
   | `notBefore`, `notAfter`, `revoked` | ISO-8601 instants and a flag; outside its window or revoked, the token is 401 |
 
   An unknown field, a key given twice, and a loose type are refused: `revoked` is the JSON boolean
@@ -140,8 +142,28 @@ its token names. The server token is not a credential in this mode, and setting
   sync (`POST /api/v1/projection/sync`) admits every edit as `FILE_EDIT`, so one that does not list
   `FILE_EDIT` may not sync; and a predicate consolidation revert writes as `HUMAN`, so one that does
   not list `HUMAN` may not revert.
-  Membership of shared partitions (#459) is not enforced yet: a credential whose `partitions`
-  allow a channel reaches every record of it.
+- **Partition membership** (#459, slice S3). Under `principals` a partition the credential's
+  `partitions` allow is reached only through membership; with the server token ACLs are not
+  consulted. The effective principal is the user a `service` names in `actingFor`, otherwise the
+  credential's own principal (a user naming one of its `agents` stays that user).
+  - A partition with an ACL needs a role on it: by the principal's id, by `group:<name>` for one of
+    its credential's `groups`, or as the implicit `OWNER` of a `PERSON` partition named after it.
+    `OWNER` reads, writes and administers the ACL; `MEMBER` reads and writes; `READER` reads, and its
+    writes are 403; `GUEST` reads and writes that partition.
+  - A partition with no ACL is reachable only by the principal it is named after and by a `service`
+    acting as itself (owner decision D2). A connector acting for a user reaches only what that user
+    reaches, and a service writing as itself into a partition that has an ACL needs a role there.
+  - **An `agent` credential needs membership even on its own user's partition.** Its `partitions`
+    naming the user's id is not enough; the user, as that partition's owner, grants it once:
+    `PUT /api/v1/partitions/<user-id>/members/<agent-id>` with `{"role": "MEMBER"}`, sent with the
+    user's credential.
+  - A `service` holding `ingest` may write into a partition for any speaker, member or not, and gets
+    no read from it.
+  - Reads are `GET`, `HEAD` and the `POST` routes that only read (search, search explain and replay,
+    context, walk, forget and task-revert previews); every other request counts as a write.
+  - A refusal is the same 403 whether or not the partition exists or has an ACL. ACLs are kept in
+    `attachments.log` (under `acl:` keys) beside the attachments and survive a restart; erasing a
+    segment drops its ACL.
 - **`memory.server.identity`** (`MEMORY_IDENTITY`) is `asserted` or `credential`, and must agree
   with the mode (`asserted` with `token` or `none`, `credential` with `principals`); empty means the
   mode's own. `memory.server.principals.file` set under another mode stops the server.
@@ -227,6 +249,7 @@ has a test in `MemoryErasureCoverageTest` (memory-facade) unless another is name
 | construction records (`construction:` keys) | no | build provenance (extractor, prompt, recipe fingerprints), no memory content; the segment key itself is kept by the `EXCISED` line too |
 | dreaming cadence counters | no | turn and admission counts keyed by segment and session, no content |
 | attachments (`attachment:` keys) | no | access grants of principals to the segment; configuration, not the subject's memory |
+| partition ACL (`acl:` key) | yes | dropped with the segment (#459): the erased partition returns to the closed default |
 | consolidation summaries (sections, arcs, globals), every version | yes | long-term records of the segment, so physically deleted with it, current and closed alike (`RemovalReachesTierTest`, `RemovalReachesTierHttpTest`) |
 | consolidation tiers' own state (in process: pending sources and sections, arc ids, the global id, counters) | yes | every tier built over the segment (`Memory.consolidation`, which memory-server's tiers are) runs the erasure with itself locked, so no summary is derived meanwhile, then empties itself; a summary written afterwards names only records written after the erasure (#309; `RemovalReachesTierTest.anErasedSegmentLeavesNoSummaryOfAnyVersionAndTheTierNamesNoErasedId`, `RemovalReachesTierHttpTest`) |
 | guarded and structured sessions (`structured.log`) | yes, through the erasure route | the route erases them first, in the same exclusive section: the open session is fenced and dropped, the subject's scope header (or policy snapshot) and operations are deleted, and `structured.log` is rewritten without them in the purge pass (a step memory-server registers), so their bytes leave the disk by the deadline. Other subjects' operations are kept and the server reopens over the rewritten journal. Counted as `structuredEntriesErased` in the response (#309; `StructuredSessionsErasureTest`). A library caller of `Memory.erase` holding its own `GuardedJournal` or `StructuredMemorySession` erases it with `GuardedJournal.erase` or `StructuredMemorySession.erase` |
@@ -519,6 +542,10 @@ and the notes each kind of end discarded as `sessionStagedFailed`, `sessionStage
 | `POST /api/v1/okf/import` | Import a bundle sent as `files` (relative `.md` path to text) into the caller's scope (#19), with `userId`, `namespace` and an optional `agentId`. Each concept is admitted with authority `IMPORT` (dedup, contradiction, the write policy) after the secured store's checks; the answer is the import report (`declaredVersion`, `counts`, `items`, `homeless`, `timestampWarnings`). 403 with nothing read when the scope's write policy does not admit `IMPORT`; 422, with the validator's findings as `data` (`errors`, `warnings`, `gateFindings`, `brokenLinks`, `orphans`), when the OKF validator finds errors in the bundle, and nothing of it is imported; 400 for a path that is not a relative `.md` file inside the bundle, or for paths that collide (a file that is also a directory, names differing only in case); 413 for a bundle over `memory.server.okf.max-files` files or `max-bytes` bytes, before anything is written. The records and every verification the bundle carries take the trust the server's TrustPolicy gives the source `okf-import`; when that is above `REPORTED`, only the `okf-import` `X-Trust-Credential` may import, and any other request is 403 before anything is read. `/api/v1/config` reports `okf`. |
 | `POST /api/v1/attachments` | Attach a principal to another scope, `READ_ONLY` or `READ_WRITE`. A read-only attachment cannot be widened. With a data directory, attachments are kept in `attachments.log` there and survive a restart; without one they last as long as the process. `/api/v1/config` reports which (`attachmentsPersisted`) and how many attachments exist (`attachments`, a count; it names nobody). |
 | `GET /api/v1/attachments?userId=&namespace=` | **Breaking change in the #489 release:** `userId` is required (400 without it), where the route used to take nothing and list every tenant's attachments. The attachments that concern the caller: its own, and those onto its own segment. The answer to `POST` lists the same; neither names another principal's attachment to another segment. |
+| `GET /api/v1/partitions/{id}/members`, `GET .../members/{principal}` | The partition's ACL (`acl`, `kind`, `entries`; `acl: false` when it has none), or one entry's `role` (404 when it has none). Query: optional `namespace`. |
+| `PUT /api/v1/partitions/{id}/members/{principal}` | Give an entry (a principal id or `group:<name>`) a role, `{"role": "MEMBER"}` with optional `kind` (`PERSON`, `SHARED`) and `namespace`, creating the ACL when there is none. A new ACL's kind defaults to `PERSON` for the partition named after the caller and `SHARED` otherwise; an existing ACL keeps its kind. |
+| `PUT /api/v1/partitions/{id}/members` | Replace the whole ACL: `{"kind": "SHARED", "entries": {"u-mei": "OWNER", ...}}`, optional `namespace`, as a connector mirroring a channel's membership does. |
+| `DELETE /api/v1/partitions/{id}/members/{principal}`, `DELETE .../members` | Remove an entry (the ACL stays, even empty, and keeps the partition closed), or drop the ACL, returning the partition to the closed default. Query: optional `namespace`. The membership routes (#459) are open to a credential that reaches the partition (its own id or its `partitions`) and holds `membership:admin` or is the partition's `OWNER`; with the server token, to every request. |
 | `GET /api/v1/whoami` | What the presented credential resolved to: `identity` (`asserted` or `credential`), and under a credential `principal`, `type`, `keyId`, `tenants`, `partitions`, `agents`, `actsFor`, `capabilities`, `sources`, `authorities`, `roles`, `groups` and `clearance`. Never the secret or its digest. Under the server token there is no `principal`, since each request names its own; `tenants`, `partitions`, `agents`, `actsFor`, `capabilities`, `sources` and `authorities` are `["*"]`, `roles` and `groups` are `[]`, and `clearance` is `INTERNAL`. |
 | `GET /api/v1/config` | Every setting that changes what a result means (including `maxRequestBytes`: every API request body over `memory.server.max-request-bytes` is answered 413 before it is parsed): index, embedder, stage models and their routes, profile, bind address, authentication mode, counters. Identity: `identity` (`asserted` or `credential`), `identityPrincipalsFile` (the file, or `none`), `identityReloadError` (why the last change to that file did not load, or `none`), and the caller's own `callerPrincipal` (`asserted` under the server token), `callerKeyId` and `callerTenants`. The write policy is reported as `admissionPolicy`, the default policy only (`default: admit=... supersede=...`), and `admissionPolicyOverrides`, how many segments have their own policy; `profile.admission.scopes` is the same count for the profile. No segment is named. `profileHash` covers each override's policy but not the segment it names, so it cannot confirm a guessed segment: renaming an override's segment, or moving policies between segments, leaves the hash unchanged; changing the default policy, any other profile field, or the set of override policies changes it. Two profiles that restrict different tenants the same way therefore share a hash. The boot log likewise prints the default policy and the override count. |
 
