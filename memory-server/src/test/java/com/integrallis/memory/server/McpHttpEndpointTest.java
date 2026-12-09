@@ -62,7 +62,9 @@ class McpHttpEndpointTest {
 
   private static final String ENDPOINT = "/api/v1/mcp";
   private static final String TOKEN = "mcp-http-test-token-0123456789abcdef";
-  private static final int MAX_CALLERS = 3;
+  private static final int MAX_SESSIONS = 6;
+  private static final int PER_CREDENTIAL = 2;
+  private static final Duration IDLE = Duration.ofSeconds(20);
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final HttpClient HTTP =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -103,14 +105,29 @@ class McpHttpEndpointTest {
               "authorities",
               List.of("HUMAN", "AGENT_TOOL")));
 
+  /** A connector whose credential reaches every partition of acme: it can name any user. */
+  private static final CredentialIdentityHttpTest.Entry CONNECTOR =
+      CredentialIdentityHttpTest.entry(
+          "connKey00001",
+          "churn-connector",
+          "service",
+          Map.of(
+              "tenants",
+              List.of("acme"),
+              "partitions",
+              List.of("*"),
+              "authorities",
+              List.of("AGENT_TOOL")));
+
   private static final List<CredentialIdentityHttpTest.Entry> ENTRIES =
-      List.of(ALICE, BOB, GINA, DAN, DELEGATE);
+      List.of(ALICE, BOB, GINA, DAN, DELEGATE, CONNECTOR);
 
   @TempDir static Path temp;
 
   private Path principals;
   private ConfigurableApplicationContext on;
   private ConfigurableApplicationContext asserted;
+  private ConfigurableApplicationContext bounded;
   private ConfigurableApplicationContext off;
 
   @BeforeAll
@@ -128,8 +145,19 @@ class McpHttpEndpointTest {
         CredentialIdentityHttpTest.boot(
             "--memory.server.token=" + TOKEN,
             "--memory.server.data-dir=" + temp.resolve("asserted"),
+            "--memory.server.mcp.enabled=true");
+    var boundedPrincipals = temp.resolve("bounded-principals.json");
+    CredentialIdentityHttpTest.write(boundedPrincipals, CredentialIdentityHttpTest.fields(ENTRIES));
+    bounded =
+        CredentialIdentityHttpTest.boot(
+            "--memory.server.token=",
+            "--memory.server.auth=principals",
+            "--memory.server.principals.file=" + boundedPrincipals,
+            "--memory.server.data-dir=" + temp.resolve("bounded"),
             "--memory.server.mcp.enabled=true",
-            "--memory.server.mcp.max-callers=" + MAX_CALLERS);
+            "--memory.server.mcp.max-sessions=" + MAX_SESSIONS,
+            "--memory.server.mcp.max-sessions-per-credential=" + PER_CREDENTIAL,
+            "--memory.server.mcp.session-idle-timeout=" + IDLE.toSeconds() + "s");
     off =
         CredentialIdentityHttpTest.boot(
             "--memory.server.token=" + TOKEN, "--memory.server.data-dir=" + temp.resolve("off"));
@@ -137,7 +165,7 @@ class McpHttpEndpointTest {
 
   @AfterAll
   void stop() {
-    for (var app : new ConfigurableApplicationContext[] {on, asserted, off}) {
+    for (var app : new ConfigurableApplicationContext[] {on, asserted, bounded, off}) {
       if (app != null) {
         app.close();
       }
@@ -298,14 +326,13 @@ class McpHttpEndpointTest {
   }
 
   /**
-   * Nothing is allocated before a valid initialize, and the callers' servers are bounded (review of
-   * #674): many callers and partitions grow neither the map past its bound nor the thread count,
-   * and an evicted caller initializes again.
+   * Nothing is allocated before a valid initialize (review of #674): many callers and partitions
+   * that never initialize open no session and start no thread.
    */
   @Test
-  void callersAreBoundedAndAllocatedOnlyByAnInitialize() throws Exception {
-    var threadsBefore = sweeperThreads();
-    var callersBefore = callers(asserted);
+  void nothingIsAllocatedBeforeAnInitialize() throws Exception {
+    var threadsBefore = sdkSweeperThreads();
+    var sessionsBefore = sessions(asserted, TOKEN);
     for (var i = 0; i < 40; i++) {
       var get =
           HTTP.send(
@@ -316,25 +343,60 @@ class McpHttpEndpointTest {
           .extracting(HttpResponse::statusCode)
           .isEqualTo(404);
     }
-    assertThat(callers(asserted)).isEqualTo(callersBefore);
+    assertThat(sessions(asserted, TOKEN)).isEqualTo(sessionsBefore);
+    assertThat(sdkSweeperThreads()).isLessThanOrEqualTo(threadsBefore);
+  }
 
-    var first = initialize(asserted, TOKEN, "?userId=first", Map.of());
-    assertThat(first.statusCode()).isEqualTo(200);
-    var session = first.headers().firstValue("mcp-session-id").orElseThrow();
-    for (var i = 0; i < MAX_CALLERS + 2; i++) {
-      assertThat(initialize(asserted, TOKEN, "?userId=user-" + i, Map.of()).statusCode())
+  /**
+   * Sessions are bounded per credential, server-wide and by idleness (re-review of #674): one
+   * credential's many initializes stay at its cap by closing its own oldest; a credential that can
+   * name any partition cannot churn another credential's session away; the server-wide bound
+   * refuses rather than closing someone else's; an idle session is reclaimed and its client
+   * initializes again. No thread is started per session.
+   */
+  @Test
+  void sessionsAreBoundedPerCredentialAndServerWideAndReclaimedWhenIdle() throws Exception {
+    var threadsBefore = sdkSweeperThreads();
+
+    // One credential, many initializes without DELETE: its own oldest are closed.
+    var alice = new ArrayList<String>();
+    for (var i = 0; i < 10; i++) {
+      alice.add(sessionOf(initialize(bounded, ALICE.token(), "", Map.of())));
+    }
+    assertThat(sessions(bounded, ALICE.token())).isEqualTo(PER_CREDENTIAL);
+    assertThat(live(bounded, ALICE.token(), "", alice.getFirst())).isEqualTo(404);
+    var aliceLast = alice.getLast();
+    assertThat(live(bounded, ALICE.token(), "", aliceLast)).isEqualTo(200);
+
+    // A connector naming a new partition each time evicts only its own.
+    for (var i = 0; i < 30; i++) {
+      assertThat(initialize(bounded, CONNECTOR.token(), "?userId=ch-" + i, Map.of()).statusCode())
           .isEqualTo(200);
     }
-    assertThat(callers(asserted)).isEqualTo(MAX_CALLERS);
-    assertThat(sweeperThreads()).isLessThanOrEqualTo(threadsBefore);
+    assertThat(sessions(bounded, ALICE.token())).isEqualTo(2 * PER_CREDENTIAL);
+    assertThat(live(bounded, ALICE.token(), "", aliceLast)).isEqualTo(200);
 
-    // The least recently used went first; its client initializes again.
-    assertThat(rpc(asserted, TOKEN, "?userId=first", session, TOOLS_LIST, Map.of()).statusCode())
-        .isEqualTo(404);
-    try (var again = connect(asserted, TOKEN, "?userId=first")) {
+    // The server-wide backstop: full, a newcomer with nothing of its own to close is refused.
+    for (var i = 0; i < PER_CREDENTIAL; i++) {
+      assertThat(initialize(bounded, DAN.token(), "", Map.of()).statusCode()).isEqualTo(200);
+    }
+    assertThat(sessions(bounded, ALICE.token())).isEqualTo(MAX_SESSIONS);
+    assertThat(initialize(bounded, DELEGATE.token(), "?userId=alice", Map.of()).statusCode())
+        .isEqualTo(503);
+    assertThat(initialize(bounded, DAN.token(), "", Map.of()).statusCode()).isEqualTo(200);
+    assertThat(live(bounded, ALICE.token(), "", aliceLast)).isEqualTo(200);
+    assertThat(sdkSweeperThreads()).isLessThanOrEqualTo(threadsBefore);
+
+    // Idle sessions are reclaimed by the shared sweeper; the client initializes again.
+    var deadline = System.nanoTime() + IDLE.multipliedBy(4).toNanos();
+    while (sessions(bounded, ALICE.token()) > 0 && System.nanoTime() < deadline) {
+      Thread.sleep(500);
+    }
+    assertThat(sessions(bounded, ALICE.token())).isZero();
+    assertThat(live(bounded, ALICE.token(), "", aliceLast)).isEqualTo(404);
+    try (var again = connect(bounded, ALICE.token(), "")) {
       assertThat(again.listTools().tools()).isNotEmpty();
     }
-    assertThat(callers(asserted)).isEqualTo(MAX_CALLERS);
   }
 
   @Test
@@ -375,7 +437,7 @@ class McpHttpEndpointTest {
     var offConfig = config(off, TOKEN);
     assertThat(offConfig.path("mcp").asString()).isEqualTo("false");
     assertThat(offConfig.path("mcpEndpoint").asString()).isEqualTo("none");
-    assertThat(offConfig.path("mcpCallers").asString()).isEqualTo("0");
+    assertThat(offConfig.path("mcpSessions").asString()).isEqualTo("0");
 
     var onConfig = config(on, ALICE.token());
     assertThat(onConfig.path("mcp").asString()).isEqualTo("true");
@@ -424,14 +486,27 @@ class McpHttpEndpointTest {
     }
   }
 
-  private static long sweeperThreads() {
+  /** Threads the SDK starts per transport for its own session sweep. */
+  private static long sdkSweeperThreads() {
     return Thread.getAllStackTraces().keySet().stream()
-        .filter(t -> t.getName().contains("session-sweeper"))
+        .filter(t -> t.getName().contains("streamable-http-server-transport-session-sweeper"))
         .count();
   }
 
-  private static int callers(ConfigurableApplicationContext app) throws Exception {
-    return Integer.parseInt(config(app, TOKEN).path("mcpCallers").asString());
+  private static int sessions(ConfigurableApplicationContext app, String token) throws Exception {
+    return Integer.parseInt(config(app, token).path("mcpSessions").asString());
+  }
+
+  private static String sessionOf(HttpResponse<String> initialized) {
+    assertThat(initialized.statusCode()).as(initialized.body()).isEqualTo(200);
+    return initialized.headers().firstValue("mcp-session-id").orElseThrow();
+  }
+
+  /** The status a tools/list on {@code session} answers. */
+  private static int live(
+      ConfigurableApplicationContext app, String token, String query, String session)
+      throws Exception {
+    return rpc(app, token, query, session, TOOLS_LIST, Map.of()).statusCode();
   }
 
   private static tools.jackson.databind.JsonNode config(

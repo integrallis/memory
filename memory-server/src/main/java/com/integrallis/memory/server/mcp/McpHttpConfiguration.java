@@ -40,7 +40,7 @@ import org.springframework.context.annotation.Configuration;
  * MCP over HTTP (#46): {@code memory.server.mcp.enabled=true} ({@code MEMORY_MCP_ENABLED}) mounts
  * {@link McpHttpEndpoint} at {@value McpHttpEndpoint#PATH}. Off by default; with it off nothing is
  * mapped there and the path answers 404 like any other unknown route. {@code /api/v1/config}
- * reports {@code mcp}, {@code mcpEndpoint} and {@code mcpCallers} either way.
+ * reports {@code mcp}, {@code mcpEndpoint} and {@code mcpSessions} either way.
  *
  * <p>Refused at start:
  *
@@ -77,7 +77,9 @@ public class McpHttpConfiguration {
       @Value("${memory.server.tenant:default}") String tenant,
       @Value("${memory.server.mcp.allowed-origins:}") String allowedOrigins,
       @Value("${memory.server.mcp.allowed-hosts:}") String allowedHosts,
-      @Value("${memory.server.mcp.max-callers:256}") int maxCallers) {
+      @Value("${memory.server.mcp.max-sessions:256}") int maxSessions,
+      @Value("${memory.server.mcp.max-sessions-per-credential:16}") int maxPerCredential,
+      @Value("${memory.server.mcp.session-idle-timeout:PT30M}") java.time.Duration idleTimeout) {
     if (ApiAccess.Mode.parse(access.mode()) == ApiAccess.Mode.NONE) {
       throw new IllegalArgumentException(
           "memory.server.mcp.enabled=true with memory.server.auth=none: the MCP endpoint would act"
@@ -98,7 +100,9 @@ public class McpHttpConfiguration {
         ServerConstruction.buildVersion(),
         headers(bind.address(), list(allowedOrigins), list(allowedHosts)),
         identity,
-        maxCallers);
+        maxSessions,
+        maxPerCredential,
+        idleTimeout);
   }
 
   /** The {@code Origin} and {@code Host} check for a server bound to {@code bind}. */

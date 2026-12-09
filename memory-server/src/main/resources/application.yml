@@ -135,7 +135,7 @@ memory:
       # query parameters are narrowed against the credential (default: its one tenant, its own
       # id); under the bootstrap token userId is required. Off by default: the path then answers
       # 404. Refused at start with auth=none, or while either surface above is off.
-      # /api/v1/config reports mcp, mcpEndpoint and mcpCallers.
+      # /api/v1/config reports mcp, mcpEndpoint and mcpSessions.
       enabled: ${MEMORY_MCP_ENABLED:false}
       # Origins allowed besides the loopback ones (http(s)://localhost, 127.0.0.1, [::1], any
       # port), comma-separated; "https://host:*" allows any port. Any other Origin is 403 (DNS
@@ -145,10 +145,15 @@ memory:
       # ("name:*" for any port); any other Host is refused (421). On a wildcard bind (0.0.0.0) the
       # Host is checked only when this lists the names clients use.
       allowed-hosts: ${MEMORY_MCP_ALLOWED_HOSTS:}
-      # How many callers' MCP servers (one per credential, tenant and user) are kept at once; the
-      # least recently used is closed to make room and one idle for 30 minutes is closed, and its
-      # client initializes again.
-      max-callers: ${MEMORY_MCP_MAX_CALLERS:256}
+      # MCP sessions open at once, server-wide: a backstop. An initialize that meets it from a
+      # credential with no session of its own to close is refused (503), never another's closed.
+      max-sessions: ${MEMORY_MCP_MAX_SESSIONS:256}
+      # MCP sessions one credential holds at once; at the cap its own least recently used session
+      # is closed. Under the server token every request is one credential.
+      max-sessions-per-credential: ${MEMORY_MCP_MAX_SESSIONS_PER_CREDENTIAL:16}
+      # A session without a request for this long is closed by one shared sweeper thread. A closed
+      # session answers 404 and its client initializes again.
+      session-idle-timeout: ${MEMORY_MCP_SESSION_IDLE_TIMEOUT:30m}
     admission:
       policy:
         # Who may write (#22). Every write carries a WriteAuthority -- HUMAN, HOOK, VERIFIER, AGENT,
