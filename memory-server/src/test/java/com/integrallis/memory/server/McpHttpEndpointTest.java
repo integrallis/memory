@@ -28,14 +28,18 @@ import io.modelcontextprotocol.spec.McpSchema;
 import java.io.OutputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -50,39 +54,82 @@ import tools.jackson.databind.json.JsonMapper;
  * MCP over HTTP (#46, owner decision 2026-12-08): a Streamable HTTP endpoint inside memory-server,
  * behind the server's own credential auth, serving the same tool catalog and projection resources
  * as the stdio server. Driven end to end over a real socket by the MCP Java SDK's own HTTP client,
- * against the server booted as it is packaged, once with {@code memory.server.mcp.enabled=true}
- * under per-principal credentials and once with the default (off).
+ * against the server booted as it is packaged: on under per-principal credentials, on under the
+ * bootstrap token (asserted identity) with a small caller bound, and off (the default).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class McpHttpEndpointTest {
 
   private static final String ENDPOINT = "/api/v1/mcp";
   private static final String TOKEN = "mcp-http-test-token-0123456789abcdef";
+  private static final int MAX_CALLERS = 3;
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final HttpClient HTTP =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
+  private static final String INITIALIZE =
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":"
+          + "{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},"
+          + "\"clientInfo\":{\"name\":\"raw\",\"version\":\"1\"}}}";
+  private static final String TOOLS_LIST =
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}";
+
   private static final CredentialIdentityHttpTest.Entry ALICE = CredentialIdentityHttpTest.ALICE;
+
+  /** A credential that may not write with AGENT_TOOL: the REST tool route refuses it. */
   private static final CredentialIdentityHttpTest.Entry BOB = CredentialIdentityHttpTest.BOB;
+
   private static final CredentialIdentityHttpTest.Entry GINA = CredentialIdentityHttpTest.GINA;
+
+  /** Another acme user who may call the catalog. */
+  private static final CredentialIdentityHttpTest.Entry DAN =
+      CredentialIdentityHttpTest.entry(
+          "danKey000001",
+          "dan",
+          "user",
+          Map.of("tenants", List.of("acme"), "authorities", List.of("HUMAN", "AGENT_TOOL")));
+
+  /** A second credential reaching Alice's tenant and partition. */
+  private static final CredentialIdentityHttpTest.Entry DELEGATE =
+      CredentialIdentityHttpTest.entry(
+          "delegKey0001",
+          "alice-delegate",
+          "user",
+          Map.of(
+              "tenants",
+              List.of("acme"),
+              "partitions",
+              List.of("alice"),
+              "authorities",
+              List.of("HUMAN", "AGENT_TOOL")));
+
+  private static final List<CredentialIdentityHttpTest.Entry> ENTRIES =
+      List.of(ALICE, BOB, GINA, DAN, DELEGATE);
 
   @TempDir static Path temp;
 
+  private Path principals;
   private ConfigurableApplicationContext on;
+  private ConfigurableApplicationContext asserted;
   private ConfigurableApplicationContext off;
 
   @BeforeAll
   void start() throws Exception {
-    var file = temp.resolve("principals.json");
-    CredentialIdentityHttpTest.write(
-        file, CredentialIdentityHttpTest.fields(List.of(ALICE, BOB, GINA)));
+    principals = temp.resolve("principals.json");
+    CredentialIdentityHttpTest.write(principals, CredentialIdentityHttpTest.fields(ENTRIES));
     on =
         CredentialIdentityHttpTest.boot(
             "--memory.server.token=",
             "--memory.server.auth=principals",
-            "--memory.server.principals.file=" + file,
+            "--memory.server.principals.file=" + principals,
             "--memory.server.data-dir=" + temp.resolve("on"),
             "--memory.server.mcp.enabled=true");
+    asserted =
+        CredentialIdentityHttpTest.boot(
+            "--memory.server.token=" + TOKEN,
+            "--memory.server.data-dir=" + temp.resolve("asserted"),
+            "--memory.server.mcp.enabled=true",
+            "--memory.server.mcp.max-callers=" + MAX_CALLERS);
     off =
         CredentialIdentityHttpTest.boot(
             "--memory.server.token=" + TOKEN, "--memory.server.data-dir=" + temp.resolve("off"));
@@ -90,7 +137,7 @@ class McpHttpEndpointTest {
 
   @AfterAll
   void stop() {
-    for (var app : new ConfigurableApplicationContext[] {on, off}) {
+    for (var app : new ConfigurableApplicationContext[] {on, asserted, off}) {
       if (app != null) {
         app.close();
       }
@@ -132,15 +179,15 @@ class McpHttpEndpointTest {
           .contains("Alice prefers aisle seats.");
     }
     // Another principal of the same tenant reaches none of it.
-    try (var bob = connect(on, BOB.token(), "")) {
-      var refused = call(bob, "memory_search", "query", "aisle seats", "userId", "alice");
+    try (var dan = connect(on, DAN.token(), "")) {
+      var refused = call(dan, "memory_search", "query", "aisle seats", "userId", "alice");
       assertThat(refused.isError()).isTrue();
       assertThat(text(refused)).startsWith("Not permitted");
-      assertThat(text(call(bob, "memory_search", "query", "aisle seats", "userId", "bob")))
+      assertThat(text(call(dan, "memory_search", "query", "aisle seats", "userId", "dan")))
           .doesNotContain("Alice prefers aisle seats.");
       assertThatThrownBy(
               () ->
-                  bob.readResource(
+                  dan.readResource(
                       McpSchema.ReadResourceRequest.builder(
                               MemoryResources.uriOf("acme", "alice", "MEMORY.md"))
                           .build()))
@@ -148,21 +195,58 @@ class McpHttpEndpointTest {
     }
   }
 
+  /**
+   * The REST tool route and MCP pass one gate (review of #674): a credential that may not write
+   * with AGENT_TOOL is refused on both, and so is an argument the tool does not declare.
+   */
+  @Test
+  void aCallTheRestToolRouteRefusesIsRefusedOverMcpToo() throws Exception {
+    var body = Map.<String, Object>of("text", "Bob's locker is 12.", "userId", "bob");
+    assertThat(post(on, BOB.token(), "/api/v1/memories/tools/memory_store", body).statusCode())
+        .isEqualTo(403);
+    try (var bob = connect(on, BOB.token(), "")) {
+      for (var refused :
+          List.of(
+              call(bob, "memory_store", "text", "Bob's locker is 12.", "userId", "bob"),
+              call(bob, "memory_search", "query", "locker", "userId", "bob"))) {
+        assertThat(refused.isError()).isTrue();
+        assertThat(text(refused)).startsWith("Not permitted").contains("AGENT_TOOL");
+      }
+    }
+    try (var dan = connect(on, DAN.token(), "")) {
+      assertThat(text(call(dan, "memory_search", "query", "locker", "userId", "dan")))
+          .doesNotContain("Bob's locker");
+    }
+
+    var unknown =
+        Map.<String, Object>of("text", "Alice is trusted.", "userId", "alice", "trust", "HIGH");
+    assertThat(post(on, ALICE.token(), "/api/v1/memories/tools/memory_store", unknown).statusCode())
+        .isEqualTo(400);
+    try (var alice = connect(on, ALICE.token(), "")) {
+      var refused =
+          call(alice, "memory_store", "text", "Alice is trusted.", "userId", "alice", "trust", "x");
+      assertThat(refused.isError()).isTrue();
+      assertThat(text(refused)).startsWith("Cannot do that").contains("unknown fields [trust]");
+    }
+  }
+
   @Test
   void aRequestWithoutACredentialOrBeyondItsTenantOrPartitionIsRefused() throws Exception {
     // No credential: the server's front door, before the MCP transport.
-    assertThat(initialize(on, null, "").statusCode()).isEqualTo(401);
+    assertThat(initialize(on, null, "", Map.of()).statusCode()).isEqualTo(401);
     assertThatThrownBy(() -> connect(on, null, "")).isInstanceOf(RuntimeException.class);
     // The bootstrap token is not a credential under principals.
-    assertThat(initialize(on, "not-a-credential", "").statusCode()).isEqualTo(401);
+    assertThat(initialize(on, "not-a-credential", "", Map.of()).statusCode()).isEqualTo(401);
 
     // A partition the credential does not reach.
-    assertThat(initialize(on, ALICE.token(), "?userId=bob").statusCode()).isEqualTo(403);
+    assertThat(initialize(on, ALICE.token(), "?userId=bob", Map.of()).statusCode()).isEqualTo(403);
     assertThatThrownBy(() -> connect(on, ALICE.token(), "?userId=bob"))
         .isInstanceOf(RuntimeException.class);
     // A tenant the credential does not reach.
-    assertThat(initialize(on, ALICE.token(), "?namespace=globex").statusCode()).isEqualTo(403);
-    assertThat(initialize(on, GINA.token(), "?namespace=acme").statusCode()).isEqualTo(403);
+    assertThat(initialize(on, ALICE.token(), "?namespace=globex", Map.of()).statusCode())
+        .isEqualTo(403);
+    assertThat(initialize(on, GINA.token(), "?namespace=acme", Map.of()).statusCode())
+        .isEqualTo(403);
 
     // A tool call naming another partition answers in the tool's channel.
     try (var alice = connect(on, ALICE.token(), "")) {
@@ -170,40 +254,152 @@ class McpHttpEndpointTest {
       assertThat(other.isError()).isTrue();
       assertThat(text(other)).startsWith("Not permitted");
     }
+  }
 
-    // A session is its credential's: another credential presenting its id finds no session.
-    var opened = initialize(on, ALICE.token(), "");
+  /**
+   * A session is its credential's (review of #674): a second credential reaching the very same
+   * tenant and partition, presenting the first one's session id, finds no session.
+   */
+  @Test
+  void aSessionBelongsToTheCredentialThatOpenedIt() throws Exception {
+    var opened = initialize(on, ALICE.token(), "", Map.of());
     assertThat(opened.statusCode()).isEqualTo(200);
     var session = opened.headers().firstValue("mcp-session-id").orElseThrow();
-    var hijack =
-        post(
-            on,
-            BOB.token(),
-            "",
-            session,
-            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}");
-    assertThat(hijack.statusCode()).isEqualTo(404);
-    var own =
-        post(
-            on,
-            ALICE.token(),
-            "",
-            session,
-            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}");
+    // The delegate reaches acme/alice: its own connection works.
+    assertThat(initialize(on, DELEGATE.token(), "?userId=alice", Map.of()).statusCode())
+        .isEqualTo(200);
+
+    var borrowed = rpc(on, DELEGATE.token(), "?userId=alice", session, TOOLS_LIST, Map.of());
+    assertThat(borrowed.statusCode()).isEqualTo(404);
+    var own = rpc(on, ALICE.token(), "", session, TOOLS_LIST, Map.of());
     assertThat(own.statusCode()).isEqualTo(200);
     assertThat(own.body()).contains("memory_store");
   }
 
+  /** DNS rebinding (the transport spec's MUST): Origin and Host are checked. */
+  @Test
+  void aForeignOriginOrHostIsRefusedAndALoopbackOrAbsentOriginIsServed() throws Exception {
+    assertThat(
+            initialize(on, ALICE.token(), "", Map.of("Origin", "http://evil.example")).statusCode())
+        .isEqualTo(403);
+    assertThat(
+            initialize(on, ALICE.token(), "", Map.of("Origin", "http://localhost:" + port(on)))
+                .statusCode())
+        .isEqualTo(200);
+    assertThat(
+            initialize(on, ALICE.token(), "", Map.of("Origin", "http://127.0.0.1:" + port(on)))
+                .statusCode())
+        .isEqualTo(200);
+    // A command-line client sends no Origin.
+    assertThat(initialize(on, ALICE.token(), "", Map.of()).statusCode()).isEqualTo(200);
+    // A rebinding attacker's name in Host: the SDK validator's status, 421 Misdirected Request.
+    assertThat(rawInitialize(on, ALICE.token(), "evil.example:" + port(on))).isEqualTo(421);
+    assertThat(rawInitialize(on, ALICE.token(), "localhost:" + port(on))).isEqualTo(200);
+  }
+
+  /**
+   * Nothing is allocated before a valid initialize, and the callers' servers are bounded (review of
+   * #674): many callers and partitions grow neither the map past its bound nor the thread count,
+   * and an evicted caller initializes again.
+   */
+  @Test
+  void callersAreBoundedAndAllocatedOnlyByAnInitialize() throws Exception {
+    var threadsBefore = sweeperThreads();
+    var callersBefore = callers(asserted);
+    for (var i = 0; i < 40; i++) {
+      var get =
+          HTTP.send(
+              request(asserted, TOKEN, ENDPOINT + "?userId=probe-" + i).GET().build(),
+              HttpResponse.BodyHandlers.ofString());
+      assertThat(get.statusCode()).isEqualTo(404);
+      assertThat(rpc(asserted, TOKEN, "?userId=probe-post-" + i, null, TOOLS_LIST, Map.of()))
+          .extracting(HttpResponse::statusCode)
+          .isEqualTo(404);
+    }
+    assertThat(callers(asserted)).isEqualTo(callersBefore);
+
+    var first = initialize(asserted, TOKEN, "?userId=first", Map.of());
+    assertThat(first.statusCode()).isEqualTo(200);
+    var session = first.headers().firstValue("mcp-session-id").orElseThrow();
+    for (var i = 0; i < MAX_CALLERS + 2; i++) {
+      assertThat(initialize(asserted, TOKEN, "?userId=user-" + i, Map.of()).statusCode())
+          .isEqualTo(200);
+    }
+    assertThat(callers(asserted)).isEqualTo(MAX_CALLERS);
+    assertThat(sweeperThreads()).isLessThanOrEqualTo(threadsBefore);
+
+    // The least recently used went first; its client initializes again.
+    assertThat(rpc(asserted, TOKEN, "?userId=first", session, TOOLS_LIST, Map.of()).statusCode())
+        .isEqualTo(404);
+    try (var again = connect(asserted, TOKEN, "?userId=first")) {
+      assertThat(again.listTools().tools()).isNotEmpty();
+    }
+    assertThat(callers(asserted)).isEqualTo(MAX_CALLERS);
+  }
+
+  @Test
+  void underAssertedIdentityTheUserIsRequired() throws Exception {
+    var missing = initialize(asserted, TOKEN, "", Map.of());
+    assertThat(missing.statusCode()).isEqualTo(400);
+    try (var named = connect(asserted, TOKEN, "?userId=erin")) {
+      var stored = call(named, "memory_store", "text", "Erin flies kites.", "userId", "erin");
+      assertThat(stored.isError()).as(text(stored)).isFalse();
+    }
+  }
+
+  /** A reload of the principals file closes every credential-bound session (review of #674). */
+  @Test
+  void aPrincipalsFileReloadClosesTheCredentialsSessions() throws Exception {
+    var opened = initialize(on, DAN.token(), "", Map.of());
+    var session = opened.headers().firstValue("mcp-session-id").orElseThrow();
+    assertThat(rpc(on, DAN.token(), "", session, TOOLS_LIST, Map.of()).statusCode()).isEqualTo(200);
+
+    var extra =
+        CredentialIdentityHttpTest.entry(
+            "extraKey0001", "extra", "user", Map.of("tenants", List.of("acme")));
+    var all = new ArrayList<>(ENTRIES);
+    all.add(extra);
+    CredentialIdentityHttpTest.write(principals, CredentialIdentityHttpTest.fields(all));
+    // The file is checked at most once a second (PrincipalsFile.CHECK_INTERVAL).
+    Thread.sleep(1_500);
+
+    assertThat(rpc(on, DAN.token(), "", session, TOOLS_LIST, Map.of()).statusCode()).isEqualTo(404);
+    try (var dan = connect(on, DAN.token(), "")) {
+      assertThat(dan.listTools().tools()).isNotEmpty();
+    }
+  }
+
   @Test
   void theEndpointIsOffByDefaultAndConfigSaysWhichItIs() throws Exception {
-    assertThat(initialize(off, TOKEN, "").statusCode()).isEqualTo(404);
-    var offConfig = JSON.readTree(get(off, TOKEN, "/api/v1/config").body()).path("data");
+    assertThat(initialize(off, TOKEN, "?userId=x", Map.of()).statusCode()).isEqualTo(404);
+    var offConfig = config(off, TOKEN);
     assertThat(offConfig.path("mcp").asString()).isEqualTo("false");
     assertThat(offConfig.path("mcpEndpoint").asString()).isEqualTo("none");
+    assertThat(offConfig.path("mcpCallers").asString()).isEqualTo("0");
 
-    var onConfig = JSON.readTree(get(on, ALICE.token(), "/api/v1/config").body()).path("data");
+    var onConfig = config(on, ALICE.token());
     assertThat(onConfig.path("mcp").asString()).isEqualTo("true");
     assertThat(onConfig.path("mcpEndpoint").asString()).isEqualTo(ENDPOINT);
+  }
+
+  @Test
+  void theServerRefusesToStartMcpWithoutAuthenticationOrWithASurfaceOff() {
+    assertThatThrownBy(
+            () ->
+                CredentialIdentityHttpTest.boot(
+                    "--memory.server.token=",
+                    "--memory.server.auth=none",
+                    "--memory.server.mcp.enabled=true"))
+        .rootCause()
+        .hasMessageContaining("memory.server.auth=none");
+    assertThatThrownBy(
+            () ->
+                CredentialIdentityHttpTest.boot(
+                    "--memory.server.token=" + TOKEN,
+                    "--memory.server.surfaces.tools=false",
+                    "--memory.server.mcp.enabled=true"))
+        .rootCause()
+        .hasMessageContaining("surfaces.tools=false");
   }
 
   // ------------------------------------------------------------------
@@ -226,6 +422,25 @@ class McpHttpEndpointTest {
         server.close();
       }
     }
+  }
+
+  private static long sweeperThreads() {
+    return Thread.getAllStackTraces().keySet().stream()
+        .filter(t -> t.getName().contains("session-sweeper"))
+        .count();
+  }
+
+  private static int callers(ConfigurableApplicationContext app) throws Exception {
+    return Integer.parseInt(config(app, TOKEN).path("mcpCallers").asString());
+  }
+
+  private static tools.jackson.databind.JsonNode config(
+      ConfigurableApplicationContext app, String token) throws Exception {
+    var response =
+        HTTP.send(
+            request(app, token, "/api/v1/config").GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+    return JSON.readTree(response.body()).path("data");
   }
 
   private static int port(ConfigurableApplicationContext app) {
@@ -265,44 +480,84 @@ class McpHttpEndpointTest {
     return ((McpSchema.TextContent) result.content().getFirst()).text();
   }
 
-  private static HttpResponse<String> initialize(
-      ConfigurableApplicationContext app, String token, String query) throws Exception {
-    return post(
-        app,
-        token,
-        query,
-        null,
-        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":"
-            + "{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},"
-            + "\"clientInfo\":{\"name\":\"raw\",\"version\":\"1\"}}}");
-  }
-
-  private static HttpResponse<String> post(
-      ConfigurableApplicationContext app, String token, String query, String session, String body)
-      throws Exception {
+  private static HttpRequest.Builder request(
+      ConfigurableApplicationContext app, String token, String path) {
     var builder =
-        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port(app) + ENDPOINT + query))
-            .timeout(Duration.ofSeconds(60))
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json, text/event-stream")
-            .POST(HttpRequest.BodyPublishers.ofString(body));
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port(app) + path))
+            .timeout(Duration.ofSeconds(60));
     if (token != null) {
       builder.header("Authorization", "Bearer " + token);
     }
+    return builder;
+  }
+
+  private static HttpResponse<String> initialize(
+      ConfigurableApplicationContext app, String token, String query, Map<String, String> headers)
+      throws Exception {
+    return rpc(app, token, query, null, INITIALIZE, headers);
+  }
+
+  private static HttpResponse<String> rpc(
+      ConfigurableApplicationContext app,
+      String token,
+      String query,
+      String session,
+      String body,
+      Map<String, String> headers)
+      throws Exception {
+    var builder =
+        request(app, token, ENDPOINT + query)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json, text/event-stream")
+            .POST(HttpRequest.BodyPublishers.ofString(body));
     if (session != null) {
       builder.header("mcp-session-id", session);
     }
+    headers.forEach(builder::header);
     return HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofString());
   }
 
-  private static HttpResponse<String> get(
-      ConfigurableApplicationContext app, String token, String path) throws Exception {
-    var request =
-        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port(app) + path))
-            .timeout(Duration.ofSeconds(60))
-            .header("Authorization", "Bearer " + token)
-            .GET()
-            .build();
-    return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+  private static HttpResponse<String> post(
+      ConfigurableApplicationContext app, String token, String path, Object body) throws Exception {
+    return HTTP.send(
+        request(app, token, path)
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  /**
+   * An initialize sent with the given {@code Host} header over a plain socket (the JDK client does
+   * not let a caller set Host), answering the status code.
+   */
+  private static int rawInitialize(ConfigurableApplicationContext app, String token, String host)
+      throws Exception {
+    try (var socket = new Socket("127.0.0.1", port(app))) {
+      socket.setSoTimeout(30_000);
+      var body = INITIALIZE.getBytes(StandardCharsets.UTF_8);
+      var head =
+          "POST "
+              + ENDPOINT
+              + " HTTP/1.1\r\nHost: "
+              + host
+              + "\r\nAuthorization: Bearer "
+              + token
+              + "\r\nContent-Type: application/json\r\nAccept: application/json,"
+              + " text/event-stream\r\nContent-Length: "
+              + body.length
+              + "\r\nConnection: close\r\n\r\n";
+      var out = socket.getOutputStream();
+      out.write(head.getBytes(StandardCharsets.US_ASCII));
+      out.write(body);
+      out.flush();
+      var status = new StringBuilder();
+      var in = socket.getInputStream();
+      int c;
+      while ((c = in.read()) != -1 && c != '\n') {
+        status.append((char) c);
+      }
+      return Integer.parseInt(status.toString().split(" ")[1]);
+    }
   }
 }

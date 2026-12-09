@@ -130,12 +130,25 @@ memory:
     mcp:
       # MCP over HTTP (#46): the stdio server's tool catalog and projection resources (memory-mcp-
       # server) on the MCP Streamable HTTP transport at /api/v1/mcp, behind the same bind and
-      # credential auth as every route. Under auth=principals the optional namespace and userId
+      # credential auth as every route; each tool call passes the same checks as
+      # /api/v1/memories/tools/{name}. Under auth=principals the optional namespace and userId
       # query parameters are narrowed against the credential (default: its one tenant, its own
       # id); under the bootstrap token userId is required. Off by default: the path then answers
-      # 404. Refused at start while either surface above is off. /api/v1/config reports mcp and
-      # mcpEndpoint.
+      # 404. Refused at start with auth=none, or while either surface above is off.
+      # /api/v1/config reports mcp, mcpEndpoint and mcpCallers.
       enabled: ${MEMORY_MCP_ENABLED:false}
+      # Origins allowed besides the loopback ones (http(s)://localhost, 127.0.0.1, [::1], any
+      # port), comma-separated; "https://host:*" allows any port. Any other Origin is 403 (DNS
+      # rebinding). A request without an Origin (a command-line client) is not checked.
+      allowed-origins: ${MEMORY_MCP_ALLOWED_ORIGINS:}
+      # Host header values allowed besides the loopback names and the bind address, comma-separated
+      # ("name:*" for any port); any other Host is refused (421). On a wildcard bind (0.0.0.0) the
+      # Host is checked only when this lists the names clients use.
+      allowed-hosts: ${MEMORY_MCP_ALLOWED_HOSTS:}
+      # How many callers' MCP servers (one per credential, tenant and user) are kept at once; the
+      # least recently used is closed to make room and one idle for 30 minutes is closed, and its
+      # client initializes again.
+      max-callers: ${MEMORY_MCP_MAX_CALLERS:256}
     admission:
       policy:
         # Who may write (#22). Every write carries a WriteAuthority -- HUMAN, HOOK, VERIFIER, AGENT,

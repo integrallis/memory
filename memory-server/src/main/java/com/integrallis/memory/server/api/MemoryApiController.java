@@ -1451,35 +1451,8 @@ public class MemoryApiController {
               + tools.specs().stream().map(com.integrallis.memory.mcp.MemoryToolSpec::name).toList()
               + ")");
     }
-    // An argument the tool does not declare is refused, naming it (#471): the handler would drop
-    // it.
-    var declared =
-        spec.get().parameters().stream()
-            .map(com.integrallis.memory.mcp.MemoryToolSpec.Parameter::name)
-            .collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new));
-    var unknown = new java.util.TreeSet<>(arguments.keySet());
-    unknown.removeAll(declared);
-    if (!unknown.isEmpty()) {
-      throw new IllegalArgumentException(
-          "unknown fields " + unknown + "; tool " + name + " takes " + declared);
-    }
-    // Narrowed against the credential before the tool runs (#458 S1), so a widening field is a
-    // 403 like on every other route rather than a message in a 200. The catalog writes with the
-    // AGENT_TOOL authority, so a credential that may not write with it may not call the catalog.
-    var caller = RequestIdentity.current();
-    if (!caller.asserted()) {
-      caller.authority(WriteAuthority.AGENT_TOOL);
-      var userId = arguments.get("userId");
-      if (userId != null && !String.valueOf(userId).isBlank()) {
-        var agentId = arguments.get("agentId");
-        caller.principal(
-            tools.tenant(),
-            String.valueOf(userId),
-            agentId == null ? null : String.valueOf(agentId));
-      } else {
-        caller.tenant(tools.tenant());
-      }
-    }
+    // The checks the MCP endpoint applies too (#471, #458 S1): one gate for both surfaces.
+    com.integrallis.memory.server.access.ToolCallGate.admit(spec.get(), arguments, tools.tenant());
     return ResponseEntity.ok(ApiResponse.success(spec.get().call(arguments)));
   }
 

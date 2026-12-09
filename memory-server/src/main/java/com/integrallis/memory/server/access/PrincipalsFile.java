@@ -166,6 +166,8 @@ public final class PrincipalsFile {
   private final Clock clock;
   private volatile Table table;
   private volatile long nextCheck;
+  private final java.util.concurrent.atomic.AtomicLong generation =
+      new java.util.concurrent.atomic.AtomicLong();
 
   private PrincipalsFile(Path file, Clock clock, Table table) {
     this.file = file;
@@ -201,6 +203,16 @@ public final class PrincipalsFile {
   /** The file this table is read from. */
   public Path file() {
     return file;
+  }
+
+  /**
+   * How many times the table in force has been replaced since start: a holder of state derived from
+   * a binding (the MCP endpoint's sessions, #46) drops it when this changes. Reading it re-reads a
+   * changed file first, as {@link #authenticate} does.
+   */
+  public long generation() {
+    reloadIfChanged();
+    return generation.get();
   }
 
   /** How many entries the current table holds, revoked and expired ones included. */
@@ -263,6 +275,7 @@ public final class PrincipalsFile {
         return;
       }
       table = judge(current, stamp);
+      generation.incrementAndGet();
     }
   }
 
