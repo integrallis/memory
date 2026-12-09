@@ -184,6 +184,11 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
     var scope = body.get(IdentityFields.SCOPE);
     if (scope != null && (scope.isString() || scope.isNull())) {
       var userId = body.get(IdentityFields.USER_ID);
+      if (userId != null && !userId.isNull() && !userId.isString()) {
+        // Not overwritten by the scope (review of #673): a userId that is not a string beside a
+        // scope is a request the server cannot read one way.
+        throw new IdentityFields.Conflict("userId must be a string, the same value as scope");
+      }
       var partition =
           IdentityFields.partition(
               userId != null && userId.isString() ? userId.asString() : null,

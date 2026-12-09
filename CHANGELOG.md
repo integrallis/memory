@@ -11,15 +11,24 @@ Records what has changed in the codebase. Entries are factual and added as work 
   field already passes (`BodyFieldsAdvice`, `QueryParametersGate`), so a new route takes them
   without opting in; attachments, whose `scope` already meant the partition beside the attached
   `userId`, are unchanged, and a route that takes no `userId` refuses both as unknown fields. A
-  request naming `userId` and `scope` with different values is a 400, in every auth mode.
+  request naming `userId` and `scope` with different values is a 400, in every auth mode, and so
+  is a repeated `userId`, `scope` or `actingFor` query parameter or a non-string `userId` beside a
+  `scope`; form-encoded fields are checked like query parameters. `GET /api/v1/attachments` takes
+  no `scope` (its `userId` is the principal whose attachments are listed; on `POST`, `scope` is the
+  partition), marked by the new `@NamesAPrincipal`.
   `actingFor` is accepted under a credential only from a SERVICE credential and only for a user its
   `actsFor` lists (403 otherwise, checked where the field is read, before the handler runs); under
   the bootstrap token the request names it, as it names every identity. It is carried on the
   route's principal as the new `Principal.onBehalfOf` (memory-api; the existing constructor and
-  factories are unchanged), which no access decision reads; recording it on the record as `author`
+  factories are unchanged), which no access decision reads. `Principal` is now a 6-component
+  record: `equals`, `hashCode` and `toString` include `onBehalfOf`, and a record deconstruction
+  pattern written against its 5 components no longer compiles; recording it on the record as `author`
   is slice S4 (#460). Memory and session responses add `scope` beside `userId`. Tests:
   `ScopeAndActingForHttpTest`, `RequestIdentityActingForTest`, and e2e scenarios
   `188-legacy-userid-client-in-principals-mode` and `189-connector-acts-for-listed-users`.
+  `docs/rest-api.md` documents `scope` and `actingFor`; `docs/proposals/credential-identity.md`
+  records the token-mode reading of `actingFor` (section 4.3) and moves ent-26's "recorded as
+  author" half from S2 to S4 (section 11), both owner decisions of 2026-12-08.
 - The CLI writes colour only to a terminal (#625). Help and usage text are plain when stdout is not
   an interactive console, and whenever `NO_COLOR` is set to any value; before, picocli's `AUTO`
   mode counted a Git Bash or MSYS shell (`OSTYPE`, an xterm `TERM`) as a terminal and wrote ANSI
