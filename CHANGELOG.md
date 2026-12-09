@@ -8,9 +8,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   2026-12-08). An invalid `MEMORY_RETRIEVAL_FUSION`, `MEMORY_RERANK`, `MEMORY_RERANK_DIFFICULTY_GATE`
   or `MEMORY_RETRIEVAL_INTENT_GATE` (or the same flag or profile key), a gate without rerank, and
   rerank in the native binary used to fail every command, `config` included. Now `recall`, `recall
-  --explain`, `task begin --context` and `mcp` are refused, naming the setting, its source and why
+  --explain`, `task begin --context`, `forget --query` (preview and apply) and `mcp` are refused, naming the setting, its source and why
   (`Settings.requireRetrieval`, called at every recall entry point of both backends). Every other
-  command runs, and `config` lists each invalid setting under `invalid` with its refusal. The native
+  command runs on every valid setting (an invalid one takes its default there), and `config` lists
+  each invalid setting under `invalid` with its refusal. The native
   refusal says to unset `MEMORY_RERANK` when the variable set it. In remote mode an invalid value is
   not compared with the server. Also from #626: `memory schema` reports `valueRequired` for every
   option that takes a value (`--rerank` is `false`, its value being optional; item 2's `takesValue`
@@ -21,7 +22,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   or `openai:`; the embedded backend refuses a hosted model with rerank on), the over-fetch as
   Spring binds the server's integer (at least 1 with rerank on). Both go through `invalid`, `config`
   reports them (`rerankModel`, `rerankOverFetch`), and remote mode compares them with the server's
-  `/api/v1/config`. The `--rerank` help says the native binary refuses it on commands that recall,
+  `/api/v1/config` (the over-fetch only when the server's reranker is on, since it applies none
+  otherwise). The `--rerank` help says the native binary refuses it on commands that recall,
   and `config`'s help says an invalid retrieval setting is listed under `invalid` (item 2). Tests: `RetrievalSwitchesTest.anInvalidRetrievalVariableRefusesOnlyTheCommandsThatRecall`,
   `anInvalidRetrievalVariableRefusesOnlyRecallInRemoteMode`, `theNativeImageRefusesRerankWithItsReason`
   (extended), `ProfileCommandTest.aHandWrittenProfileMayGiveBooleansAndNumbersAsJson`,

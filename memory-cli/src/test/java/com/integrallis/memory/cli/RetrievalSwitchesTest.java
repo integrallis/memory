@@ -405,7 +405,9 @@ class RetrievalSwitchesTest {
               List.of("list", "-o", "json"),
               List.of("schema"),
               List.of("config", "--local", "-o", "json"),
-              List.of("remember", "Kestrels hover.", "-o", "json"))) {
+              List.of("remember", "Kestrels hover.", "-o", "json"),
+              // A scoped forget without --query selects without recalling.
+              List.of("forget", "--type", "episodic", "-o", "json"))) {
         var run = memory(env, command.toArray(String[]::new));
         assertThat(run.exit()).as(invalid + " " + command + " " + run.err()).isZero();
       }
@@ -414,6 +416,10 @@ class RetrievalSwitchesTest {
               List.of("recall", FALCON, "-o", "json"),
               List.of("recall", FALCON, "--explain", "-o", "json"),
               List.of("task", "begin", "--context", FALCON, "-o", "json"),
+              // Review of #671: --query recalls, and an --apply previews first.
+              List.of("forget", "--query", FALCON, "-o", "json"),
+              List.of(
+                  "forget", "--query", FALCON, "--apply", "--expect-state", "any", "-o", "json"),
               List.of("mcp"))) {
         var run = memory(env, command.toArray(String[]::new));
         assertThat(run.exit()).as(invalid + " " + command + " " + run.err()).isEqualTo(2);
@@ -540,13 +546,23 @@ class RetrievalSwitchesTest {
     assertThat(config.json().get("invalid").get("rerank.difficulty-gate").asString())
         .contains("MEMORY_RERANK_DIFFICULTY_GATE");
 
-    var recall = new ArrayList<String>(server);
-    recall.addAll(List.of("recall", FALCON, "-o", "json"));
-    var refused = memory(env, recall.toArray(String[]::new));
-    assertThat(refused.exit()).as(refused.err()).isEqualTo(2);
-    assertThat(refused.err())
-        .contains("rerank.difficulty-gate")
-        .contains("MEMORY_RERANK_DIFFICULTY_GATE");
+    // Each recall entry point of the remote backend refuses before reaching the (unreachable)
+    // server: a missing guard shows as exit 1, the connection failure, instead of 2.
+    for (var command :
+        List.of(
+            List.of("recall", FALCON, "-o", "json"),
+            List.of("recall", FALCON, "--explain", "-o", "json"),
+            List.of("task", "begin", "--context", FALCON, "-o", "json"),
+            List.of("forget", "--query", FALCON, "-o", "json"))) {
+      var args = new ArrayList<String>(server);
+      args.addAll(command);
+      var refused = memory(env, args.toArray(String[]::new));
+      assertThat(refused.exit()).as(command + " " + refused.err()).isEqualTo(2);
+      assertThat(refused.err())
+          .as(command.toString())
+          .contains("rerank.difficulty-gate")
+          .contains("MEMORY_RERANK_DIFFICULTY_GATE");
+    }
   }
 
   /**

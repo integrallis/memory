@@ -122,12 +122,10 @@ final class EmbeddedBackend implements Backend {
     this.taskOutcomeGate = flag(env.variables(), "MEMORY_TASKS_OUTCOME_GATE");
     this.erasureEnabled = flag(env.variables(), ERASURE_ENABLED);
     // An invalid retrieval setting refuses only the commands that recall (#626): each recall entry
-    // point below calls requireRetrieval before opening, so a store opened for any other command
-    // never recalls with the defaults it is built with here.
-    this.retrieval =
-        settings.invalid().isEmpty()
-            ? RetrievalOptions.of(settings)
-            : RetrievalOptions.of(new Settings(Map.of(), Map.of()));
+    // point below (recall, recallExplained, beginTask with a context, forgetPreview with a query,
+    // openForServing) calls requireRetrieval before opening. A store opened for any other command
+    // keeps every valid setting; only an invalid one is replaced, by its default (review of #671).
+    this.retrieval = RetrievalOptions.ofValid(settings);
   }
 
   /** Turns embedded erasure on, as memory.server.erasure.enabled turns the server's route on. */
@@ -520,6 +518,10 @@ final class EmbeddedBackend implements Backend {
   /** As memory-server's {@code POST /api/v1/memories/forget/preview}: as the user. */
   @Override
   public Map<String, Object> forgetPreview(ForgetQuery query) {
+    if (query.query().isPresent()) {
+      // --query selects by recall (#85), so it is a command that recalls (review of #671).
+      settings.requireRetrieval();
+    }
     var preview =
         forgetting(
             () ->

@@ -482,6 +482,29 @@ class RemoteBackendTest {
   }
 
   /**
+   * Review of #671: a server whose reranker is off reports {@code rerankOverFetch} blank and
+   * applies none, so an over-fetch given in this shell is not compared there, and no command,
+   * {@code config} included, is refused over it.
+   */
+  @Test
+  void anOverFetchIsNotComparedWithAServerWhoseRerankerIsOff() {
+    body =
+        "{\"success\":true,\"data\":{\"rerank\":\"false\","
+            + "\"rerankModel\":\"modeljars:org.example:m:1\",\"rerankOverFetch\":\"\"}}";
+    var config =
+        CliRun.in(home, Map.of("MEMORY_RERANK_OVERFETCH", "5"), "--server", url(), "config");
+    assertThat(config.exit()).as(config.err()).isZero();
+
+    // Blank but rerank reported on is still a server that applies none: not compared either.
+    body =
+        "{\"success\":true,\"data\":{\"rerank\":\"false\","
+            + "\"rerankModel\":\"modeljars:org.example:m:1\"}}";
+    var missing =
+        CliRun.in(home, Map.of("MEMORY_RERANK_OVERFETCH", "5"), "--server", url(), "config");
+    assertThat(missing.exit()).as(missing.err()).isZero();
+  }
+
+  /**
    * #626 item 3: a refused retrieval setting set by more than one source is only cleared by
    * removing it from all of them, so the remedy names every source, not only the one that won. Here
    * the flag, the variable and a profile all set {@code retrieval.fusion}.

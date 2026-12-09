@@ -387,6 +387,22 @@ record RetrievalOptions(
   }
 
   /**
+   * The options of embedded settings with each invalid setting replaced by its default and every
+   * valid one kept (review of #671), for a store opened by a command that does not recall: one that
+   * recalls is refused first ({@link Settings#requireRetrieval}).
+   *
+   * @param settings resolved settings in embedded mode
+   */
+  static RetrievalOptions ofValid(Settings settings) {
+    if (settings.invalid().isEmpty()) {
+      return of(settings);
+    }
+    var values = new LinkedHashMap<String, String>(settings.values());
+    settings.invalid().keySet().forEach(key -> values.put(key, DEFAULTS.get(key)));
+    return of(new Settings(values, settings.sources()));
+  }
+
+  /**
    * Whether this process is a GraalVM native image, by the property the image sets at run time
    * ({@code org.graalvm.nativeimage.imagecode}, {@code runtime}).
    */
@@ -443,7 +459,15 @@ record RetrievalOptions(
     var config = reported.get();
     var mismatches = new ArrayList<String>();
     var refused = new ArrayList<String>();
+    // A server whose reranker is off applies no over-fetch and reports it blank (its
+    // ConfigController), so an over-fetch given here has nothing to differ from (review of #671).
+    var appliesOverFetch =
+        "true".equalsIgnoreCase(config.getOrDefault("rerank", "").strip())
+            && !config.getOrDefault(configKey(OVER_FETCH), "").isBlank();
     for (var key : given) {
+      if (key.equals(OVER_FETCH) && !appliesOverFetch) {
+        continue;
+      }
       var expected =
           key.equals(MODEL) ? pinned(settings.values().get(key)) : settings.values().get(key);
       var actual = serverValue(key, config);
@@ -534,9 +558,6 @@ record RetrievalOptions(
       return Optional.empty();
     }
     var value = raw.strip();
-    if (key.equals(OVER_FETCH) && value.isEmpty()) {
-      return Optional.empty(); // blank while the server's reranker is off: it applies none
-    }
     return Optional.of(
         switch (key) {
           case FUSION, INTENT -> value.toLowerCase(Locale.ROOT);
