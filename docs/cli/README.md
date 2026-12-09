@@ -209,8 +209,8 @@ In embedded mode they configure the store this process opens, with the server's 
 value, a difficulty gate outside [0, 1], a difficulty gate above 0 or `--intent-gate heuristic`
 without `--rerank`, and `--intent-gate model` (no model-backed intent classifier exists) are usage
 errors (exit 2) naming the setting and where it came from, before the store is opened. Only the
-commands that recall are refused (`recall`, `task begin --context`, `mcp`, and a recall inside
-`shell`); every other command runs, and `config` lists each invalid setting under `invalid` with why
+commands that recall are refused (`recall`, `task begin --context`, `forget --query`, `mcp`, and a
+recall inside `shell`); every other command runs, and `config` lists each invalid setting under `invalid` with why
 it is refused, so a bad variable can be diagnosed and unset (#626). The server
 also refuses a non-default fusion over a single retriever; embedded recall is always hybrid, so that
 cannot arise here. Booleans take the server's spellings (`true`/`false`, `on`/`off`, `yes`/`no`,
@@ -237,8 +237,8 @@ own setting applies; its `/api/v1/config` is under `backend.reported`). Given (b
 environment or a profile), each is checked against the server's `/api/v1/config` (`fusion`,
 `rerank`, `rerankDifficultyGate`, `intentGate`, `rerankModel`, `rerankOverFetch`) as a store-policy
 variable is. A hosted `rerank.model` is compared by the vendor id the server reports for it, and
-`rerankOverFetch` is blank while the server's reranker is off, so an over-fetch given then cannot be
-confirmed. One that matches passes, one that does not is a usage error (exit 2) naming it and what the server reports, before
+a server whose reranker is off applies no over-fetch (it reports `rerank` false and
+`rerankOverFetch` blank), so an over-fetch given then is not compared. One that matches passes, one that does not is a usage error (exit 2) naming it and what the server reports, before
 the command runs. An invalid value is not compared: it refuses the commands that recall, as in
 embedded mode. Every command is refused while one differs, `config` included, so the error says
 how to remove it by where it came from: drop the flag, unset the variable (with an

@@ -355,6 +355,10 @@ final class RemoteBackend implements Backend {
   /** {@code POST /api/v1/memories/forget/preview}, as the user: the route takes no agent. */
   @Override
   public Map<String, Object> forgetPreview(ForgetQuery query) {
+    if (query.query().isPresent()) {
+      // --query selects by recall (#85), so it is a command that recalls (review of #671).
+      settings.requireRetrieval();
+    }
     var body = userBody();
     query.type().ifPresent(type -> body.put("type", type));
     query.predicate().ifPresent(predicate -> body.put("predicate", predicate));
