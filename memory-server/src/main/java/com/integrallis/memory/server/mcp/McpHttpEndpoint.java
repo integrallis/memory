@@ -75,7 +75,8 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  *
  * <ol>
  *   <li>its {@code Origin} and {@code Host} headers (DNS rebinding; the transport spec's MUST): an
- *       origin outside the allowed list is 403, a host outside it is the SDK validator's 421;
+ *       origin or host outside the allowed lists is 403, the server-wide rule of {@code
+ *       HostOriginFilter} (#678), which has already refused it before this servlet;
  *   <li>who it acts for, narrowed exactly as on the REST routes ({@link RequestIdentity}): the
  *       optional {@code namespace} and {@code userId} query parameters, defaulting under a
  *       credential to its one tenant and its own id; beyond the credential is 403, and under

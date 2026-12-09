@@ -16,12 +16,10 @@
 package com.integrallis.memory.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -37,20 +35,27 @@ import org.springframework.context.ConfigurableApplicationContext;
  */
 class HostOriginCheckTest {
 
+  private static final String TOKEN = "host-origin-check-token-0123456789abcdef";
+
+  /** Boots under {@code auth=none} unless {@code args} set a key again, which then wins. */
   private static ConfigurableApplicationContext boot(String... args) {
-    var all =
-        new ArrayList<>(
-            List.of(
-                "--server.port=0",
-                "--memory.server.index=brute",
-                "--memory.server.token=",
-                "--memory.server.auth=none"));
-    all.addAll(List.of(args));
+    var settings = new java.util.LinkedHashMap<String, String>();
+    for (var arg :
+        List.of(
+            "--server.port=0",
+            "--memory.server.index=brute",
+            "--memory.server.token=",
+            "--memory.server.auth=none")) {
+      settings.put(arg.substring(0, arg.indexOf('=')), arg);
+    }
+    for (var arg : args) {
+      settings.put(arg.substring(0, arg.indexOf('=')), arg);
+    }
     return new SpringApplicationBuilder(
             MemoryServerApplication.class,
             StructuredServerIntegrationTest.DeterministicInference.class)
         .profiles("test")
-        .run(all.toArray(String[]::new));
+        .run(settings.values().toArray(String[]::new));
   }
 
   private static int port(ConfigurableApplicationContext app) {
@@ -68,12 +73,27 @@ class HostOriginCheckTest {
       request.append("Connection: close\r\n\r\n");
       socket.getOutputStream().write(request.toString().getBytes(StandardCharsets.US_ASCII));
       socket.getOutputStream().flush();
-      var status =
-          new BufferedReader(
-                  new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII))
-              .readLine();
-      return Integer.parseInt(status.split(" ")[1]);
+      var response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+      return Integer.parseInt(response.substring(0, response.indexOf('\r')).split(" ")[1]);
     }
+  }
+
+  /** {@code /api/v1/config}'s data, fetched from loopback with the token when one is given. */
+  private static tools.jackson.databind.JsonNode config(int port, String token) throws Exception {
+    var request =
+        java.net.http.HttpRequest.newBuilder(
+            java.net.URI.create("http://127.0.0.1:" + port + "/api/v1/config"));
+    if (token != null) {
+      request.header("Authorization", "Bearer " + token);
+    }
+    var response =
+        java.net.http.HttpClient.newHttpClient()
+            .send(request.build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    return tools.jackson.databind.json.JsonMapper.builder()
+        .build()
+        .readTree(response.body())
+        .get("data");
   }
 
   @Test
@@ -129,16 +149,57 @@ class HostOriginCheckTest {
     }
   }
 
+  /**
+   * With a credential, a wildcard bind may leave the names unlisted: the server cannot know the
+   * names it is reached by, so the {@code Host} is not checked, but the {@code Origin} still is.
+   */
   @Test
-  void onAWildcardBindWithoutListedHostsTheHostIsNotCheckedButTheOriginIs() throws Exception {
-    try (var app = boot("--memory.server.bind=0.0.0.0")) {
+  void onAWildcardBindWithACredentialAndNoListedHostsTheHostIsNotCheckedButTheOriginIs()
+      throws Exception {
+    try (var app =
+        boot(
+            "--memory.server.bind=0.0.0.0",
+            "--memory.server.auth=token",
+            "--memory.server.token=" + TOKEN)) {
       var port = port(app);
       var config = "/api/v1/config";
-      assertThat(get(port, config, "memory.lan:" + port))
-          .as("the server cannot know the names it is reached by")
-          .isEqualTo(200);
-      assertThat(get(port, config, "memory.lan:" + port, "Origin: http://evil.example"))
+      var bearer = "Authorization: Bearer " + TOKEN;
+      assertThat(get(port, config, "memory.lan:" + port, bearer)).isEqualTo(200);
+      assertThat(get(port, config, "memory.lan:" + port, bearer, "Origin: http://evil.example"))
           .isEqualTo(403);
+      assertThat(config(port, TOKEN).get("allowedHosts").asString()).isEqualTo("unchecked");
+    }
+  }
+
+  /**
+   * Without a credential and on every interface, nothing would stand between a rebinding page and
+   * the partitions, so the server refuses to start until the names clients use are listed (owner
+   * decision 2026-12-08). A loopback bind, or listed names, start as before.
+   */
+  @Test
+  void authNoneOnAWildcardBindWithoutListedHostsRefusesToStart() {
+    for (var wildcard : List.of("0.0.0.0", "::")) {
+      assertThatThrownBy(() -> boot("--memory.server.bind=" + wildcard).close())
+          .as(wildcard)
+          .hasStackTraceContaining("memory.server.allowed-hosts")
+          .hasStackTraceContaining("memory.server.auth=none");
+    }
+  }
+
+  @Test
+  void configReportsTheOriginsAndHostsTheServerAdmits() throws Exception {
+    try (var app =
+        boot(
+            "--memory.server.allowed-hosts=memory.internal:*",
+            "--memory.server.allowed-origins=https://app.example")) {
+      var port = port(app);
+      var data = config(port, null);
+      assertThat(data.get("allowedOrigins").asString())
+          .isEqualTo(
+              "http://localhost:*,https://localhost:*,http://127.0.0.1:*,https://127.0.0.1:*,"
+                  + "http://[::1]:*,https://[::1]:*,https://app.example");
+      assertThat(data.get("allowedHosts").asString())
+          .isEqualTo("localhost:*,127.0.0.1:*,[::1]:*,memory.internal:*");
     }
   }
 

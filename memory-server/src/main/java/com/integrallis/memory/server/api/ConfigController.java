@@ -114,6 +114,10 @@ public class ConfigController {
   @org.springframework.beans.factory.annotation.Autowired
   private com.integrallis.memory.server.access.ApiAccessConfiguration.Bind bind;
 
+  /** The DNS rebinding check on every route (#678), for the origins and hosts it admits. */
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.integrallis.memory.server.access.HostOriginFilter hostOrigin;
+
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.beans.factory.ObjectProvider<
           com.integrallis.memory.server.access.RouteCredentials>
@@ -291,6 +295,15 @@ public class ConfigController {
     // mode, where the token came from (a file path or the property name, never the token), and any
     // route family that checks its own deployment credentials instead.
     config.put("bind", bind.address());
+    // What a request's Origin and Host must match (#678): the loopback patterns, the bind address
+    // and memory.server.allowed-origins / allowed-hosts. "unchecked": a wildcard bind with no
+    // allowed-hosts, where the server cannot know the names it is reached by.
+    config.put("allowedOrigins", String.join(",", hostOrigin.allowedOrigins()));
+    config.put(
+        "allowedHosts",
+        hostOrigin.allowedHosts().isEmpty()
+            ? "unchecked"
+            : String.join(",", hostOrigin.allowedHosts()));
     config.put("auth", access.mode());
     config.put("authTokenSource", access.tokenSource());
     var delegated = new StringBuilder();

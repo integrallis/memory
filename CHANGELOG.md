@@ -4,16 +4,29 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
-- The server refuses DNS rebinding on every route (#678). A request whose `Host` is not a loopback
-  name (`localhost`, `127.0.0.1`, `[::1]`), the bind address or one of `memory.server.allowed-hosts`
-  (`MEMORY_ALLOWED_HOSTS`), or whose `Origin`, when present, is not a loopback origin or one of
-  `memory.server.allowed-origins` (`MEMORY_ALLOWED_ORIGINS`), is answered 403 with an empty body
-  before the credential is read, in every auth mode; under `auth=none` it was served. The rules
-  match the MCP endpoint's in #674. On a wildcard bind (`0.0.0.0`) with no `allowed-hosts` the
-  `Host` is not checked, and that is logged at start. Behaviour change for a server bound to a
-  specific non-loopback address behind a proxy that forwards another `Host`: list that name in
-  `allowed-hosts`. CLI and SDK clients send no `Origin` and a loopback `Host`, and are unaffected.
-  Test: `HostOriginCheckTest`.
+- The server refuses DNS rebinding on every route (#678; owner decisions 2026-12-08). Previously,
+  under `auth=none`, such requests were served. Now a request gets 403 with an empty body, before
+  the credential is read and in every auth mode, when:
+  - its `Host` is not a loopback name (`localhost`, `127.0.0.1`, `[::1]`), the bind address, or one
+    of `memory.server.allowed-hosts` (`MEMORY_ALLOWED_HOSTS`);
+  - its `Origin`, when present, is not a loopback origin or one of `memory.server.allowed-origins`
+    (`MEMORY_ALLOWED_ORIGINS`).
+
+  The MCP endpoint (#674) uses the same rule and the same settings. Its own
+  `memory.server.mcp.allowed-origins` and `memory.server.mcp.allowed-hosts`, never released, are
+  removed. A bad `Host` there is now 403 rather than the SDK validator's 421.
+
+  On a wildcard bind (`0.0.0.0`, `::`) with no `allowed-hosts`, the `Host` is not checked, and the
+  server logs that at start. With `auth=none` as well, the server refuses to start, naming
+  `memory.server.allowed-hosts`. `/api/v1/config` reports `allowedOrigins` and `allowedHosts`
+  (`unchecked` in that case).
+
+  Behaviour change: a server bound to a specific non-loopback address, behind a proxy that forwards
+  another `Host`, must list that name in `allowed-hosts`. CLI and SDK clients send no `Origin` and
+  a loopback `Host`, and are unaffected.
+
+  Tests: `HostOriginCheckTest`, `McpHttpEndpointTest.aForeignOriginOrHostIsRefused...`, and e2e
+  scenario 260.
 
 - A journal line states the records its detail names, and a journal read checks those ids instead
   of the text (#686). The guard split a `STALE_SOURCE` or `PROPOSAL_ACCEPTED` detail on spaces and
@@ -275,9 +288,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   through the same `McpMemoryServer` (memory-mcp-server), behind the server's bind and credential
   auth. Every MCP tool call passes the same gate as `POST /api/v1/memories/tools/{name}`
   (`ToolCallGate`: undeclared arguments, the `AGENT_TOOL` authority, partition and agent
-  narrowing), answered in the tool's channel. `Origin` outside loopback and
-  `memory.server.mcp.allowed-origins` is 403, `Host` outside loopback, the bind address and
-  `memory.server.mcp.allowed-hosts` is 421. Under `auth=principals` a connection acts for its
+  narrowing), answered in the tool's channel. A foreign `Origin` or `Host` is 403, by the
+  server-wide check and settings of #678 (above). Under `auth=principals` a connection acts for its
   credential (optional `namespace` and `userId` query parameters, 403 beyond it; `userId` required
   under asserted identity). Each session is its own server, opened only by an `initialize`,
   owned by the credential, tenant and user that opened it, and running no threads of its own; one

@@ -63,7 +63,9 @@ final class RunningServer implements AutoCloseable {
           "MEMORY_AUTH",
           "MEMORY_BIND",
           "MEMORY_PRINCIPALS_FILE",
-          "MEMORY_IDENTITY");
+          "MEMORY_IDENTITY",
+          "MEMORY_ALLOWED_ORIGINS",
+          "MEMORY_ALLOWED_HOSTS");
 
   private final Path java;
   private final Path jar;

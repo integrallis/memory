@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import org.slf4j.Logger;
@@ -39,7 +40,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * costs it nothing, and under {@code auth=none} it is the only thing between a page in a browser
  * and the partitions.
  *
- * <p>The rules are those of the MCP endpoint's validator (#674), so the two surfaces agree:
+ * <p>The MCP endpoint's transport validator applies {@link #admits} too, so the two surfaces share
+ * one rule and one pair of settings:
  *
  * <ul>
  *   <li>{@code Origin}: {@code http} or {@code https} on {@code localhost}, {@code 127.0.0.1} or
@@ -48,7 +50,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *   <li>{@code Host}: one of those loopback names, the bind address, or one of {@code
  *       memory.server.allowed-hosts}, any port. On a wildcard bind ({@code 0.0.0.0}, as the
  *       container image sets) the server cannot know the names it is reached by, so the {@code
- *       Host} is checked only when {@code allowed-hosts} lists them, and that is logged at start.
+ *       Host} is checked only when {@code allowed-hosts} lists them, and that is logged at start;
+ *       with {@code memory.server.auth=none} as well, the server refuses to start instead ({@link
+ *       ApiAccessConfiguration}).
  * </ul>
  *
  * <p>A pattern ending in {@code :*} matches its name bare or on any numeric port; any other pattern
@@ -68,8 +72,32 @@ public final class HostOriginFilter extends OncePerRequestFilter implements Orde
   private final List<String> hosts;
 
   private HostOriginFilter(List<String> origins, List<String> hosts) {
-    this.origins = List.copyOf(origins);
-    this.hosts = List.copyOf(hosts);
+    this.origins = List.copyOf(new LinkedHashSet<>(origins));
+    this.hosts = List.copyOf(new LinkedHashSet<>(hosts));
+  }
+
+  /** The origin patterns admitted, loopback ones first. */
+  public List<String> allowedOrigins() {
+    return origins;
+  }
+
+  /** The {@code Host} patterns admitted; empty when the {@code Host} is not checked. */
+  public List<String> allowedHosts() {
+    return hosts;
+  }
+
+  /**
+   * Whether a request with this {@code Origin} and {@code Host} is admitted. The one rule, which
+   * this filter applies to every route and the MCP endpoint's transport validator reuses (#678).
+   *
+   * @param origin the {@code Origin} header, or null when the request has none
+   * @param host the {@code Host} header
+   */
+  public boolean admits(String origin, String host) {
+    if (origin != null && !matches(origins, origin)) {
+      return false;
+    }
+    return hosts.isEmpty() || (host != null && matches(hosts, host));
   }
 
   /**
@@ -110,16 +138,11 @@ public final class HostOriginFilter extends OncePerRequestFilter implements Orde
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
-    var origin = request.getHeader(HttpHeaders.ORIGIN);
-    if (origin != null && !matches(origins, origin)) {
+    if (admits(request.getHeader(HttpHeaders.ORIGIN), host(request))) {
+      chain.doFilter(request, response);
+    } else {
       refuse(response);
-      return;
     }
-    if (!hosts.isEmpty() && !matches(hosts, host(request))) {
-      refuse(response);
-      return;
-    }
-    chain.doFilter(request, response);
   }
 
   private static String host(HttpServletRequest request) {
@@ -165,7 +188,8 @@ public final class HostOriginFilter extends OncePerRequestFilter implements Orde
     response.setContentLength(0);
   }
 
-  private static boolean wildcard(String bind) {
+  /** Whether {@code bind} is every interface ({@code 0.0.0.0}, {@code ::}). */
+  static boolean wildcard(String bind) {
     try {
       return InetAddress.getByName(bind).isAnyLocalAddress();
     } catch (UnknownHostException e) {

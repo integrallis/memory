@@ -158,7 +158,13 @@ class McpHttpEndpointTest {
             "--memory.server.auth=principals",
             "--memory.server.principals.file=" + principals,
             "--memory.server.data-dir=" + temp.resolve("on"),
-            "--memory.server.mcp.enabled=true");
+            "--memory.server.mcp.enabled=true",
+            // The server-wide pair (#678) governs the MCP endpoint too; the pair #674 added under
+            // memory.server.mcp was removed and is set here only to show it is not read.
+            "--memory.server.allowed-origins=https://agent.example",
+            "--memory.server.allowed-hosts=memory.internal:*",
+            "--memory.server.mcp.allowed-origins=https://old.example",
+            "--memory.server.mcp.allowed-hosts=old.internal:*");
     asserted =
         CredentialIdentityHttpTest.boot(
             "--memory.server.token=" + TOKEN,
@@ -359,9 +365,20 @@ class McpHttpEndpointTest {
         .isEqualTo(200);
     // A command-line client sends no Origin.
     assertThat(initialize(on, ALICE.token(), "", Map.of()).statusCode()).isEqualTo(200);
-    // A rebinding attacker's name in Host: the SDK validator's status, 421 Misdirected Request.
-    assertThat(rawInitialize(on, ALICE.token(), "evil.example:" + port(on))).isEqualTo(421);
+    // A rebinding attacker's name in Host: 403, as on every other route (#678).
+    assertThat(rawInitialize(on, ALICE.token(), "evil.example:" + port(on))).isEqualTo(403);
     assertThat(rawInitialize(on, ALICE.token(), "localhost:" + port(on))).isEqualTo(200);
+    // One source of truth (#678): memory.server.allowed-origins and allowed-hosts admit here.
+    assertThat(
+            initialize(on, ALICE.token(), "", Map.of("Origin", "https://agent.example"))
+                .statusCode())
+        .isEqualTo(200);
+    assertThat(rawInitialize(on, ALICE.token(), "memory.internal:" + port(on))).isEqualTo(200);
+    // The removed memory.server.mcp pair admits nothing.
+    assertThat(
+            initialize(on, ALICE.token(), "", Map.of("Origin", "https://old.example")).statusCode())
+        .isEqualTo(403);
+    assertThat(rawInitialize(on, ALICE.token(), "old.internal:" + port(on))).isEqualTo(403);
   }
 
   /**

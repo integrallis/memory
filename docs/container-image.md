@@ -86,7 +86,11 @@ curl -H "Authorization: Bearer $(docker exec memory cat /home/memory/.memory/tok
 
 To supply a token instead, pass `MEMORY_TOKEN` (at least 32 characters), for example from a
 secret. `MEMORY_AUTH=none` turns authentication off: the server then logs a warning at every start
-and `/api/v1/config` reports `auth=none`. Do not use it on a port anyone else can reach.
+and `/api/v1/config` reports `auth=none`. Do not use it on a port anyone else can reach. Because the
+image binds every interface, a server with `MEMORY_AUTH=none` also needs `MEMORY_ALLOWED_HOSTS`:
+the names clients reach it by, such as `localhost:*`. Without them it refuses to start, since
+nothing would stop a web page reaching it by DNS rebinding
+([rest-api.md](rest-api.md#conventions), Origin and Host).
 
 Because the image binds every interface, a server on the one token logs at every start that
 identity is asserted: whoever holds the token may name any user, agent and namespace (#458). For a

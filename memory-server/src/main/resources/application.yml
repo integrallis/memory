@@ -41,7 +41,9 @@ memory:
     # Host header values allowed besides the loopback names and the bind address, comma-separated
     # ("name:*" for any port); any other Host is 403. On a wildcard bind (0.0.0.0, as the container
     # image sets) the Host is checked only when this lists the names clients use, and the server
-    # says so at start. Behind a proxy that forwards its own Host, list that name here.
+    # says so at start; with auth=none as well the server refuses to start until it lists them.
+    # Behind a proxy that forwards its own Host, list that name here. Both lists also govern the
+    # MCP endpoint, and /api/v1/config reports them as allowedOrigins and allowedHosts.
     allowed-hosts: ${MEMORY_ALLOWED_HOSTS:}
     # token (the default): every request but the health probes needs `Authorization: Bearer
     # <token>`, and the request's userId, agentId and namespace name who is acting (asserted
@@ -146,15 +148,9 @@ memory:
       # id); under the bootstrap token userId is required. Off by default: the path then answers
       # 404. Refused at start with auth=none, or while either surface above is off.
       # /api/v1/config reports mcp, mcpEndpoint and mcpSessions.
+      # Origin and Host are checked by memory.server.allowed-origins and allowed-hosts above, as on
+      # every route.
       enabled: ${MEMORY_MCP_ENABLED:false}
-      # Origins allowed besides the loopback ones (http(s)://localhost, 127.0.0.1, [::1], any
-      # port), comma-separated; "https://host:*" allows any port. Any other Origin is 403 (DNS
-      # rebinding). A request without an Origin (a command-line client) is not checked.
-      allowed-origins: ${MEMORY_MCP_ALLOWED_ORIGINS:}
-      # Host header values allowed besides the loopback names and the bind address, comma-separated
-      # ("name:*" for any port); any other Host is refused (421). On a wildcard bind (0.0.0.0) the
-      # Host is checked only when this lists the names clients use.
-      allowed-hosts: ${MEMORY_MCP_ALLOWED_HOSTS:}
       # MCP sessions open at once, server-wide, shared fairly: when full, a newcomer closes the
       # least recently used idle session of the credential holding the most, if that is more than
       # an equal share, otherwise one of its own; with neither it is refused (503).
