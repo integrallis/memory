@@ -62,6 +62,12 @@ class SessionClaimPathTest {
   static final String FIRST = "Ada works at Initech.";
   static final String SECOND = "Ada left Initech and works at Globex now.";
 
+  /** Every call the scripted model answered, as (system, user), in order. */
+  static final List<String[]> CALLS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+  /** When set, the scripted model fails on any text containing {@code FAIL}. */
+  static volatile boolean failOnMarker;
+
   @TestConfiguration
   static class Scripted {
     @Bean
@@ -96,6 +102,10 @@ class SessionClaimPathTest {
 
             @Override
             public String complete(String system, String user, int maxTokens) {
+              CALLS.add(new String[] {system, user});
+              if (failOnMarker && user.contains("FAIL")) {
+                throw new IllegalStateException("scripted model failure");
+              }
               if (user.contains("Globex")) {
                 return "Ada | employer | one | Globex | Ada works at Globex.";
               }
@@ -157,12 +167,39 @@ class SessionClaimPathTest {
                             "userId",
                             user,
                             "memoryType",
-                            "semantic",
+                            "episodic",
                             "text",
                             text,
                             "authority",
                             "AGENT"))))
         .andExpect(status().isCreated());
+  }
+
+  void turn(String session, String user, String role, String content, String occurredAt)
+      throws Exception {
+    var body = new java.util.HashMap<String, String>();
+    body.put("userId", user);
+    body.put("role", role);
+    body.put("content", content);
+    if (occurredAt != null) {
+      body.put("occurredAt", occurredAt);
+    }
+    mvc.perform(
+            post("/api/v1/sessions/" + session + "/messages")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(body)))
+        .andExpect(status().isCreated());
+  }
+
+  void promote(String session, String user) throws Exception {
+    mvc.perform(post("/api/v1/sessions/" + session + "/promote").param("userId", user))
+        .andExpect(status().isOk());
+  }
+
+  List<MemoryRecord> claimRecords(String user) {
+    return memory.engine().records(MemoryScope.of("default", user)).stream()
+        .filter(r -> r.metadata().containsKey("predicate"))
+        .toList();
   }
 
   @Test
@@ -191,5 +228,69 @@ class SessionClaimPathTest {
     assertThat(session)
         .as("the session path decides as the document path does")
         .isEqualTo(claims("document-ada"));
+    // Stored under the type of the text they were extracted from, as the document path stores a
+    // document's facts under the document's type (M1).
+    assertThat(claimRecords("session-ada"))
+        .extracting(MemoryRecord::typeId)
+        .containsOnly("episodic")
+        .containsExactlyInAnyOrderElementsOf(
+            claimRecords("document-ada").stream().map(MemoryRecord::typeId).toList());
+  }
+
+  /** B2: a claim takes its turn's time, as a stored fact takes the request's occurredAt. */
+  @Test
+  void aClaimIsDatedByItsTurnAsADocumentFactIsByItsOccurredAt() throws Exception {
+    var at = "2020-03-04T05:06:07Z";
+    turn("dated", "dated-session", "user", FIRST, at);
+    promote("dated", "dated-session");
+    mvc.perform(
+            post("/api/v1/memories")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "userId", "dated-document",
+                            "memoryType", "episodic",
+                            "text", FIRST,
+                            "occurredAt", at,
+                            "authority", "AGENT"))))
+        .andExpect(status().isCreated());
+
+    var session = claimRecords("dated-session");
+    var document = claimRecords("dated-document");
+    assertThat(session).hasSize(1);
+    assertThat(document).hasSize(1);
+    assertThat(session.getFirst().createdAt()).isEqualTo(Instant.parse(at));
+    assertThat(session.getFirst().validity().validFrom())
+        .isEqualTo(document.getFirst().validity().validFrom());
+    assertThat(session.getFirst().metadata().get("eventDate"))
+        .isEqualTo(document.getFirst().metadata().get("eventDate"));
+  }
+
+  /** M5: system and tool turns are not offered to the extractor, as TurnExtractor keeps neither. */
+  @Test
+  void systemAndToolTurnsAreNotOfferedToTheExtractor() throws Exception {
+    turn("roles", "roles-ada", "system", "SYSTEM Ada works at Initech.", null);
+    turn("roles", "roles-ada", "tool", "TOOL Ada works at Initech.", null);
+    turn("roles", "roles-ada", "user", "Hello there.", null);
+    promote("roles", "roles-ada");
+    assertThat(CALLS)
+        .extracting(call -> call[1])
+        .noneMatch(text -> text.startsWith("SYSTEM") || text.startsWith("TOOL"));
+    assertThat(claimRecords("roles-ada")).isEmpty();
+  }
+
+  /** M6: a turn is offered the relations the caller's memory already uses, as a document is. */
+  @Test
+  void aTurnIsOfferedTheKnownRelations() throws Exception {
+    document("known-ada", FIRST);
+    turn("known", "known-ada", "user", "Bob works at Initech too.", null);
+    promote("known", "known-ada");
+    assertThat(CALLS)
+        .filteredOn(call -> call[1].equals("Bob works at Initech too."))
+        .extracting(call -> call[0])
+        .singleElement()
+        .asString()
+        .contains("already uses these relation names: employer");
   }
 }

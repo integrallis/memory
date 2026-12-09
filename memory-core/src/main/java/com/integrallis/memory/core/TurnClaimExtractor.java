@@ -17,6 +17,7 @@ package com.integrallis.memory.core;
 
 import com.integrallis.memory.api.extraction.ExtractedMemory;
 import com.integrallis.memory.api.extraction.MemoryExtractor;
+import com.integrallis.memory.api.extraction.PartialExtractionException;
 import com.integrallis.memory.api.inference.FactExtractor;
 import com.integrallis.memory.api.model.MemoryMessage;
 import java.time.Instant;
@@ -30,15 +31,22 @@ import java.util.Objects;
  *
  * <p>There is one claim path. Each kept turn's text goes to the same extractor a stored document's
  * text goes to, with the relations the scope already uses, and each claim it returns becomes a
- * semantic memory carrying the claim key (subject, predicate) the document path stores, naming that
- * turn as its only source. Promotion then admits it through the same admission, so a later turn
- * that contradicts an earlier one supersedes it, or is routed to review against it, exactly as a
- * later document would.
+ * memory carrying the claim key (subject, predicate) the document path stores, under the turn's own
+ * type ({@link TurnExtractor#TYPE_ID}, as a document's facts are stored under the document's type),
+ * naming that turn as its only source. Promotion then admits it through the same admission, so a
+ * later turn that contradicts an earlier one supersedes it, or is routed to review against it,
+ * exactly as a later document would.
  *
  * <p>A turn the extractor finds no claim in is kept as it was said, as {@link TurnExtractor} keeps
  * it, as the document path stores a text with no claims whole. With fact extraction off the
  * extractor is {@link FactExtractor#none()} and every turn is kept that way, so promotion is
  * exactly what it was before this path existed.
+ *
+ * <p>Cost: one synchronous extractor call per kept turn, with no cap on how many a pass makes. A
+ * call that throws (the extractor's {@code fail-on-error}) ends the pass with a {@link
+ * PartialExtractionException}: the turns before it are committed with what they yielded, and the
+ * next pass starts at the turn that failed. An extractor that swallows its failure returns no
+ * claim, and the turn is kept as it was said.
  *
  * <p>Per turn, not per session: grouped per-session extraction is a separate arm of #72 with its
  * own protocol, not built here.
@@ -62,20 +70,29 @@ public final class TurnClaimExtractor implements MemoryExtractor {
   @Override
   public List<ExtractedMemory> extract(List<MemoryMessage> messages, Instant now) {
     var out = new ArrayList<ExtractedMemory>();
+    var completed = new ArrayList<String>();
     for (var message : messages) {
       // The turns TurnExtractor keeps (user and assistant, not blank), one at a time.
       var kept = turns.extract(List.of(message), now);
       if (kept.isEmpty()) {
+        completed.add(message.turnId());
         continue;
       }
-      var claims = facts.extract(message.content().strip(), knownPredicates);
+      List<com.integrallis.memory.api.inference.FactExtractor.Fact> claims;
+      try {
+        claims = facts.extract(message.content().strip(), knownPredicates);
+      } catch (RuntimeException failure) {
+        // The turns before this one are done: they are committed, and a retry starts here.
+        throw new PartialExtractionException(out, completed, failure);
+      }
       if (claims.isEmpty()) {
         out.addAll(kept);
-        continue;
+      } else {
+        for (var claim : claims) {
+          out.add(ExtractedMemory.claim(TurnExtractor.TYPE_ID, claim, message.turnId()));
+        }
       }
-      for (var claim : claims) {
-        out.add(ExtractedMemory.claim(claim, message.turnId()));
-      }
+      completed.add(message.turnId());
     }
     return List.copyOf(out);
   }

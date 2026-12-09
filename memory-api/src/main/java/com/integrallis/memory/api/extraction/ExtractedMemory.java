@@ -75,14 +75,18 @@ public record ExtractedMemory(
   }
 
   /**
-   * The semantic memory a claim is, from the turn it was extracted from: its text is the claim's
-   * sentence and it names that turn as its only source.
+   * The memory a claim is, from the turn it was extracted from: its text is the claim's sentence,
+   * it names that turn as its only source, and it is stored under {@code typeId}, the type of the
+   * text it was extracted from, as the document path stores a document's facts under the document's
+   * type.
    */
   public static ExtractedMemory claim(
-      com.integrallis.memory.api.inference.FactExtractor.Fact fact, String sourceTurnId) {
+      String typeId,
+      com.integrallis.memory.api.inference.FactExtractor.Fact fact,
+      String sourceTurnId) {
     Objects.requireNonNull(fact, "fact");
     return new ExtractedMemory(
-        "semantic",
+        typeId,
         fact.text(),
         List.of(),
         List.of(),

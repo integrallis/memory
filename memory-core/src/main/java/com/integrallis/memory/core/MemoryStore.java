@@ -2621,6 +2621,86 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
+   * Adds a restatement's session turns to the memory it restates (#72 review B1), instead of
+   * admitting it: {@code true} when {@code candidate} is a memory promoted from a session that this
+   * store already holds, current, under the same id, scope, type and text, from the same
+   * incarnation of the same session. Its source turns ({@code WorkingMemorySessions.SOURCE_TURNS})
+   * and {@code derivedFrom} become the union of both, so the memory is single-sourced only while
+   * one turn states it: forgetting one of its turns leaves it supported by the others, and
+   * forgetting the last retires it under {@code retire-exclusive}.
+   *
+   * <p>A memory id is deterministic over its segment, agent, type and text, so the same claim (or
+   * the same turn's words) stated twice in a session promotes under one id. Admitting the second
+   * replaced the first's provenance with its own, so forgetting the first turn no longer reached
+   * it. Anything else, including a candidate the scope's write policy would refuse, a segment
+   * erased since {@code readEpoch}, or a held memory from another incarnation, answers {@code
+   * false} and is admitted as before.
+   */
+  public boolean addSessionSupport(MemoryRecord candidate, long readEpoch, Instant at) {
+    Objects.requireNonNull(candidate, "candidate");
+    Objects.requireNonNull(at, "at");
+    var turns = sessionTurnsOf(candidate);
+    var incarnation = candidate.metadata().get(WorkingMemorySessions.SOURCE_SESSION);
+    if (turns.isEmpty() || incarnation == null) {
+      return false;
+    }
+    synchronized (writeLock) {
+      if (erasureEpoch(candidate.scope()) != readEpoch) {
+        return false;
+      }
+      var authority = com.integrallis.memory.api.provenance.WriteAuthority.of(candidate.metadata());
+      if (refusalOf(authority, writePolicies.forScope(candidate.scope())) != null) {
+        return false;
+      }
+      var held = get(candidate.scope().segment(), candidate.id()).orElse(null);
+      if (held == null
+          || !isCurrent(held)
+          || !held.scope().equals(candidate.scope())
+          || !held.typeId().equals(candidate.typeId())
+          || !held.content().equals(candidate.content())
+          || !incarnation.equals(held.metadata().get(WorkingMemorySessions.SOURCE_SESSION))) {
+        return false;
+      }
+      var mergedTurns = union(sessionTurnsOf(held), turns);
+      var derivedKey = com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY;
+      var mergedDerived =
+          union(
+              com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+                  held.metadata().get(derivedKey)),
+              com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+                  candidate.metadata().get(derivedKey)));
+      var updated =
+          held.withMetadata(WorkingMemorySessions.SOURCE_TURNS, String.join(",", mergedTurns));
+      if (!mergedDerived.isEmpty()) {
+        updated = updated.withMetadata(derivedKey, String.join(",", mergedDerived));
+      }
+      if (updated.metadata().equals(held.metadata())) {
+        return true;
+      }
+      writeWithExistingEmbedding(updated);
+      commitIndexes();
+      journalConsolidation(
+          updated,
+          AdmissionJournal.Outcome.EXACT_DUPLICATE,
+          held.id(),
+          "restated by session turns "
+              + String.join(",", turns)
+              + "; source turns now "
+              + String.join(",", mergedTurns),
+          authority.orElse(com.integrallis.memory.api.provenance.WriteAuthority.AGENT),
+          at);
+      return true;
+    }
+  }
+
+  /** {@code first} then what {@code second} adds, each once, in order. */
+  private static List<String> union(List<String> first, List<String> second) {
+    var out = new java.util.LinkedHashSet<String>(first);
+    out.addAll(second);
+    return List.copyOf(out);
+  }
+
+  /**
    * Whether {@code record} was promoted from {@code owner}'s session in the incarnation {@code
    * incarnation}, by the owning agent (none when the session has none) or by {@code callerAgent},
    * read from engine provenance.
