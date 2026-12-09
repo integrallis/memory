@@ -8,8 +8,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (`MEMORY_RETRIEVAL_TRUST_QUOTA`, default `1.0`, off) and the profile key `retrieval.trust-quota`
   build the server's `RetrievalSettings.withTrustQuota`, so a recall returns at most
   floor(quota x k) memories held `UNTRUSTED`; `/api/v1/config` reports it as `trustQuota`.
-  `TrustQuota.apply` fills the result place by place, with at most floor(quota x n) untrusted records
-  in the first n. A place an untrusted record may not take goes to the next trusted one, from the
+  `TrustQuota.apply` fills the result place by place, place n admitting an untrusted record only
+  while the first n places hold at most floor(quota x n): at most floor(quota x k) untrusted in the
+  k returned; with too few trusted records a prefix can exceed the per-place bound (a place nothing
+  may take stays empty; `TrustQuotaTest.tooFewTrustedRecords_aPrefixCanExceedThePerPlaceBound`).
+  A place an untrusted record may not take goes to the next trusted one, from the
   ordering's places below k (fused, gate or reranker order) and then from the over-fetched window.
   The k places the quota-off recall returns are ranked exactly as with the quota off (recency,
   importance, diversity), so with no untrusted record the results are identical, and pages of one

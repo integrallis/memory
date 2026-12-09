@@ -26,11 +26,14 @@ import java.util.List;
  * <p>Each candidate is classified as trusted (default) or untrusted (metadata carries {@link
  * Trust#UNTRUSTED}). The result is filled one place at a time, in order: place {@code n} (counting
  * from 1) takes the first remaining candidate that is trusted, or untrusted while the result then
- * holds at most {@code floor(quota * n)} untrusted records. So every prefix of the result is within
- * the quota, a slot an untrusted record cannot take goes to the next trusted candidate (from below
- * the {@code slots} first places when it has to: the backfill), and the result for fewer slots is a
- * prefix of the result for more, which is what lets pages of one search partition its results
- * (review of #691). With no untrusted candidate the result is the first {@code slots} candidates.
+ * holds at most {@code floor(quota * n)} untrusted records; a place no candidate may take stays
+ * empty. So the {@code k} returned hold at most {@code floor(quota * k)} untrusted; with too few
+ * trusted records a prefix can exceed the per-place bound, since an empty place shifts the later
+ * records forward. A slot an untrusted record cannot take goes to the next trusted candidate (from
+ * below the {@code slots} first places when it has to: the backfill), and the result for fewer
+ * slots is a prefix of the result for more, which is what lets pages of one search partition its
+ * results (review of #691). With no untrusted candidate the result is the first {@code slots}
+ * candidates.
  *
  * <p>A quota of {@code 1.0} disables the filter. A quota of {@code 0.0} blocks all untrusted
  * content.
@@ -46,8 +49,9 @@ public final class TrustQuota {
    *     the pool below them that a refused place is refilled from
    * @param slots how many places the result has at most
    * @param quota the maximum fraction of untrusted items allowed, in {@code [0, 1]}
-   * @return the filtered list, at most {@code slots} long, whose first {@code n} records hold at
-   *     most {@code floor(quota * n)} untrusted ones for every {@code n}
+   * @return the filtered list, at most {@code slots} long, holding at most {@code floor(quota *
+   *     slots)} untrusted records; with too few trusted records a prefix can exceed the per-place
+   *     bound
    */
   public static List<MemoryRecord> apply(List<MemoryRecord> candidates, int slots, double quota) {
     if (quota >= 1.0) {

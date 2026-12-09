@@ -137,6 +137,32 @@ class TrustQuotaTest {
         .containsExactly("m1", "m2", "m3", "m4", "m5");
   }
 
+  /**
+   * With too few trusted records a place can stay empty, and the untrusted record a later place
+   * admits then sits earlier in the list than its place: 4 untrusted, 1 trusted, quota 0.5, k = 4
+   * gives t0 (place 1), u0 (place 2), nothing at place 3, u1 (place 4). The k returned hold
+   * floor(0.5 x 4) = 2 untrusted, but the first three records hold 2, over floor(0.5 x 3) = 1: the
+   * per-place bound holds per place, not per prefix of the returned list (review of #691).
+   */
+  @Test
+  void tooFewTrustedRecords_aPrefixCanExceedThePerPlaceBound() {
+    var candidates =
+        List.of(
+            untrusted("u0", "u0"),
+            untrusted("u1", "u1"),
+            untrusted("u2", "u2"),
+            untrusted("u3", "u3"),
+            trusted("t0", "t0"));
+    var result = TrustQuota.apply(candidates, 4, 0.5);
+    assertThat(result.stream().map(MemoryRecord::id)).containsExactly("t0", "u0", "u1");
+    assertThat(result.stream().filter(r -> r.id().startsWith("u")).count())
+        .as("the k-level cap: floor(0.5 x 4)")
+        .isEqualTo(2);
+    assertThat(result.subList(0, 3).stream().filter(r -> r.id().startsWith("u")).count())
+        .as("a three-record prefix holds more than floor(0.5 x 3) = 1")
+        .isEqualTo(2);
+  }
+
   @Test
   void singleUntrusted_droppedWhenQuotaZero() {
     var candidates = List.of(untrusted("m1", "poison"));

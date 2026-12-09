@@ -37,10 +37,10 @@ import tools.jackson.databind.ObjectMapper;
  * {@code memory.server.retrieval.trust-quota=0.5} (#390), through the server: /api/v1/config
  * reports it, and an HTTP search for four results over three untrusted memories nearer by meaning
  * than three trusted ones returns floor(0.5 x 4) = 2 untrusted and 2 trusted. The result is filled
- * place by place with at most floor(0.5 x n) untrusted records in its first n, so the first place
- * goes to the best trusted memory, refilled from below the four the quota-off search returns. Only
- * the four returned records record the read. Pages of one search partition its results (review of
- * #691). The off arm is {@link TrustQuotaOffHttpTest}.
+ * place by place, place n admitting an untrusted memory only while the first n places hold at most
+ * floor(0.5 x n), so the first place goes to the best trusted memory, refilled from below the four
+ * the quota-off search returns. Only the four returned records record the read. Pages of one search
+ * partition its results (review of #691). The off arm is {@link TrustQuotaOffHttpTest}.
  */
 @SpringBootTest(
     properties = {
@@ -78,7 +78,7 @@ class TrustQuotaOnHttpTest {
     TrustQuotaFixture.remember(mvc, json, user);
     var hits = TrustQuotaFixture.search(mvc, json, user, 4, true);
     assertThat(hits.stream().map(h -> h[0]))
-        .as("at most floor(0.5 x n) untrusted in the first n places, refilled from below k")
+        .as("place n admits an untrusted memory only within floor(0.5 x n); refilled from below k")
         .containsExactly(
             TrustQuotaFixture.TRUSTED.get(0),
             TrustQuotaFixture.UNTRUSTED.get(0),
