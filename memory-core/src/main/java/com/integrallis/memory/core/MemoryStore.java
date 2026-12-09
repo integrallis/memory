@@ -2627,7 +2627,10 @@ public final class MemoryStore implements AutoCloseable {
    * incarnation of the same session. Its source turns ({@code WorkingMemorySessions.SOURCE_TURNS})
    * and {@code derivedFrom} become the union of both, so the memory is single-sourced only while
    * one turn states it: forgetting one of its turns leaves it supported by the others, and
-   * forgetting the last retires it under {@code retire-exclusive}.
+   * forgetting the last retires it under {@code retire-exclusive}. Only a candidate at least as
+   * trusted as the held memory adds support, and the held memory's trust is never changed: a less
+   * trusted restatement answers {@code true} and adds nothing, so it is neither admitted over the
+   * memory nor counted among the turns that keep it current (#651).
    *
    * <p>A memory id is deterministic over its segment, agent, type and text, so the same claim (or
    * the same turn's words) stated twice in a session promotes under one id. Admitting the second
@@ -2660,6 +2663,14 @@ public final class MemoryStore implements AutoCloseable {
           || !held.content().equals(candidate.content())
           || !incarnation.equals(held.metadata().get(WorkingMemorySessions.SOURCE_SESSION))) {
         return false;
+      }
+      // Support comes only from a turn at least as trusted as the claim (#72 review N1): a claim is
+      // held as the weakest author of its turns (#651), so a less trusted turn may neither raise
+      // nor lower it. Such a restatement is a plain duplicate: it adds nothing, and is not admitted
+      // over the claim it repeats.
+      if (!com.integrallis.memory.api.provenance.Trust.of(candidate.metadata())
+          .atLeast(com.integrallis.memory.api.provenance.Trust.of(held.metadata()))) {
+        return true;
       }
       var mergedTurns = union(sessionTurnsOf(held), turns);
       var derivedKey = com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY;
