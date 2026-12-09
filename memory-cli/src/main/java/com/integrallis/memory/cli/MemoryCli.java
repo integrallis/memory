@@ -129,10 +129,38 @@ public final class MemoryCli {
     return CommandLine.Help.Ansi.AUTO;
   }
 
-  /** Whether this process has an interactive terminal: a console that is one, not a redirect. */
+  /**
+   * Whether stdout is an interactive terminal: a console that is one, not a redirect. {@code
+   * isTerminal()} is the test, since JDK 22's console can exist with stdout redirected.
+   */
   private static boolean terminal() {
     var console = System.console();
     return console != null && console.isTerminal();
+  }
+
+  /**
+   * The colours for text written to stderr, decided from stderr itself (review of #665): bare
+   * {@code memory} writes its usage there, and stdout being a terminal says nothing about stderr.
+   *
+   * @param env the process environment, for {@code NO_COLOR}
+   * @return the colour scheme for stderr
+   */
+  static CommandLine.Help.ColorScheme stderrColours(CliEnvironment env) {
+    return CommandLine.Help.defaultColorScheme(ansi(env.variables(), stderrTerminal()));
+  }
+
+  /**
+   * Whether stderr is a terminal, by JLine's exec provider (already the shell's): {@code test -t 2}
+   * on a POSIX system, the stream's pty name under Cygwin or MSYS. Asked only when something is
+   * about to be written there; a failure to tell counts as no terminal.
+   */
+  private static boolean stderrTerminal() {
+    try {
+      return new org.jline.terminal.impl.exec.ExecTerminalProvider()
+          .isSystemStream(org.jline.terminal.spi.SystemStream.Error);
+    } catch (RuntimeException unknown) {
+      return false;
+    }
   }
 
   /**

@@ -7,10 +7,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - The CLI writes colour only to a terminal (#625). Help and usage text are plain when stdout is not
   an interactive console, and whenever `NO_COLOR` is set to any value; before, picocli's `AUTO`
   mode counted a Git Bash or MSYS shell (`OSTYPE`, an xterm `TERM`) as a terminal and wrote ANSI
-  escapes into redirected `--help` output (`MemoryCli.ansi`). Tests: `ColourOutputTest` (help and
+  escapes into redirected `--help` output (`MemoryCli.ansi`). The usage bare `memory` prints to
+  stderr is decided from stderr, not stdout (`MemoryCli.stderrColours`, JLine's exec provider's
+  `test -t 2`), so `memory 2>file` is plain even with stdout on a terminal. The native smoke test
+  no longer strips escapes before matching `--help` output: it fails on any ESC byte in redirected
+  `--help` output or in bare `memory`'s redirected stderr. Tests: `ColourOutputTest` (help and
   subcommand help through a pipe under `OSTYPE`/`TERM`/`CLICOLOR_FORCE`, `NO_COLOR` through a pipe,
-  the decision for the terminal case, and a real pseudo-terminal from `script(1)` that keeps colour
-  unless `NO_COLOR` is set).
+  the decision for the terminal case, a real pseudo-terminal from `script(1)` that keeps colour
+  unless `NO_COLOR` is set, and bare `memory` under `script(1)` with stderr redirected, on the
+  terminal, and with `NO_COLOR`).
 
 - `AutoFallbackFactExtractor` is deleted (#394). It had no caller, so the server never fell back
   from local to hosted extraction; hosted extraction stays an explicit opt-in through
