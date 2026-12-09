@@ -18,9 +18,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
   atomised; for a turn, `episodic`). When several turns of one session state the same
   claim or the same words, in one promotion or a later one, the memory already promoted gains the
   later turn as a source instead of being replaced by it; a restatement from another session of the
-  same user and agent is added the same way, as a session-qualified turn reference
-  (`WorkingMemorySessions.TurnRef`) in `wm.sourceTurns` and `derivedFrom`, never replacing the held
-  claim (owner decision 2026-12-08), and forgetting a turn in either session reaches it (`MemoryStore.addSessionSupport`): forgetting one turn leaves it supported and forgetting the last retires it; only a turn at least
+  same user and agent is added the same way, never replacing the held claim (owner decision
+  2026-12-08), as a `WorkingMemorySessions.TurnRef` in its own engine-only key
+  (`wm.sourceTurnRefs`, base64url parts, never shown to a caller by `SecuredMemoryStore.shownTo`),
+  so caller-chosen turn ids in `wm.sourceTurns` are never decoded and `derivedFrom` never names
+  another session; forgetting a turn in either session reaches it, and a turn whose session was
+  deleted or reincarnated no longer supports it (`MemoryStore.addSessionSupport`): forgetting one turn leaves it supported and forgetting the last retires it; only a turn at least
   as trusted as the memory adds support, and the memory's trust is never changed (#651); every
   restatement it handles is journalled as `EXACT_DUPLICATE` and counted under the repetition
   counter. Session turns are at most `REPORTED`, so once a claim has been verified to
@@ -43,9 +46,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
   incarnation's restatement is added as a qualified reference; two sessions at equal trust both
   support a claim and forgetting each in either order flags then retires it; a lower-trust second
   session neither replaces nor supports the claim and is journalled; a higher-trust one supports it
-  without raising it; no merge onto a closed claim, under a refusing write policy or across an
+  without raising it; a deleted second session no longer supports it, so forgetting the first
+  session's turn retires it; caller turn ids holding `|`, `%`, `+` or malformed escapes are
+  forgotten like any other and never break another forget; no merge onto a closed claim, under a refusing write policy or across an
   erasure),
-  `SessionClaimPartialFailureTest` (a failed call keeps
+  `SessionClaimDisclosureTest` (a grant holder reading the claim is
+  not shown the other session's id or incarnation), `SessionClaimPartialFailureTest` (a failed call keeps
   the turns before it and the retry redoes only the rest).
 - LangChain4j and Spring AI conversations can record their writer's trust per turn (#658), as
   `Memory.append(Principal, ...)` does since #651's review. `MemoryChatMemoryProvider.Builder`,

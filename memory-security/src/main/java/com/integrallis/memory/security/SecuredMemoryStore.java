@@ -980,14 +980,22 @@ public final class SecuredMemoryStore {
   /**
    * {@code record} as {@code principal} may be shown it (#493): every id under {@link
    * #RECORD_ID_KEYS} that names a stored record the principal may not read ({@link #mayRead}) is
-   * left out, and a key left with no id is removed. A record another agent may not read is answered
-   * as one that does not exist (#469 review), so its id must not reach that agent as a link either.
-   * An id naming nothing stored is kept: it tells nothing. The record's content hash is then the
-   * hash of what was shown, which a conditional write by the same principal matches ({@link
-   * #viewOf}).
+   * left out, and a key left with no id is removed; {@code wm.sourceTurnRefs}, which names other
+   * sessions, is never shown (#72). A record another agent may not read is answered as one that
+   * does not exist (#469 review), so its id must not reach that agent as a link either. An id
+   * naming nothing stored is kept: it tells nothing. The record's content hash is then the hash of
+   * what was shown, which a conditional write by the same principal matches ({@link #viewOf}).
    */
   public MemoryRecord shownTo(Principal principal, MemoryRecord record) {
-    var shown = record;
+    // Turns of other sessions that restated this memory (#72 review D1): they name another session
+    // and its incarnation, which no caller of this record is shown. The engine reads them.
+    var shown =
+        record
+                .metadata()
+                .containsKey(com.integrallis.memory.core.WorkingMemorySessions.SOURCE_TURN_REFS)
+            ? record.withoutMetadata(
+                com.integrallis.memory.core.WorkingMemorySessions.SOURCE_TURN_REFS)
+            : record;
     var paired = com.integrallis.memory.api.provenance.EngineProvenance.PAIRED_RECALL_MARKS;
     for (var key : RECORD_ID_KEYS) {
       if (paired.containsKey(key) || paired.containsValue(key)) {

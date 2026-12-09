@@ -147,6 +147,11 @@ class SessionSupportMergeTest {
     return sessions.get(session, T2).orElseThrow().messages().get(index).turnId();
   }
 
+  private List<WorkingMemorySessions.TurnRef> refsOf(MemoryRecord record) {
+    return WorkingMemorySessions.TurnRef.decodeAll(
+        record.metadata().get(WorkingMemorySessions.SOURCE_TURN_REFS));
+  }
+
   private List<MemoryRecord> claims() {
     return longTerm.records(SESSION).stream()
         .filter(r -> r.metadata().containsKey("predicate"))
@@ -242,13 +247,15 @@ class SessionSupportMergeTest {
         restatementOf(held)
             .withMetadata(WorkingMemorySessions.SOURCE_SESSION, "another-incarnation");
     assertThat(longTerm.addSessionSupport(other, longTerm.erasureEpoch(SESSION), T2)).isTrue();
-    var turns = turnsOf(longTerm.get(SESSION.segment(), held.id()).orElseThrow());
-    assertThat(turns)
-        .hasSize(2)
-        .contains(
-            new WorkingMemorySessions.TurnRef("s-1", "another-incarnation", "turn-restating")
-                .encode())
-        .doesNotContain("turn-restating");
+    var merged = longTerm.get(SESSION.segment(), held.id()).orElseThrow();
+    assertThat(turnsOf(merged)).as("its own session's turns only").hasSize(1);
+    assertThat(refsOf(merged))
+        .containsExactly(
+            new WorkingMemorySessions.TurnRef("s-1", "another-incarnation", "turn-restating"));
+    assertThat(merged.metadata().get(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY))
+        .as("another session's turn is never named in derivedFrom (D1)")
+        .isEqualTo(
+            held.metadata().get(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY));
   }
 
   // ---- owner decision 2026-12-08: a restatement from another session never overwrites ----
@@ -266,7 +273,10 @@ class SessionSupportMergeTest {
     assertThat(claims()).hasSize(1);
     var held = claim("Initech");
     assertThat(held.scope().sessionId()).as("not overwritten by s-2").contains("s-1");
-    assertThat(turnsOf(held)).hasSize(2);
+    assertThat(turnsOf(held)).hasSize(1);
+    assertThat(refsOf(held))
+        .extracting(WorkingMemorySessions.TurnRef::sessionId)
+        .containsExactly("s-2");
 
     var first = sessions.forgetTurn(SESSION, turnId(SESSION, 0), SESSION.agentId(), T2);
     assertThat(first.retired()).doesNotContain(held.id());
@@ -306,6 +316,7 @@ class SessionSupportMergeTest {
     assertThat(held.scope().sessionId()).as("not overwritten by s-2").contains("s-1");
     assertThat(Trust.of(held.metadata())).isEqualTo(Trust.REPORTED);
     assertThat(turnsOf(held)).hasSize(1);
+    assertThat(refsOf(held)).isEmpty();
     assertThat(journal)
         .filteredOn(
             e ->
@@ -326,7 +337,8 @@ class SessionSupportMergeTest {
     var held = claim("Initech");
     assertThat(held.scope().sessionId()).contains("s-1");
     assertThat(Trust.of(held.metadata())).as("never raised").isEqualTo(Trust.UNTRUSTED);
-    assertThat(turnsOf(held)).hasSize(2);
+    assertThat(turnsOf(held)).hasSize(1);
+    assertThat(refsOf(held)).hasSize(1);
   }
 
   @Test
@@ -356,5 +368,55 @@ class SessionSupportMergeTest {
     var readBefore = longTerm.erasureEpoch(SESSION) - 1;
     assertThat(longTerm.addSessionSupport(restatementOf(held), readBefore, T2)).isFalse();
     assertThat(turnsOf(longTerm.get(SESSION.segment(), held.id()).orElseThrow())).hasSize(1);
+  }
+
+  // ---- G1, owner decision 2026-12-08: a deleted session no longer supports a claim ----
+
+  @Test
+  void aClaimWhoseOtherSupportingSessionWasDeletedIsRetiredWithTheLastLiveTurn() {
+    twoSessionsStateTheClaim(Trust.REPORTED, Trust.REPORTED);
+    var held = claim("Initech");
+    sessions.delete(OTHER, T1.plusSeconds(1));
+
+    var forgotten = sessions.forgetTurn(SESSION, turnId(SESSION, 0), SESSION.agentId(), T2);
+    assertThat(forgotten.retired()).contains(held.id());
+    assertThat(holds(held)).isFalse();
+  }
+
+  // ---- E1: caller-supplied turn ids are never decoded ----
+
+  @Test
+  void aCallerTurnIdWithEncodingCharactersIsForgottenLikeAnyOther() {
+    var ids = List.of("evt|42|abc", "a|b|%G1", "100%", "a+b", "%E0%A4%A", "x|y");
+    var at = T0;
+    for (var id : ids) {
+      // A segment each, so no two of them restate one claim.
+      var session = MemoryScope.of("acme", "ada-" + ids.indexOf(id)).withSession("s");
+      sessions.append(session, MemoryMessage.user(CLAIM, at).withId(id), at, Trust.REPORTED);
+      extractAndPromote(session, at.plusSeconds(1));
+      var held =
+          longTerm.records(session).stream()
+              .filter(r -> r.metadata().containsKey("predicate"))
+              .toList();
+      assertThat(held).as("turn %s", id).hasSize(1);
+      assertThat(held.getFirst().metadata().get(WorkingMemorySessions.SOURCE_TURNS)).isEqualTo(id);
+      var forgotten = sessions.forgetTurn(session, id, session.agentId(), at.plusSeconds(2));
+      assertThat(forgotten.found()).as("turn %s", id).isTrue();
+      assertThat(forgotten.retired()).as("turn %s", id).contains(held.getFirst().id());
+      at = at.plusSeconds(10);
+    }
+  }
+
+  @Test
+  void aMalformedCallerTurnIdInTheSegmentNeverBreaksAnotherForget() {
+    var odd = MemoryScope.of("acme", "ada").withSession("odd");
+    sessions.append(
+        odd, MemoryMessage.user("Ada works at Globex.", T0).withId("a|b|%G1"), T0, Trust.REPORTED);
+    extractAndPromote(odd, T0.plusSeconds(1));
+    say(SESSION, CLAIM, T0.plusSeconds(2), Trust.REPORTED);
+    extractAndPromote(SESSION, T1);
+
+    var forgotten = sessions.forgetTurn(SESSION, turnId(SESSION, 0), SESSION.agentId(), T2);
+    assertThat(forgotten.found()).isTrue();
   }
 }

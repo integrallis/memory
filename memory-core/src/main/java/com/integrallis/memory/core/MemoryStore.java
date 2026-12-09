@@ -2677,20 +2677,27 @@ public final class MemoryStore implements AutoCloseable {
           || held.metadata().get(WorkingMemorySessions.SOURCE_SESSION) == null) {
         return false;
       }
-      // A turn of the held memory's own session and incarnation is named by its bare id; a turn of
-      // any other session or incarnation by a session-qualified reference (owner decision
-      // 2026-12-08: a restatement from another session never overwrites the held claim).
+      // A turn of the held memory's own session and incarnation is named by its bare id in
+      // wm.sourceTurns and derivedFrom; a turn of any other session or incarnation by a reference
+      // in
+      // wm.sourceTurnRefs, which no caller is shown (owner decision 2026-12-08: a restatement from
+      // another session never overwrites the held claim; #72 review E1, D1).
       var sameSession =
           held.scope().sessionId().equals(candidate.scope().sessionId())
               && incarnation.equals(held.metadata().get(WorkingMemorySessions.SOURCE_SESSION));
       var candidateSession = candidate.scope().sessionId().orElse("");
-      java.util.function.UnaryOperator<String> qualified =
-          entry ->
-              sameSession || WorkingMemorySessions.TurnRef.decode(entry).isPresent()
-                  ? entry
-                  : new WorkingMemorySessions.TurnRef(candidateSession, incarnation, entry)
-                      .encode();
-      var added = turns.stream().map(qualified).toList();
+      var refs =
+          turns.stream()
+              .map(
+                  turn ->
+                      new WorkingMemorySessions.TurnRef(candidateSession, incarnation, turn)
+                          .encode())
+              .toList();
+      // Named in the journal by their ids only when they are the held memory's own session's.
+      var named =
+          sameSession
+              ? "session turns " + String.join(",", turns)
+              : turns.size() + " turn(s) of another session";
       // Support comes only from a turn at least as trusted as the claim (#72 review N1): a claim is
       // held as the weakest author of its turns (#651), so a less trusted turn may neither raise
       // nor lower it. Such a restatement is a plain duplicate: it adds nothing, and is not admitted
@@ -2701,32 +2708,34 @@ public final class MemoryStore implements AutoCloseable {
       var supports = candidateTrust.atLeast(heldTrust);
       var updated = held;
       String detail;
-      if (supports) {
-        var mergedTurns = union(sessionTurnsOf(held), added);
+      if (supports && sameSession) {
+        var mergedTurns = union(sessionTurnsOf(held), turns);
         var derivedKey = com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY;
         var mergedDerived =
             union(
                 com.integrallis.memory.api.model.Derivation.sourceIdsOf(
                     held.metadata().get(derivedKey)),
                 com.integrallis.memory.api.model.Derivation.sourceIdsOf(
-                        candidate.metadata().get(derivedKey))
-                    .stream()
-                    .map(qualified)
-                    .toList());
+                    candidate.metadata().get(derivedKey)));
         updated =
             updated.withMetadata(WorkingMemorySessions.SOURCE_TURNS, String.join(",", mergedTurns));
         if (!mergedDerived.isEmpty()) {
           updated = updated.withMetadata(derivedKey, String.join(",", mergedDerived));
         }
-        detail =
-            "restated by session turns "
-                + String.join(",", added)
-                + "; source turns now "
-                + String.join(",", mergedTurns);
+        detail = "restated by " + named + "; source turns now " + String.join(",", mergedTurns);
+      } else if (supports) {
+        var heldRefs =
+            java.util.Objects.requireNonNullElse(
+                held.metadata().get(WorkingMemorySessions.SOURCE_TURN_REFS), "");
+        var mergedRefs = union(heldRefs.isBlank() ? List.of() : List.of(heldRefs.split(",")), refs);
+        updated =
+            updated.withMetadata(
+                WorkingMemorySessions.SOURCE_TURN_REFS, String.join(",", mergedRefs));
+        detail = "restated by " + named + "; added as support";
       } else {
         detail =
-            "restated by session turns "
-                + String.join(",", added)
+            "restated by "
+                + named
                 + " at trust "
                 + candidateTrust.declared()
                 + ", below the claim's "
@@ -2805,19 +2814,22 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * Every session turn {@code record} names, each with its session and incarnation: a bare id in
    * {@code wm.sourceTurns} is a turn of the record's own session and {@code wm.sourceSession}; an
-   * encoded {@link WorkingMemorySessions.TurnRef} is a turn of another session that restated it
-   * (#72).
+   * entry of {@code wm.sourceTurnRefs} is a turn of another session that restated it (#72).
    */
   private static List<WorkingMemorySessions.TurnRef> turnRefsOf(MemoryRecord record) {
     var home = record.scope().sessionId().orElse("");
     var incarnation =
         Objects.requireNonNullElse(record.metadata().get(WorkingMemorySessions.SOURCE_SESSION), "");
-    return sessionTurnsOf(record).stream()
-        .map(
-            entry ->
-                WorkingMemorySessions.TurnRef.decode(entry)
-                    .orElseGet(() -> new WorkingMemorySessions.TurnRef(home, incarnation, entry)))
-        .toList();
+    // A bare id is a caller's turn id and is never decoded (#72 review E1): whatever it holds, it
+    // names a turn of the record's own session.
+    var out = new ArrayList<WorkingMemorySessions.TurnRef>();
+    for (var turn : sessionTurnsOf(record)) {
+      out.add(new WorkingMemorySessions.TurnRef(home, incarnation, turn));
+    }
+    out.addAll(
+        WorkingMemorySessions.TurnRef.decodeAll(
+            record.metadata().get(WorkingMemorySessions.SOURCE_TURN_REFS)));
+    return List.copyOf(out);
   }
 
   private static List<String> sessionTurnsOf(MemoryRecord record) {
