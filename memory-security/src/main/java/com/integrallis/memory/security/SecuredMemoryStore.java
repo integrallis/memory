@@ -952,9 +952,10 @@ public final class SecuredMemoryStore {
    * (#493): version links, derivation and its stale sources, the source a fact was extracted from,
    * the belief a task revert reinstated, a re-key's two ends, and the memory a dreamed pattern note
    * names as recurring, and the survivor a merged copy stands in for and the summary an un-folded
-   * episode came out of (#552). {@link #shownTo} drops from each the ids of stored records the
-   * caller may not read. {@code RecordIdKeysConformanceTest} classifies every metadata key constant
-   * in the library as one of these or as naming no record.
+   * episode came out of (#552), and recall's current-version marks (#520). {@link #shownTo} drops
+   * from each the ids of stored records the caller may not read. {@code
+   * RecordIdKeysConformanceTest} classifies every metadata key constant in the library as one of
+   * these or as naming no record.
    */
   public static final java.util.Set<String> RECORD_ID_KEYS =
       java.util.Set.of(
@@ -968,7 +969,13 @@ public final class SecuredMemoryStore {
           com.integrallis.memory.core.consolidation.PredicateConsolidation.REKEYED_TO_KEY,
           com.integrallis.memory.core.dreaming.DreamStages.PATTERN_OF_KEY,
           MemoryStore.MERGED_INTO_KEY,
-          MemoryStore.UNFOLDED_FROM_KEY);
+          MemoryStore.UNFOLDED_FROM_KEY,
+          MemoryStore.CURRENT_VERSION_KEY,
+          MemoryStore.CURRENT_VERSION_OF_KEY,
+          MemoryStore.STALE_SOURCE_RETIRED_KEY,
+          MemoryStore.STALE_SOURCE_CURRENT_KEY,
+          MemoryStore.CURRENT_VERSION_OF_SOURCE_KEY,
+          MemoryStore.CURRENT_VERSION_OF_SOURCE_FOR_KEY);
 
   /**
    * {@code record} as {@code principal} may be shown it (#493): every id under {@link
@@ -981,20 +988,25 @@ public final class SecuredMemoryStore {
    */
   public MemoryRecord shownTo(Principal principal, MemoryRecord record) {
     var shown = record;
+    var paired = com.integrallis.memory.api.provenance.EngineProvenance.PAIRED_RECALL_MARKS;
     for (var key : RECORD_ID_KEYS) {
+      if (paired.containsKey(key) || paired.containsValue(key)) {
+        continue;
+      }
       var value = record.metadata().get(key);
       if (value == null || value.isBlank()) {
         continue;
       }
       var kept = new java.util.ArrayList<String>();
       var dropped = false;
+      // Each entry is one whole id: an id may contain any character but ',' (an OKF import yields
+      // ids with '='), so it is never split further.
       for (var part : value.split(",")) {
         var id = part.strip();
         if (id.isEmpty()) {
           continue;
         }
-        var named = store.get(record.scope(), id);
-        if (named.isPresent() && !mayRead(principal, named.get())) {
+        if (hidden(principal, record.scope(), id)) {
           dropped = true;
         } else {
           kept.add(id);
@@ -1007,7 +1019,65 @@ public final class SecuredMemoryStore {
                 : shown.withMetadata(key, String.join(",", kept));
       }
     }
+    for (var pair : paired.entrySet()) {
+      shown = shownPairs(principal, record.scope(), shown, pair.getKey(), pair.getValue());
+    }
     return shown;
+  }
+
+  /**
+   * Whether {@code id} names a stored record in {@code scope} that {@code principal} may not read.
+   */
+  private boolean hidden(Principal principal, MemoryScope scope, String id) {
+    var named = store.get(scope, id);
+    return named.isPresent() && !mayRead(principal, named.get());
+  }
+
+  /**
+   * Recall's paired marks (#520) as {@code principal} may be shown them: {@code left} and {@code
+   * right} hold comma-separated ids that correspond by position, and a pair is kept only when
+   * neither id names a record the caller may not read; otherwise it leaves both keys, so they stay
+   * aligned. A key without its partner, keys of unequal length or an empty entry cannot be paired
+   * and are both removed.
+   */
+  private MemoryRecord shownPairs(
+      Principal principal, MemoryScope scope, MemoryRecord record, String left, String right) {
+    var lefts = record.metadata().get(left);
+    var rights = record.metadata().get(right);
+    if (lefts == null && rights == null) {
+      return record;
+    }
+    var unpaired = record.withoutMetadata(left).withoutMetadata(right);
+    if (lefts == null || rights == null) {
+      return unpaired;
+    }
+    var l = lefts.split(",", -1);
+    var r = rights.split(",", -1);
+    if (l.length != r.length) {
+      return unpaired;
+    }
+    var keptLeft = new java.util.ArrayList<String>();
+    var keptRight = new java.util.ArrayList<String>();
+    for (var i = 0; i < l.length; i++) {
+      var a = l[i].strip();
+      var b = r[i].strip();
+      if (a.isEmpty() || b.isEmpty()) {
+        return unpaired;
+      }
+      if (!hidden(principal, scope, a) && !hidden(principal, scope, b)) {
+        keptLeft.add(a);
+        keptRight.add(b);
+      }
+    }
+    if (keptLeft.isEmpty()) {
+      return unpaired;
+    }
+    if (keptLeft.size() == l.length) {
+      return record;
+    }
+    return record
+        .withMetadata(left, String.join(",", keptLeft))
+        .withMetadata(right, String.join(",", keptRight));
   }
 
   /** {@link #shownTo} over a list, keeping its order. */
@@ -1117,15 +1187,180 @@ public final class SecuredMemoryStore {
       MemoryFilter filter,
       Instant now) {
     requireTenant(principal, scope);
+    var found =
+        new java.util.ArrayList<>(
+            readable(principal, scope, store.recall(scope, query, k, filter, now), now));
+    var versions = currentVersions(principal, found, now, filter.knownAt());
+    found.addAll(versions.appended());
     return shownTo(
-        principal,
-        validate(
-            isolate(
-                principal,
-                scope,
-                readable(principal, scope, store.recall(scope, query, k, filter, now), now),
-                now),
-            now));
+        principal, marked(validate(isolate(principal, scope, found, now), now), versions));
+  }
+
+  /**
+   * What a recall appends under {@link MemoryStore#appendCurrentVersion} (#520): the current
+   * records not already served, in the order found, and for each served record what it found: each
+   * current record with the retired source it was found through, none for the record's own chain.
+   */
+  private record CurrentVersions(
+      List<MemoryRecord> appended, java.util.Map<String, List<MemoryStore.CurrentVersion>> found) {
+    static final CurrentVersions NONE = new CurrentVersions(List.of(), java.util.Map.of());
+  }
+
+  /**
+   * The current versions of the records a recall is about to serve (#520), found by {@link
+   * MemoryStore#currentVersionsOf} through records {@code principal} may read ({@link #mayRead}),
+   * so a chain through or ending at a record the caller may not read brings nothing and names
+   * nothing, and one recorded after the recall's known-at instant is not served by it. The records
+   * appended still pass {@link #isolate} (a grant's cap) and {@link #validate} with the ranked
+   * ones, after them. Nothing when the switch is off.
+   */
+  private CurrentVersions currentVersions(
+      Principal principal,
+      List<MemoryRecord> served,
+      Instant now,
+      java.util.Optional<Instant> knownAt) {
+    if (!store.appendCurrentVersion()) {
+      return CurrentVersions.NONE;
+    }
+    var servedIds = new java.util.HashSet<String>();
+    served.forEach(record -> servedIds.add(record.id()));
+    var appended = new java.util.LinkedHashMap<String, MemoryRecord>();
+    var found = new java.util.LinkedHashMap<String, List<MemoryStore.CurrentVersion>>();
+    for (var record : served) {
+      var versions =
+          store.currentVersionsOf(record, candidate -> mayRead(principal, candidate), now, knownAt);
+      if (versions.isEmpty()) {
+        continue;
+      }
+      found.put(record.id(), versions);
+      for (var version : versions) {
+        if (!servedIds.contains(version.head().id())) {
+          appended.putIfAbsent(version.head().id(), version.head());
+        }
+      }
+    }
+    return new CurrentVersions(List.copyOf(appended.values()), found);
+  }
+
+  /**
+   * The served records with recall's #520 marks, each case in its own words:
+   *
+   * <ul>
+   *   <li>a served historical record names the served current records it was replaced by ({@link
+   *       MemoryStore#CURRENT_VERSION_KEY}), and each such appended record names the historical
+   *       records it is the current version of ({@link MemoryStore#CURRENT_VERSION_OF_KEY});
+   *   <li>a served derived record marked {@code staleSource}, itself current, names each retired
+   *       source ({@link MemoryStore#STALE_SOURCE_RETIRED_KEY}) and, at the same position, its
+   *       served current version ({@link MemoryStore#STALE_SOURCE_CURRENT_KEY}); each such appended
+   *       record names the source ({@link MemoryStore#CURRENT_VERSION_OF_SOURCE_KEY}) and, at the
+   *       same position, the derived record ({@link
+   *       MemoryStore#CURRENT_VERSION_OF_SOURCE_FOR_KEY}): it is a version of the source, not of
+   *       the derived record. A pair is two keys, since an id may contain any character but ','.
+   * </ul>
+   *
+   * An appended record that stands for nothing served (the validator refuted the record it was
+   * found for) is left out. A current record that ranked on its own keeps its place and carries no
+   * mark; the record it was found for still names it.
+   */
+  private static List<MemoryRecord> marked(List<MemoryRecord> served, CurrentVersions versions) {
+    if (versions.found().isEmpty()) {
+      return served;
+    }
+    var servedIds = new java.util.HashSet<String>();
+    served.forEach(record -> servedIds.add(record.id()));
+    var appendedIds = new java.util.HashSet<String>();
+    versions.appended().forEach(record -> appendedIds.add(record.id()));
+    // For each served current record, what it stands for, in each case's words.
+    var versionOf = new java.util.LinkedHashMap<String, List<String>>();
+    var versionOfSource = new java.util.LinkedHashMap<String, List<String[]>>();
+    versions
+        .found()
+        .forEach(
+            (by, found) -> {
+              if (!servedIds.contains(by)) {
+                return;
+              }
+              for (var version : found) {
+                var head = version.head().id();
+                if (!servedIds.contains(head)) {
+                  continue;
+                }
+                if (version.retiredSource().isEmpty()) {
+                  versionOf.computeIfAbsent(head, id -> new java.util.ArrayList<>()).add(by);
+                } else {
+                  versionOfSource
+                      .computeIfAbsent(head, id -> new java.util.ArrayList<>())
+                      .add(new String[] {version.retiredSource().get(), by});
+                }
+              }
+            });
+    var out = new java.util.ArrayList<MemoryRecord>(served.size());
+    for (var record : served) {
+      var shown = record;
+      if (appendedIds.contains(record.id())) {
+        var of = versionOf.get(record.id());
+        var ofSource = versionOfSource.get(record.id());
+        if (of == null && ofSource == null) {
+          continue;
+        }
+        if (of != null) {
+          shown = shown.withMetadata(MemoryStore.CURRENT_VERSION_OF_KEY, String.join(",", of));
+        }
+        if (ofSource != null) {
+          shown =
+              withPairs(
+                  shown,
+                  MemoryStore.CURRENT_VERSION_OF_SOURCE_KEY,
+                  MemoryStore.CURRENT_VERSION_OF_SOURCE_FOR_KEY,
+                  ofSource);
+        }
+        out.add(shown);
+        continue;
+      }
+      var heads = new java.util.ArrayList<String>();
+      var sources = new java.util.ArrayList<String[]>();
+      for (var version : versions.found().getOrDefault(record.id(), List.of())) {
+        var head = version.head().id();
+        if (!servedIds.contains(head)) {
+          continue;
+        }
+        if (version.retiredSource().isEmpty()) {
+          heads.add(head);
+        } else {
+          sources.add(new String[] {version.retiredSource().get(), head});
+        }
+      }
+      if (!heads.isEmpty()) {
+        shown = shown.withMetadata(MemoryStore.CURRENT_VERSION_KEY, String.join(",", heads));
+      }
+      if (!sources.isEmpty()) {
+        shown =
+            withPairs(
+                shown,
+                MemoryStore.STALE_SOURCE_RETIRED_KEY,
+                MemoryStore.STALE_SOURCE_CURRENT_KEY,
+                sources);
+      }
+      out.add(shown);
+    }
+    return out;
+  }
+
+  /**
+   * {@code record} with each pair's first id under {@code left} and its second, by position, under
+   * {@code right}.
+   */
+  private static MemoryRecord withPairs(
+      MemoryRecord record, String left, String right, List<String[]> pairs) {
+    var lefts = new java.util.ArrayList<String>(pairs.size());
+    var rights = new java.util.ArrayList<String>(pairs.size());
+    for (var pair : pairs) {
+      lefts.add(pair[0]);
+      rights.add(pair[1]);
+    }
+    return record
+        .withMetadata(left, String.join(",", lefts))
+        .withMetadata(right, String.join(",", rights));
   }
 
   /** Hybrid recall, filtered to what the principal may read. */
@@ -1277,7 +1512,11 @@ public final class SecuredMemoryStore {
             store.recall(scope, queryText, query, k, filter, now, touch, access));
     recalled.addAll(withheldByClearance.values());
     var found = new java.util.ArrayList<>(readable(principal, scope, recalled, journalAt));
+    // #520: computed from what the caller may read, before the withheld records join for the
+    // journal; appended after them, so the ranked records keep their places and a grant's cap.
+    var versions = currentVersions(principal, found, now, filter.knownAt());
     found.addAll(withheld.values());
+    found.addAll(versions.appended());
     // Walked claims served inside a narration rather than as themselves: count the granted ones
     // toward GRANT_USED. One served as itself (narration off) is in `found` and counted there.
     var servedIds = new java.util.HashSet<String>();
@@ -1296,7 +1535,7 @@ public final class SecuredMemoryStore {
     var isolated = isolate(principal, scope, found, journalAt, narrated);
     // A replay still runs the check, so it withholds what recall withholds; it only records no
     // verification (review of #596, round 2).
-    var validated = validate(isolated, now, recordVerifications);
+    var validated = marked(validate(isolated, now, recordVerifications), versions);
     if (trace != null) {
       var kept = new java.util.HashSet<String>();
       isolated.forEach(record -> kept.add(record.id()));

@@ -4,6 +4,40 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- New switch `memory.server.retrieval.append-current-version` (`MEMORY_RETRIEVAL_APPEND_CURRENT_VERSION`,
+  `MemoryStore.appendCurrentVersion`), off by default and reported on `/api/v1/config` as
+  `appendCurrentVersion` (#520, owner decision 2026-12-08). When on, a secured recall that serves a
+  record which is no longer current (asked as of a past `validAt`) also serves the current record at
+  the end of its `supersededBy` chain, and a derived record marked `staleSource` brings the current
+  successor of each retired source. The current record comes after the ranked results and outside
+  the limit (`/search` keeps it with its page); it is found only through records the caller may read
+  and passes isolation and the validator, so a current record the caller may not read is not served
+  and its id is not shown. The served copies carry `currentVersion` / `currentVersionOf` for a
+  historical record and its current version, and `staleSourceRetired` + `staleSourceCurrent` /
+  `currentVersionOfSource` + `currentVersionOfSourceFor` (two keys whose ids correspond by position;
+  an id may contain any character but ',', so a pair is never one value with a second separator)
+  for a current derived record and its retired source's current version (engine-only keys, never
+  stored). `/context`, the LangChain4j retriever and both
+  packing strategies render `[historical; current version: <id>]` / `[current version of <id>]`
+  and `[derived from retired <S>; its current version: <S'>]` / `[current version of <S>, a retired
+  source of <D>]`; under a token budget the historical record is
+  packed first and the current one only if it fits, in both packing strategies. Every hop of the
+  chain, a retired source included, must be readable by the caller; the current record must not be
+  pending review, stale under `exclude-stale`, or recorded after the recall's `knownAt`. The marks
+  are never read back from storage (the codec drops stored values), are outside `contentHash`, and
+  the recall policy digest now names `excludeStale` and `appendCurrentVersion`. The MCP search tool
+  counts appended records apart (`and 1 corrected source appended`, `and 2 current versions
+  appended`) and annotates them; the LangChain4j retriever carries the marks as
+  metadata and beside the text. Off, recall is unchanged. Tests: `AppendCurrentVersionHttpTest`,
+  `AppendCurrentVersionOffHttpTest`, `CurrentVersionChainTest`, `CurrentVersionOnRecallTest`,
+  `ContextAssemblerCurrentVersionTest`, `LangChain4jAdaptersTest`; e2e scenarios 252 and 253.
+  Unmeasured.
+- A record stored before #520 with a literal `currentVersion`, `currentVersionOf`,
+  `staleSourceRetired`, `staleSourceCurrent`, `currentVersionOfSource` or `currentVersionOfSourceFor`
+  metadata key loses that key on read: the codec drops them, since they are now recall's engine-only
+  marks. `SecuredMemoryStore.shownTo` checks every other link key's entries as whole ids, as before
+  (an OKF id such as `facts/a=b--<hex>` is never split), and drops a paired mark's entry from both
+  keys when either id is unreadable. Tests: `ShownToRecordIdsTest`, `EqualsInRecordIdHttpTest`.
 - `InMemoryDocumentStore.compact()` now reclaims expired entries (#448). It was a no-op, and the
   bulk purge its javadoc said a background pass called had no caller, so a long-lived in-memory
   store held every expired entry. `compact()` is what `DocumentStore` documents as removing what
@@ -118,7 +152,6 @@ Records what has changed in the codebase. Entries are factual and added as work 
   it as itself (id, content, claim metadata), and the one summary's `derivedFrom` lists only the
   plain episodes; with the claim filter removed it fails (5 folded instead of 3). Test only; no
   behaviour change.
-
 - An invalid retrieval setting refuses only the commands that recall (#626 item 5, owner decision
   2026-12-08). An invalid `MEMORY_RETRIEVAL_FUSION`, `MEMORY_RERANK`, `MEMORY_RERANK_DIFFICULTY_GATE`
   or `MEMORY_RETRIEVAL_INTENT_GATE` (or the same flag or profile key), a gate without rerank, and
@@ -185,7 +218,6 @@ Records what has changed in the codebase. Entries are factual and added as work 
   the decision for the terminal case, a real pseudo-terminal from `script(1)` that keeps colour
   unless `NO_COLOR` is set, and bare `memory` under `script(1)` with stderr redirected, on the
   terminal, and with `NO_COLOR`).
-
 - `AutoFallbackFactExtractor` is deleted (#394). It had no caller, so the server never fell back
   from local to hosted extraction; hosted extraction stays an explicit opt-in through
   `memory.server.facts.model` with a provider prefix, decided once in
@@ -207,7 +239,6 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `memory-bench/harness/test_summary_tier_lanes.py` against a stand-in server: one, two and more
   lanes than the limit; a `retrieveNum` below the request; the row fields and the result block,
   including `per_sample` over a sample whose questions read different counts.
-
 - The per-segment trunk lock map no longer grows with every segment a process touches (#656). An
   entry is counted under the map's per-key lock before its lock is taken and removed when the last
   holder or waiter leaves, so a lock in use is never evicted and every thread on a segment locks the

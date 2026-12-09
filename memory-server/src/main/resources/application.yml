@@ -396,6 +396,17 @@ memory:
       # runs): unmeasured. One setting for every type, since the date is the author's, per record.
       # /api/v1/config reports it as excludeStale.
       exclude-stale: ${MEMORY_RETRIEVAL_EXCLUDE_STALE:false}
+      # Couple a historical record to its current version (#520, owner decision 2026-12-08): when a
+      # recall serves a record that is no longer current (asked as of a past validAt), it also
+      # serves the current record at the end of its supersededBy chain; a derived record marked
+      # staleSource brings the current successor of each retired source (none for a source that was
+      # forgotten or erased). The current record comes after the ranked results, takes no place in
+      # the limit, and passes the caller's read checks: one the caller may not read is not served
+      # and its id is not shown. Both are marked (metadata currentVersion / currentVersionOf) and
+      # annotated in /context; under a token budget the historical record is packed first and the
+      # current one only if it fits. Off by default: unmeasured. /api/v1/config reports it as
+      # appendCurrentVersion.
+      append-current-version: ${MEMORY_RETRIEVAL_APPEND_CURRENT_VERSION:false}
     facts:
       # Store extracted facts instead of whole chunks: gives contradiction detection the
       # (subject, predicate) keys it needs. Costs a model call per document.

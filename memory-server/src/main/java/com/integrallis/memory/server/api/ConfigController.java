@@ -734,6 +734,9 @@ public class ConfigController {
     // memory.server.retrieval.exclude-stale (excludeStale) recall also leaves a stale memory out
     // at read time, and the description says so.
     config.put("excludeStale", String.valueOf(memory.engine().excludeStale()));
+    // #520: memory.server.retrieval.append-current-version, whether a recall that serves a
+    // historical record (superseded, or derived from a retired source) also serves the current one.
+    config.put("appendCurrentVersion", String.valueOf(memory.engine().appendCurrentVersion()));
     config.put(
         "authoredLifecycle",
         com.integrallis.memory.core.LifecycleMaintenance.describeAuthoredLifecycle(

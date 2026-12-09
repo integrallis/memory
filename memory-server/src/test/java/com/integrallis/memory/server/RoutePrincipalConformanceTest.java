@@ -216,6 +216,11 @@ class RoutePrincipalConformanceTest {
       "the read-time staleness setting (#58, memory.server.retrieval.exclude-stale): server-wide"
           + " configuration that decides whether a record the route already read through the"
           + " principal-checked path is marked stale; reads no record and names no segment";
+  private static final String CURRENT_VERSION_PAGE =
+      "the read-time coupling setting (#520, memory.server.retrieval.append-current-version):"
+          + " server-wide configuration that decides whether the search route keeps the current"
+          + " records a principal-checked recall appended out of its page; reads no record and"
+          + " names no segment";
   private static final String TYPES =
       "the server's memory-type registry: configuration, the same for every caller";
   private static final String ISOLATION =
@@ -561,6 +566,14 @@ class RoutePrincipalConformanceTest {
       allowed.put("no-principal Memory#engine()Lcore/MemoryStore; at " + site, STALE_MARK);
       allowed.put("no-principal MemoryStore#excludeStale()Z at " + site, STALE_MARK);
     }
+    // #520: whether the search page sets aside appended current versions; read beside records the
+    // route already recalled through the principal-checked path.
+    allowed.put(
+        "no-principal Memory#engine()Lcore/MemoryStore; at MemoryApiController#search#1",
+        CURRENT_VERSION_PAGE);
+    allowed.put(
+        "no-principal MemoryStore#appendCurrentVersion()Z at MemoryApiController#search#1",
+        CURRENT_VERSION_PAGE);
     // #612: MCP memory_get marks the record it already read through Memory.get, as the caller,
     // by the same server-wide setting.
     allowed.put(

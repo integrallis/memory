@@ -166,6 +166,9 @@ public record MemoryRecord(
    * <p>The repetition counter's keys ({@link Repetitions}, #85) are excluded like the write
    * authority: they count how often the content was said, which is not what it says.
    *
+   * <p>Recall's current-version marks (#520), {@code EngineProvenance.RECALL_MARKS}, are excluded
+   * too: they are set on a served copy and never stored.
+   *
    * <p>An attestation (#59), every {@code Attestation.PREFIX} key, is covered for the same reason:
    * it is the writer's statement of where the value came from, made with the value. So the same
    * text attested and asserted are two memories, neither deduplicated into the other (which would
@@ -188,6 +191,13 @@ public record MemoryRecord(
         // from a person is one memory, and the duplicate's decision still carries its own writer's
         // authority into the journal. No record held this key before it existed, so no stored
         // hash changes.
+        continue;
+      }
+      if (com.integrallis.memory.api.provenance.EngineProvenance.RECALL_MARKS.contains(
+          entry.getKey())) {
+        // Recall's current-version marks (#520): set on a served copy to say which version is
+        // current, never stored, so the copy hashes as the stored record does and a conditional
+        // write or a replay comparison made from what was served still matches.
         continue;
       }
       if (Repetitions.isKey(entry.getKey())) {

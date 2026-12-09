@@ -512,7 +512,37 @@ public final class MemoryTools {
           if (results.isEmpty()) {
             return "No memories found.";
           }
-          var out = new StringBuilder("Found ").append(results.size()).append(" memories:\n");
+          // #520: a current record recall appended is not a ranked result. It is counted apart,
+          // so the count stays within the limit, and named for what it is: the current version of
+          // a historical record, or the current version of a derived record's retired source (a
+          // corrected source). Each line is annotated as the packed context annotates it.
+          var corrected =
+              results.stream()
+                  .filter(
+                      com.integrallis.memory.core.packing.ContextAssembler::appendedCorrectedSource)
+                  .count();
+          var versions =
+              results.stream()
+                      .filter(
+                          com.integrallis.memory.core.packing.ContextAssembler
+                              ::appendedCurrentVersion)
+                      .count()
+                  - corrected;
+          var out =
+              new StringBuilder("Found ")
+                  .append(results.size() - versions - corrected)
+                  .append(" memories");
+          var appendedParts = new ArrayList<String>();
+          if (versions > 0) {
+            appendedParts.add(counted(versions, "current version", "current versions"));
+          }
+          if (corrected > 0) {
+            appendedParts.add(counted(corrected, "corrected source", "corrected sources"));
+          }
+          if (!appendedParts.isEmpty()) {
+            out.append(", and ").append(String.join(" and ", appendedParts)).append(" appended");
+          }
+          out.append(":\n");
           for (var record : results) {
             out.append("- [")
                 .append(record.typeId())
@@ -521,7 +551,10 @@ public final class MemoryTools {
                 .append(" (id ")
                 .append(record.id())
                 .append(")")
-                .append(provenance(record));
+                .append(provenance(record))
+                .append(
+                    com.integrallis.memory.core.packing.ContextAssembler.currentVersionNote(
+                        record));
             if (trace != null) {
               out.append(" explain ").append(json(trace.explanation(record.id())));
             }
@@ -807,6 +840,14 @@ public final class MemoryTools {
     } catch (IllegalArgumentException | IllegalStateException invalid) {
       return ToolAnswers.CANNOT + invalid.getMessage();
     }
+  }
+
+  /**
+   * {@code n} with the word for one or for several (#520): "1 current version", "2 current
+   * versions".
+   */
+  private static String counted(long n, String one, String several) {
+    return n + " " + (n == 1 ? one : several);
   }
 
   /**

@@ -836,6 +836,8 @@ public class MemoryServerConfig {
       @Value("${memory.server.admission.last-write-wins:false}") boolean lastWriteWins,
       @Value("${memory.server.retrieval.deepening:16}") int recallDeepening,
       @Value("${memory.server.retrieval.exclude-stale:false}") boolean excludeStale,
+      @Value("${memory.server.retrieval.append-current-version:false}")
+          boolean appendCurrentVersion,
       @Value(
               "${memory.server.claims.max-per-record:"
                   + com.integrallis.memory.core.MemoryStore.DEFAULT_MAX_CLAIMS_PER_RECORD
@@ -1111,6 +1113,8 @@ public class MemoryServerConfig {
     memory.engine().recallDeepening(recallDeepening);
     // #58: an authored staleAfter applied at read time, off by default (maintenance closes it).
     memory.engine().excludeStale(excludeStale);
+    // #520: a recall serving a historical record also serves its current version, off by default.
+    memory.engine().appendCurrentVersion(appendCurrentVersion);
     // #503: the claim that would take a record past this many is refused (409).
     memory.engine().maxClaimsPerRecord(maxClaimsPerRecord);
     // #85: "strengthen on repetition" as an admission counter, off by default (unmeasured).
