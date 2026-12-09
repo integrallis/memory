@@ -194,7 +194,7 @@ public final class OkfImport {
 
   /** Concept types that are this library's navigation, never imported as memories. */
   static final java.util.Set<String> NAVIGATION_TYPES =
-      java.util.Set.of("memory-index", "memory-history");
+      java.util.Set.of("memory-index", "memory-history", "memory-more");
 
   private OkfImport() {}
 

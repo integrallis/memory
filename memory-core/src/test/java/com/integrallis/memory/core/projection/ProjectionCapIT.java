@@ -102,6 +102,59 @@ class ProjectionCapIT {
     assertThat(memory).doesNotContain("Old");
   }
 
+  /**
+   * Fewer entries than the cap can still be too many bytes: 190 entries of about 180 bytes each are
+   * past 25,000, so MEMORY.md overflows within the byte ceiling though the cap is 200 (review of
+   * #695).
+   */
+  @Test
+  void theByteCeilingBindsBelowTheEntryCap() {
+    var records = new java.util.ArrayList<MemoryRecord>();
+    for (var i = 0; i < 190; i++) {
+      records.add(r(String.format("n%03d", i), String.format("Note %03d: %s", i, "x".repeat(140))));
+    }
+    var tree = Projection.renderTree(records, Optional.empty(), ProjectionPolicy.capped(200));
+    var memory = tree.get("MEMORY.md");
+    assertThat(memory.getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
+        .isLessThanOrEqualTo(ProjectionPolicy.INDEX_MAX_BYTES);
+    assertThat(memory).contains("[More memories](MORE-0.md)");
+  }
+
+  /**
+   * Short entries hit the line ceiling first: 300 one-word entries fit 25,000 bytes easily, so the
+   * 200 lines are what holds MEMORY.md back, and the overflow line says how many it left out.
+   */
+  @Test
+  void theLineCeilingBindsAndTheOverflowLineCountsWhatIsLeftOut() {
+    var records = new java.util.ArrayList<MemoryRecord>();
+    for (var i = 0; i < 300; i++) {
+      records.add(r(String.format("n%03d", i), "x"));
+    }
+    var tree = Projection.renderTree(records, Optional.empty(), ProjectionPolicy.capped(300));
+    var memory = tree.get("MEMORY.md");
+    assertThat(memory.chars().filter(c -> c == '\n').count())
+        .isEqualTo(ProjectionPolicy.INDEX_MAX_LINES);
+    var listed = memory.lines().filter(line -> line.startsWith("- [n")).count();
+    assertThat(memory).contains("— " + (300 - listed) + " more not listed here");
+    var paged =
+        tree.entrySet().stream()
+            .filter(e -> e.getKey().startsWith("MORE-"))
+            .mapToLong(e -> e.getValue().lines().filter(line -> line.startsWith("- [n")).count())
+            .sum();
+    assertThat(listed + paged).isEqualTo(300);
+  }
+
+  /**
+   * A record named like an overflow page, in any case, gets a hashed file name (review of #695).
+   */
+  @Test
+  void aRecordNamedLikeAnOverflowPageGetsAHashedFileName() {
+    assertThat(Projection.fileStem("more-0")).startsWith("m-");
+    assertThat(Projection.fileStem("more-12")).startsWith("m-");
+    assertThat(Projection.fileStem("more")).isEqualTo("more");
+    assertThat(Projection.fileStem("more-notes")).isEqualTo("more-notes");
+  }
+
   private static MemoryRecord r(String id, String text) {
     return MemoryRecord.create(
         id, MemoryScope.of("tenant", "user"), MemoryType.SEMANTIC, text, Map.of(), T0);

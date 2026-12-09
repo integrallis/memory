@@ -131,6 +131,44 @@ class OkfImportTest {
     }
   }
 
+  /**
+   * A capped projection (#135) imported as a bundle admits its records and nothing else: the
+   * overflow pages ({@code memory-more}) are navigation, as {@code MEMORY.md} is (review of #695).
+   */
+  @Test
+  void aCappedProjectionImportsOnlyItsRecords(@TempDir Path dir) throws IOException {
+    var from = MemoryScope.of("acme", "elsewhere");
+    var records = new ArrayList<com.integrallis.memory.api.model.MemoryRecord>();
+    for (var name : List.of("alpha", "beta", "gamma", "delta")) {
+      records.add(
+          com.integrallis.memory.api.model.MemoryRecord.create(
+              name,
+              from,
+              com.integrallis.memory.api.model.MemoryType.SEMANTIC,
+              "The " + name + " note.",
+              java.util.Map.of("authority", "HUMAN"),
+              NOW));
+    }
+    var tree =
+        com.integrallis.memory.core.projection.Projection.renderTree(
+            records,
+            java.util.Optional.empty(),
+            com.integrallis.memory.core.projection.ProjectionPolicy.capped(1));
+    assertThat(tree).containsKeys("MORE-0.md", "MORE-1.md", "MORE-2.md");
+    for (var file : tree.entrySet()) {
+      var target = dir.resolve(file.getKey());
+      Files.createDirectories(target.getParent());
+      Files.writeString(target, file.getValue());
+    }
+
+    var report = importOf(dir);
+
+    assertThat(report.items().stream().filter(i -> i.outcome() == Outcome.ADMITTED))
+        .extracting(OkfImport.Item::conceptId)
+        .containsExactlyInAnyOrder("alpha", "beta", "gamma", "delta");
+    assertThat(store.records(SCOPE)).hasSize(4);
+  }
+
   @Test
   void aSecondImportOfTheSameBundleIsANoOp() {
     var bundle = resource("okf/examples/software");

@@ -88,6 +88,15 @@ public final class Projection {
   private static final Pattern VERBATIM_NAME = Pattern.compile(VERBATIM_NAME_RULE);
   private static final Set<String> RESERVED_NAMES =
       Set.of("index", "log", "memory", "closed", "agents", "readme");
+
+  /**
+   * Stems an overflow page takes ({@code MORE-<n>}, #135), in any case: a record named so is
+   * written under a hashed name, so its file never collides with a page on a case-insensitive file
+   * system (review of #695).
+   */
+  private static final Pattern RESERVED_OVERFLOW_STEM =
+      Pattern.compile("^more-[0-9]+$", Pattern.CASE_INSENSITIVE);
+
   private static final String PROJECTION_MARKER = "\nmemory.projection: ";
 
   /**
@@ -416,7 +425,8 @@ public final class Projection {
   public static String fileStem(String id) {
     if (VERBATIM_NAME.matcher(id).matches()
         && !id.startsWith("m-")
-        && !RESERVED_NAMES.contains(id.toLowerCase(Locale.ROOT))) {
+        && !RESERVED_NAMES.contains(id.toLowerCase(Locale.ROOT))
+        && !RESERVED_OVERFLOW_STEM.matcher(id).matches()) {
       return id;
     }
     try {
