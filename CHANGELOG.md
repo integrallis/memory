@@ -139,6 +139,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   read the whole segment and shown to one who may), `SourceSpanInertCitationHttpTest` (through the
   server's `source-span` validator setting, a fact citing a hidden record is UNRESOLVABLE), and
   `AgentPrivateAdmissionTest` unchanged.
+- MCP over HTTP error bodies carry the JSON-RPC code and message only (#688). The SDK serialized
+  the whole `McpError` into the body, so its stack trace (class names, files, line numbers),
+  `cause` and `localizedMessage` reached the caller. That happened in the SDK's own 400 for a
+  malformed batch and in the endpoint's refusal of an `initialize` sent on a named session. The
+  transport's JSON mapper now writes any `McpError` as `{"jsonrpc":"2.0","id":null,"error":
+  {"code":...,"message":...}}`. Test: `McpHttpEndpointTest.errorBodiesCarryOnlyTheCodeAndMessage`.
+
 - Leak checks in server and CLI tests no longer match a seeded secret inside a timestamp (#700).
   `CredentialIdentityHttpTest` and `PartitionMembershipHttpTest` check a response body without its
   `timestamp` field; a 403 failed when its timestamp read `...13.441737Z`. The CLI tests that scan
@@ -253,6 +260,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
   Tests: `HostOriginCheckTest`, `McpHttpEndpointTest.aForeignOriginOrHostIsRefused...`, and e2e
   scenario 260.
+
 
 - A journal line states the records its detail names, and a journal read checks those ids instead
   of the text (#686). The guard split a `STALE_SOURCE` or `PROPOSAL_ACCEPTED` detail on spaces and
@@ -391,6 +399,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `SessionClaimDisclosureTest` (a grant holder reading the claim is
   not shown the other session's id or incarnation), `SessionClaimPartialFailureTest` (a failed call keeps
   the turns before it and the retry redoes only the rest).
+
 - LangChain4j and Spring AI conversations can record their writer's trust per turn (#658), as
   `Memory.append(Principal, ...)` does since #651's review. `MemoryChatMemoryProvider.Builder`,
   `ConversationCaptureListener.Builder` and `ConversationCaptureAdvisor.Builder` take a
