@@ -145,16 +145,19 @@ public final class ProjectionWriteBack {
    * @param journal the journal lines the caller may read, or empty when none is readable
    * @param construction the scope's construction revision (#55), which {@code index.md} carries, so
    *     the write path's re-render writes the same index every other render writes
+   * @param policy how MEMORY.md is capped (#135), so the write path compares with and renders the
+   *     same files the caller's served projection holds
    */
   public record Snapshot(
       List<MemoryRecord> records,
       java.util.Optional<List<com.integrallis.memory.api.admission.AdmissionJournal.Entry>> journal,
-      java.util.Optional<com.integrallis.memory.api.provenance.Construction.Revision>
-          construction) {
+      java.util.Optional<com.integrallis.memory.api.provenance.Construction.Revision> construction,
+      ProjectionPolicy policy) {
     public Snapshot {
       records = List.copyOf(records);
       Objects.requireNonNull(journal, "journal");
       Objects.requireNonNull(construction, "construction");
+      Objects.requireNonNull(policy, "policy");
     }
   }
 
@@ -199,7 +202,10 @@ public final class ProjectionWriteBack {
           view,
           () ->
               new Snapshot(
-                  store.records(scope), store.journalEntries(scope), store.constructionOf(scope)),
+                  store.records(scope),
+                  store.journalEntries(scope),
+                  store.constructionOf(scope),
+                  ProjectionPolicy.unlimited()),
           com.integrallis.memory.api.admission.MemoryGovernor.none());
     }
   }
@@ -249,6 +255,14 @@ public final class ProjectionWriteBack {
           Projection.HISTORY + Projection.CLOSED);
 
   private ProjectionWriteBack() {}
+
+  /**
+   * Whether a render writes {@code path} as navigation, never read back as a memory: the indexes,
+   * the log, and a capped index's overflow pages (#135), whether or not this render caps.
+   */
+  private static boolean isNavigation(String path) {
+    return NAVIGATION.contains(path) || Projection.isOverflowPage(path);
+  }
 
   /**
    * Admits every change made to {@code dir} since it was rendered from {@code scope} as {@link
@@ -342,7 +356,13 @@ public final class ProjectionWriteBack {
       return new Report(
           List.of(),
           Projection.render(
-              dir, Set.of(), snapshot.records(), snapshot.journal(), snapshot.construction()));
+              dir,
+              Set.of(),
+              snapshot.records(),
+              snapshot.journal(),
+              snapshot.construction(),
+              snapshot.policy(),
+              null));
     }
     // The whole directory is read and checked before anything is admitted (review of #606): a
     // file outside the format refuses the sync here, not after some edits were already written.
@@ -366,7 +386,7 @@ public final class ProjectionWriteBack {
     var records = snapshot.records();
     var expected =
         Projection.renderTree(
-            records, snapshot.journal(), ProjectionPolicy.unlimited(), snapshot.construction());
+            records, snapshot.journal(), snapshot.policy(), snapshot.construction());
     // What the last render wrote: a record whose file is absent was deleted only if it was there.
     // Locally that is the render's own record of it (#623), never the committed index.md.
     // Both must vouch for it (review of #650): the state alone would read a git checkout, reset
@@ -393,7 +413,7 @@ public final class ProjectionWriteBack {
     // the new name and the canonical name is restored on re-render.
     var moved = new TreeMap<String, String>();
     for (var path : onDisk) {
-      if (expected.containsKey(path) || NAVIGATION.contains(path)) {
+      if (expected.containsKey(path) || isNavigation(path)) {
         continue;
       }
       var id = idOf(seen, path);
@@ -432,7 +452,7 @@ public final class ProjectionWriteBack {
         keep.add(path);
         continue;
       }
-      if (NAVIGATION.contains(path) || moved.containsValue(path)) {
+      if (isNavigation(path) || moved.containsValue(path)) {
         continue;
       }
       var record = byPath.get(path);
@@ -496,7 +516,14 @@ public final class ProjectionWriteBack {
     }
     var after = caller.snapshot().get();
     var render =
-        Projection.render(dir, keep, after.records(), after.journal(), after.construction(), seen);
+        Projection.render(
+            dir,
+            keep,
+            after.records(),
+            after.journal(),
+            after.construction(),
+            after.policy(),
+            seen);
     return new Report(changes, render);
   }
 

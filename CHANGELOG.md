@@ -4,6 +4,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The capped `MEMORY.md` is reachable (#135). `memory.server.projection.index-max-entries`
+  (`MEMORY_PROJECTION_INDEX_MAX_ENTRIES`, default `0`, off) and the facade's
+  `Builder.projectionPolicy` cap `MEMORY.md` at that many entries, newest valid-from first, and
+  fewer when needed to stay within 200 lines and 25,000 bytes (`ProjectionPolicy.INDEX_MAX_LINES`,
+  `INDEX_MAX_BYTES`). The rest go on linked `MORE-<n>.md` pages, and the overflow line states how
+  many are not listed. The served projection (REST, MCP resources) and the directory
+  `syncProjection` writes cap alike, and the write path treats `MORE-<n>.md` as navigation.
+  `/api/v1/config` reports `projection.indexMaxEntries`. Tests: `ProjectionIndexCapOnHttpTest`
+  (10,000 memories), `ProjectionIndexCapOffHttpTest`,
+  `ProjectionWriteBackCallerTest.aCappedSyncWritesOverflowPagesAndNeverReadsThemBack`.
 - The trust occupancy quota is reachable (#390). `memory.server.retrieval.trust-quota`
   (`MEMORY_RETRIEVAL_TRUST_QUOTA`, default `1.0`, off) and the profile key `retrieval.trust-quota`
   build the server's `RetrievalSettings.withTrustQuota`, so a recall returns at most

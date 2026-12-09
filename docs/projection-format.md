@@ -180,6 +180,18 @@ One line per current record, sorted by id, in the shape `AutoMemoryTools` prescr
 the `description`. The closed-readings line comes last. `history/CLOSED.md` uses the same line shape
 for the closed records.
 
+**Capped (#135, off by default).** With `memory.server.projection.index-max-entries` set (the
+facade's `Builder.projectionPolicy(ProjectionPolicy.capped(n))`), `MEMORY.md` lists at most `n`
+current records, newest valid-from first, and fewer when that many would take it past 200
+lines or 25,000 bytes. A line before the closed-readings line links `MORE-0.md` and says how many
+records are not listed: `- [More memories](MORE-0.md) — <count> more not listed here; search finds
+any of them`. `MORE-<i>.md` (type `memory-more`) lists the rest, `n` per page, each linking the
+previous and next page. Every record keeps its own file and stays reachable by search. The served
+projection and the directory a sync writes cap alike, and the write path reads `MORE-<i>.md` as
+navigation, never as a memory. Not yet checked: OKF `--strict`/drift and the six-tool
+`AutoMemoryTools` test against a capped projection, and which records a capped index should keep
+(#135's retrieval-parity measurement).
+
 `index.md` and `history/index.md` list the same concepts as `- [<stem>](<stem>.md) - <description>`,
 with an ASCII hyphen. OKF's drift check compares a listing with its concept's description only
 when the separator is `-`, `–` or `:` (`pkg/okf/validator.go`, `entryRegex`). An em dash there

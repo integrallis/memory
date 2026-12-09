@@ -18,6 +18,10 @@ package com.integrallis.memory.core.projection;
 /**
  * How {@link Projection} limits the MEMORY.md index for large scopes (#135).
  *
+ * <p>A capped index lists at most {@code maxMemories} entries, and fewer when that many would take
+ * MEMORY.md past {@link #INDEX_MAX_LINES} lines or {@link #INDEX_MAX_BYTES} bytes; the rest are
+ * listed on {@code MORE-<n>.md} pages MEMORY.md links to, and every record keeps its own file.
+ *
  * @param maxMemories at most this many entries in MEMORY.md; zero means unlimited
  * @param selector which records to keep when capping applies
  */
@@ -31,6 +35,18 @@ public record ProjectionPolicy(int maxMemories, Selector selector) {
       throw new IllegalArgumentException("selector must not be null");
     }
   }
+
+  /**
+   * The most lines a capped MEMORY.md may have: a coding agent's loader reads the first 200 lines
+   * of its index (#135, the 2026-11-07 comment; a published design rule, not a measurement here).
+   */
+  public static final int INDEX_MAX_LINES = 200;
+
+  /**
+   * The most bytes (UTF-8) a capped MEMORY.md may have: the same loader's second ceiling, 25 KB,
+   * taken as 25,000 bytes so that it holds under either reading of a kilobyte.
+   */
+  public static final int INDEX_MAX_BYTES = 25_000;
 
   /** No cap: every current record appears in MEMORY.md. */
   public static ProjectionPolicy unlimited() {
