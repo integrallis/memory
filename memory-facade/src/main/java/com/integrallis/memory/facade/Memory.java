@@ -1009,6 +1009,7 @@ public final class Memory implements AutoCloseable {
                     ? readable.test(entry.recordId()) || ownRefusedIdInUse(who, agent, entry)
                     : !isolatedAgent || entry.agent().filter(who.id()::equals).isPresent())
         .filter(entry -> !refusalOfUnreadable(entry, stored, readable))
+        .filter(entry -> !aboutUnreadableOther(entry, stored, readable))
         .filter(entry -> clearedFor(who, entry))
         .map(entry -> withoutUnreadableOther(entry, stored, readable))
         .toList();
@@ -1054,6 +1055,26 @@ public final class Memory implements AutoCloseable {
     }
     var named = entry.otherId().filter(id -> !id.isBlank());
     return named.isPresent() && !(stored.test(named.get()) && readable.test(named.get()));
+  }
+
+  /**
+   * Whether {@code entry} describes a record its reader may not read through its other id (review
+   * of #669): a line whose own record is not one the reader reads (a candidate that was not stored,
+   * an exact or near duplicate, a refused supersession), and whose other id names a stored record
+   * the reader may not read. Such a line's subject, predicate, outcome and detail all describe that
+   * hidden record (a duplicate carries its claim), so it is not shown at all; the reader sees only
+   * the gap in sequence it leaves (#653). A line about a record the reader does read keeps the #493
+   * rendering instead: shown, with the other id withheld ({@link #withoutUnreadableOther}).
+   */
+  private static boolean aboutUnreadableOther(
+      com.integrallis.memory.api.admission.AdmissionJournal.Entry entry,
+      java.util.function.Predicate<String> stored,
+      java.util.function.Predicate<String> readable) {
+    var other = entry.otherId().filter(id -> !id.isBlank());
+    if (other.isEmpty() || !stored.test(other.get()) || readable.test(other.get())) {
+      return false;
+    }
+    return !(stored.test(entry.recordId()) && readable.test(entry.recordId()));
   }
 
   /** What a journal line says in place of a record id its reader may not read (#493). */

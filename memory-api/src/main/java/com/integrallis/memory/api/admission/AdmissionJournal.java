@@ -187,8 +187,9 @@ public interface AdmissionJournal {
    * @param sequence the line's position in its segment's journal, numbered over every line of the
    *     segment whoever may see it. A reader shown only some lines can therefore count, from the
    *     gaps between the sequences it sees, how many decision lines it was not shown; that count is
-   *     all a gap discloses, never which ids or what content (#653). Read-side lines share the
-   *     sequence of the last decision and leave no gap (#643)
+   *     all a gap discloses, with the time between the neighbouring lines' {@code at}, never which
+   *     ids or what content (#653). A reader that can write can probe with its own lines. Read-side
+   *     lines share the sequence of the last decision and leave no gap (#643)
    * @param at when the decision was taken
    * @param scope whose memory it is
    * @param recordId the candidate's id
