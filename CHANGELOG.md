@@ -4,6 +4,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The server refuses DNS rebinding on every route (#678). A request whose `Host` is not a loopback
+  name (`localhost`, `127.0.0.1`, `[::1]`), the bind address or one of `memory.server.allowed-hosts`
+  (`MEMORY_ALLOWED_HOSTS`), or whose `Origin`, when present, is not a loopback origin or one of
+  `memory.server.allowed-origins` (`MEMORY_ALLOWED_ORIGINS`), is answered 403 with an empty body
+  before the credential is read, in every auth mode; under `auth=none` it was served. The rules
+  match the MCP endpoint's in #674. On a wildcard bind (`0.0.0.0`) with no `allowed-hosts` the
+  `Host` is not checked, and that is logged at start. Behaviour change for a server bound to a
+  specific non-loopback address behind a proxy that forwards another `Host`: list that name in
+  `allowed-hosts`. CLI and SDK clients send no `Origin` and a loopback `Host`, and are unaffected.
+  Test: `HostOriginCheckTest`.
+
 - A journal line states the records its detail names, and a journal read checks those ids instead
   of the text (#686). The guard split a `STALE_SOURCE` or `PROPOSAL_ACCEPTED` detail on spaces and
   punctuation, so a hidden id holding a space or a colon (`plan: alpha/v2`, which a library caller
