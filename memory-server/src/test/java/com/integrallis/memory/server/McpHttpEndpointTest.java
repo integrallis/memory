@@ -592,6 +592,35 @@ class McpHttpEndpointTest {
     assertThat(sdkSessions(on)).isEqualTo(counted);
   }
 
+  /**
+   * Error bodies carry the JSON-RPC code and message only (#688): neither the SDK's own refusal of
+   * a malformed batch nor the endpoint's refusal of an initialize on a named session sends the
+   * server's stack trace, exception fields or class names to the caller.
+   */
+  @Test
+  void errorBodiesCarryOnlyTheCodeAndMessage() throws Exception {
+    var session = sessionOf(initialize(on, ALICE.token(), "", Map.of()));
+    var malformed = rpc(on, ALICE.token(), "", session, "[{\"jsonrpc\":\"2.0\",\"id\":", Map.of());
+    var initializeAgain = rpc(on, ALICE.token(), "", session, INITIALIZE, Map.of());
+    for (var refused : List.of(malformed, initializeAgain)) {
+      assertThat(refused.statusCode()).as(refused.body()).isEqualTo(400);
+      var body = refused.body();
+      assertThat(body).doesNotContain("stackTrace", "cause", "suppressed", "localizedMessage");
+      assertThat(body)
+          .as("no fully qualified class name")
+          .doesNotContainPattern("[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*\\.[A-Za-z0-9_.$]*[A-Z]");
+      var tree = JSON.readTree(body);
+      assertThat(tree.get("jsonrpc").asString()).as(body).isEqualTo("2.0");
+      assertThat(tree.has("id") && tree.get("id").isNull()).as(body).isTrue();
+      var error = tree.get("error");
+      assertThat(error).as(body).isNotNull();
+      assertThat(error.get("code").isInt()).as(body).isTrue();
+      assertThat(error.get("message").asString()).as(body).isNotBlank();
+    }
+    assertThat(JSON.readTree(initializeAgain.body()).get("error").get("message").asString())
+        .isEqualTo("initialize opens a session; send it without Mcp-Session-Id");
+  }
+
   /** The sessions every SDK transport behind the endpoint holds, read from the SDK's own maps. */
   private static int sdkSessions(ConfigurableApplicationContext app) throws Exception {
     var endpoint = app.getBean(com.integrallis.memory.server.mcp.McpHttpEndpoint.class);

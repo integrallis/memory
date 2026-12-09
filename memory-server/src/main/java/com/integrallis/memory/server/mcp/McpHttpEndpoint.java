@@ -27,6 +27,7 @@ import com.integrallis.memory.server.access.RequestIdentity;
 import com.integrallis.memory.server.access.ToolCallGate;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.McpJsonDefaults;
+import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.transport.HeaderAccessor;
 import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
 import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
@@ -127,6 +128,9 @@ public final class McpHttpEndpoint extends HttpServlet {
 
   /** The largest body sent to a session: the SDK transport's own limit (16 MiB). */
   static final int NAMED_MAX_BYTES = 16 << 20;
+
+  /** The SDK's default mapper, writing an {@code McpError} as its code and message only. */
+  private static final McpJsonMapper ERROR_BODIES = new ErrorBodies(McpJsonDefaults.getMapper());
 
   /** The transport-context key the servlet request travels under to the handlers. */
   static final String REQUEST = HttpServletRequest.class.getName();
@@ -658,6 +662,8 @@ public final class McpHttpEndpoint extends HttpServlet {
             .mcpEndpoint(PATH)
             .contextExtractor(request -> McpTransportContext.create(Map.of(REQUEST, request)))
             .httpHeaderValidator(headers)
+            // Error bodies carry the JSON-RPC code and message, never the exception (#688).
+            .jsonMapper(ERROR_BODIES)
             // No threads per session: the endpoint's one sweeper closes idle sessions.
             .keepAliveInterval(null)
             .sessionSweepInterval(null)
