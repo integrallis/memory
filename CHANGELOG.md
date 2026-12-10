@@ -139,6 +139,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
   read the whole segment and shown to one who may), `SourceSpanInertCitationHttpTest` (through the
   server's `source-span` validator setting, a fact citing a hidden record is UNRESOLVABLE), and
   `AgentPrivateAdmissionTest` unchanged.
+- MCP over HTTP no longer answers 500 to three client messages (#705). `params` absent on any
+  request but a paginated list (`initialize`, `tools/call`, `resources/read`, ...) is refused 400
+  with `-32602`, and a JSON-RPC response, which can only answer a request the server sent (it sends
+  none), is refused 400 with `-32600`. `notifications/roots/list_changed`, which the SDK answered by
+  asking the client for roots, is accepted with 202 and ignored, since the server uses no roots
+  (owner decision), and so are `notifications/cancelled` and `notifications/progress`; inside a
+  batch with other messages each is refused 400 with `-32601`. Any other notification but
+  `notifications/initialized` is refused 400 with `-32601`, and so is a request id (`-32600`) or
+  any text of an `initialize`'s params (`-32602`, the client's name, version and capabilities)
+  containing a control character or line separator: the MCP SDK logs each of these as written.
+  Caller text in the endpoint's own log lines (`RequestCheck`, `ErrorBodies`) has its control
+  characters and line separators escaped, so a request id, tool name or body cannot forge a log
+  line (`LogText`, a public class in memory-mcp).
+
 - MCP over HTTP error bodies carry only the JSON-RPC code and that code's fixed message (#688).
   Previously they carried the SDK's internal detail:
   - the whole `McpError` (stack trace, `cause`, class names);
@@ -257,6 +271,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
   the Host check. New tests cover a specific bind address as an allowed `Host`, and a foreign
   `Host` without a credential under token auth getting 403 rather than 401.
 
+- Startup fails when `integrallis.memory.writer-trust=untrusted`, Spring AI Session capture is on,
+  and the `Memory` bean is the application's own rather than the auto-configured one (#663). The
+  property never reached such a bean, so the turns Spring AI Session captured through it were
+  promoted at REPORTED and nothing said so. The message names the bean and the two remedies that
+  clear it: remove the property, or turn capture off with
+  `integrallis.memory.session.capture.enabled=false`. Removing the property also returns
+  advisor-captured turns to REPORTED. The guard also checks a Memory inherited from a parent
+  application context, without creating another instance (`SessionCaptureWriterTrustTest`).
 - memory-langchain4j tests no longer stall CI. The re-index race test ran its re-indexing thread
   in an unpaced loop that starved the claiming thread of the provider's index lock: 33 s locally,
   440 s and more on four-core runners, until jobs hit their timeouts. Re-indexing now runs in a

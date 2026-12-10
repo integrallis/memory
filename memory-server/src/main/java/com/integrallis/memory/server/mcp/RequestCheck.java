@@ -17,6 +17,7 @@ package com.integrallis.memory.server.mcp;
 
 import static java.util.Map.entry;
 
+import com.integrallis.memory.mcp.LogText;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.io.IOException;
@@ -38,12 +39,31 @@ import org.slf4j.LoggerFactory;
  *   <li>not an object or a non-empty array of objects, or a {@code method} that is not a string:
  *       {@code -32600};
  *   <li>{@code params} that are not an object, or that the SDK's own request type for the method
- *       cannot be built from with the SDK's own mapper: {@code -32602}.
+ *       cannot be built from with the SDK's own mapper: {@code -32602}. So are absent {@code
+ *       params} for every listed method but the paginated lists (#705): the SDK hands its handler
+ *       {@code null}, which fails (an {@code initialize} without {@code params} answered 500). Only
+ *       a list's {@code params} are optional, their one field being the cursor;
+ *   <li>a notification other than {@code notifications/initialized}: {@code -32601}. The SDK
+ *       handles no other, and logs one it does not handle whole, as written. Sent on its own, a
+ *       roots change, a cancellation or a progress report is no mistake: {@link #ignored} accepts
+ *       it and the endpoint answers 202 without the SDK reading it (#705, owner decision); inside a
+ *       batch with other messages it is refused;
+ *   <li>an id, or any text of an {@code initialize}'s params (the client's name and version, its
+ *       capabilities), that contains a control character or a line separator: {@code -32600} and
+ *       {@code -32602}. The SDK logs both as written (#705 review);
+ *   <li>a response ({@code result} or {@code error} and no {@code method}): {@code -32600}. A
+ *       response answers a request the server sent, and this server sends none: its transport sends
+ *       no keep-alive ping ({@code McpHttpEndpoint} builds it with no keep-alive interval), and no
+ *       tool asks the client for sampling, elicitation or roots. The SDK answered one for an id it
+ *       had not sent with 500 (#705).
  * </ul>
  *
  * <p>The request types are the ones the SDK's server converts each method's {@code params} into, so
  * a body passing here is one the SDK can read. A method not listed has no {@code params} type to
  * check beyond being an object.
+ *
+ * <p>Caller text reaches this class's log only escaped ({@link LogText}), so a body cannot forge a
+ * log line here, and the two refusals above keep it from the SDK's.
  */
 final class RequestCheck {
 
@@ -68,7 +88,70 @@ final class RequestCheck {
           entry(McpSchema.METHOD_COMPLETION_COMPLETE, McpSchema.CompleteRequest.class),
           entry(McpSchema.METHOD_LOGGING_SET_LEVEL, McpSchema.SetLevelRequest.class));
 
+  /** The one notification the SDK's server handles itself. */
+  private static final java.util.Set<String> HANDLED =
+      java.util.Set.of(McpSchema.METHOD_NOTIFICATION_INITIALIZED);
+
+  /**
+   * Notifications a client may send that this server accepts and does nothing with (#705): a
+   * changed roots list (this server uses no roots; the SDK would ask the client for the new list, a
+   * request this server cannot send, and answer 500), a cancellation and a progress report (the SDK
+   * has no handler for either and would log the whole notification, the caller's text in it, as a
+   * warning).
+   */
+  private static final java.util.Set<String> IGNORED =
+      java.util.Set.of(
+          McpSchema.METHOD_NOTIFICATION_ROOTS_LIST_CHANGED,
+          "notifications/cancelled",
+          McpSchema.METHOD_NOTIFICATION_PROGRESS);
+
   private RequestCheck() {}
+
+  /**
+   * Whether {@code body} is only notifications this server accepts and ignores ({@link #IGNORED}):
+   * the endpoint answers 202 without the SDK reading it.
+   */
+  static boolean ignored(McpJsonMapper json, byte[] body) {
+    Object parsed;
+    try {
+      parsed = json.readValue(body, Object.class);
+    } catch (IOException | RuntimeException notJson) {
+      return false;
+    }
+    if (parsed instanceof Map<?, ?> message) {
+      return ignorable(message);
+    }
+    return parsed instanceof List<?> batch
+        && !batch.isEmpty()
+        && batch.stream().allMatch(each -> each instanceof Map<?, ?> m && ignorable(m));
+  }
+
+  /** One of the {@link #IGNORED} notifications: that method and no id. */
+  private static boolean ignorable(Map<?, ?> message) {
+    return message.get("method") instanceof String method
+        && IGNORED.contains(method)
+        && !message.containsKey("id");
+  }
+
+  /**
+   * Whether {@code value}, or any text inside it (a map's keys and values, a list's items),
+   * contains a character that breaks a log line: a control character or a Unicode line or paragraph
+   * separator.
+   */
+  private static boolean breaksLines(Object value) {
+    if (value instanceof String text) {
+      return text.chars()
+          .anyMatch(c -> Character.isISOControl(c) || c == '\u2028' || c == '\u2029');
+    }
+    if (value instanceof Map<?, ?> map) {
+      return map.entrySet().stream()
+          .anyMatch(e -> breaksLines(e.getKey()) || breaksLines(e.getValue()));
+    }
+    if (value instanceof List<?> list) {
+      return list.stream().anyMatch(RequestCheck::breaksLines);
+    }
+    return false;
+  }
 
   /** Why {@code body} is refused, or empty when the SDK may read it. */
   static Optional<Refused> check(McpJsonMapper json, byte[] body) {
@@ -76,7 +159,9 @@ final class RequestCheck {
     try {
       parsed = json.readValue(body, Object.class);
     } catch (IOException | RuntimeException notJson) {
-      log.info("MCP over HTTP: refused a body that is not JSON: {}", notJson.getMessage());
+      log.info(
+          "MCP over HTTP: refused a body that is not JSON: {}",
+          LogText.escaped(notJson.getMessage()));
       return Optional.of(new Refused(null, McpSchema.ErrorCodes.PARSE_ERROR));
     }
     if (parsed instanceof Map<?, ?> message) {
@@ -99,35 +184,77 @@ final class RequestCheck {
 
   /** The code one message is refused with, or empty. */
   private static Optional<Integer> check(McpJsonMapper json, Map<?, ?> message) {
+    // The SDK logs a request's id when its handler fails, and the whole initialize request (the
+    // client's name, version and capabilities) when a session opens, each as written (#705
+    // review): text that would break the line is refused before it gets there.
+    if (breaksLines(message.get("id"))) {
+      log.info("MCP over HTTP: refused an id that breaks a log line");
+      return Optional.of(McpSchema.ErrorCodes.INVALID_REQUEST);
+    }
     var method = message.get("method");
     if (method == null) {
-      // A response or an ill-formed message: the SDK's own reading decides.
+      if (isResponse(message)) {
+        log.info(
+            "MCP over HTTP: refused a response for id {}; this server sends no requests",
+            LogText.escaped(message.get("id")));
+        return Optional.of(McpSchema.ErrorCodes.INVALID_REQUEST);
+      }
+      // An ill-formed message: the SDK's own reading decides.
       return Optional.empty();
     }
     if (!(method instanceof String name)) {
       return Optional.of(McpSchema.ErrorCodes.INVALID_REQUEST);
     }
+    if (!message.containsKey("id") && !HANDLED.contains(name)) {
+      // A notification the SDK does not handle (it would log the whole notification as written),
+      // or an ignored one inside a batch with other messages, which cannot all be answered 202.
+      log.info(
+          "MCP over HTTP: refused the notification {}",
+          IGNORED.contains(name) ? name + " in a batch" : LogText.escaped(name));
+      return Optional.of(McpSchema.ErrorCodes.METHOD_NOT_FOUND);
+    }
     var params = message.get("params");
+    if (McpSchema.METHOD_INITIALIZE.equals(name) && breaksLines(params)) {
+      log.info("MCP over HTTP: refused an initialize whose text breaks a log line");
+      return Optional.of(McpSchema.ErrorCodes.INVALID_PARAMS);
+    }
+    var type = PARAMS.get(name);
     if (params == null) {
+      if (type != null && type != McpSchema.PaginatedRequest.class) {
+        log.info("MCP over HTTP: refused {} without params", name);
+        return Optional.of(McpSchema.ErrorCodes.INVALID_PARAMS);
+      }
       return Optional.empty();
     }
     if (!(params instanceof Map<?, ?>)) {
       return Optional.of(McpSchema.ErrorCodes.INVALID_PARAMS);
     }
-    var type = PARAMS.get(name);
     if (type != null) {
       try {
         json.convertValue(params, type);
       } catch (RuntimeException invalid) {
-        log.info("MCP over HTTP: refused {} params: {}", name, invalid.getMessage());
+        log.info(
+            "MCP over HTTP: refused {} params: {}", name, LogText.escaped(invalid.getMessage()));
         return Optional.of(McpSchema.ErrorCodes.INVALID_PARAMS);
       }
     }
     return Optional.empty();
   }
 
-  /** A JSON-RPC id, a string or a number; anything else answers as no id. */
+  /** A JSON-RPC response: a {@code result} or an {@code error}, and no {@code method}. */
+  private static boolean isResponse(Map<?, ?> message) {
+    return !message.containsKey("method")
+        && (message.containsKey("result") || message.containsKey("error"));
+  }
+
+  /**
+   * A request's JSON-RPC id, a string or a number; anything else, and a response's id, which names
+   * a request of the server's and not the caller's, answers as no id.
+   */
   private static Object idOf(Map<?, ?> message) {
+    if (isResponse(message) || breaksLines(message.get("id"))) {
+      return null;
+    }
     var id = message.get("id");
     return id instanceof String || id instanceof Number ? id : null;
   }
