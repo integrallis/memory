@@ -133,9 +133,6 @@ public class MemoryApiController {
 
   private final Memory memory;
 
-  /** The writer quota, read without reaching the memory (#698, {@link #quotaBeforeDuplicates}). */
-  private final com.integrallis.memory.api.admission.AdmissionQuota admissionQuota;
-
   private final TypeRegistry types;
   private final com.integrallis.memory.server.consolidation.ConsolidationService consolidation;
   private final com.integrallis.memory.mcp.MemoryTools tools;
@@ -163,10 +160,8 @@ public class MemoryApiController {
               com.integrallis.memory.api.inference.Summarizer>
           summarizers,
       com.integrallis.memory.api.query.RetrievalSettings retrieval,
-      com.integrallis.memory.api.inference.PredicateResolver predicates,
-      com.integrallis.memory.api.admission.AdmissionQuota admissionQuota) {
+      com.integrallis.memory.api.inference.PredicateResolver predicates) {
     this.memory = memory;
-    this.admissionQuota = admissionQuota;
     this.types = types;
     this.consolidation = consolidation;
     this.tools = tools;
@@ -598,25 +593,19 @@ public class MemoryApiController {
    * guess of stored text from a wrong one twice over: by the answer when the quota is full (201
    * against 429), and by the next write when it is not (the duplicate left room the new text took;
    * review of #718). For such a request a duplicate is refused when the quota refuses the writer,
-   * and otherwise counted against it, as the new text would have been. Checked after the admission:
-   * the count only grows, so it refuses whenever new text would have been refused. Every admission
-   * {@code POST /api/v1/memories} makes passes through here (the record, its source and its facts).
-   * The other ingestion route, a session turn, answers with the same status whatever its
-   * auto-promotion admitted. A member's duplicate is unchanged: neither refused nor counted.
+   * and otherwise counted against it, as the new text would have been. Checked after admission
+   * under the same write lock as new text, so the check and increment are atomic with every other
+   * writer. Every admission {@code POST /api/v1/memories} makes passes through here (the record,
+   * its source and its facts). The other ingestion route, a session turn, answers with the same
+   * status whatever its auto-promotion admitted. A member's duplicate is unchanged: neither refused
+   * nor counted.
    */
   private AdmissionDecision quotaBeforeDuplicates(AdmissionDecision decision) {
     if (!(decision instanceof AdmissionDecision.ExactDuplicate duplicate)
         || !com.integrallis.memory.server.access.RequestIdentity.admittedOnlyByIngest()) {
       return decision;
     }
-    var scope = duplicate.candidate().scope();
-    var writer = com.integrallis.memory.api.admission.AdmissionQuota.writerOf(scope);
-    var refusal = admissionQuota.mayAdmit(writer, scope);
-    if (refusal != null) {
-      return new AdmissionDecision.Refused(duplicate.candidate(), refusal);
-    }
-    admissionQuota.record(writer, scope);
-    return decision;
+    return memory.engine().countDuplicateAgainstQuota(duplicate);
   }
 
   /**

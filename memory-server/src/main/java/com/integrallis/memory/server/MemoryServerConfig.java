@@ -845,16 +845,6 @@ public class MemoryServerConfig {
     return memory.partitionAcls();
   }
 
-  /**
-   * The admission quota the memory was built with ({@code memory.server.admission.quota}, #56), for
-   * a route that answers by it without reaching the memory (#698). Installed once, when the memory
-   * is built.
-   */
-  @Bean
-  com.integrallis.memory.api.admission.AdmissionQuota admissionQuota(Memory memory) {
-    return memory.engine().admissionQuota();
-  }
-
   @Bean(destroyMethod = "close")
   public Memory memory(
       Embedder embedder,

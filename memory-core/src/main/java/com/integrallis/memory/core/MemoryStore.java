@@ -3627,6 +3627,28 @@ public final class MemoryStore implements AutoCloseable {
     return quota;
   }
 
+  /**
+   * Counts an exact duplicate against the writer quota, or refuses it when full (#698). Ingest-only
+   * callers must pay the same quota for a duplicate as for new text, or the remaining capacity
+   * discloses what the partition holds. The check and increment share admission's write lock, so
+   * concurrent duplicates and new records cannot overspend it. This does not change the stored
+   * record; ordinary readers' duplicates remain uncounted.
+   */
+  public AdmissionDecision countDuplicateAgainstQuota(AdmissionDecision.ExactDuplicate duplicate) {
+    Objects.requireNonNull(duplicate, "duplicate");
+    synchronized (writeLock) {
+      var candidate = duplicate.candidate();
+      var writer = com.integrallis.memory.api.admission.AdmissionQuota.writerOf(candidate.scope());
+      var current = quota;
+      var refused = current.mayAdmit(writer, candidate.scope());
+      if (refused != null) {
+        return new AdmissionDecision.Refused(candidate, refused);
+      }
+      current.record(writer, candidate.scope());
+      return duplicate;
+    }
+  }
+
   /** The retrieval configuration in force — part of the evidence for any measurement taken here. */
   public RetrievalSettings settings() {
     return settings;

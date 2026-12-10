@@ -291,7 +291,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   write past the writer's quota is 429 whether or not its text is already stored. Before, an exact
   duplicate was admitted uncounted (201) while new text was refused (429), a yes/no oracle on what
   the partition holds. Under the quota, such a duplicate is now counted as new text is, so the
-  next write cannot tell a right guess from a wrong one either. A member's exact duplicate is still
+  next write cannot tell a right guess from a wrong one either. Duplicate quota checks and charges
+  use the admission write lock, so concurrent duplicates and new text cannot overspend the limit. A member's exact duplicate is still
   neither refused nor counted. Every refusal of such a request keeps its status and carries one
   generic body that names no record; the claim limit's 409 named the record. A test now holds that
   a `POST` with no matched handler pattern counts as a write, which `ingest` does not admit.

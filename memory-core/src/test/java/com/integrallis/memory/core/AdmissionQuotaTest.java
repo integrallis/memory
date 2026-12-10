@@ -216,4 +216,45 @@ class AdmissionQuotaTest {
     org.assertj.core.api.Assertions.assertThat(quota.count("w|t1", first)).isEqualTo(1);
     org.assertj.core.api.Assertions.assertThat(quota.count("w", second)).isZero();
   }
+
+  @Test
+  void concurrentDuplicatesAndNewTextShareOneQuota() throws Exception {
+    try (var store = store();
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(8)) {
+      var quota = new InMemoryAdmissionQuota(50);
+      store.admissionQuota(quota);
+      var seed = record(WriteAuthority.HUMAN, "held");
+      store.remember(seed, new float[] {1, 0, 0});
+      var start = new java.util.concurrent.CountDownLatch(1);
+      var futures = new java.util.ArrayList<java.util.concurrent.Future<AdmissionDecision>>();
+      for (var i = 0; i < 200; i++) {
+        var index = i;
+        futures.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  return index % 2 == 0
+                      ? store.countDuplicateAgainstQuota(
+                          new AdmissionDecision.ExactDuplicate(seed, seed.id()))
+                      : store.admit(
+                          record(WriteAuthority.HUMAN, "new-" + index),
+                          new float[] {0, 1, 0},
+                          SETTINGS.withoutSemanticDedup(),
+                          GOVERNOR,
+                          NOW,
+                          MemoryStore.CandidateAccess.system("test: concurrent quota accounting"));
+                }));
+      }
+      start.countDown();
+      var admitted = 0;
+      for (var future : futures) {
+        var decision = future.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        if (!(decision instanceof AdmissionDecision.Refused)) {
+          admitted++;
+        }
+      }
+      assertThat(admitted).isEqualTo(50);
+      assertThat(quota.count(AdmissionQuota.writerOf(SCOPE), SCOPE)).isEqualTo(50);
+    }
+  }
 }
