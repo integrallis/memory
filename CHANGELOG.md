@@ -4,6 +4,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- memory-langchain4j tests no longer stall CI. The re-index race test ran its re-indexing thread
+  in an unpaced loop that starved the claiming thread of the provider's index lock: 33 s locally,
+  440 s and more on four-core runners, until jobs hit their timeouts. Re-indexing now runs in a
+  bounded burst per claim (6 s locally), and a new test forces the interleaving the fix guards
+  against. Every memory-langchain4j test now fails by name after 300 s
+  (`junit-platform.properties`) instead of running until the job is cancelled. Probing production
+  for the same starvation found none, but found sweeps whose cost grows with the square of the busy
+  providers (#726).
 - Tests pin two behaviours of cross-session restatement support (#697, follow-up to #676). The
   journal line for a restatement from another session counts its turns and names none of that
   session's ids, plain or base64url-encoded. Malformed `wm.sourceTurnRefs` entries are skipped:

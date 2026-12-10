@@ -2617,27 +2617,51 @@ class RejectedAndHiddenTurnsTest {
    * conversations inside the same critical section as a hold, so a running invocation's question is
    * never unindexed and never offered to extraction while it is pending. Before the fix this
    * offered 35, 20 and 7 questions of 3000 on the three lines.
+   *
+   * <p>The re-indexing thread runs back to back in a bounded burst released as each question is
+   * claimed. An unbounded loop starved the claiming thread of the provider's index lock (an unfair
+   * monitor re-taken by the thread that just released it): 0-18 s on two cores, 440 s and more on
+   * four, until the CI job timed out.
    */
   @Test
   void reindexingNeverUnindexesAClaimMadeMeanwhile() throws Exception {
     var memory = provider(0);
+    for (var j = 0; j < HELD_OUTCOMES; j++) { // outcomes not yet persisted: busy, a wide re-index
+      var held = java.util.UUID.randomUUID();
+      memory.turns().started(memory.scopeOf("acme/jordan/held" + j), held, "h" + j, true);
+      memory.turns().settle(held);
+    }
     var stop = new AtomicBoolean();
+    var burst = new java.util.concurrent.Semaphore(0);
+    var reindexes = new java.util.concurrent.atomic.AtomicLong();
     var spinner =
         Thread.ofPlatform()
             .start(
                 () -> {
-                  while (!stop.get()) {
+                  while (true) {
+                    burst.acquireUninterruptibly();
+                    if (stop.get()) {
+                      return;
+                    }
                     memory.releaseIfIdle();
+                    reindexes.incrementAndGet();
                   }
                 });
     var bad = 0;
+    var raced = 0;
     try {
       for (var i = 0; i < 3000; i++) {
         var conv = "acme/jordan/rr" + i;
         var scope = memory.scopeOf(conv);
         var id = java.util.UUID.randomUUID();
         memory.turns().started(scope, id, "q" + i, true);
+        burst.drainPermits();
+        burst.release(REINDEX_BURST);
+        var before = reindexes.get();
         memory.get(conv).add(UserMessage.from("question " + i + " of a running invocation"));
+        if (reindexes.get() > before) {
+          raced++; // a re-index completed while the question was being claimed
+        }
         var offered = new ArrayList<String>();
         sessions.extractAndStage(
             scope,
@@ -2649,13 +2673,67 @@ class RejectedAndHiddenTurnsTest {
         if (!offered.isEmpty()) {
           bad++;
         }
-        memory.turns().settle(id);
+        // Settled and persisted: the provider holds turns of no conversation again, so each
+        // re-index walks a handful of entries, not every question asked so far.
+        memory.turns().finished(memory.turns().settle(id));
       }
     } finally {
       stop.set(true);
+      burst.release(Integer.MAX_VALUE / 2);
       spinner.join();
     }
+    System.out.println("reindex race: raced=" + raced + " reindexes=" + reindexes.get());
     assertThat(bad).isZero();
+    assertThat(raced).as("claims a re-index interleaved with").isGreaterThan(50);
+  }
+
+  /**
+   * Re-indexes released per claim: enough to overlap it, few enough that the claim gets the lock.
+   */
+  private static final int REINDEX_BURST = 512;
+
+  /**
+   * Outcomes settled but not yet persisted while the claims run: the provider stays busy and each
+   * re-index reads a hundred conversations, which lines the claim up behind it.
+   */
+  private static final int HELD_OUTCOMES = 100;
+
+  /**
+   * r10 R2, the interleaving forced: a re-index has read the provider's conversations, a question
+   * is claimed and indexed, and only then does the re-index apply what it read. Reading inside the
+   * critical section of the hold means the re-index cannot read before the claim and apply after
+   * it, so the claim stays indexed and its pending question is not offered.
+   */
+  @Test
+  void aReindexThatReadBeforeAClaimDoesNotUnindexIt() throws Exception {
+    var memory = provider(0);
+    var conv = "acme/jordan/forced";
+    var scope = memory.scopeOf(conv);
+    var id = java.util.UUID.randomUUID();
+    memory.turns().started(scope, id, "q", true);
+    Thread reindex;
+    synchronized (memory.indexLock) {
+      reindex = Thread.ofPlatform().start(memory::releaseIfIdle);
+      var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+      while (reindex.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+        Thread.sleep(5);
+      }
+      assertThat(reindex.getState()).isEqualTo(Thread.State.BLOCKED); // waiting for the index lock
+      // The claim, on this thread: the index lock is re-entrant, so it is held throughout.
+      memory.get(conv).add(UserMessage.from("question of a running invocation"));
+    }
+    reindex.join();
+    var offered = new ArrayList<String>();
+    sessions.extractAndStage(
+        scope,
+        (messages, now) -> {
+          messages.forEach(m -> offered.add(m.content()));
+          return List.of();
+        },
+        clock.instant());
+    assertThat(offered).isEmpty();
+    assertThat(SessionProviders.busy(sessions)).isEqualTo(1);
+    memory.turns().finished(memory.turns().settle(id));
   }
 
   /**
