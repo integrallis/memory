@@ -1,0 +1,36 @@
+name: capped-memory-index-pages-the-rest
+source: "#135 owner decision 2026-12-08: memory.server.projection.index-max-entries caps MEMORY.md (newest valid-from first, within 200 lines and 25,000 bytes); the rest are listed on MORE-<n>.md pages it links, the overflow line counts them, and search still finds every memory; /api/v1/config reports projection.indexMaxEntries"
+story: >-
+  With the index capped at two entries, my four memories render a MEMORY.md that lists the two
+  newest and links a page holding the other two, saying how many it left out. The oldest memory
+  is not in the index, and a search still finds it.
+# Synthetic functional fixture, not a benchmark. No generation model. validFrom fixes which
+# memories are newest, so the outcome does not depend on the day the suite runs. The markers use
+# z, q, x and v, which no id or timestamp can contain, so `excludes` cannot match by accident.
+server:
+  env:
+    MEMORY_PROJECTION_INDEX_MAX_ENTRIES: "2"
+  config:
+    facts: "false"
+steps:
+  - config: {}
+    expect:
+      contains: ["\"projection.indexMaxEntries\":\"2\""]
+  - remember: {userId: noor, authority: HUMAN, text: "Noor's bicycle zqxvone is locked in the basement.", validFrom: "2020-01-01T00:00:00Z"}
+    save: {oldest: data.id}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor's dentist zqxvtwo is on Elm Street.", validFrom: "2020-02-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor's piano lesson zqxvthree is on Thursdays.", validFrom: "2020-03-01T00:00:00Z"}
+  - remember: {userId: noor, authority: HUMAN, text: "Noor's passport zqxvfour expires in May.", validFrom: "2020-04-01T00:00:00Z"}
+    save: {newest: data.id}
+  - note: the index lists the two newest and links the page holding the rest
+    projection.read: {path: MEMORY.md, userId: noor}
+    expect:
+      contains: ["zqxvfour", "zqxvthree", "[More memories](MORE-0.md)", "2 more not listed here"]
+      excludes: ["zqxvone", "zqxvtwo", "${oldest}"]
+  - projection.read: {path: MORE-0.md, userId: noor}
+    expect:
+      contains: ["zqxvone", "zqxvtwo"]
+  - note: what the index leaves out is still found by search
+    recall: {userId: noor, query: "Where is Noor's bicycle locked?", limit: 3}
+    expect:
+      contains: ["${oldest}"]
