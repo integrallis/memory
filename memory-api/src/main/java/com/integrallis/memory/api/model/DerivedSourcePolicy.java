@@ -20,11 +20,12 @@ import java.util.Locale;
 /**
  * What happens to a derived memory when one of its sources is retired (#267).
  *
- * <p>A derived memory (summary, section, arc, global, compaction summary, trunk) names its sources
- * in {@link Derivation#DERIVED_FROM_KEY}. When a source is forgotten, retracted, superseded,
- * contradicted or corrected, the derived memory restates something the store no longer believes.
- * This decides what the store does about it. Expiry and authored staleness are not retirements of
- * this kind: a consolidation exists to outlive the episodes it condensed.
+ * <p>A derived memory (summary, section, arc, global, compaction summary, trunk, a fact citing its
+ * source record, a pattern note) names its sources under a key in {@link Derivation#CITATION_KEYS}.
+ * When a source is forgotten, retracted, superseded, contradicted or corrected, the derived memory
+ * restates something the store no longer believes. This decides what the store does about it.
+ * Expiry and authored staleness are not retirements of this kind: a consolidation exists to outlive
+ * the episodes it condensed.
  *
  * <p>Erasure is not governed by this: a memory deleted outright takes every derived memory that
  * restates it with it, whatever the policy, because erased content must not survive in a summary.

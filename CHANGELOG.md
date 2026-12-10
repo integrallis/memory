@@ -9,6 +9,25 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `timestamp` field; a 403 failed when its timestamp read `...13.441737Z`. The CLI tests that scan
   output and store files seed codes containing a letter (`44Q17`, `12Q34`), which no timestamp or
   epoch number can contain.
+- Retiring a record (a forget, a retraction, any reason the derived-source cascade follows) now
+  reaches every memory that cites it, whatever the citation's form (#266). The cascade, the
+  erasure-epoch stamp and the admission checks read sources through `Derivation.sourceIdsOf`,
+  which read only `derivedFrom`; a fact citing its source record by `sourceId` (the source layer)
+  and a dreamed pattern note citing its memory by `dreaming.patternOf` were never reached. It now reads every key in the new
+  `Derivation.CITATION_KEYS`: under `on-source-retired=flag` forgetting a source marks the citing
+  fact `staleSource=<id>`, under `retire-exclusive` a fact with no other source is retired with
+  `SOURCE_RETIRED` (`SourceCitationCascadeFlagHttpTest`, `SourceCitationCascadeRetireHttpTest`).
+  An edited fact stays derived from its source (owner decision 2026-12-08, as an edited summary
+  does, #554): a `PUT`, the same text or new, keeps `sourceId`, so forgetting the source applies the
+  policy to the human's edit too (retired under `retire-exclusive`, flagged with a `STALE_SOURCE`
+  review item under `flag`). New text now drops `sourceSpan`, whose offsets were found for the old
+  text (`EngineProvenance.forNewVersion`; `EngineProvenanceNewVersionTest`, and the edit tests in
+  both HTTP classes).
+  `CitationKeysConformanceTest` classifies every metadata key that names a record as a citation or
+  not, so a new citation form cannot be missed. `WorkingMemorySessionsTest.
+  forgettingATurnCascadesToTheFactDerivedFromIt` now forgets the turn under `retire-exclusive` and
+  asserts the promoted fact is retired with `SOURCE_RETIRED` naming the turn and no longer recalled;
+  before, it checked only that `derivedFrom` was present (part of #278).
 - Tests catch two shapes of hosted fallback (#680, review of #667). A local fact, summarizer or
   reranker model that fails to open fails with its own error: the boot stops, and the hosted seam is
   never asked. Every memory-server test JVM now has a dummy `OPENAI_API_KEY` and an

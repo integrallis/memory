@@ -103,7 +103,16 @@ public final class DreamStages {
   }
 
   /** Metadata key on a pattern note naming the memory it notes as recurring. */
-  public static final String PATTERN_OF_KEY = RESERVED_PREFIX + "patternOf";
+  public static final String PATTERN_OF_KEY =
+      com.integrallis.memory.api.model.Derivation.PATTERN_OF_KEY;
+
+  static {
+    // A citation the derived-source cascade reads (Derivation.CITATION_KEYS), in dreaming's
+    // namespace so a caller's write cannot state it.
+    if (!PATTERN_OF_KEY.startsWith(RESERVED_PREFIX)) {
+      throw new IllegalStateException(PATTERN_OF_KEY + " is outside " + RESERVED_PREFIX);
+    }
+  }
 
   /**
    * Whether {@code record} is a pattern note dreaming wrote: it carries {@link #PATTERN_OF_KEY} and

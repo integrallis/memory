@@ -599,7 +599,11 @@ class WorkingMemorySessionsTest {
         .containsEntry(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY, turnId);
   }
 
-  /** #278: forgetting a source turn reaches a fact derived from it because provenance is kept. */
+  /**
+   * #278: forgetting the source turn reaches the fact promoted from it. Under {@code
+   * retire-exclusive} the fact, with no other turn behind it, is retired with {@code
+   * SOURCE_RETIRED} naming the turn, and stops being recalled.
+   */
   @Test
   void forgettingATurnCascadesToTheFactDerivedFromIt() {
     longTerm.derivedSourcePolicy(
@@ -613,33 +617,54 @@ class WorkingMemorySessionsTest {
         SESSION,
         (messages, now) -> java.util.List.of(ExtractedMemory.semantic("Jordan prefers email.")),
         T1);
-
-    sessions.promote(
-        SESSION,
-        EMBEDDER,
-        AdmissionSettings.defaults(),
-        MemoryGovernor.none(),
-        T1,
-        true,
-        com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
-        com.integrallis.memory.api.provenance.Trust.REPORTED,
-        com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-            "test: writes the engine directly"));
-
-    // Forgetting the source turn: the staged records are gone, but the long-term fact stays.
-    // With #278 fixed, the promoted fact has derivedFrom pointing to the turn, so if the turn
-    // could be forgotten in long-term, the cascade would reach the fact. Here we just check
-    // the metadata is present; the cascade itself is tested in DerivedStalenessTest.
-    var stored =
-        longTerm.recall(
+    var promoted =
+        sessions.promote(
             SESSION,
-            EMBEDDER.embed("Jordan prefers email."),
-            1,
-            com.integrallis.memory.api.query.MemoryFilter.any(),
-            T1);
-    assertThat(stored).hasSize(1);
-    assertThat(stored.getFirst().metadata())
-        .containsKey(com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY);
+            EMBEDDER,
+            AdmissionSettings.defaults(),
+            MemoryGovernor.none(),
+            T1,
+            true,
+            com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
+            com.integrallis.memory.api.provenance.Trust.REPORTED,
+            com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
+                "test: writes the engine directly"));
+    assertThat(promoted.admitted()).isEqualTo(1);
+    var fact =
+        longTerm
+            .recall(
+                SESSION,
+                EMBEDDER.embed("Jordan prefers email."),
+                1,
+                com.integrallis.memory.api.query.MemoryFilter.any(),
+                T1)
+            .getFirst();
+    var turnId = sessions.get(SESSION, T1).orElseThrow().messages().getFirst().turnId();
+    assertThat(com.integrallis.memory.api.model.Derivation.sourceIdsOf(fact))
+        .containsExactly(turnId);
+
+    var forgotten = sessions.forgetTurn(SESSION, turnId, java.util.Optional.empty(), T1);
+
+    assertThat(forgotten.found()).isTrue();
+    assertThat(forgotten.retired()).containsExactly(fact.id());
+    var after = longTerm.get(SESSION, fact.id()).orElseThrow();
+    assertThat(after.validity().isOpenValidity()).isFalse();
+    assertThat(after.validity().invalidations())
+        .anySatisfy(
+            claim -> {
+              assertThat(claim.reason())
+                  .isEqualTo(com.integrallis.memory.api.temporal.InvalidationReason.SOURCE_RETIRED);
+              assertThat(claim.provenanceRef()).contains(turnId);
+            });
+    assertThat(
+            longTerm.recall(
+                SESSION,
+                EMBEDDER.embed("Jordan prefers email."),
+                5,
+                com.integrallis.memory.api.query.MemoryFilter.any(),
+                T1))
+        .extracting(MemoryRecord::id)
+        .doesNotContain(fact.id());
   }
 
   /** A {@code create} that throws leaves nothing behind: the next call creates it. */

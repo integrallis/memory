@@ -7666,8 +7666,8 @@ public final class MemoryStore implements AutoCloseable {
     var sources = com.integrallis.memory.api.model.Derivation.sourceIdsOf(candidate);
     if (sources.isEmpty()) {
       throw new IllegalArgumentException(
-          "an inferred record must name its sources in "
-              + com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY
+          "an inferred record must name its sources under one of "
+              + com.integrallis.memory.api.model.Derivation.CITATION_KEYS
               + ": "
               + candidate.id());
     }

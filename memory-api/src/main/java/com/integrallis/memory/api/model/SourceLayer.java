@@ -29,6 +29,13 @@ import java.util.Optional;
  * #SOURCE_ID_KEY}; when the fact's text occurs verbatim in the source it also carries {@link
  * #SOURCE_SPAN_KEY} as {@code from:to} character offsets. Extractors rewrite claims, so a span is
  * recorded only when it is really there, never guessed.
+ *
+ * <p>{@link #SOURCE_ID_KEY} is a citation ({@link Derivation#CITATION_KEYS}): when the source is
+ * retired, the derived-source policy ({@link DerivedSourcePolicy}) applies to every fact citing it.
+ * An edited fact stays derived from its source (owner decision 2026-12-08, as an edited summary
+ * does, #554): a new version keeps {@link #SOURCE_ID_KEY}, so forgetting the source applies the
+ * policy to the edit. New text drops {@link #SOURCE_SPAN_KEY}, whose offsets were found for the old
+ * text ({@code EngineProvenance.forNewVersion}).
  */
 public final class SourceLayer {
 

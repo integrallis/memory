@@ -43,12 +43,40 @@ public final class Derivation {
    */
   public static final String STALE_SOURCE_KEY = "staleSource";
 
+  /**
+   * Metadata key on a pattern note dreaming wrote, naming the memory it notes as recurring. The
+   * note restates that memory's text, so it is a citation like the others; {@code DreamStages}
+   * writes it under this name. Engine provenance: a caller's write may not set it.
+   */
+  public static final String PATTERN_OF_KEY = "dreaming.patternOf";
+
+  /**
+   * Every metadata key by which a memory cites a stored record it restates, in the order {@link
+   * #sourceIdsOf(MemoryRecord)} reads them: {@link #DERIVED_FROM_KEY} (summaries, trunks,
+   * decisions, session-path facts), {@link SourceLayer#SOURCE_ID_KEY} (a fact extracted from a
+   * source record, #266) and {@link #PATTERN_OF_KEY} (a dreamed pattern note). The derived-source
+   * cascade, erasure and the admission checks all read sources through {@link
+   * #sourceIdsOf(MemoryRecord)}, so a citation form missing here is one they never reach:
+   * forgetting a source used to leave the facts citing it by {@code sourceId} current and unmarked.
+   * {@code CitationKeysConformanceTest} classifies every metadata key that names a record as a
+   * citation or not.
+   */
+  public static final List<String> CITATION_KEYS =
+      List.of(DERIVED_FROM_KEY, SourceLayer.SOURCE_ID_KEY, PATTERN_OF_KEY);
+
   private Derivation() {}
 
-  /** The ids this memory was derived from, or empty when it was not derived from anything. */
+  /**
+   * The ids this memory cites as its sources under every key in {@link #CITATION_KEYS}, without
+   * repeats, or empty when it cites nothing.
+   */
   public static List<String> sourceIdsOf(MemoryRecord record) {
     Objects.requireNonNull(record, "record");
-    return sourceIdsOf(record.metadata().get(DERIVED_FROM_KEY));
+    var ids = new java.util.LinkedHashSet<String>();
+    for (var key : CITATION_KEYS) {
+      ids.addAll(sourceIdsOf(record.metadata().get(key)));
+    }
+    return List.copyOf(ids);
   }
 
   /** The ids in a raw {@code derivedFrom} value; blank entries are dropped rather than kept. */

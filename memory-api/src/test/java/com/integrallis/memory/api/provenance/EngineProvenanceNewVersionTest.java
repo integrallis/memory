@@ -37,7 +37,11 @@ class EngineProvenanceNewVersionTest {
           Verification.VERIFIED_KEY,
           "2099-01-01T00:00:00Z|auditor|CORROBORATED|",
           EngineProvenance.RESTATES_AGENTS,
-          "a1");
+          "a1",
+          com.integrallis.memory.api.model.SourceLayer.SOURCE_ID_KEY,
+          "src-1",
+          com.integrallis.memory.api.model.SourceLayer.SOURCE_SPAN_KEY,
+          "0:8");
 
   @Test
   void newTextCarriesNoTrustAndNoVerification() {
@@ -49,6 +53,17 @@ class EngineProvenanceNewVersionTest {
             Trust.RAISED_BY_KEY,
             Verification.VERIFIED_KEY,
             EngineProvenance.RESTATES_AGENTS);
+  }
+
+  /** #266: new text keeps the citation and drops the span found for the old text. */
+  @Test
+  void newTextKeepsTheSourceCitationAndDropsItsSpan() {
+    var carried = EngineProvenance.forNewVersion(OLD, "old text", "new text");
+    assertThat(carried)
+        .containsEntry(com.integrallis.memory.api.model.SourceLayer.SOURCE_ID_KEY, "src-1")
+        .doesNotContainKey(com.integrallis.memory.api.model.SourceLayer.SOURCE_SPAN_KEY);
+    assertThat(EngineProvenance.forNewVersion(OLD, "same", "same"))
+        .containsEntry(com.integrallis.memory.api.model.SourceLayer.SOURCE_SPAN_KEY, "0:8");
   }
 
   @Test
