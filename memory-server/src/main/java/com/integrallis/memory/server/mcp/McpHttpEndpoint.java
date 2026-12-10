@@ -284,6 +284,12 @@ public final class McpHttpEndpoint extends HttpServlet {
           response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
           return;
         }
+        if (RequestCheck.ignored(McpJsonDefaults.getMapper(), body)) {
+          // Accepted and ignored (#705, owner decision): see RequestCheck.ignored.
+          response.setStatus(HttpServletResponse.SC_ACCEPTED);
+          response.setContentLength(0);
+          return;
+        }
         if (refusedShape(body, response)) {
           return;
         }

@@ -139,6 +139,20 @@ Records what has changed in the codebase. Entries are factual and added as work 
   read the whole segment and shown to one who may), `SourceSpanInertCitationHttpTest` (through the
   server's `source-span` validator setting, a fact citing a hidden record is UNRESOLVABLE), and
   `AgentPrivateAdmissionTest` unchanged.
+- MCP over HTTP no longer answers 500 to three client messages (#705). `params` absent on any
+  request but a paginated list (`initialize`, `tools/call`, `resources/read`, ...) is refused 400
+  with `-32602`, and a JSON-RPC response, which can only answer a request the server sent (it sends
+  none), is refused 400 with `-32600`. `notifications/roots/list_changed`, which the SDK answered by
+  asking the client for roots, is accepted with 202 and ignored, since the server uses no roots
+  (owner decision), and so are `notifications/cancelled` and `notifications/progress`; inside a
+  batch with other messages each is refused 400 with `-32601`. Any other notification but
+  `notifications/initialized` is refused 400 with `-32601`, and so is a request id (`-32600`) or
+  any text of an `initialize`'s params (`-32602`, the client's name, version and capabilities)
+  containing a control character or line separator: the MCP SDK logs each of these as written.
+  Caller text in the endpoint's own log lines (`RequestCheck`, `ErrorBodies`) has its control
+  characters and line separators escaped, so a request id, tool name or body cannot forge a log
+  line (`LogText`, a public class in memory-mcp).
+
 - MCP over HTTP error bodies carry only the JSON-RPC code and that code's fixed message (#688).
   Previously they carried the SDK's internal detail:
   - the whole `McpError` (stack trace, `cause`, class names);
@@ -242,6 +256,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
   confirmed" when the server's `/api/v1/config` reports its reranker on, or does not report
   `rerank`, and leaves out `rerankOverFetch` (#682). It was skipped silently. A server that reports
   its reranker off is still not compared.
+- An MCP tool refusal or failure now answers fixed text for each kind (#702; owner approved):
+  `Not permitted: access was denied`, `Not permitted: this session's attachment to that scope is
+  read-only`, or `Cannot do that: the tool failed on the server`. Previously the tool result
+  carried the exception's message (which names the principal and scope, or a store path) or its
+  class name. This covers a failure thrown past the catalog (`ToolAnswers.ofFailure`) and the
+  catalog's own denials (`MemoryTools.guarded`). The caller's input refused (an
+  `IllegalArgumentException` with a message, such as a missing or unknown argument) still answers
+  `Cannot do that: <its message>`; the catalog's own `IllegalStateException` refusals keep their
+  message, and either without a message answers the generic failure, never `Cannot do that: null`.
+  The exception is logged (`ToolAnswers`, INFO for refusals, WARNING otherwise) with every message
+  escaped (`LogText`, a new public class in memory-mcp), so a message echoing caller input cannot forge a
+  log line. `docs/container-image.md` now says how to keep Kubernetes health probes past
+  the Host check. New tests cover a specific bind address as an allowed `Host`, and a foreign
+  `Host` without a credential under token auth getting 403 rather than 401.
+
 - memory-langchain4j tests no longer stall CI. The re-index race test ran its re-indexing thread
   in an unpaced loop that starved the claiming thread of the provider's index lock: 33 s locally,
   440 s and more on four-core runners, until jobs hit their timeouts. Re-indexing now runs in a

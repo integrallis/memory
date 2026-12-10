@@ -18,6 +18,7 @@ package com.integrallis.memory.server;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.integrallis.memory.server.access.HostOriginFilter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -211,6 +212,43 @@ class HostOriginCheckTest {
       assertThat(get(port, "/api/v1/config", "memory.lan:" + port)).isEqualTo(200);
       assertThat(get(port, "/api/v1/config", "localhost:" + port)).isEqualTo(200);
       assertThat(get(port, "/api/v1/config", "evil.example:" + port)).isEqualTo(403);
+    }
+  }
+
+  /**
+   * A specific bind address is a name the server answers to (#702, M3): a client on the LAN reaches
+   * it by that address, so it is admitted on any port, and a neighbouring address is not.
+   */
+  @Test
+  void aSpecificBindAddressIsAnAllowedHost() {
+    var v4 = HostOriginFilter.forBind("192.168.1.5", List.of(), List.of());
+    assertThat(v4.allowedHosts()).contains("192.168.1.5:*");
+    assertThat(v4.admits(null, "192.168.1.5:8080")).isTrue();
+    assertThat(v4.admits(null, "192.168.1.5")).isTrue();
+    assertThat(v4.admits(null, "192.168.1.6:8080")).isFalse();
+    assertThat(v4.admits(null, "evil.example:8080")).isFalse();
+
+    var v6 = HostOriginFilter.forBind("fd00::5", List.of(), List.of());
+    assertThat(v6.allowedHosts()).contains("[fd00::5]:*");
+    assertThat(v6.admits(null, "[fd00::5]:8080")).isTrue();
+    assertThat(v6.admits(null, "[fd00::6]:8080")).isFalse();
+  }
+
+  /**
+   * The check runs before the credential check (#702, M5): a rebinding request without a credential
+   * is refused 403 for its {@code Host}, not 401 for its missing token, so the filter order is
+   * observable. A loopback request without a credential still reaches the credential check.
+   */
+  @Test
+  void underTokenAuthAForeignHostWithoutACredentialIsRefused403Not401() throws Exception {
+    try (var app = boot("--memory.server.auth=token", "--memory.server.token=" + TOKEN)) {
+      var port = port(app);
+      var route = "/api/v1/config";
+      assertThat(get(port, route, "evil.example:" + port)).as("evil Host, no token").isEqualTo(403);
+      assertThat(get(port, route, "localhost:" + port)).as("loopback, no token").isEqualTo(401);
+      assertThat(get(port, route, "localhost:" + port, "Authorization: Bearer " + TOKEN))
+          .as("loopback, token")
+          .isEqualTo(200);
     }
   }
 

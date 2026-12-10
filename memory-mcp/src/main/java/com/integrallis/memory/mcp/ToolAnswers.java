@@ -32,6 +32,8 @@ public final class ToolAnswers {
   /** The prefix of a refusal for a call that cannot be carried out. */
   public static final String CANNOT = "Cannot do that: ";
 
+  private static final System.Logger log = System.getLogger(ToolAnswers.class.getName());
+
   private ToolAnswers() {}
 
   /** Whether a tool's answer is a refusal, which a host reports as an error result. */
@@ -39,17 +41,74 @@ public final class ToolAnswers {
     return answer.startsWith(NOT_PERMITTED) || answer.startsWith(CANNOT);
   }
 
+  /** The refusal of a call the caller's access does not allow (#702). */
+  public static final String DENIED = NOT_PERMITTED + "access was denied";
+
+  /** The refusal of a write through a read-only attachment (#702). */
+  public static final String READ_ONLY =
+      NOT_PERMITTED + "this session's attachment to that scope is read-only";
+
+  /** The answer to any failure that is not the caller's to fix (#702). */
+  public static final String FAILED = CANNOT + "the tool failed on the server";
+
   /**
-   * A failure thrown by a tool, as the refusal it answers: a denial or a read-only attachment is
-   * {@link #NOT_PERMITTED}, anything else {@link #CANNOT}, with the exception's message or, when it
-   * has none, its class's simple name.
+   * A failure thrown by a tool, as the refusal it answers (#702):
+   *
+   * <ul>
+   *   <li>a denial is {@link #DENIED} and a write through a read-only attachment {@link
+   *       #READ_ONLY}: fixed text, since the exception's message names the principal and the scope;
+   *   <li>an {@link IllegalArgumentException} is the caller's input refused (a missing or unknown
+   *       argument, a count out of range), so its message, written for the caller, follows {@link
+   *       #CANNOT};
+   *   <li>anything else is {@link #FAILED}: its message can carry a store path or a class name.
+   *       That includes an {@link IllegalStateException} that escapes a tool: one from the store (a
+   *       busy directory, a mismatched embedding space) is the server's fault, not a refusal.
+   * </ul>
+   *
+   * <p>The catalog's own {@code MemoryTools.guarded} answers an {@link IllegalStateException} that
+   * carries a message with {@link #CANNOT} and that message (owner decision, review of #711): its
+   * refusals of a state (a claim limit, a widened attachment) are written for the agent. Without a
+   * message it answers through this method, so never {@code Cannot do that: null}.
+   *
+   * <p>Every failure is logged, its text escaped ({@link LogText}): a message can echo the caller's
+   * input (an unknown argument's name, a scope id), which must not start a log line of its own. A
+   * refusal is logged as one line; any other failure with its stack trace, each message in the
+   * chain escaped.
    */
   public static String ofFailure(RuntimeException failed) {
-    if (failed instanceof SecuredMemoryStore.AccessDeniedException
-        || failed instanceof SecuredMemoryStore.ReadOnlyAttachmentException) {
-      return NOT_PERMITTED + failed.getMessage();
+    if (failed instanceof SecuredMemoryStore.AccessDeniedException) {
+      log.log(
+          System.Logger.Level.INFO,
+          "MCP tool call denied: " + LogText.escaped(failed.getMessage()));
+      return DENIED;
     }
-    return CANNOT
-        + (failed.getMessage() == null ? failed.getClass().getSimpleName() : failed.getMessage());
+    if (failed instanceof SecuredMemoryStore.ReadOnlyAttachmentException) {
+      log.log(
+          System.Logger.Level.INFO,
+          "MCP tool call refused, read-only attachment: " + LogText.escaped(failed.getMessage()));
+      return READ_ONLY;
+    }
+    if (failed instanceof IllegalArgumentException invalid && invalid.getMessage() != null) {
+      log.log(
+          System.Logger.Level.INFO,
+          "MCP tool call refused, invalid input: " + LogText.escaped(invalid.getMessage()));
+      return CANNOT + invalid.getMessage();
+    }
+    log.log(System.Logger.Level.WARNING, "MCP tool call failed", escapedChain(failed, 0));
+    return FAILED;
+  }
+
+  /**
+   * {@code failed} for the log: its class, its message escaped and its stack trace, and its cause
+   * likewise, to a depth of eight.
+   */
+  private static Throwable escapedChain(Throwable failed, int depth) {
+    var cause = failed.getCause();
+    var copy =
+        new RuntimeException(
+            failed.getClass().getName() + ": " + LogText.escaped(failed.getMessage()),
+            cause == null || depth >= 8 ? null : escapedChain(cause, depth + 1));
+    copy.setStackTrace(failed.getStackTrace());
+    return copy;
   }
 }
