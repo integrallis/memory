@@ -163,6 +163,7 @@ class CommaInRecordIdTest {
             plan.fingerprint(),
             "jordan",
             WriteAuthority.HUMAN,
+            AdmissionSettings.defaults(),
             T0.plusSeconds(240),
             system);
     var restored = outcome.reinstated().getFirst().restoredId();
