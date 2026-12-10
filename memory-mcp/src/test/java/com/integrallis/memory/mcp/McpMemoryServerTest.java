@@ -147,7 +147,8 @@ class McpMemoryServerTest {
                   .arguments(Map.of("text", "Jordan now prefers aisle seats.", "userId", "jordan"))
                   .build());
       assertThat(((McpSchema.TextContent) denied.content().getFirst()).text())
-          .startsWith("Not permitted");
+          .as("the fixed refusal (#702), not the principal and scope")
+          .isEqualTo(ToolAnswers.READ_ONLY);
       assertThat(denied.isError()).isTrue();
     }
   }

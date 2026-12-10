@@ -62,7 +62,8 @@ class McpUndeclaredArgumentsTest {
    *
    * <p>The text is fixed for each kind of failure (#702): an exception's message can carry a store
    * path, a principal id or a class name the agent has no use for, so it goes to the server's log
-   * and never into the tool result.
+   * and never into the tool result. The one exception is the caller's input refused (an {@link
+   * IllegalArgumentException} with a message), whose message is written for the caller.
    */
   @Test
   void aToolThatThrowsAnswersAsAnErrorResultWithAFixedMessagePerKind() {
@@ -92,7 +93,7 @@ class McpUndeclaredArgumentsTest {
               Map.of(),
               "jordan");
       assertThat(denied.isError()).isTrue();
-      assertThat(text(denied)).isEqualTo(ToolAnswers.NOT_PERMITTED + "access was denied");
+      assertThat(text(denied)).isEqualTo(ToolAnswers.DENIED);
 
       var readOnly =
           McpMemoryServer.callTool(
@@ -104,9 +105,7 @@ class McpUndeclaredArgumentsTest {
               Map.of(),
               "jordan");
       assertThat(readOnly.isError()).isTrue();
-      assertThat(text(readOnly))
-          .isEqualTo(
-              ToolAnswers.NOT_PERMITTED + "this session's attachment to that scope is read-only");
+      assertThat(text(readOnly)).isEqualTo(ToolAnswers.READ_ONLY);
 
       var failed =
           McpMemoryServer.callTool(
@@ -116,12 +115,25 @@ class McpUndeclaredArgumentsTest {
               Map.of(),
               "jordan");
       assertThat(failed.isError()).isTrue();
-      assertThat(text(failed)).isEqualTo(ToolAnswers.CANNOT + "the tool failed on the server");
+      assertThat(text(failed)).isEqualTo(ToolAnswers.FAILED);
 
       var unnamed =
           McpMemoryServer.callTool(throwing(new NullPointerException()), Map.of(), "jordan");
       assertThat(unnamed.isError()).isTrue();
-      assertThat(text(unnamed)).isEqualTo(ToolAnswers.CANNOT + "the tool failed on the server");
+      assertThat(text(unnamed)).isEqualTo(ToolAnswers.FAILED);
+
+      // The caller's input refused, as a host-built spec throws it (StructuredMemoryTools'
+      // "Require 1..256 records", the guarded tools' "unknown fields ..."): its message is written
+      // for the caller and is kept.
+      var invalid =
+          McpMemoryServer.callTool(
+              throwing(new IllegalArgumentException("Require 1..256 records")), Map.of(), "jordan");
+      assertThat(invalid.isError()).isTrue();
+      assertThat(text(invalid)).isEqualTo(ToolAnswers.CANNOT + "Require 1..256 records");
+
+      var invalidUnworded =
+          McpMemoryServer.callTool(throwing(new IllegalArgumentException()), Map.of(), "jordan");
+      assertThat(text(invalidUnworded)).isEqualTo(ToolAnswers.FAILED);
 
       for (var answer : List.of(denied, readOnly, failed, unnamed)) {
         assertThat(text(answer))
@@ -129,7 +141,7 @@ class McpUndeclaredArgumentsTest {
       }
       assertThat(logged)
           .as("each failure's detail is logged")
-          .hasSize(4)
+          .hasSize(6)
           .allSatisfy(record -> assertThat(record.getThrown()).isNotNull());
       assertThat(logged.get(2).getThrown().getMessage()).contains("/var/lib/memory/acme");
     } finally {

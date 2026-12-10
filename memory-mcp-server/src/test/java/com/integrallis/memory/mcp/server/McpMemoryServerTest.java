@@ -166,7 +166,10 @@ class McpMemoryServerTest {
       forged.put("resource", FixtureServerMain.WEB.asData());
       var refused = call(client, "cantor_guarded_retrieve", Map.of("query", forged));
       assertThat(refused.isError()).isTrue();
-      assertThat(text(refused)).startsWith("Cannot do that");
+      assertThat(text(refused))
+          .as("the caller's input refused keeps its explanation (#702)")
+          .startsWith("Cannot do that: unknown fields [resource]; a query takes ")
+          .isNotEqualTo(com.integrallis.memory.mcp.ToolAnswers.FAILED);
 
       // The session is still usable afterwards: nothing above ended it.
       assertThat(call(client, "memory_types_list", Map.of()).isError()).isFalse();

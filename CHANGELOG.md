@@ -242,13 +242,17 @@ Records what has changed in the codebase. Entries are factual and added as work 
   confirmed" when the server's `/api/v1/config` reports its reranker on, or does not report
   `rerank`, and leaves out `rerankOverFetch` (#682). It was skipped silently. A server that reports
   its reranker off is still not compared.
-- An MCP tool call that throws past the catalog now answers fixed text for each kind of failure
-  (#702): `Not permitted: access was denied`, `Not permitted: this session's attachment to that
-  scope is read-only`, or `Cannot do that: the tool failed on the server`. Previously the tool
-  result carried the exception's message (which can name a store path or a principal) or its class
-  name. The exception is logged instead (`ToolAnswers`, INFO for the two refusals, WARNING
-  otherwise). New tests cover a specific bind address as an allowed `Host`, and a foreign `Host`
-  without a credential under token auth getting 403 rather than 401.
+- An MCP tool refusal or failure now answers fixed text for each kind (#702; owner approved):
+  `Not permitted: access was denied`, `Not permitted: this session's attachment to that scope is
+  read-only`, or `Cannot do that: the tool failed on the server`. Previously the tool result
+  carried the exception's message (which names the principal and scope, or a store path) or its
+  class name. This covers a failure thrown past the catalog (`ToolAnswers.ofFailure`) and the
+  catalog's own denials (`MemoryTools.guarded`). The caller's input refused (an
+  `IllegalArgumentException` with a message, such as a missing or unknown argument) still answers
+  `Cannot do that: <its message>`. The exception is logged (`ToolAnswers`, INFO for refusals,
+  WARNING otherwise). `docs/container-image.md` now says how to keep Kubernetes health probes past
+  the Host check. New tests cover a specific bind address as an allowed `Host`, and a foreign
+  `Host` without a credential under token auth getting 403 rather than 401.
 
 - memory-langchain4j tests no longer stall CI. The re-index race test ran its re-indexing thread
   in an unpaced loop that starved the claiming thread of the provider's index lock: 33 s locally,

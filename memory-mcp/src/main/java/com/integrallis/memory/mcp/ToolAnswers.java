@@ -41,23 +41,44 @@ public final class ToolAnswers {
     return answer.startsWith(NOT_PERMITTED) || answer.startsWith(CANNOT);
   }
 
+  /** The refusal of a call the caller's access does not allow (#702). */
+  public static final String DENIED = NOT_PERMITTED + "access was denied";
+
+  /** The refusal of a write through a read-only attachment (#702). */
+  public static final String READ_ONLY =
+      NOT_PERMITTED + "this session's attachment to that scope is read-only";
+
+  /** The answer to any failure that is not the caller's to fix (#702). */
+  public static final String FAILED = CANNOT + "the tool failed on the server";
+
   /**
-   * A failure thrown by a tool, as the refusal it answers (#702): a denial is {@link
-   * #NOT_PERMITTED}, a write through a read-only attachment {@link #NOT_PERMITTED} worded for that,
-   * and anything else {@link #CANNOT}. The text is fixed for each kind: an exception's message can
-   * carry a store path, a principal id or a class name, so it is logged with the exception and
-   * never put into the tool result.
+   * A failure thrown by a tool, as the refusal it answers (#702):
+   *
+   * <ul>
+   *   <li>a denial is {@link #DENIED} and a write through a read-only attachment {@link
+   *       #READ_ONLY}: fixed text, since the exception's message names the principal and the scope;
+   *   <li>an {@link IllegalArgumentException} is the caller's input refused (a missing or unknown
+   *       argument, a count out of range), so its message, written for the caller, follows {@link
+   *       #CANNOT};
+   *   <li>anything else is {@link #FAILED}: its message can carry a store path or a class name.
+   * </ul>
+   *
+   * <p>Every failure is logged with its exception.
    */
   public static String ofFailure(RuntimeException failed) {
     if (failed instanceof SecuredMemoryStore.AccessDeniedException) {
       log.log(System.Logger.Level.INFO, "MCP tool call denied", failed);
-      return NOT_PERMITTED + "access was denied";
+      return DENIED;
     }
     if (failed instanceof SecuredMemoryStore.ReadOnlyAttachmentException) {
       log.log(System.Logger.Level.INFO, "MCP tool call refused: read-only attachment", failed);
-      return NOT_PERMITTED + "this session's attachment to that scope is read-only";
+      return READ_ONLY;
+    }
+    if (failed instanceof IllegalArgumentException invalid && invalid.getMessage() != null) {
+      log.log(System.Logger.Level.INFO, "MCP tool call refused: invalid input", failed);
+      return CANNOT + invalid.getMessage();
     }
     log.log(System.Logger.Level.WARNING, "MCP tool call failed", failed);
-    return CANNOT + "the tool failed on the server";
+    return FAILED;
   }
 }
