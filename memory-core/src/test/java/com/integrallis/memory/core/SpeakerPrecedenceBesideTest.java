@@ -192,6 +192,28 @@ class SpeakerPrecedenceBesideTest {
         .containsExactlyInAnyOrder("U1", "A");
   }
 
+  @Test
+  void aCorrectionLeavesAnUnattributedReadingOpen() {
+    userAndAssistantBeside();
+    var legacy =
+        claim("legacy", "Hooli", "tool", "UNTRUSTED", T0.plusSeconds(150), false)
+            .withoutMetadata(ExtractionAttribution.ASSERTED_BY_KEY);
+    assertThat(admit(legacy, axis(4), PRECEDENCE))
+        .isInstanceOf(AdmissionDecision.ContradictsUntrusted.class);
+
+    var decision =
+        admit(
+            claim("U2", "Initech", "user", "CORROBORATED", T0.plusSeconds(300), false),
+            axis(3),
+            PRECEDENCE);
+
+    assertThat(decision).isInstanceOf(AdmissionDecision.Contradicts.class);
+    assertThat(((AdmissionDecision.Contradicts) decision).closedIds())
+        .containsExactlyInAnyOrder("U1", "A");
+    assertThat(open("legacy")).as("a claim recorded before attribution was enabled").isTrue();
+    assertThat(open("U2")).isTrue();
+  }
+
   /** A reading of another speaker, left open beside the incumbent, is not closed by the rule. */
   @Test
   void onlyUserAndAssistantReadingsAreClosedBesideTheIncumbent() {
