@@ -59,6 +59,7 @@ import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -334,11 +335,20 @@ public final class McpHttpEndpoint extends HttpServlet {
           "the server holds memory.server.mcp.max-sessions MCP sessions");
       return;
     }
-    var captured = new SessionIdCapture(response);
+    // The transport flushes the answer, session id included, before it returns, and a client sends
+    // its next request at once: the session is registered as the id is set, not after.
+    var captured = new SessionIdCapture(response, id -> opened(session, id));
     try {
       session.transport.service(new Replayed(request, body), captured);
     } finally {
-      opened(session, captured.id);
+      if (captured.id == null) {
+        synchronized (sessions) {
+          opening.remove(session.key);
+        }
+        retireQuietly(session);
+      } else {
+        finished(session);
+      }
     }
   }
 
@@ -509,18 +519,23 @@ public final class McpHttpEndpoint extends HttpServlet {
     }
   }
 
-  /** The initialize ended: the session is kept under the id it answered, or closed without one. */
+  /**
+   * The initialize answered with {@code id}, before its answer is sent: the session is reachable
+   * under it from now on, busy until the initialize returns ({@link #finished}). Under shutdown it
+   * is retired instead, and closed when the initialize returns.
+   */
   private void opened(Session session, String id) {
     synchronized (sessions) {
       opening.remove(session.key);
-      if (id != null && !shutDown) {
-        session.id = id;
-        session.lastUsed = System.nanoTime();
+      session.id = id;
+      session.lastUsed = System.nanoTime();
+      session.inFlight++;
+      if (shutDown) {
+        session.retired = true;
+      } else {
         sessions.put(id, session);
-        return;
       }
     }
-    retireQuietly(session);
   }
 
   /** Sessions this binding holds, opening ones included; under the lock. */
@@ -738,17 +753,23 @@ public final class McpHttpEndpoint extends HttpServlet {
     if (stopping != null) {
       stopping.shutdownNow();
     }
-    // Through retire, so each server closes once; one still opening is closed by opened().
+    // Through retire, so each server closes once; one still opening is closed when its initialize
+    // returns (opened() retires it under shutdown).
     closing.forEach(this::retireQuietly);
     super.destroy();
   }
 
-  /** Reads the session id the transport answers an initialize with. */
+  /**
+   * Reads the session id the transport answers an initialize with, handing it to {@code onId} the
+   * moment it is set, before any of the answer is sent.
+   */
   private static final class SessionIdCapture extends HttpServletResponseWrapper {
+    private final Consumer<String> onId;
     String id;
 
-    SessionIdCapture(HttpServletResponse response) {
+    SessionIdCapture(HttpServletResponse response, Consumer<String> onId) {
       super(response);
+      this.onId = onId;
     }
 
     @Override
@@ -764,8 +785,12 @@ public final class McpHttpEndpoint extends HttpServlet {
     }
 
     private void capture(String name, String value) {
-      if (HttpHeaders.MCP_SESSION_ID.equalsIgnoreCase(name) && value != null && !value.isBlank()) {
+      if (id == null
+          && HttpHeaders.MCP_SESSION_ID.equalsIgnoreCase(name)
+          && value != null
+          && !value.isBlank()) {
         id = value;
+        onId.accept(value);
       }
     }
   }

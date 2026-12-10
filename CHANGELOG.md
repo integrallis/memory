@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- MCP over HTTP registers a session the moment its `Mcp-Session-Id` is set, while the initialize
+  is still answering, instead of after it returns. Previously, a client's next request
+  (`notifications/initialized` or the GET stream) could arrive first, get 404 "no such MCP
+  session", and make the SDK client drop the session; this failed MCP tests intermittently on CI.
 - With `--server`, a `MEMORY_RERANK_OVERFETCH` given in the shell is refused as "cannot be
   confirmed" when the server's `/api/v1/config` reports its reranker on, or does not report
   `rerank`, and leaves out `rerankOverFetch` (#682). It was skipped silently. A server that reports
