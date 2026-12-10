@@ -246,4 +246,42 @@ class SessionCaptureWriterTrustTest {
                   .hasMessageContaining("'applicationMemory'");
             });
   }
+
+  @Test
+  void anApplicationMemoryInTheParentContextIsAlsoGuarded() {
+    try (var parent = new org.springframework.context.support.GenericApplicationContext()) {
+      parent.registerBean(
+          "parentMemory",
+          Memory.class,
+          () -> Memory.builder().embedder(SessionFixtures.wordEmbedder()).build());
+      parent.refresh();
+      var child =
+          new org.springframework.beans.factory.support.DefaultListableBeanFactory(
+              parent.getBeanFactory());
+      var properties = new com.integrallis.memory.spring.ai.MemoryProperties();
+      properties.setWriterTrust("untrusted");
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () ->
+                  MemorySessionCaptureAutoConfiguration.requireWriterTrustReaches(
+                      parent.getBean(Memory.class), properties, child))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("parentMemory");
+    }
+  }
+
+  @Test
+  void anAutoConfiguredMemoryInTheParentContextRemainsAccepted() {
+    WITH_SESSIONS
+        .withPropertyValues("integrallis.memory.writer-trust=untrusted")
+        .run(
+            parent -> {
+              var child =
+                  new org.springframework.beans.factory.support.DefaultListableBeanFactory(
+                      parent.getBeanFactory());
+              MemorySessionCaptureAutoConfiguration.requireWriterTrustReaches(
+                  parent.getBean(Memory.class),
+                  parent.getBean(com.integrallis.memory.spring.ai.MemoryProperties.class),
+                  child);
+            });
+  }
 }

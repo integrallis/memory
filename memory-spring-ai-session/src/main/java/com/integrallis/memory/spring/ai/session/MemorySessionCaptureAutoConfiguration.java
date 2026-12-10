@@ -86,9 +86,16 @@ public class MemorySessionCaptureAutoConfiguration {
     // nobody closes, and fail for a request-scoped one outside a request. A singleton is matched
     // by the instance already registered; a non-singleton Memory cannot be compared without
     // creating one, and is never the auto-configured one, so it counts as the one captured into.
-    for (var name : beans.getBeanNamesForType(Memory.class, true, false)) {
-      var appendsThrough = !beans.containsSingleton(name) || beans.getSingleton(name) == memory;
-      if (!appendsThrough || autoConfigured(name, beans)) {
+    for (var name :
+        org.springframework.beans.factory.BeanFactoryUtils.beanNamesForTypeIncludingAncestors(
+            beans, Memory.class, true, false)) {
+      var owner = beans;
+      while (!owner.containsLocalBean(name)
+          && owner.getParentBeanFactory() instanceof ConfigurableListableBeanFactory parent) {
+        owner = parent;
+      }
+      var appendsThrough = !owner.containsSingleton(name) || owner.getSingleton(name) == memory;
+      if (!appendsThrough || autoConfigured(name, owner)) {
         continue;
       }
       throw new IllegalStateException(
