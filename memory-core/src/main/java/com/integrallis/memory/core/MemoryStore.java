@@ -9170,8 +9170,11 @@ public final class MemoryStore implements AutoCloseable {
             ? Math.max(settings.overFetch(), rerankOverFetch)
             : settings.overFetch();
     var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
-    var candidates =
-        (int) Math.max(Math.min((long) k * perResult, Integer.MAX_VALUE), reach(wanted));
+    var perK = (int) Math.min((long) k * perResult, Integer.MAX_VALUE);
+    // Each retriever reaches at least the hits hydration places from (#699), so a small k still
+    // sees the lookahead below it. Only the first window grows: the deepening cap below stays a
+    // multiple of k x perResult.
+    var candidates = Math.max(perK, reach(wanted));
     var quotaOn = settings.trustQuota() < 1.0;
     var window = quotaOn ? Math.max(wanted, candidates) : wanted;
     // One decode per record per recall (review of #487): every round, the window and hydration
@@ -9216,8 +9219,13 @@ public final class MemoryStore implements AutoCloseable {
         && retrieved.saturated()
         && windowFilled(retrieved, wanted, filter, now, access, load) < wanted) {
       var narrowed = access.narrow(scoped);
+      // The cap is recallDeepening times k x perResult, as before #699; never below the first
+      // window, so a cap of 1 still never deepens.
       var limit =
-          (int) Math.min((long) candidates * Math.max(1, recallDeepening), Integer.MAX_VALUE);
+          (int)
+              Math.max(
+                  candidates,
+                  Math.min((long) perK * Math.max(1, recallDeepening), Integer.MAX_VALUE));
       var depth = candidates;
       // Searched again at the same depth only when the narrowing excludes a hit the first window
       // held; otherwise it would return the same hits (re-review of #487).
