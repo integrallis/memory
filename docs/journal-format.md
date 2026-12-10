@@ -43,7 +43,9 @@ states `namedIds`, `JournalEntrySitesTest`). A line written before `namedIds` ex
 what its detail names: its detail is shown as written to a reader who may read every record of the
 segment, and replaced by `detail withheld: line predates namedIds` for every other reader. A record
 that is no longer stored (purged by erasure) counts as one the reader may not read, unless the reader
-may read every record of the segment (#684): an id in `namedIds`, which lists only ids stored when
+is a full reader of the segment (#684): the segment's own subject user, or a reader of every record
+of the segment (a record agent privacy keeps from the user does not make the user a partial
+reader). It applies to an id in `namedIds`, which lists only ids stored when
 the line was written, and the `otherId` of a line about a candidate that was never stored. A line
 whose `recordId` is a non-record marker (`(task)`, `(proposal)`, `(forget)`, `(read)` and the other
 markers above) carries a task, proposal or preview id as its `otherId`, and is not withheld for it;
@@ -52,10 +54,11 @@ nor is a line about a record the reader reads, whose `otherId` may be a session 
 invalidation's reason or reference) are not read for ids: they name only what their author already
 knew.
 
-Known disclosure, not yet decided (#683): a `REFUSED` line for a candidate that was never stored (refused
-by write policy, quota or a locked segment) is a line naming no stored memory, so every principal
-of the segment that is not an isolated agent sees it, with the candidate's own `subject` and
-`predicate`, whatever clearance the candidate's content would have needed. Read-side lines (`ACCESS_DENIED`, `GRANT_USED`,
+A `REFUSED` line for a candidate that was never stored (refused by write policy, quota or a locked
+segment) is a line naming no stored memory, so every principal of the segment that is not an
+isolated agent sees it. It shows the candidate's own `subject` and `predicate` only to a full
+reader; any other reader sees the line without them, since the candidate's content might have
+needed a clearance that reader lacks (#683). Operators read both in the audit file. Read-side lines (`ACCESS_DENIED`, `GRANT_USED`,
 withheld reads) share the sequence of the last decision and leave no gap (#643), so a probe for an
 id cannot tell a hidden id from an absent one. A reader that can also write can still learn about
 hidden activity: a write takes the next sequence, so writing before and after an event and
