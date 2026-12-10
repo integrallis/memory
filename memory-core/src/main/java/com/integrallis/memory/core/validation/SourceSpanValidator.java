@@ -61,10 +61,15 @@ public final class SourceSpanValidator implements Validator {
 
   @Override
   public Validation validate(MemoryRecord record, Instant now) {
-    var sourceId = record.metadata().get(SourceLayer.SOURCE_ID_KEY);
-    if (sourceId == null || sourceId.isBlank()) {
+    // A fact other documents restate cites them after the first (#687); its span, when it has one,
+    // is into the first, so that is the source it is checked against.
+    var cited =
+        com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+            record.metadata().get(SourceLayer.SOURCE_ID_KEY));
+    if (cited.isEmpty()) {
       return unresolvable("no source citation");
     }
+    var sourceId = cited.getFirst();
     var source = sources.apply(record, sourceId);
     if (source.isEmpty()) {
       return unresolvable("source " + sourceId + " is gone");

@@ -3926,10 +3926,14 @@ public final class MemoryStore implements AutoCloseable {
             repetitionCounter
                 && decision instanceof AdmissionDecision.ExactDuplicate duplicate
                 && countRepetition(candidate.scope(), duplicate.existingId(), now, access);
+        // #687: a restating document's citation joins the held fact's, under the same hold.
+        var cited =
+            decision instanceof AdmissionDecision.ExactDuplicate restated
+                && addCitations(candidate, restated.existingId(), access);
         // Everything decide() wrote becomes visible before anyone hears about it. The embedded
         // stores do not need the commit; a generation-based store does, and the governor must never
         // observe a decision whose writes cannot yet be read back.
-        if (!(decision instanceof AdmissionDecision.ExactDuplicate) || counted) {
+        if (!(decision instanceof AdmissionDecision.ExactDuplicate) || counted || cited) {
           commitIndexes();
         }
         // Journalled before the governor hears, so an observer that reads the segment (a dreaming
@@ -4515,7 +4519,87 @@ public final class MemoryStore implements AutoCloseable {
         return true;
       }
     }
-    return false;
+    return restatedFactOf(candidate, access) != null;
+  }
+
+  /**
+   * The current fact {@code candidate} restates from another document (#687), or null: a held
+   * memory with the candidate's claim key, type, text and agent that, like the candidate, cites a
+   * source ({@link com.integrallis.memory.api.model.SourceLayer#SOURCE_ID_KEY}). Only the citation
+   * differs, so the candidate says nothing the store does not hold except where it was said. A
+   * memory that cites no source was stated directly and is never one: a document restating it must
+   * not make it depend on that document.
+   */
+  private MemoryRecord restatedFactOf(MemoryRecord candidate, CandidateAccess access) {
+    var claimKey = claimKeyOf(candidate);
+    if (claimKey == null || citedSourcesOf(candidate).isEmpty()) {
+      return null;
+    }
+    for (var record : candidates(Lookup.CLAIM, candidate.scope(), claimKey, access)) {
+      if (!record.id().equals(candidate.id())
+          && claimKey.equals(claimKeyOf(record))
+          && record.typeId().equals(candidate.typeId())
+          && record.content().equals(candidate.content())
+          && record.scope().sameSegment(candidate.scope())
+          && record.scope().agentId().equals(candidate.scope().agentId())
+          && isCurrent(record)
+          && !citedSourcesOf(record).isEmpty()) {
+        return record;
+      }
+    }
+    return null;
+  }
+
+  /** The source records {@code record} cites (#266), each once. */
+  private static List<String> citedSourcesOf(MemoryRecord record) {
+    return com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+        record.metadata().get(com.integrallis.memory.api.model.SourceLayer.SOURCE_ID_KEY));
+  }
+
+  /**
+   * Adds the citation of {@code candidate}, a fact restated from another document, to the held fact
+   * {@code heldId} (#687), as {@link #addSessionSupport} adds a restating turn: its {@code
+   * sourceId} and {@code derivedFrom} become the union of both, so a fact several documents state
+   * depends on each and is retired under {@code retire-exclusive} only when every one is gone. Only
+   * a restatement at least as trusted as the fact adds support, and the fact's trust is never
+   * changed: a less trusted document neither raises nor keeps the fact current. Under {@link
+   * #writeLock}.
+   *
+   * @return whether the held fact was rewritten
+   */
+  private boolean addCitations(MemoryRecord candidate, String heldId, CandidateAccess access) {
+    var cited = citedSourcesOf(candidate);
+    if (cited.isEmpty()) {
+      return false;
+    }
+    var held = candidate(candidate.scope(), heldId, access).orElse(null);
+    if (held == null
+        || !isCurrent(held)
+        || citedSourcesOf(held).isEmpty()
+        || !held.scope().agentId().equals(candidate.scope().agentId())
+        || !com.integrallis.memory.api.provenance.Trust.of(candidate.metadata())
+            .atLeast(com.integrallis.memory.api.provenance.Trust.of(held.metadata()))) {
+      return false;
+    }
+    var derivedKey = com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY;
+    var sources = union(citedSourcesOf(held), cited);
+    var derived =
+        union(
+            com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+                held.metadata().get(derivedKey)),
+            com.integrallis.memory.api.model.Derivation.sourceIdsOf(
+                candidate.metadata().get(derivedKey)));
+    var updated =
+        held.withMetadata(
+            com.integrallis.memory.api.model.SourceLayer.SOURCE_ID_KEY, String.join(",", sources));
+    if (!derived.isEmpty()) {
+      updated = updated.withMetadata(derivedKey, String.join(",", derived));
+    }
+    if (updated.metadata().equals(held.metadata())) {
+      return false;
+    }
+    writeWithExistingEmbedding(updated);
+    return true;
   }
 
   /**
@@ -4668,6 +4752,13 @@ public final class MemoryStore implements AutoCloseable {
             && alreadyHoldsReading(record, candidate)) {
           return new AdmissionDecision.ExactDuplicate(candidate, record.id());
         }
+      }
+      // #687: a fact another document restates differs from the held one only in its citation,
+      // which the content hash covers; it is the held fact's duplicate, and admitLocked adds its
+      // citation there (addCitations).
+      var restated = restatedFactOf(candidate, access);
+      if (restated != null) {
+        return new AdmissionDecision.ExactDuplicate(candidate, restated.id());
       }
     }
 
