@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Tests pin two rules of a speaker-precedence correction (#704, review of #672). A claim trunk
+  that cites only a reading closed beside the incumbent, and not the incumbent, is re-derived.
+  When the typed decision gate overrides cardinality on a many-valued relation, the correction
+  closes only the incumbent the gate judged, and other values on the key stay open.
 - A journal line that names a record no longer stored (purged by erasure) is withheld from any
   reader but a full reader of the segment (#684): the segment's own subject user, or a reader of
   every record of it. A line about a candidate that was
