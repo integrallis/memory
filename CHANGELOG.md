@@ -4,6 +4,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A journal line that names a record no longer stored (purged by erasure) is withheld from a
+  reader who may not read every record of the segment (#684): a line about a candidate that was
+  never stored whose `otherId` names nothing stored is not shown, and a detail whose `namedIds` list
+  an id no longer stored is replaced by `detail withheld: names a record you cannot read`. Lines
+  whose record id is not a record (`(task)`, `(proposal)`, `(forget)`, `(read)` and the other
+  `MemoryStore.NON_RECORD_LINES`) carry task, proposal and preview ids, and are unchanged. Follow-ups
+  from the `namedIds` review (#701): a line written before `namedIds` now shows `detail withheld:
+  line predates namedIds` to a partial reader, as a review item from before it does; a journal read
+  asks whether the reader reads the whole segment once per read, not once per old line; the
+  reassertion line keeps its agent and epoch; `JournalEntrySitesTest` finds `new Entry(` under an
+  import and in `AdmissionJournal`, and no longer reads `//` inside a string as a comment.
+
 - A resolution of a legacy review item keeps its journal's named records unknown. Readers who
   cannot read the whole segment no longer recover a withheld resolution reason through the
   journal (`LegacyReviewItemTest`, audit of #714).

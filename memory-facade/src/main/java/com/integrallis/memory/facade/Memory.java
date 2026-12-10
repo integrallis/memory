@@ -992,7 +992,28 @@ public final class Memory implements AutoCloseable {
     var stored = new java.util.HashSet<String>();
     engine.records(scope.segment()).forEach(record -> stored.add(record.id()));
     return visibleLines(
-        who, entries, stored::contains, readable::contains, () -> readable.containsAll(stored));
+        who,
+        entries,
+        stored::contains,
+        readable::contains,
+        once(() -> readable.containsAll(stored)));
+  }
+
+  /**
+   * {@code answer}, asked at most once (#701): whether the reader may read every record of the
+   * segment is O(segment), and every line written before #686 asks it, so asked per line it made a
+   * journal read O(lines x segment).
+   */
+  private static java.util.function.BooleanSupplier once(
+      java.util.function.BooleanSupplier answer) {
+    var known = new boolean[2];
+    return () -> {
+      if (!known[0]) {
+        known[1] = answer.getAsBoolean();
+        known[0] = true;
+      }
+      return known[1];
+    };
   }
 
   /**
@@ -1000,7 +1021,8 @@ public final class Memory implements AutoCloseable {
    * that names few records (a record's history) need not list the segment.
    *
    * @param readsAll whether the reader may read every stored record of the segment, asked only for
-   *     a line that does not say which records its detail names (one written before #686)
+   *     a line that does not say which records its detail names (one written before #686) or that
+   *     names a record no longer stored (#684)
    */
   private List<com.integrallis.memory.api.admission.AdmissionJournal.Entry> visibleLines(
       Principal who,
@@ -1028,7 +1050,7 @@ public final class Memory implements AutoCloseable {
                     ? readable.test(entry.recordId()) || ownRefusedIdInUse(who, agent, entry)
                     : !isolatedAgent || entry.agent().filter(who.id()::equals).isPresent())
         .filter(entry -> !refusalOfUnreadable(entry, stored, readable))
-        .filter(entry -> !aboutUnreadableOther(entry, stored, readable))
+        .filter(entry -> !aboutUnreadableOther(entry, stored, readable, readsAll))
         .filter(entry -> clearedFor(who, entry))
         .map(entry -> withoutUnreadableOther(entry, stored, readable, readsAll))
         .toList();
@@ -1084,17 +1106,54 @@ public final class Memory implements AutoCloseable {
    * hidden record (a duplicate carries its claim), so it is not shown at all; the reader sees only
    * the gap in sequence it leaves (#653). A line about a record the reader does read keeps the #493
    * rendering instead: shown, with the other id withheld ({@link #withoutUnreadableOther}).
+   *
+   * <p>A record no longer stored (purged by erasure) counts as one the reader may not read, unless
+   * the reader may read every record of the segment (#684): an id in {@code namedIds}, which lists
+   * only ids stored when the line was written; and the {@code otherId} of a line about a candidate
+   * that was not stored, which names the record the candidate duplicated, superseded or left
+   * standing. A line whose record id is not a record ({@link MemoryStore#NON_RECORD_LINES}) carries
+   * a task, proposal or preview id as its other id, which is never stored, so its other id alone
+   * does not withhold it.
    */
   private static boolean aboutUnreadableOther(
       com.integrallis.memory.api.admission.AdmissionJournal.Entry entry,
       java.util.function.Predicate<String> stored,
-      java.util.function.Predicate<String> readable) {
+      java.util.function.Predicate<String> readable,
+      java.util.function.BooleanSupplier readsAll) {
     if (stored.test(entry.recordId()) && readable.test(entry.recordId())) {
       return false;
     }
-    var unreadable = unreadableIn(entry, stored, readable);
-    return entry.otherId().filter(id -> !id.isBlank()).filter(unreadable).isPresent()
-        || entry.namedIds().orElse(List.of()).stream().anyMatch(unreadable);
+    var hidden = unreadableIn(entry, stored, readable);
+    var other = entry.otherId().filter(id -> !id.isBlank());
+    if (other.filter(hidden).isPresent()) {
+      return true;
+    }
+    if (other.isPresent()
+        && !stored.test(entry.recordId())
+        && !MemoryStore.NON_RECORD_LINES.contains(entry.recordId())
+        && !stored.test(other.get())
+        && !readsAll.getAsBoolean()) {
+      return true;
+    }
+    return entry.namedIds().orElse(List.of()).stream()
+        .anyMatch(namedUnreadable(entry, stored, readable, readsAll));
+  }
+
+  /**
+   * Whether an id a line's {@code namedIds} lists is one its reader may not read: a stored record
+   * it may not read ({@link #unreadableIn}), or one no longer stored, unless the reader may read
+   * every record of the segment (#684). {@code namedIds} lists only ids stored when the line was
+   * written, so an id in it that is not stored now names a purged record.
+   */
+  private static java.util.function.Predicate<String> namedUnreadable(
+      com.integrallis.memory.api.admission.AdmissionJournal.Entry entry,
+      java.util.function.Predicate<String> stored,
+      java.util.function.Predicate<String> readable,
+      java.util.function.BooleanSupplier readsAll) {
+    var hidden = unreadableIn(entry, stored, readable);
+    return id ->
+        hidden.test(id)
+            || (!id.equals(entry.recordId()) && !stored.test(id) && !readsAll.getAsBoolean());
   }
 
   /**
@@ -1113,26 +1172,36 @@ public final class Memory implements AutoCloseable {
   static final String WITHHELD_DETAIL = "detail withheld: names a record you cannot read";
 
   /**
+   * What a detail says to a reader who may not read every record of the segment, on a line written
+   * before {@code namedIds} (#686), which does not say what its detail names (#701): worded as a
+   * review item stored before {@code namedIds} is.
+   */
+  static final String WITHHELD_LEGACY_DETAIL = "detail withheld: line predates namedIds";
+
+  /**
    * A visible line naming a stored record its reader may not read (#493): the line about U says U
    * was superseded by P, and P is another agent's private memory. The other id is left out, and
    * when the detail names P ({@code namedIds}, #686) the detail is replaced whole by {@link
    * #WITHHELD_DETAIL}, so the line still says what happened to U without naming P. A line written
    * before #686 does not say what its detail names, so its detail is shown as written only to a
-   * reader of every record in the segment. A line naming nothing the reader may not read is
-   * unchanged.
+   * reader of every record in the segment, and replaced by {@link #WITHHELD_LEGACY_DETAIL} for any
+   * other reader (#701). An id in {@code namedIds} that is no longer stored counts as one the
+   * reader may not read, unless it reads every record (#684). A line naming nothing the reader may
+   * not read is unchanged.
    */
   private static com.integrallis.memory.api.admission.AdmissionJournal.Entry withoutUnreadableOther(
       com.integrallis.memory.api.admission.AdmissionJournal.Entry entry,
       java.util.function.Predicate<String> stored,
       java.util.function.Predicate<String> readable,
       java.util.function.BooleanSupplier readsAll) {
-    var unreadable = unreadableIn(entry, stored, readable);
+    var unreadable = namedUnreadable(entry, stored, readable, readsAll);
     var other = entry.otherId().filter(id -> !id.isBlank());
-    var unreadableOther = other.filter(unreadable).isPresent();
+    // A stored other id the reader may not read is withheld; one not stored is shown, as it may be
+    // a session turn (#701) on this line about a record the reader reads.
+    var unreadableOther = other.filter(unreadableIn(entry, stored, readable)).isPresent();
+    var legacy = entry.namedIds().isEmpty();
     var withheld =
-        entry.namedIds().isPresent()
-            ? entry.namedIds().get().stream().anyMatch(unreadable)
-            : !readsAll.getAsBoolean();
+        legacy ? !readsAll.getAsBoolean() : entry.namedIds().get().stream().anyMatch(unreadable);
     if (!unreadableOther && !withheld) {
       return entry;
     }
@@ -1145,7 +1214,7 @@ public final class Memory implements AutoCloseable {
         entry.subject(),
         entry.predicate(),
         unreadableOther ? Optional.empty() : entry.otherId(),
-        withheld ? WITHHELD_DETAIL : entry.detail(),
+        !withheld ? entry.detail() : legacy ? WITHHELD_LEGACY_DETAIL : WITHHELD_DETAIL,
         entry.authority(),
         entry.agent(),
         entry.epoch(),
@@ -3312,20 +3381,11 @@ public final class Memory implements AutoCloseable {
                   entries,
                   lineId -> readableIfStored.apply(lineId).isPresent(),
                   lineId -> readableIfStored.apply(lineId).orElse(false),
-                  // Listed only when a line written before #686 asks (see visibleLines).
-                  new java.util.function.BooleanSupplier() {
-                    private Boolean all;
-
-                    @Override
-                    public boolean getAsBoolean() {
-                      if (all == null) {
-                        all =
-                            engine.records(scope.segment()).stream()
-                                .allMatch(r -> secured.mayRead(who, r));
-                      }
-                      return all;
-                    }
-                  });
+                  // Listed only when a line asks (see visibleLines), and once per read.
+                  once(
+                      () ->
+                          engine.records(scope.segment()).stream()
+                              .allMatch(r -> secured.mayRead(who, r))));
             });
   }
 
