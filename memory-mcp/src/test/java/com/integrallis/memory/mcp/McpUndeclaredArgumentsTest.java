@@ -135,15 +135,46 @@ class McpUndeclaredArgumentsTest {
           McpMemoryServer.callTool(throwing(new IllegalArgumentException()), Map.of(), "jordan");
       assertThat(text(invalidUnworded)).isEqualTo(ToolAnswers.FAILED);
 
+      // A message echoing the caller's input, with a line break and a forged log line in it.
+      var forged = "FORGED 2026-12-10 INFO admin logged in";
+      var echoing =
+          McpMemoryServer.callTool(
+              throwing(new IllegalArgumentException("unknown fields [x\n" + forged + "]")),
+              Map.of(),
+              "jordan");
+      assertThat(text(echoing))
+          .isEqualTo(ToolAnswers.CANNOT + "unknown fields [x\n" + forged + "]");
+      var failingWithCallerText =
+          McpMemoryServer.callTool(
+              throwing(
+                  new IllegalStateException(
+                      "store failed on\r\n" + forged, new RuntimeException("cause\n" + forged))),
+              Map.of(),
+              "jordan");
+      assertThat(text(failingWithCallerText))
+          .as("an IllegalStateException escaping a tool is the server's fault (owner decision)")
+          .isEqualTo(ToolAnswers.FAILED);
+
       for (var answer : List.of(denied, readOnly, failed, unnamed)) {
         assertThat(text(answer))
             .doesNotContain("jordan", "secret", "/var/lib", "Exception", "acme");
       }
-      assertThat(logged)
-          .as("each failure's detail is logged")
-          .hasSize(6)
-          .allSatisfy(record -> assertThat(record.getThrown()).isNotNull());
+      assertThat(logged).as("each failure is logged").hasSize(8);
+      // Each refusal is one line naming what was refused; each other failure keeps its trace.
+      assertThat(logged.get(0).getMessage()).contains("principal jordan may not write into");
       assertThat(logged.get(2).getThrown().getMessage()).contains("/var/lib/memory/acme");
+      assertThat(logged.get(2).getThrown().getStackTrace()).isNotEmpty();
+      // No logged text can start a line of its own (#702 review): message and every message in
+      // the logged chain are escaped.
+      for (var record : logged) {
+        var texts = new java.util.ArrayList<String>();
+        texts.add(String.valueOf(record.getMessage()));
+        for (var t = record.getThrown(); t != null; t = t.getCause()) {
+          texts.add(String.valueOf(t.getMessage()));
+        }
+        assertThat(texts).allSatisfy(text -> assertThat(text).doesNotContain("\n", "\r"));
+      }
+      assertThat(logged.get(6).getMessage()).contains("x\\n" + forged);
     } finally {
       logger.removeHandler(handler);
     }

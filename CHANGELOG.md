@@ -249,8 +249,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   class name. This covers a failure thrown past the catalog (`ToolAnswers.ofFailure`) and the
   catalog's own denials (`MemoryTools.guarded`). The caller's input refused (an
   `IllegalArgumentException` with a message, such as a missing or unknown argument) still answers
-  `Cannot do that: <its message>`. The exception is logged (`ToolAnswers`, INFO for refusals,
-  WARNING otherwise). `docs/container-image.md` now says how to keep Kubernetes health probes past
+  `Cannot do that: <its message>`; the catalog's own `IllegalStateException` refusals keep their
+  message, and either without a message answers the generic failure, never `Cannot do that: null`.
+  The exception is logged (`ToolAnswers`, INFO for refusals, WARNING otherwise) with every message
+  escaped (`LogText`, a new public class in memory-mcp), so a message echoing caller input cannot forge a
+  log line. `docs/container-image.md` now says how to keep Kubernetes health probes past
   the Host check. New tests cover a specific bind address as an allowed `Host`, and a foreign
   `Host` without a credential under token auth getting 403 rather than 401.
 

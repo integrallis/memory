@@ -862,8 +862,16 @@ public final class MemoryTools {
       // The session's attachment to this scope is read-only (#23): said as a refusal the agent can
       // act on, not an exception that ends its turn, in the fixed words of #702.
       return ToolAnswers.ofFailure(readOnly);
-    } catch (IllegalArgumentException | IllegalStateException invalid) {
-      return ToolAnswers.CANNOT + invalid.getMessage();
+    } catch (IllegalArgumentException invalid) {
+      // The caller's input refused, in the rule every host uses (#702): its message, or the
+      // generic failure when it has none.
+      return ToolAnswers.ofFailure(invalid);
+    } catch (IllegalStateException refused) {
+      // A state the catalog refuses (a claim limit, a widened attachment) says why in its message;
+      // one without a message is the generic failure, never "Cannot do that: null" (#702).
+      return refused.getMessage() == null
+          ? ToolAnswers.ofFailure(refused)
+          : ToolAnswers.CANNOT + refused.getMessage();
     }
   }
 

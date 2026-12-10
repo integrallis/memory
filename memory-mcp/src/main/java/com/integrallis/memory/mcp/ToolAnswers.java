@@ -61,24 +61,54 @@ public final class ToolAnswers {
    *       argument, a count out of range), so its message, written for the caller, follows {@link
    *       #CANNOT};
    *   <li>anything else is {@link #FAILED}: its message can carry a store path or a class name.
+   *       That includes an {@link IllegalStateException} that escapes a tool: one from the store (a
+   *       busy directory, a mismatched embedding space) is the server's fault, not a refusal.
    * </ul>
    *
-   * <p>Every failure is logged with its exception.
+   * <p>The catalog's own {@code MemoryTools.guarded} answers an {@link IllegalStateException} that
+   * carries a message with {@link #CANNOT} and that message (owner decision, review of #711): its
+   * refusals of a state (a claim limit, a widened attachment) are written for the agent. Without a
+   * message it answers through this method, so never {@code Cannot do that: null}.
+   *
+   * <p>Every failure is logged, its text escaped ({@link LogText}): a message can echo the caller's
+   * input (an unknown argument's name, a scope id), which must not start a log line of its own. A
+   * refusal is logged as one line; any other failure with its stack trace, each message in the
+   * chain escaped.
    */
   public static String ofFailure(RuntimeException failed) {
     if (failed instanceof SecuredMemoryStore.AccessDeniedException) {
-      log.log(System.Logger.Level.INFO, "MCP tool call denied", failed);
+      log.log(
+          System.Logger.Level.INFO,
+          "MCP tool call denied: " + LogText.escaped(failed.getMessage()));
       return DENIED;
     }
     if (failed instanceof SecuredMemoryStore.ReadOnlyAttachmentException) {
-      log.log(System.Logger.Level.INFO, "MCP tool call refused: read-only attachment", failed);
+      log.log(
+          System.Logger.Level.INFO,
+          "MCP tool call refused, read-only attachment: " + LogText.escaped(failed.getMessage()));
       return READ_ONLY;
     }
     if (failed instanceof IllegalArgumentException invalid && invalid.getMessage() != null) {
-      log.log(System.Logger.Level.INFO, "MCP tool call refused: invalid input", failed);
+      log.log(
+          System.Logger.Level.INFO,
+          "MCP tool call refused, invalid input: " + LogText.escaped(invalid.getMessage()));
       return CANNOT + invalid.getMessage();
     }
-    log.log(System.Logger.Level.WARNING, "MCP tool call failed", failed);
+    log.log(System.Logger.Level.WARNING, "MCP tool call failed", escapedChain(failed, 0));
     return FAILED;
+  }
+
+  /**
+   * {@code failed} for the log: its class, its message escaped and its stack trace, and its cause
+   * likewise, to a depth of eight.
+   */
+  private static Throwable escapedChain(Throwable failed, int depth) {
+    var cause = failed.getCause();
+    var copy =
+        new RuntimeException(
+            failed.getClass().getName() + ": " + LogText.escaped(failed.getMessage()),
+            cause == null || depth >= 8 ? null : escapedChain(cause, depth + 1));
+    copy.setStackTrace(failed.getStackTrace());
+    return copy;
   }
 }
