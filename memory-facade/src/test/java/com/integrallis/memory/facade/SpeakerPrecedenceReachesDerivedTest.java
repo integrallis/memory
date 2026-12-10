@@ -103,6 +103,8 @@ class SpeakerPrecedenceReachesDerivedTest {
 
   private final Ticking clock = new Ticking();
   private final AtomicReference<Consolidation> tier = new AtomicReference<>();
+  private final List<com.integrallis.memory.api.admission.AdmissionDecision> decisions =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
 
   private final Memory memory =
       Memory.builder()
@@ -115,6 +117,7 @@ class SpeakerPrecedenceReachesDerivedTest {
                           .withAttribution(ExtractionAttribution.SPEAKER_PRECEDENCE)))
           .governor(
               decision -> {
+                decisions.add(decision);
                 var consolidation = tier.get();
                 if (consolidation != null
                     && !decision.candidate().typeId().startsWith("summary.")
@@ -252,5 +255,64 @@ class SpeakerPrecedenceReachesDerivedTest {
     assertThat(currentOfType(ClaimTrunk.TRUNK_TYPE::equals))
         .noneMatch(trunk -> trunk.contains("Kiev [current]"))
         .noneMatch(trunk -> trunk.contains("Lviv [current]"));
+  }
+
+  /**
+   * #704 (M17): a trunk that cites only a reading closed beside the incumbent, never the incumbent,
+   * is re-derived too. The trunk is built while the user's first claim stands alone; the
+   * assistant's claim is then held beside it and becomes the incumbent the correction picks (equal
+   * trust, later valid time), so the trunk's one claim is the extra closed reading. Under a widened
+   * key that reading is not on the correction's own key either, so only the decision's {@code
+   * closedIds()} reaches it.
+   */
+  @Test
+  void aTrunkCitingOnlyTheReadingClosedBesideTheIncumbentIsRederived() {
+    memory
+        .engine()
+        .predicateEquivalence(
+            com.integrallis.memory.api.inference.PredicateEquivalence.fromVocabulary(
+                com.integrallis.memory.api.inference.PredicateVocabulary.of(
+                    java.util.Map.of(
+                        "location",
+                        com.integrallis.memory.api.inference.PredicateVocabulary.Term.of(
+                            "location"),
+                        "located-in",
+                        com.integrallis.memory.api.inference.PredicateVocabulary.Term.of(
+                            "location")))));
+    said(MemoryMessage.Role.USER, "located-in", "Kiev");
+    memory.rebuildTrunks(SELF, JORDAN, TrunkStrategy.fixed(3), 3, 40, clock.tick());
+    said(MemoryMessage.Role.ASSISTANT, "located-in", "Lviv");
+    assertThat(currentOfType(ClaimTrunk.TRUNK_TYPE::equals))
+        .as("the trunk cites the user's claim and not the assistant's")
+        .singleElement()
+        .satisfies(trunk -> assertThat(trunk).contains("Kiev [current]").doesNotContain("Lviv"));
+    var kiev = idOf("igor-of-kiev located-in Kiev.");
+    var lviv = idOf("igor-of-kiev located-in Lviv.");
+
+    decisions.clear();
+    said(MemoryMessage.Role.USER, "location", "Odesa");
+
+    assertThat(decisions)
+        .filteredOn(
+            com.integrallis.memory.api.admission.AdmissionDecision.Contradicts.class::isInstance)
+        .map(com.integrallis.memory.api.admission.AdmissionDecision.Contradicts.class::cast)
+        .as("the incumbent is the assistant's claim; the user's is closed beside it")
+        .singleElement()
+        .satisfies(
+            c -> {
+              assertThat(c.invalidatedId()).isEqualTo(lviv);
+              assertThat(c.alsoClosed()).containsExactly(kiev);
+            });
+    assertThat(currentOfType(ClaimTrunk.TRUNK_TYPE::equals))
+        .noneMatch(trunk -> trunk.contains("Kiev [current]"))
+        .noneMatch(trunk -> trunk.contains("Lviv [current]"));
+  }
+
+  private String idOf(String content) {
+    return memory.engine().records(JORDAN).stream()
+        .filter(r -> r.content().equals(content))
+        .map(MemoryRecord::id)
+        .findFirst()
+        .orElseThrow();
   }
 }

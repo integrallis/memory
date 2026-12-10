@@ -240,4 +240,50 @@ class SpeakerPrecedenceBesideTest {
         .containsExactlyInAnyOrder("U1", "A");
     assertThat(open("T")).as("a tool's reading is not the rule's to close").isTrue();
   }
+
+  /**
+   * #704 (M25): on a many-valued relation a second value stands beside the first, so a correction
+   * reaches adjudication only when the typed decision gate overrides cardinality, and the gate
+   * judged the pair it was shown, the correction against the incumbent. Another value on the key is
+   * not closed beside the incumbent: the gate never said the correction contradicts it.
+   */
+  @Test
+  void aGateOverridingCardinalityClosesOnlyTheIncumbentOfAManyValuedRelation() {
+    store.predicateSchema(
+        com.integrallis.memory.api.inference.PredicateResolver.using(
+            com.integrallis.memory.api.inference.PredicateVocabulary.of(
+                java.util.Map.of(
+                    "employer",
+                    new com.integrallis.memory.api.inference.PredicateVocabulary.Term(
+                        "employer", java.util.Optional.of(false), java.util.Optional.empty())))));
+    store.typedDecisionGate(
+        (candidate, incumbent) ->
+            new com.integrallis.memory.api.admission.TypedDecisionGate.Result(
+                candidate.id().equals("U2")
+                    ? com.integrallis.memory.api.admission.TypedDecisionGate.Decision.CONTRADICTS
+                    : com.integrallis.memory.api.admission.TypedDecisionGate.Decision.NEW,
+                0.95));
+    admit(
+        claim("U1", "Acme", "user", "CORROBORATED", T0.plusSeconds(100), false),
+        axis(1),
+        PRECEDENCE);
+    admit(
+        claim("A", "Globex", "assistant", "REPORTED", T0.plusSeconds(200), false),
+        axis(2),
+        PRECEDENCE);
+    assertThat(open("U1")).isTrue();
+    assertThat(open("A")).as("a second value of a many-valued relation").isTrue();
+
+    var decision =
+        admit(
+            claim("U2", "Initech", "user", "CORROBORATED", T0.plusSeconds(300), false),
+            axis(3),
+            PRECEDENCE);
+
+    assertThat(decision).isInstanceOf(AdmissionDecision.Contradicts.class);
+    assertThat(((AdmissionDecision.Contradicts) decision).closedIds())
+        .as("the incumbent the gate judged, and nothing beside it")
+        .containsExactly("U1");
+    assertThat(open("A")).isTrue();
+  }
 }
