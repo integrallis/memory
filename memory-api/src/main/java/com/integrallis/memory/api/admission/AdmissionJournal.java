@@ -280,20 +280,17 @@ public interface AdmissionJournal {
 
     /** This entry, saying its detail names exactly {@code ids} (#686). */
     public Entry naming(java.util.Collection<String> ids) {
+      return naming(Optional.of(List.copyOf(ids)));
+    }
+
+    /**
+     * This entry with known named ids, or unknown when its detail comes from an older record that
+     * did not name them. Unknown is never treated as naming no records.
+     */
+    public Entry naming(Optional<List<String>> ids) {
       return new Entry(
-          sequence,
-          at,
-          scope,
-          recordId,
-          outcome,
-          subject,
-          predicate,
-          otherId,
-          detail,
-          authority,
-          agent,
-          epoch,
-          Optional.of(List.copyOf(ids)));
+          sequence, at, scope, recordId, outcome, subject, predicate, otherId, detail, authority,
+          agent, epoch, ids);
     }
 
     /**
