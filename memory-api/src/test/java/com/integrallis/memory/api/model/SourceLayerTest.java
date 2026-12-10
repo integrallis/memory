@@ -82,6 +82,15 @@ class SourceLayerTest {
   }
 
   @Test
+  void aCitationMergesIntoWhatTheFactAlreadyDerivesFrom() {
+    var cited =
+        SourceLayer.cite(Map.of(Derivation.DERIVED_FROM_KEY, "turn-1,s1"), "s2", "text", "x");
+    assertThat(cited).containsEntry(Derivation.DERIVED_FROM_KEY, "turn-1,s1,s2");
+    assertThat(SourceLayer.cite(Map.of(Derivation.DERIVED_FROM_KEY, "s2"), "s2", "t", "x"))
+        .containsEntry(Derivation.DERIVED_FROM_KEY, "s2");
+  }
+
+  @Test
   void aSourceIdMustBePresent() {
     assertThatThrownBy(() -> SourceLayer.cite(Map.of(), " ", "text", "text"))
         .isInstanceOf(IllegalArgumentException.class);

@@ -45,9 +45,9 @@ import tools.jackson.databind.ObjectMapper;
  * held was dropped as an exact duplicate and its citation lost, so the fact cited only the first
  * document and forgetting that one retired a fact the second still states. The held fact now cites
  * both documents, as a session claim restated by another turn names both turns, under the same
- * trust rule: a restatement less trusted than the fact adds no support. Under {@code
- * retire-exclusive}, forgetting one document flags the fact and leaves it current, and forgetting
- * both retires it.
+ * trust rule: a restatement less trusted than the fact adds no support, and a more trusted one
+ * raises the fact to its trust. Under {@code retire-exclusive}, forgetting one document flags the
+ * fact and leaves it current, and forgetting both retires it.
  *
  * <p>Digest: SHA-256 of "e2e-crm-secret", a source credential at AUTHORITATIVE trust.
  */
@@ -145,7 +145,7 @@ class DocumentRestatementCitationHttpTest {
   }
 
   @Test
-  void aMoreTrustedRestatementAddsSupportWithoutRaisingTheFact() throws Exception {
+  void aMoreTrustedRestatementAddsSupportAndRaisesTheFactToItsTrust() throws Exception {
     var user = "restate-higher";
     var factId = storeDocument(user, "Someone said Jordan works at Acme.", null);
     storeDocument(user, "Payroll: Jordan, Acme.", "e2e-crm-secret");
@@ -154,9 +154,12 @@ class DocumentRestatementCitationHttpTest {
 
     var fact = fact(user, factId);
     assertThat(Derivation.sourceIdsOf(fact)).containsExactly(reported, trusted);
+    // Absorbing the restatement never loses the trust it was stated at (owner decision, #721).
     assertThat(com.integrallis.memory.api.provenance.Trust.of(fact.metadata()))
-        .as("the held fact's trust is never changed by a restatement")
-        .isEqualTo(com.integrallis.memory.api.provenance.Trust.REPORTED);
+        .isEqualTo(com.integrallis.memory.api.provenance.Trust.AUTHORITATIVE);
+    assertThat(fact.metadata())
+        .as("with what raised it")
+        .containsKey(com.integrallis.memory.api.provenance.Trust.RAISED_BY_KEY);
   }
 
   /** Stores {@code text} as a document; the id of the fact it was atomised into. */

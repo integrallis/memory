@@ -103,7 +103,12 @@ public final class SourceLayer {
     }
     var cited = new LinkedHashMap<>(metadata);
     cited.put(SOURCE_ID_KEY, sourceId);
-    cited.put(Derivation.DERIVED_FROM_KEY, sourceId);
+    // Merged into what the fact already derives from, never in place of it.
+    var derived =
+        new java.util.LinkedHashSet<>(
+            Derivation.sourceIdsOf(cited.get(Derivation.DERIVED_FROM_KEY)));
+    derived.add(sourceId);
+    cited.put(Derivation.DERIVED_FROM_KEY, String.join(",", derived));
     locate(sourceId, source, text).ifPresent(span -> cited.put(SOURCE_SPAN_KEY, encode(span)));
     return cited;
   }

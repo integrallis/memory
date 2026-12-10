@@ -61,21 +61,35 @@ public final class SourceSpanValidator implements Validator {
 
   @Override
   public Validation validate(MemoryRecord record, Instant now) {
-    // A fact other documents restate cites them after the first (#687); its span, when it has one,
-    // is into the first, so that is the source it is checked against.
+    // A fact other documents restate cites them after the first (#687). Its span, when it has one,
+    // is into the first; when the first is gone, the next cited source still there is read, as a
+    // citation without a span.
     var cited =
         com.integrallis.memory.api.model.Derivation.sourceIdsOf(
             record.metadata().get(SourceLayer.SOURCE_ID_KEY));
     if (cited.isEmpty()) {
       return unresolvable("no source citation");
     }
-    var sourceId = cited.getFirst();
-    var source = sources.apply(record, sourceId);
+    String sourceId = null;
+    Optional<MemoryRecord> source = Optional.empty();
+    for (var id : cited) {
+      source = sources.apply(record, id);
+      if (source.isPresent()) {
+        sourceId = id;
+        break;
+      }
+    }
     if (source.isEmpty()) {
-      return unresolvable("source " + sourceId + " is gone");
+      return unresolvable(
+          cited.size() == 1
+              ? "source " + cited.getFirst() + " is gone"
+              : "sources " + String.join(",", cited) + " are gone");
     }
     var text = source.get().content();
-    var encoded = record.metadata().get(SourceLayer.SOURCE_SPAN_KEY);
+    var encoded =
+        sourceId.equals(cited.getFirst())
+            ? record.metadata().get(SourceLayer.SOURCE_SPAN_KEY)
+            : null;
     if (encoded == null) {
       return text.contains(record.content())
           ? new Validation(

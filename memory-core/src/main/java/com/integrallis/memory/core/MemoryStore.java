@@ -4561,9 +4561,10 @@ public final class MemoryStore implements AutoCloseable {
    * {@code heldId} (#687), as {@link #addSessionSupport} adds a restating turn: its {@code
    * sourceId} and {@code derivedFrom} become the union of both, so a fact several documents state
    * depends on each and is retired under {@code retire-exclusive} only when every one is gone. Only
-   * a restatement at least as trusted as the fact adds support, and the fact's trust is never
-   * changed: a less trusted document neither raises nor keeps the fact current. Under {@link
-   * #writeLock}.
+   * a restatement at least as trusted as the fact adds support: a less trusted document neither
+   * lowers the fact nor keeps it current. A more trusted one raises the fact to its trust, with
+   * what raised it ({@link com.integrallis.memory.api.provenance.Trust#RAISED_BY_KEY}), so
+   * absorbing a restatement never loses the trust it was stated at. Under {@link #writeLock}.
    *
    * @return whether the held fact was rewritten
    */
@@ -4581,6 +4582,10 @@ public final class MemoryStore implements AutoCloseable {
             .atLeast(com.integrallis.memory.api.provenance.Trust.of(held.metadata()))) {
       return false;
     }
+    var candidateTrust = com.integrallis.memory.api.provenance.Trust.of(candidate.metadata());
+    var raises =
+        candidateTrust.compareTo(com.integrallis.memory.api.provenance.Trust.of(held.metadata()))
+            > 0;
     var derivedKey = com.integrallis.memory.api.model.Derivation.DERIVED_FROM_KEY;
     var sources = union(citedSourcesOf(held), cited);
     var derived =
@@ -4594,6 +4599,16 @@ public final class MemoryStore implements AutoCloseable {
             com.integrallis.memory.api.model.SourceLayer.SOURCE_ID_KEY, String.join(",", sources));
     if (!derived.isEmpty()) {
       updated = updated.withMetadata(derivedKey, String.join(",", derived));
+    }
+    if (raises) {
+      var raisedBy = com.integrallis.memory.api.provenance.Trust.RAISED_BY_KEY;
+      updated =
+          updated.withMetadata(
+              com.integrallis.memory.api.provenance.Trust.TRUST_KEY, candidateTrust.declared());
+      updated =
+          candidate.metadata().containsKey(raisedBy)
+              ? updated.withMetadata(raisedBy, candidate.metadata().get(raisedBy))
+              : updated.withoutMetadata(raisedBy);
     }
     if (updated.metadata().equals(held.metadata())) {
       return false;
