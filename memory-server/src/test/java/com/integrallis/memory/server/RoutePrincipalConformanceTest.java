@@ -249,6 +249,14 @@ class RoutePrincipalConformanceTest {
   private static Map<String, String> allowed() {
     var allowed = new TreeMap<String, String>();
     allowed.put(
+        "no-principal Memory#engine()Lcore/MemoryStore; at MemoryApiController#quotaBeforeDuplicates#1",
+        "quota accounting only, after principal-taking admission returned an exact duplicate;"
+            + " reads no record and writes only the quota counter (#698)");
+    allowed.put(
+        "no-principal MemoryStore#countDuplicateAgainstQuota(Lapi/admission/AdmissionDecision$ExactDuplicate;)Lapi/admission/AdmissionDecision; at MemoryApiController#quotaBeforeDuplicates#1",
+        "charges the same quota as new text for an already-authorized duplicate; reads no record,"
+            + " and an ingest-only caller receives only the generic status/body (#698)");
+    allowed.put(
         "no-principal Memory#secured()Lsecurity/SecuredMemoryStore; at MemoryApiController#putClaim#1",
         "secret redaction of a stated claim's subject and predicate before they are keyed (#463,"
             + " review of #591): rewrites the caller's own text, reads no memory");

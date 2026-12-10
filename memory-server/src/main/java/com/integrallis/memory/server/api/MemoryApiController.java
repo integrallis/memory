@@ -132,6 +132,7 @@ public class MemoryApiController {
   }
 
   private final Memory memory;
+
   private final TypeRegistry types;
   private final com.integrallis.memory.server.consolidation.ConsolidationService consolidation;
   private final com.integrallis.memory.mcp.MemoryTools tools;
@@ -304,9 +305,10 @@ public class MemoryApiController {
     }
     var writer = principalFor(request.userId(), tenant, request.agentId());
     var decision =
-        readEpoch == null
-            ? memory.remember(writer, record)
-            : memory.remember(writer, record, readEpoch);
+        quotaBeforeDuplicates(
+            readEpoch == null
+                ? memory.remember(writer, record)
+                : memory.remember(writer, record, readEpoch));
 
     // Nothing was written: the scope's write policy does not let this authority admit (#22). A
     // refusal, so 403 with the reason, never the 201 every written path answers with.
@@ -585,6 +587,28 @@ public class MemoryApiController {
   private record FactsStored(MemoryResponse last, List<String> unseated, List<String> refused) {}
 
   /**
+   * An exact duplicate answered, and counted, as new text would be, for a request that only a
+   * service's {@code ingest} capability admitted (#698). Admission lets an exact duplicate past the
+   * writer's quota uncounted (#456 review), so a caller that cannot read the partition could tell a
+   * guess of stored text from a wrong one twice over: by the answer when the quota is full (201
+   * against 429), and by the next write when it is not (the duplicate left room the new text took;
+   * review of #718). For such a request a duplicate is refused when the quota refuses the writer,
+   * and otherwise counted against it, as the new text would have been. Checked after admission
+   * under the same write lock as new text, so the check and increment are atomic with every other
+   * writer. Every admission {@code POST /api/v1/memories} makes passes through here (the record,
+   * its source and its facts). The other ingestion route, a session turn, answers with the same
+   * status whatever its auto-promotion admitted. A member's duplicate is unchanged: neither refused
+   * nor counted.
+   */
+  private AdmissionDecision quotaBeforeDuplicates(AdmissionDecision decision) {
+    if (!(decision instanceof AdmissionDecision.ExactDuplicate duplicate)
+        || !com.integrallis.memory.server.access.RequestIdentity.admittedOnlyByIngest()) {
+      return decision;
+    }
+    return memory.engine().countDuplicateAgainstQuota(duplicate);
+  }
+
+  /**
    * A refused write's status: 429 when the writer's admission quota refused it (#56), since the
    * same write may be admitted under another writer or after a restart; 403 when the scope's write
    * policy did (#22).
@@ -623,9 +647,10 @@ public class MemoryApiController {
     var settings = memory.admissionSettings().withoutSemanticDedup();
     // A client derivation (#340) is checked again under the store's lock at write time.
     var decision =
-        readEpoch == null
-            ? memory.remember(who, source, settings)
-            : memory.remember(who, source, settings, readEpoch);
+        quotaBeforeDuplicates(
+            readEpoch == null
+                ? memory.remember(who, source, settings)
+                : memory.remember(who, source, settings, readEpoch));
     if (decision instanceof AdmissionDecision.ExactDuplicate duplicate) {
       return java.util.Optional.of(duplicate.existingId());
     }
@@ -663,9 +688,10 @@ public class MemoryApiController {
       // A client derivation (#340): each fact is checked again under the store's lock, so an
       // erasure that lands while the facts are written refuses the rest.
       var decision =
-          readEpoch == null
-              ? memory.rememberExtracted(who, record)
-              : memory.rememberExtracted(who, record, readEpoch);
+          quotaBeforeDuplicates(
+              readEpoch == null
+                  ? memory.rememberExtracted(who, record)
+                  : memory.rememberExtracted(who, record, readEpoch));
       last =
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
               ? memory.get(who, scope, duplicate.existingId()).orElse(record)

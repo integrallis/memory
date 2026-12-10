@@ -286,6 +286,16 @@ Records what has changed in the codebase. Entries are factual and added as work 
   parameter, and a test holds every use in the server to that. `docs/rest-api.md` names the tool
   catalog as a route that takes `userId` but neither `scope` nor `actingFor`, and states the body
   rule.
+- Refusals of a request that only a service's `ingest` capability admitted no longer disclose the
+  partition's content (#698). With `memory.server.admission.quota.max-per-writer` set, such a
+  write past the writer's quota is 429 whether or not its text is already stored. Before, an exact
+  duplicate was admitted uncounted (201) while new text was refused (429), a yes/no oracle on what
+  the partition holds. Under the quota, such a duplicate is now counted as new text is, so the
+  next write cannot tell a right guess from a wrong one either. Duplicate quota checks and charges
+  use the admission write lock, so concurrent duplicates and new text cannot overspend the limit. A member's exact duplicate is still
+  neither refused nor counted. Every refusal of such a request keeps its status and carries one
+  generic body that names no record; the claim limit's 409 named the record. A test now holds that
+  a `POST` with no matched handler pattern counts as a write, which `ingest` does not admit.
 - memory-langchain4j tests no longer stall CI. The re-index race test ran its re-indexing thread
   in an unpaced loop that starved the claiming thread of the provider's index lock: 33 s locally,
   440 s and more on four-core runners, until jobs hit their timeouts. Re-indexing now runs in a
