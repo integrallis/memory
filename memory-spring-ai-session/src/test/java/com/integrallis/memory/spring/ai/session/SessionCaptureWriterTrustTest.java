@@ -108,4 +108,142 @@ class SessionCaptureWriterTrustTest {
     WITH_SESSIONS.run(
         context -> assertThat(promotedThroughASession(context)).containsOnly(Trust.REPORTED));
   }
+
+  /**
+   * #663: an application that builds its own {@link Memory} keeps it, and the property never
+   * reaches that bean's writer trust, while Spring AI Session captures append through it. With
+   * {@code writer-trust=untrusted} and session capture on, the turns it captured were promoted at
+   * REPORTED and nothing said so. Startup now fails, naming the bean and what to set.
+   */
+  @Configuration
+  static class OwnMemory {
+    @Bean(destroyMethod = "close")
+    Memory applicationMemory(MemorySessionRepository repository) {
+      var builder = Memory.builder().embedder(SessionFixtures.wordEmbedder());
+      SessionErasure.register(builder, repository, "guest");
+      return builder.build();
+    }
+  }
+
+  @Test
+  void untrustedWithSessionCaptureRefusesAnApplicationDefinedMemory() {
+    WITH_SESSIONS
+        .withUserConfiguration(OwnMemory.class)
+        .withPropertyValues("integrallis.memory.writer-trust=untrusted")
+        .run(
+            context -> {
+              assertThat(context).hasFailed();
+              assertThat(context.getStartupFailure())
+                  .rootCause()
+                  .isInstanceOf(IllegalStateException.class)
+                  .hasMessageContaining("integrallis.memory.writer-trust=untrusted")
+                  .hasMessageContaining("'applicationMemory'")
+                  .hasMessageContaining("Remove integrallis.memory.writer-trust=untrusted")
+                  .hasMessageContaining("integrallis.memory.session.capture.enabled=false")
+                  .hasMessageContaining("capture advisor captures to REPORTED")
+                  // A remedy the check cannot see is not offered: it would still be refused.
+                  .hasMessageNotContaining("Memory.Builder.writerTrust");
+            });
+  }
+
+  @Test
+  void anApplicationDefinedMemoryStartsWhenTheRefusalHasNothingToGuard() {
+    // The property at its default, or session capture off, leaves nothing the property misses.
+    WITH_SESSIONS
+        .withUserConfiguration(OwnMemory.class)
+        .run(
+            context -> {
+              assertThat(context).hasNotFailed();
+              assertThat(context).hasSingleBean(SessionEventCapture.class);
+            });
+    WITH_SESSIONS
+        .withUserConfiguration(OwnMemory.class)
+        .withPropertyValues(
+            "integrallis.memory.writer-trust=untrusted",
+            "integrallis.memory.session.capture.enabled=false")
+        .run(
+            context -> {
+              assertThat(context).hasNotFailed();
+              assertThat(context).doesNotHaveBean(SessionEventCapture.class);
+            });
+  }
+
+  @Test
+  void untrustedWithSessionCaptureStartsWithTheAutoConfiguredMemory() {
+    WITH_SESSIONS
+        .withPropertyValues("integrallis.memory.writer-trust=untrusted")
+        .run(
+            context -> {
+              assertThat(context).hasNotFailed();
+              assertThat(context).hasSingleBean(SessionEventCapture.class);
+            });
+  }
+
+  /** Two application Memory beans; the primary one is the one session capture appends through. */
+  @Configuration
+  static class TwoMemories {
+    @Bean(destroyMethod = "close")
+    Memory otherMemory() {
+      return Memory.builder().embedder(SessionFixtures.wordEmbedder()).build();
+    }
+
+    @Bean(destroyMethod = "close")
+    @org.springframework.context.annotation.Primary
+    Memory applicationMemory(MemorySessionRepository repository) {
+      var builder = Memory.builder().embedder(SessionFixtures.wordEmbedder());
+      SessionErasure.register(builder, repository, "guest");
+      return builder.build();
+    }
+  }
+
+  /**
+   * The refusal names the Memory capture appends through, not another Memory bean defined before
+   * it: only that one carries the captured turns.
+   */
+  @Test
+  void theRefusalNamesTheMemoryCaptureAppendsThroughAmongSeveral() {
+    WITH_SESSIONS
+        .withUserConfiguration(TwoMemories.class)
+        .withPropertyValues("integrallis.memory.writer-trust=untrusted")
+        .run(
+            context -> {
+              assertThat(context).hasFailed();
+              assertThat(context.getStartupFailure())
+                  .rootCause()
+                  .hasMessageContaining("'applicationMemory'")
+                  .hasMessageNotContaining("'otherMemory'");
+            });
+  }
+
+  /** A prototype application Memory: a new one for each injection point. */
+  @Configuration
+  static class PrototypeMemory {
+    @Bean
+    @org.springframework.context.annotation.Scope("prototype")
+    Memory applicationMemory(MemorySessionRepository repository) {
+      var builder = Memory.builder().embedder(SessionFixtures.wordEmbedder());
+      SessionErasure.register(builder, repository, "guest");
+      return builder.build();
+    }
+  }
+
+  /**
+   * Review of #706: the check reads bean definitions and never looks a Memory up, so a prototype
+   * Memory, which cannot be compared by instance without creating another, is refused like a
+   * singleton one.
+   */
+  @Test
+  void aPrototypeApplicationMemoryIsRefusedLikeASingleton() {
+    WITH_SESSIONS
+        .withUserConfiguration(PrototypeMemory.class)
+        .withPropertyValues("integrallis.memory.writer-trust=untrusted")
+        .run(
+            context -> {
+              assertThat(context).hasFailed();
+              assertThat(context.getStartupFailure())
+                  .rootCause()
+                  .hasMessageContaining("integrallis.memory.writer-trust=untrusted")
+                  .hasMessageContaining("'applicationMemory'");
+            });
+  }
 }

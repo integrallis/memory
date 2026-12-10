@@ -16,8 +16,10 @@
 package com.integrallis.memory.spring.ai.session;
 
 import com.integrallis.memory.facade.Memory;
+import com.integrallis.memory.spring.ai.MemoryAutoConfiguration;
 import com.integrallis.memory.spring.ai.MemoryProperties;
 import java.time.Clock;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -58,7 +60,61 @@ public class MemorySessionCaptureAutoConfiguration {
   @ConditionalOnBean({Memory.class, MemorySessionRepository.class})
   @ConditionalOnMissingBean
   public SessionEventCapture sessionEventCapture(
-      Memory memory, MemorySessionRepository repository, MemoryProperties properties) {
+      Memory memory,
+      MemorySessionRepository repository,
+      MemoryProperties properties,
+      ConfigurableListableBeanFactory beans) {
+    requireWriterTrustReaches(memory, properties, beans);
     return new SessionEventCapture(memory, repository, properties.getSubject(), Clock.systemUTC());
+  }
+
+  /**
+   * Refuses to start when {@code integrallis.memory.writer-trust=untrusted} cannot hold what this
+   * capture appends (#663): the turns go through {@code memory}, and the property reaches only the
+   * {@code Memory} {@link MemoryAutoConfiguration} builds. An application's own bean keeps its own
+   * {@code Memory.Builder.writerTrust}, which {@code Memory} does not expose, so whether its
+   * captured turns are held at UNTRUSTED cannot be confirmed. Only the {@code Memory} this capture
+   * appends through is checked. The message names only the remedies that clear the refusal.
+   */
+  static void requireWriterTrustReaches(
+      Memory memory, MemoryProperties properties, ConfigurableListableBeanFactory beans) {
+    // getWriterTrust is normalised when bound: "reported" or "untrusted".
+    if (!"untrusted".equals(properties.getWriterTrust())) {
+      return;
+    }
+    // By definition, never by getBean (review): looking a bean up would create a prototype Memory
+    // nobody closes, and fail for a request-scoped one outside a request. A singleton is matched
+    // by the instance already registered; a non-singleton Memory cannot be compared without
+    // creating one, and is never the auto-configured one, so it counts as the one captured into.
+    for (var name : beans.getBeanNamesForType(Memory.class, true, false)) {
+      var appendsThrough = !beans.containsSingleton(name) || beans.getSingleton(name) == memory;
+      if (!appendsThrough || autoConfigured(name, beans)) {
+        continue;
+      }
+      throw new IllegalStateException(
+          "integrallis.memory.writer-trust=untrusted cannot be confirmed for Memory bean '"
+              + name
+              + "', which the application defines itself and through which Spring AI Session"
+              + " capture appends turns: the property reaches only the auto-configured Memory,"
+              + " and the writer trust an application's own bean was built with cannot be read."
+              + " Remove integrallis.memory.writer-trust=untrusted, or turn session capture off"
+              + " with integrallis.memory.session.capture.enabled=false. Removing the property"
+              + " also returns the turns the capture advisor captures to REPORTED; they are no"
+              + " longer held at UNTRUSTED");
+    }
+  }
+
+  /** Whether bean {@code name} is the {@code Memory} that {@link MemoryAutoConfiguration} built. */
+  private static boolean autoConfigured(String name, ConfigurableListableBeanFactory beans) {
+    if (!beans.containsBeanDefinition(name)) {
+      return false;
+    }
+    var definition = beans.getMergedBeanDefinition(name);
+    var factory = definition.getFactoryBeanName();
+    if (factory == null || !"memory".equals(definition.getFactoryMethodName())) {
+      return false;
+    }
+    var type = beans.getType(factory);
+    return type != null && MemoryAutoConfiguration.class.isAssignableFrom(type);
   }
 }

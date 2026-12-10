@@ -271,6 +271,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   the Host check. New tests cover a specific bind address as an allowed `Host`, and a foreign
   `Host` without a credential under token auth getting 403 rather than 401.
 
+- Startup fails when `integrallis.memory.writer-trust=untrusted`, Spring AI Session capture is on,
+  and the `Memory` bean is the application's own rather than the auto-configured one (#663). The
+  property never reached such a bean, so the turns Spring AI Session captured through it were
+  promoted at REPORTED and nothing said so. The message names the bean and the two remedies that
+  clear it: remove the property, or turn capture off with
+  `integrallis.memory.session.capture.enabled=false`. Removing the property also returns
+  advisor-captured turns to REPORTED.
 - memory-langchain4j tests no longer stall CI. The re-index race test ran its re-indexing thread
   in an unpaced loop that starved the claiming thread of the provider's index lock: 33 s locally,
   440 s and more on four-core runners, until jobs hit their timeouts. Re-indexing now runs in a
