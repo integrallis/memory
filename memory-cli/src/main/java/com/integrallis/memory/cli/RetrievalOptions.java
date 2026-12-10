@@ -461,11 +461,11 @@ record RetrievalOptions(
     var refused = new ArrayList<String>();
     // A server whose reranker is off applies no over-fetch and reports it blank (its
     // ConfigController), so an over-fetch given here has nothing to differ from (review of #671).
-    var appliesOverFetch =
-        "true".equalsIgnoreCase(config.getOrDefault("rerank", "").strip())
-            && !config.getOrDefault(configKey(OVER_FETCH), "").isBlank();
+    // Only a server that reports its reranker off is skipped: one that reports it on, or does not
+    // say, and leaves the over-fetch out cannot confirm it, as for any other key (#682).
+    var rerankOff = "false".equalsIgnoreCase(config.getOrDefault(configKey(RERANK), "").strip());
     for (var key : given) {
-      if (key.equals(OVER_FETCH) && !appliesOverFetch) {
+      if (key.equals(OVER_FETCH) && rerankOff) {
         continue;
       }
       var expected =

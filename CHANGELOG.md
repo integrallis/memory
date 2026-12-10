@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- With `--server`, a `MEMORY_RERANK_OVERFETCH` given in the shell is refused as "cannot be
+  confirmed" when the server's `/api/v1/config` reports its reranker on, or does not report
+  `rerank`, and leaves out `rerankOverFetch` (#682). It was skipped silently. A server that reports
+  its reranker off is still not compared.
 - memory-langchain4j tests no longer stall CI. The re-index race test ran its re-indexing thread
   in an unpaced loop that starved the claiming thread of the provider's index lock: 33 s locally,
   440 s and more on four-core runners, until jobs hit their timeouts. Re-indexing now runs in a
