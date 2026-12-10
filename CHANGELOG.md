@@ -4,6 +4,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A resolved review item's reason is withheld from every reader the item is redacted for (#703):
+  it is the resolver's own words and may name a record that reader may not read, so where the
+  item's evidence is withheld or an id is left out of its `derivedFrom`, the reason reads `reason
+  withheld: item names a record you cannot read`. The resolution's journal line, whose detail
+  repeats the reason, names the records the item names, so a journal read withholds its detail
+  from the same readers. A resolution with no reason is unchanged.
+
 - A review item never names a record its reader may not read (#685). A `STALE_SOURCE` item named
   the retired source in its evidence and the derived record's sources in `derivedFrom`, and the
   queue showed an item to anyone acting for its candidate's scope. So a caller that cited, through
