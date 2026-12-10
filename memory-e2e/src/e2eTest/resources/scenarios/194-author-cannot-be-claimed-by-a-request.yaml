@@ -1,0 +1,27 @@
+name: author-cannot-be-claimed-by-a-request
+source: "#460 S4 (docs/proposals/credential-identity.md sections 4.3, 7.1 and 11, ent-32); the author keys are engine provenance (EngineProvenance.RESERVED_KEYS)"
+story: >-
+  Mallory tries to put her words in Dana's name: as a request field, and as metadata. Both are
+  refused and nothing is written. Under the bootstrap token the same holds, and what is written is
+  marked as asserted, so it is never mistaken for a write a credential vouched for.
+# Synthetic functional fixture, not a benchmark. No model is involved.
+server:
+  env:
+    MEMORY_TYPE_VERTICALS: "../memory-server/src/main/resources/examples/agent-types.tsv"
+  config:
+    facts: "false"
+steps:
+  - remember: {userId: mallory, authority: HUMAN, author: dana, text: "Claimed by the request field."}
+    expect: {status: 400, contains: ["author"]}
+  - remember: {userId: mallory, authority: HUMAN, memoryType: decision, text: "Claimed by metadata.", metadata: {rationale: "none", author: dana}}
+    expect: {status: 400, contains: ["author"]}
+  - remember: {userId: mallory, authority: HUMAN, memoryType: decision, text: "Claimed as the writer.", metadata: {rationale: "none", writer: dana}}
+    expect: {status: 400, contains: ["writer"]}
+  - records: {userId: mallory}
+    expect:
+      status: 200
+      excludes: ["Claimed"]
+  - remember: {userId: mallory, authority: HUMAN, text: "Mallory's own words."}
+    expect:
+      status: 201
+      fields: {data.metadata.author: mallory, data.metadata.authorAsserted: "true"}

@@ -967,7 +967,8 @@ public final class DerivedLeakSweep {
               true,
               com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
               com.integrallis.memory.api.provenance.Trust.REPORTED,
-              MemoryStore.CandidateAccess.system("derived-leak: the session path's own promotion"));
+              MemoryStore.CandidateAccess.system("derived-leak: the session path's own promotion"),
+              java.util.Map.of());
       counts.merge("factsPromoted", promoted.admitted(), Integer::sum);
 
       var presentBefore = new HashMap<String, Boolean>();

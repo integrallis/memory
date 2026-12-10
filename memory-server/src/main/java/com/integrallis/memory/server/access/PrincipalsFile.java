@@ -253,6 +253,26 @@ public final class PrincipalsFile {
     return Optional.of(entry.binding());
   }
 
+  /**
+   * The roles the live entries naming {@code principal} in {@code tenant} give it, together (#460,
+   * proposal sections 7.1 and 7.2): what a connector's write acting for that user is attributed
+   * with. Empty when no live entry names it, as for a speaker who holds no credential.
+   */
+  public java.util.Set<String> rolesOf(String principal, String tenant) {
+    reloadIfChanged();
+    var now = clock.instant();
+    var roles = new java.util.TreeSet<String>();
+    for (var entry : table.entries().values()) {
+      var binding = entry.binding();
+      if (entry.liveAt(now)
+          && binding.principal().filter(principal::equals).isPresent()
+          && CallerBinding.allows(binding.tenants(), tenant)) {
+        roles.addAll(binding.roles());
+      }
+    }
+    return java.util.Set.copyOf(roles);
+  }
+
   /** Re-reads the file when its stamp changed, at most once per {@link #CHECK_INTERVAL}. */
   private void reloadIfChanged() {
     var now = System.nanoTime();

@@ -1,0 +1,36 @@
+name: thread-speaker-survives-promotion
+source: "#460 S4 (docs/proposals/credential-identity.md sections 7.1 and 11, ent-34); session turns carried role and content only (dto/SessionMessageRequest.java:31-37)"
+story: >-
+  In a #general thread the connector records a turn Tom said, acting for him. When the thread is
+  promoted into long-term memory, by the connector acting for Priya, the memory is still Tom's, with
+  the connector as its writer.
+# Synthetic functional fixture, not a benchmark. The session path's own extractor (TurnExtractor),
+# no model.
+principals:
+  slack: {id: slack-connector, type: service, tenants: [acme], partitions: ["ch-*"], actsFor: [tom, priya], capabilities: ["membership:admin"], sources: [slack], authorities: [HUMAN, AGENT]}
+server:
+  env:
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
+  config:
+    identity: credential
+    facts: "false"
+steps:
+  - as: slack
+    request: {method: PUT, path: "/api/v1/partitions/ch-general/members", body: {kind: SHARED, entries: {tom: MEMBER, priya: MEMBER, slack-connector: MEMBER}}}
+    expect:
+      status: 200
+  - as: slack
+    request: {method: POST, path: /api/v1/sessions/thread-1/messages, body: {scope: ch-general, actingFor: tom, role: user, content: "I moved the retro to Thursday afternoon."}}
+    expect: {status: 201}
+  - as: slack
+    request: {method: POST, path: "/api/v1/sessions/thread-1/promote?scope=ch-general&actingFor=priya"}
+    expect:
+      status: 200
+      fields: {data.promoted: "1"}
+  - as: slack
+    recall: {scope: ch-general, actingFor: priya, query: "When is the retro?", limit: 1}
+    expect:
+      status: 200
+      contains: ["Thursday"]
+      fields: {data.0.metadata.author: tom, data.0.metadata.writer: slack-connector}

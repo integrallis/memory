@@ -163,6 +163,9 @@ public record MemoryRecord(
    * re-asserted with a later date (or none) is a new memory rather than a duplicate of the retired
    * one, so it reappears.
    *
+   * <p>The authorship keys ({@code Authorship.KEYS}, #460) are excluded like the write authority:
+   * the engine stamps them from the writing principal.
+   *
    * <p>The repetition counter's keys ({@link Repetitions}, #85) are excluded like the write
    * authority: they count how often the content was said, which is not what it says.
    *
@@ -198,6 +201,13 @@ public record MemoryRecord(
         // Recall's current-version marks (#520): set on a served copy to say which version is
         // current, never stored, so the copy hashes as the stored record does and a conditional
         // write or a replay comparison made from what was served still matches.
+        continue;
+      }
+      if (com.integrallis.memory.api.provenance.Authorship.KEYS.contains(entry.getKey())) {
+        // Who a memory is attributed to and who wrote it (#460), for the reason the write
+        // authority is left out (#22): the engine stamps them on the way in, so the record a
+        // caller sent and the one stored are the same memory, and a conditional write or a
+        // duplicate check made from either still matches. No record held them before they existed.
         continue;
       }
       if (Repetitions.isKey(entry.getKey())) {

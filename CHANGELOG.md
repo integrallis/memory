@@ -354,6 +354,18 @@ Records what has changed in the codebase. Entries are factual and added as work 
   directly, citing no document, is never merged with a document's. The `source-span` validator
   checks a span against the first cited source and, when that one is gone, reads the next cited
   source still stored as a citation without a span.
+- Every write records who it is attributed to (#460, slice S4 of
+  `docs/proposals/credential-identity.md`, section 7.1). The engine stamps `author`, `authorType`,
+  `authorRoles` and, when the author is not the principal that made the write, `writer` from the
+  writing principal; `authorAsserted: true` marks a write no credential vouched for (the bootstrap
+  token, a host application's principal). A connector writing `actingFor` a user records the user as
+  author, with the roles of that user's own principals-file entries, and itself as writer. The keys
+  are engine provenance, so a request or metadata stating one is refused (400). Session turns
+  appended by a principal record their author, and promotion copies it onto what it admits from them
+  (the promoter's otherwise); consolidation and dreaming write as `consolidation` and `dreaming`. The
+  forget preview takes `author`, and `ForgetSelector` an author component; ent-15 passes. Not yet
+  built: forget by author across partitions (`scopes: "*"`, capability `forget:author`, ent-33) and
+  record-level erasure by author (S9).
 - Tests pin two behaviours of cross-session restatement support (#697, follow-up to #676). The
   journal line for a restatement from another session counts its turns and names none of that
   session's ids, plain or base64url-encoded. Malformed `wm.sourceTurnRefs` entries are skipped:

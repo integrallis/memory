@@ -229,7 +229,8 @@ class SessionWriteRaceTest {
                 WriteAuthority.VERIFIER,
                 com.integrallis.memory.api.provenance.Trust.REPORTED,
                 com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                    "test: writes the engine directly"));
+                    "test: writes the engine directly"),
+                java.util.Map.of());
             sessions.delete(PARENT, NOW);
           });
 
@@ -287,7 +288,8 @@ class SessionWriteRaceTest {
           com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
           com.integrallis.memory.api.provenance.Trust.REPORTED,
           com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-              "test: writes the engine directly"));
+              "test: writes the engine directly"),
+          java.util.Map.of());
     }
   }
 

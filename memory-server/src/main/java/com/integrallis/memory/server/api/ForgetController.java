@@ -40,12 +40,13 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Scoped, previewable forget over REST (#85), always two steps. {@code POST
  * /api/v1/memories/forget/preview} with {@code userId}, {@code namespace} and any of {@code type},
- * {@code predicate}, {@code from}, {@code to}, {@code query} (with an optional {@code limit}, 1 to
- * 100, default 10: what recall answers for the query) lists what would be forgotten (at most 100
- * ids) with the segment state hash the preview is bound to, and retires nothing. {@code POST
- * /api/v1/memories/forget/apply} with {@code previewId}, {@code authority}, an optional {@code
- * reason} and optional {@code ids} (absent: every listed id) retires exactly those memories and
- * answers with a certificate. A forget retires by claim and never deletes; erasure removes bytes.
+ * {@code predicate}, {@code from}, {@code to}, {@code author} (#460: the author the engine stamped
+ * on the record), {@code query} (with an optional {@code limit}, 1 to 100, default 10: what recall
+ * answers for the query) lists what would be forgotten (at most 100 ids) with the segment state
+ * hash the preview is bound to, and retires nothing. {@code POST /api/v1/memories/forget/apply}
+ * with {@code previewId}, {@code authority}, an optional {@code reason} and optional {@code ids}
+ * (absent: every listed id) retires exactly those memories and answers with a certificate. A forget
+ * retires by claim and never deletes; erasure removes bytes.
  *
  * <p>Status codes: 409 for an apply without a dry run, or whose segment moved since it (with the
  * current state hash as the ETag; nothing is retired and the caller previews again); 400 for ids
@@ -62,7 +63,8 @@ public class ForgetController {
    * what is previewed, and a misnamed {@code ids} on apply retires the whole preview.
    */
   private static final java.util.Set<String> PREVIEW_FIELDS =
-      java.util.Set.of("userId", "namespace", "type", "predicate", "from", "to", "query", "limit");
+      java.util.Set.of(
+          "userId", "namespace", "type", "predicate", "from", "to", "query", "limit", "author");
 
   private static final java.util.Set<String> APPLY_FIELDS =
       java.util.Set.of("userId", "namespace", "previewId", "authority", "ids", "reason");
@@ -98,7 +100,8 @@ public class ForgetController {
             text(request, "from").map(Instant::parse),
             text(request, "to").map(Instant::parse),
             query,
-            limit.map(ForgetController::limitOf).orElse(ForgetSelector.DEFAULT_QUERY_LIMIT));
+            limit.map(ForgetController::limitOf).orElse(ForgetSelector.DEFAULT_QUERY_LIMIT),
+            text(request, "author"));
     var preview =
         memory.forgetPreview(
             identity.principal(tenant, userId, null), MemoryScope.of(tenant, userId), selector);
@@ -175,7 +178,7 @@ public class ForgetController {
    * forgetSelectors}): one string a harness can assert whole.
    */
   public static String describeSelectors() {
-    return "type predicate from to query=recall(limit default "
+    return "type predicate from to author query=recall(limit default "
         + ForgetSelector.DEFAULT_QUERY_LIMIT
         + " max "
         + ForgetSelector.CAP

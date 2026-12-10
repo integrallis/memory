@@ -125,7 +125,8 @@ class SessionSupportMergeTest {
         true,
         WriteAuthority.AGENT,
         Trust.REPORTED,
-        MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"),
+        java.util.Map.of());
   }
 
   private MemoryRecord claim(String object) {

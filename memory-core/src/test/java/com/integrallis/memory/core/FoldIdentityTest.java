@@ -101,7 +101,8 @@ class FoldIdentityTest {
         true,
         com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
         com.integrallis.memory.api.provenance.Trust.REPORTED,
-        MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"),
+        java.util.Map.of());
     var folded =
         new Compaction("test")
             .consolidateOlderThan(

@@ -349,7 +349,8 @@ class RejectedAndHiddenTurnsTest {
         com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
         com.integrallis.memory.api.provenance.Trust.REPORTED,
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-            "test: writes the engine directly"));
+            "test: writes the engine directly"),
+        java.util.Map.of());
     assertThat(longTerm(engine)).noneMatch(text -> text.contains("Madrid"));
   }
 
@@ -470,7 +471,8 @@ class RejectedAndHiddenTurnsTest {
           com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
           com.integrallis.memory.api.provenance.Trust.REPORTED,
           com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-              "test: writes the engine directly"));
+              "test: writes the engine directly"),
+          java.util.Map.of());
       if (longTerm(raceEngine).stream().anyMatch(text -> text.contains("Madrid"))) {
         promoted++;
       }
@@ -1117,7 +1119,8 @@ class RejectedAndHiddenTurnsTest {
                           com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
                           com.integrallis.memory.api.provenance.Trust.REPORTED,
                           com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                              "test: writes the engine directly"))
+                              "test: writes the engine directly"),
+                          java.util.Map.of())
                       .admitted());
             }
             return message.text().contains("BAD") ? reprompt("bad", "Try again.") : success();
@@ -1906,7 +1909,8 @@ class RejectedAndHiddenTurnsTest {
             com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
             com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                "test: writes the engine directly"))
+                "test: writes the engine directly"),
+            java.util.Map.of())
         .admitted();
   }
 
@@ -2930,7 +2934,8 @@ class RejectedAndHiddenTurnsTest {
                   com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
                   com.integrallis.memory.api.provenance.Trust.REPORTED,
                   com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                      "test: writes the engine directly"))
+                      "test: writes the engine directly"),
+                  java.util.Map.of())
               .admitted();
     }
     caller.join();

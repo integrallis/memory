@@ -447,7 +447,8 @@ class StagedDiscardJournalTest {
         com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
         com.integrallis.memory.api.provenance.Trust.REPORTED,
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-            "test: writes the engine directly"));
+            "test: writes the engine directly"),
+        java.util.Map.of());
 
     assertThat(retired()).isEmpty();
     // Admission journalled each candidate on its own path; none of them is a discard.

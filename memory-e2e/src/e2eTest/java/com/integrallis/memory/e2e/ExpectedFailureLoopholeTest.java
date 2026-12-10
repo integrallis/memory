@@ -85,8 +85,23 @@ class ExpectedFailureLoopholeTest {
 
   @Test
   void aBadRequestForAnUnrelatedReasonDoesNotSatisfyTheAuthorGap() throws Exception {
-    var expected =
-        expectationOf("74-ent-15-offboarding-reaches-what-the-person-said-in-channels.yaml");
+    // ent-15's marker as it stood until #460 added the author selector: the scenario no longer
+    // carries it, and a 400 for another reason must still not satisfy such a marker.
+    var file = java.nio.file.Files.createTempFile("ent-15-author", ".yaml");
+    ExpectedFailure expected;
+    try {
+      java.nio.file.Files.writeString(
+          file,
+          "name: ent-15\nsource: test\nstory: author\n"
+              + "expectedToFail:\n  issue: \"#460\"\n  step: 3\n  status: 400\n"
+              + "  failure: \"status 400, expected 200\"\n"
+              + "  bodyContains: \"forget preview does not take [author]\"\n"
+              + "  alsoFailing: [\"body does not contain\"]\n"
+              + "  reason: r\nsteps:\n  - config: {}\n");
+      expected = Scenario.read(file).expectedToFail().orElseThrow();
+    } finally {
+      java.nio.file.Files.deleteIfExists(file);
+    }
     var failure =
         new ScenarioRunner.StepFailure(
             3,

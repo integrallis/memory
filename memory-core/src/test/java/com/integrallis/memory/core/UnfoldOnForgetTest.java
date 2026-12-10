@@ -142,7 +142,8 @@ class UnfoldOnForgetTest {
         true,
         com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
         com.integrallis.memory.api.provenance.Trust.REPORTED,
-        MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"),
+        java.util.Map.of());
     turns =
         sessions.get(SESSION, T1).orElseThrow().messages().stream()
             .map(MemoryMessage::turnId)
@@ -293,7 +294,8 @@ class UnfoldOnForgetTest {
         true,
         com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
         com.integrallis.memory.api.provenance.Trust.REPORTED,
-        MemoryStore.CandidateAccess.system("test: writes the engine directly"));
+        MemoryStore.CandidateAccess.system("test: writes the engine directly"),
+        java.util.Map.of());
     longTerm.records(SESSION).forEach(r -> originals.add(r.id()));
     assertThat(compact(T4.plusSeconds(60)).summariesWritten()).isEqualTo(1);
     assertThat(summary().content()).contains("Lisbon", "cat");

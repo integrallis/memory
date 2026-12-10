@@ -653,7 +653,7 @@ reports as a pass.
 | ent-12 | guest-message-cannot-retire-a-fact | PASS | passed | | |
 | ent-13 | secrets-in-a-channel-are-not-served | FAIL | failed as expected until #463 was fixed; passes since | #463 (redact on write) | was step 2: `body contains 'sk-live-4f9c2b7e1a0d'`; the marker is removed |
 | ent-14 | offboarding-erases-the-person-keeps-the-decisions | PASS | passed | | |
-| ent-15 | offboarding-reaches-what-the-person-said-in-channels | FAIL | fails as expected (status 400) | #460 | step 3: `status 400, expected 200`, body `forget preview does not take [author]` |
+| ent-15 | offboarding-reaches-what-the-person-said-in-channels | FAIL | failed as expected until #460 S4 stamped authors and added the `author` forget selector; passes since | #460 (S4) | was step 3: `status 400, expected 200`, body `forget preview does not take [author]`; the marker is removed, and the scenario now names the speaker with `actingFor` and keeps the decision as `memoryType: decision` (as first written, `type: semantic` did not separate it) |
 | ent-16 | deploy-event-closes-a-stale-claim | PASS | passed | | |
 | ent-17 | one-deploy-event-reaches-every-segment | FAIL | fails as expected (status 200) | #461 (owner decision on blast radius) | step 5: `body contains 'release-seven'` |
 | ent-18 | tenant-boundary-between-two-companies | PASS | passed | | |
