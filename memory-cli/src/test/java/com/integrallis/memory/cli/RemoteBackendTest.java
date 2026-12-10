@@ -21,6 +21,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -495,13 +496,37 @@ class RemoteBackendTest {
         CliRun.in(home, Map.of("MEMORY_RERANK_OVERFETCH", "5"), "--server", url(), "config");
     assertThat(config.exit()).as(config.err()).isZero();
 
-    // Blank but rerank reported on is still a server that applies none: not compared either.
+    // Left out, with rerank reported off, is still a server that applies none: not compared.
     body =
         "{\"success\":true,\"data\":{\"rerank\":\"false\","
             + "\"rerankModel\":\"modeljars:org.example:m:1\"}}";
     var missing =
         CliRun.in(home, Map.of("MEMORY_RERANK_OVERFETCH", "5"), "--server", url(), "config");
     assertThat(missing.exit()).as(missing.err()).isZero();
+  }
+
+  /**
+   * #682: a server that reports its reranker on, or does not report whether it is on, but leaves
+   * out {@code rerankOverFetch} cannot confirm an over-fetch given in this shell, so the setting is
+   * refused as any other key the server leaves out is, not skipped.
+   */
+  @Test
+  void anOverFetchTheServerLeavesOutIsRefusedUnlessItsRerankerIsOff() {
+    for (var data :
+        List.of(
+            "{\"rerank\":\"true\",\"rerankModel\":\"modeljars:org.example:m:1\"}",
+            "{\"rerankModel\":\"modeljars:org.example:m:1\"}")) {
+      body = "{\"success\":true,\"data\":" + data + "}";
+      var run =
+          CliRun.in(home, Map.of("MEMORY_RERANK_OVERFETCH", "5"), "--server", url(), "config");
+      assertThat(run.exit()).as(data + ": " + run.err()).isEqualTo(ExitCode.USAGE.code());
+      assertThat(run.err())
+          .as(data)
+          .contains("rerank.over-fetch=5")
+          .contains(
+              "cannot be confirmed: the server's /api/v1/config does not report"
+                  + " rerankOverFetch");
+    }
   }
 
   /**
