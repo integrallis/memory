@@ -19,8 +19,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `ProjectionWriteBackCallerTest.aCappedSyncWritesOverflowPagesAndNeverReadsThemBack` and
   `withTheCapOffAnOverflowPageNobodyRenderedIsRefusedAndKept`,
   `OkfImportTest.aCappedProjectionImportsOnlyItsRecords`,
-  `ProjectionSyncTest.aCappedMemorySyncsTheSameCappedIndexItServes`, and `ProjectionCapIT`'s byte-
-  and line-ceiling cases.
+  `ProjectionSyncTest.aCappedMemorySyncsTheSameCappedIndexItServes`, `ProjectionCapIT`'s byte-
+  and line-ceiling cases, and e2e scenario 262 (`capped-memory-index-pages-the-rest`).
 - The trust occupancy quota is reachable (#390). `memory.server.retrieval.trust-quota`
   (`MEMORY_RETRIEVAL_TRUST_QUOTA`, default `1.0`, off) and the profile key `retrieval.trust-quota`
   build the server's `RetrievalSettings.withTrustQuota`, so a recall returns at most
