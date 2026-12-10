@@ -4004,7 +4004,7 @@ public final class MemoryStore implements AutoCloseable {
           || !subject.equals(reading.metadata().get("subject"))
           || !matchedPredicate.equals(reading.metadata().get("predicate"))
           || reading.content().equals(candidate.content())
-          || !speakers.contains(reading.metadata().get(speakerKey))
+          || !speakers.contains(reading.metadata().getOrDefault(speakerKey, ""))
           || candidate.validity().validFrom().isBefore(reading.validity().validFrom())) {
         continue;
       }
