@@ -154,7 +154,7 @@ class JournalEntrySitesTest {
           .filter(path -> !copies.containsKey(relative(root, path)))
           .forEach(
               path -> {
-                var code = code(path);
+                var code = code(read(path));
                 var matcher = construction.matcher(code);
                 while (matcher.find()) {
                   var after = code.substring(closing(code, matcher.end())).stripLeading();
