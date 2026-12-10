@@ -87,6 +87,12 @@ class LegacyReviewItemTest {
             .clock(Clock.fixed(T0, ZoneOffset.UTC))
             .build()) {
       memory.engine().derivedSourcePolicy(DerivedSourcePolicy.FLAG);
+      var journal =
+          new java.util.ArrayList<com.integrallis.memory.api.admission.AdmissionJournal.Entry>();
+      memory
+          .engine()
+          .admissionJournal(
+              com.integrallis.memory.api.admission.AdmissionJournal.inMemory(journal));
       memory.remember(USER, record("pii-1", "Page the night desk at 415-555-0171.", Map.of()));
       memory.remember(USER, record("src-1", "The desk moved upstairs.", Map.of()));
       memory.remember(
@@ -116,6 +122,27 @@ class LegacyReviewItemTest {
       assertThat(staleItem(memory, USER).evidence())
           .as("a reader of every record in the segment")
           .isEqualTo(written);
+
+      var itemId = staleItem(memory, USER).id();
+      memory.resolve(
+          USER,
+          SCOPE,
+          itemId,
+          com.integrallis.memory.api.review.ReviewResolution.Action.KEEP_BOTH,
+          com.integrallis.memory.api.provenance.WriteAuthority.HUMAN,
+          com.integrallis.memory.api.provenance.Trust.REPORTED,
+          "pii-1 explains the correction");
+      assertThat(memory.reviewItems(SERVICE, SCOPE, ReviewItem.Status.RESOLVED))
+          .filteredOn(item -> item.id().equals(itemId))
+          .singleElement()
+          .satisfies(
+              item ->
+                  assertThat(item.resolution().orElseThrow().reason())
+                      .isEqualTo(Memory.WITHHELD_REASON));
+      assertThat(memory.journal(USER, SCOPE).orElseThrow())
+          .anyMatch(line -> line.detail().contains("pii-1 explains the correction"));
+      assertThat(memory.journal(SERVICE, SCOPE).orElseThrow())
+          .noneMatch(line -> line.detail().contains("pii-1"));
     }
   }
 }

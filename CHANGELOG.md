@@ -4,6 +4,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A resolution of a legacy review item keeps its journal's named records unknown. Readers who
+  cannot read the whole segment no longer recover a withheld resolution reason through the
+  journal (`LegacyReviewItemTest`, audit of #714).
 - A resolved review item's reason is withheld from every reader the item is redacted for (#703):
   it is the resolver's own words and may name a record that reader may not read, so where the
   item's evidence is withheld or an id is left out of its `derivedFrom`, the reason reads `reason

@@ -2832,20 +2832,22 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * What a resolution's journal line names (#703): its detail repeats the resolver's reason, free
    * text that may name any record the resolver reads, so the line names every record the item names
-   * (its evidence's {@code namedIds} and its {@code derivedFrom}, and for an item from before
-   * {@code namedIds} its incumbent too), and a journal read withholds the detail from the readers
-   * the item's evidence is withheld from. With no reason the detail names no record.
+   * (its evidence's {@code namedIds} and its {@code derivedFrom}), and a journal read withholds the
+   * detail from the readers the item's evidence is withheld from. For a legacy item the named
+   * records remain unknown, so the whole-segment read check still applies to its journal line. With
+   * no reason the detail names no record.
    */
-  private static List<String> reasonMayName(
+  private static Optional<List<String>> reasonMayName(
       com.integrallis.memory.api.review.ReviewItem item, String lineRecordId, String reason) {
     if (reason == null || reason.isBlank()) {
-      return List.of();
+      return Optional.of(List.of());
     }
-    var named =
-        union(
-            item.namedIds().orElseGet(() -> item.incumbentId().map(List::of).orElse(List.of())),
-            item.derivedFrom());
-    return named.stream().filter(id -> !id.equals(lineRecordId)).toList();
+    return item.namedIds()
+        .map(
+            ids ->
+                union(ids, item.derivedFrom()).stream()
+                    .filter(id -> !id.equals(lineRecordId))
+                    .toList());
   }
 
   /** {@code first} then what {@code second} adds, each once, in order. */
