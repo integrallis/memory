@@ -40,7 +40,7 @@ class SourceSpanValidatorTest {
 
   private final Map<String, MemoryRecord> sources = new HashMap<>();
   private final SourceSpanValidator validator =
-      new SourceSpanValidator((scope, id) -> Optional.ofNullable(sources.get(id)));
+      SourceSpanValidator.citing((citing, id) -> Optional.ofNullable(sources.get(id)));
 
   private void source(String id, String text) {
     sources.put(id, MemoryRecord.create(id, SCOPE, SourceLayer.TYPE_ID, text, Map.of(), T0));

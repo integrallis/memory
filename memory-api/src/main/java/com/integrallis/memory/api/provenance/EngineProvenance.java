@@ -175,6 +175,15 @@ public final class EngineProvenance {
           CURRENT_VERSION_OF_SOURCE,
           CURRENT_VERSION_OF_SOURCE_FOR);
 
+  /**
+   * On a caller's write citing a record the writer may not read (#685): the writer, encoded by the
+   * secured store. The derived-source cascade follows such a record's citations only of records
+   * that writer may read now, so a citation of a hidden record is inert, as one of an id nothing
+   * holds is, and becomes live once the writer may read it. Only the engine may state it, or a
+   * caller could name a writer with more reach. Never shown to a reader.
+   */
+  public static final String CITED_AS = "citedAs";
+
   /** The metadata keys only the engine writes. */
   public static final Set<String> RESERVED_KEYS =
       Set.of(
@@ -197,6 +206,7 @@ public final class EngineProvenance {
           STALE_SOURCE_CURRENT,
           CURRENT_VERSION_OF_SOURCE,
           CURRENT_VERSION_OF_SOURCE_FOR,
+          CITED_AS,
           // The repetition counter (#85): counted by admission, never stated by a caller, or a
           // writer could make its own memory outlast decay.
           com.integrallis.memory.api.model.Repetitions.KEY,

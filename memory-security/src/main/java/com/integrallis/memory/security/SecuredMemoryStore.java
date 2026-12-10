@@ -240,6 +240,8 @@ public final class SecuredMemoryStore {
     this.pii = Objects.requireNonNull(pii, "pii");
     this.piiHandling = Objects.requireNonNull(piiHandling, "piiHandling");
     this.attachments = Objects.requireNonNull(attachments, "attachments");
+    // A caller's citation of a record it may not read is inert (#685), until it may read it.
+    store.citationReach(this::citationLive);
   }
 
   /** The default policy evaluator and pattern-based PII protection, annotating findings. */
@@ -988,21 +990,25 @@ public final class SecuredMemoryStore {
    */
   public MemoryRecord shownTo(Principal principal, MemoryRecord record) {
     // Turns of other sessions that restated this memory (#72 review D1): they name another session
-    // and its incarnation, which no caller of this record is shown. The engine reads them.
+    // and its incarnation, which no caller of this record is shown. The engine reads them. The
+    // writer a citation was made as (#685) is the engine's too, never a reader's.
     var shown =
         record
-                .metadata()
-                .containsKey(com.integrallis.memory.core.WorkingMemorySessions.SOURCE_TURN_REFS)
-            ? record.withoutMetadata(
-                com.integrallis.memory.core.WorkingMemorySessions.SOURCE_TURN_REFS)
-            : record;
+            .withoutMetadata(com.integrallis.memory.core.WorkingMemorySessions.SOURCE_TURN_REFS)
+            .withoutMetadata(com.integrallis.memory.api.provenance.EngineProvenance.CITED_AS);
+    // The writer reads its own citations back as it wrote them (#685): it supplied those ids, so
+    // showing them tells it nothing, and redacting only the hidden ones would tell a hidden id from
+    // a missing one.
+    var writer = writtenBy(principal, record);
     var paired = com.integrallis.memory.api.provenance.EngineProvenance.PAIRED_RECALL_MARKS;
     for (var key : RECORD_ID_KEYS) {
       if (paired.containsKey(key) || paired.containsValue(key)) {
         continue;
       }
       var value = record.metadata().get(key);
-      if (value == null || value.isBlank()) {
+      if (value == null
+          || value.isBlank()
+          || (writer && com.integrallis.memory.api.model.Derivation.CITATION_KEYS.contains(key))) {
         continue;
       }
       var kept = new java.util.ArrayList<String>();
@@ -1086,6 +1092,55 @@ public final class SecuredMemoryStore {
     return record
         .withMetadata(left, String.join(",", keptLeft))
         .withMetadata(right, String.join(",", keptRight));
+  }
+
+  /** Whether {@code record}'s citations were written by {@code principal} (its stamp, #685). */
+  private static boolean writtenBy(Principal principal, MemoryRecord record) {
+    var stamp =
+        record.metadata().get(com.integrallis.memory.api.provenance.EngineProvenance.CITED_AS);
+    return stamp != null
+        && CitingWriter.decode(stamp)
+            .filter(
+                writer ->
+                    writer.type() == principal.type()
+                        && writer.id().equals(principal.id())
+                        && writer.tenantId().equals(principal.tenantId()))
+            .isPresent();
+  }
+
+  /**
+   * A caller's write as it is stored (#685, owner decision 2026-12-08): exactly as written, its
+   * citations included, and stamped {@link
+   * com.integrallis.memory.api.provenance.EngineProvenance#CITED_AS} with the writer whenever it
+   * cites anything, so an id nothing holds at write time and stored later by a record the writer
+   * may not read is judged against the writer too (review of #693). Admission then answers it
+   * exactly as a write citing an id nothing holds (a decision log citing only such records is
+   * refused alike, since admission counts a source the writer may not reach as absent), {@link
+   * #shownTo} leaves the hidden id out of what anyone who may not read it is shown, and the
+   * derived-source cascade does not follow the citation ({@link #citationLive}).
+   */
+  private MemoryRecord citedAs(Principal principal, MemoryRecord candidate) {
+    return com.integrallis.memory.api.model.Derivation.sourceIdsOf(candidate).isEmpty()
+        ? candidate
+        : candidate.withMetadata(
+            com.integrallis.memory.api.provenance.EngineProvenance.CITED_AS,
+            CitingWriter.encode(principal));
+  }
+
+  /**
+   * The cascade's rule (#685): a caller's record, stamped with its writer, follows a citation only
+   * of a record that writer may read now, by the isolation policy and grants in force, whether or
+   * not the record existed when the citation was written; so a citation becomes live once the
+   * writer is granted the record. A record with no stamp (the engine's own, or one written before
+   * #685) follows every citation. A stamp that does not decode follows nothing.
+   */
+  private boolean citationLive(MemoryRecord citing, MemoryRecord cited) {
+    var writer =
+        citing.metadata().get(com.integrallis.memory.api.provenance.EngineProvenance.CITED_AS);
+    if (writer == null) {
+      return true;
+    }
+    return CitingWriter.decode(writer).map(p -> mayRead(p, cited)).orElse(false);
   }
 
   /** {@link #shownTo} over a list, keeping its order. */
@@ -1825,6 +1880,9 @@ public final class SecuredMemoryStore {
     }
     // An agent writes as itself (#83): a memory naming another agent would be readable as theirs.
     requireOwnsOrShared(principal, candidate.scope(), "write memory " + candidate.id());
+    if (!engine) {
+      candidate = citedAs(principal, candidate);
+    }
     return applyPiiPolicy(principal, candidate, written);
   }
 
@@ -2008,7 +2066,8 @@ public final class SecuredMemoryStore {
     if (!evaluator.permits(principal, replacement, Permission.WRITE)) {
       throw new AccessDeniedException(principal, "write into " + replacement.scope().segmentKey());
     }
-    var prepared = applyPiiPolicy(principal, replacement, true);
+    var prepared =
+        applyPiiPolicy(principal, engine ? replacement : citedAs(principal, replacement), true);
     var embedding = embed.apply(prepared.content());
     // The replacement is admitted against the segment like any write (#469 review): only what the
     // caller may write is compared with, closed or named.

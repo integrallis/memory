@@ -165,12 +165,13 @@ public final class ProfileApplier {
         System.out.println("[memory-server] validator: attested-computation");
       }
       case "source-span" -> {
-        // #266: re-reads a fact's span in its source record; the store's own get is the lookup.
+        // #266: re-reads a fact's span in its source record, followed as the fact cites it, so an
+        // inert citation (#685) resolves as a missing source.
         memory
             .secured()
             .validator(
-                new com.integrallis.memory.core.validation.SourceSpanValidator(
-                    (scope, id) -> memory.engine().get(scope, id)));
+                com.integrallis.memory.core.validation.SourceSpanValidator.citing(
+                    memory.engine()::cited));
         System.out.println("[memory-server] validator: source-span");
       }
       default ->

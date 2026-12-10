@@ -40,6 +40,19 @@ import org.junit.jupiter.api.Test;
  */
 class JournalEntrySitesTest {
 
+  private static final Pattern NEW_ITEM =
+      Pattern.compile("new\\s+(?:com\\.integrallis\\.memory\\.api\\.review\\.)?ReviewItem\\s*\\(");
+
+  /** Review items built from one already stored or shown, keeping its {@code namedIds}, by file. */
+  private static final Map<String, String> ITEM_COPIES =
+      Map.of(
+          "memory-api/src/main/java/com/integrallis/memory/api/review/ReviewItem.java",
+          "the record's own constructors, naming and resolvedBy, which pass namedIds on",
+          "memory-core/src/main/java/com/integrallis/memory/core/ReviewItemCodec.java",
+          "decode reads a stored item back, namedIds included",
+          "memory-facade/src/main/java/com/integrallis/memory/facade/Memory.java",
+          "shownItem copies a stored item for one reader, passing its namedIds on");
+
   private static final Pattern NEW_ENTRY =
       Pattern.compile(
           "new\\s+(?:com\\.integrallis\\.memory\\.api\\.admission\\.)?AdmissionJournal\\.Entry\\s*\\(");
@@ -86,11 +99,56 @@ class JournalEntrySitesTest {
         .isEmpty();
   }
 
+  /**
+   * #685: every review item a writer raises states the records its evidence names ({@code
+   * ReviewItem.naming}), as a journal line does; an item without them reads as one raised before,
+   * whose evidence is withheld from every reader who may not read the whole segment.
+   */
+  @Test
+  void everyReviewItemAWriterRaisesStatesWhatItsEvidenceNames() throws IOException {
+    assertThat(unstated(NEW_ITEM, ITEM_COPIES))
+        .as(
+            "review items raised without .naming(ids): state the records each evidence names, or"
+                + " List.of() when it names none")
+        .isEmpty();
+  }
+
+  private static java.util.List<String> unstated(Pattern construction, Map<String, String> copies)
+      throws IOException {
+    var root = repositoryRoot();
+    var unstated = new ArrayList<String>();
+    try (Stream<Path> files = Files.walk(root)) {
+      files
+          .filter(path -> path.toString().endsWith(".java"))
+          .filter(path -> !excluded(root.relativize(path)))
+          .filter(path -> relative(root, path).contains("src/main/java/"))
+          .filter(path -> !copies.containsKey(relative(root, path)))
+          .forEach(
+              path -> {
+                var code = code(path);
+                var matcher = construction.matcher(code);
+                while (matcher.find()) {
+                  var after = code.substring(closing(code, matcher.end())).stripLeading();
+                  if (!after.startsWith(".naming(")) {
+                    unstated.add(
+                        relative(root, path)
+                            + ":"
+                            + code.substring(0, matcher.start()).split("\n", -1).length);
+                  }
+                }
+              });
+    }
+    return unstated;
+  }
+
   @Test
   void eachCopyStillPassesNamedIdsOn() throws IOException {
     var root = repositoryRoot();
     for (var copy : COPIES.keySet()) {
       assertThat(code(root.resolve(copy))).as(copy).contains("entry.namedIds()");
+    }
+    for (var copy : ITEM_COPIES.keySet()) {
+      assertThat(code(root.resolve(copy))).as(copy).contains("namedIds");
     }
   }
 

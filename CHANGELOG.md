@@ -4,6 +4,45 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- A review item never names a record its reader may not read (#685). A `STALE_SOURCE` item named
+  the retired source in its evidence and the derived record's sources in `derivedFrom`, and the
+  queue showed an item to anyone acting for its candidate's scope. So a caller that cited, through
+  `sourceId` or `derivedFrom`, a record it could not read was handed an item naming that record
+  when it was retired, and a reader of a fact who may not read its source read the source's id.
+  A caller's citations are now stored as written and stamped with their writer under the
+  engine-only key `citedAs` (owner decision 2026-12-08). The derived-source cascade
+  (`MemoryStore.CitationReach`, installed by the secured store) follows a stamped record's citation
+  only of a record that writer may read now, whether or not it existed when cited, so a citation of
+  a hidden record is inert exactly as one of an id nothing holds: retiring it flags, queues and
+  retires nothing, it keeps no retire-exclusive record or folded summary current, and it becomes
+  live once the writer is granted the record. Admission answers it as a citation of a missing id,
+  a decision log citing only such records included. The writer reads its citations back as it
+  wrote them; any other reader who may not read a cited record is shown the citation without it,
+  and nobody is shown `citedAs`. The source-span validator looks a fact's source up as the fact
+  cites it (`SourceSpanValidator.citing(MemoryStore::cited)`, the server's `source-span` profile),
+  so an inert citation resolves as a missing source whatever the hidden text; its constructor
+  taking a scope-and-id lookup, which could not apply that rule and had no caller left, is removed. `Memory.reviewItems`
+  and `resolve` show each item with the unreadable ids left out of `derivedFrom`, and with its
+  evidence replaced by `evidence withheld: names a record you cannot read` when it names one:
+  `ReviewItem` gains `namedIds` (the existing canonical constructor stays as an overload, and
+  `naming(ids)` states them), which every writer states (a stale source, an inferred record's
+  sources, a task revert's held records, a proposal's targets), so the queue checks ids and never
+  reads the evidence; an item raised before is shown as written only to a reader of every record in
+  the segment, and as `evidence withheld: item predates namedIds` to any other. An item is shown only when the reader may read its candidate and incumbent
+  (`SecuredMemoryStore.mayRead`: clearance and agent isolation). Known limit: records written before
+  this change carry no stamp, and their citations stay live; there is no backfill. Tests:
+  `StaleSourceItemNamesNoUnreadableIdTest` (a planner-private citation admitted as a missing one,
+  stored as written, inert on retirement; an id cited before a hidden record takes it stays inert;
+  a citation a replace adds is inert; under retire-exclusive it keeps the record no more current
+  than a missing id; the writer reads it as written and another reader without it; it is live once
+  granted; the validator answers alike for a hidden and a missing source; a reader of a fact but not
+  of its source sees the item without the source's id; an item about a record above the reader's
+  clearance is not shown), `ForgetTurnTest.anInertCitationKeepsNoSummarySupportedWhenATurnIsForgotten`,
+  `JournalEntrySitesTest.everyReviewItemAWriterRaisesStatesWhatItsEvidenceNames`,
+  `LegacyReviewItemTest` (an item stored without `namedIds` is withheld from a reader who may not
+  read the whole segment and shown to one who may), `SourceSpanInertCitationHttpTest` (through the
+  server's `source-span` validator setting, a fact citing a hidden record is UNRESOLVABLE), and
+  `AgentPrivateAdmissionTest` unchanged.
 - Leak checks in server and CLI tests no longer match a seeded secret inside a timestamp (#700).
   `CredentialIdentityHttpTest` and `PartitionMembershipHttpTest` check a response body without its
   `timestamp` field; a 403 failed when its timestamp read `...13.441737Z`. The CLI tests that scan
