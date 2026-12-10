@@ -17,7 +17,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   reassertion line keeps its agent and epoch; `JournalEntrySitesTest` finds `new Entry(` under an
   import and in `AdmissionJournal`, where only the named copy methods are exempt, and no longer reads
   `//` inside a string as a comment. A `REFUSED` line about a candidate that was never stored shows
-  its `subject` and `predicate` only to a full reader (#683); operators keep both in the audit file.
+  its `subject` and `predicate` only to the segment's own subject user; every agent and service sees
+  the line without them (#683). Operators keep both in the audit file.
 
 - A resolution of a legacy review item keeps its journal's named records unknown. Readers who
   cannot read the whole segment no longer recover a withheld resolution reason through the

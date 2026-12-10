@@ -1004,14 +1004,19 @@ public final class Memory implements AutoCloseable {
    *
    * @param readsAll whether the reader may read every stored record of the segment: what a line
    *     written before #686, which does not say what its detail names, is shown to as written
-   * @param full whether the reader is a full reader of the segment (owner decision on #684 and
-   *     #683): the segment's own subject user, or one that reads every record. A record agent
-   *     privacy hides from the subject user does not make it a partial reader. A line naming a
-   *     record no longer stored, and a refused never-stored candidate's claim key, are shown only
-   *     to a full reader
+   * @param full whether the reader is a full reader of the segment (owner decision on #684): the
+   *     segment's own subject user, or one that reads every record. A record agent privacy hides
+   *     from the subject user does not make it a partial reader. A line naming a record no longer
+   *     stored is shown only to a full reader
+   * @param subjectUser whether the reader is the segment's own subject user: the only reader shown
+   *     a refused never-stored candidate's claim key (owner decision on #683), since an agent or a
+   *     service that reads every stored record says nothing about the clearance a candidate that
+   *     was never stored would have needed
    */
   private record Readers(
-      java.util.function.BooleanSupplier readsAll, java.util.function.BooleanSupplier full) {}
+      java.util.function.BooleanSupplier readsAll,
+      java.util.function.BooleanSupplier full,
+      boolean subjectUser) {}
 
   /**
    * The {@link Readers} for {@code who} reading {@code scope}'s journal, {@code readsAll} asked at
@@ -1025,7 +1030,7 @@ public final class Memory implements AutoCloseable {
         who.type() == com.integrallis.memory.api.security.PrincipalType.USER
             && who.tenantId().equals(scope.tenantId())
             && who.id().equals(scope.scopeId());
-    return new Readers(all, () -> subjectUser || all.getAsBoolean());
+    return new Readers(all, () -> subjectUser || all.getAsBoolean(), subjectUser);
   }
 
   /** {@code answer}, asked at most once. */
@@ -1211,9 +1216,10 @@ public final class Memory implements AutoCloseable {
    * reader of every record in the segment, and replaced by {@link #WITHHELD_LEGACY_DETAIL} for any
    * other reader (#701). An id in {@code namedIds} that is no longer stored counts as one the
    * reader may not read, unless it is a full reader (#684). A {@code REFUSED} line about a
-   * candidate that was never stored loses its subject and predicate for any reader but a full one
-   * (#683): the candidate's claim key, whatever clearance its content would have needed; operators
-   * read both in the audit file. A line naming nothing the reader may not read is unchanged.
+   * candidate that was never stored loses its subject and predicate for every reader but the
+   * segment's own subject user (#683): the candidate's claim key, whatever clearance its content
+   * would have needed; operators read both in the audit file. A line naming nothing the reader may
+   * not read is unchanged.
    */
   private static com.integrallis.memory.api.admission.AdmissionJournal.Entry withoutUnreadableOther(
       com.integrallis.memory.api.admission.AdmissionJournal.Entry entry,
@@ -1235,7 +1241,7 @@ public final class Memory implements AutoCloseable {
             && (entry.subject().isPresent() || entry.predicate().isPresent())
             && !stored.test(entry.recordId())
             && !MemoryStore.NON_RECORD_LINES.contains(entry.recordId())
-            && !readers.full().getAsBoolean();
+            && !readers.subjectUser();
     if (!unreadableOther && !withheld && !claimKeyWithheld) {
       return entry;
     }
