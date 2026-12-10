@@ -31,7 +31,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
  * that partition. Not the stored record, which an exact duplicate would answer with the incumbent,
  * nor a session's transcript, which a turn's answer otherwise lists in full, nor any header the
  * route set (the admission decision among them): only that the write was accepted, the same answer
- * whatever the partition already held. Refusals keep their message.
+ * whatever the partition already held. A refusal keeps its status and carries {@link #REFUSED} for
+ * its body (#698): the claim limit's 409 named the record it refused, and a refusal raised later
+ * would name what it found.
  */
 @RestControllerAdvice
 public class IngestOnlyAnswerAdvice implements ResponseBodyAdvice<Object> {
@@ -40,6 +42,10 @@ public class IngestOnlyAnswerAdvice implements ResponseBodyAdvice<Object> {
   static final String ACCEPTED =
       "accepted for ingestion; nothing of the partition is returned to a credential that is not a"
           + " member of it";
+
+  /** What an ingest-only request is told when it is refused, whatever refused it (#698). */
+  static final String REFUSED =
+      "refused; nothing of the partition is returned to a credential that is not a member of it";
 
   @Override
   public boolean supports(
@@ -55,9 +61,7 @@ public class IngestOnlyAnswerAdvice implements ResponseBodyAdvice<Object> {
       Class<? extends HttpMessageConverter<?>> selectedConverterType,
       ServerHttpRequest request,
       ServerHttpResponse response) {
-    if (body instanceof ApiResponse<?> answer
-        && answer.success()
-        && RequestIdentity.admittedOnlyByIngest()) {
+    if (body instanceof ApiResponse<?> answer && RequestIdentity.admittedOnlyByIngest()) {
       // The headers too: the admission decision (Memory-Decision), an ETag or a Location would
       // tell the caller what the partition already held, an exact duplicate confirming a guess.
       // Every header the route set goes, whatever it is, so a header added later cannot leak.
@@ -67,7 +71,7 @@ public class IngestOnlyAnswerAdvice implements ResponseBodyAdvice<Object> {
           headers.remove(name);
         }
       }
-      return ApiResponse.success(null, ACCEPTED);
+      return answer.success() ? ApiResponse.success(null, ACCEPTED) : ApiResponse.error(REFUSED);
     }
     return body;
   }
