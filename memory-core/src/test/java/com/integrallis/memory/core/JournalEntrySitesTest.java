@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -36,13 +37,14 @@ import org.junit.jupiter.api.Test;
  * than by a reader finding its details withheld.
  *
  * <p>Every construction of {@code AdmissionJournal.Entry} in a {@code src/main/java} tree of the
- * repository is followed by {@code .naming(...)}, or is in {@link #COPIES} with why it does not
- * build a new line. A construction is found under every spelling Java allows (#701): qualified
- * ({@code new AdmissionJournal.Entry(}, with or without its package), and the simple {@code new
- * Entry(} in a file that imports the type, or its enclosing type's members, or declares it.
- * Comments are removed by a scanner that knows string, character and text-block literals, so a
- * {@code //} inside a string does not hide the code after it. {@code
- * JournalDetailIdsConformanceTest} checks that what each names is right.
+ * repository is followed by {@code .naming(...)}, or is inside a method {@link #COPIES} names, with
+ * why that method does not build a new line; every other construction in the same file is held to
+ * the rule. A construction is found under every spelling Java allows (#701): qualified ({@code new
+ * AdmissionJournal.Entry(}, with or without its package), and the simple {@code new Entry(} in a
+ * file that imports the type, or its enclosing type's members, or declares it. Comments are removed
+ * by a scanner that knows string, character and text-block literals, so a {@code //} inside a
+ * string does not hide the code after it. {@code JournalDetailIdsConformanceTest} checks that what
+ * each names is right.
  */
 class JournalEntrySitesTest {
 
@@ -74,21 +76,30 @@ class JournalEntrySitesTest {
       "memory-api/src/main/java/com/integrallis/memory/api/admission/AdmissionJournal.java";
 
   /**
-   * Constructions that copy or read back a line already built, keeping its {@code namedIds}, by
-   * file, with the text each file must still contain to pass them on.
+   * The methods whose constructions copy or read back a line already built, keeping its {@code
+   * namedIds}, by file, with the text each file must still contain to pass them on.
    */
   private static final Map<String, Copy> COPIES =
       Map.of(
           "memory-facade/src/main/java/com/integrallis/memory/facade/Memory.java",
           new Copy(
-              "withoutUnreadableOther copies a stored line for one reader, passing its namedIds on",
+              Set.of("withoutUnreadableOther"),
+              "copies a stored line for one reader, passing its namedIds on",
               "entry.namedIds()"),
           DECLARING_FILE,
           new Copy(
-              "the record's own naming, withEpoch and parse set or carry namedIds",
+              Set.of("naming", "withEpoch", "parse"),
+              "naming sets namedIds; withEpoch and parse carry it",
               "agent, value, namedIds"));
 
-  private record Copy(String why, String passesOn) {}
+  private record Copy(Set<String> methods, String why, String passesOn) {}
+
+  private static final Set<String> KEYWORDS =
+      Set.of("if", "for", "while", "switch", "catch", "synchronized", "try", "return", "new");
+
+  /** A name followed by an opening parenthesis: a method declaration when its body follows. */
+  private static final Pattern CALL_OR_DECLARATION =
+      Pattern.compile("\\b([A-Za-z_$][\\w$]*)\\s*\\(");
 
   @Test
   void everyLineAWriterBuildsStatesWhatItsDetailNames() throws IOException {
@@ -99,11 +110,13 @@ class JournalEntrySitesTest {
           .filter(path -> path.toString().endsWith(".java"))
           .filter(path -> !excluded(root.relativize(path)))
           .filter(path -> relative(root, path).contains("src/main/java/"))
-          .filter(path -> !COPIES.containsKey(relative(root, path)))
           .forEach(
               path -> {
                 var file = relative(root, path);
-                for (var line : unstatedConstructions(read(path), file.equals(DECLARING_FILE))) {
+                var copies =
+                    COPIES.containsKey(file) ? COPIES.get(file).methods() : Set.<String>of();
+                for (var line :
+                    unstatedConstructions(read(path), file.equals(DECLARING_FILE), copies)) {
                   unstated.add(file + ":" + line);
                 }
               });
@@ -161,13 +174,37 @@ class JournalEntrySitesTest {
   void eachCopyStillPassesNamedIdsOn() throws IOException {
     var root = repositoryRoot();
     for (var copy : COPIES.entrySet()) {
-      assertThat(code(read(root.resolve(copy.getKey()))))
+      var source = read(root.resolve(copy.getKey()));
+      assertThat(code(source))
           .as(copy.getKey() + ": " + copy.getValue().why())
           .contains(copy.getValue().passesOn());
+      assertThat(
+              unstatedConstructions(source, copy.getKey().equals(DECLARING_FILE), Set.of()).size())
+          .as(copy.getKey() + ": each method named as a copy still holds a construction")
+          .isGreaterThanOrEqualTo(copy.getValue().methods().size());
     }
     for (var copy : ITEM_COPIES.keySet()) {
       assertThat(code(read(root.resolve(copy)))).as(copy).contains("namedIds");
     }
+  }
+
+  /** #701 review: a copy method is allowed by name; another construction in its file is not. */
+  @Test
+  void onlyTheNamedCopyMethodsAreAllowed() {
+    var source =
+        "class AdmissionJournal { record Entry(int a) {\n"
+            + "  public Entry naming(java.util.Collection<String> ids) {\n"
+            + "    return new Entry(1);\n"
+            + "  }\n"
+            + "  public Entry withSomething(int v) {\n"
+            + "    if (v > 0) {\n"
+            + "      return new Entry(v);\n"
+            + "    }\n"
+            + "    return this;\n"
+            + "  }\n"
+            + "} }";
+    assertThat(unstatedConstructions(source, true, Set.of("naming"))).containsExactly(7);
+    assertThat(unstatedConstructions(source, true, Set.of())).containsExactly(3, 7);
   }
 
   /**
@@ -178,26 +215,29 @@ class JournalEntrySitesTest {
   void theScanSeesEverySpellingAndReadsLiteralsAsLiterals() {
     var imports = "import com.integrallis.memory.api.admission.AdmissionJournal.Entry;\n";
     assertThat(
-            unstatedConstructions(imports + "class A { Object a = new Entry(1, \"x\"); }", false))
+            unstatedConstructions(
+                imports + "class A { Object a = new Entry(1, \"x\"); }", false, Set.of()))
         .as("the simple name, imported")
         .containsExactly(2);
     assertThat(
             unstatedConstructions(
                 "import com.integrallis.memory.api.admission.AdmissionJournal.*;\n"
                     + "class A { Object a = new Entry(1); }",
-                false))
+                false,
+                Set.of()))
         .as("the simple name, imported on demand")
         .containsExactly(2);
-    assertThat(unstatedConstructions("class A { Object a = new Entry(1); }", true))
+    assertThat(unstatedConstructions("class A { Object a = new Entry(1); }", true, Set.of()))
         .as("the simple name, in the file declaring it")
         .containsExactly(1);
-    assertThat(unstatedConstructions("class A { Object a = new Entry(1); }", false))
+    assertThat(unstatedConstructions("class A { Object a = new Entry(1); }", false, Set.of()))
         .as("another type named Entry")
         .isEmpty();
     assertThat(
             unstatedConstructions(
                 "class A {\n String u = \"http://x\"; Object a = new AdmissionJournal.Entry(1);\n}",
-                false))
+                false,
+                Set.of()))
         .as("code after a string holding //")
         .containsExactly(2);
     assertThat(
@@ -205,19 +245,25 @@ class JournalEntrySitesTest {
                 imports
                     + "class A { Object a = new Entry(\"a)//b\", \'\"\', \"\"\"\n"
                     + "  ) \" //\n  \"\"\").naming(List.of()); }",
-                false))
+                false,
+                Set.of()))
         .as("literals holding ), // and quotes inside the construction")
         .isEmpty();
     assertThat(
             unstatedConstructions(
                 "class A { /* new AdmissionJournal.Entry(1) */ // new AdmissionJournal.Entry(2)\n}",
-                false))
+                false,
+                Set.of()))
         .as("comments are not code")
         .isEmpty();
   }
 
-  /** The lines, counted from 1, of each construction in {@code source} not followed by naming. */
-  private static List<Integer> unstatedConstructions(String source, boolean declaresEntry) {
+  /**
+   * The lines, counted from 1, of each construction in {@code source} not followed by naming and
+   * not inside one of {@code copies}.
+   */
+  private static List<Integer> unstatedConstructions(
+      String source, boolean declaresEntry, Set<String> copies) {
     var code = code(source);
     var patterns = new ArrayList<Pattern>(List.of(QUALIFIED));
     if (declaresEntry || IMPORTS_ENTRY.matcher(code).find()) {
@@ -228,12 +274,40 @@ class JournalEntrySitesTest {
       var matcher = pattern.matcher(code);
       while (matcher.find()) {
         var end = closing(code, matcher.end());
-        if (!code.substring(end).stripLeading().startsWith(".naming(")) {
+        if (!code.substring(end).stripLeading().startsWith(".naming(")
+            && !copies.contains(enclosingMethod(code, matcher.start()))) {
           lines.add(code.substring(0, matcher.start()).split("\n", -1).length);
         }
       }
     }
     return lines.stream().sorted().toList();
+  }
+
+  /**
+   * The name of the last method declared before {@code at}: a name, its parameter list, an optional
+   * {@code throws} clause and an opening brace, the name not a keyword. Empty when there is none.
+   */
+  private static String enclosingMethod(String code, int at) {
+    var name = "";
+    var matcher = CALL_OR_DECLARATION.matcher(code);
+    while (matcher.find() && matcher.start() < at) {
+      if (KEYWORDS.contains(matcher.group(1))) {
+        continue;
+      }
+      var end = closing(code, matcher.end());
+      if (end > at) {
+        continue;
+      }
+      var rest = code.substring(end).stripLeading();
+      if (rest.startsWith("throws")) {
+        var brace = rest.indexOf('{');
+        rest = brace < 0 ? "" : rest.substring(brace);
+      }
+      if (rest.startsWith("{")) {
+        name = matcher.group(1);
+      }
+    }
+    return name;
   }
 
   /**

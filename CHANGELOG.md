@@ -4,8 +4,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
-- A journal line that names a record no longer stored (purged by erasure) is withheld from a
-  reader who may not read every record of the segment (#684): a line about a candidate that was
+- A journal line that names a record no longer stored (purged by erasure) is withheld from any
+  reader but a full reader of the segment (#684): the segment's own subject user, or a reader of
+  every record of it. A line about a candidate that was
   never stored whose `otherId` names nothing stored is not shown, and a detail whose `namedIds` list
   an id no longer stored is replaced by `detail withheld: names a record you cannot read`. Lines
   whose record id is not a record (`(task)`, `(proposal)`, `(forget)`, `(read)` and the other
@@ -14,7 +15,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   line predates namedIds` to a partial reader, as a review item from before it does; a journal read
   asks whether the reader reads the whole segment once per read, not once per old line; the
   reassertion line keeps its agent and epoch; `JournalEntrySitesTest` finds `new Entry(` under an
-  import and in `AdmissionJournal`, and no longer reads `//` inside a string as a comment.
+  import and in `AdmissionJournal`, where only the named copy methods are exempt, and no longer reads
+  `//` inside a string as a comment. A `REFUSED` line about a candidate that was never stored shows
+  its `subject` and `predicate` only to a full reader (#683); operators keep both in the audit file.
 
 - A resolution of a legacy review item keeps its journal's named records unknown. Readers who
   cannot read the whole segment no longer recover a withheld resolution reason through the
