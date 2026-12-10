@@ -323,6 +323,19 @@ Records what has changed in the codebase. Entries are factual and added as work 
   each retriever fetches `(k + 9) x over-fetch`. A record the grant's cap refuses is journalled
   and traced as withheld only when it would have taken one of the `k` places.
 
+- A new record id may not contain `,` (#696). Every record link (`supersededBy`, `derivedFrom`,
+  `sourceId` and the rest) separates ids with `,`, so an id holding one was split into parts that
+  name nothing, and the whole id was shown to a reader who may not read that record: a planner's
+  private OKF import of `facts/a,b.md` superseding a shared one showed the private id under
+  `supersededBy` to every agent. The store refuses such an id on every write that would create a
+  record (`IllegalArgumentException`). An OKF concept whose path contains `,` is unreadable: the
+  server's `POST /api/v1/okf/import` refuses the whole bundle (`not a valid OKF bundle: facts/a,b.md:
+  unreadable: ... may not contain ','`) and stores nothing, and the library's `OkfImport` reports
+  that concept as `FAILED` and imports the rest. REST and MCP creates
+  were not affected: they mint their own ids. A record already stored under such an id keeps it:
+  it reads back and can still be superseded, retired and forgotten, but a link to it is still split
+  when shown, and re-importing its concept, or a projection edit of it that mints a new reading id,
+  is refused.
 - Tests pin two behaviours of cross-session restatement support (#697, follow-up to #676). The
   journal line for a restatement from another session counts its turns and names none of that
   session's ids, plain or base64url-encoded. Malformed `wm.sourceTurnRefs` entries are skipped:

@@ -10816,6 +10816,11 @@ public final class MemoryStore implements AutoCloseable {
     requireDerivationWithinSegment(record, access);
     requireOwnedSupersessionMarker(record);
     var key = keyOf(record.scope(), record.id());
+    // #696: a new id may not hold the link separator. A record stored under one before the rule
+    // keeps its id, so every path that rewrites it still can.
+    if (record.id().indexOf(LINK_SEPARATOR) >= 0 && documents.get(key).isEmpty()) {
+      requireMintableId(record.id());
+    }
     // A write over a stored record meets the claim limit as a rewrite does (#503). A new record is
     // not checked: it brings its claims with it (an import), and adding none to a stored one.
     if (record.validity().invalidations().size() > maxClaimsPerRecord) {
@@ -10870,6 +10875,31 @@ public final class MemoryStore implements AutoCloseable {
                 + i
                 + "); the key separator is reserved");
       }
+    }
+  }
+
+  /**
+   * The separator between the ids a record link names ({@code derivedFrom}, {@code supersededBy},
+   * {@code sourceId} and the rest of {@code SecuredMemoryStore.RECORD_ID_KEYS}).
+   */
+  public static final char LINK_SEPARATOR = ',';
+
+  /**
+   * Refuses an id no new record may be stored under (#696): one {@link #requireStorableId} refuses,
+   * or one holding {@link #LINK_SEPARATOR}. Every link key splits its value on that separator, so a
+   * link to such a record would read as links to ids that name nothing, and a reader would be shown
+   * the id whatever it may read.
+   */
+  public static void requireMintableId(String id) {
+    requireStorableId(id);
+    var at = id.indexOf(LINK_SEPARATOR);
+    if (at >= 0) {
+      throw new IllegalArgumentException(
+          "a memory id may not contain '"
+              + LINK_SEPARATOR
+              + "' (at "
+              + at
+              + "): it separates the ids a record link names");
     }
   }
 
