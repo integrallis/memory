@@ -55,6 +55,7 @@ class JournalNamedIdsTest {
 
   private static final Instant T0 = Instant.parse("2026-12-01T00:00:00Z");
   private static final String WITHHELD = Memory.WITHHELD_DETAIL;
+  private static final String WITHHELD_LEGACY = Memory.WITHHELD_LEGACY_DETAIL;
 
   private static final Embedder DISTINCT =
       new Embedder() {
@@ -212,12 +213,12 @@ class JournalNamedIdsTest {
                 });
         assertThat(seen(view, legacy))
             .as("a line from before #686, to a reader who may not read every record")
-            .hasValueSatisfying(e -> assertThat(e.detail()).isEqualTo(WITHHELD));
+            .hasValueSatisfying(e -> assertThat(e.detail()).isEqualTo(WITHHELD_LEGACY));
       }
       assertThat(seen(journal, proposalHidden)).as("about no record it reads").isEmpty();
       assertThat(seen(journal, proposalReadable)).contains(proposalReadable);
       assertThat(seen(journal, legacyPartial))
-          .hasValueSatisfying(e -> assertThat(e.detail()).isEqualTo(WITHHELD));
+          .hasValueSatisfying(e -> assertThat(e.detail()).isEqualTo(WITHHELD_LEGACY));
 
       var full = memory.journal(USER, SCOPE).orElseThrow();
       assertThat(full)
@@ -280,6 +281,49 @@ class JournalNamedIdsTest {
       }
       assertThat(memory.journal(user, team).orElseThrow())
           .anyMatch(e -> e.detail().contains("reasserts closed reading secret-r1"));
+    }
+  }
+
+  /**
+   * #701 item 5: the reassertion line is a copy of the admission line with the closed reading
+   * appended, and the copy dropped the line's agent, so under agent privacy an agent's own
+   * reassertion read as a line no agent produced.
+   */
+  @Test
+  void aReassertionKeepsTheAgentThatWroteIt() {
+    var lines = new ArrayList<AdmissionJournal.Entry>();
+    var team = MemoryScope.of("acme", "team");
+    var owner = Principal.agent("owner", "acme", "team");
+    try (var memory =
+        Memory.builder()
+            .embedder(DISTINCT)
+            .clock(java.time.Clock.fixed(T0.plusSeconds(30), java.time.ZoneOffset.UTC))
+            .build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      var text = "The launch moves to Thursday.";
+      var own = team.withAgent("owner");
+      memory.remember(
+          owner,
+          MemoryRecord.create(
+              "own-r1", own, MemoryType.SEMANTIC, text, Map.of("authority", "AGENT"), T0));
+      memory.invalidate(owner, own, "own-r1", InvalidationReason.RETRACTED);
+      memory.remember(
+          owner,
+          MemoryRecord.create(
+              "own-r2",
+              own,
+              MemoryType.SEMANTIC,
+              text,
+              Map.of("authority", "AGENT"),
+              T0.plusSeconds(60)));
+      assertThat(lines)
+          .filteredOn(e -> e.detail().contains("reasserts closed reading own-r1"))
+          .singleElement()
+          .satisfies(
+              e -> {
+                assertThat(e.recordId()).isEqualTo("own-r2");
+                assertThat(e.agent()).contains("owner");
+              });
     }
   }
 

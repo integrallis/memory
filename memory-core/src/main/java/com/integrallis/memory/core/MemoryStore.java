@@ -1193,7 +1193,7 @@ public final class MemoryStore implements AutoCloseable {
                     nextSequence(scope),
                     now,
                     segment,
-                    "(construction)",
+                    CONSTRUCTION_LINE,
                     AdmissionJournal.Outcome.CONSTRUCTED,
                     Optional.empty(),
                     Optional.empty(),
@@ -1328,7 +1328,9 @@ public final class MemoryStore implements AutoCloseable {
                   entry.predicate(),
                   entry.otherId(),
                   entry.detail() + "; reasserts closed reading " + reasserted,
-                  entry.authority())
+                  entry.authority(),
+                  entry.agent(),
+                  entry.epoch())
               .naming(union(entry.namedIds().orElse(List.of()), List.of(reasserted)));
     }
     current.record(entry);
@@ -3381,6 +3383,10 @@ public final class MemoryStore implements AutoCloseable {
             .withProvenance(turnId);
     writeWithExistingEmbedding(derived.withValidity(derived.validity().invalidate(claim)));
     commitIndexes();
+    // A turn id names a session turn, not a record (#701): the session mints it from the turn's
+    // time (WorkingMemory.withTurnIds), so namedIds lists none. A stored record a caller gave the
+    // same id is withheld as the other id from a reader that may not read it, and the detail
+    // repeats only an id the reader already reads in the derived record's own source turns.
     journalConsolidation(
         derived,
         AdmissionJournal.Outcome.RETIRED,
@@ -5843,7 +5849,7 @@ public final class MemoryStore implements AutoCloseable {
         }
         journalRevert(
             segment,
-            "(task-revert)",
+            TASK_REVERT_LINE,
             null,
             AdmissionJournal.Outcome.CONFLICT,
             null,
@@ -5860,7 +5866,7 @@ public final class MemoryStore implements AutoCloseable {
       if (refusal != null) {
         journalRevert(
             segment,
-            "(task-revert)",
+            TASK_REVERT_LINE,
             null,
             AdmissionJournal.Outcome.REFUSED,
             null,
@@ -6897,7 +6903,7 @@ public final class MemoryStore implements AutoCloseable {
                     nextSequence(scope),
                     event.recordedAt(),
                     scope.segmentKey(),
-                    "(event)",
+                    EVENT_LINE,
                     AdmissionJournal.Outcome.EVENT_NO_MATCH,
                     java.util.Optional.of(event.subject()),
                     java.util.Optional.empty(),
@@ -7595,6 +7601,32 @@ public final class MemoryStore implements AutoCloseable {
   /** The record id of the journal line an accepted proposal writes (#29). */
   public static final String PROPOSAL_LINE = "(proposal)";
 
+  /** The record id of the journal line a scope's construction writes (#55). */
+  public static final String CONSTRUCTION_LINE = "(construction)";
+
+  /** The record id of the journal line an event that closed no claim writes. */
+  public static final String EVENT_LINE = "(event)";
+
+  /** The record id of the journal line a refused or conflicting task revert writes (#293). */
+  public static final String TASK_REVERT_LINE = "(task-revert)";
+
+  /**
+   * Every record id a journal line carries that is not a record (#684): such a line's {@code
+   * otherId}, when it has one, is a task, proposal or forget preview id, or a record a read named,
+   * and none of those is a stored record by its kind. A journal read tells a purged record from
+   * these by the line's record id.
+   */
+  public static final java.util.Set<String> NON_RECORD_LINES =
+      java.util.Set.of(
+          com.integrallis.memory.core.dreaming.Generation.READ_LINE,
+          FORGET_LINE,
+          COMPACTION_LINE,
+          TASK_LINE,
+          PROPOSAL_LINE,
+          CONSTRUCTION_LINE,
+          EVENT_LINE,
+          TASK_REVERT_LINE);
+
   /**
    * The sequence a read-side line takes (review of #643): the segment's last assigned one, shared
    * rather than advanced, or 0 before any. Sequences are per segment and every reader sees the ones
@@ -7653,7 +7685,7 @@ public final class MemoryStore implements AutoCloseable {
                 readSequence(scope),
                 now,
                 scope.segmentKey(),
-                "(read)",
+                com.integrallis.memory.core.dreaming.Generation.READ_LINE,
                 outcome,
                 java.util.Optional.empty(),
                 java.util.Optional.empty(),
