@@ -58,6 +58,12 @@ public final class IdentityFields {
   public static final Set<String> ALIASES = Set.of(SCOPE, ACTING_FOR);
 
   /**
+   * The identity fields a request may name at most once, as a parameter or a body key, in the order
+   * they are checked: a list, so a request repeating two of them is told the same one every run.
+   */
+  public static final java.util.List<String> SINGLE = java.util.List.of(USER_ID, SCOPE, ACTING_FOR);
+
+  /**
    * The request attribute {@link #aliasingQuery} sets when it read a {@code scope} query parameter
    * as {@code userId}, so a route that takes neither is told about the field that was sent.
    */
@@ -137,17 +143,28 @@ public final class IdentityFields {
 
   /**
    * Refuses a request that repeats {@code userId}, {@code scope} or {@code actingFor} as a
-   * parameter: a binding reads only the first value, so a second would be dropped unread.
+   * parameter: a binding reads only the first value, so a second would be dropped unread. The
+   * refusal names the field the request repeated (#681): a {@code userId} {@link #aliasingQuery}
+   * read from a {@code scope} is reported as that {@code scope}.
    *
    * @throws Conflict for a repeated one
    */
   public static void requireSingle(HttpServletRequest request) {
-    for (var name : new String[] {USER_ID, SCOPE, ACTING_FOR}) {
+    var fromScope = request.getAttribute(QUERY_USER_ID_FROM_SCOPE) != null;
+    for (var name : SINGLE) {
+      if (fromScope && name.equals(USER_ID)) {
+        continue;
+      }
       var values = request.getParameterValues(name);
       if (values != null && values.length > 1) {
-        throw new Conflict(name + " is named more than once; name it once");
+        throw repeated(name);
       }
     }
+  }
+
+  /** The refusal of a request that names {@code name} more than once. */
+  public static Conflict repeated(String name) {
+    return new Conflict(name + " is named more than once; name it once");
   }
 
   private static String blankToNull(String value) {

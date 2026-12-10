@@ -483,15 +483,112 @@ class ScopeAndActingForHttpTest {
 
   @Test
   void aRepeatedPartitionOrActingForParameterIsRefused() throws Exception {
-    for (var query :
-        List.of(
-            "userId=alice&scope=alice&scope=ch-general",
-            "scope=alice&scope=ch-general",
-            "userId=alice&userId=ch-general",
-            "userId=alice&actingFor=tom&actingFor=priya")) {
+    // The refusal names the field the request repeated (#681): a scope read as userId is a scope.
+    var repeated = new LinkedHashMap<String, String>();
+    repeated.put("userId=alice&scope=alice&scope=ch-general", "scope");
+    repeated.put("scope=alice&scope=ch-general", "scope");
+    repeated.put("scope=alice&scope=alice", "scope");
+    repeated.put("userId=alice&userId=ch-general", "userId");
+    repeated.put("userId=alice&actingFor=tom&actingFor=priya", "actingFor");
+    for (var entry : repeated.entrySet()) {
+      var query = entry.getKey();
       var answer = send(token, "GET", "/api/v1/records?" + query, null, TOKEN);
       assertThat(answer.statusCode()).as(query + ": " + answer.body()).isEqualTo(400);
+      assertThat(answer.body())
+          .as(query)
+          .contains(entry.getValue() + " is named more than once")
+          .doesNotContain(
+              (entry.getValue().equals("userId") ? "scope" : "userId")
+                  + " is named more than once");
     }
+  }
+
+  /**
+   * #681: a JSON body that repeats {@code userId}, {@code scope} or {@code actingFor} is refused,
+   * not read last-wins: {@code {"scope":"ch-general","scope":"alice"}} was stored in alice, the
+   * value checked being the last one while a reader of the body may take the first.
+   */
+  @Test
+  void aRepeatedPartitionOrActingForBodyKeyIsRefused() throws Exception {
+    var write = "{\"memoryType\":\"semantic\",\"text\":\"Twice named.\",\"authority\":\"HUMAN\",";
+    var cases = new LinkedHashMap<String, String>();
+    cases.put(write + "\"scope\":\"ch-general\",\"scope\":\"alice\"}", "scope");
+    cases.put(write + "\"scope\":\"alice\",\"scope\":\"alice\"}", "scope");
+    cases.put(write + "\"userId\":\"ch-general\",\"userId\":\"alice\"}", "userId");
+    cases.put(
+        write + "\"userId\":\"alice\",\"actingFor\":\"tom\",\"actingFor\":\"priya\"}", "actingFor");
+    for (var entry : cases.entrySet()) {
+      var answer = sendRaw(token, "POST", "/api/v1/memories", entry.getKey(), TOKEN);
+      assertThat(answer.statusCode()).as(entry.getKey() + ": " + answer.body()).isEqualTo(400);
+      assertThat(answer.body()).contains(entry.getValue() + " is named more than once");
+    }
+    // A record body, a map body checked by its handler (the tool catalog), and a search alike.
+    var search =
+        sendRaw(
+            token,
+            "POST",
+            "/api/v1/memories/search",
+            "{\"query\":\"twice\",\"userId\":\"ch-general\",\"userId\":\"alice\"}",
+            TOKEN);
+    assertThat(search.statusCode()).as(search.body()).isEqualTo(400);
+    assertThat(search.body()).contains("userId is named more than once");
+    var tool =
+        sendRaw(
+            token,
+            "POST",
+            "/api/v1/memories/tools/memory_search",
+            "{\"query\":\"twice\",\"userId\":\"ch-general\",\"userId\":\"alice\"}",
+            TOKEN);
+    assertThat(tool.statusCode()).as(tool.body()).isEqualTo(400);
+    assertThat(tool.body()).contains("userId is named more than once");
+    // Nothing was stored in either partition.
+    for (var partition : List.of("alice", "ch-general")) {
+      var stored = send(token, "GET", "/api/v1/records?userId=" + partition, null, TOKEN);
+      assertThat(stored.body()).as(partition).doesNotContain("Twice named.");
+    }
+    // Named once, the same search is answered.
+    var once =
+        sendRaw(
+            token,
+            "POST",
+            "/api/v1/memories/search",
+            "{\"query\":\"twice\",\"userId\":\"alice\"}",
+            TOKEN);
+    assertThat(once.statusCode()).as(once.body()).isEqualTo(200);
+  }
+
+  /**
+   * #681: the tool catalog is the exception docs/rest-api.md names. Its tools keep their {@code
+   * userId} parameter (proposal section 5), so {@code scope} and {@code actingFor} are unknown
+   * fields there.
+   */
+  @Test
+  void theToolCatalogTakesNeitherScopeNorActingFor() throws Exception {
+    for (var field : List.of("scope", "actingFor")) {
+      var answer =
+          send(
+              token,
+              "POST",
+              "/api/v1/memories/tools/memory_search",
+              body("userId", "alice", field, "alice", "query", "release train"),
+              TOKEN);
+      assertThat(answer.statusCode()).as(field + ": " + answer.body()).isEqualTo(400);
+      assertThat(answer.body()).as(field).contains("unknown").contains(field);
+    }
+  }
+
+  static HttpResponse<String> sendRaw(
+      ConfigurableApplicationContext app, String method, String path, String json, String bearer)
+      throws Exception {
+    var port = ((WebServerApplicationContext) app).getWebServer().getPort();
+    return HTTP.send(
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .timeout(Duration.ofSeconds(60))
+            .header("Authorization", "Bearer " + bearer)
+            .header("Content-Type", "application/json")
+            .method(method, HttpRequest.BodyPublishers.ofString(json))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
   }
 
   @Test

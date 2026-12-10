@@ -124,10 +124,15 @@ public class QueryParametersGate implements WebMvcConfigurer {
 
   private static final String ANY = "\0any";
 
-  /** Whether the handler's {@code userId} parameter is marked {@link NamesAPrincipal}. */
+  /**
+   * Whether the handler's {@code userId} query parameter is marked {@link NamesAPrincipal}. The
+   * mark on any other parameter does not count (#681): it exempts the route from the partition
+   * checks only where it says which {@code userId} names a principal.
+   */
   static boolean namesAPrincipal(HandlerMethod method) {
     for (MethodParameter parameter : method.getMethodParameters()) {
-      if (parameter.hasParameterAnnotation(NamesAPrincipal.class)) {
+      if (parameter.hasParameterAnnotation(NamesAPrincipal.class)
+          && IdentityFields.USER_ID.equals(queryName(parameter))) {
         return true;
       }
     }
@@ -137,24 +142,35 @@ public class QueryParametersGate implements WebMvcConfigurer {
   /** The query parameter names a handler declares; {@link #ANY} when it binds the whole map. */
   static Set<String> paramsOf(HandlerMethod method) {
     var names = new TreeSet<String>();
-    var discoverer = new DefaultParameterNameDiscoverer();
     for (MethodParameter parameter : method.getMethodParameters()) {
-      var param = parameter.getParameterAnnotation(RequestParam.class);
-      if (param == null) {
+      if (!parameter.hasParameterAnnotation(RequestParam.class)) {
         continue;
       }
       if (Map.class.isAssignableFrom(parameter.getParameterType())) {
         return Set.of(ANY);
       }
-      var name = param.name().isEmpty() ? param.value() : param.name();
-      if (name.isEmpty()) {
-        parameter.initParameterNameDiscovery(discoverer);
-        name = parameter.getParameterName();
-      }
+      var name = queryName(parameter);
       if (name != null) {
         names.add(name);
       }
     }
     return Set.copyOf(names);
+  }
+
+  /**
+   * The query parameter {@code parameter} binds: its {@code @RequestParam} name or, unnamed, the
+   * Java parameter name; null when it binds none.
+   */
+  private static String queryName(MethodParameter parameter) {
+    var param = parameter.getParameterAnnotation(RequestParam.class);
+    if (param == null) {
+      return null;
+    }
+    var name = param.name().isEmpty() ? param.value() : param.name();
+    if (name.isEmpty()) {
+      parameter.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
+      name = parameter.getParameterName();
+    }
+    return name;
   }
 }

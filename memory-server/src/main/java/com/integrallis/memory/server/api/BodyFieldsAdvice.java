@@ -46,6 +46,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonToken;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -111,6 +112,7 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
       Class<? extends HttpMessageConverter<?>> converterType)
       throws IOException {
     var read = message.getBody().readAllBytes();
+    refuseRepeatedIdentity(read);
     var tree = tree(read);
     var bytes = aliasPartition(parameter, targetType, tree) ? json.writeValueAsBytes(tree) : read;
     if (isRecord(targetType)) {
@@ -441,6 +443,32 @@ public class BodyFieldsAdvice implements RequestBodyAdvice, ResponseBodyAdvice<O
     return Arrays.stream(components)
         .map(RecordComponent::getName)
         .collect(Collectors.toUnmodifiableSet());
+  }
+
+  /**
+   * Refuses a body that names {@code userId}, {@code scope} or {@code actingFor} more than once at
+   * its top level (#681). The tree keeps the last value of a repeated key, so {@code
+   * {"scope":"ch-general","scope":"alice"}} was checked and stored as alice while a reader of the
+   * body may take the first. Every body this advice reads is checked, whatever its route takes. A
+   * body that is not JSON is left to binding, which reports it.
+   */
+  private void refuseRepeatedIdentity(byte[] bytes) {
+    try (var parser = json.createParser(bytes)) {
+      if (parser.nextToken() != JsonToken.START_OBJECT) {
+        return;
+      }
+      var seen = new java.util.HashSet<String>();
+      while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+        var name = parser.currentName();
+        if (IdentityFields.SINGLE.contains(name) && !seen.add(name)) {
+          throw IdentityFields.repeated(name);
+        }
+        parser.nextToken();
+        parser.skipChildren();
+      }
+    } catch (JacksonException malformed) {
+      // Not JSON: binding refuses it with its own message.
+    }
   }
 
   /** The body as a tree; null when it is not JSON (binding reports that). */
