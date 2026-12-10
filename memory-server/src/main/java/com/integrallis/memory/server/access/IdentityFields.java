@@ -57,8 +57,11 @@ public final class IdentityFields {
   /** The fields a route that takes {@link #USER_ID} also takes. */
   public static final Set<String> ALIASES = Set.of(SCOPE, ACTING_FOR);
 
-  /** The identity fields a request may name at most once, as a parameter or a body key. */
-  public static final Set<String> SINGLE = Set.of(USER_ID, SCOPE, ACTING_FOR);
+  /**
+   * The identity fields a request may name at most once, as a parameter or a body key, in the order
+   * they are checked: a list, so a request repeating two of them is told the same one every run.
+   */
+  public static final java.util.List<String> SINGLE = java.util.List.of(USER_ID, SCOPE, ACTING_FOR);
 
   /**
    * The request attribute {@link #aliasingQuery} sets when it read a {@code scope} query parameter
