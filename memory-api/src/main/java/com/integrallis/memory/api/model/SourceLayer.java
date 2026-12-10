@@ -28,8 +28,9 @@ import java.util.Optional;
  * names the type, and it is erased with its segment. A fact extracted from it carries {@link
  * #SOURCE_ID_KEY}; when the fact's text occurs verbatim in the source it also carries {@link
  * #SOURCE_SPAN_KEY} as {@code from:to} character offsets, into the first source it cites: a fact
- * another document restates cites that one too, after it (#687). Extractors rewrite claims, so a
- * span is recorded only when it is really there, never guessed.
+ * another document restates under the same citing writer cites that one too, after it (#687).
+ * Different writers retain separate facts so each citation keeps its writer's access permissions.
+ * Extractors rewrite claims, so a span is recorded only when it is really there, never guessed.
  *
  * <p>{@link #SOURCE_ID_KEY} is a citation ({@link Derivation#CITATION_KEYS}): when the source is
  * retired, the derived-source policy ({@link DerivedSourcePolicy}) applies to every fact citing it.

@@ -4525,10 +4525,10 @@ public final class MemoryStore implements AutoCloseable {
   /**
    * The current fact {@code candidate} restates from another document (#687), or null: a held
    * memory with the candidate's claim key, type, text and agent that, like the candidate, cites a
-   * source ({@link com.integrallis.memory.api.model.SourceLayer#SOURCE_ID_KEY}). Only the citation
-   * differs, so the candidate says nothing the store does not hold except where it was said. A
-   * memory that cites no source was stated directly and is never one: a document restating it must
-   * not make it depend on that document.
+   * source ({@link com.integrallis.memory.api.model.SourceLayer#SOURCE_ID_KEY}) under the same
+   * citing writer. Only the citation differs, so the candidate says nothing the store does not hold
+   * except where it was said. A memory that cites no source was stated directly and is never one: a
+   * document restating it must not make it depend on that document.
    */
   private MemoryRecord restatedFactOf(MemoryRecord candidate, CandidateAccess access) {
     var claimKey = claimKeyOf(candidate);
@@ -4542,12 +4542,19 @@ public final class MemoryStore implements AutoCloseable {
           && record.content().equals(candidate.content())
           && record.scope().sameSegment(candidate.scope())
           && record.scope().agentId().equals(candidate.scope().agentId())
+          && sameCitationWriter(record, candidate)
           && isCurrent(record)
           && !citedSourcesOf(record).isEmpty()) {
         return record;
       }
     }
     return null;
+  }
+
+  /** A citation retains the permissions of the writer who supplied it. */
+  private static boolean sameCitationWriter(MemoryRecord held, MemoryRecord candidate) {
+    var key = com.integrallis.memory.api.provenance.EngineProvenance.CITED_AS;
+    return Objects.equals(held.metadata().get(key), candidate.metadata().get(key));
   }
 
   /** The source records {@code record} cites (#266), each once. */
@@ -4578,6 +4585,7 @@ public final class MemoryStore implements AutoCloseable {
         || !isCurrent(held)
         || citedSourcesOf(held).isEmpty()
         || !held.scope().agentId().equals(candidate.scope().agentId())
+        || !sameCitationWriter(held, candidate)
         || !com.integrallis.memory.api.provenance.Trust.of(candidate.metadata())
             .atLeast(com.integrallis.memory.api.provenance.Trust.of(held.metadata()))) {
       return false;
