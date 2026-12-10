@@ -32,6 +32,8 @@ public final class ToolAnswers {
   /** The prefix of a refusal for a call that cannot be carried out. */
   public static final String CANNOT = "Cannot do that: ";
 
+  private static final System.Logger log = System.getLogger(ToolAnswers.class.getName());
+
   private ToolAnswers() {}
 
   /** Whether a tool's answer is a refusal, which a host reports as an error result. */
@@ -40,16 +42,22 @@ public final class ToolAnswers {
   }
 
   /**
-   * A failure thrown by a tool, as the refusal it answers: a denial or a read-only attachment is
-   * {@link #NOT_PERMITTED}, anything else {@link #CANNOT}, with the exception's message or, when it
-   * has none, its class's simple name.
+   * A failure thrown by a tool, as the refusal it answers (#702): a denial is {@link
+   * #NOT_PERMITTED}, a write through a read-only attachment {@link #NOT_PERMITTED} worded for that,
+   * and anything else {@link #CANNOT}. The text is fixed for each kind: an exception's message can
+   * carry a store path, a principal id or a class name, so it is logged with the exception and
+   * never put into the tool result.
    */
   public static String ofFailure(RuntimeException failed) {
-    if (failed instanceof SecuredMemoryStore.AccessDeniedException
-        || failed instanceof SecuredMemoryStore.ReadOnlyAttachmentException) {
-      return NOT_PERMITTED + failed.getMessage();
+    if (failed instanceof SecuredMemoryStore.AccessDeniedException) {
+      log.log(System.Logger.Level.INFO, "MCP tool call denied", failed);
+      return NOT_PERMITTED + "access was denied";
     }
-    return CANNOT
-        + (failed.getMessage() == null ? failed.getClass().getSimpleName() : failed.getMessage());
+    if (failed instanceof SecuredMemoryStore.ReadOnlyAttachmentException) {
+      log.log(System.Logger.Level.INFO, "MCP tool call refused: read-only attachment", failed);
+      return NOT_PERMITTED + "this session's attachment to that scope is read-only";
+    }
+    log.log(System.Logger.Level.WARNING, "MCP tool call failed", failed);
+    return CANNOT + "the tool failed on the server";
   }
 }

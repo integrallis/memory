@@ -242,6 +242,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
   confirmed" when the server's `/api/v1/config` reports its reranker on, or does not report
   `rerank`, and leaves out `rerankOverFetch` (#682). It was skipped silently. A server that reports
   its reranker off is still not compared.
+- An MCP tool call that throws past the catalog now answers fixed text for each kind of failure
+  (#702): `Not permitted: access was denied`, `Not permitted: this session's attachment to that
+  scope is read-only`, or `Cannot do that: the tool failed on the server`. Previously the tool
+  result carried the exception's message (which can name a store path or a principal) or its class
+  name. The exception is logged instead (`ToolAnswers`, INFO for the two refusals, WARNING
+  otherwise). New tests cover a specific bind address as an allowed `Host`, and a foreign `Host`
+  without a credential under token auth getting 403 rather than 401.
+
 - memory-langchain4j tests no longer stall CI. The re-index race test ran its re-indexing thread
   in an unpaced loop that starved the claiming thread of the provider's index lock: 33 s locally,
   440 s and more on four-core runners, until jobs hit their timeouts. Re-indexing now runs in a

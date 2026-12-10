@@ -59,30 +59,82 @@ class McpUndeclaredArgumentsTest {
    * memory-mcp-server words it: a denial is {@code Not permitted: ...}, any other failure {@code
    * Cannot do that: ...}. No catalog route throws past {@code MemoryTools.guarded}, so a spec that
    * throws stands in for a host-built one.
+   *
+   * <p>The text is fixed for each kind of failure (#702): an exception's message can carry a store
+   * path, a principal id or a class name the agent has no use for, so it goes to the server's log
+   * and never into the tool result.
    */
   @Test
-  void aToolThatThrowsAnswersAsAnErrorResult() {
-    var denied =
-        McpMemoryServer.callTool(
-            throwing(
-                new com.integrallis.memory.security.SecuredMemoryStore.AccessDeniedException(
-                    com.integrallis.memory.api.security.Principal.user("jordan", "acme"),
-                    "that record")),
-            Map.of(),
-            "jordan");
-    assertThat(denied.isError()).isTrue();
-    assertThat(text(denied)).startsWith("Not permitted: ");
+  void aToolThatThrowsAnswersAsAnErrorResultWithAFixedMessagePerKind() {
+    var logged = new java.util.ArrayList<java.util.logging.LogRecord>();
+    var handler =
+        new java.util.logging.Handler() {
+          @Override
+          public void publish(java.util.logging.LogRecord record) {
+            logged.add(record);
+          }
 
-    var failed =
-        McpMemoryServer.callTool(
-            throwing(new UnsupportedOperationException("boom")), Map.of(), "jordan");
-    assertThat(failed.isError()).isTrue();
-    assertThat(text(failed)).isEqualTo("Cannot do that: boom");
+          @Override
+          public void flush() {}
 
-    var unnamed =
-        McpMemoryServer.callTool(throwing(new NullPointerException()), Map.of(), "jordan");
-    assertThat(unnamed.isError()).isTrue();
-    assertThat(text(unnamed)).isEqualTo("Cannot do that: NullPointerException");
+          @Override
+          public void close() {}
+        };
+    var logger = java.util.logging.Logger.getLogger(ToolAnswers.class.getName());
+    logger.addHandler(handler);
+    try {
+      var principal = com.integrallis.memory.api.security.Principal.user("jordan", "acme");
+      var denied =
+          McpMemoryServer.callTool(
+              throwing(
+                  new com.integrallis.memory.security.SecuredMemoryStore.AccessDeniedException(
+                      principal, "write into tenant/acme/secret-scope")),
+              Map.of(),
+              "jordan");
+      assertThat(denied.isError()).isTrue();
+      assertThat(text(denied)).isEqualTo(ToolAnswers.NOT_PERMITTED + "access was denied");
+
+      var readOnly =
+          McpMemoryServer.callTool(
+              throwing(
+                  new com.integrallis.memory.security.SecuredMemoryStore
+                      .ReadOnlyAttachmentException(
+                      principal,
+                      com.integrallis.memory.api.model.MemoryScope.of("acme", "secret-scope"))),
+              Map.of(),
+              "jordan");
+      assertThat(readOnly.isError()).isTrue();
+      assertThat(text(readOnly))
+          .isEqualTo(
+              ToolAnswers.NOT_PERMITTED + "this session's attachment to that scope is read-only");
+
+      var failed =
+          McpMemoryServer.callTool(
+              throwing(
+                  new java.io.UncheckedIOException(
+                      "/var/lib/memory/acme/segments.db: disk full", new java.io.IOException())),
+              Map.of(),
+              "jordan");
+      assertThat(failed.isError()).isTrue();
+      assertThat(text(failed)).isEqualTo(ToolAnswers.CANNOT + "the tool failed on the server");
+
+      var unnamed =
+          McpMemoryServer.callTool(throwing(new NullPointerException()), Map.of(), "jordan");
+      assertThat(unnamed.isError()).isTrue();
+      assertThat(text(unnamed)).isEqualTo(ToolAnswers.CANNOT + "the tool failed on the server");
+
+      for (var answer : List.of(denied, readOnly, failed, unnamed)) {
+        assertThat(text(answer))
+            .doesNotContain("jordan", "secret", "/var/lib", "Exception", "acme");
+      }
+      assertThat(logged)
+          .as("each failure's detail is logged")
+          .hasSize(4)
+          .allSatisfy(record -> assertThat(record.getThrown()).isNotNull());
+      assertThat(logged.get(2).getThrown().getMessage()).contains("/var/lib/memory/acme");
+    } finally {
+      logger.removeHandler(handler);
+    }
   }
 
   private static MemoryToolSpec throwing(RuntimeException failure) {
