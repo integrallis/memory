@@ -166,17 +166,18 @@ class ConfigEndpointTest {
     // that is up and reports rerank=true must really have a reranker, because asking for one it
     // cannot build refuses to construct rather than quietly degrading. Silent degradation is what
     // turned five hours of benchmark into a comparison of a baseline against itself.
-    org.junit.jupiter.api.Assumptions.assumeTrue(
-        System.getenv("OPENAI_API_KEY") == null, "only meaningful without credentials");
+    // An environment without credentials, given explicitly: the test JVM holds a dummy key (#680).
     org.assertj.core.api.Assertions.assertThatExceptionOfType(IllegalStateException.class)
         .isThrownBy(
-            () -> new com.integrallis.memory.server.rerank.OpenAiReranker("gpt-4o-mini-2024-07-18"))
+            () ->
+                new com.integrallis.memory.server.rerank.OpenAiReranker(
+                    "gpt-4o-mini-2024-07-18", java.util.Map.of()))
         .withMessageContaining("OPENAI_API_KEY");
     org.assertj.core.api.Assertions.assertThatExceptionOfType(IllegalStateException.class)
         .isThrownBy(
             () ->
                 new com.integrallis.memory.server.consolidation.OpenAiSummarizer(
-                    "gpt-4o-mini-2024-07-18"))
+                    "gpt-4o-mini-2024-07-18", java.util.Map.of()))
         .withMessageContaining("OPENAI_API_KEY");
   }
 

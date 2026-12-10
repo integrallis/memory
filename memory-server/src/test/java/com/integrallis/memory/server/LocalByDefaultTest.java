@@ -58,6 +58,12 @@ class LocalByDefaultTest {
   /** When set, every local chat call fails, as a local model that cannot answer does. */
   static volatile boolean localChatFails;
 
+  /** When set, opening any local model fails, as a model whose weights cannot load does (#680). */
+  static volatile boolean localOpenFails;
+
+  /** Every request that reached the hosted seam, recorded before it fails the test (#680). */
+  static final List<String> HOSTED_ASKED = new CopyOnWriteArrayList<>();
+
   /** A stub for every local model, and a hosted seam that fails the test if it is reached. */
   @TestConfiguration
   public static class LocalStubs {
@@ -80,6 +86,7 @@ class LocalByDefaultTest {
       @Override
       public ChatModel chat(String configured) {
         OPENED.add(configured);
+        failToOpen(configured);
         return new ChatModel() {
           @Override
           public String id() {
@@ -104,26 +111,36 @@ class LocalByDefaultTest {
       @Override
       public Reranker reranker(String configured) {
         OPENED.add(configured);
+        failToOpen(configured);
         return (query, documents) ->
             java.util.stream.IntStream.range(0, documents.size()).boxed().toList();
       }
     };
   }
 
+  private static void failToOpen(String configured) {
+    if (localOpenFails) {
+      throw new IllegalStateException("local model failed to open: " + configured);
+    }
+  }
+
   static HostedModels failingHosted() {
     return new HostedModels() {
       @Override
       public FactExtractor factExtractor(String model, PredicateResolver resolver) {
+        HOSTED_ASKED.add("extractor " + model);
         throw new AssertionError("a hosted extractor was requested for " + model);
       }
 
       @Override
       public Summarizer summarizer(String model) {
+        HOSTED_ASKED.add("summarizer " + model);
         throw new AssertionError("a hosted summarizer was requested for " + model);
       }
 
       @Override
       public Reranker reranker(String model) {
+        HOSTED_ASKED.add("reranker " + model);
         throw new AssertionError("a hosted reranker was requested for " + model);
       }
     };
@@ -132,7 +149,9 @@ class LocalByDefaultTest {
   @BeforeEach
   void reset() {
     OPENED.clear();
+    HOSTED_ASKED.clear();
     localChatFails = false;
+    localOpenFails = false;
   }
 
   private static ConfigurableApplicationContext boot(String... properties) {
@@ -250,6 +269,74 @@ class LocalByDefaultTest {
               failOnError)
           .isEqualTo(before);
     }
+  }
+
+  /**
+   * #680: a local fact model that fails to open stops the boot with its own failure; the hosted
+   * seam is never asked, and no hosted client is constructed. Hosted keys are in the test JVM's
+   * environment, so a fallback gated on one would run here.
+   */
+  @Test
+  void aLocalFactModelThatFailsToOpenStopsTheBootAndNeverReachesAHostedProvider() {
+    localOpenFails = true;
+    var before = HostedModels.constructed();
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> boot("--memory.server.facts.enabled=true").close())
+        .rootCause()
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("local model failed to open: " + StageModels.DEFAULT_FACTS);
+    assertThat(OPENED).containsExactly(StageModels.DEFAULT_FACTS);
+    assertThat(HOSTED_ASKED).as("requests that reached the hosted seam").isEmpty();
+    assertThat(HostedModels.constructed())
+        .as("hosted clients constructed after the local fact model failed to open")
+        .isEqualTo(before);
+  }
+
+  /**
+   * #680, the summarizer and reranker stages: their factory methods and consolidation's fallback,
+   * driven directly as the default-configuration test drives them, each fail with the local model's
+   * own failure and never ask the hosted seam.
+   */
+  @Test
+  void aLocalSummarizerOrRerankerThatFailsToOpenNeverReachesAHostedProvider() {
+    localOpenFails = true;
+    var before = HostedModels.constructed();
+    var defaults = StageModels.defaults();
+    var wiring = new MemoryServerConfig();
+    var local = stubLocalModels();
+    var hosted = failingHosted();
+    var none = new StaticListableBeanFactory();
+    var failures =
+        java.util.Map.<String, org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+            "summarizerFor",
+            () -> MemoryServerConfig.summarizerFor(defaults.summarizer(), local, hosted),
+            "summarizer bean",
+            () -> wiring.summarizer(defaults, local, hosted),
+            "reranker bean",
+            () -> wiring.reranker(defaults, local, hosted),
+            "consolidation fallback",
+            () ->
+                new ConsolidationService(
+                    none.getBeanProvider(com.integrallis.memory.facade.Memory.class),
+                    none.getBeanProvider(Summarizer.class),
+                    true,
+                    8,
+                    6,
+                    "arrival",
+                    "",
+                    defaults,
+                    local,
+                    hosted));
+    failures.forEach(
+        (path, call) ->
+            org.assertj.core.api.Assertions.assertThatThrownBy(call)
+                .as(path)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageStartingWith("local model failed to open: "));
+    assertThat(HOSTED_ASKED).as("requests that reached the hosted seam").isEmpty();
+    assertThat(HostedModels.constructed())
+        .as("hosted clients constructed after a local model failed to open")
+        .isEqualTo(before);
   }
 
   @Test
