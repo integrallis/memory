@@ -3182,6 +3182,12 @@ public final class Memory implements AutoCloseable {
   static final String WITHHELD_LEGACY_EVIDENCE = "evidence withheld: item predates namedIds";
 
   /**
+   * What a resolved item's reason says to a reader the item is redacted for (#703): the reason is
+   * its resolver's own words, which may name any record the resolver reads.
+   */
+  static final String WITHHELD_REASON = "reason withheld: item names a record you cannot read";
+
+  /**
    * A review item as {@code who} may be shown it (#685): the ids in its {@code derivedFrom} that
    * name a stored record the caller may not read are left out, as {@link
    * SecuredMemoryStore#shownTo} leaves them out of a record's id-valued metadata, and when its
@@ -3189,7 +3195,8 @@ public final class Memory implements AutoCloseable {
    * replaced whole by {@link #WITHHELD_EVIDENCE}. The evidence text is never read. An item raised
    * before {@code namedIds} existed does not say what its evidence names, so its evidence is shown
    * as written only to a reader of every record in the segment, and replaced by {@link
-   * #WITHHELD_LEGACY_EVIDENCE} for any other.
+   * #WITHHELD_LEGACY_EVIDENCE} for any other. A resolved item redacted either way shows its
+   * resolution's reason as {@link #WITHHELD_REASON} (#703).
    */
   private com.integrallis.memory.api.review.ReviewItem shownItem(
       Principal who,
@@ -3210,6 +3217,16 @@ public final class Memory implements AutoCloseable {
     if (derivedFrom.size() == item.derivedFrom().size() && !withheld) {
       return item;
     }
+    // The resolver's reason is its own words and may name what the item names (#703), so it is
+    // withheld from every reader the item is redacted for.
+    var resolution =
+        item.resolution()
+            .map(
+                r ->
+                    r.reason().isBlank()
+                        ? r
+                        : new com.integrallis.memory.api.review.ReviewResolution(
+                            r.action(), r.by(), r.authority(), r.at(), WITHHELD_REASON));
     return new com.integrallis.memory.api.review.ReviewItem(
         item.id(),
         item.segment(),
@@ -3220,7 +3237,7 @@ public final class Memory implements AutoCloseable {
         !withheld ? item.evidence() : legacy ? WITHHELD_LEGACY_EVIDENCE : WITHHELD_EVIDENCE,
         item.status(),
         item.createdAt(),
-        item.resolution(),
+        resolution,
         item.namedIds().map(ids -> ids.stream().filter(hidden.negate()).toList()));
   }
 
