@@ -40,7 +40,7 @@ import tools.jackson.databind.ObjectMapper;
  * {@code facts/a,b.md} became the record {@code facts/a,b--<hex>}; a planner's private version of
  * it superseded the shared one, and the shared record showed the planner's private id under {@code
  * supersededBy} to an agent that may not read it. A record id may not contain ',' any more: the
- * import refuses the bundle, naming the concept, so no such id is minted and none is shown.
+ * import fails that concept, so no such id is minted and none is shown.
  */
 @SpringBootTest(
     properties = {
@@ -82,24 +82,30 @@ class CommaInRecordIdHttpTest {
           .as("the coder must not see the planner's private id")
           .doesNotContain(privateId);
     }
-    // The rule: the bundle is refused for the concept whose id holds the link separator, and
-    // nothing is stored for either import.
+    // The rule: the concept whose record id would hold the link separator fails on its own, as
+    // the library's import reports it; nothing is stored for either import.
     for (var report : new JsonNode[] {shared, planner}) {
-      assertThat(report.path("success").asBoolean()).as("%s", report).isFalse();
-      assertThat(report.path("error").asString()).as("%s", report).contains("facts/a,b.md", "','");
-      assertThat(recordIdOf(report)).as("no record is stored: %s", report).isEmpty();
+      var item = itemOf(report);
+      assertThat(item.path("outcome").asString()).as("%s", report).isEqualTo("FAILED");
+      assertThat(item.path("detail").asString()).as("%s", report).contains("','");
+      assertThat(item.path("recordId").asString()).as("no record is stored: %s", report).isEmpty();
     }
     assertThat(listed).as("nothing under the comma id is stored").doesNotContain("a,b--");
   }
 
   /** The id the import report names for the concept {@code facts/a,b}, or empty. */
   private static String recordIdOf(JsonNode report) {
+    return itemOf(report).path("recordId").asString();
+  }
+
+  /** The import report's item for the concept {@code facts/a,b}. */
+  private static JsonNode itemOf(JsonNode report) {
     for (var item : report.path("data").path("items")) {
       if (item.path("conceptId").asString().equals("facts/a,b")) {
-        return item.path("recordId").asString();
+        return item;
       }
     }
-    return "";
+    throw new AssertionError("no report item for facts/a,b: " + report);
   }
 
   /** Imports {@code facts/a,b.md} with {@code text}; the import's response body. */

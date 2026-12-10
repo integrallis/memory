@@ -161,6 +161,18 @@ public final class MemoryStore implements AutoCloseable {
   private boolean segmentsByIdLoaded;
 
   /**
+   * Segment key to the stored ids in it that hold {@link #LINK_SEPARATOR} (#696): records stored
+   * before such ids were refused, and versions derived from them ({@link #inheritsSeparator}). A
+   * link naming one must read it as one id ({@link #linkedIds}). Filled from the document store's
+   * keys on first use, then kept by every write and erasure.
+   */
+  private final java.util.Map<String, java.util.Set<String>> separatorIdsBySegment =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /** Whether {@link #separatorIdsBySegment} has been filled from the document store's keys. */
+  private volatile boolean separatorIdsLoaded;
+
+  /**
    * Source id to the ids of the records whose {@code derivedFrom} names it (#267), keyed by segment
    * like the lookups above, so a retirement finds what was derived from it without a scan. Additive
    * like them: a stale entry is checked against the decoded record.
@@ -1946,6 +1958,12 @@ public final class MemoryStore implements AutoCloseable {
                   });
         }
         removed.forEach(id -> ownerById.remove(segmentKey + KEY_SEPARATOR + id));
+        separatorIdsBySegment.computeIfPresent(
+            segmentKey,
+            (unused, ids) -> {
+              ids.removeAll(removed);
+              return ids.isEmpty() ? null : ids;
+            });
         removed.forEach(
             id ->
                 segmentsById.computeIfPresent(
@@ -10816,10 +10834,9 @@ public final class MemoryStore implements AutoCloseable {
     requireDerivationWithinSegment(record, access);
     requireOwnedSupersessionMarker(record);
     var key = keyOf(record.scope(), record.id());
-    // #696: a new id may not hold the link separator. A record stored under one before the rule
-    // keeps its id, so every path that rewrites it still can.
+    // #696: a new id may not hold the link separator, except one it inherits (requireMintableId).
     if (record.id().indexOf(LINK_SEPARATOR) >= 0 && documents.get(key).isEmpty()) {
-      requireMintableId(record.id());
+      requireMintableId(record.scope(), record.id());
     }
     // A write over a stored record meets the claim limit as a rewrite does (#503). A new record is
     // not checked: it brings its claims with it (an import), and adding none to a stored one.
@@ -10885,13 +10902,24 @@ public final class MemoryStore implements AutoCloseable {
   public static final char LINK_SEPARATOR = ',';
 
   /**
-   * Refuses an id no new record may be stored under (#696): one {@link #requireStorableId} refuses,
-   * or one holding {@link #LINK_SEPARATOR}. Every link key splits its value on that separator, so a
-   * link to such a record would read as links to ids that name nothing, and a reader would be shown
-   * the id whatever it may read.
+   * Refuses an id no new record of {@code scope}'s segment may be stored under (#696): one {@link
+   * #requireStorableId} refuses, or one holding {@link #LINK_SEPARATOR} that it does not inherit.
+   * Every link key splits its value on that separator, so a link to such a record would read as
+   * links to ids that name nothing, and a reader would be shown the id whatever it may read. A
+   * separator is inherited when a record stored before such ids were refused shares the id's text
+   * up to its last separator: a version derived from it (a task revert's {@code <id>~<revert>}, a
+   * projection edit's reading, a re-import of its concept). Such an id is then read whole in links,
+   * as its original is ({@link #linkedIds}).
    */
-  public static void requireMintableId(String id) {
+  public void requireMintableId(MemoryScope scope, String id) {
     requireStorableId(id);
+    if (id.indexOf(LINK_SEPARATOR) < 0 || inheritsSeparator(scope, id)) {
+      return;
+    }
+    refuseSeparator(id);
+  }
+
+  private static void refuseSeparator(String id) {
     var at = id.indexOf(LINK_SEPARATOR);
     if (at >= 0) {
       throw new IllegalArgumentException(
@@ -10901,6 +10929,73 @@ public final class MemoryStore implements AutoCloseable {
               + at
               + "): it separates the ids a record link names");
     }
+  }
+
+  /**
+   * Whether a stored id of {@code scope}'s segment holding {@link #LINK_SEPARATOR} shares {@code
+   * id}'s text up to and including its last separator (#696).
+   */
+  private boolean inheritsSeparator(MemoryScope scope, String id) {
+    var stem = id.substring(0, id.lastIndexOf(LINK_SEPARATOR) + 1);
+    for (var stored : separatorIdsOf(scope)) {
+      if (stored.startsWith(stem)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** The stored ids of {@code scope}'s segment that hold {@link #LINK_SEPARATOR} (#696). */
+  private java.util.Set<String> separatorIdsOf(MemoryScope scope) {
+    if (!separatorIdsLoaded) {
+      synchronized (writeLock) {
+        if (!separatorIdsLoaded) {
+          for (var key : rawDocuments.keysWithPrefix(RECORD_KEY_PREFIX)) {
+            var rest = key.substring(RECORD_KEY_PREFIX.length());
+            var holder = segmentKeyOf(rest);
+            if (holder != null && rest.indexOf(LINK_SEPARATOR, holder.length() + 1) >= 0) {
+              separatorIdsBySegment
+                  .computeIfAbsent(holder, k -> newIdSet())
+                  .add(rest.substring(holder.length() + 1));
+            }
+          }
+          separatorIdsLoaded = true;
+        }
+      }
+    }
+    return separatorIdsBySegment.getOrDefault(scope.segmentKey(), java.util.Set.of());
+  }
+
+  /**
+   * The entries of a record link value in {@code scope} (#696), in order, each stripped and blanks
+   * kept as empty strings: the value split on {@link #LINK_SEPARATOR}, except that a run of entries
+   * that together spell a stored id holding the separator is that one id (the longest such run
+   * wins). Without this a record stored under such an id before they were refused is read as ids
+   * that name nothing.
+   */
+  public List<String> linkedIds(MemoryScope scope, String value) {
+    Objects.requireNonNull(scope, "scope");
+    var parts = Objects.requireNonNull(value, "value").split(String.valueOf(LINK_SEPARATOR), -1);
+    var whole = parts.length > 1 ? separatorIdsOf(scope) : java.util.Set.<String>of();
+    var out = new ArrayList<String>(parts.length);
+    for (var i = 0; i < parts.length; ) {
+      var end = i + 1;
+      String joined = null;
+      for (var stored : whole) {
+        var span = stored.split(String.valueOf(LINK_SEPARATOR), -1).length;
+        if (i + span > end
+            && i + span <= parts.length
+            && String.join(String.valueOf(LINK_SEPARATOR), List.of(parts).subList(i, i + span))
+                .strip()
+                .equals(stored)) {
+          end = i + span;
+          joined = stored;
+        }
+      }
+      out.add(joined != null ? joined : parts[i].strip());
+      i = end;
+    }
+    return List.copyOf(out);
   }
 
   /**
@@ -11051,6 +11146,9 @@ public final class MemoryStore implements AutoCloseable {
       ownerById.put(segment + KEY_SEPARATOR + record.id(), record.scope().agentId().orElse(""));
     }
     segmentsById.computeIfAbsent(record.id(), k -> newIdSet()).add(segment);
+    if (record.id().indexOf(LINK_SEPARATOR) >= 0) {
+      separatorIdsBySegment.computeIfAbsent(segment, k -> newIdSet()).add(record.id());
+    }
     for (var sourceId : com.integrallis.memory.api.model.Derivation.sourceIdsOf(record)) {
       idsByDerivedSource
           .computeIfAbsent(segment + KEY_SEPARATOR + sourceId, k -> newIdSet())

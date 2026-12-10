@@ -321,8 +321,6 @@ public final class OkfBundle {
   public static Concept parseConcept(String rel, String content) {
     content = normalizeLineEndings(content);
     var id = rel.endsWith(".md") ? rel.substring(0, rel.length() - 3) : rel;
-    // The concept id is the stem of every record id it is imported under (#696).
-    com.integrallis.memory.core.MemoryStore.requireMintableId(id);
     var fm = extractFrontmatter(content);
     if (fm == null) {
       return new Concept(
