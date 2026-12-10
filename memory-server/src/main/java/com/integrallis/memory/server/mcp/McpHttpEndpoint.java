@@ -285,7 +285,7 @@ public final class McpHttpEndpoint extends HttpServlet {
           return;
         }
         if (RequestCheck.ignored(McpJsonDefaults.getMapper(), body)) {
-          // Accepted and ignored (#705, owner decision): this server uses no roots.
+          // Accepted and ignored (#705, owner decision): see RequestCheck.ignored.
           response.setStatus(HttpServletResponse.SC_ACCEPTED);
           response.setContentLength(0);
           return;

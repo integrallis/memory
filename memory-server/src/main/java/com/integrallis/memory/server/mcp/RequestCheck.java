@@ -17,6 +17,7 @@ package com.integrallis.memory.server.mcp;
 
 import static java.util.Map.entry;
 
+import com.integrallis.memory.mcp.LogText;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.io.IOException;
@@ -42,10 +43,14 @@ import org.slf4j.LoggerFactory;
  *       params} for every listed method but the paginated lists (#705): the SDK hands its handler
  *       {@code null}, which fails (an {@code initialize} without {@code params} answered 500). Only
  *       a list's {@code params} are optional, their one field being the cursor;
- *   <li>a {@code notifications/roots/list_changed} inside a batch with other messages: {@code
- *       -32601}. The SDK answers it by asking the client for its roots, a request this server
- *       cannot send, and answered 500. Sent on its own it is no mistake: {@link #ignored} accepts
- *       it and the endpoint answers 202 without the SDK reading it (#705, owner decision);
+ *   <li>a notification other than {@code notifications/initialized}: {@code -32601}. The SDK
+ *       handles no other, and logs one it does not handle whole, as written. Sent on its own, a
+ *       roots change, a cancellation or a progress report is no mistake: {@link #ignored} accepts
+ *       it and the endpoint answers 202 without the SDK reading it (#705, owner decision); inside a
+ *       batch with other messages it is refused;
+ *   <li>an id, or any text of an {@code initialize}'s params (the client's name and version, its
+ *       capabilities), that contains a control character or a line separator: {@code -32600} and
+ *       {@code -32602}. The SDK logs both as written (#705 review);
  *   <li>a response ({@code result} or {@code error} and no {@code method}): {@code -32600}. A
  *       response answers a request the server sent, and this server sends none: its transport sends
  *       no keep-alive ping ({@code McpHttpEndpoint} builds it with no keep-alive interval), and no
@@ -57,7 +62,8 @@ import org.slf4j.LoggerFactory;
  * a body passing here is one the SDK can read. A method not listed has no {@code params} type to
  * check beyond being an object.
  *
- * <p>Caller text reaches the log only escaped ({@link LogText}), so a body cannot forge a log line.
+ * <p>Caller text reaches this class's log only escaped ({@link LogText}), so a body cannot forge a
+ * log line here, and the two refusals above keep it from the SDK's.
  */
 final class RequestCheck {
 
@@ -82,13 +88,28 @@ final class RequestCheck {
           entry(McpSchema.METHOD_COMPLETION_COMPLETE, McpSchema.CompleteRequest.class),
           entry(McpSchema.METHOD_LOGGING_SET_LEVEL, McpSchema.SetLevelRequest.class));
 
+  /** The one notification the SDK's server handles itself. */
+  private static final java.util.Set<String> HANDLED =
+      java.util.Set.of(McpSchema.METHOD_NOTIFICATION_INITIALIZED);
+
+  /**
+   * Notifications a client may send that this server accepts and does nothing with (#705): a
+   * changed roots list (this server uses no roots; the SDK would ask the client for the new list, a
+   * request this server cannot send, and answer 500), a cancellation and a progress report (the SDK
+   * has no handler for either and would log the whole notification, the caller's text in it, as a
+   * warning).
+   */
+  private static final java.util.Set<String> IGNORED =
+      java.util.Set.of(
+          McpSchema.METHOD_NOTIFICATION_ROOTS_LIST_CHANGED,
+          "notifications/cancelled",
+          McpSchema.METHOD_NOTIFICATION_PROGRESS);
+
   private RequestCheck() {}
 
   /**
-   * Whether {@code body} is only {@code notifications/roots/list_changed} notifications (#705): a
-   * client that offers roots says its list changed, and this server, which uses no roots, accepts
-   * that and does nothing. The SDK would ask the client for the new list, a request this server
-   * cannot send, and answer 500.
+   * Whether {@code body} is only notifications this server accepts and ignores ({@link #IGNORED}):
+   * the endpoint answers 202 without the SDK reading it.
    */
   static boolean ignored(McpJsonMapper json, byte[] body) {
     Object parsed;
@@ -98,17 +119,38 @@ final class RequestCheck {
       return false;
     }
     if (parsed instanceof Map<?, ?> message) {
-      return rootsChanged(message);
+      return ignorable(message);
     }
     return parsed instanceof List<?> batch
         && !batch.isEmpty()
-        && batch.stream().allMatch(each -> each instanceof Map<?, ?> m && rootsChanged(m));
+        && batch.stream().allMatch(each -> each instanceof Map<?, ?> m && ignorable(m));
   }
 
-  /** A roots-changed notification: that method and no id. */
-  private static boolean rootsChanged(Map<?, ?> message) {
-    return McpSchema.METHOD_NOTIFICATION_ROOTS_LIST_CHANGED.equals(message.get("method"))
+  /** One of the {@link #IGNORED} notifications: that method and no id. */
+  private static boolean ignorable(Map<?, ?> message) {
+    return message.get("method") instanceof String method
+        && IGNORED.contains(method)
         && !message.containsKey("id");
+  }
+
+  /**
+   * Whether {@code value}, or any text inside it (a map's keys and values, a list's items),
+   * contains a character that breaks a log line: a control character or a Unicode line or paragraph
+   * separator.
+   */
+  private static boolean breaksLines(Object value) {
+    if (value instanceof String text) {
+      return text.chars()
+          .anyMatch(c -> Character.isISOControl(c) || c == '\u2028' || c == '\u2029');
+    }
+    if (value instanceof Map<?, ?> map) {
+      return map.entrySet().stream()
+          .anyMatch(e -> breaksLines(e.getKey()) || breaksLines(e.getValue()));
+    }
+    if (value instanceof List<?> list) {
+      return list.stream().anyMatch(RequestCheck::breaksLines);
+    }
+    return false;
   }
 
   /** Why {@code body} is refused, or empty when the SDK may read it. */
@@ -142,6 +184,13 @@ final class RequestCheck {
 
   /** The code one message is refused with, or empty. */
   private static Optional<Integer> check(McpJsonMapper json, Map<?, ?> message) {
+    // The SDK logs a request's id when its handler fails, and the whole initialize request (the
+    // client's name, version and capabilities) when a session opens, each as written (#705
+    // review): text that would break the line is refused before it gets there.
+    if (breaksLines(message.get("id"))) {
+      log.info("MCP over HTTP: refused an id that breaks a log line");
+      return Optional.of(McpSchema.ErrorCodes.INVALID_REQUEST);
+    }
     var method = message.get("method");
     if (method == null) {
       if (isResponse(message)) {
@@ -156,11 +205,19 @@ final class RequestCheck {
     if (!(method instanceof String name)) {
       return Optional.of(McpSchema.ErrorCodes.INVALID_REQUEST);
     }
-    if (McpSchema.METHOD_NOTIFICATION_ROOTS_LIST_CHANGED.equals(name)) {
-      log.info("MCP over HTTP: refused {} in a batch; this server asks no client for roots", name);
+    if (!message.containsKey("id") && !HANDLED.contains(name)) {
+      // A notification the SDK does not handle (it would log the whole notification as written),
+      // or an ignored one inside a batch with other messages, which cannot all be answered 202.
+      log.info(
+          "MCP over HTTP: refused the notification {}",
+          IGNORED.contains(name) ? name + " in a batch" : LogText.escaped(name));
       return Optional.of(McpSchema.ErrorCodes.METHOD_NOT_FOUND);
     }
     var params = message.get("params");
+    if (McpSchema.METHOD_INITIALIZE.equals(name) && breaksLines(params)) {
+      log.info("MCP over HTTP: refused an initialize whose text breaks a log line");
+      return Optional.of(McpSchema.ErrorCodes.INVALID_PARAMS);
+    }
     var type = PARAMS.get(name);
     if (params == null) {
       if (type != null && type != McpSchema.PaginatedRequest.class) {
@@ -195,7 +252,7 @@ final class RequestCheck {
    * a request of the server's and not the caller's, answers as no id.
    */
   private static Object idOf(Map<?, ?> message) {
-    if (isResponse(message)) {
+    if (isResponse(message) || breaksLines(message.get("id"))) {
       return null;
     }
     var id = message.get("id");

@@ -15,6 +15,7 @@
  */
 package com.integrallis.memory.server.mcp;
 
+import com.integrallis.memory.mcp.LogText;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.TypeRef;
 import io.modelcontextprotocol.spec.McpError;

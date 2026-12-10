@@ -144,9 +144,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
   with `-32602`, and a JSON-RPC response, which can only answer a request the server sent (it sends
   none), is refused 400 with `-32600`. `notifications/roots/list_changed`, which the SDK answered by
   asking the client for roots, is accepted with 202 and ignored, since the server uses no roots
-  (owner decision); inside a batch with other messages it is refused 400 with `-32601`. Caller text in the endpoint's log lines
-  (`RequestCheck`, `ErrorBodies`) now has its control characters and line separators escaped, so a
-  request id, tool name or body cannot forge a log line.
+  (owner decision), and so are `notifications/cancelled` and `notifications/progress`; inside a
+  batch with other messages each is refused 400 with `-32601`. Any other notification but
+  `notifications/initialized` is refused 400 with `-32601`, and so is a request id (`-32600`) or
+  any text of an `initialize`'s params (`-32602`, the client's name, version and capabilities)
+  containing a control character or line separator: the MCP SDK logs each of these as written.
+  Caller text in the endpoint's own log lines (`RequestCheck`, `ErrorBodies`) has its control
+  characters and line separators escaped, so a request id, tool name or body cannot forge a log
+  line (`LogText`, a public class in memory-mcp).
 
 - MCP over HTTP error bodies carry only the JSON-RPC code and that code's fixed message (#688).
   Previously they carried the SDK's internal detail:

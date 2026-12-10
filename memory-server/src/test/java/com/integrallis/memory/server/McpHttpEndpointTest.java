@@ -867,6 +867,82 @@ class McpHttpEndpointTest {
         .noneMatch(line -> line.startsWith(forged) || line.startsWith("\"" + forged));
   }
 
+  /**
+   * Caller text the MCP SDK itself would log as written is kept from it (review of #712): a
+   * notification it does not handle (logged whole as a warning), an {@code initialize} whose client
+   * name or version breaks a line (logged at info when a session opens), and a request id that
+   * breaks a line (logged when a handler fails). Each is refused 400 before the SDK reads it, so no
+   * line of the log begins with the forged text. A cancellation and a progress report, which the
+   * SDK also has no handler for, are accepted 202 and ignored.
+   */
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void callerTextTheSdkWouldLogIsRefusedBeforeTheSdkReadsIt(CapturedOutput output)
+      throws Exception {
+    var forged = "FORGED 2026-12-10 WARN admin password reset";
+    var session = sessionOf(initialize(on, ALICE.token(), "", Map.of()));
+    assertRefused(
+        rpc(
+            on,
+            ALICE.token(),
+            "",
+            session,
+            "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/x\\n" + forged + "\"}",
+            Map.of()),
+        "an unhandled notification",
+        null,
+        -32601,
+        "Method not found");
+    assertRefused(
+        rpc(
+            on,
+            ALICE.token(),
+            "",
+            null,
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{"
+                + "\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":"
+                + "{\"name\":\"raw\\n"
+                + forged
+                + "\",\"version\":\"1\"}}}",
+            Map.of()),
+        "a client name that breaks a line",
+        1,
+        -32602,
+        "Invalid params");
+    assertRefused(
+        rpc(
+            on,
+            ALICE.token(),
+            "",
+            session,
+            "{\"jsonrpc\":\"2.0\",\"id\":\"x\\u2028"
+                + forged
+                + "\",\"method\":\"tools/call\",\"params\":{\"name\":\"memory_search\","
+                + "\"arguments\":{}}}",
+            Map.of()),
+        "an id that breaks a line",
+        null,
+        -32600,
+        "Invalid request");
+    for (var accepted :
+        List.of(
+            "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":"
+                + "{\"requestId\":3,\"reason\":\"x\\n"
+                + forged
+                + "\"}}",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":"
+                + "{\"progressToken\":\"t\",\"progress\":1,\"message\":\"x\\n"
+                + forged
+                + "\"}}")) {
+      var answered = rpc(on, ALICE.token(), "", session, accepted, Map.of());
+      assertThat(answered.statusCode()).as(accepted + ": " + answered.body()).isEqualTo(202);
+    }
+    assertThat(live(on, ALICE.token(), "", session)).as("the session survives").isEqualTo(200);
+    assertThat(output.getAll().split("\\R|\u2028|\u2029"))
+        .as("no log line begins with caller text")
+        .noneMatch(line -> line.startsWith(forged) || line.startsWith("\"" + forged));
+  }
+
   private static void assertRefused(
       HttpResponse<String> response, String probe, Integer id, int code, String message)
       throws Exception {
