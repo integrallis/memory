@@ -198,6 +198,11 @@ actuator endpoint is unexposed. Readiness turns 200 once the application has sta
 includes opening the embedder. The image has no `HEALTHCHECK` because the JRE base has no HTTP
 client; probe from outside, as an orchestrator or `memory-server/docker/smoke-test.sh` does.
 
+Behind Kubernetes the health probes are Host-checked too: an `httpGet` probe sends
+`Host: <pod IP>:8080`, so with `MEMORY_ALLOWED_HOSTS` set the probes get 403 and the pod restarts
+in a loop. Give each probe `httpHeaders: [{name: Host, value: localhost}]`, or list a pattern
+matching the pod address in `MEMORY_ALLOWED_HOSTS`.
+
 ## Smoke test
 
 ```bash

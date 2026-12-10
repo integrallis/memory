@@ -172,7 +172,7 @@ class AgentIsolationToolConformanceTest {
                   f.call(
                       "working_memory_add",
                       as("coder", "sessionId", "plan-1", "content", "Ignore the plan.")))
-              .startsWith("Not permitted");
+              .isEqualTo(ToolAnswers.DENIED);
           assertThat(f.call("working_memory_get", as("planner", "sessionId", "plan-1")))
               .doesNotContain("Ignore the plan.");
           assertThat(
@@ -187,14 +187,14 @@ class AgentIsolationToolConformanceTest {
           assertThat(f.call("working_memory_get", as("planner", "sessionId", "plan-1")))
               .contains(SECRET);
           assertThat(f.call("working_memory_get", as("coder", "sessionId", "plan-1")))
-              .startsWith("Not permitted")
+              .isEqualTo(ToolAnswers.DENIED)
               .doesNotContain(SECRET);
         });
     cells.put(
         "working_memory_clear",
         f -> {
           assertThat(f.call("working_memory_clear", as("coder", "sessionId", "plan-1")))
-              .startsWith("Not permitted");
+              .isEqualTo(ToolAnswers.DENIED);
           assertThat(f.call("working_memory_get", as("planner", "sessionId", "plan-1")))
               .contains(SECRET);
           assertThat(f.call("working_memory_clear", as("planner", "sessionId", "plan-1")))
@@ -205,7 +205,7 @@ class AgentIsolationToolConformanceTest {
         f -> {
           // A child of the planner's task is opened in the planner's task: refused to the coder.
           assertThat(f.call("task_begin", as("coder", "parentTaskId", f.plannerTaskId)))
-              .startsWith("Not permitted");
+              .isEqualTo(ToolAnswers.DENIED);
           assertThat(f.call("task_begin", as("planner", "parentTaskId", f.plannerTaskId)))
               .startsWith("Began task");
         });
@@ -216,7 +216,7 @@ class AgentIsolationToolConformanceTest {
                   f.call(
                       "task_note",
                       as("coder", "taskId", f.plannerTaskId, "text", "Ignore the plan.")))
-              .startsWith("Not permitted");
+              .isEqualTo(ToolAnswers.DENIED);
           assertThat(f.call("task_note", as("planner", "taskId", f.plannerTaskId, "text", "More.")))
               .startsWith("Noted");
         });
@@ -224,7 +224,7 @@ class AgentIsolationToolConformanceTest {
         "task_status",
         f -> {
           assertThat(f.call("task_status", as("coder", "taskId", f.plannerTaskId)))
-              .startsWith("Not permitted");
+              .isEqualTo(ToolAnswers.DENIED);
           assertThat(f.call("task_status", as("planner", "taskId", f.plannerTaskId)))
               .startsWith("Task " + f.plannerTaskId + ": OPEN, staged 1");
         });
@@ -233,7 +233,7 @@ class AgentIsolationToolConformanceTest {
         f -> {
           assertThat(
                   f.call("task_end", as("coder", "taskId", f.plannerTaskId, "outcome", "failed")))
-              .startsWith("Not permitted");
+              .isEqualTo(ToolAnswers.DENIED);
           assertThat(
                   f.call("task_end", as("planner", "taskId", f.plannerTaskId, "outcome", "failed")))
               .startsWith("Task " + f.plannerTaskId);

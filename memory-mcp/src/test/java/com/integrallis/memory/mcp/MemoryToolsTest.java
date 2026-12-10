@@ -200,8 +200,9 @@ class MemoryToolsTest {
             call(
                 "working_memory_add",
                 Map.of("sessionId", "s-1", "userId", "jordan", "content", "injected")))
-        .startsWith("Not permitted:");
-    assertThat(call("working_memory_clear", session)).startsWith("Not permitted:");
+        .as("the fixed refusal (#702), not the principal and scope")
+        .isEqualTo(ToolAnswers.READ_ONLY);
+    assertThat(call("working_memory_clear", session)).isEqualTo(ToolAnswers.READ_ONLY);
     assertThat(call("working_memory_get", session))
         .contains("USER: hello")
         .doesNotContain("injected");
