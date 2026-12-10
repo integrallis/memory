@@ -42,8 +42,10 @@ import org.slf4j.LoggerFactory;
  *       params} for every listed method but the paginated lists (#705): the SDK hands its handler
  *       {@code null}, which fails (an {@code initialize} without {@code params} answered 500). Only
  *       a list's {@code params} are optional, their one field being the cursor;
- *   <li>a {@code notifications/roots/list_changed}: {@code -32601}. The SDK answers it by asking
- *       the client for its roots, a request this server cannot send (#705);
+ *   <li>a {@code notifications/roots/list_changed} inside a batch with other messages: {@code
+ *       -32601}. The SDK answers it by asking the client for its roots, a request this server
+ *       cannot send, and answered 500. Sent on its own it is no mistake: {@link #ignored} accepts
+ *       it and the endpoint answers 202 without the SDK reading it (#705, owner decision);
  *   <li>a response ({@code result} or {@code error} and no {@code method}): {@code -32600}. A
  *       response answers a request the server sent, and this server sends none: its transport sends
  *       no keep-alive ping ({@code McpHttpEndpoint} builds it with no keep-alive interval), and no
@@ -81,6 +83,33 @@ final class RequestCheck {
           entry(McpSchema.METHOD_LOGGING_SET_LEVEL, McpSchema.SetLevelRequest.class));
 
   private RequestCheck() {}
+
+  /**
+   * Whether {@code body} is only {@code notifications/roots/list_changed} notifications (#705): a
+   * client that offers roots says its list changed, and this server, which uses no roots, accepts
+   * that and does nothing. The SDK would ask the client for the new list, a request this server
+   * cannot send, and answer 500.
+   */
+  static boolean ignored(McpJsonMapper json, byte[] body) {
+    Object parsed;
+    try {
+      parsed = json.readValue(body, Object.class);
+    } catch (IOException | RuntimeException notJson) {
+      return false;
+    }
+    if (parsed instanceof Map<?, ?> message) {
+      return rootsChanged(message);
+    }
+    return parsed instanceof List<?> batch
+        && !batch.isEmpty()
+        && batch.stream().allMatch(each -> each instanceof Map<?, ?> m && rootsChanged(m));
+  }
+
+  /** A roots-changed notification: that method and no id. */
+  private static boolean rootsChanged(Map<?, ?> message) {
+    return McpSchema.METHOD_NOTIFICATION_ROOTS_LIST_CHANGED.equals(message.get("method"))
+        && !message.containsKey("id");
+  }
 
   /** Why {@code body} is refused, or empty when the SDK may read it. */
   static Optional<Refused> check(McpJsonMapper json, byte[] body) {
@@ -128,7 +157,7 @@ final class RequestCheck {
       return Optional.of(McpSchema.ErrorCodes.INVALID_REQUEST);
     }
     if (McpSchema.METHOD_NOTIFICATION_ROOTS_LIST_CHANGED.equals(name)) {
-      log.info("MCP over HTTP: refused {}; this server asks no client for roots", name);
+      log.info("MCP over HTTP: refused {} in a batch; this server asks no client for roots", name);
       return Optional.of(McpSchema.ErrorCodes.METHOD_NOT_FOUND);
     }
     var params = message.get("params");

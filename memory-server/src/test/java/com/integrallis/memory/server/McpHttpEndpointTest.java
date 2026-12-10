@@ -734,15 +734,15 @@ class McpHttpEndpointTest {
   }
 
   /**
-   * Three more client mistakes are refused 400 before the SDK reads them (#705); each answered 500
-   * with "Internal error". {@code params} absent on any request but a paginated list, whose handler
-   * the SDK hands null, is -32602; a {@code notifications/roots/list_changed}, which the SDK
-   * answers by asking the client for its roots, is -32601, since this server never sends a client a
-   * request; and a response, which can only answer such a request, is -32600. A method whose params
-   * are optional is served without them.
+   * Client messages the SDK answered 500 with "Internal error" (#705). {@code params} absent on any
+   * request but a paginated list, whose handler the SDK hands null, is refused 400 with -32602; a
+   * response, which can only answer a request and this server sends none, is refused 400 with
+   * -32600. A {@code notifications/roots/list_changed}, which the SDK answered by asking the client
+   * for its roots, is accepted 202 and ignored (owner decision): this server uses no roots. A
+   * method whose params are optional is served without them.
    */
   @Test
-  void clientMistakesTheSdkAnswered500AreRefused400() throws Exception {
+  void clientMessagesTheSdkAnswered500AreRefused400OrAccepted() throws Exception {
     assertRefused(
         rpc(
             on,
@@ -770,14 +770,6 @@ class McpHttpEndpointTest {
           "Invalid params"
         });
     onSession.put(
-        "notifications/roots/list_changed",
-        new Object[] {
-          "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/roots/list_changed\"}",
-          null,
-          -32601,
-          "Method not found"
-        });
-    onSession.put(
         "a result for an unknown id",
         new Object[] {
           "{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{}}", null, -32600, "Invalid request"
@@ -802,6 +794,19 @@ class McpHttpEndpointTest {
       assertThat(live(on, ALICE.token(), "", session)).as("the session survives").isEqualTo(200);
     }
     var session = sessionOf(initialize(on, ALICE.token(), "", Map.of()));
+    var rootsChanged =
+        rpc(
+            on,
+            ALICE.token(),
+            "",
+            session,
+            "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/roots/list_changed\"}",
+            Map.of());
+    assertThat(rootsChanged.statusCode())
+        .as("roots/list_changed is accepted and ignored: " + rootsChanged.body())
+        .isEqualTo(202);
+    assertThat(rootsChanged.body()).isEmpty();
+    assertThat(live(on, ALICE.token(), "", session)).as("the session survives").isEqualTo(200);
     var listed =
         rpc(
             on,
