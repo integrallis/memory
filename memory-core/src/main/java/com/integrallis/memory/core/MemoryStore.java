@@ -8777,7 +8777,6 @@ public final class MemoryStore implements AutoCloseable {
       hits.add(hit);
     }
     var headHits = hits.subList(0, Math.min(reach(head), hits.size()));
-    record Ranked(MemoryRecord memory, double score, int position, double raw) {}
 
     // Recall answers with what is currently believed: a memory retired by claim — expired,
     // contradicted, superseded — stops surfacing the moment its claim lands, unless the caller
@@ -8794,21 +8793,7 @@ public final class MemoryStore implements AutoCloseable {
     // than left to a caller to remember.
     var knownAt = filter.knownAt();
 
-    var ranked = new ArrayList<Ranked>(headHits.size());
-    // #226: normalize retrieval scores to [0, 1] before blending so recency and importance
-    // weights mean the same thing on every route (cosine, RRF, BM25).
-    double maxScore = 0.0;
-    for (var hit : headHits) {
-      var maybe =
-          get(scope, hit.id())
-              .filter(memory -> holdsAt(memory, believedAt, knownAt))
-              .filter(memory -> !staleAtRead(memory, believedAt))
-              .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)));
-      if (maybe.isPresent()) {
-        maxScore = Math.max(maxScore, hit.score());
-      }
-    }
-    var maxScoreFinal = maxScore;
+    var ranked = new ArrayList<RankedHit>(headHits.size());
     for (var position = 0; position < headHits.size(); position++) {
       var hit = headHits.get(position);
       var at = position;
@@ -8818,46 +8803,23 @@ public final class MemoryStore implements AutoCloseable {
           .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)))
           .ifPresent(
               memory -> {
-                var raw = hit.score();
-                var normalized = maxScoreFinal > 0.0 ? raw / maxScoreFinal : raw;
-                ranked.add(new Ranked(memory, scoreOf(normalized, memory, now), at, raw));
+                ranked.add(new RankedHit(memory, at, hit.score()));
               });
     }
-    Comparator<Ranked> better =
-        Comparator.comparingDouble(Ranked::score).reversed().thenComparing(r -> r.memory().id());
-    var order =
-        placeByLookahead(ranked, Ranked::position, better, head).stream()
-            .map(Ranked::memory)
-            .toList();
+    var order = placeByLookahead(ranked, head, now);
     if (!overCap.isEmpty()) {
       // The same placement over every hit the window met, as though the cap allowed all of them:
       // a refusal that takes a place there is a record the cap kept from this page.
-      var max = maxScoreFinal;
-      for (var refused : overCap) {
-        max = Math.max(max, refused.hit().score());
-      }
-      var scale = max;
-      var met = new ArrayList<Ranked>(ranked.size() + overCap.size());
+      var met = new ArrayList<RankedHit>(ranked.size() + overCap.size());
       for (var r : ranked) {
-        var normalized = scale > 0.0 ? r.raw() / scale : r.raw();
-        met.add(
-            new Ranked(
-                r.memory(), scoreOf(normalized, r.memory(), now), metAt.get(r.position()), 0));
+        met.add(new RankedHit(r.memory(), metAt.get(r.position()), r.raw()));
       }
       for (var refused : overCap) {
-        var raw = refused.hit().score();
-        var normalized = scale > 0.0 ? raw / scale : raw;
-        met.add(
-            new Ranked(
-                refused.memory(),
-                scoreOf(normalized, refused.memory(), now),
-                refused.position(),
-                0));
+        met.add(new RankedHit(refused.memory(), refused.position(), refused.hit().score()));
       }
-      met.sort(Comparator.comparingInt(Ranked::position));
+      met.sort(Comparator.comparingInt(RankedHit::position));
       var wouldPlace = new java.util.HashSet<String>();
-      placeByLookahead(met, Ranked::position, better, head)
-          .forEach(r -> wouldPlace.add(r.memory().id()));
+      placeByLookahead(met, head, now).forEach(r -> wouldPlace.add(r.id()));
       for (var refused : overCap) {
         if (!wouldPlace.contains(refused.memory().id())) {
           continue;
@@ -8885,7 +8847,8 @@ public final class MemoryStore implements AutoCloseable {
         commitIndexes();
       }
     }
-    var selected = recalled.stream().map(MemoryRecord::id).collect(java.util.stream.Collectors.toSet());
+    var selected =
+        recalled.stream().map(MemoryRecord::id).collect(java.util.stream.Collectors.toSet());
     var backfill = new ArrayList<MemoryRecord>();
     for (var hit : hits) {
       if (selected.contains(hit.id())) {
@@ -8900,30 +8863,44 @@ public final class MemoryStore implements AutoCloseable {
     return new Hydrated(recalled, List.copyOf(backfill));
   }
 
+  /** A hydrated hit in retrieval order, before recency and importance are blended. */
+  private record RankedHit(MemoryRecord memory, int position, double raw) {}
+
   /**
-   * The first {@code window} places of {@code inPositionOrder} (#699): place n takes the {@code
-   * better}-first of the items not yet placed whose position is below {@code n +} {@link
-   * #RECENCY_LOOKAHEAD}, or, when none is, the first item not yet placed. Place n depends only on
-   * the items below that bound, so fewer places are a prefix of more.
+   * Fills each place from its lookahead (#699), normalizing scores by only the hits reached at that
+   * place. A larger recall may discover a higher fused score later; using that future maximum for
+   * earlier places changes the recency blend and breaks pagination. The waiting list holds at most
+   * the lookahead plus one, so re-scoring it when the scale grows is bounded. Already placed hits
+   * remain part of the running normalization maximum.
    */
-  private static <T> List<T> placeByLookahead(
-      List<T> inPositionOrder,
-      java.util.function.ToIntFunction<T> position,
-      Comparator<T> better,
-      int window) {
-    var queue = new java.util.PriorityQueue<T>(better);
-    var placed = new ArrayList<T>(Math.min(window, inPositionOrder.size()));
+  private List<MemoryRecord> placeByLookahead(
+      List<RankedHit> inPositionOrder, int window, Instant now) {
+    var waiting = new ArrayList<RankedHit>(RECENCY_LOOKAHEAD + 1);
+    var placed = new ArrayList<MemoryRecord>(Math.min(window, inPositionOrder.size()));
     var next = 0;
-    while (placed.size() < window && (next < inPositionOrder.size() || !queue.isEmpty())) {
+    double maxScore = 0.0;
+    while (placed.size() < window && (next < inPositionOrder.size() || !waiting.isEmpty())) {
       var bound = (long) placed.size() + 1 + RECENCY_LOOKAHEAD;
-      while (next < inPositionOrder.size()
-          && position.applyAsInt(inPositionOrder.get(next)) < bound) {
-        queue.add(inPositionOrder.get(next++));
+      while (next < inPositionOrder.size() && inPositionOrder.get(next).position() < bound) {
+        var hit = inPositionOrder.get(next++);
+        waiting.add(hit);
+        maxScore = Math.max(maxScore, hit.raw());
       }
-      if (queue.isEmpty()) {
-        queue.add(inPositionOrder.get(next++));
+      if (waiting.isEmpty()) {
+        var hit = inPositionOrder.get(next++);
+        waiting.add(hit);
+        maxScore = Math.max(maxScore, hit.raw());
       }
-      placed.add(queue.poll());
+      var scale = maxScore;
+      var better =
+          Comparator.comparingDouble(
+                  (RankedHit hit) ->
+                      scoreOf(scale > 0.0 ? hit.raw() / scale : hit.raw(), hit.memory(), now))
+              .reversed()
+              .thenComparing(hit -> hit.memory().id());
+      var best = waiting.stream().min(better).orElseThrow();
+      waiting.remove(best);
+      placed.add(best.memory());
     }
     return placed;
   }

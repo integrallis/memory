@@ -111,7 +111,7 @@ class TrustQuotaRecallTest {
   @Test
   void withNoUntrustedRecordTheQuotaChangesNothingUnderRecency() {
     // Recency on (the default weight): c is the least relevant of the three and the newest, so a
-    // window that reached it would rank it first.
+    // the pagination lookahead reaches it and ranks it first, with either quota setting.
     var settings = RetrievalSettings.defaults().semanticOnly();
     var off = store(settings, null);
     var on = store(settings.withTrustQuota(0.5), null);
@@ -120,7 +120,7 @@ class TrustQuotaRecallTest {
       seed(store, "b", 0.95, false, NOW.minus(Duration.ofDays(400)));
       seed(store, "c", 0.9, false, NOW);
     }
-    assertThat(recall(off, "note", 2)).containsExactly("a", "b");
+    assertThat(recall(off, "note", 2)).containsExactly("c", "a");
     assertThat(recall(on, "note", 2)).isEqualTo(recall(off, "note", 2));
     assertThat(recall(on, "note", 3)).isEqualTo(recall(off, "note", 3));
   }

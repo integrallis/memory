@@ -304,6 +304,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (`junit-platform.properties`) instead of running until the job is cancelled. Probing production
   for the same starvation found none, but found sweeps whose cost grows with the square of the busy
   providers (#726).
+- Pagination also normalizes each place using only scores reached by its lookahead. A later,
+  larger fused score no longer changes earlier pages with mixed-age records and RRF smoothing 60
+  (`RecencyPagingRecallTest`, audit of #719). The pagination and trust-quota backfill paths are
+  integrated so enabling a quota leaves an all-trusted result unchanged.
 - Search pages no longer repeat or skip records with recency on (#699). Recall sorted its first k
   hits by the recency and importance blend, so a larger window could order records differently and
   pages cut from recalls of `offset + limit` overlapped. Recall now fills its result place by place:

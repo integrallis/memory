@@ -190,6 +190,44 @@ class RecencyPagingRecallTest {
     }
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(ints = {1, 60})
+  void hybridRecallWithMixedAgesKeepsTheSamePrefix(int smoothing) {
+    var store = store(RetrievalSettings.defaults().withFusionSmoothing(smoothing));
+    var ages = new java.util.Random(731);
+    for (var i = 0; i < 200; i++) {
+      var id = "r" + (100 + i);
+      var cos = 1.0 - 0.002 * i;
+      var sin = Math.sqrt(1 - cos * cos);
+      var axis = 1 + Math.floorMod(id.hashCode(), 3);
+      var vector = new float[] {(float) cos, 0, 0, 0};
+      vector[axis] = (float) sin;
+      // One mention of the query word; the shorter the text, the better BM25 ranks it.
+      store.remember(
+          MemoryRecord.create(
+              id,
+              SCOPE,
+              MemoryType.SEMANTIC,
+              "key " + id + " " + "filler ".repeat(Math.floorMod(i - 60, 200)),
+              Map.of(),
+              NOW.minus(Duration.ofDays(ages.nextInt(60)))),
+          vector);
+    }
+    var deepest =
+        store.recall(SCOPE, "key", QUERY, 24, MemoryFilter.any(), NOW, false).stream()
+            .map(MemoryRecord::id)
+            .toList();
+    assertThat(deepest).hasSize(24).doesNotHaveDuplicates();
+    for (var k = 1; k < 24; k++) {
+      assertThat(
+              store.recall(SCOPE, "key", QUERY, k, MemoryFilter.any(), NOW, false).stream()
+                  .map(MemoryRecord::id)
+                  .toList())
+          .as("k=%d against %s", k, deepest)
+          .isEqualTo(deepest.subList(0, k));
+    }
+  }
+
   @Test
   void withRecencyOffTheOrderIsRelevanceAndStillPrefixes() {
     var store = store(RetrievalSettings.defaults().semanticOnly().withoutRecency());
