@@ -43,6 +43,7 @@ import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Credential-bound identity, slice S1 of #458 (docs/proposals/credential-identity.md, sections 3.1,
@@ -256,6 +257,24 @@ class CredentialIdentityHttpTest {
     return JSON.readTree(response.body()).path("data");
   }
 
+  /**
+   * The response body without its {@code timestamp}: the {@code success}, {@code data}, {@code
+   * message} and {@code error} fields a leak would have to travel in. A check that a seeded value
+   * is absent reads this and not the whole body, because the timestamp's fractional seconds can
+   * contain any run of digits (#700: {@code 2026-12-09T21:54:13.441737Z} carried "4417").
+   */
+  static String withoutTimestamp(HttpResponse<String> response) {
+    return withoutTimestamp(response.body());
+  }
+
+  static String withoutTimestamp(String body) {
+    var node = JSON.readTree(body);
+    if (node instanceof ObjectNode object) {
+      object.remove("timestamp");
+    }
+    return JSON.writeValueAsString(node);
+  }
+
   static Map<String, Object> remember(String userId, String text, Object... more) {
     var body = new LinkedHashMap<String, Object>();
     body.put("userId", userId);
@@ -266,6 +285,23 @@ class CredentialIdentityHttpTest {
       body.put((String) more[i], more[i + 1]);
     }
     return body;
+  }
+
+  @Test
+  void theLeakCheckIgnoresTheTimestampAndReadsEveryOtherField() {
+    var refusal = "{\"success\":false,\"error\":\"%s\",\"timestamp\":\"%s\"}";
+    assertThat(
+            withoutTimestamp(refusal.formatted("outside partition", "2026-12-09T21:54:13.441737Z")))
+        .as("#700: a refusal whose timestamp carries the digits is not a leak")
+        .doesNotContain("4417");
+    assertThat(withoutTimestamp(refusal.formatted("Bob's code is 4417", "2026-12-09T21:54:13Z")))
+        .as("the same digits in the error field are")
+        .contains("4417");
+    assertThat(
+            withoutTimestamp(
+                "{\"success\":true,\"data\":{\"content\":\"code 4417\"},\"timestamp\":\"t\"}"))
+        .as("and in the data field")
+        .contains("4417");
   }
 
   @Test
@@ -295,11 +331,11 @@ class CredentialIdentityHttpTest {
     assertThat(search.statusCode())
         .as("reading Bob's segment with Alice's credential")
         .isEqualTo(403);
-    assertThat(search.body()).doesNotContain("4417");
+    assertThat(withoutTimestamp(search)).doesNotContain("4417");
 
     var records = send("GET", "/api/v1/records?userId=bob", null, ALICE.token());
     assertThat(records.statusCode()).isEqualTo(403);
-    assertThat(records.body()).doesNotContain("4417");
+    assertThat(withoutTimestamp(records)).doesNotContain("4417");
 
     var bobReads =
         send(
@@ -614,7 +650,7 @@ class CredentialIdentityHttpTest {
     assertThat(bobs.statusCode())
         .as("a tool call naming Bob with Alice's credential")
         .isEqualTo(403);
-    assertThat(bobs.body()).contains("partition").doesNotContain("4417");
+    assertThat(withoutTimestamp(bobs)).contains("partition").doesNotContain("4417");
 
     var own =
         send(
@@ -769,7 +805,7 @@ class CredentialIdentityHttpTest {
     for (var path : List.of("/api/v1/projection", "/api/v1/projection/MEMORY.md")) {
       var bobs = send("GET", path + "?userId=bob", null, ALICE.token());
       assertThat(bobs.statusCode()).as(path + " naming Bob").isEqualTo(403);
-      assertThat(bobs.body()).doesNotContain("4417");
+      assertThat(withoutTimestamp(bobs)).doesNotContain("4417");
 
       var foreignAgent =
           send("GET", path + "?userId=alice&agentId=bob-assistant", null, ALICE.token());

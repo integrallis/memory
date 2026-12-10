@@ -408,7 +408,7 @@ class InterchangeCommandsTest {
   @Test
   void anAuthorisedEraseRemovesTheSegmentAndItsBytesAndADryRunRemovesNothing() throws IOException {
     var store = home.resolve("store");
-    memory(store, "remember", "The vault code is 4417.");
+    memory(store, "remember", "The vault code is 44Q17.");
     var env =
         Map.of(
             "MEMORY_ERASURE_ENABLED", "true",
@@ -452,7 +452,7 @@ class InterchangeCommandsTest {
       for (var file : files.filter(Files::isRegularFile).toList()) {
         assertThat(new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1))
             .as(file.toString())
-            .doesNotContain("4417");
+            .doesNotContain("44Q17");
       }
     }
   }
