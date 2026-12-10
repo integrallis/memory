@@ -97,6 +97,22 @@ class AuthorStampingHttpTest {
               "roles",
               List.of("bot")));
 
+  /** An offboarding service: forgets by author in every channel it is a member of (#460). */
+  static final Entry OFFBOARDING =
+      entry(
+          "s4Offboard01",
+          "offboarding",
+          "service",
+          Map.of(
+              "tenants",
+              List.of("acme"),
+              "partitions",
+              List.of("ch-*"),
+              "capabilities",
+              List.of("forget:author"),
+              "authorities",
+              List.of("HUMAN")));
+
   @TempDir static Path temp;
 
   private ConfigurableApplicationContext principals;
@@ -105,7 +121,7 @@ class AuthorStampingHttpTest {
   @BeforeAll
   void start() throws Exception {
     var file = temp.resolve("principals.json");
-    write(file, fields(List.of(ALICE, TOM, SLACK)));
+    write(file, fields(List.of(ALICE, TOM, SLACK, OFFBOARDING)));
     principals =
         boot(
             "--memory.server.token=",
@@ -128,6 +144,173 @@ class AuthorStampingHttpTest {
                 Map.of("tom", "MEMBER", "priya", "MEMBER", "slack-connector", "MEMBER")),
             SLACK.token());
     assertThat(members.statusCode()).as(members.body()).isEqualTo(200);
+    // Channels for the forget across partitions: the offboarding service is a member of
+    // #offsite-a and #offsite-b, not of #secret.
+    for (var channel : List.of("ch-offsite-a", "ch-offsite-b", "ch-secret")) {
+      var entries = new java.util.LinkedHashMap<String, Object>();
+      entries.put("tom", "MEMBER");
+      entries.put("priya", "MEMBER");
+      entries.put("slack-connector", "MEMBER");
+      if (!channel.equals("ch-secret")) {
+        entries.put("offboarding", "MEMBER");
+      }
+      var acl =
+          send(
+              principals,
+              "PUT",
+              "/api/v1/partitions/" + channel + "/members",
+              body("kind", "SHARED", "entries", entries),
+              SLACK.token());
+      assertThat(acl.statusCode()).as(acl.body()).isEqualTo(200);
+    }
+  }
+
+  private String said(String channel, String who, String text) throws Exception {
+    var answer =
+        send(
+            principals,
+            "POST",
+            "/api/v1/memories",
+            remember(text, "scope", channel, "actingFor", who, "source", "slack"),
+            SLACK.token());
+    assertThat(answer.statusCode()).as(answer.body()).isEqualTo(201);
+    return data(answer).path("id").asString();
+  }
+
+  /** Whether {@code id} is believed now in {@code channel}, read as the connector. */
+  private boolean current(String channel, String id) throws Exception {
+    var record =
+        send(principals, "GET", "/api/v1/records/" + id + "?scope=" + channel, null, SLACK.token());
+    assertThat(record.statusCode()).as(record.body()).isEqualTo(200);
+    return data(record).path("validTo").isNull();
+  }
+
+  @Test
+  void forgetByAuthorAcrossPartitionsIsOnePreviewOverEveryPartitionTheCredentialReaches()
+      throws Exception {
+    var tomA = said("ch-offsite-a", "tom", "Tom will miss the offsite for a hospital visit.");
+    var priyaA = said("ch-offsite-a", "priya", "Priya books the offsite bus.");
+    var tomB = said("ch-offsite-b", "tom", "Tom's daughter starts school on Monday.");
+    var tomSecret = said("ch-secret", "tom", "Tom is interviewing elsewhere.");
+
+    var withoutCapability =
+        send(
+            principals,
+            "POST",
+            "/api/v1/memories/forget/preview",
+            body("scopes", "*", "author", "tom"),
+            SLACK.token());
+    assertThat(withoutCapability.statusCode())
+        .as("forget:author is required: " + withoutCapability.body())
+        .isEqualTo(403);
+    var withoutAuthor =
+        send(
+            principals,
+            "POST",
+            "/api/v1/memories/forget/preview",
+            body("scopes", "*", "type", "semantic"),
+            OFFBOARDING.token());
+    assertThat(withoutAuthor.statusCode()).as(withoutAuthor.body()).isEqualTo(400);
+
+    var preview =
+        send(
+            principals,
+            "POST",
+            "/api/v1/memories/forget/preview",
+            body("scopes", "*", "author", "tom"),
+            OFFBOARDING.token());
+    assertThat(preview.statusCode()).as(preview.body()).isEqualTo(200);
+    var partitions = new java.util.TreeMap<String, List<String>>();
+    for (var partition : data(preview).path("partitions")) {
+      var ids = new ArrayList<String>();
+      partition.path("ids").forEach(id -> ids.add(id.asString()));
+      partitions.put(partition.path("scope").path("scopeId").asString(), ids);
+    }
+    assertThat(partitions)
+        .as("the channels the service is a member of, never #secret: " + preview.body())
+        .containsOnlyKeys("ch-offsite-a", "ch-offsite-b");
+    assertThat(partitions.get("ch-offsite-a")).containsExactly(tomA);
+    assertThat(partitions.get("ch-offsite-b")).containsExactly(tomB);
+    assertThat(data(preview).path("total").asInt()).isEqualTo(2);
+    assertThat(preview.body()).doesNotContain(tomSecret).doesNotContain("ch-secret");
+
+    var apply =
+        send(
+            principals,
+            "POST",
+            "/api/v1/memories/forget/apply",
+            body(
+                "scopes",
+                "*",
+                "previewId",
+                data(preview).path("previewId").asString(),
+                "authority",
+                "HUMAN"),
+            OFFBOARDING.token());
+    assertThat(apply.statusCode()).as(apply.body()).isEqualTo(200);
+    assertThat(data(apply).path("applied").asInt()).isEqualTo(2);
+    assertThat(current("ch-offsite-a", tomA)).isFalse();
+    assertThat(current("ch-offsite-b", tomB)).isFalse();
+    assertThat(current("ch-offsite-a", priyaA)).as("another author's record stays").isTrue();
+    assertThat(current("ch-secret", tomSecret)).as("a partition it does not reach").isTrue();
+
+    var again =
+        send(
+            principals,
+            "POST",
+            "/api/v1/memories/forget/apply",
+            body(
+                "scopes",
+                "*",
+                "previewId",
+                data(preview).path("previewId").asString(),
+                "authority",
+                "HUMAN"),
+            OFFBOARDING.token());
+    assertThat(again.statusCode()).as("a dry run is spent by its apply").isEqualTo(409);
+  }
+
+  @Test
+  void aCompositeApplyReportsEachPartitionAndRetiresNothingWhereThePartitionMoved()
+      throws Exception {
+    var first = said("ch-offsite-a", "priya", "Priya is out on Friday for a dentist visit.");
+    var second = said("ch-offsite-b", "priya", "Priya leaves early on Tuesdays.");
+    var preview =
+        send(
+            principals,
+            "POST",
+            "/api/v1/memories/forget/preview",
+            body("scopes", "*", "author", "priya"),
+            OFFBOARDING.token());
+    assertThat(preview.statusCode()).as(preview.body()).isEqualTo(200);
+    // #offsite-b moves after the dry run: its apply is refused there, the other still applies.
+    said("ch-offsite-b", "tom", "Tom moved the offsite bus to nine.");
+    var apply =
+        send(
+            principals,
+            "POST",
+            "/api/v1/memories/forget/apply",
+            body(
+                "scopes",
+                "*",
+                "previewId",
+                data(preview).path("previewId").asString(),
+                "authority",
+                "HUMAN"),
+            OFFBOARDING.token());
+    assertThat(apply.statusCode()).as(apply.body()).isEqualTo(409);
+    var outcomes = new java.util.TreeMap<String, String>();
+    for (var partition : data(apply).path("partitions")) {
+      outcomes.put(partition.path("scope").asString(), partition.path("outcome").asString());
+    }
+    assertThat(outcomes)
+        .as(apply.body())
+        .containsExactlyInAnyOrderEntriesOf(
+            Map.of("ch-offsite-a", "applied", "ch-offsite-b", "refused"));
+    assertThat(data(apply).path("applied").asInt()).isEqualTo(1);
+    assertThat(data(apply).path("refused").asInt()).isEqualTo(1);
+    assertThat(current("ch-offsite-b", second)).as("nothing retired where it moved").isTrue();
+    assertThat(current("ch-offsite-a", first)).as("applied where it did not").isFalse();
   }
 
   @AfterAll

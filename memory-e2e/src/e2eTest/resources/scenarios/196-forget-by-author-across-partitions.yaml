@@ -1,0 +1,87 @@
+name: forget-by-author-across-partitions
+source: "#460 S4 (docs/proposals/credential-identity.md sections 7.4 and 11, ent-33; owner decision 2026-12-09: one composite preview over scopes \"*\", capability forget:author); before S4 a forget took one partition and no author"
+story: >-
+  Dana leaves. The offboarding service, a member of #atlas-eng and #random, previews a forget of
+  what Dana said in every channel it reaches: one preview, listing her personal messages channel by
+  channel, and nothing in #leadership, which it does not reach. Applying it retires them; recall and
+  the records believed now no longer serve them, while Tom's message and Dana's decision in
+  #atlas-eng stay, and so does what she said in #leadership. The Slack connector, which lacks
+  forget:author, is refused.
+# Synthetic functional fixture, not a benchmark. The decision is kept as a decision (memoryType
+# decision) so type: semantic leaves it out, as in ent-15. A forget retires and keeps the text in
+# history; removing the bytes by author is slice S9.
+principals:
+  slack: {id: slack-connector, type: service, tenants: [acme], partitions: ["ch-*"], actsFor: [dana, tom], capabilities: ["membership:admin"], sources: [slack], authorities: [HUMAN]}
+  offboarding: {id: offboarding, type: service, tenants: [acme], partitions: ["ch-*"], capabilities: ["forget:author"], authorities: [HUMAN]}
+server:
+  env:
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
+    MEMORY_TYPE_VERTICALS: "../memory-server/src/main/resources/examples/agent-types.tsv"
+  config:
+    identity: credential
+    embedder: gemma
+    facts: "false"
+steps:
+  - as: slack
+    request: {method: PUT, path: "/api/v1/partitions/ch-atlas-eng/members", body: {kind: SHARED, entries: {dana: MEMBER, tom: MEMBER, slack-connector: MEMBER, offboarding: MEMBER}}}
+    expect: {status: 200}
+  - as: slack
+    request: {method: PUT, path: "/api/v1/partitions/ch-random/members", body: {kind: SHARED, entries: {dana: MEMBER, slack-connector: MEMBER, offboarding: MEMBER}}}
+    expect: {status: 200}
+  - as: slack
+    request: {method: PUT, path: "/api/v1/partitions/ch-leadership/members", body: {kind: SHARED, entries: {dana: MEMBER, slack-connector: MEMBER}}}
+    expect: {status: 200}
+  - as: slack
+    remember: {scope: ch-atlas-eng, actingFor: dana, source: slack, authority: HUMAN, text: "Dana: I am out next week for a medical procedure."}
+    save: {personal: data.id}
+  - as: slack
+    remember: {scope: ch-atlas-eng, actingFor: dana, source: slack, authority: HUMAN, memoryType: decision, text: "Dana: decision, the ledger cutover happens on a weekend.", metadata: {rationale: "the ledger is quiet at weekends"}}
+    save: {decision: data.id}
+  - as: slack
+    remember: {scope: ch-atlas-eng, actingFor: tom, source: slack, authority: HUMAN, text: "Tom: I am out next week at a family wedding."}
+    save: {toms: data.id}
+  - as: slack
+    remember: {scope: ch-random, actingFor: dana, source: slack, authority: HUMAN, text: "Dana: my apartment lease ends in March."}
+    save: {lease: data.id}
+  - as: slack
+    remember: {scope: ch-leadership, actingFor: dana, source: slack, authority: HUMAN, text: "Dana: the reorg plan stays confidential until June."}
+    save: {reorg: data.id}
+  - note: without forget:author the forget across partitions is refused
+    as: slack
+    request: {method: POST, path: /api/v1/memories/forget/preview, body: {scopes: "*", author: dana, type: semantic}}
+    expect: {status: 403}
+  - note: one preview, per partition, only where the service reaches
+    as: offboarding
+    request: {method: POST, path: /api/v1/memories/forget/preview, body: {scopes: "*", author: dana, type: semantic}}
+    expect:
+      status: 200
+      count: {data.partitions: 2}
+      fields: {data.total: 2}
+      contains: ["${personal}", "${lease}", "ch-atlas-eng", "ch-random"]
+      excludes: ["${decision}", "${toms}", "${reorg}", "ch-leadership"]
+    save: {preview: data.previewId}
+  - as: offboarding
+    request: {method: POST, path: /api/v1/memories/forget/apply, body: {scopes: "*", previewId: "${preview}", authority: HUMAN, reason: "e2e: Dana's offboarding"}}
+    expect:
+      status: 200
+      fields: {data.applied: 2, data.refused: 0}
+      contains: ["${personal}", "${lease}"]
+  - as: slack
+    recall: {scope: ch-atlas-eng, actingFor: tom, query: "Who is out next week?", limit: 10}
+    expect:
+      excludes: ["medical procedure"]
+      contains: ["family wedding"]
+  - as: slack
+    records: {userId: ch-atlas-eng, validAt: "2100-01-01T00:00:00Z"}
+    expect:
+      excludes: ["medical procedure"]
+      contains: ["ledger cutover", "family wedding"]
+  - as: slack
+    records: {userId: ch-random, validAt: "2100-01-01T00:00:00Z"}
+    expect:
+      excludes: ["apartment lease"]
+  - as: slack
+    records: {userId: ch-leadership, validAt: "2100-01-01T00:00:00Z"}
+    expect:
+      contains: ["reorg plan"]

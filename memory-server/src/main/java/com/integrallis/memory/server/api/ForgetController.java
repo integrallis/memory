@@ -64,10 +64,62 @@ public class ForgetController {
    */
   private static final java.util.Set<String> PREVIEW_FIELDS =
       java.util.Set.of(
-          "userId", "namespace", "type", "predicate", "from", "to", "query", "limit", "author");
+          "userId",
+          "namespace",
+          "type",
+          "predicate",
+          "from",
+          "to",
+          "query",
+          "limit",
+          "author",
+          "scopes");
 
   private static final java.util.Set<String> APPLY_FIELDS =
-      java.util.Set.of("userId", "namespace", "previewId", "authority", "ids", "reason");
+      java.util.Set.of("userId", "namespace", "previewId", "authority", "ids", "reason", "scopes");
+
+  /** The only {@code scopes} a forget takes: every partition the credential reaches (#460). */
+  static final String EVERY_PARTITION = "*";
+
+  /** The prefix of a composite preview's id, so an apply knows which kind it names. */
+  static final String COMPOSITE_PREFIX = "forget-author-";
+
+  /**
+   * Composite dry runs awaiting an apply, by preview id (#460). Held in memory; a restart voids
+   * them, as it voids every dry run.
+   */
+  private final java.util.Map<String, Composite> composites =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  /**
+   * A composite dry run: who took it (the credential's principal, or {@code *} under asserted
+   * identity), in which tenant, and the per-partition dry runs it is made of.
+   */
+  private record Composite(String caller, String tenant, List<ForgetPreview> partitions) {}
+
+  /**
+   * A forget by author across every partition the caller reaches (#460): one preview id over the
+   * per-partition dry runs, each listing what it would retire there.
+   *
+   * @param previewId what the apply cites
+   * @param selector the selector every partition was previewed under
+   * @param partitions the partitions with a match, each its own dry run
+   * @param total matches over all of them
+   */
+  public record CompositePreview(
+      String previewId, String selector, List<ForgetPreview> partitions, int total) {}
+
+  /**
+   * What an apply of a composite dry run did in one partition: {@code applied} with its
+   * certificate, or {@code refused} with why (the partition moved since the dry run, or its policy
+   * or attachment refused), nothing retired there.
+   */
+  public record PartitionOutcome(
+      String scope, String outcome, ForgetCertificate certificate, String error) {}
+
+  /** What an apply of a composite dry run did, partition by partition. */
+  public record CompositeOutcome(
+      String previewId, int applied, int refused, List<PartitionOutcome> partitions) {}
 
   private final Memory memory;
 
@@ -76,13 +128,16 @@ public class ForgetController {
   }
 
   @PostMapping("/preview")
-  public ResponseEntity<ApiResponse<ForgetPreview>> preview(
+  public ResponseEntity<? extends ApiResponse<?>> preview(
       @com.integrallis.memory.server.api.RequestKeys(
               checkedBy = "ForgetController.requireKnown: PREVIEW_FIELDS",
               partition = true)
           @RequestBody
           Map<String, Object> request) {
     requireKnown(request, PREVIEW_FIELDS, "preview");
+    if (request.containsKey("scopes")) {
+      return compositePreview(request);
+    }
     var userId =
         text(request, "userId")
             .orElseThrow(() -> new IllegalArgumentException("userId is required"));
@@ -110,13 +165,16 @@ public class ForgetController {
   }
 
   @PostMapping("/apply")
-  public ResponseEntity<ApiResponse<ForgetCertificate>> apply(
+  public ResponseEntity<? extends ApiResponse<?>> apply(
       @com.integrallis.memory.server.api.RequestKeys(
               checkedBy = "ForgetController.requireKnown: APPLY_FIELDS",
               partition = true)
           @RequestBody
           Map<String, Object> request) {
     requireKnown(request, APPLY_FIELDS, "apply");
+    if (request.containsKey("scopes")) {
+      return compositeApply(request);
+    }
     var userId =
         text(request, "userId")
             .orElseThrow(() -> new IllegalArgumentException("userId is required"));
@@ -149,6 +207,161 @@ public class ForgetController {
             certificate, "retired " + certificate.forgotten().size() + " memories"));
   }
 
+  /**
+   * The dry run of a forget by author across partitions (#460, proposal section 7.4): {@code
+   * scopes: "*"} with an {@code author}, and the capability {@value
+   * com.integrallis.memory.server.access.RequestIdentity#FORGET_AUTHOR}. Every partition of the
+   * tenant the credential reaches (its allowlist, then membership, exactly as a single-partition
+   * request is gated) is previewed as a single-partition forget would be; a partition it does not
+   * reach is left out, never named.
+   */
+  private ResponseEntity<ApiResponse<CompositePreview>> compositePreview(
+      Map<String, Object> request) {
+    requireEveryPartition(request);
+    var author =
+        text(request, "author")
+            .orElseThrow(
+                () ->
+                    new IllegalArgumentException(
+                        "scopes is taken with author only: a forget across partitions is by"
+                            + " author"));
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    identity.requireCapability(com.integrallis.memory.server.access.RequestIdentity.FORGET_AUTHOR);
+    var tenant = identity.tenant(text(request, "namespace").orElse(null));
+    var query = text(request, "query");
+    var limit = text(request, "limit");
+    if (limit.isPresent() && query.isEmpty()) {
+      throw new IllegalArgumentException("limit is given with query");
+    }
+    var selector =
+        new ForgetSelector(
+            text(request, "type"),
+            text(request, "predicate"),
+            text(request, "from").map(Instant::parse),
+            text(request, "to").map(Instant::parse),
+            query,
+            limit.map(ForgetController::limitOf).orElse(ForgetSelector.DEFAULT_QUERY_LIMIT),
+            Optional.of(author));
+    var partitions = new java.util.ArrayList<ForgetPreview>();
+    var total = 0;
+    for (var segment : partitionsOf(tenant)) {
+      com.integrallis.memory.api.security.Principal who;
+      try {
+        who = identity.principal(tenant, segment, null);
+      } catch (com.integrallis.memory.server.access.IdentityRefused unreachable) {
+        continue;
+      }
+      var preview = memory.forgetPreview(who, MemoryScope.of(tenant, segment), selector);
+      if (preview.total() > 0) {
+        partitions.add(preview);
+        total += preview.total();
+      }
+    }
+    var previewId = COMPOSITE_PREFIX + java.util.UUID.randomUUID();
+    composites.put(previewId, new Composite(callerOf(identity), tenant, List.copyOf(partitions)));
+    var answer =
+        new CompositePreview(previewId, selector.describe(), List.copyOf(partitions), total);
+    return ResponseEntity.ok(
+        ApiResponse.success(
+            answer, total + " matched in " + partitions.size() + " partitions; nothing retired"));
+  }
+
+  /**
+   * Applies a composite dry run, partition by partition (#460). Each partition's apply is the
+   * single-partition apply, bound to that partition's state at the dry run and checked under that
+   * segment's write lock; the store holds no lock over several segments, so the composite is not
+   * atomic, and the answer says what happened in each: {@code applied}, or {@code refused} with
+   * nothing retired there. 200 when every partition applied; 409 when any did not, with the same
+   * per-partition answer.
+   */
+  private ResponseEntity<ApiResponse<CompositeOutcome>> compositeApply(
+      Map<String, Object> request) {
+    requireEveryPartition(request);
+    if (request.containsKey("userId") || request.containsKey("ids")) {
+      throw new IllegalArgumentException(
+          "a forget across partitions applies its whole dry run: it takes neither userId nor ids");
+    }
+    var identity = com.integrallis.memory.server.access.RequestIdentity.current();
+    identity.requireCapability(com.integrallis.memory.server.access.RequestIdentity.FORGET_AUTHOR);
+    var tenant = identity.tenant(text(request, "namespace").orElse(null));
+    var previewId =
+        text(request, "previewId")
+            .orElseThrow(
+                () -> new IllegalStateException("previewId is required: preview the forget first"));
+    var authority =
+        identity.authority(
+            WriteAuthority.parse(
+                text(request, "authority")
+                    .orElseThrow(
+                        () -> new SecuredMemoryStore.MissingWriteAuthorityException("(forget)"))));
+    var composite = composites.get(previewId);
+    if (composite == null
+        || !composite.caller().equals(callerOf(identity))
+        || !composite.tenant().equals(tenant)
+        || !composites.remove(previewId, composite)) {
+      throw new IllegalStateException(
+          "no dry run " + previewId + " by this caller in this tenant: preview the forget first");
+    }
+    var reason = text(request, "reason").orElse(null);
+    var outcomes = new java.util.ArrayList<PartitionOutcome>();
+    var applied = 0;
+    for (var partition : composite.partitions()) {
+      var segment = partition.scope().scopeId();
+      try {
+        var who = identity.principal(tenant, segment, null);
+        var certificate =
+            memory.forgetApply(
+                who,
+                MemoryScope.of(tenant, segment),
+                partition.previewId(),
+                null,
+                authority,
+                reason);
+        outcomes.add(new PartitionOutcome(segment, "applied", certificate, null));
+        applied++;
+      } catch (IllegalStateException
+          | IllegalArgumentException
+          | ForgetRefusedException
+          | SecuredMemoryStore.AccessDeniedException
+          | SecuredMemoryStore.ReadOnlyAttachmentException
+          | com.integrallis.memory.server.access.IdentityRefused refused) {
+        outcomes.add(new PartitionOutcome(segment, "refused", null, refused.getMessage()));
+      }
+    }
+    var refused = outcomes.size() - applied;
+    var answer = new CompositeOutcome(previewId, applied, refused, List.copyOf(outcomes));
+    var message = "applied in " + applied + " partitions, refused in " + refused;
+    return refused == 0
+        ? ResponseEntity.ok(ApiResponse.success(answer, message))
+        : ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.success(answer, message));
+  }
+
+  private static void requireEveryPartition(Map<String, Object> request) {
+    if (!EVERY_PARTITION.equals(request.get("scopes"))) {
+      throw new IllegalArgumentException(
+          "a forget takes scopes \"*\" only (every partition the credential reaches); name one"
+              + " partition with userId or scope instead");
+    }
+    if (request.containsKey("userId")) {
+      throw new IllegalArgumentException("scopes and userId (or scope) are mutually exclusive");
+    }
+  }
+
+  /** The partitions of {@code tenant} the store holds, in a stable order. */
+  private List<String> partitionsOf(String tenant) {
+    return memory.engine().segments().stream()
+        .filter(segment -> segment.tenantId().equals(tenant))
+        .map(MemoryScope::scopeId)
+        .distinct()
+        .sorted()
+        .toList();
+  }
+
+  /** Who a composite dry run belongs to: the credential's principal, {@code *} when asserted. */
+  private static String callerOf(com.integrallis.memory.server.access.RequestIdentity identity) {
+    return identity.binding().principal().orElse(EVERY_PARTITION);
+  }
+
   private static void requireKnown(
       Map<String, Object> request, java.util.Set<String> fields, String route) {
     var unknown = new java.util.TreeSet<>(request.keySet());
@@ -178,7 +391,7 @@ public class ForgetController {
    * forgetSelectors}): one string a harness can assert whole.
    */
   public static String describeSelectors() {
-    return "type predicate from to author query=recall(limit default "
+    return "type predicate from to author scopes=*(author,forget:author) query=recall(limit default "
         + ForgetSelector.DEFAULT_QUERY_LIMIT
         + " max "
         + ForgetSelector.CAP

@@ -363,9 +363,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   are engine provenance, so a request or metadata stating one is refused (400). Session turns
   appended by a principal record their author, and promotion copies it onto what it admits from them
   (the promoter's otherwise); consolidation and dreaming write as `consolidation` and `dreaming`. The
-  forget preview takes `author`, and `ForgetSelector` an author component; ent-15 passes. Not yet
-  built: forget by author across partitions (`scopes: "*"`, capability `forget:author`, ent-33) and
-  record-level erasure by author (S9).
+  forget preview takes `author`, and `ForgetSelector` an author component; ent-15 passes. With
+  `scopes: "*"`, an `author` and the capability `forget:author`, one preview covers every partition
+  of the tenant the credential reaches, listed per partition; its apply runs partition by partition
+  under each one's own state and answers per partition (200 when all applied, 409 otherwise), since
+  the store holds no lock over several segments. Record-level erasure by author (S9) is not built.
 - Tests pin two behaviours of cross-session restatement support (#697, follow-up to #676). The
   journal line for a restatement from another session counts its turns and names none of that
   session's ids, plain or base64url-encoded. Malformed `wm.sourceTurnRefs` entries are skipped:

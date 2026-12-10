@@ -394,6 +394,24 @@ public final class RequestIdentity {
     }
   }
 
+  /**
+   * The capability a forget by author across every partition of a tenant needs (#460, proposal
+   * section 7.4).
+   */
+  public static final String FORGET_AUTHOR = "forget:author";
+
+  /**
+   * Refuses a credential that does not hold {@code capability}. Under the bootstrap token every
+   * capability is held, as every route is open to it.
+   *
+   * @throws IdentityRefused when the credential does not hold it
+   */
+  public void requireCapability(String capability) {
+    if (!binding.asserted() && !CallerBinding.allows(binding.capabilities(), capability)) {
+      throw new IdentityRefused("this credential does not hold capability " + capability);
+    }
+  }
+
   /** The credential's binding. */
   public CallerBinding binding() {
     return binding;
