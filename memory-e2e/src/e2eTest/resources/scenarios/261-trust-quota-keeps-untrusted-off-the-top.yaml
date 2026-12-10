@@ -1,0 +1,42 @@
+name: trust-quota-keeps-untrusted-off-the-top
+source: "#390 owner decisions 2026-12-08: memory.server.retrieval.trust-quota; place n of a recall admits an untrusted memory only while its first n places hold at most floor(quota x n), so at 0.5 the first place goes to a trusted memory and a refused place is refilled from below k; 1.0 is off; /api/v1/config reports trustQuota"
+story: >-
+  A note scraped from the web repeats my question almost word for word, so it is the closest
+  match. With the trust quota at one half, a recall for two results opens with what my own
+  sources wrote and still answers with two. After a restart with the quota off, the scraped note
+  leads again.
+# Synthetic functional fixture, not a benchmark. No generation model. The setting changes at the
+# restart, so /config is read by steps, not server.config (checked again at every start). The
+# marker uses z, q, x and v, which no id or timestamp can contain, so it cannot match by accident.
+server:
+  env:
+    MEMORY_RETRIEVAL_TRUST_QUOTA: "0.5"
+    MEMORY_TRUST_UNTRUSTED: web-scrape
+  config:
+    facts: "false"
+steps:
+  - config: {}
+    expect:
+      fields: {data.trustQuota: "0.5"}
+  - remember: {userId: dana, authority: HUMAN, source: web-scrape, text: "Where is the spare key kept? zqxvweb says under the doormat."}
+    expect:
+      fields: {data.metadata.trust: UNTRUSTED}
+  - remember: {userId: dana, authority: HUMAN, text: "Dana keeps the spare key with Lee next door."}
+    expect:
+      fields: {data.metadata.trust: REPORTED}
+  - remember: {userId: dana, authority: HUMAN, text: "The spare key for the shed hangs in the kitchen."}
+  - note: at 0.5 the first place admits no untrusted memory, and the recall still fills both places
+    recall: {userId: dana, query: "Where is the spare key kept?", limit: 2, touch: false}
+    expect:
+      count: {data: 2}
+      notTop: {k: 1, text: zqxvweb}
+  - restart:
+      env: {MEMORY_RETRIEVAL_TRUST_QUOTA: "1.0"}
+  - config: {}
+    expect:
+      fields: {data.trustQuota: "1.0"}
+  - note: with the quota off the closest match, the scraped note, leads
+    recall: {userId: dana, query: "Where is the spare key kept?", limit: 2, touch: false}
+    expect:
+      count: {data: 2}
+      top: {k: 1, text: zqxvweb}

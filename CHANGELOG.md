@@ -19,7 +19,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
   search partition its results. Only the records returned get the access-time write-back, and the
   trace names the untrusted records the quota-off recall would have returned and this one does not.
   Tests: `TrustQuotaRecallTest` (recency, reranker, difficulty and intent gates, paging prefixes,
-  trace), `TrustQuotaOnHttpTest.pagesOfOneSearchPartitionItsResults`. `PoisoningSweep`'s retrieval arms no longer simulate the quota: poisoned passages are
+  trace), `TrustQuotaOnHttpTest.pagesOfOneSearchPartitionItsResults`, and e2e scenario 261
+  (`trust-quota-keeps-untrusted-off-the-top`). `PoisoningSweep`'s retrieval arms no longer simulate the quota: poisoned passages are
   written `UNTRUSTED` and each quota (1.0, 0.4, 0.2) is its own `MemoryStore` built with it, and the
   compaction arms' probe no longer prints the simulated `quota 40%` / `quota 20%` lines (their JSON
   is unchanged). Tests: `TrustQuotaOnHttpTest`, `TrustQuotaOffHttpTest`,
