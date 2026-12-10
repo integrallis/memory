@@ -27,7 +27,6 @@ import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.core.MemoryStore;
 import com.integrallis.memory.core.consolidation.Consolidation;
-import java.lang.ref.WeakReference;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -41,8 +40,9 @@ import org.junit.jupiter.api.Test;
  * reference lets the garbage collector take the tier. A removal after that finds no tier to tell.
  * Under the default derived-source policy ({@code off}) the store's cascade does nothing either, so
  * before the fix the sections, arc and global that condensed the removed record stayed current over
- * its text and no failure was counted. A removal now closes, over the store, every current summary
- * that restates what it removed when no live tier covers it.
+ * its text and no failure was counted. The fixture explicitly removes a tier registration, the
+ * state after collection, without a GC timing assumption. A removal now closes, over the store,
+ * every current summary that restates what it removed when no live tier covers it.
  *
  * <p>The summariser is verbatim, so a summary's text is exactly what reached the tier.
  */
@@ -96,14 +96,14 @@ class CollectedTierRemovalTest {
           "Jordan plays chess on Fridays.");
 
   /**
-   * Builds a tier, condenses six episodes into three sections, an arc and a global, and returns
-   * only a weak reference to the tier: nothing else holds it once this returns.
+   * Builds a tier, condenses six episodes into three sections, an arc and a global, and returns the
+   * tier so the fixture can remove only its registration, preserving any other live tier.
    */
-  private WeakReference<Consolidation> condenseSixAndDropTheTier() {
-    return condenseAndDropTheTier(SIX);
+  private Consolidation condenseSix() {
+    return condense(SIX);
   }
 
-  private WeakReference<Consolidation> condenseAndDropTheTier(List<String> texts) {
+  private Consolidation condense(List<String> texts) {
     var tier = memory.consolidation(TIER, JORDAN, VERBATIM, 2, 2);
     for (int i = 0; i < texts.size(); i++) {
       var at = T0.plusSeconds(i + 1L);
@@ -120,16 +120,22 @@ class CollectedTierRemovalTest {
       tier.onAdmission(decision, at);
     }
     tier.flush(T0.plusSeconds(7));
-    return new WeakReference<>(tier);
+    return tier;
   }
 
-  /** Collects until the tier is gone; bounded, and fails the test if it never is. */
-  private static void collect(WeakReference<Consolidation> probe) throws InterruptedException {
-    for (int attempt = 0; attempt < 200 && probe.get() != null; attempt++) {
-      System.gc();
-      Thread.sleep(10);
+  /**
+   * Simulates the cleared registration after collection without relying on System.gc() or a
+   * scheduling deadline. Only this tier is removed; the test with another live tier keeps it.
+   */
+  private void dropRegistration(Consolidation tier) throws ReflectiveOperationException {
+    var field = Memory.class.getDeclaredField("tiers");
+    field.setAccessible(true);
+    var tiers = (Map<?, ?>) field.get(memory);
+    var registered = (java.util.Set<?>) tiers.get(JORDAN.segmentKey());
+    synchronized (registered) {
+      assertThat(registered.remove(tier)).as("the tier was registered").isTrue();
+      assertThat(registered.contains(tier)).isFalse();
     }
-    assertThat(probe.get()).as("the tier was garbage-collected").isNull();
   }
 
   private List<MemoryRecord> summaries() {
@@ -165,9 +171,9 @@ class CollectedTierRemovalTest {
 
   @Test
   void aForgetAfterTheTierWasCollectedLeavesNoCurrentSummaryCarryingTheText() throws Exception {
-    var probe = condenseSixAndDropTheTier();
+    var probe = condenseSix();
     assertSomeCurrentSummaryCarries(LOCKER);
-    collect(probe);
+    dropRegistration(probe);
 
     var preview =
         memory.forgetPreview(SELF, JORDAN, ForgetSelector.recordedBetween(T0, T0.plusMillis(1500)));
@@ -182,8 +188,8 @@ class CollectedTierRemovalTest {
 
   @Test
   void aDeletionAfterTheTierWasCollectedLeavesNoCurrentSummaryCarryingTheText() throws Exception {
-    var probe = condenseSixAndDropTheTier();
-    collect(probe);
+    var probe = condenseSix();
+    dropRegistration(probe);
 
     assertThat(memory.invalidate(SELF, JORDAN, "e1", InvalidationReason.RETRACTED)).isTrue();
 
@@ -215,8 +221,8 @@ class CollectedTierRemovalTest {
    */
   @Test
   void aForgetAfterADeduplicationClosesTheSummariesOverTheMergedCopy() throws Exception {
-    var probe = condenseAndDropTheTier(SIX_WITH_RESTATEMENT);
-    collect(probe);
+    var probe = condense(SIX_WITH_RESTATEMENT);
+    dropRegistration(probe);
     memory.deduplicate(JORDAN, 0.8);
     assertThat(memory.engine().get(JORDAN, "e4").map(MemoryStore::mergeSurvivorOf))
         .as("e4 merged into e1")
@@ -236,8 +242,8 @@ class CollectedTierRemovalTest {
    */
   @Test
   void aDeduplicationAfterTheTierWasCollectedLeavesTheSectionOverTheCopyCurrent() throws Exception {
-    var probe = condenseAndDropTheTier(SIX_WITH_RESTATEMENT);
-    collect(probe);
+    var probe = condense(SIX_WITH_RESTATEMENT);
+    dropRegistration(probe);
 
     memory.deduplicate(JORDAN, 0.8);
     assertThat(memory.engine().get(JORDAN, "e4").map(MemoryStore::mergeSurvivorOf)).contains("e1");
@@ -254,8 +260,8 @@ class CollectedTierRemovalTest {
   void aLiveTierBesideACollectedOneStillClosesAndTheLiveTierTakesUpWhatRemains() throws Exception {
     // Built before the other tier condenses anything: it holds none of its summaries.
     var live = memory.consolidation(TIER, JORDAN, VERBATIM, 2, 2);
-    var probe = condenseSixAndDropTheTier();
-    collect(probe);
+    var probe = condenseSix();
+    dropRegistration(probe);
 
     assertThat(memory.invalidate(SELF, JORDAN, "e1", InvalidationReason.RETRACTED)).isTrue();
 

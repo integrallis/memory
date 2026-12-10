@@ -26,7 +26,7 @@ Records what has changed in the codebase. Entries are factual and added as work 
   forgotten turn, a forget and a deletion now close the sections, arcs and globals over what they
   retired, where before they stayed current; a deduplication closes nothing, because the survivor
   holds the merged copy's content (#532). Tests: `CollectedTierRemovalTest` (forget and deletion
-  after a `WeakReference` probe shows the tier was collected; a forget after a deduplication merged
+  after the fixture removes its tier registration without a GC deadline; a forget after a deduplication merged
   a restatement into the record; a deduplication alone; a live tier beside a collected one);
   `ForgetUnderFailingTierReviewTest.aRemovalWhileTheTierCannotBeBuiltSucceedsAndLeavesNothingCurrentOverTheText`
   (deletion and forget, replacing the test that expected the call to fail);
