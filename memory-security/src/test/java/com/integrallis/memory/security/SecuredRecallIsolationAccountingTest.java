@@ -162,4 +162,32 @@ class SecuredRecallIsolationAccountingTest {
           .isEqualTo(1);
     }
   }
+
+  /**
+   * Review of #719: recall reads a lookahead of hits below its k places, and the grant's cap
+   * refuses some of them. A refusal is withheld from the caller only when it would have taken one
+   * of the k places had the cap allowed it, so only then is it journalled as withheld.
+   */
+  @Test
+  void aRecordOverTheCapIsWithheldOnlyWhenItWouldHaveTakenAPlace() {
+    try (var engine = engine()) {
+      put(engine, "planner", "p1", at(0.99, 0));
+      put(engine, "coder", "a", at(0.95, 1));
+      put(engine, "coder", "b", at(0.94, 2));
+      put(engine, "coder", "c", at(0.93, 0));
+      // Over the cap and fifth by score: inside the lookahead of k=2, outside its two places.
+      put(engine, "planner", "p2", at(0.92, 1));
+      var store = SecuredMemoryStore.withDefaults(engine);
+      store.isolation(
+          new IsolationPolicy(false, false, true, List.of(new AgentGrant("coder", "planner", 1))));
+
+      assertThat(recall(store, 2, false)).containsExactly("p1", "a");
+      assertThat(denied()).as("p2 would not have been placed").isEmpty();
+
+      // At k=5 p2 would have taken the fifth place: it is withheld.
+      assertThat(recall(store, 5, false)).containsExactly("p1", "a", "b", "c");
+      assertThat(denied()).hasSize(1);
+      assertThat(denied().getFirst()).contains("withheld 1 of planner");
+    }
+  }
 }

@@ -8577,6 +8577,17 @@ public final class MemoryStore implements AutoCloseable {
         scope, semanticCandidates(query, reach(k), scoped), filter, now, true, k);
   }
 
+  /**
+   * Whether a hybrid recall may have more than one ranking to fuse: both retrievers, the source
+   * layer's channels, the temporal window or the entity boost.
+   */
+  private boolean fusesRankings() {
+    return (settings.semanticEnabled() && settings.lexicalEnabled() && textIndex.isPresent())
+        || settings.sourceChannel()
+        || settings.temporalWindow()
+        || settings.entityBoost();
+  }
+
   /** The hits a recall of {@code window} places ranks: those places and the lookahead (#699). */
   private static int reach(int window) {
     return (int) Math.min((long) window + RECENCY_LOOKAHEAD, Integer.MAX_VALUE);
@@ -8738,6 +8749,13 @@ public final class MemoryStore implements AutoCloseable {
       java.util.function.Function<String, Optional<MemoryRecord>> load) {
     var reach = reach(window);
     var hits = new ArrayList<ScoredId>(Math.min(reach, allHits.size()));
+    // Each admitted hit's position among every hit the window met, the cap's refusals included.
+    var metAt = new ArrayList<Integer>(Math.min(reach, allHits.size()));
+    record Refused(ScoredId hit, MemoryRecord memory, int position) {}
+    // What the grant's cap refused. Reported as withheld only when it would have been placed had
+    // the cap allowed it (review of #719): a refusal in the lookahead that would not have reached
+    // a place is no record kept from the caller.
+    var overCap = new ArrayList<Refused>();
     for (var hit : allHits) {
       if (hits.size() >= reach) {
         break;
@@ -8745,27 +8763,21 @@ public final class MemoryStore implements AutoCloseable {
       if (access != RecallAccess.ALL) {
         // A secured window holds only what the caller is served (review of #487): a record that
         // is gone, not current, not yet known or pending review takes no place, by the same rule
-        // the deepening counts with (servable), and one admit refuses is reported as withheld.
+        // the deepening counts with (servable), and one admit refuses is set aside above.
         var memory = load.apply(hit.id()).filter(found -> servable(found, filter, now));
         if (memory.isEmpty()) {
           continue;
         }
         if (!access.admit(memory.get())) {
-          access.withheld(memory.get());
-          var trace = access.trace();
-          if (trace != null) {
-            trace.exclude(
-                hit.id(),
-                com.integrallis.memory.api.query.RecallManifest.Rule.BUDGET,
-                "over the grant's cap");
-          }
+          overCap.add(new Refused(hit, memory.get(), hits.size() + overCap.size()));
           continue;
         }
       }
+      metAt.add(hits.size() + overCap.size());
       hits.add(hit);
     }
     var headHits = hits.subList(0, Math.min(reach(head), hits.size()));
-    record Ranked(MemoryRecord memory, double score, int position) {}
+    record Ranked(MemoryRecord memory, double score, int position, double raw) {}
 
     // Recall answers with what is currently believed: a memory retired by claim — expired,
     // contradicted, superseded — stops surfacing the moment its claim lands, unless the caller
@@ -8808,29 +8820,57 @@ public final class MemoryStore implements AutoCloseable {
               memory -> {
                 var raw = hit.score();
                 var normalized = maxScoreFinal > 0.0 ? raw / maxScoreFinal : raw;
-                ranked.add(new Ranked(memory, scoreOf(normalized, memory, now), at));
+                ranked.add(new Ranked(memory, scoreOf(normalized, memory, now), at, raw));
               });
     }
-    // Place by place (#699): place n draws only from the first n + RECENCY_LOOKAHEAD positions,
-    // so it is the same place in every recall that reaches it. `ranked` is in position order; the
-    // queue holds what the bound has reached and is not yet placed, best first.
-    var queue =
-        new java.util.PriorityQueue<Ranked>(
-            Comparator.comparingDouble(Ranked::score)
-                .reversed()
-                .thenComparing(r -> r.memory().id()));
-    var order = new ArrayList<MemoryRecord>(Math.min(head, ranked.size()));
-    var next = 0;
-    while (order.size() < head && (next < ranked.size() || !queue.isEmpty())) {
-      var bound = (long) order.size() + 1 + RECENCY_LOOKAHEAD;
-      while (next < ranked.size() && ranked.get(next).position() < bound) {
-        queue.add(ranked.get(next++));
+    Comparator<Ranked> better =
+        Comparator.comparingDouble(Ranked::score).reversed().thenComparing(r -> r.memory().id());
+    var order =
+        placeByLookahead(ranked, Ranked::position, better, head).stream()
+            .map(Ranked::memory)
+            .toList();
+    if (!overCap.isEmpty()) {
+      // The same placement over every hit the window met, as though the cap allowed all of them:
+      // a refusal that takes a place there is a record the cap kept from this page.
+      var max = maxScoreFinal;
+      for (var refused : overCap) {
+        max = Math.max(max, refused.hit().score());
       }
-      if (queue.isEmpty()) {
-        // The validity filters left nothing within the bound: the first record not yet placed.
-        queue.add(ranked.get(next++));
+      var scale = max;
+      var met = new ArrayList<Ranked>(ranked.size() + overCap.size());
+      for (var r : ranked) {
+        var normalized = scale > 0.0 ? r.raw() / scale : r.raw();
+        met.add(
+            new Ranked(
+                r.memory(), scoreOf(normalized, r.memory(), now), metAt.get(r.position()), 0));
       }
-      order.add(queue.poll().memory());
+      for (var refused : overCap) {
+        var raw = refused.hit().score();
+        var normalized = scale > 0.0 ? raw / scale : raw;
+        met.add(
+            new Ranked(
+                refused.memory(),
+                scoreOf(normalized, refused.memory(), now),
+                refused.position(),
+                0));
+      }
+      met.sort(Comparator.comparingInt(Ranked::position));
+      var wouldPlace = new java.util.HashSet<String>();
+      placeByLookahead(met, Ranked::position, better, head)
+          .forEach(r -> wouldPlace.add(r.memory().id()));
+      for (var refused : overCap) {
+        if (!wouldPlace.contains(refused.memory().id())) {
+          continue;
+        }
+        access.withheld(refused.memory());
+        var trace = access.trace();
+        if (trace != null) {
+          trace.exclude(
+              refused.hit().id(),
+              com.integrallis.memory.api.query.RecallManifest.Rule.BUDGET,
+              "over the grant's cap");
+        }
+      }
     }
 
     List<MemoryRecord> recalled = order;
@@ -8858,6 +8898,34 @@ public final class MemoryStore implements AutoCloseable {
           .ifPresent(backfill::add);
     }
     return new Hydrated(recalled, List.copyOf(backfill));
+  }
+
+  /**
+   * The first {@code window} places of {@code inPositionOrder} (#699): place n takes the {@code
+   * better}-first of the items not yet placed whose position is below {@code n +} {@link
+   * #RECENCY_LOOKAHEAD}, or, when none is, the first item not yet placed. Place n depends only on
+   * the items below that bound, so fewer places are a prefix of more.
+   */
+  private static <T> List<T> placeByLookahead(
+      List<T> inPositionOrder,
+      java.util.function.ToIntFunction<T> position,
+      Comparator<T> better,
+      int window) {
+    var queue = new java.util.PriorityQueue<T>(better);
+    var placed = new ArrayList<T>(Math.min(window, inPositionOrder.size()));
+    var next = 0;
+    while (placed.size() < window && (next < inPositionOrder.size() || !queue.isEmpty())) {
+      var bound = (long) placed.size() + 1 + RECENCY_LOOKAHEAD;
+      while (next < inPositionOrder.size()
+          && position.applyAsInt(inPositionOrder.get(next)) < bound) {
+        queue.add(inPositionOrder.get(next++));
+      }
+      if (queue.isEmpty()) {
+        queue.add(inPositionOrder.get(next++));
+      }
+      placed.add(queue.poll());
+    }
+    return placed;
   }
 
   /**
@@ -9172,9 +9240,14 @@ public final class MemoryStore implements AutoCloseable {
     var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
     var perK = (int) Math.min((long) k * perResult, Integer.MAX_VALUE);
     // Each retriever reaches at least the hits hydration places from (#699), so a small k still
-    // sees the lookahead below it. Only the first window grows: the deepening cap below stays a
+    // sees the lookahead below it. With more than one ranking to fuse, fused place n reads the
+    // first n x perResult entries of each (fuseByPlace), so each retriever reaches that for every
+    // place hydration may use. Only the first window grows: the deepening cap below stays a
     // multiple of k x perResult.
-    var candidates = Math.max(perK, reach(wanted));
+    var candidates =
+        fusesRankings()
+            ? (int) Math.min((long) reach(wanted) * perResult, Integer.MAX_VALUE)
+            : Math.max(perK, reach(wanted));
     var quotaOn = settings.trustQuota() < 1.0;
     var window = quotaOn ? Math.max(wanted, candidates) : wanted;
     // One decode per record per recall (review of #487): every round, the window and hydration
@@ -9265,6 +9338,10 @@ public final class MemoryStore implements AutoCloseable {
       var gate = AdaptiveFusion.gate(rankings);
       adaptiveGates.record(gate);
       fused = adaptive.fuse(rankings, pool, gate);
+    } else if (fusion instanceof ReciprocalRankFusion byRank) {
+      // Place by place (#699), so the fused order does not depend on how deep k made each
+      // retriever fetch: pages of one search partition one order.
+      fused = byRank.fuseByPlace(rankings, perResult);
     } else {
       fused = fusion.fuse(rankings, pool);
     }

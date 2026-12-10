@@ -313,6 +313,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   9` with a reranker); a secured recall's deepening cap is unchanged at `recallDeepening x k x
   over-fetch`. A record can rise at most nine places above its relevance rank at any `k`; before, the
   reach depended on `k` (at `k = 2`, one place; at `k = 50`, 49).
+  Hybrid recall fused by reciprocal rank (the default) is placed the same way: fused place n
+  reads the first `n x over-fetch` entries of each retriever's ranking
+  (`ReciprocalRankFusion.fuseByPlace`), so a deeper fetch no longer reorders the first places, and
+  each retriever fetches `(k + 9) x over-fetch`. A record the grant's cap refuses is journalled
+  and traced as withheld only when it would have taken one of the `k` places.
 
 - Tests pin two behaviours of cross-session restatement support (#697, follow-up to #676). The
   journal line for a restatement from another session counts its turns and names none of that

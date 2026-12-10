@@ -100,4 +100,73 @@ public final class ReciprocalRankFusion implements Fusion {
         Comparator.comparingDouble(ScoredId::score).reversed().thenComparing(ScoredId::id));
     return List.copyOf(results.subList(0, Math.min(k, results.size())));
   }
+
+  /**
+   * The fused order built one place at a time, so that it does not depend on how deep the rankings
+   * were fetched (#699). Place n is the best fused score, over the first {@code n x perPlace}
+   * entries of each ranking, among the candidates not yet placed. Place n reads only those entries,
+   * so a ranking fetched deeper leaves the first n places as they were, and pages of one search cut
+   * from recalls of different depths partition one order. Once every ranking is read to its end,
+   * the remaining places follow {@link #fuse}'s order; when no ranking is longer than {@code
+   * perPlace}, the result is exactly {@link #fuse}'s.
+   *
+   * @param perPlace how many entries of each ranking each further place reads; positive
+   * @return every candidate of every ranking, in place order, each with the fused score it was
+   *     placed by
+   */
+  public List<ScoredId> fuseByPlace(List<List<ScoredId>> rankings, int perPlace) {
+    Objects.requireNonNull(rankings, "rankings");
+    if (perPlace <= 0) {
+      throw new IllegalArgumentException("perPlace must be positive: " + perPlace);
+    }
+    record Candidate(String id, double score) {}
+    Comparator<Candidate> best =
+        Comparator.comparingDouble((Candidate c) -> (float) c.score())
+            .reversed()
+            .thenComparing(Candidate::id);
+    var waiting = new java.util.TreeSet<Candidate>(best);
+    var scores = new HashMap<String, Double>();
+    var placed = new HashSet<String>();
+    var counted = new ArrayList<HashSet<String>>(rankings.size());
+    var longest = 0;
+    for (var ranking : rankings) {
+      Objects.requireNonNull(ranking, "ranking");
+      counted.add(new HashSet<>());
+      longest = Math.max(longest, ranking.size());
+    }
+    var results = new ArrayList<ScoredId>();
+    var read = 0;
+    for (long place = 1; ; place++) {
+      var depth = (int) Math.min(longest, place * perPlace);
+      for (; read < depth; read++) {
+        for (var r = 0; r < rankings.size(); r++) {
+          var ranking = rankings.get(r);
+          if (read >= ranking.size()) {
+            continue;
+          }
+          var id = ranking.get(read).id();
+          // Only the best position for an id contributes, so a repeated id cannot double-count.
+          if (!counted.get(r).add(id) || placed.contains(id)) {
+            continue;
+          }
+          var before = scores.get(id);
+          var after = (before == null ? 0.0 : before) + 1.0 / (smoothing + read + 1L);
+          if (before != null) {
+            waiting.remove(new Candidate(id, before));
+          }
+          scores.put(id, after);
+          waiting.add(new Candidate(id, after));
+        }
+      }
+      if (waiting.isEmpty()) {
+        if (read >= longest) {
+          return List.copyOf(results);
+        }
+        continue;
+      }
+      var next = waiting.pollFirst();
+      placed.add(next.id());
+      results.add(new ScoredId(next.id(), (float) next.score()));
+    }
+  }
 }
