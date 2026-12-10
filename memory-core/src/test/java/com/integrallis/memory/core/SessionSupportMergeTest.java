@@ -82,9 +82,10 @@ class SessionSupportMergeTest {
                   ? List.of(FactExtractor.Fact.single("ada", "employer", "Initech", CLAIM))
                   : List.of();
 
+  private final InMemoryDocumentStore longTermDocuments = new InMemoryDocumentStore();
   private final MemoryStore longTerm =
       new MemoryStore(
-          new InMemoryDocumentStore(),
+          longTermDocuments,
           new BruteForceVectorIndex(16),
           null,
           RetrievalSettings.defaults().semanticOnly());
@@ -368,6 +369,97 @@ class SessionSupportMergeTest {
     var readBefore = longTerm.erasureEpoch(SESSION) - 1;
     assertThat(longTerm.addSessionSupport(restatementOf(held), readBefore, T2)).isFalse();
     assertThat(turnsOf(longTerm.get(SESSION.segment(), held.id()).orElseThrow())).hasSize(1);
+  }
+
+  // ---- #697: what a cross-session restatement leaves in the journal and in its references ----
+
+  @Test
+  void aCrossSessionRestatementIsJournalledAsACountAndNeverByTheOtherSessionsIds() {
+    var journal =
+        new java.util.ArrayList<com.integrallis.memory.api.admission.AdmissionJournal.Entry>();
+    longTerm.admissionJournal(
+        com.integrallis.memory.api.admission.AdmissionJournal.inMemory(journal));
+    twoSessionsStateTheClaim(Trust.REPORTED, Trust.REPORTED);
+    var held = claim("Initech");
+    var ref = refsOf(held).getFirst();
+    assertThat(ref.sessionId()).isEqualTo("s-2");
+
+    var line =
+        assertThat(journal)
+            .filteredOn(
+                e ->
+                    e.recordId().equals(held.id())
+                        && e.outcome()
+                            == com.integrallis.memory.api.admission.AdmissionJournal.Outcome
+                                .EXACT_DUPLICATE)
+            .singleElement()
+            .actual()
+            .detail();
+    // Grant holders read journal lines through /journal and the projection's log.md, and the other
+    // session's ids are not theirs to see: its turns are counted, never named, in any encoding.
+    assertThat(line).contains("1 turn(s) of another session").contains("added as support");
+    var encoder = java.util.Base64.getUrlEncoder().withoutPadding();
+    for (var part : List.of(ref.sessionId(), ref.incarnation(), ref.turnId())) {
+      assertThat(line)
+          .as(part)
+          .doesNotContain(part)
+          .doesNotContain(
+              encoder.encodeToString(part.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+    assertThat(line).doesNotContain(ref.encode());
+  }
+
+  @Test
+  void malformedReferencesAreSkippedAndForgettingStillReachesTheValidOnes() {
+    twoSessionsStateTheClaim(Trust.REPORTED, Trust.REPORTED);
+    var held = claim("Initech");
+    var valid = refsOf(held).getFirst().encode();
+    // Only the engine writes wm.sourceTurnRefs; corrupt or legacy data is written past it here:
+    // too few parts, too many, and three parts that are not base64url, ahead of the valid one.
+    var key =
+        longTermDocuments.keysWithPrefix("").stream()
+            .filter(
+                k -> {
+                  var stored = longTermDocuments.get(k).orElse("");
+                  return stored.contains(held.id())
+                      && valid.equals(
+                          safeDecode(stored)
+                              .map(r -> r.metadata().get(WorkingMemorySessions.SOURCE_TURN_REFS))
+                              .orElse(null));
+                })
+            .findFirst()
+            .orElseThrow();
+    var stored = longTermDocuments.get(key).orElseThrow();
+    var corrupt =
+        MemoryStore.decodeStored(stored)
+            .withMetadata(
+                WorkingMemorySessions.SOURCE_TURN_REFS, "not-a-ref,a.b,a.b.c.d,!!.##.$$," + valid);
+    longTermDocuments.put(
+        key,
+        MemoryStore.stamp(
+            MemoryStore.stampOf(stored),
+            com.integrallis.memory.core.codec.MemoryRecordCodec.encode(corrupt)));
+    assertThat(refsOf(longTerm.get(SESSION.segment(), held.id()).orElseThrow()))
+        .as("the malformed entries name no turn; the valid one after them still does")
+        .containsExactly(WorkingMemorySessions.TurnRef.decodeAll(valid).getFirst());
+
+    var first = sessions.forgetTurn(SESSION, turnId(SESSION, 0), SESSION.agentId(), T2);
+    assertThat(first.retired()).doesNotContain(held.id());
+    assertThat(holds(held))
+        .as("s-2's turn, named after the malformed entries, supports it")
+        .isTrue();
+
+    var second = sessions.forgetTurn(OTHER, turnId(OTHER, 0), OTHER.agentId(), T2);
+    assertThat(second.retired()).contains(held.id());
+    assertThat(holds(held)).isFalse();
+  }
+
+  private static java.util.Optional<MemoryRecord> safeDecode(String stored) {
+    try {
+      return java.util.Optional.of(MemoryStore.decodeStored(stored));
+    } catch (RuntimeException notARecord) {
+      return java.util.Optional.empty();
+    }
   }
 
   // ---- G1, owner decision 2026-12-08: a deleted session no longer supports a claim ----

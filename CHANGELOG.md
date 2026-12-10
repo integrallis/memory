@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Tests pin two behaviours of cross-session restatement support (#697, follow-up to #676). The
+  journal line for a restatement from another session counts its turns and names none of that
+  session's ids, plain or base64url-encoded. Malformed `wm.sourceTurnRefs` entries are skipped:
+  forgetting still reaches the valid reference that follows them.
 - The server refuses DNS rebinding on every route (#678; owner decisions 2026-12-08). Previously,
   under `auth=none`, such requests were served. Now a request gets 403 with an empty body, before
   the credential is read and in every auth mode, when:
