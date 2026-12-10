@@ -136,15 +136,18 @@ its token names. The server token is not a credential in this mode, and setting
   - `scope` names the partition, and `userId` is its alias. Send either; a request naming both with
     different values is 400, in every mode. Attachments are the exception: there `scope` is the
     partition and `userId` the attached principal, as before, and `GET /api/v1/attachments` takes
-    no `scope`.
+    no `scope`. The tool catalog (`POST /api/v1/memories/tools/{name}`) is the other exception: its
+    tools keep their `userId` parameter, and `scope` or `actingFor` in its body is 400 (unknown
+    fields).
   - `actingFor` names the user a connector speaks for. Under `principals` it is accepted only from a
     `service` credential, and only for a user its `actsFor` lists (403 otherwise). With the server
     token the request names it, as it names every identity; the principal is still the one `userId`
     and `agentId` name, and `actingFor` is carried beside it as the user it acts on behalf of.
     Recording that user on what is written (`author`) is not done yet (#460).
   - A route that takes no `userId` refuses both as unknown fields. Each of `userId`, `scope` and
-    `actingFor` may appear once: a repeated query parameter, or a non-string body value beside
-    `scope`, is 400. Form-encoded fields are checked the same way.
+    `actingFor` may appear once: a repeated query parameter, a repeated key at the top level of a
+    JSON body, or a non-string body value beside `scope`, is 400, and the error names the field
+    that was repeated. Form-encoded fields are checked the same way.
   - Memory and session responses carry `scope` beside `userId`, with the same value.
 - **What request fields may do.** They narrow and never widen; a field that would widen is 403,
   before anything is read or written, and says nothing about what exists:

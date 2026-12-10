@@ -279,6 +279,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `integrallis.memory.session.capture.enabled=false`. Removing the property also returns
   advisor-captured turns to REPORTED. The guard also checks a Memory inherited from a parent
   application context, without creating another instance (`SessionCaptureWriterTrustTest`).
+- Identity S2 follow-ups (#681). A JSON body that names `userId`, `scope` or `actingFor` more than
+  once at its top level is 400; before, the last value won and was the one checked and stored. The
+  "named more than once" error names the field the request repeated: `?scope=a&scope=a` said
+  `userId`. `@NamesAPrincipal` exempts a route from the partition checks only on its `userId` query
+  parameter, and a test holds every use in the server to that. `docs/rest-api.md` names the tool
+  catalog as a route that takes `userId` but neither `scope` nor `actingFor`, and states the body
+  rule.
 - memory-langchain4j tests no longer stall CI. The re-index race test ran its re-indexing thread
   in an unpaced loop that starved the claiming thread of the provider's index lock: 33 s locally,
   440 s and more on four-core runners, until jobs hit their timeouts. Re-indexing now runs in a
