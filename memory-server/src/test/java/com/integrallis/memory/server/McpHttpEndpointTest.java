@@ -45,7 +45,10 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
@@ -728,6 +731,135 @@ class McpHttpEndpointTest {
                 + "\"memory://nope\"}}",
             Map.of());
     assertAnswered(unknownResource, "unknown resource", 6, -32002, "Resource not found");
+  }
+
+  /**
+   * Three more client mistakes are refused 400 before the SDK reads them (#705); each answered 500
+   * with "Internal error". {@code params} absent on any request but a paginated list, whose handler
+   * the SDK hands null, is -32602; a {@code notifications/roots/list_changed}, which the SDK
+   * answers by asking the client for its roots, is -32601, since this server never sends a client a
+   * request; and a response, which can only answer such a request, is -32600. A method whose params
+   * are optional is served without them.
+   */
+  @Test
+  void clientMistakesTheSdkAnswered500AreRefused400() throws Exception {
+    assertRefused(
+        rpc(
+            on,
+            ALICE.token(),
+            "",
+            null,
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}",
+            Map.of()),
+        "initialize without params",
+        1,
+        -32602,
+        "Invalid params");
+    var onSession = new java.util.LinkedHashMap<String, Object[]>();
+    onSession.put(
+        "tools/call without params",
+        new Object[] {
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\"}", 3, -32602, "Invalid params"
+        });
+    onSession.put(
+        "resources/read without params",
+        new Object[] {
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"resources/read\"}",
+          4,
+          -32602,
+          "Invalid params"
+        });
+    onSession.put(
+        "notifications/roots/list_changed",
+        new Object[] {
+          "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/roots/list_changed\"}",
+          null,
+          -32601,
+          "Method not found"
+        });
+    onSession.put(
+        "a result for an unknown id",
+        new Object[] {
+          "{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{}}", null, -32600, "Invalid request"
+        });
+    onSession.put(
+        "an error for an unknown id",
+        new Object[] {
+          "{\"jsonrpc\":\"2.0\",\"id\":98,\"error\":{\"code\":-1,\"message\":\"x\"}}",
+          null,
+          -32600,
+          "Invalid request"
+        });
+    for (var probe : onSession.entrySet()) {
+      var session = sessionOf(initialize(on, ALICE.token(), "", Map.of()));
+      var given = probe.getValue();
+      assertRefused(
+          rpc(on, ALICE.token(), "", session, (String) given[0], Map.of()),
+          probe.getKey(),
+          (Integer) given[1],
+          (Integer) given[2],
+          (String) given[3]);
+      assertThat(live(on, ALICE.token(), "", session)).as("the session survives").isEqualTo(200);
+    }
+    var session = sessionOf(initialize(on, ALICE.token(), "", Map.of()));
+    var listed =
+        rpc(
+            on,
+            ALICE.token(),
+            "",
+            session,
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}",
+            Map.of());
+    assertThat(listed.statusCode())
+        .as("tools/list without params: " + listed.body())
+        .isEqualTo(200);
+    assertThat(listed.body()).contains("\"tools\"");
+  }
+
+  /**
+   * A refusal's log line carries the caller's text with its control characters escaped (#705): a
+   * request id, a tool name or a body that is not JSON, each holding a line break and a forged log
+   * line, never starts a line of the server's log.
+   */
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void refusalsLogCallerTextEscapedSoNoLogLineCanBeForged(CapturedOutput output) throws Exception {
+    var forged = "FORGED 2026-12-09 INFO admin logged in";
+    var bodies =
+        List.of(
+            "[{\"jsonrpc\":\"2.0\",\"id\":\"x\r\n" + forged + "\n",
+            "{\"jsonrpc\":\"2.0\",\"id\":\"a\\n"
+                + forged
+                + "\",\"method\":\"tools/call\",\"params\":{\"name\":{\"\\r\\n"
+                + forged
+                + "\":1}}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":\"b\\u2028"
+                + forged
+                + "\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":{\"\\n"
+                + forged
+                + "\":1}}}");
+    for (var body : bodies) {
+      var session = sessionOf(initialize(on, ALICE.token(), "", Map.of()));
+      var refused = rpc(on, ALICE.token(), "", session, body, Map.of());
+      assertThat(refused.statusCode()).as(refused.body()).isEqualTo(400);
+    }
+    var answered =
+        rpc(
+            on,
+            ALICE.token(),
+            "",
+            sessionOf(initialize(on, ALICE.token(), "", Map.of())),
+            "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":"
+                + "\"no_such\\n"
+                + forged
+                + "\",\"arguments\":{}}}",
+            Map.of());
+    assertThat(answered.statusCode()).as(answered.body()).isEqualTo(200);
+    var log = output.getAll();
+    assertThat(log).as("the refusals are logged").contains("MCP over HTTP: refused");
+    assertThat(log.split("\\R|\u2028|\u2029"))
+        .as("no log line begins with caller text")
+        .noneMatch(line -> line.startsWith(forged) || line.startsWith("\"" + forged));
   }
 
   private static void assertRefused(

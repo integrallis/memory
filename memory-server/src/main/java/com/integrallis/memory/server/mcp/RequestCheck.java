@@ -38,12 +38,24 @@ import org.slf4j.LoggerFactory;
  *   <li>not an object or a non-empty array of objects, or a {@code method} that is not a string:
  *       {@code -32600};
  *   <li>{@code params} that are not an object, or that the SDK's own request type for the method
- *       cannot be built from with the SDK's own mapper: {@code -32602}.
+ *       cannot be built from with the SDK's own mapper: {@code -32602}. So are absent {@code
+ *       params} for every listed method but the paginated lists (#705): the SDK hands its handler
+ *       {@code null}, which fails (an {@code initialize} without {@code params} answered 500). Only
+ *       a list's {@code params} are optional, their one field being the cursor;
+ *   <li>a {@code notifications/roots/list_changed}: {@code -32601}. The SDK answers it by asking
+ *       the client for its roots, a request this server cannot send (#705);
+ *   <li>a response ({@code result} or {@code error} and no {@code method}): {@code -32600}. A
+ *       response answers a request the server sent, and this server sends none: its transport sends
+ *       no keep-alive ping ({@code McpHttpEndpoint} builds it with no keep-alive interval), and no
+ *       tool asks the client for sampling, elicitation or roots. The SDK answered one for an id it
+ *       had not sent with 500 (#705).
  * </ul>
  *
  * <p>The request types are the ones the SDK's server converts each method's {@code params} into, so
  * a body passing here is one the SDK can read. A method not listed has no {@code params} type to
  * check beyond being an object.
+ *
+ * <p>Caller text reaches the log only escaped ({@link LogText}), so a body cannot forge a log line.
  */
 final class RequestCheck {
 
@@ -76,7 +88,9 @@ final class RequestCheck {
     try {
       parsed = json.readValue(body, Object.class);
     } catch (IOException | RuntimeException notJson) {
-      log.info("MCP over HTTP: refused a body that is not JSON: {}", notJson.getMessage());
+      log.info(
+          "MCP over HTTP: refused a body that is not JSON: {}",
+          LogText.escaped(notJson.getMessage()));
       return Optional.of(new Refused(null, McpSchema.ErrorCodes.PARSE_ERROR));
     }
     if (parsed instanceof Map<?, ?> message) {
@@ -101,33 +115,60 @@ final class RequestCheck {
   private static Optional<Integer> check(McpJsonMapper json, Map<?, ?> message) {
     var method = message.get("method");
     if (method == null) {
-      // A response or an ill-formed message: the SDK's own reading decides.
+      if (isResponse(message)) {
+        log.info(
+            "MCP over HTTP: refused a response for id {}; this server sends no requests",
+            LogText.escaped(message.get("id")));
+        return Optional.of(McpSchema.ErrorCodes.INVALID_REQUEST);
+      }
+      // An ill-formed message: the SDK's own reading decides.
       return Optional.empty();
     }
     if (!(method instanceof String name)) {
       return Optional.of(McpSchema.ErrorCodes.INVALID_REQUEST);
     }
+    if (McpSchema.METHOD_NOTIFICATION_ROOTS_LIST_CHANGED.equals(name)) {
+      log.info("MCP over HTTP: refused {}; this server asks no client for roots", name);
+      return Optional.of(McpSchema.ErrorCodes.METHOD_NOT_FOUND);
+    }
     var params = message.get("params");
+    var type = PARAMS.get(name);
     if (params == null) {
+      if (type != null && type != McpSchema.PaginatedRequest.class) {
+        log.info("MCP over HTTP: refused {} without params", name);
+        return Optional.of(McpSchema.ErrorCodes.INVALID_PARAMS);
+      }
       return Optional.empty();
     }
     if (!(params instanceof Map<?, ?>)) {
       return Optional.of(McpSchema.ErrorCodes.INVALID_PARAMS);
     }
-    var type = PARAMS.get(name);
     if (type != null) {
       try {
         json.convertValue(params, type);
       } catch (RuntimeException invalid) {
-        log.info("MCP over HTTP: refused {} params: {}", name, invalid.getMessage());
+        log.info(
+            "MCP over HTTP: refused {} params: {}", name, LogText.escaped(invalid.getMessage()));
         return Optional.of(McpSchema.ErrorCodes.INVALID_PARAMS);
       }
     }
     return Optional.empty();
   }
 
-  /** A JSON-RPC id, a string or a number; anything else answers as no id. */
+  /** A JSON-RPC response: a {@code result} or an {@code error}, and no {@code method}. */
+  private static boolean isResponse(Map<?, ?> message) {
+    return !message.containsKey("method")
+        && (message.containsKey("result") || message.containsKey("error"));
+  }
+
+  /**
+   * A request's JSON-RPC id, a string or a number; anything else, and a response's id, which names
+   * a request of the server's and not the caller's, answers as no id.
+   */
   private static Object idOf(Map<?, ?> message) {
+    if (isResponse(message)) {
+      return null;
+    }
     var id = message.get("id");
     return id instanceof String || id instanceof Number ? id : null;
   }

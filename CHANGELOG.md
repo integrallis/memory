@@ -139,6 +139,14 @@ Records what has changed in the codebase. Entries are factual and added as work 
   read the whole segment and shown to one who may), `SourceSpanInertCitationHttpTest` (through the
   server's `source-span` validator setting, a fact citing a hidden record is UNRESOLVABLE), and
   `AgentPrivateAdmissionTest` unchanged.
+- MCP over HTTP refuses three more client mistakes with 400 instead of 500 (#705): `params` absent
+  on any request but a paginated list (`initialize`, `tools/call`, `resources/read`, ...) is
+  `-32602`; `notifications/roots/list_changed`, which the SDK answered by
+  asking the client for roots, is `-32601`; and a JSON-RPC response, which can only answer a
+  request the server sent (it sends none), is `-32600`. Caller text in the endpoint's log lines
+  (`RequestCheck`, `ErrorBodies`) now has its control characters and line separators escaped, so a
+  request id, tool name or body cannot forge a log line.
+
 - MCP over HTTP error bodies carry only the JSON-RPC code and that code's fixed message (#688).
   Previously they carried the SDK's internal detail:
   - the whole `McpError` (stack trace, `cause`, class names);

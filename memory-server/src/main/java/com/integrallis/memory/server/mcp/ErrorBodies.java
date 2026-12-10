@@ -132,12 +132,17 @@ final class ErrorBodies implements McpJsonMapper {
     return response;
   }
 
-  /** The original detail, for the server's log only. */
+  /**
+   * The original detail, for the server's log only, escaped (#705): the SDK builds it from the
+   * caller's text (a tool name, an id), which must not start a log line of its own.
+   */
   private static void logged(int code, String message, Object data) {
+    var detail = LogText.escaped(message);
+    var extra = LogText.escaped(data);
     if (code == McpSchema.ErrorCodes.INTERNAL_ERROR) {
-      log.warn("MCP over HTTP: answered {} for: {} (data: {})", fixedMessage(code), message, data);
+      log.warn("MCP over HTTP: answered {} for: {} (data: {})", fixedMessage(code), detail, extra);
     } else {
-      log.info("MCP over HTTP: answered {} for: {} (data: {})", fixedMessage(code), message, data);
+      log.info("MCP over HTTP: answered {} for: {} (data: {})", fixedMessage(code), detail, extra);
     }
   }
 
