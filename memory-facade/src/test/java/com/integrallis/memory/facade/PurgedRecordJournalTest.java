@@ -324,6 +324,66 @@ class PurgedRecordJournalTest {
   }
 
   /**
+   * Re-review of #709, owner decision on #683: a refused never-stored candidate's claim key is
+   * shown only to the segment's own subject user. An agent or service that reads every stored
+   * record (here the segment holds nothing above its clearance) still has no clearance for a
+   * candidate that was never stored, so it sees the line without the subject and predicate.
+   */
+  @Test
+  void aRefusedCandidatesClaimKeyIsShownOnlyToTheSubjectUserEvenWhenOthersReadEveryRecord() {
+    var lines = new ArrayList<AdmissionJournal.Entry>();
+    var worker = Principal.agent("worker", "acme", "dana");
+    try (var memory = Memory.builder().embedder(DISTINCT).build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      remember(memory, "rec-open", "The kettle is in the kitchen.");
+      var refused =
+          line(
+              lines, "cand-9", AdmissionJournal.Outcome.REFUSED, null, "quota exceeded", List.of());
+      for (var reader : List.of(SERVICE, worker)) {
+        assertThat(memory.get(reader, SCOPE, "rec-open")).as(reader.id()).isPresent();
+        assertThat(seen(memory.journal(reader, SCOPE).orElseThrow(), refused))
+            .as(reader.id() + " reads every stored record, and is not the subject user")
+            .hasValueSatisfying(
+                e -> {
+                  assertThat(e.subject()).isEmpty();
+                  assertThat(e.predicate()).isEmpty();
+                  assertThat(e.toJsonLine()).doesNotContain("office").doesNotContain("city");
+                });
+      }
+      assertThat(memory.journal(USER, SCOPE).orElseThrow()).contains(refused);
+    }
+  }
+
+  /**
+   * The rule for a line written before {@code namedIds} is unchanged by the full reader of #684: it
+   * shows its detail as written only to a reader of every record, so the subject user, with an
+   * agent's private record present, sees it withheld.
+   */
+  @Test
+  void anOldLineIsWithheldFromTheSubjectUserWhenAnAgentsRecordIsPrivateToIt() {
+    var lines = new ArrayList<AdmissionJournal.Entry>();
+    var planner = Principal.agent("planner", "acme", "dana");
+    try (var memory = Memory.builder().embedder(DISTINCT).build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      remember(memory, "rec-open", "The kettle is in the kitchen.");
+      memory.remember(
+          planner,
+          MemoryRecord.create(
+                  "plan-private",
+                  SCOPE.withAgent("planner"),
+                  MemoryType.SEMANTIC,
+                  "The API freezes Thursday.",
+                  Map.of("authority", "AGENT"),
+                  T0)
+              .withAccess(AccessPolicy.ownedBy("planner")));
+      legacyLine(lines);
+      var old = lines.getLast();
+      assertThat(seen(memory.journal(USER, SCOPE).orElseThrow(), old))
+          .hasValueSatisfying(e -> assertThat(e.detail()).isEqualTo(Memory.WITHHELD_LEGACY_DETAIL));
+    }
+  }
+
+  /**
    * A line's own id in its {@code namedIds} is not another record (review of #709): a candidate
    * that was never stored is not a purged record, so its line is not withheld for naming itself.
    */

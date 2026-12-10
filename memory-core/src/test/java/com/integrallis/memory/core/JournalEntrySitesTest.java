@@ -205,6 +205,16 @@ class JournalEntrySitesTest {
             + "} }";
     assertThat(unstatedConstructions(source, true, Set.of("naming"))).containsExactly(7);
     assertThat(unstatedConstructions(source, true, Set.of())).containsExactly(3, 7);
+    var fieldAfter =
+        "class AdmissionJournal { record Entry(int a) {\n"
+            + "  static Entry parse(String line) {\n"
+            + "    return new Entry(1);\n"
+            + "  }\n"
+            + "  static final Entry EMPTY = new Entry(0);\n"
+            + "} }";
+    assertThat(unstatedConstructions(fieldAfter, true, Set.of("parse")))
+        .as("a field after a copy method is not inside it")
+        .containsExactly(5);
   }
 
   /**
@@ -284,8 +294,9 @@ class JournalEntrySitesTest {
   }
 
   /**
-   * The name of the last method declared before {@code at}: a name, its parameter list, an optional
-   * {@code throws} clause and an opening brace, the name not a keyword. Empty when there is none.
+   * The name of the innermost method whose body contains {@code at}: a name, its parameter list, an
+   * optional {@code throws} clause and a brace that opens before {@code at} and closes after it,
+   * the name not a keyword. Empty when there is none (a field initializer, for one).
    */
   private static String enclosingMethod(String code, int at) {
     var name = "";
@@ -298,16 +309,40 @@ class JournalEntrySitesTest {
       if (end > at) {
         continue;
       }
-      var rest = code.substring(end).stripLeading();
+      var gap = code.substring(end);
+      var rest = gap.stripLeading();
+      var restAt = end + gap.length() - rest.length();
       if (rest.startsWith("throws")) {
         var brace = rest.indexOf('{');
-        rest = brace < 0 ? "" : rest.substring(brace);
+        if (brace < 0) {
+          continue;
+        }
+        restAt += brace;
+        rest = rest.substring(brace);
       }
-      if (rest.startsWith("{")) {
+      if (rest.startsWith("{") && restAt < at && bodyEnd(code, restAt + 1) > at) {
         name = matcher.group(1);
       }
     }
     return name;
+  }
+
+  /**
+   * The index just past the brace that closes the one opened before {@code from}. Literals are
+   * blanked by {@link #code}, so every brace left is code.
+   */
+  private static int bodyEnd(String code, int from) {
+    var depth = 1;
+    var at = from;
+    while (depth > 0 && at < code.length()) {
+      var c = code.charAt(at++);
+      if (c == '{') {
+        depth++;
+      } else if (c == '}') {
+        depth--;
+      }
+    }
+    return at;
   }
 
   /**

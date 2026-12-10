@@ -56,9 +56,10 @@ knew.
 
 A `REFUSED` line for a candidate that was never stored (refused by write policy, quota or a locked
 segment) is a line naming no stored memory, so every principal of the segment that is not an
-isolated agent sees it. It shows the candidate's own `subject` and `predicate` only to a full
-reader; any other reader sees the line without them, since the candidate's content might have
-needed a clearance that reader lacks (#683). Operators read both in the audit file. Read-side lines (`ACCESS_DENIED`, `GRANT_USED`,
+isolated agent sees it. It shows the candidate's own `subject` and `predicate` only to the
+segment's own subject user; every agent and service sees the line without them, even one that reads
+every stored record, since the candidate's content might have needed a clearance that reader lacks
+(#683). Operators read both in the audit file. Read-side lines (`ACCESS_DENIED`, `GRANT_USED`,
 withheld reads) share the sequence of the last decision and leave no gap (#643), so a probe for an
 id cannot tell a hidden id from an absent one. A reader that can also write can still learn about
 hidden activity: a write takes the next sequence, so writing before and after an event and
