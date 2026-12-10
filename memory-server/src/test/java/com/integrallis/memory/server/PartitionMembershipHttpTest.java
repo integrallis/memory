@@ -18,6 +18,7 @@ package com.integrallis.memory.server;
 import static com.integrallis.memory.server.CredentialIdentityHttpTest.boot;
 import static com.integrallis.memory.server.CredentialIdentityHttpTest.entry;
 import static com.integrallis.memory.server.CredentialIdentityHttpTest.fields;
+import static com.integrallis.memory.server.CredentialIdentityHttpTest.withoutTimestamp;
 import static com.integrallis.memory.server.CredentialIdentityHttpTest.write;
 import static com.integrallis.memory.server.ScopeAndActingForHttpTest.body;
 import static com.integrallis.memory.server.ScopeAndActingForHttpTest.data;
@@ -403,7 +404,7 @@ class PartitionMembershipHttpTest {
       request.putAll(body(acting.toArray()));
       var appended = call("POST", "/api/v1/sessions/thread-42/messages", request, IMPORTER);
       assertThat(appended.statusCode()).as(appended.body()).isEqualTo(201);
-      assertThat(appended.body()).doesNotContain("9182").doesNotContain("Imported line");
+      assertThat(withoutTimestamp(appended)).doesNotContain("9182").doesNotContain("Imported line");
       assertThat(data(appended).isNull() || data(appended).isMissingNode()).isTrue();
     }
     // A member appending still gets the transcript, the imported turns included.

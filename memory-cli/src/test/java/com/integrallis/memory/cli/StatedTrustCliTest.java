@@ -63,13 +63,13 @@ class StatedTrustCliTest {
   void rememberRefusesStatedTrustByNameAndWritesNothing() {
     for (var option :
         List.of("--trust=AUTHORITATIVE", "--trustRaisedBy=payroll", "--metadata=trust=x")) {
-      var run = memory("remember", "The vault code is 1234.", option, "-o", "json");
+      var run = memory("remember", "The vault code is 12Q34.", option, "-o", "json");
 
       assertThat(run.exit()).as(option).isNotZero();
       assertThat(run.err()).as(option).contains(option.substring(0, option.indexOf('=')));
     }
     var listed = memory("recall", "vault code", "-o", "json");
-    assertThat(listed.out()).doesNotContain("1234");
+    assertThat(listed.out()).doesNotContain("12Q34");
   }
 
   @Test

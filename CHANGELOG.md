@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Leak checks in server and CLI tests no longer match a seeded secret inside a timestamp (#700).
+  `CredentialIdentityHttpTest` and `PartitionMembershipHttpTest` check a response body without its
+  `timestamp` field; a 403 failed when its timestamp read `...13.441737Z`. The CLI tests that scan
+  output and store files seed codes containing a letter (`44Q17`, `12Q34`), which no timestamp or
+  epoch number can contain.
 - Tests catch two shapes of hosted fallback (#680, review of #667). A local fact, summarizer or
   reranker model that fails to open fails with its own error: the boot stops, and the hosted seam is
   never asked. Every memory-server test JVM now has a dummy `OPENAI_API_KEY` and an
