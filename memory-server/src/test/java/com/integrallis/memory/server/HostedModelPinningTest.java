@@ -34,7 +34,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -116,24 +115,28 @@ class HostedModelPinningTest {
         .hasMessageContaining("'gpt-4o-mini' is an alias");
   }
 
+  /**
+   * A dated, prefixed id gets past both rules and takes the hosted route: the server boots and
+   * constructs exactly one hosted client. The test JVM holds a dummy key and an unroutable base URL
+   * (#680), and nothing is sent at boot. Without a key the same client refuses to construct, naming
+   * {@code OPENAI_API_KEY}; {@code LlmFactExtractorTest} pins that with an explicit empty
+   * environment.
+   */
   @Test
-  void aPrefixedDatedSnapshotPassesTheRulesAndIsThenStoppedOnlyByTheMissingCredential() {
-    // The order matters for the message an operator reads: configuration first, environment
-    // second. Without a key in the environment the dated id gets past both rules and the refusal
-    // that follows is about the key -- which is also what proves the hosted route was taken.
-    Assumptions.assumeTrue(
-        System.getenv("OPENAI_API_KEY") == null, "only meaningful without credentials");
-    assertThatThrownBy(
-            () ->
-                server()
-                    .run(
-                        args(
-                            "--memory.server.facts.enabled=true",
-                            "--memory.server.facts.model=openai:gpt-4o-mini-2024-07-18"))
-                    .close())
-        .hasRootCauseInstanceOf(IllegalStateException.class)
-        .rootCause()
-        .hasMessageContaining("OPENAI_API_KEY");
+  void aPrefixedDatedSnapshotPassesTheRulesAndTakesTheHostedRoute() {
+    assertThat(System.getenv("OPENAI_API_KEY"))
+        .as("set for every memory-server test JVM by its build (#680)")
+        .isNotBlank();
+    var before = HostedModels.constructed();
+    server()
+        .run(
+            args(
+                "--memory.server.facts.enabled=true",
+                "--memory.server.facts.model=openai:gpt-4o-mini-2024-07-18"))
+        .close();
+    assertThat(HostedModels.constructed() - before)
+        .as("hosted clients constructed for an openai: fact model")
+        .isEqualTo(1);
   }
 
   /** The OpenAI-compatible endpoint, stubbed on loopback. */

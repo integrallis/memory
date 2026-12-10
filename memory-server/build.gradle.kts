@@ -109,6 +109,11 @@ tasks.withType<org.springframework.boot.gradle.tasks.run.BootRun> {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // #680: every test JVM holds a hosted key, so a fallback gated on the key being present would
+    // actually run here and be caught by the hosted-client count; the base URL points at TEST-NET-1
+    // (RFC 5737), which routes nowhere, so nothing a test does can reach a vendor with it.
+    environment("OPENAI_API_KEY", "test-key-not-a-real-one")
+    environment("OPENAI_BASE_URL", "http://192.0.2.1:9/v1")
     doFirst {
         systemProperty("structured.test.classpath", sourceSets.test.get().runtimeClasspath.asPath)
     }

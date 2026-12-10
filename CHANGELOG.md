@@ -4,6 +4,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Tests catch two shapes of hosted fallback (#680, review of #667). A local fact, summarizer or
+  reranker model that fails to open fails with its own error: the boot stops, and the hosted seam is
+  never asked. Every memory-server test JVM now has a dummy `OPENAI_API_KEY` and an
+  `OPENAI_BASE_URL` on TEST-NET-1 (`192.0.2.1`), so a fallback gated on the key runs and the
+  hosted-client count catches it. Two tests that were skipped whenever a key was present now always
+  run. The missing-key refusal is checked with an explicit empty environment. The hosted-route
+  boot check now asserts that exactly one hosted client is built.
 - MCP over HTTP registers a session the moment its `Mcp-Session-Id` is set, while the initialize
   is still answering, instead of after it returns. Previously, a client's next request
   (`notifications/initialized` or the GET stream) could arrive first, get 404 "no such MCP
