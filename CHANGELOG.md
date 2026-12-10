@@ -304,6 +304,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (`junit-platform.properties`) instead of running until the job is cancelled. Probing production
   for the same starvation found none, but found sweeps whose cost grows with the square of the busy
   providers (#726).
+- Search pages no longer repeat or skip records with recency on (#699). Recall sorted its first k
+  hits by the recency and importance blend, so a larger window could order records differently and
+  pages cut from recalls of `offset + limit` overlapped. Recall now fills its result place by place:
+  place n takes the best-blended record among the first `n + 9` hits by relevance not yet placed
+  (`MemoryStore.RECENCY_LOOKAHEAD`), so the result for fewer records is a prefix of the result for
+  more. Each retriever now fetches at least `k + 9` candidates (`k x rerank over-fetch + 9` with a
+  reranker). A record can rise at most nine places above its relevance rank at any `k`; before, the
+  reach depended on `k` (at `k = 2`, one place; at `k = 50`, 49).
+
 - Tests pin two behaviours of cross-session restatement support (#697, follow-up to #676). The
   journal line for a restatement from another session counts its turns and names none of that
   session's ids, plain or base64url-encoded. Malformed `wm.sourceTurnRefs` entries are skipped:

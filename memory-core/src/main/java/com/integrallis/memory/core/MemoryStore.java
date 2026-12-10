@@ -226,6 +226,17 @@ public final class MemoryStore implements AutoCloseable {
   private final RetrievalSettings settings;
 
   /**
+   * How far below its place a record may stand by relevance and still take it (#699): place n of a
+   * recall is the best-scored (recency and importance blended) of the first {@code n +
+   * RECENCY_LOOKAHEAD} hits not already placed. Place n depends only on those, so the result for
+   * fewer records is a prefix of the result for more, and pages cut from recalls of {@code offset +
+   * limit} partition one order. Recall used to sort its first k hits by the blend, so a recent hit
+   * just below k jumped to the top of a larger window and pages repeated and skipped records. Nine
+   * is the reach the first place had in a recall of ten, the server's default page.
+   */
+  public static final int RECENCY_LOOKAHEAD = 9;
+
+  /**
    * Which relations may stand in for one another when looking for a claim to correct.
    *
    * <p>{@link PredicateEquivalence#none()} by default, so admission behaves exactly as it did
@@ -8562,7 +8573,13 @@ public final class MemoryStore implements AutoCloseable {
     // sharing a subject read each other's memories; narrowing by agent is an explicit filter.
     // Apply the same default time as hydration before either index spends its hit budget.
     var scoped = candidateFilter(filter, scope, now);
-    return hydrateAndTouch(scope, semanticCandidates(query, k, scoped), filter, now, true);
+    return hydrateAndTouch(
+        scope, semanticCandidates(query, reach(k), scoped), filter, now, true, k);
+  }
+
+  /** The hits a recall of {@code window} places ranks: those places and the lookahead (#699). */
+  private static int reach(int window) {
+    return (int) Math.min((long) window + RECENCY_LOOKAHEAD, Integer.MAX_VALUE);
   }
 
   /**
@@ -8602,13 +8619,18 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Loads the records behind a ranked hit list and, when {@code touch} is set, records that each
-   * was read.
+   * Loads the records behind a ranked hit list into {@code window} places and, when {@code touch}
+   * is set, records that each was read.
    */
   private List<MemoryRecord> hydrateAndTouch(
-      MemoryScope scope, List<ScoredId> hits, MemoryFilter filter, Instant now, boolean touch) {
+      MemoryScope scope,
+      List<ScoredId> hits,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch,
+      int window) {
     return hydrateAndTouch(
-        scope, hits, filter, now, touch, hits.size(), RecallAccess.ALL, id -> get(scope, id));
+        scope, hits, filter, now, touch, window, RecallAccess.ALL, id -> get(scope, id));
   }
 
   /**
@@ -8668,12 +8690,15 @@ public final class MemoryStore implements AutoCloseable {
   }
 
   /**
-   * Hydration over the first {@code window} hits the caller is admitted to. The hits arrive already
-   * limited to what {@link RecallAccess#readable} allows; a current record that {@link
-   * RecallAccess#admit} refuses (a granted owner's record over the grant's cap) is skipped without
-   * taking a place in the window or being touched, and reported as withheld. Every other hit takes
-   * its place as before, including one the validity filters below then drop, so with {@link
-   * RecallAccess#ALL} this is exactly the first {@code window} hits.
+   * Hydration into {@code window} places, drawn from the first {@code window +} {@link
+   * #RECENCY_LOOKAHEAD} hits the caller is admitted to. The hits arrive already limited to what
+   * {@link RecallAccess#readable} allows; a current record that {@link RecallAccess#admit} refuses
+   * (a granted owner's record over the grant's cap) is skipped without taking a position or being
+   * touched, and reported as withheld. Every other hit takes its position as before, including one
+   * the validity filters below then drop, so with {@link RecallAccess#ALL} the positions are
+   * exactly the hits' own. Place n takes the best-scored record of the first {@code n +
+   * RECENCY_LOOKAHEAD} positions not yet placed, or, when the validity filters left none there, the
+   * first record not yet placed (#699).
    */
   private List<MemoryRecord> hydrateAndTouch(
       MemoryScope scope,
@@ -8711,9 +8736,10 @@ public final class MemoryStore implements AutoCloseable {
       int head,
       RecallAccess access,
       java.util.function.Function<String, Optional<MemoryRecord>> load) {
-    var hits = new ArrayList<ScoredId>(Math.min(window, allHits.size()));
+    var reach = reach(window);
+    var hits = new ArrayList<ScoredId>(Math.min(reach, allHits.size()));
     for (var hit : allHits) {
-      if (hits.size() >= window) {
+      if (hits.size() >= reach) {
         break;
       }
       if (access != RecallAccess.ALL) {
@@ -8738,9 +8764,8 @@ public final class MemoryStore implements AutoCloseable {
       }
       hits.add(hit);
     }
-    var headHits = hits.subList(0, Math.min(head, hits.size()));
-    var extraHits = hits.subList(headHits.size(), hits.size());
-    record Ranked(MemoryRecord memory, double score) {}
+    var headHits = hits.subList(0, Math.min(reach(head), hits.size()));
+    record Ranked(MemoryRecord memory, double score, int position) {}
 
     // Recall answers with what is currently believed: a memory retired by claim — expired,
     // contradicted, superseded — stops surfacing the moment its claim lands, unless the caller
@@ -8772,7 +8797,9 @@ public final class MemoryStore implements AutoCloseable {
       }
     }
     var maxScoreFinal = maxScore;
-    for (var hit : headHits) {
+    for (var position = 0; position < headHits.size(); position++) {
+      var hit = headHits.get(position);
+      var at = position;
       get(scope, hit.id())
           .filter(memory -> holdsAt(memory, believedAt, knownAt))
           .filter(memory -> !staleAtRead(memory, believedAt))
@@ -8781,13 +8808,32 @@ public final class MemoryStore implements AutoCloseable {
               memory -> {
                 var raw = hit.score();
                 var normalized = maxScoreFinal > 0.0 ? raw / maxScoreFinal : raw;
-                ranked.add(new Ranked(memory, scoreOf(normalized, memory, now)));
+                ranked.add(new Ranked(memory, scoreOf(normalized, memory, now), at));
               });
     }
-    ranked.sort(
-        Comparator.comparingDouble(Ranked::score).reversed().thenComparing(r -> r.memory().id()));
+    // Place by place (#699): place n draws only from the first n + RECENCY_LOOKAHEAD positions,
+    // so it is the same place in every recall that reaches it. `ranked` is in position order; the
+    // queue holds what the bound has reached and is not yet placed, best first.
+    var queue =
+        new java.util.PriorityQueue<Ranked>(
+            Comparator.comparingDouble(Ranked::score)
+                .reversed()
+                .thenComparing(r -> r.memory().id()));
+    var order = new ArrayList<MemoryRecord>(Math.min(head, ranked.size()));
+    var next = 0;
+    while (order.size() < head && (next < ranked.size() || !queue.isEmpty())) {
+      var bound = (long) order.size() + 1 + RECENCY_LOOKAHEAD;
+      while (next < ranked.size() && ranked.get(next).position() < bound) {
+        queue.add(ranked.get(next++));
+      }
+      if (queue.isEmpty()) {
+        // The validity filters left nothing within the bound: the first record not yet placed.
+        queue.add(ranked.get(next++));
+      }
+      order.add(queue.poll().memory());
+    }
 
-    var recalled = ranked.stream().map(Ranked::memory).toList();
+    List<MemoryRecord> recalled = order;
     if (settings.diversityEnabled()) {
       recalled = diversify(recalled);
     }
@@ -8799,8 +8845,12 @@ public final class MemoryStore implements AutoCloseable {
         commitIndexes();
       }
     }
-    var backfill = new ArrayList<MemoryRecord>(extraHits.size());
-    for (var hit : extraHits) {
+    var selected = recalled.stream().map(MemoryRecord::id).collect(java.util.stream.Collectors.toSet());
+    var backfill = new ArrayList<MemoryRecord>();
+    for (var hit : hits) {
+      if (selected.contains(hit.id())) {
+        continue;
+      }
       get(scope, hit.id())
           .filter(memory -> holdsAt(memory, believedAt, knownAt))
           .filter(memory -> !staleAtRead(memory, believedAt))
@@ -9119,12 +9169,10 @@ public final class MemoryStore implements AutoCloseable {
         reranker.isPresent()
             ? Math.max(settings.overFetch(), rerankOverFetch)
             : settings.overFetch();
-    var candidates = (int) Math.min((long) k * perResult, Integer.MAX_VALUE);
-    // #390: with the trust quota on, the window reaches past the k places it ranks: those k are
-    // ranked exactly as with the quota off, and the places below them are a pool a slot an
-    // untrusted record gives up is refilled from. Nothing is touched before the quota has run.
-    var quotaOn = settings.trustQuota() < 1.0;
     var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
+    var candidates =
+        (int) Math.max(Math.min((long) k * perResult, Integer.MAX_VALUE), reach(wanted));
+    var quotaOn = settings.trustQuota() < 1.0;
     var window = quotaOn ? Math.max(wanted, candidates) : wanted;
     // One decode per record per recall (review of #487): every round, the window and hydration
     // read the same records.
