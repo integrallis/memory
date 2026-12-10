@@ -10836,7 +10836,7 @@ public final class MemoryStore implements AutoCloseable {
     var key = keyOf(record.scope(), record.id());
     // #696: a new id may not hold the link separator, except one it inherits (requireMintableId).
     if (record.id().indexOf(LINK_SEPARATOR) >= 0 && documents.get(key).isEmpty()) {
-      requireMintableId(record.scope(), record.id());
+      requireMintableId(record.scope(), record.id(), access);
     }
     // A write over a stored record meets the claim limit as a rewrite does (#503). A new record is
     // not checked: it brings its claims with it (an import), and adding none to a stored one.
@@ -10906,14 +10906,15 @@ public final class MemoryStore implements AutoCloseable {
    * #requireStorableId} refuses, or one holding {@link #LINK_SEPARATOR} that it does not inherit.
    * Every link key splits its value on that separator, so a link to such a record would read as
    * links to ids that name nothing, and a reader would be shown the id whatever it may read. A
-   * separator is inherited when a record stored before such ids were refused shares the id's text
-   * up to its last separator: a version derived from it (a task revert's {@code <id>~<revert>}, a
+   * separator is inherited only from a record the caller may reach that shares the id's text up to
+   * its last separator: a version derived from it (a task revert's {@code <id>~<revert>}, a
    * projection edit's reading, a re-import of its concept). Such an id is then read whole in links,
    * as its original is ({@link #linkedIds}).
    */
-  public void requireMintableId(MemoryScope scope, String id) {
+  public void requireMintableId(MemoryScope scope, String id, CandidateAccess access) {
+    Objects.requireNonNull(access, "access");
     requireStorableId(id);
-    if (id.indexOf(LINK_SEPARATOR) < 0 || inheritsSeparator(scope, id)) {
+    if (id.indexOf(LINK_SEPARATOR) < 0 || inheritsSeparator(scope, id, access)) {
       return;
     }
     refuseSeparator(id);
@@ -10935,10 +10936,10 @@ public final class MemoryStore implements AutoCloseable {
    * Whether a stored id of {@code scope}'s segment holding {@link #LINK_SEPARATOR} shares {@code
    * id}'s text up to and including its last separator (#696).
    */
-  private boolean inheritsSeparator(MemoryScope scope, String id) {
+  private boolean inheritsSeparator(MemoryScope scope, String id, CandidateAccess access) {
     var stem = id.substring(0, id.lastIndexOf(LINK_SEPARATOR) + 1);
     for (var stored : separatorIdsOf(scope)) {
-      if (stored.startsWith(stem)) {
+      if (stored.startsWith(stem) && candidate(scope, stored, access).isPresent()) {
         return true;
       }
     }

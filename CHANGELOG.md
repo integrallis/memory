@@ -323,6 +323,9 @@ Records what has changed in the codebase. Entries are factual and added as work 
   each retriever fetches `(k + 9) x over-fetch`. A record the grant's cap refuses is journalled
   and traced as withheld only when it would have taken one of the `k` places.
 
+- Legacy separator inheritance is checked against the caller's access view. A hidden record
+  can no longer make a guessed comma-bearing id admissible when a missing one would be refused
+  (`LegacySeparatorIdLinkTest`, audit of #720).
 - A new record id may not contain `,` (#696). Every record link (`supersededBy`, `derivedFrom`,
   `sourceId` and the rest) separates ids with `,`, so an id holding one was split into parts that
   name nothing, and the whole id was shown to a reader who may not read that record: a planner's

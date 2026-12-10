@@ -113,4 +113,42 @@ class LegacySeparatorIdLinkTest {
         .containsExactly("a", PRIVATE, "c", "", "b");
     assertThat(engine.linkedIds(JORDAN, "facts/a,x")).containsExactly("facts/a", "x");
   }
+
+  @Test
+  void aHiddenLegacyIdCannotPermitANewSeparatorId() {
+    plant(
+        MemoryRecord.create(
+            PRIVATE,
+            JORDAN.withAgent("planner"),
+            MemoryType.SEMANTIC,
+            "The planner's private plan.",
+            Map.of(),
+            T0));
+    engine.reindex(List.of(JORDAN), text -> new float[] {1, 0, 0});
+    store.isolation(new IsolationPolicy(false, false, true, List.of()));
+    for (var id : List.of("facts/a,new", "facts/missing,new")) {
+      var candidate =
+          MemoryRecord.create(
+              id,
+              JORDAN.withAgent("coder"),
+              MemoryType.SEMANTIC,
+              "A separate note " + id,
+              Map.of("authority", "AGENT"),
+              T0);
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () ->
+                  store.admit(
+                      CODER,
+                      candidate,
+                      text -> new float[] {0, 1, 0},
+                      com.integrallis.memory.api.admission.AdmissionSettings.defaults()
+                          .withoutSemanticDedup(),
+                      com.integrallis.memory.api.admission.MemoryGovernor.none(),
+                      T0))
+          .as("a hidden legacy id and a missing one must give the same refusal: %s", id)
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("may not contain ','");
+      assertThat(engine.get(JORDAN, id)).isEmpty();
+    }
+  }
 }
