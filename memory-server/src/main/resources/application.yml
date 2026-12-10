@@ -380,6 +380,18 @@ memory:
       # entity is shared. No model. Off: unmeasured. /api/v1/config: entityBoost. A search with
       # `explain: true` reports each signal's rank and score per result, switches on or off.
       entity-boost: ${MEMORY_RETRIEVAL_ENTITY_BOOST:false}
+      # The trust occupancy quota (#390): the largest fraction of a recall's k results that
+      # memories held UNTRUSTED (memory.server.trust.untrusted, or a record's own trust) may take.
+      # The results are filled place by place, place n admitting an untrusted memory only while the
+      # first n places hold at most floor(quota x n): at most floor(quota x k) untrusted in the k
+      # returned; with too few trusted memories a prefix can exceed the per-place bound (a place
+      # nothing may take stays empty). A place an untrusted memory may not take goes to the next
+      # trusted one, drawn from below k when needed (recall over-fetches k x over-fetch while the
+      # quota is on). So the first place is trusted whenever a trusted memory matched, pages of one
+      # search partition its results, and with no untrusted memory the results are exactly the
+      # quota-off ones. Only the results returned record the read. 1.0 is off. Off: unmeasured.
+      # /api/v1/config: trustQuota.
+      trust-quota: ${MEMORY_RETRIEVAL_TRUST_QUOTA:1.0}
       # The intent gate (#391): off, or heuristic (keyword rules, no model). A temporal or
       # contradiction query skips the reranker; nothing else changes, and graph-hops means the same
       # with the gate on (an entity query is not walked deeper). Needs rerank.enabled=true, or the

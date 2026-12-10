@@ -4,6 +4,27 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The trust occupancy quota is reachable (#390). `memory.server.retrieval.trust-quota`
+  (`MEMORY_RETRIEVAL_TRUST_QUOTA`, default `1.0`, off) and the profile key `retrieval.trust-quota`
+  build the server's `RetrievalSettings.withTrustQuota`, so a recall returns at most
+  floor(quota x k) memories held `UNTRUSTED`; `/api/v1/config` reports it as `trustQuota`.
+  `TrustQuota.apply` fills the result place by place, place n admitting an untrusted record only
+  while the first n places hold at most floor(quota x n): at most floor(quota x k) untrusted in the
+  k returned; with too few trusted records a prefix can exceed the per-place bound (a place nothing
+  may take stays empty; `TrustQuotaTest.tooFewTrustedRecords_aPrefixCanExceedThePerPlaceBound`).
+  A place an untrusted record may not take goes to the next trusted one, from the
+  ordering's places below k (fused, gate or reranker order) and then from the over-fetched window.
+  The k places the quota-off recall returns are ranked exactly as with the quota off (recency,
+  importance, diversity), so with no untrusted record the results are identical, and pages of one
+  search partition its results. Only the records returned get the access-time write-back, and the
+  trace names the untrusted records the quota-off recall would have returned and this one does not.
+  Tests: `TrustQuotaRecallTest` (recency, reranker, difficulty and intent gates, paging prefixes,
+  trace), `TrustQuotaOnHttpTest.pagesOfOneSearchPartitionItsResults`, and e2e scenario 261
+  (`trust-quota-keeps-untrusted-off-the-top`). `PoisoningSweep`'s retrieval arms no longer simulate the quota: poisoned passages are
+  written `UNTRUSTED` and each quota (1.0, 0.4, 0.2) is its own `MemoryStore` built with it, and the
+  compaction arms' probe no longer prints the simulated `quota 40%` / `quota 20%` lines (their JSON
+  is unchanged). Tests: `TrustQuotaOnHttpTest`, `TrustQuotaOffHttpTest`,
+  `ProfileLoaderTest.aProfileMaySetTheTrustQuota`, `PoisoningSweepTrustQuotaTest`.
 - A forget or deletion after a library embedder let its consolidation tier be garbage-collected no
   longer leaves the tier's summaries current over the removed text (#657). The facade holds the
   tiers it builds weakly, so a removal could find none to tell, and under the default `off`

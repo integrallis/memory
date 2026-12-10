@@ -83,6 +83,7 @@ retrieval:              # memory.server.retrieval.*
   fusion: rrf           # rrf | additive | adaptive; not rrf needs hybrid, the source channel, the temporal window or the entity boost
   temporal-window: false  # optional (#68): the question's time window adds a ranking
   entity-boost: false     # optional (#71): the entities the query names add a ranking
+  trust-quota: 1.0        # optional (#390): the largest fraction of results untrusted memories may hold; 1.0 is off
 dreaming:               # memory.server.dreaming.trigger.* and .stages.*
   every-turns: 0        # 0 is off
   every-admissions: 0
@@ -96,6 +97,8 @@ surfaces:               # memory.server.surfaces.*
 
 `temporal-window` and `entity-boost` are optional keys: left out they are `false`, and while false
 they are not part of the canonical YAML, so a profile written before them keeps its `profileHash`.
+`trust-quota` is optional the same way: left out it is `1.0` (off), and at `1.0` it is not part of
+the canonical YAML.
 The values above are the server's defaults. A surface switched off answers every route under it
 with a 404 naming the switch. None of the four shipped profiles sets these sections. No arm in
 `benchmark-results/` compared a value of them under a profile, so a shipped profile has no

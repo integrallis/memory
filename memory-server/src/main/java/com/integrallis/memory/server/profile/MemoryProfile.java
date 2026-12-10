@@ -512,6 +512,7 @@ public record MemoryProfile(
           differs(out, at + "fusion", r.fusion(), p.fusion());
           differs(out, at + "temporal-window", r.temporalWindow(), p.temporalWindow());
           differs(out, at + "entity-boost", r.entityBoost(), p.entityBoost());
+          differs(out, at + "trust-quota", r.trustQuota(), p.trustQuota());
         });
     dreaming.ifPresent(
         d -> {
@@ -586,6 +587,8 @@ public record MemoryProfile(
    *     left out of the canonical YAML when false
    * @param entityBoost whether the entities the query names add a ranking (#71); an optional key,
    *     left out of the canonical YAML when false
+   * @param trustQuota the largest fraction of a recall's results that untrusted memories may hold
+   *     (#390), in [0, 1]; 1.0 is off. An optional key, left out of the canonical YAML at 1.0
    */
   public record Retrieval(
       String mode,
@@ -595,7 +598,8 @@ public record MemoryProfile(
       boolean sourceChannel,
       String fusion,
       boolean temporalWindow,
-      boolean entityBoost) {
+      boolean entityBoost,
+      double trustQuota) {
 
     /** The six-key form, for sections written before the temporal window and entity boost. */
     public Retrieval(
@@ -605,7 +609,7 @@ public record MemoryProfile(
         String recency,
         boolean sourceChannel,
         String fusion) {
-      this(mode, graphHops, narrateExpansion, recency, sourceChannel, fusion, false, false);
+      this(mode, graphHops, narrateExpansion, recency, sourceChannel, fusion, false, false, 1.0);
     }
 
     /** The retrieval modes, in a stable order for messages. */
@@ -629,6 +633,10 @@ public record MemoryProfile(
       if (graphHops < 0) {
         throw new IllegalArgumentException(
             "retrieval graph-hops must not be negative: " + graphHops);
+      }
+      if (!(trustQuota >= 0.0 && trustQuota <= 1.0)) {
+        throw new IllegalArgumentException(
+            "retrieval trust-quota must be a fraction in [0, 1]: " + trustQuota);
       }
       // Every remaining check, including fusion against mode, is the one the settings make.
       fusionType(fusion, mode, sourceChannel || temporalWindow || entityBoost);
@@ -657,6 +665,8 @@ public record MemoryProfile(
       }
       // #68 and #71: two further rankings into fusion, each off unless named; both unmeasured.
       settings = settings.withTemporalWindow(temporalWindow).withEntityBoost(entityBoost);
+      // #390: the occupancy quota on untrusted results; 1.0, the default, leaves recall as it was.
+      settings = settings.withTrustQuota(trustQuota);
       return "off".equals(recency)
           ? settings.withoutRecency()
           : settings.withRecency(Double.parseDouble(recency));
@@ -726,6 +736,7 @@ public record MemoryProfile(
       out.put("fusion", fusion);
       out.put("temporal-window", String.valueOf(temporalWindow));
       out.put("entity-boost", String.valueOf(entityBoost));
+      out.put("trust-quota", String.valueOf(trustQuota));
       return out;
     }
 
@@ -746,7 +757,8 @@ public record MemoryProfile(
           + "\n"
           // Optional keys, written only when on, so a profile without them keeps its hash.
           + (temporalWindow ? "  temporal-window: true\n" : "")
-          + (entityBoost ? "  entity-boost: true\n" : "");
+          + (entityBoost ? "  entity-boost: true\n" : "")
+          + (trustQuota < 1.0 ? "  trust-quota: " + trustQuota + "\n" : "");
     }
   }
 

@@ -8662,6 +8662,33 @@ public final class MemoryStore implements AutoCloseable {
       int window,
       RecallAccess access,
       java.util.function.Function<String, Optional<MemoryRecord>> load) {
+    return hydrate(scope, allHits, filter, now, touch, window, window, access, load).head();
+  }
+
+  /**
+   * What {@link #hydrate} returns: the first {@code head} places of the window, ranked, diversified
+   * and (when asked) touched exactly as a window of {@code head} would be; and the window's
+   * remaining places, servable at the read's instants, in fused order and untouched (#390's
+   * backfill pool).
+   */
+  private record Hydrated(List<MemoryRecord> head, List<MemoryRecord> backfill) {}
+
+  /**
+   * {@link #hydrateAndTouch} over a window of {@code window} places of which only the first {@code
+   * head} are ranked and touched; the rest come back as {@link Hydrated#backfill}, so a trust quota
+   * can refill a slot without the deeper window changing the order of the first {@code head}
+   * (review of #691).
+   */
+  private Hydrated hydrate(
+      MemoryScope scope,
+      List<ScoredId> allHits,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch,
+      int window,
+      int head,
+      RecallAccess access,
+      java.util.function.Function<String, Optional<MemoryRecord>> load) {
     var hits = new ArrayList<ScoredId>(Math.min(window, allHits.size()));
     for (var hit : allHits) {
       if (hits.size() >= window) {
@@ -8689,6 +8716,8 @@ public final class MemoryStore implements AutoCloseable {
       }
       hits.add(hit);
     }
+    var headHits = hits.subList(0, Math.min(head, hits.size()));
+    var extraHits = hits.subList(headHits.size(), hits.size());
     record Ranked(MemoryRecord memory, double score) {}
 
     // Recall answers with what is currently believed: a memory retired by claim — expired,
@@ -8706,11 +8735,11 @@ public final class MemoryStore implements AutoCloseable {
     // than left to a caller to remember.
     var knownAt = filter.knownAt();
 
-    var ranked = new ArrayList<Ranked>(hits.size());
+    var ranked = new ArrayList<Ranked>(headHits.size());
     // #226: normalize retrieval scores to [0, 1] before blending so recency and importance
     // weights mean the same thing on every route (cosine, RRF, BM25).
     double maxScore = 0.0;
-    for (var hit : hits) {
+    for (var hit : headHits) {
       var maybe =
           get(scope, hit.id())
               .filter(memory -> holdsAt(memory, believedAt, knownAt))
@@ -8721,7 +8750,7 @@ public final class MemoryStore implements AutoCloseable {
       }
     }
     var maxScoreFinal = maxScore;
-    for (var hit : hits) {
+    for (var hit : headHits) {
       get(scope, hit.id())
           .filter(memory -> holdsAt(memory, believedAt, knownAt))
           .filter(memory -> !staleAtRead(memory, believedAt))
@@ -8748,7 +8777,15 @@ public final class MemoryStore implements AutoCloseable {
         commitIndexes();
       }
     }
-    return recalled;
+    var backfill = new ArrayList<MemoryRecord>(extraHits.size());
+    for (var hit : extraHits) {
+      get(scope, hit.id())
+          .filter(memory -> holdsAt(memory, believedAt, knownAt))
+          .filter(memory -> !staleAtRead(memory, believedAt))
+          .filter(memory -> !"pending".equals(memory.metadata().get(REVIEW_KEY)))
+          .ifPresent(backfill::add);
+    }
+    return new Hydrated(recalled, List.copyOf(backfill));
   }
 
   /**
@@ -9061,7 +9098,12 @@ public final class MemoryStore implements AutoCloseable {
             ? Math.max(settings.overFetch(), rerankOverFetch)
             : settings.overFetch();
     var candidates = (int) Math.min((long) k * perResult, Integer.MAX_VALUE);
+    // #390: with the trust quota on, the window reaches past the k places it ranks: those k are
+    // ranked exactly as with the quota off, and the places below them are a pool a slot an
+    // untrusted record gives up is refilled from. Nothing is touched before the quota has run.
+    var quotaOn = settings.trustQuota() < 1.0;
     var wanted = reranker.isPresent() ? k * rerankOverFetch : k;
+    var window = quotaOn ? Math.max(wanted, candidates) : wanted;
     // One decode per record per recall (review of #487): every round, the window and hydration
     // read the same records.
     var loaded = new java.util.HashMap<String, Optional<MemoryRecord>>();
@@ -9156,7 +9198,9 @@ public final class MemoryStore implements AutoCloseable {
       signals.fused(fused);
       retrieved.window().ifPresent(signals::window);
     }
-    var recalled = hydrateAndTouch(scope, fused, filter, now, touch, wanted, access, load);
+    var hydrated =
+        hydrate(scope, fused, filter, now, touch && !quotaOn, window, wanted, access, load);
+    var recalled = hydrated.head();
 
     // #391: Intent gate. Classify the query before the precision stage; the only routing it does
     // is skipping rerank. It never changes expansion depth: graphHops means the same thing with
@@ -9164,6 +9208,9 @@ public final class MemoryStore implements AutoCloseable {
     var skipRerankByIntent =
         intentClassifier != null && intentClassifier.classify(queryText).skipsRerank();
 
+    // Where each ordering below cuts the list: at k; with the quota on, the whole ordering is kept,
+    // and its places below k join the quota's backfill pool.
+    var cut = quotaOn ? Integer.MAX_VALUE : k;
     List<MemoryRecord> ranked;
     if (reranker.isEmpty() || recalled.size() <= 1) {
       ranked = recalled;
@@ -9191,11 +9238,11 @@ public final class MemoryStore implements AutoCloseable {
         }
         if (maxSemantic >= threshold) {
           rerankSkippedByGate.incrementAndGet();
-          ranked = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
+          ranked = recalled.size() <= cut ? recalled : List.copyOf(recalled.subList(0, cut));
         } else if (skipRerankByIntent) {
           // #391: Intent gate override — temporal and contradiction queries skip rerank.
           rerankSkippedByIntent.incrementAndGet();
-          ranked = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
+          ranked = recalled.size() <= cut ? recalled : List.copyOf(recalled.subList(0, cut));
         } else {
           // The precision stage: the reranker orders the survivors, and only its top k return.
           rerankRuns.incrementAndGet();
@@ -9203,7 +9250,7 @@ public final class MemoryStore implements AutoCloseable {
               reranker
                   .get()
                   .rerank(queryText, recalled.stream().map(MemoryRecord::content).toList());
-          var reranked = new ArrayList<MemoryRecord>(Math.min(k, order.size()));
+          var reranked = new ArrayList<MemoryRecord>(Math.min(cut, order.size()));
           var seen = new java.util.HashSet<Integer>();
           for (var position : order) {
             if (position == null
@@ -9213,13 +9260,13 @@ public final class MemoryStore implements AutoCloseable {
               continue; // a model inventing or repeating indices must not corrupt results
             }
             reranked.add(recalled.get(position));
-            if (reranked.size() == k) {
+            if (reranked.size() == cut) {
               break;
             }
           }
           // A reranker that dropped valid candidates still owes the caller k where k exist.
           for (var memory : recalled) {
-            if (reranked.size() == k) {
+            if (reranked.size() == cut) {
               break;
             }
             if (!reranked.contains(memory)) {
@@ -9230,13 +9277,13 @@ public final class MemoryStore implements AutoCloseable {
         }
       } else if (skipRerankByIntent) {
         rerankSkippedByIntent.incrementAndGet();
-        ranked = recalled.size() <= k ? recalled : List.copyOf(recalled.subList(0, k));
+        ranked = recalled.size() <= cut ? recalled : List.copyOf(recalled.subList(0, cut));
       } else {
         // The precision stage: the reranker orders the survivors, and only its top k return.
         rerankRuns.incrementAndGet();
         var order =
             reranker.get().rerank(queryText, recalled.stream().map(MemoryRecord::content).toList());
-        var reranked = new ArrayList<MemoryRecord>(Math.min(k, order.size()));
+        var reranked = new ArrayList<MemoryRecord>(Math.min(cut, order.size()));
         var seen = new java.util.HashSet<Integer>();
         for (var position : order) {
           if (position == null
@@ -9246,13 +9293,13 @@ public final class MemoryStore implements AutoCloseable {
             continue; // a model inventing or repeating indices must not corrupt results
           }
           reranked.add(recalled.get(position));
-          if (reranked.size() == k) {
+          if (reranked.size() == cut) {
             break;
           }
         }
         // A reranker that dropped valid candidates still owes the caller k where k exist.
         for (var memory : recalled) {
-          if (reranked.size() == k) {
+          if (reranked.size() == cut) {
             break;
           }
           if (!reranked.contains(memory)) {
@@ -9266,12 +9313,35 @@ public final class MemoryStore implements AutoCloseable {
     // #390: Trust occupancy quota — cap the fraction of untrusted content in retrieved results.
     var trustQuota = settings.trustQuota();
     var trace = access.trace();
-    if (trustQuota < 1.0) {
-      var beforeQuota = ranked;
-      ranked = com.integrallis.memory.core.retrieval.TrustQuota.apply(ranked, k, trustQuota);
+    if (quotaOn) {
+      // The k places the quota-off recall returns, then the pool below them: the ordering's own
+      // places past k (a reranker's or a gate's order), then the window's unranked remainder.
+      var top = ranked.size() <= k ? ranked : List.copyOf(ranked.subList(0, k));
+      var refill = new ArrayList<MemoryRecord>(ranked.subList(top.size(), ranked.size()));
+      for (var memory : hydrated.backfill()) {
+        if (!refill.contains(memory) && !top.contains(memory)) {
+          refill.add(memory);
+        }
+      }
+      var beforeQuota = top;
+      var candidatesForQuota = new ArrayList<MemoryRecord>(top);
+      candidatesForQuota.addAll(refill);
+      ranked =
+          com.integrallis.memory.core.retrieval.TrustQuota.apply(
+              candidatesForQuota, top.size(), trustQuota);
+      if (touch && !ranked.isEmpty()) {
+        // The read is recorded on what is returned, never on an over-fetched record the quota or
+        // the cut to k left out (#390). Locked as hydration's write-back is (#338).
+        var returned = ranked;
+        synchronized (writeLock) {
+          returned.forEach(memory -> touch(memory, now));
+          commitIndexes();
+        }
+      }
       if (trace != null) {
         var kept = new java.util.HashSet<String>();
         ranked.forEach(memory -> kept.add(memory.id()));
+        // An untrusted record the quota-off recall would have returned, and this one does not.
         for (var memory : beforeQuota) {
           if (!kept.contains(memory.id())
               && com.integrallis.memory.api.provenance.Trust.of(memory.metadata())

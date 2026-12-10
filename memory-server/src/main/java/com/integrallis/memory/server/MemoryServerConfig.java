@@ -575,6 +575,7 @@ public class MemoryServerConfig {
       @Value("${memory.server.retrieval.fusion:rrf}") String fusion,
       @Value("${memory.server.retrieval.temporal-window:false}") boolean temporalWindow,
       @Value("${memory.server.retrieval.entity-boost:false}") boolean entityBoost,
+      @Value("${memory.server.retrieval.trust-quota:1.0}") double trustQuota,
       @Value("${memory.server.dreaming.trigger.every-turns:0}") int everyTurns,
       @Value("${memory.server.dreaming.trigger.every-admissions:0}") int everyAdmissions,
       @Value("${memory.server.dreaming.trigger.on-session-end:false}") boolean onSessionEnd,
@@ -603,7 +604,8 @@ public class MemoryServerConfig {
             sourceChannel,
             fusion,
             temporalWindow,
-            entityBoost),
+            entityBoost,
+            trustQuota),
         new com.integrallis.memory.server.profile.MemoryProfile.Dreaming(
             everyTurns, everyAdmissions, onSessionEnd, schedule, stages),
         new com.integrallis.memory.server.profile.MemoryProfile.Surfaces(tools, projection));
