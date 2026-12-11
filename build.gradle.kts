@@ -31,11 +31,9 @@ allprojects {
     }
 }
 
-// vectors and models reach this library only through modeljars, so the versions in
-// gradle.properties describe rather than control them. That is a fine arrangement and a terrible
-// silent one: the properties said 0.1.18 and 0.3.23 for some time while the jar shipped
-// vectors-core 0.1.18 and models 0.3.21, and updating the properties changed nothing but the
-// properties. This makes the claim checkable.
+// ModelJars brings Models and Vectors transitively; the vector store and demos also declare
+// dependencies directly. A property bump alone once left the transitive runtime on older versions.
+// Verify every resolved component so the recorded pins describe the whole runtime chain.
 val declaredVectors = providers.gradleProperty("vectorsVersion").get()
 val declaredModels = providers.gradleProperty("modelsVersion").get()
 

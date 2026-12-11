@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Upgrade the published runtime chain to ModelJars 0.1.82, Models 0.5.24 and Vectors 0.1.46
+  (#731). This includes Vectors' fix for entries disappearing during a local-backend listing;
+  the CLI restore regression again writes through the real local-file object-store backend.
+
 - LangChain4j provider cleanup visits only that provider's indexed conversations (#726), avoiding
   the shared-registry scan that made a sweep quadratic in busy providers. Claims and cleanup still
   share the provider's index lock; settling its last invocation releases its index entries.

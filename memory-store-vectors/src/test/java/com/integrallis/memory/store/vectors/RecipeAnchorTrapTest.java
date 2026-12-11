@@ -36,7 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
  * had work; closed before that first commit, it never reopened. vectors 0.1.34 writes the sidecar
  * at build time, which closed that trap, but wrote it before anything had created the storage root,
  * so building at a path that did not exist yet failed. vectors 0.1.36 creates the root first. This
- * test pins the behaviour of the version this build resolves (0.1.36 through modeljars 0.1.80):
+ * test pins the behaviour of the version this build resolves (0.1.46 through modeljars 0.1.82):
  * both the trap and the fresh-path failure are gone. The sidecar pre-write in {@link
  * VectorCollectionIndex} is now redundant and can be retired on its own evidence.
  */
@@ -55,7 +55,7 @@ class RecipeAnchorTrapTest {
   }
 
   @Test
-  @DisplayName("vectors 0.1.36: a recipe collection closed before its first commit reopens")
+  @DisplayName("a recipe collection closed before its first commit reopens")
   void emptyRecipeCollectionReopens(@TempDir Path dir) throws IOException {
     var root = dir.resolve("vectors");
     Files.createDirectories(root);
@@ -68,7 +68,7 @@ class RecipeAnchorTrapTest {
   }
 
   @Test
-  @DisplayName("vectors 0.1.36: a recipe collection can be built at a path that does not exist yet")
+  @DisplayName("a recipe collection can be built at a path that does not exist yet")
   void freshStoragePathWorks(@TempDir Path dir) {
     var root = dir.resolve("vectors");
     assertThat(Files.exists(root)).isFalse();

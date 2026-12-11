@@ -225,11 +225,9 @@ public class ObjectStorage {
         }
       }
       case "azure" ->
-          // vectors added AzureBlobStorageBackend in 0.1.37; this build resolves vectors 0.1.36
-          // (gradle.properties vectorsVersion, through modeljars). Refused rather than faked.
+          // Vectors supplies an Azure backend, but this server does not wire its SDK/client yet.
           throw new IllegalStateException(
-              "memory.server.storage.backend=azure needs vectors' AzureBlobStorageBackend, added in"
-                  + " vectors 0.1.37; this build resolves an earlier vectors and cannot open it."
+              "memory.server.storage.backend=azure is not wired by this server."
                   + " Use s3 (any S3-compatible endpoint) or local-file.");
       default -> throw new IllegalStateException("no backend for " + settings.backend());
     };
