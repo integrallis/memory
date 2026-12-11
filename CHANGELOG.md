@@ -8,6 +8,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   the shared-registry scan that made a sweep quadratic in busy providers. Claims and cleanup still
   share the provider's index lock; settling its last invocation releases its index entries.
 
+- MCP over HTTP refuses repeated `userId`, `scope` or `actingFor` keys in a tool call's
+  `params.arguments` before dispatch (#728), matching REST's refusal and explanation. Escaped
+  field names and every request in a batch are checked; nested application metadata is unaffected.
+
 - Free-text reasons for proposal and predicate-consolidation resolutions require full-segment
   read visibility (#724): the resolver can discuss private records outside the item's listed
   inputs. Partial readers still see readable evidence and the resolution's action and attribution.

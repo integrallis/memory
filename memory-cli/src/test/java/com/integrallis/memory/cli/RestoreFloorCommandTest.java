@@ -22,6 +22,7 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.store.vectors.ObjectStoreFloor;
+import com.integrallis.vectors.storage.backend.HeapStorageBackend;
 import com.integrallis.vectors.storage.backend.LocalFileStorageBackend;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -54,10 +55,10 @@ class RestoreFloorCommandTest {
   @Test
   void anOlderGenerationIsListedCopiedAndRecalledAsItStood() throws Exception {
     var bucket = home.resolve("bucket");
+    var objects = new HeapStorageBackend();
     long older;
     var floor =
-        ObjectStoreFloor.builder(
-                new LocalFileStorageBackend(bucket), "scopes/jordan/", home.resolve("live"))
+        ObjectStoreFloor.builder(objects, "scopes/jordan/", home.resolve("live"))
             .commitInterval(Duration.ZERO)
             .retainGenerations(5)
             .open();
@@ -67,6 +68,13 @@ class RestoreFloorCommandTest {
       older = floor.commit();
       memory.remember(JORDAN_SELF, note(memory, "m2", "Jordan's bike is a blue gravel bike."));
       floor.commit();
+    }
+
+    // Snapshot after the writers close: this tests CLI restore, not the old local backend's
+    // concurrent listing/rename race (dependency upgrade tracked in #731).
+    var files = new LocalFileStorageBackend(bucket);
+    for (var key : objects.list("")) {
+      files.put(key, objects.get(key));
     }
 
     var listed =

@@ -18,6 +18,7 @@ package com.integrallis.memory.server.mcp;
 import static java.util.Map.entry;
 
 import com.integrallis.memory.mcp.LogText;
+import com.integrallis.memory.server.access.IdentityFields;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.io.IOException;
@@ -26,6 +27,9 @@ import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The shape of a JSON-RPC body, checked before the SDK's transport reads it (review of #692). The
@@ -43,6 +47,10 @@ import org.slf4j.LoggerFactory;
  *       params} for every listed method but the paginated lists (#705): the SDK hands its handler
  *       {@code null}, which fails (an {@code initialize} without {@code params} answered 500). Only
  *       a list's {@code params} are optional, their one field being the cursor;
+ *   <li>repeated {@code userId}, {@code scope} or {@code actingFor} fields in a tool call's {@code
+ *       params.arguments}: {@code -32602} with the same fixed field-name explanation as REST
+ *       (#728). The original tokens are checked before dispatch; maps retain only the last value.
+ *       Nested application data does not define the caller's identity;
  *   <li>a notification other than {@code notifications/initialized}: {@code -32601}. The SDK
  *       handles no other, and logs one it does not handle whole, as written. Sent on its own, a
  *       roots change, a cancellation or a progress report is no mistake: {@link #ignored} accepts
@@ -69,8 +77,14 @@ final class RequestCheck {
 
   private static final Logger log = LoggerFactory.getLogger(RequestCheck.class);
 
-  /** A refusal: the request's id when the body is one request with one, and the code. */
-  record Refused(Object id, int code) {}
+  /** A refusal: the request's id, code and fixed explanation; no caller-supplied values. */
+  record Refused(Object id, int code, String message) {
+    Refused(Object id, int code) {
+      this(id, code, ErrorBodies.fixedMessage(code));
+    }
+  }
+
+  private static final JsonMapper TOKENS = JsonMapper.builder().build();
 
   /** Each method's {@code params}, as the SDK's server reads them. */
   private static final Map<String, Class<?>> PARAMS =
@@ -165,9 +179,25 @@ final class RequestCheck {
       return Optional.of(new Refused(null, McpSchema.ErrorCodes.PARSE_ERROR));
     }
     if (parsed instanceof Map<?, ?> message) {
+      var repeated = repeatedIdentity(body);
+      if (repeated != null) {
+        return Optional.of(
+            new Refused(
+                idOf(message),
+                McpSchema.ErrorCodes.INVALID_PARAMS,
+                IdentityFields.repeated(repeated).getMessage()));
+      }
       return check(json, message).map(code -> new Refused(idOf(message), code));
     }
     if (parsed instanceof List<?> batch && !batch.isEmpty()) {
+      var repeated = repeatedIdentity(body);
+      if (repeated != null) {
+        return Optional.of(
+            new Refused(
+                null,
+                McpSchema.ErrorCodes.INVALID_PARAMS,
+                IdentityFields.repeated(repeated).getMessage()));
+      }
       for (var each : batch) {
         if (!(each instanceof Map<?, ?> message)) {
           return Optional.of(new Refused(null, McpSchema.ErrorCodes.INVALID_REQUEST));
@@ -180,6 +210,62 @@ final class RequestCheck {
       return Optional.empty();
     }
     return Optional.of(new Refused(null, McpSchema.ErrorCodes.INVALID_REQUEST));
+  }
+
+  /** Check the original tokens: a map has already lost repeated keys (#728). */
+  private static String repeatedIdentity(byte[] body) {
+    try (var parser = TOKENS.createParser(body)) {
+      var first = parser.nextToken();
+      if (first == JsonToken.START_OBJECT) {
+        return repeatedIdentity(parser, 0);
+      }
+      if (first == JsonToken.START_ARRAY) {
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+          if (parser.currentToken() == JsonToken.START_OBJECT) {
+            var repeated = repeatedIdentity(parser, 0);
+            if (repeated != null) {
+              return repeated;
+            }
+          } else {
+            parser.skipChildren();
+          }
+        }
+      }
+    } catch (tools.jackson.core.JacksonException malformed) {
+      // The SDK mapper's shape check reports malformed JSON.
+    }
+    return null;
+  }
+
+  /** Only request.params.arguments is identity-bearing; nested application data is not. */
+  private static String repeatedIdentity(JsonParser parser, int depth) {
+    String method = null;
+    String repeated = null;
+    var seen = new java.util.HashSet<String>();
+    while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+      var field = parser.currentName();
+      var token = parser.nextToken();
+      if (depth == 0 && field.equals("method") && token == JsonToken.VALUE_STRING) {
+        method = parser.getString();
+      }
+      if (depth == 2
+          && IdentityFields.SINGLE.contains(field)
+          && !seen.add(field)
+          && repeated == null) {
+        repeated = field;
+      }
+      if (token == JsonToken.START_OBJECT
+          && ((depth == 0 && field.equals("params"))
+              || (depth == 1 && field.equals("arguments")))) {
+        var nested = repeatedIdentity(parser, depth + 1);
+        if (repeated == null) {
+          repeated = nested;
+        }
+      } else {
+        parser.skipChildren();
+      }
+    }
+    return depth == 0 && !McpSchema.METHOD_TOOLS_CALL.equals(method) ? null : repeated;
   }
 
   /** The code one message is refused with, or empty. */
