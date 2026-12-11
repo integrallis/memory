@@ -943,6 +943,40 @@ class McpHttpEndpointTest {
         .noneMatch(line -> line.startsWith(forged) || line.startsWith("\"" + forged));
   }
 
+  @Test
+  void repeatedToolIdentityIsRefusedBeforeDispatch() throws Exception {
+    var session = sessionOf(initialize(on, ALICE.token(), "", Map.of()));
+    for (var field : List.of("userId", "scope", "actingFor")) {
+      for (var first : List.of("bob", "alice")) {
+        var arguments =
+            "{\"text\":\"duplicate-identity-probe\",\""
+                + field
+                + "\":\""
+                + first
+                + "\",\""
+                + field
+                + "\":\"alice\"}";
+        var body =
+            "{\"jsonrpc\":\"2.0\",\"id\":37,\"method\":\"tools/call\","
+                + "\"params\":{\"name\":\"memory_store\",\"arguments\":"
+                + arguments
+                + "}}";
+        assertRefused(
+            rpc(on, ALICE.token(), "", session, body, Map.of()),
+            field,
+            37,
+            -32602,
+            field + " is named more than once; name it once");
+      }
+    }
+    assertThat(
+            on.getBean(Memory.class)
+                .engine()
+                .records(com.integrallis.memory.api.model.MemoryScope.of("acme", "alice")))
+        .noneMatch(record -> record.content().equals("duplicate-identity-probe"));
+    assertThat(live(on, ALICE.token(), "", session)).isEqualTo(200);
+  }
+
   private static void assertRefused(
       HttpResponse<String> response, String probe, Integer id, int code, String message)
       throws Exception {
