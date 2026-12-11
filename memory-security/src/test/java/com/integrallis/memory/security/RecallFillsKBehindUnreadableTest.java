@@ -325,7 +325,11 @@ class RecallFillsKBehindUnreadableTest {
 
       assertThat(recall(store, 2)).containsExactly("a");
       assertThat(counting.searches.get()).as("searches").isLessThanOrEqualTo(2);
-      assertThat(counting.deepest).as("deepest search").isLessThanOrEqualTo(8);
+      // The first window is k x overFetch, or k plus recall's lookahead when that is deeper
+      // (#699): 11 here, still one search when it is filled and at most two in all.
+      assertThat(counting.deepest)
+          .as("deepest search")
+          .isLessThanOrEqualTo(Math.max(2 * 4, 2 + MemoryStore.RECENCY_LOOKAHEAD));
     }
   }
 

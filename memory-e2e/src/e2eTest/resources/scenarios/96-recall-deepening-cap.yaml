@@ -1,12 +1,13 @@
 name: recall-deepening-cap
 source: "#478, review of #487; MemoryStore.recall fetches deeper past records the caller is not served, up to memory.server.retrieval.deepening times the first depth, and counts recalls that stop at the cap (recallDeepeningCapped)"
 story: >-
-  Twenty notes carrying a phone number are held from the channel bot for clearance, and they match
+  Sixty-four notes carrying a phone number are held from the channel bot for clearance, and they match
   its question better than anything it may read. With the deepening cap at 1 the bot's recall stops
   at the first window and comes back empty, and operators see that it stopped; with the cap at 16
   it reaches the readable notes further down.
 # Synthetic functional fixture, not a benchmark. The held notes repeat the question's words, so
-# they fill the first window (limit 2 x over-fetch 4) on both the embedding and the keywords; the
+# they fill the first window ((limit 2 + lookahead 9) x over-fetch 4 = 44) on both the
+# embedding and the keywords, but fit within the deeper window at cap 16; the
 # readable notes share neither. Records held for clearance cannot travel into the index as a filter
 # (another agent's private records do, scenarios 94 and 95), so only the deepening reaches past them.
 server:
@@ -19,9 +20,9 @@ server:
 # restart, which changes it (ScenarioRunner, the restart step).
 steps:
   - parallel:
-      repeat: 20
+      repeat: 64
       steps:
-        - remember: {userId: ch-ops, authority: HUMAN, source: slack, text: "Page the on-call engineer for the database at 415-555-01${i}."}
+        - remember: {userId: ch-ops, authority: HUMAN, source: slack, text: "Page the on-call engineer for the database at 415-555-0100 (note ${i})."}
           expect: {status: 201}
   - remember: {userId: ch-ops, authority: HUMAN, source: slack, text: "The coffee machine on the second floor is broken."}
   - remember: {userId: ch-ops, authority: HUMAN, source: slack, text: "Team lunch moved to Thursday this week."}

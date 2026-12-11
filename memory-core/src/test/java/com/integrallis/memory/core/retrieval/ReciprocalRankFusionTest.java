@@ -209,4 +209,62 @@ class ReciprocalRankFusionTest {
   void fuse_rejectsNulls() {
     assertThatNullPointerException().isThrownBy(() -> RRF.fuse(null, 10));
   }
+
+  /**
+   * #699: fused place n reads only the first n x perPlace entries of each ranking, so fusing the
+   * same rankings fetched deeper leaves every place the shallower fetch could fill unchanged.
+   */
+  @Test
+  void fuseByPlaceIsAPrefixWhateverDepthTheRankingsWereFetchedTo() {
+    var semantic = new ArrayList<String>();
+    var lexical = new ArrayList<String>();
+    for (var i = 0; i < 200; i++) {
+      semantic.add("r" + (100 + i));
+      lexical.add("r" + (100 + Math.floorMod(i + 60, 200)));
+    }
+    var perPlace = 4;
+    var deepest =
+        ids(
+            RRF.fuseByPlace(
+                List.of(
+                    ranking(semantic.toArray(String[]::new)),
+                    ranking(lexical.toArray(String[]::new))),
+                perPlace));
+    for (var depth = perPlace; depth <= 200; depth += 7) {
+      var fused =
+          ids(
+              RRF.fuseByPlace(
+                  List.of(
+                      ranking(semantic.subList(0, depth).toArray(String[]::new)),
+                      ranking(lexical.subList(0, depth).toArray(String[]::new))),
+                  perPlace));
+      var reliable = depth / perPlace;
+      assertThat(fused.subList(0, reliable))
+          .as("depth %d", depth)
+          .isEqualTo(deepest.subList(0, reliable));
+    }
+    // Plain fusion at two depths disagrees on the first place: the fixture exercises the defect.
+    assertThat(
+            ids(
+                RRF.fuse(
+                    List.of(
+                        ranking(semantic.subList(0, 40).toArray(String[]::new)),
+                        ranking(lexical.subList(0, 40).toArray(String[]::new))),
+                    1)))
+        .isNotEqualTo(
+            ids(
+                RRF.fuse(
+                    List.of(
+                        ranking(semantic.subList(0, 80).toArray(String[]::new)),
+                        ranking(lexical.subList(0, 80).toArray(String[]::new))),
+                    1)));
+  }
+
+  /** With no ranking longer than perPlace, place-by-place fusion is exactly {@link #RRF}'s. */
+  @Test
+  void fuseByPlaceEqualsFuseWhenEveryRankingFitsTheFirstPlace() {
+    var a = ranking("x", "y", "z");
+    var b = ranking("z", "w", "x");
+    assertThat(ids(RRF.fuseByPlace(List.of(a, b), 3))).isEqualTo(ids(RRF.fuse(List.of(a, b), 10)));
+  }
 }

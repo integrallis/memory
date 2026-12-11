@@ -304,6 +304,25 @@ Records what has changed in the codebase. Entries are factual and added as work 
   (`junit-platform.properties`) instead of running until the job is cancelled. Probing production
   for the same starvation found none, but found sweeps whose cost grows with the square of the busy
   providers (#726).
+- Pagination also normalizes each place using only scores reached by its lookahead. A later,
+  larger fused score no longer changes earlier pages with mixed-age records and RRF smoothing 60
+  (`RecencyPagingRecallTest`, audit of #719). The pagination and trust-quota backfill paths are
+  integrated so enabling a quota leaves an all-trusted result unchanged.
+- Search pages no longer repeat or skip records with recency on (#699). Recall sorted its first k
+  hits by the recency and importance blend, so a larger window could order records differently and
+  pages cut from recalls of `offset + limit` overlapped. Recall now fills its result place by place:
+  place n takes the best-blended record among the first `n + 9` hits by relevance not yet placed
+  (`MemoryStore.RECENCY_LOOKAHEAD`), so the result for fewer records is a prefix of the result for
+  more. Each retriever's first search now fetches at least `k + 9` candidates (`k x rerank over-fetch +
+  9` with a reranker); a secured recall's deepening cap is unchanged at `recallDeepening x k x
+  over-fetch`. A record can rise at most nine places above its relevance rank at any `k`; before, the
+  reach depended on `k` (at `k = 2`, one place; at `k = 50`, 49).
+  Hybrid recall fused by reciprocal rank (the default) is placed the same way: fused place n
+  reads the first `n x over-fetch` entries of each retriever's ranking
+  (`ReciprocalRankFusion.fuseByPlace`), so a deeper fetch no longer reorders the first places, and
+  each retriever fetches `(k + 9) x over-fetch`. A record the grant's cap refuses is journalled
+  and traced as withheld only when it would have taken one of the `k` places.
+
 - Tests pin two behaviours of cross-session restatement support (#697, follow-up to #676). The
   journal line for a restatement from another session counts its turns and names none of that
   session's ids, plain or base64url-encoded. Malformed `wm.sourceTurnRefs` entries are skipped:
