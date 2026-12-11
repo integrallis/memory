@@ -1014,9 +1014,9 @@ public final class SecuredMemoryStore {
       var kept = new java.util.ArrayList<String>();
       var dropped = false;
       // Each entry is one whole id: an id may contain any character but ',' (an OKF import yields
-      // ids with '='), so it is never split further.
-      for (var part : value.split(",")) {
-        var id = part.strip();
+      // ids with '='), so it is never split further. A record stored under an id holding ','
+      // before such ids were refused is one entry, never its pieces (#696).
+      for (var id : store.linkedIds(record.scope(), value)) {
         if (id.isEmpty()) {
           continue;
         }
@@ -1065,16 +1065,16 @@ public final class SecuredMemoryStore {
     if (lefts == null || rights == null) {
       return unpaired;
     }
-    var l = lefts.split(",", -1);
-    var r = rights.split(",", -1);
-    if (l.length != r.length) {
+    var l = store.linkedIds(scope, lefts);
+    var r = store.linkedIds(scope, rights);
+    if (l.size() != r.size()) {
       return unpaired;
     }
     var keptLeft = new java.util.ArrayList<String>();
     var keptRight = new java.util.ArrayList<String>();
-    for (var i = 0; i < l.length; i++) {
-      var a = l[i].strip();
-      var b = r[i].strip();
+    for (var i = 0; i < l.size(); i++) {
+      var a = l.get(i);
+      var b = r.get(i);
       if (a.isEmpty() || b.isEmpty()) {
         return unpaired;
       }
@@ -1086,7 +1086,7 @@ public final class SecuredMemoryStore {
     if (keptLeft.isEmpty()) {
       return unpaired;
     }
-    if (keptLeft.size() == l.length) {
+    if (keptLeft.size() == l.size()) {
       return record;
     }
     return record

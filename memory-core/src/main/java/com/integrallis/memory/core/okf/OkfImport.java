@@ -299,6 +299,9 @@ public final class OkfImport {
           items.add(new Item(concept.id(), "", Outcome.SKIPPED, draft.skip()));
           continue;
         }
+        // #696: the concept path is the stem of the record id, so a path holding the link
+        // separator fails this concept alone; the bundle itself may be valid OKF.
+        store.requireMintableId(scope, draft.record().id(), access.view());
         var embedding = embedder.embed(draft.record().content());
         // Read, compare, admit and supersede as one step under the store's write lock (#367), so
         // two imports of one concept cannot each admit a reading without seeing the other's. The

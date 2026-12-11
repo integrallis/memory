@@ -323,6 +323,22 @@ Records what has changed in the codebase. Entries are factual and added as work 
   each retriever fetches `(k + 9) x over-fetch`. A record the grant's cap refuses is journalled
   and traced as withheld only when it would have taken one of the `k` places.
 
+- Legacy separator inheritance is checked against the caller's access view. A hidden record
+  can no longer make a guessed comma-bearing id admissible when a missing one would be refused
+  (`LegacySeparatorIdLinkTest`, audit of #720).
+- A new record id may not contain `,` (#696). Every record link (`supersededBy`, `derivedFrom`,
+  `sourceId` and the rest) separates ids with `,`, so an id holding one was split into parts that
+  name nothing, and the whole id was shown to a reader who may not read that record: a planner's
+  private OKF import of `facts/a,b.md` superseding a shared one showed the private id under
+  `supersededBy` to every agent. The store refuses such an id on every write that would create a
+  record (`IllegalArgumentException`). An OKF concept whose path contains `,` is still valid OKF
+  (the validator is unchanged); importing it, over REST or through the library, reports that
+  concept `FAILED` (`... may not contain ','`) and imports the rest. REST and MCP creates were not
+  affected: they mint their own ids. A record already stored under such an id keeps it: it reads
+  back, can be superseded, retired and forgotten; a version derived from it (a task revert, a
+  projection edit, a re-import of its concept) may take an id sharing its text up to the last `,`;
+  and a link naming any stored id that holds `,` is read as that one id, so it is withheld from a
+  reader who may not read it like any other link.
 - Tests pin two behaviours of cross-session restatement support (#697, follow-up to #676). The
   journal line for a restatement from another session counts its turns and names none of that
   session's ids, plain or base64url-encoded. Malformed `wm.sourceTurnRefs` entries are skipped:
