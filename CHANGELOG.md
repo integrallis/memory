@@ -8,6 +8,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   `params.arguments` before dispatch (#728), matching REST's refusal and explanation. Escaped
   field names and every request in a batch are checked; nested application metadata is unaffected.
 
+- Free-text reasons for proposal and predicate-consolidation resolutions require full-segment
+  read visibility (#724): the resolver can discuss private records outside the item's listed
+  inputs. Partial readers still see readable evidence and the resolution's action and attribution.
+
 - The capped `MEMORY.md` is reachable (#135). `memory.server.projection.index-max-entries`
   (`MEMORY_PROJECTION_INDEX_MAX_ENTRIES`, default `0`, off) and the facade's
   `Builder.projectionPolicy` cap `MEMORY.md` at that many entries, newest valid-from first, and
