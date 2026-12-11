@@ -390,6 +390,9 @@ public final class MemoryChatMemoryProvider implements ChatMemoryProvider {
   /** Guards this provider's entry in the gate's index: holds and re-indexes never interleave. */
   final Object indexLock = new Object();
 
+  /** Conversations in the shared gate index; guarded by {@link #indexLock} (#726). */
+  final java.util.Set<MemoryScope> indexedScopes = new java.util.HashSet<>();
+
   /**
    * An invocation whose turns were decided without an outcome succeeded after all: its question is
    * unmarked (the decision hid nothing).

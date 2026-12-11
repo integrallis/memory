@@ -114,19 +114,23 @@ final class SessionProviders {
             set.add(provider);
             return set;
           });
+      provider.indexedScopes.add(scope);
     }
   }
 
   /**
    * Re-indexes {@code provider} to the conversations it may still hold turns of, read inside the
    * same critical section as {@link #hold}, so a claim made meanwhile is never unindexed; released
-   * when it holds turns of none.
+   * when it holds turns of none. Only this provider's indexed conversations are visited: scanning
+   * the shared index here made a sweep of S single-conversation providers quadratic (#726).
    */
   static void reindex(MemoryChatMemoryProvider provider) {
     var registry = of(provider.sessions());
     synchronized (provider.indexLock) {
       var scopes = provider.turns().scopesInUse();
-      for (var scope : List.copyOf(registry.byScope.keySet())) {
+      var indexed = provider.indexedScopes.iterator();
+      while (indexed.hasNext()) {
+        var scope = indexed.next();
         if (!scopes.contains(scope)) {
           registry.byScope.computeIfPresent(
               scope,
@@ -134,6 +138,7 @@ final class SessionProviders {
                 holders.remove(provider);
                 return holders.isEmpty() ? null : holders;
               });
+          indexed.remove();
         }
       }
       if (scopes.isEmpty()) {

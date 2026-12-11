@@ -1,0 +1,19 @@
+// Runtime and framework jars for the isolated #726 JMH harness.
+rootProject {
+  afterEvaluate { root ->
+    root.tasks.register('bench726Libs', Copy) {
+      def mods = [':memory-langchain4j', ':memory-store-embedded'].collect { root.project(it) }
+      def extra = root.configurations.detachedConfiguration(
+          root.dependencies.create('org.openjdk.jmh:jmh-core:1.37'),
+          root.dependencies.create('org.openjdk.jmh:jmh-generator-annprocess:1.37'),
+          root.dependencies.create("dev.langchain4j:langchain4j:${root.property('langchain4jVersion')}"))
+      mods.each { m ->
+        from m.configurations.runtimeClasspath
+        from m.tasks.named('jar')
+      }
+      from extra
+      duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+      into root.property('bench726.out')
+    }
+  }
+}

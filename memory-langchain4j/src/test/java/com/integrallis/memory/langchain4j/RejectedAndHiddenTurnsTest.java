@@ -2702,6 +2702,67 @@ class RejectedAndHiddenTurnsTest {
    */
   private static final int HELD_OUTCOMES = 100;
 
+  /** #726: re-indexing one provider never acquires an unrelated conversation's index lock. */
+  @Test
+  @SuppressWarnings("unchecked")
+  void reindexDoesNotWaitForAnUnrelatedConversation() throws Exception {
+    var memory = provider(0);
+    var other = provider(0);
+    var invocation = java.util.UUID.randomUUID();
+    memory.turns().started(SESSION, invocation, "q", true);
+    memory.get(ID).add(UserMessage.from("pending question"));
+    var elsewhere = other.scopeOf("acme/jordan/unrelated");
+    var otherInvocation = java.util.UUID.randomUUID();
+    other.turns().started(elsewhere, otherInvocation, "other", true);
+    other.get("acme/jordan/unrelated").add(UserMessage.from("another pending question"));
+    var registry =
+        sessions.extension(
+            SessionProviders.class,
+            () -> {
+              throw new AssertionError();
+            });
+    var field = SessionProviders.class.getDeclaredField("byScope");
+    field.setAccessible(true);
+    var index = (java.util.concurrent.ConcurrentHashMap<MemoryScope, ?>) field.get(registry);
+    var locked = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      var holding =
+          workers.submit(
+              () ->
+                  index.computeIfPresent(
+                      elsewhere,
+                      (key, holders) -> {
+                        locked.countDown();
+                        try {
+                          release.await();
+                        } catch (InterruptedException interrupted) {
+                          Thread.currentThread().interrupt();
+                          throw new AssertionError(interrupted);
+                        }
+                        return holders;
+                      }));
+      try {
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+        workers.submit(memory::releaseIfIdle).get(5, TimeUnit.SECONDS);
+      } finally {
+        release.countDown();
+      }
+      holding.get(10, TimeUnit.SECONDS);
+    }
+    assertThat(SessionProviders.busy(sessions)).isEqualTo(2);
+    assertThat(extract()).isEmpty();
+    memory.turns().finished(memory.turns().settle(invocation));
+    memory.releaseIfIdle();
+    assertThat(index.containsKey(SESSION)).isFalse();
+    assertThat(index.containsKey(elsewhere)).isTrue();
+    assertThat(SessionProviders.busy(sessions)).isEqualTo(1);
+    other.turns().finished(other.turns().settle(otherInvocation));
+    other.releaseIfIdle();
+    assertThat(index).isEmpty();
+    assertThat(SessionProviders.busy(sessions)).isZero();
+  }
+
   /**
    * r10 R2, the interleaving forced: a re-index has read the provider's conversations, a question
    * is claimed and indexed, and only then does the re-index apply what it read. Reading inside the

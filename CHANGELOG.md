@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- LangChain4j provider cleanup visits only that provider's indexed conversations (#726), avoiding
+  the shared-registry scan that made a sweep quadratic in busy providers. Claims and cleanup still
+  share the provider's index lock; settling its last invocation releases its index entries.
+
 - The capped `MEMORY.md` is reachable (#135). `memory.server.projection.index-max-entries`
   (`MEMORY_PROJECTION_INDEX_MAX_ENTRIES`, default `0`, off) and the facade's
   `Builder.projectionPolicy` cap `MEMORY.md` at that many entries, newest valid-from first, and
