@@ -1,0 +1,42 @@
+name: connector-acting-for-a-user-is-recorded
+source: "#460 S4 (docs/proposals/credential-identity.md sections 3.3, 7.1 and 11, ent-26's second half, moved from S2 on 2026-12-08); before S4 nothing on a record said who spoke (a connector could put the speaker only in entities or source)"
+story: >-
+  The Slack connector writes in #general what Tom said, acting for him. The record names Tom as
+  its author, with the roles his own credential holds, and the connector as its writer; a credential
+  vouched for it, so it is not marked asserted. Alice writing for herself is her own author, and no
+  writer is recorded.
+# Synthetic functional fixture, not a benchmark. No model is involved.
+principals:
+  alice: {id: alice, type: user, tenants: [acme], authorities: [HUMAN], roles: [vp]}
+  tom: {id: tom, type: user, tenants: [acme], authorities: [HUMAN], roles: [lead]}
+  slack: {id: slack-connector, type: service, tenants: [acme], partitions: ["ch-*"], actsFor: [tom], capabilities: ["membership:admin"], sources: [slack], authorities: [HUMAN], roles: [bot]}
+server:
+  env:
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
+  config:
+    identity: credential
+    facts: "false"
+steps:
+  - note: the connector mirrors #general's membership (#459 S3)
+    as: slack
+    request: {method: PUT, path: "/api/v1/partitions/ch-general/members", body: {kind: SHARED, entries: {tom: MEMBER, slack-connector: MEMBER}}}
+    expect:
+      status: 200
+  - as: slack
+    remember: {scope: ch-general, actingFor: tom, source: slack, authority: HUMAN, text: "The demo moved to Friday."}
+    expect:
+      status: 201
+      fields: {data.metadata.author: tom, data.metadata.authorType: USER, data.metadata.authorRoles: lead, data.metadata.writer: slack-connector, data.metadata.authorAsserted: "<absent>"}
+    save: {demo: data.id}
+  - note: the stored record says the same
+    as: slack
+    request: {method: GET, path: "/api/v1/records/${demo}?scope=ch-general"}
+    expect:
+      status: 200
+      fields: {data.metadata.author: tom, data.metadata.writer: slack-connector}
+  - as: alice
+    remember: {scope: alice, authority: HUMAN, text: "Alice prefers the aisle seat."}
+    expect:
+      status: 201
+      fields: {data.metadata.author: alice, data.metadata.authorRoles: vp, data.metadata.writer: "<absent>", data.metadata.authorAsserted: "<absent>"}

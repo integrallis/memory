@@ -172,6 +172,12 @@ class OkfHttpTest {
           .path("metadata")
           .properties()
           .forEach(e -> fields.put("meta." + e.getKey(), e.getValue().asString()));
+      if (!bySegment) {
+        // Who wrote each copy (#460): the importing principal, which differs between segments as
+        // the segment itself does; what the record says is compared, not who stored this copy.
+        com.integrallis.memory.api.provenance.Authorship.KEYS.forEach(
+            key -> fields.remove("meta." + key));
+      }
       var id = record.path("id").asString();
       if (bySegment) {
         fields.put("contentHash", record.path("contentHash").asString());

@@ -225,7 +225,8 @@ public final class WorkbenchScenarios {
             com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
             com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                "demo: writes the engine directly"));
+                "demo: writes the engine directly"),
+            java.util.Map.of());
     System.out.println(
         "   promoted="
             + result.admitted()

@@ -40,6 +40,15 @@ import java.util.Set;
  *     which holds the subject scopes the principal may reach: a connector writing in a channel acts
  *     in that channel's scope on behalf of the person who spoke. Nothing in access decisions reads
  *     it; it says who the request was for
+ * @param authorRoles the roles a write by this principal is attributed with (#460,
+ *     docs/proposals/credential-identity.md section 7.1 {@code authorRoles}): the roles of the
+ *     author its writes record ({@link com.integrallis.memory.api.provenance.Authorship}), which
+ *     for a service naming {@code onBehalfOf} are that user's, otherwise its own. Nothing in access
+ *     decisions reads it; empty when the identity source gives none
+ * @param credentialed whether a credential established this principal (#460): a server resolved it
+ *     from a token it issued, rather than a request or a host application naming it. A write by a
+ *     principal that is not is recorded as {@code authorAsserted}, so it is never mistaken for one
+ *     a credential vouched for
  */
 public record Principal(
     String id,
@@ -47,7 +56,9 @@ public record Principal(
     String tenantId,
     Set<String> actsFor,
     Sensitivity clearance,
-    Optional<String> onBehalfOf) {
+    Optional<String> onBehalfOf,
+    Set<String> authorRoles,
+    boolean credentialed) {
 
   public Principal {
     requireText(id, "id");
@@ -57,6 +68,18 @@ public record Principal(
     Objects.requireNonNull(clearance, "clearance");
     Objects.requireNonNull(onBehalfOf, "onBehalfOf");
     onBehalfOf.ifPresent(user -> requireText(user, "onBehalfOf"));
+    authorRoles = Set.copyOf(authorRoles);
+  }
+
+  /** A principal named, not credentialed, with no roles: the shape every principal had before. */
+  public Principal(
+      String id,
+      PrincipalType type,
+      String tenantId,
+      Set<String> actsFor,
+      Sensitivity clearance,
+      Optional<String> onBehalfOf) {
+    this(id, type, tenantId, actsFor, clearance, onBehalfOf, Set.of(), false);
   }
 
   /** A principal acting on behalf of no one but itself and the scopes it lists. */
@@ -86,12 +109,21 @@ public record Principal(
   }
 
   public Principal withClearance(Sensitivity newClearance) {
-    return new Principal(id, type, tenantId, actsFor, newClearance, onBehalfOf);
+    return new Principal(
+        id, type, tenantId, actsFor, newClearance, onBehalfOf, authorRoles, credentialed);
   }
 
   /** This principal, acting on behalf of {@code user}. */
   public Principal withOnBehalfOf(String user) {
-    return new Principal(id, type, tenantId, actsFor, clearance, Optional.of(user));
+    return new Principal(
+        id, type, tenantId, actsFor, clearance, Optional.of(user), authorRoles, credentialed);
+  }
+
+  /**
+   * This principal as a credential established it (#460), its writes attributed with {@code roles}.
+   */
+  public Principal credentialed(Set<String> roles) {
+    return new Principal(id, type, tenantId, actsFor, clearance, onBehalfOf, roles, true);
   }
 
   /** Whether this principal works on behalf of {@code subjectId}; its own id always qualifies. */

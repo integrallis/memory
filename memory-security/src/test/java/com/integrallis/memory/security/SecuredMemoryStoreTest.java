@@ -238,7 +238,8 @@ class SecuredMemoryStoreTest {
   @Test
   void anUpdateRecomputesPiiNotesInsteadOfCopyingThemForward() {
     // Review of #477: an update starts from the old version's metadata (REST PUT, CLI update), so a
-    // copied pii/piiSensitivity note would describe text the update removed.
+    // copied pii/piiSensitivity note would describe text the update removed. Those surfaces drop
+    // the keys only the engine writes (the authorship stamp among them, #460) and keep the rest.
     admitAs(JORDAN_SELF, "Reach me at jordan@example.com after five.");
     var old = engine.get(JORDAN, "p1").orElseThrow();
     var replacement =
@@ -247,7 +248,7 @@ class SecuredMemoryStoreTest {
             JORDAN,
             MemoryType.SEMANTIC,
             "Jordan prefers the shared inbox now.",
-            new java.util.HashMap<>(old.metadata()),
+            com.integrallis.memory.api.provenance.EngineProvenance.withoutReserved(old.metadata()),
             T1);
 
     store.supersede(

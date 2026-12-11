@@ -2569,8 +2569,13 @@ public final class Memory implements AutoCloseable {
         ownerOf(session, sessions.get(session, clock.instant())),
         "session " + session.sessionId().orElse("?"));
     // The turn keeps its writer's trust (#651 review): what is extracted from it is held as its
-    // author was, whoever promotes it.
-    sessions.append(session, message, clock.instant(), writerTrustFor(who, session));
+    // author was, whoever promotes it. It keeps who said it too (#460), which promotion copies.
+    sessions.append(
+        session,
+        message,
+        clock.instant(),
+        writerTrustFor(who, session),
+        com.integrallis.memory.api.provenance.Authorship.of(who));
   }
 
   /**
@@ -3898,7 +3903,9 @@ public final class Memory implements AutoCloseable {
                       unstated,
                       // Held as the writer's source is (#651), as a remember is.
                       writerTrustFor(who, session),
-                      secured.viewOf(who));
+                      secured.viewOf(who),
+                      // A memory its turns do not attribute is the promoter's (#460).
+                      com.integrallis.memory.api.provenance.Authorship.of(who));
                 }));
   }
 

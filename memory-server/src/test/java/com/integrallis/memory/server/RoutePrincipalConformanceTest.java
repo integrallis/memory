@@ -248,6 +248,16 @@ class RoutePrincipalConformanceTest {
 
   private static Map<String, String> allowed() {
     var allowed = new TreeMap<String, String>();
+    var partitionsOf =
+        "the forget across partitions (#460) lists the tenant's partition ids to visit; each is"
+            + " gated through RequestIdentity.principal (allowlist, then membership) before anything"
+            + " of it is read, and one the credential does not reach is skipped, never named";
+    allowed.put(
+        "no-principal Memory#engine()Lcore/MemoryStore; at ForgetController#partitionsOf#1",
+        partitionsOf);
+    allowed.put(
+        "no-principal MemoryStore#segments()Ljava/util/List; at ForgetController#partitionsOf#1",
+        partitionsOf);
     allowed.put(
         "no-principal Memory#engine()Lcore/MemoryStore; at MemoryApiController#quotaBeforeDuplicates#1",
         "quota accounting only, after principal-taking admission returned an exact duplicate;"

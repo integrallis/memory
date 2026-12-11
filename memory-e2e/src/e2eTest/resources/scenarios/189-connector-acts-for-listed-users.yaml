@@ -5,7 +5,7 @@ story: >-
   is written in #general with actingFor tom; a message attributed to someone the connector does not
   act for is refused, on the write, the read and the event routes alike, and so is actingFor from a
   credential that is not a service. Recording the connector as writer and Tom as author on the
-  record (the rest of ent-26) is author stamping, slice S4 (#460). Since slice S3 (#459) acting for
+  record (the rest of ent-26) is scenario 193 (#460 S4). Since slice S3 (#459) acting for
   someone reaches only what they reach, so the connector first mirrors #general's membership.
 # Synthetic functional fixture, not a benchmark. No model is involved.
 principals:

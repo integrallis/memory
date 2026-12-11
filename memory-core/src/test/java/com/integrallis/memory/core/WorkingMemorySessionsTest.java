@@ -167,7 +167,8 @@ class WorkingMemorySessionsTest {
             com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
             com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                "test: writes the engine directly"));
+                "test: writes the engine directly"),
+            java.util.Map.of());
 
     assertThat(result.admitted()).isEqualTo(2);
     assertThat(result.byTypeId())
@@ -198,7 +199,8 @@ class WorkingMemorySessionsTest {
             com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
             com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                "test: writes the engine directly"));
+                "test: writes the engine directly"),
+            java.util.Map.of());
 
     assertThat(result.admitted()).isZero();
     assertThat(result.duplicates()).isEqualTo(1);
@@ -223,7 +225,8 @@ class WorkingMemorySessionsTest {
             com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
             com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                "test: writes the engine directly"));
+                "test: writes the engine directly"),
+            java.util.Map.of());
 
     assertThat(result.contradictions()).isEqualTo(1);
     assertThat(longTerm.get(SESSION, "old").orElseThrow().validity().isValidAt(T1)).isFalse();
@@ -245,7 +248,8 @@ class WorkingMemorySessionsTest {
         com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
         com.integrallis.memory.api.provenance.Trust.REPORTED,
         com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-            "test: writes the engine directly"));
+            "test: writes the engine directly"),
+        java.util.Map.of());
 
     assertThat(sessions.get(SESSION, T1).orElseThrow().staged()).hasSize(1);
   }
@@ -582,7 +586,8 @@ class WorkingMemorySessionsTest {
             com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
             com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                "test: writes the engine directly"));
+                "test: writes the engine directly"),
+            java.util.Map.of());
 
     assertThat(result.admitted()).isEqualTo(1);
     var stored =
@@ -628,7 +633,8 @@ class WorkingMemorySessionsTest {
             com.integrallis.memory.api.provenance.WriteAuthority.AGENT,
             com.integrallis.memory.api.provenance.Trust.REPORTED,
             com.integrallis.memory.core.MemoryStore.CandidateAccess.system(
-                "test: writes the engine directly"));
+                "test: writes the engine directly"),
+            java.util.Map.of());
     assertThat(promoted.admitted()).isEqualTo(1);
     var fact =
         longTerm

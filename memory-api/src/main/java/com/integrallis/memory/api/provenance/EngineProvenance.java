@@ -57,6 +57,9 @@ import java.util.Set;
  *   <li>{@code assertedBy} names who asserted an extracted claim (#269): a session turn's role, or
  *       {@code document}; under {@code speaker-precedence} it decides whether an assistant's claim
  *       may override a user's, so a caller stating it could take a user's precedence.
+ *   <li>{@code author}, {@code authorType}, {@code authorRoles}, {@code writer} and {@code
+ *       authorAsserted} ({@link Authorship}, #460) say who a record is attributed to and who wrote
+ *       it; they are stamped from the writing principal.
  *   <li>Every key under {@code dreaming.} (a pattern note's source, {@code dreaming.patternOf}).
  * </ul>
  *
@@ -217,7 +220,14 @@ public final class EngineProvenance {
           // The repetition counter (#85): counted by admission, never stated by a caller, or a
           // writer could make its own memory outlast decay.
           com.integrallis.memory.api.model.Repetitions.KEY,
-          com.integrallis.memory.api.model.Repetitions.REPEATED_AT_KEY);
+          com.integrallis.memory.api.model.Repetitions.REPEATED_AT_KEY,
+          // Who a record is attributed to and who wrote it (#460): stamped from the writing
+          // principal, or a caller could put its words in another's name.
+          Authorship.AUTHOR,
+          Authorship.AUTHOR_TYPE,
+          Authorship.AUTHOR_ROLES,
+          Authorship.WRITER,
+          Authorship.AUTHOR_ASSERTED);
 
   /** The metadata key prefixes only the engine writes. */
   public static final Set<String> RESERVED_PREFIXES = Set.of("dreaming.");

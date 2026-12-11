@@ -23,8 +23,10 @@ import java.util.Optional;
 
 /**
  * Which memories a scoped forget selects (#85): by type, by predicate, by the window in which they
- * were recorded, by query, or any combination (all given conditions must hold). A dry run lists at
- * most {@link #CAP} of the matches; an apply retires only ids a dry run listed.
+ * were recorded, by query, by author (#460: the {@code author} the engine stamped on the record,
+ * {@link com.integrallis.memory.api.provenance.Authorship}), or any combination (all given
+ * conditions must hold). A dry run lists at most {@link #CAP} of the matches; an apply retires only
+ * ids a dry run listed.
  *
  * <p>A query (owner decision on #85, "all three") selects what recall answers for it: the first
  * {@code queryLimit} memories the deployment's own retrieval ranks for the text, read without
@@ -42,7 +44,8 @@ public record ForgetSelector(
     Optional<Instant> recordedFrom,
     Optional<Instant> recordedTo,
     Optional<String> query,
-    int queryLimit) {
+    int queryLimit,
+    Optional<String> author) {
 
   /** The most ids one dry run lists, and so the most one apply can retire. */
   public static final int CAP = 100;
@@ -56,6 +59,10 @@ public record ForgetSelector(
     Objects.requireNonNull(recordedFrom, "recordedFrom");
     Objects.requireNonNull(recordedTo, "recordedTo");
     Objects.requireNonNull(query, "query");
+    Objects.requireNonNull(author, "author");
+    if (author.isPresent() && author.get().isBlank()) {
+      throw new IllegalArgumentException("a forget author must not be blank");
+    }
     query = query.map(String::strip);
     if (query.isPresent() && query.get().isEmpty()) {
       throw new IllegalArgumentException("a forget query must not be blank");
@@ -68,10 +75,22 @@ public record ForgetSelector(
         && predicate.isEmpty()
         && recordedFrom.isEmpty()
         && recordedTo.isEmpty()
-        && query.isEmpty()) {
+        && query.isEmpty()
+        && author.isEmpty()) {
       throw new IllegalArgumentException(
           "a forget selector needs at least one condition; forgetting a whole segment is erasure");
     }
+  }
+
+  /** A selector with no author condition: the shape every selector had before #460. */
+  public ForgetSelector(
+      Optional<String> typeId,
+      Optional<String> predicate,
+      Optional<Instant> recordedFrom,
+      Optional<Instant> recordedTo,
+      Optional<String> query,
+      int queryLimit) {
+    this(typeId, predicate, recordedFrom, recordedTo, query, queryLimit, Optional.empty());
   }
 
   public static ForgetSelector ofType(String typeId) {
@@ -124,12 +143,20 @@ public record ForgetSelector(
     return typeId.map(record.typeId()::equals).orElse(true)
         && predicate.map(p -> p.equals(record.metadata().get("predicate"))).orElse(true)
         && recordedFrom.map(from -> !recorded.isBefore(from)).orElse(true)
-        && recordedTo.map(to -> !recorded.isAfter(to)).orElse(true);
+        && recordedTo.map(to -> !recorded.isAfter(to)).orElse(true)
+        && author
+            .map(
+                a ->
+                    a.equals(
+                        record
+                            .metadata()
+                            .get(com.integrallis.memory.api.provenance.Authorship.AUTHOR)))
+            .orElse(true);
   }
 
   /**
-   * {@code type=episodic predicate=employer from=... to=... query="..." limit=10}, the terms a
-   * certificate names; {@code limit} appears with a query only.
+   * {@code type=episodic predicate=employer from=... to=... author=... query="..." limit=10}, the
+   * terms a certificate names; {@code limit} appears with a query only.
    */
   public String describe() {
     var parts = new ArrayList<String>();
@@ -137,6 +164,7 @@ public record ForgetSelector(
     predicate.ifPresent(p -> parts.add("predicate=" + p));
     recordedFrom.ifPresent(f -> parts.add("from=" + f));
     recordedTo.ifPresent(t -> parts.add("to=" + t));
+    author.ifPresent(a -> parts.add("author=" + a));
     query.ifPresent(
         q -> {
           parts.add(

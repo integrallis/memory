@@ -70,6 +70,13 @@ public final class RequestIdentity {
   public static final String ACLS_ATTRIBUTE = PartitionAcls.class.getName();
 
   /**
+   * The request attribute {@link ApiTokenFilter} puts the principals file under (#460): where the
+   * roles of the user a connector acts for are read, for the {@code authorRoles} its write is
+   * stamped with. Absent under the bootstrap token.
+   */
+  public static final String PRINCIPALS_ATTRIBUTE = PrincipalsFile.class.getName();
+
+  /**
    * The capability under which a service's ingestion attributes a message to its speaker whatever
    * its membership. It admits only the {@link Access#INGEST} routes, and the answer to a request it
    * admitted carries nothing of the partition ({@link #admittedOnlyByIngest}).
@@ -387,6 +394,24 @@ public final class RequestIdentity {
     }
   }
 
+  /**
+   * The capability a forget by author across every partition of a tenant needs (#460, proposal
+   * section 7.4).
+   */
+  public static final String FORGET_AUTHOR = "forget:author";
+
+  /**
+   * Refuses a credential that does not hold {@code capability}. Under the bootstrap token every
+   * capability is held, as every route is open to it.
+   *
+   * @throws IdentityRefused when the credential does not hold it
+   */
+  public void requireCapability(String capability) {
+    if (!binding.asserted() && !CallerBinding.allows(binding.capabilities(), capability)) {
+      throw new IdentityRefused("this credential does not hold capability " + capability);
+    }
+  }
+
   /** The credential's binding. */
   public CallerBinding binding() {
     return binding;
@@ -551,8 +576,35 @@ public final class RequestIdentity {
    * @throws IllegalArgumentException when {@code userId} is blank
    */
   public Principal principal(String tenant, String userId, String agentId) {
-    var principal = unattributed(tenant, userId, agentId);
-    return checkedActingFor().map(principal::withOnBehalfOf).orElse(principal);
+    var unattributed = unattributed(tenant, userId, agentId);
+    var actingFor = checkedActingFor();
+    var principal = actingFor.map(unattributed::withOnBehalfOf).orElse(unattributed);
+    if (binding.asserted()) {
+      return principal;
+    }
+    // Established by the credential (#460): its writes are attributed with the author's roles at
+    // write time, the acted-for user's own for a service naming one, the credential's for itself,
+    // and none for an agent a user or service delegated to, which holds no entry of its own.
+    var own = binding.principal().orElseThrow();
+    java.util.Set<String> roles;
+    if (actingFor.isPresent() && principal.type() != PrincipalType.AGENT) {
+      roles = rolesOf(actingFor.get(), tenant);
+    } else if (principal.id().equals(own)) {
+      roles = binding.roles();
+    } else {
+      roles = Set.of();
+    }
+    return principal.credentialed(roles);
+  }
+
+  /** The roles {@code user}'s live entries give it in {@code tenant}; none outside a request. */
+  private static Set<String> rolesOf(String user, String tenant) {
+    var attributes = RequestContextHolder.getRequestAttributes();
+    var file =
+        attributes == null
+            ? null
+            : attributes.getAttribute(PRINCIPALS_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
+    return file instanceof PrincipalsFile principals ? principals.rolesOf(user, tenant) : Set.of();
   }
 
   private Principal unattributed(String tenant, String userId, String agentId) {

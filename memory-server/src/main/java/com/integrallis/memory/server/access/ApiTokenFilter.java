@@ -95,6 +95,10 @@ public final class ApiTokenFilter extends OncePerRequestFilter {
       if (held != null) {
         request.setAttribute(RequestIdentity.ACLS_ATTRIBUTE, held);
       }
+      // #460: the roles of a user a connector acts for come from that user's own entries.
+      identity
+          .principals()
+          .ifPresent(file -> request.setAttribute(RequestIdentity.PRINCIPALS_ATTRIBUTE, file));
       // #457: a scope query parameter reaches the routes that bind userId as that userId.
       chain.doFilter(IdentityFields.aliasingQuery(request), response);
     } else {

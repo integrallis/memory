@@ -434,6 +434,33 @@ public final class SecuredMemoryStore {
   }
 
   /**
+   * {@code candidate} stamped with who it is attributed to and who wrote it (#460, {@link
+   * com.integrallis.memory.api.provenance.Authorship}), the one place every write is: a caller's
+   * write is the principal's (it may state none of the keys, {@link #requireCallerProvenance}); an
+   * engine derivation is its job's, consolidation's or, for a dreaming proposal's acceptance,
+   * dreaming's, written for the principal, unless the engine already attributed it.
+   */
+  private static MemoryRecord authored(
+      Principal principal, MemoryRecord candidate, boolean engine) {
+    if (!engine) {
+      return com.integrallis.memory.api.provenance.Authorship.stamped(
+          candidate, com.integrallis.memory.api.provenance.Authorship.of(principal));
+    }
+    if (com.integrallis.memory.api.provenance.Authorship.authorOf(candidate.metadata())
+        .isPresent()) {
+      return candidate;
+    }
+    var job =
+        candidate
+                .metadata()
+                .containsKey(com.integrallis.memory.core.dreaming.ProposedGeneration.PROPOSAL_KEY)
+            ? com.integrallis.memory.api.provenance.Authorship.DREAMING
+            : com.integrallis.memory.api.provenance.Authorship.CONSOLIDATION;
+    return com.integrallis.memory.api.provenance.Authorship.stamped(
+        candidate, com.integrallis.memory.api.provenance.Authorship.engine(job, principal));
+  }
+
+  /**
    * Whether {@code principal} holds {@code permission} on {@code record} under the access
    * evaluator. Answers only; writes nothing, journals nothing. Acceptance asks it of every record a
    * proposal would write or close before writing any (#29), so a proposal is refused whole rather
@@ -1917,6 +1944,7 @@ public final class SecuredMemoryStore {
     if (!engine) {
       requireCallerProvenance(candidate);
     }
+    candidate = authored(principal, candidate, engine);
     if (!evaluator.permits(principal, candidate, Permission.WRITE)) {
       throw new AccessDeniedException(principal, "write into " + candidate.scope().segmentKey());
     }
@@ -2086,6 +2114,7 @@ public final class SecuredMemoryStore {
     if (!engine) {
       requireCallerProvenance(replacement);
     }
+    replacement = authored(principal, replacement, engine);
     var existing =
         store
             .get(scope, id)

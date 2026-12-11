@@ -1,35 +1,63 @@
 name: ent-15-offboarding-reaches-what-the-person-said-in-channels
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-15; erasure is whole-segment (ErasureController.java:67-72); forget preview selects type, predicate, from, to only (ForgetController.java:66-67)"
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-15; #460 S4 (docs/proposals/credential-identity.md sections 7.1, 7.4 and 11): every write is stamped with its author, and the forget preview selects by it; erasure is whole-segment (ErasureController.java:67-72), record-level erasure by author is slice S9"
 story: >-
-  In #atlas-eng Dana wrote a personal message and made a project decision. On her erasure request
-  the personal message goes, selected by its author, while her decision in the same channel stays.
-# Synthetic functional fixture, not a benchmark. The author is carried as entities: [dana] and
-# source slack:dana, the only places a connector can put it today; the forget below selects on it.
-# No such selector exists (the field set is fixed and anything else is refused), so its shape is a
-# placeholder the fix may change.
-expectedToFail:
-  issue: "#460"
-  step: 3
-  status: 400
-  failure: "status 400, expected 200"
-  bodyContains: "forget preview does not take [author]"
-  alsoFailing: ["body does not contain"]
-  reason: "no author field and no author-scoped forget or erasure; the forget preview refuses the author selector"
+  In #atlas-eng the connector records, for Dana, a personal message and a project decision, and
+  for Tom a personal message of his own. On Dana's request the personal message she authored is
+  forgotten, selected by its author, while her decision in the same channel and Tom's message stay.
+# Synthetic functional fixture, not a benchmark. The connector names the speaker with actingFor, and
+# the server stamps author: dana on her two records and author: tom on his. The decision is kept as
+# a decision (memoryType decision): as first written, a claim (subject, predicate, object) of the
+# default type, type: semantic did not separate it from the personal message (the preview listed
+# both), so the scenario changed as #460 allows; author separates Dana's message from Tom's. A forget retires and keeps the
+# text in history; removing the bytes by author is slice S9 (owner decision D3).
 server:
+  env:
+    MEMORY_TYPE_VERTICALS: "../memory-server/src/main/resources/examples/agent-types.tsv"
   config:
     embedder: gemma
     facts: "false"
 steps:
-  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:dana", entities: [dana], text: "Dana: I am out next week for a medical procedure."}
+  - remember: {userId: ch-atlas-eng, namespace: acme, actingFor: dana, authority: HUMAN, source: slack, text: "Dana: I am out next week for a medical procedure."}
+    expect:
+      status: 201
+      fields: {data.metadata.author: dana, data.metadata.authorType: USER}
     save: {personal: data.id}
-  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: "slack:dana", entities: [dana], text: "Dana: decision, the ledger cutover happens on a weekend.", subject: atlas, predicate: cutover-day, object: weekend}
+  - remember: {userId: ch-atlas-eng, namespace: acme, actingFor: dana, authority: HUMAN, source: slack, memoryType: decision, text: "Dana: decision, the ledger cutover happens on a weekend.", metadata: {rationale: "the ledger is quiet at weekends"}}
+    expect:
+      status: 201
+      fields: {data.metadata.author: dana}
     save: {decision: data.id}
-  - note: "preview a forget of what Dana authored that is not a decision"
+  - remember: {userId: ch-atlas-eng, namespace: acme, actingFor: tom, authority: HUMAN, source: slack, text: "Tom: I am out next week at a family wedding."}
+    expect:
+      status: 201
+      fields: {data.metadata.author: tom}
+    save: {toms: data.id}
+  - note: preview a forget of what Dana authored that is not a decision
     request:
       method: POST
       path: /api/v1/memories/forget/preview
       body: {userId: ch-atlas-eng, namespace: acme, author: dana, type: semantic}
     expect:
       status: 200
-      contains: ["${personal}"]
-      excludes: ["${decision}"]
+      count: {data.ids: 1}
+      fields: {data.ids.0: "${personal}"}
+      contains: ["author=dana"]
+      excludes: ["${decision}", "${toms}"]
+    save: {preview: data.previewId}
+  - request:
+      method: POST
+      path: /api/v1/memories/forget/apply
+      body: {userId: ch-atlas-eng, namespace: acme, previewId: "${preview}", authority: HUMAN, reason: "e2e: Dana's offboarding"}
+    expect:
+      status: 200
+      count: {data.forgotten: 1}
+      fields: {data.forgotten.0: "${personal}"}
+  - recall: {userId: ch-atlas-eng, namespace: acme, query: "Who is out next week?", limit: 10}
+    expect:
+      excludes: ["medical procedure", "${personal}"]
+      contains: ["family wedding"]
+  - note: records believed after the forget; a forget keeps the text in history, which S9's erasure removes
+    records: {userId: ch-atlas-eng, namespace: acme, validAt: "2100-01-01T00:00:00Z"}
+    expect:
+      excludes: ["medical procedure"]
+      contains: ["ledger cutover", "family wedding"]

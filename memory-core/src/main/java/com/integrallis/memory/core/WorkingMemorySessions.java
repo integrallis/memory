@@ -670,20 +670,71 @@ public final class WorkingMemorySessions {
       MemoryMessage given,
       Instant now,
       com.integrallis.memory.api.provenance.Trust writerTrust) {
+    return append(session, given, now, writerTrust, Map.of());
+  }
+
+  /**
+   * Appends one turn as {@link #append(MemoryScope, MemoryMessage, Instant,
+   * com.integrallis.memory.api.provenance.Trust)} does, recording {@code authorship} (the keys of
+   * {@link com.integrallis.memory.api.provenance.Authorship}: who the turn is attributed to and who
+   * wrote it) against it ({@link #TURN_AUTHOR_PREFIX}, #460). Promotion copies them onto the
+   * memories it admits from the turn, so a thread's speaker survives into long-term memory. Empty
+   * records nothing.
+   */
+  public WorkingMemory append(
+      MemoryScope session,
+      MemoryMessage given,
+      Instant now,
+      com.integrallis.memory.api.provenance.Trust writerTrust,
+      Map<String, String> authorship) {
     Objects.requireNonNull(session, "session");
     Objects.requireNonNull(writerTrust, "writerTrust");
+    Objects.requireNonNull(authorship, "authorship");
     var message = written(Objects.requireNonNull(given, "message"));
     return serialized(
         session,
         () -> {
           var current = get(session, now).orElseGet(() -> WorkingMemory.create(session, now));
           var appended = current.append(message).touched(now);
-          var updated =
-              withTurnTrust(appended, List.of(appended.messages().getLast()), writerTrust);
-          write(updated);
+          var turn = appended.messages().getLast();
+          var updated = withTurnTrust(appended, List.of(turn), writerTrust);
+          var authors = new HashMap<String, String>();
+          for (var entry : authorship.entrySet()) {
+            authors.put(turnAuthorKey(entry.getKey(), turn.turnId()), entry.getValue());
+          }
+          updated = writeAuthored(updated, authors);
           announce(() -> listener.messageAppended(session, message));
           return updated;
         });
+  }
+
+  /** The session data key {@code key}, an authorship key, is recorded under for turn {@code id}. */
+  private static String turnAuthorKey(String key, String turnId) {
+    return TURN_AUTHOR_PREFIX + key + "." + turnId;
+  }
+
+  /**
+   * The authorship recorded against {@code turnIds} ({@link #TURN_AUTHOR_PREFIX}): present when
+   * every one of them has the same, non-empty record, so a memory extracted from several turns of
+   * different speakers is attributed to none of them.
+   */
+  private static java.util.Optional<Map<String, String>> turnAuthorship(
+      Map<String, String> data, List<String> turnIds) {
+    Map<String, String> agreed = null;
+    for (var turnId : turnIds) {
+      var stamp = new java.util.TreeMap<String, String>();
+      for (var key : com.integrallis.memory.api.provenance.Authorship.KEYS) {
+        var value = data.get(turnAuthorKey(key, turnId));
+        if (value != null) {
+          stamp.put(key, value);
+        }
+      }
+      if (stamp.isEmpty() || (agreed != null && !agreed.equals(stamp))) {
+        return java.util.Optional.empty();
+      }
+      agreed = stamp;
+    }
+    return java.util.Optional.ofNullable(agreed);
   }
 
   /**
@@ -1157,6 +1208,16 @@ public final class WorkingMemorySessions {
    * as its author was, whoever promotes it later.
    */
   public static final String TURN_TRUST_PREFIX = "wm.turnTrust.";
+
+  /**
+   * Session data key prefix, followed by an authorship key ({@link
+   * com.integrallis.memory.api.provenance.Authorship#KEYS}), a dot and a turn id: who the turn is
+   * attributed to and who wrote it (#460), recorded when a principal appends it ({@link
+   * #append(MemoryScope, MemoryMessage, Instant, com.integrallis.memory.api.provenance.Trust,
+   * Map)}). Only that append writes it, and a later write never changes it: a caller's save, or the
+   * data a framework adapter answers, cannot attribute a turn to someone else.
+   */
+  public static final String TURN_AUTHOR_PREFIX = "wm.turnAuthor.";
 
   /**
    * Session data: the ids of the turns forgotten in this incarnation of the session, separated by
@@ -2753,6 +2814,14 @@ public final class WorkingMemorySessions {
   }
 
   /**
+   * As {@link #write(WorkingMemory)}, recording {@code turnAuthors} ({@link #TURN_AUTHOR_PREFIX}
+   * keys of turns just appended) beside what is already recorded; the session as stored.
+   */
+  private WorkingMemory writeAuthored(WorkingMemory memory, Map<String, String> turnAuthors) {
+    return write(memory, java.util.Map.of(), null, null, turnAuthors);
+  }
+
+  /**
    * The lowest stamp among the stored turns of {@code scope}'s session that are among {@code
    * turns}; the segment's current epoch when none is found. Called holding the session's lock.
    */
@@ -2801,6 +2870,21 @@ public final class WorkingMemorySessions {
    */
   private void write(
       WorkingMemory memory, java.util.Map<String, Long> newStaged, String forgotten, String moved) {
+    write(memory, newStaged, forgotten, moved, Map.of());
+  }
+
+  /**
+   * As {@link #write(WorkingMemory, java.util.Map, String, String)}, with {@code turnAuthors} as
+   * the only {@link #TURN_AUTHOR_PREFIX} keys added to what the stored session records.
+   *
+   * @return the session as stored
+   */
+  private WorkingMemory write(
+      WorkingMemory memory,
+      java.util.Map<String, Long> newStaged,
+      String forgotten,
+      String moved,
+      Map<String, String> turnAuthors) {
     var key = keyOf(memory.scope());
     requireLocked(key);
     var current = longTerm.erasureEpoch(memory.scope());
@@ -2812,7 +2896,9 @@ public final class WorkingMemorySessions {
             // a new session, not a continuation of the erased one.
             .filter(stamped -> stamped.session() >= current)
             .orElse(null);
-    memory = withEngineData(memory, previous == null ? null : previous.memory(), forgotten, moved);
+    memory =
+        withEngineData(
+            memory, previous == null ? null : previous.memory(), forgotten, moved, turnAuthors);
     var messageStamps = new HashMap<String, Long>();
     var stagedStamps = new HashMap<String, Long>();
     if (previous != null) {
@@ -2840,6 +2926,7 @@ public final class WorkingMemorySessions {
         encodeStamped(
             new Stamped(
                 previous == null ? current : previous.session(), memory, messages, staged)));
+    return memory;
   }
 
   /** The weaker of two declared trust levels. */
@@ -2854,7 +2941,11 @@ public final class WorkingMemorySessions {
 
   /** {@code memory} with the engine's session data as {@link #write} keeps it (#278). */
   private static WorkingMemory withEngineData(
-      WorkingMemory memory, WorkingMemory previous, String forgotten, String moved) {
+      WorkingMemory memory,
+      WorkingMemory previous,
+      String forgotten,
+      String moved,
+      Map<String, String> turnAuthors) {
     var prior = previous == null ? Map.<String, String>of() : previous.data();
     var movedValue = moved != null ? moved : prior.get(MOVED_PROVENANCE_KEY);
     var incarnation = prior.get(INCARNATION_KEY);
@@ -2873,6 +2964,19 @@ public final class WorkingMemorySessions {
         data.put(
             entry.getKey(),
             written == null ? entry.getValue() : weakerLevel(entry.getValue(), written));
+      }
+    }
+    // A turn's authorship (#460) is the engine's: what the stored session records, and what the
+    // append that wrote this turn records, never what a caller's save or an adapter's data says.
+    data.keySet().removeIf(dataKey -> dataKey.startsWith(TURN_AUTHOR_PREFIX));
+    for (var entry : prior.entrySet()) {
+      if (entry.getKey().startsWith(TURN_AUTHOR_PREFIX)) {
+        data.put(entry.getKey(), entry.getValue());
+      }
+    }
+    for (var entry : turnAuthors.entrySet()) {
+      if (entry.getKey().startsWith(TURN_AUTHOR_PREFIX)) {
+        data.putIfAbsent(entry.getKey(), entry.getValue());
       }
     }
     if (marked == null || marked.isEmpty()) {
@@ -3077,7 +3181,13 @@ public final class WorkingMemorySessions {
    * memory, recorded against its turns), the memory is held at it (#651). Nothing is ever raised:
    * {@link com.integrallis.memory.api.provenance.Trust#REPORTED} stamps nothing.
    *
+   * <p>Each memory is attributed (#460, {@link com.integrallis.memory.api.provenance.Authorship}):
+   * a memory extracted from turns that record one and the same authorship ({@link
+   * #TURN_AUTHOR_PREFIX}) carries it, so a thread's speaker survives promotion; any other carries
+   * {@code promoter}, the promoting principal's. Empty attributes only the first kind.
+   *
    * @param clearStaged whether the staging area is emptied after promotion
+   * @param promoter the promoting principal's authorship, empty for none
    */
   public PromotionResult promote(
       MemoryScope scope,
@@ -3088,11 +3198,13 @@ public final class WorkingMemorySessions {
       boolean clearStaged,
       com.integrallis.memory.api.provenance.WriteAuthority unstated,
       com.integrallis.memory.api.provenance.Trust unstatedTrust,
-      MemoryStore.CandidateAccess view) {
+      MemoryStore.CandidateAccess view,
+      Map<String, String> promoter) {
     Objects.requireNonNull(view, "view");
     Objects.requireNonNull(embedder, "embedder");
     Objects.requireNonNull(unstated, "unstated");
     Objects.requireNonNull(unstatedTrust, "unstatedTrust");
+    Objects.requireNonNull(promoter, "promoter");
     // Held across admission (#305): the staging area cleared at the end is exactly the one
     // admitted,
     // so a candidate staged meanwhile waits and is not erased by the clear.
@@ -3108,7 +3220,8 @@ public final class WorkingMemorySessions {
                 now,
                 clearStaged,
                 unstated,
-                unstatedTrust));
+                unstatedTrust,
+                promoter));
   }
 
   private PromotionResult promoteLocked(
@@ -3120,7 +3233,8 @@ public final class WorkingMemorySessions {
       Instant now,
       boolean clearStaged,
       com.integrallis.memory.api.provenance.WriteAuthority unstated,
-      com.integrallis.memory.api.provenance.Trust unstatedTrust) {
+      com.integrallis.memory.api.provenance.Trust unstatedTrust,
+      Map<String, String> promoter) {
     // Captured before the staging area is read (#317, #340); each admission is refused if the
     // segment is erased meanwhile.
     var readEpoch = longTerm.erasureEpoch(scope);
@@ -3180,6 +3294,11 @@ public final class WorkingMemorySessions {
           // time, and a session id used again gives its turns the same ids.
           promoted = promoted.withMetadata(SOURCE_SESSION, incarnation);
         }
+      }
+      // Who it is attributed to (#460): its turns' speaker when they agree, else the promoter.
+      var authorship = turnAuthorship(memory.data(), sourceIds).orElse(promoter);
+      if (!authorship.isEmpty()) {
+        promoted = com.integrallis.memory.api.provenance.Authorship.stamped(promoted, authorship);
       }
       if (promoted.metadata().get(com.integrallis.memory.api.provenance.WriteAuthority.KEY)
           == null) {
