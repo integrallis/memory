@@ -11,6 +11,9 @@ from datetime import datetime, timezone
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+sys.path.insert(0, str(ROOT / "memory-bench" / "harness"))
+from home_paths import display
+
 DIST = HERE / "dist"
 RAW = HERE / "raw"
 BENCH = "com.integrallis.memory.langchain4j.ProviderIndexBench"
@@ -26,6 +29,13 @@ def sha(path):
 
 def cp(arm):
     return os.pathsep.join([str(DIST / "harness.jar"), *map(str, sorted((DIST / arm).glob("*.jar")))])
+
+
+def scrub_evidence():
+    """Keep measurements verbatim; replace machine-specific account paths with named roots."""
+    for path in RAW.iterdir():
+        if path.suffix in {".json", ".log", ".txt"}:
+            path.write_text(display(path.read_text()))
 
 
 def build(control):
@@ -54,12 +64,13 @@ def build(control):
     subprocess.run(["jar", "--create", "--file", str(DIST / "harness.jar"), "-C", str(classes), "."], check=True)
     manifest["harness_sha256"] = sha(DIST / "harness.jar")
     for arm in ["control", "candidate"]:
-        oracle = output("java", "--add-modules=jdk.incubator.vector", "-cp", cp(arm), BENCH)
+        oracle = display(output("java", "--add-modules=jdk.incubator.vector", "-cp", cp(arm), BENCH))
         (RAW / f"oracle-{arm}.txt").write_text(oracle + "\n")
     if (RAW / "oracle-control.txt").read_bytes() != (RAW / "oracle-candidate.txt").read_bytes():
         raise SystemExit("oracle outputs differ")
     manifest["oracle_sha256"] = sha(RAW / "oracle-control.txt")
     (RAW / "artifacts.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    scrub_evidence()
 
 
 def measure():
@@ -86,6 +97,7 @@ def measure():
                            stdout=log, stderr=subprocess.STDOUT, check=True)
     host["end_utc"] = datetime.now(timezone.utc).isoformat()
     (RAW / "host.json").write_text(json.dumps(host, indent=2) + "\n")
+    scrub_evidence()
 
 
 if __name__ == "__main__":

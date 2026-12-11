@@ -24,7 +24,7 @@
     "1467  23.6 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Helpers/Google Chrome Helper (Aperitif Renderer).app/Contents/MacOS/Google Chrome Helper (Aperitif Renderer)",
     "6674 104.2 /Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Renderer).app/Contents/MacOS/Code Helper (Renderer)",
     "21871   2.8 /Applications/iTerm.app/Contents/MacOS/iTerm2",
-    "29052   9.2 /Users/briansam-bodden/.codex/packages/app-server-daemon/releases/0.177.1-x86_64-apple-darwin/bin/codex",
+    "29052   9.2 ~/.codex/packages/app-server-daemon/releases/0.177.1-x86_64-apple-darwin/bin/codex",
     "49380  13.6 /usr/local/Cellar/python@3.14/3.14.8/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
     "56454   8.9 codex"
   ],

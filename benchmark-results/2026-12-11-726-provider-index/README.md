@@ -62,6 +62,8 @@ measure phase runs control/candidate/candidate/control, one fresh fork per size 
 Each fork has two one-second warmups and three one-second measurements, one thread, and a fixed
 512 MiB heap. Cold initialization is excluded and not measured. All raw iteration values and
 effective JVM settings are retained in the JMH JSON/logs.
+Account paths in those files are normalized with the repository's `home_paths.display`; numerical
+measurements, runtime settings and artifact hashes are unchanged.
 
 To re-derive the committed summary without timing or downloads:
 `python3 benchmark-results/regenerate_records.py --check --record 2026-12-11-726-provider-index`.
