@@ -72,6 +72,36 @@ class SourceSpanValidatorTest {
   }
 
   @Test
+  void aFactRestatedByAnotherSourceIsCheckedAgainstTheFirstItCites() {
+    source("s1", SOURCE);
+    source("s2", "Elsewhere: Jordan prefers window seats.");
+    var cited =
+        new HashMap<>(SourceLayer.cite(Map.of(), "s1", SOURCE, "Jordan prefers window seats."));
+    // #687: the restating source joins the citation after the first; the span is into s1.
+    cited.put(SourceLayer.SOURCE_ID_KEY, "s1,s2");
+    var result = validator.validate(fact("Jordan prefers window seats.", cited), T0);
+    assertThat(result.outcome()).isEqualTo(Validation.Outcome.CONFIRMED);
+    assertThat(result.evidence()).contains("s1@0:28");
+  }
+
+  @Test
+  void whenTheFirstCitedSourceIsGoneTheNextOneStillThereIsRead() {
+    source("doc2", "Elsewhere: Jordan prefers window seats.");
+    var cited =
+        new HashMap<>(SourceLayer.cite(Map.of(), "doc1", SOURCE, "Jordan prefers window seats."));
+    cited.put(SourceLayer.SOURCE_ID_KEY, "doc1,doc2");
+    var result = validator.validate(fact("Jordan prefers window seats.", cited), T0);
+    // doc1's span says nothing about doc2: doc2 is read as a citation without a span.
+    assertThat(result.outcome()).isEqualTo(Validation.Outcome.CONFIRMED);
+    assertThat(result.evidence()).contains("doc2").contains("without a recorded span");
+
+    sources.clear();
+    var gone = validator.validate(fact("Jordan prefers window seats.", cited), T0);
+    assertThat(gone.outcome()).isEqualTo(Validation.Outcome.UNRESOLVABLE);
+    assertThat(gone.evidence()).contains("doc1,doc2 are gone");
+  }
+
+  @Test
   void aFactWhoseTextChangedUnderItsSpanIsRefuted() {
     source("s1", SOURCE);
     var cited = SourceLayer.cite(Map.of(), "s1", SOURCE, "Jordan prefers window seats.");

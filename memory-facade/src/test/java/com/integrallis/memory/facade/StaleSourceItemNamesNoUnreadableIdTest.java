@@ -411,4 +411,90 @@ class StaleSourceItemNamesNoUnreadableIdTest {
         .as("the queue checks the reader may read the candidate, not only its scope")
         .noneMatch(item -> named(item).contains("fact-pii"));
   }
+
+  @Test
+  void aRestatementCannotBorrowTheHeldFactsCitationPermissions() {
+    var scope = MemoryScope.of("acme", "dana");
+    var user = Principal.user("dana", "acme");
+    var service = Principal.service("svc", "acme", "dana");
+    memory.engine().derivedSourcePolicy(DerivedSourcePolicy.FLAG);
+    memory.remember(
+        user, record("src-public", scope, "The night desk takes pages.", WriteAuthority.HUMAN));
+    memory.remember(
+        user,
+        record("src-pii", scope, "Page the night desk at 415-555-0171.", WriteAuthority.HUMAN));
+    assertThat(memory.get(service, scope, "src-pii")).isEmpty();
+    memory.remember(
+        user,
+        record(
+            "user-fact",
+            scope,
+            "The night desk takes pages.",
+            WriteAuthority.HUMAN,
+            "subject",
+            "desk",
+            "predicate",
+            "takes",
+            "object",
+            "pages",
+            SourceLayer.SOURCE_ID_KEY,
+            "src-public"));
+    memory.remember(
+        service,
+        record(
+            "service-fact",
+            scope,
+            "The night desk takes pages.",
+            WriteAuthority.HUMAN,
+            "subject",
+            "desk",
+            "predicate",
+            "takes",
+            "object",
+            "pages",
+            SourceLayer.SOURCE_ID_KEY,
+            "src-pii"));
+    assertThat(memory.engine().get(scope, "service-fact").orElseThrow().metadata())
+        .as("the restatement retains its own citation instead of losing it during deduplication")
+        .containsEntry(SourceLayer.SOURCE_ID_KEY, "src-pii");
+    assertThat(memory.engine().get(scope, "user-fact").orElseThrow().metadata())
+        .containsEntry(SourceLayer.SOURCE_ID_KEY, "src-public");
+    memory.invalidate(user, scope, "src-pii", InvalidationReason.RETRACTED);
+    assertThat(memory.engine().get(scope, "user-fact").orElseThrow().metadata())
+        .as("a lower-clearance restatement must not activate its citation under the earlier writer")
+        .doesNotContainKey(Derivation.STALE_SOURCE_KEY);
+    assertThat(memory.engine().reviewItems(scope, ReviewItem.Status.OPEN))
+        .noneMatch(
+            item ->
+                item.candidateId().equals("user-fact")
+                    || item.candidateId().equals("service-fact"));
+  }
+
+  @Test
+  void theSameWriterStillCombinesDocumentCitations() {
+    var scope = MemoryScope.of("acme", "dana");
+    var user = Principal.user("dana", "acme");
+    for (var id : List.of("first", "second")) {
+      memory.remember(
+          user, record("source-" + id, scope, "Desk source " + id, WriteAuthority.HUMAN));
+      memory.remember(
+          user,
+          record(
+              "fact-" + id,
+              scope,
+              "The night desk takes pages.",
+              WriteAuthority.HUMAN,
+              "subject",
+              "desk",
+              "predicate",
+              "takes",
+              "object",
+              "pages",
+              SourceLayer.SOURCE_ID_KEY,
+              "source-" + id));
+    }
+    assertThat(memory.engine().get(scope, "fact-first").orElseThrow().metadata())
+        .containsEntry(SourceLayer.SOURCE_ID_KEY, "source-first,source-second");
+    assertThat(memory.engine().get(scope, "fact-second")).isEmpty();
+  }
 }

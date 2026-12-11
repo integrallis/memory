@@ -339,6 +339,21 @@ Records what has changed in the codebase. Entries are factual and added as work 
   projection edit, a re-import of its concept) may take an id sharing its text up to the last `,`;
   and a link naming any stored id that holds `,` is read as that one id, so it is withheld from a
   reader who may not read it like any other link.
+- A fact a second document restates now cites both documents (#687), as a session claim
+  restated by another turn names both turns (#676). Before, the held fact kept only the first
+  document's `sourceId` and did not derive from it, so forgetting a document changed no fact under
+  any `memory.server.derived.on-source-retired` policy. Now a fact extracted with the source layer
+  on (`memory.server.admission.source-layer`) derives from its source (`derivedFrom` beside
+  `sourceId`, merged into any `derivedFrom` it already had), and a restatement of a held, cited
+  fact (same claim key, type, text and agent) is an `EXACT_DUPLICATE` whose citation joins the
+  held fact's: `sourceId` and `derivedFrom` become the union. A restatement less trusted than the
+  fact adds nothing; one more trusted raises the fact to its trust, with its `trustRaisedBy`, so
+  absorbing it never loses trust (owner decision). Under `retire-exclusive`, forgetting one of
+  the documents flags the fact (`staleSource`) and leaves it current, and forgetting every one
+  retires it; under `flag` it is flagged; under `off` (the default) nothing changes. A fact stated
+  directly, citing no document, is never merged with a document's. The `source-span` validator
+  checks a span against the first cited source and, when that one is gone, reads the next cited
+  source still stored as a citation without a span.
 - Tests pin two behaviours of cross-session restatement support (#697, follow-up to #676). The
   journal line for a restatement from another session counts its turns and names none of that
   session's ids, plain or base64url-encoded. Malformed `wm.sourceTurnRefs` entries are skipped:

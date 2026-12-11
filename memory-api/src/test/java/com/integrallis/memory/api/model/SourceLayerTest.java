@@ -71,12 +71,23 @@ class SourceLayerTest {
     assertThat(cited)
         .containsEntry("subject", "jordan")
         .containsEntry(SourceLayer.SOURCE_ID_KEY, "s1")
+        // #687: the fact derives from its source, so retiring the source reaches it.
+        .containsEntry(Derivation.DERIVED_FROM_KEY, "s1")
         .containsEntry(SourceLayer.SOURCE_SPAN_KEY, "0:" + source.length());
 
     var unlocated = SourceLayer.cite(Map.of(), "s1", source, "rewritten claim");
     assertThat(unlocated)
         .containsEntry(SourceLayer.SOURCE_ID_KEY, "s1")
         .doesNotContainKey(SourceLayer.SOURCE_SPAN_KEY);
+  }
+
+  @Test
+  void aCitationMergesIntoWhatTheFactAlreadyDerivesFrom() {
+    var cited =
+        SourceLayer.cite(Map.of(Derivation.DERIVED_FROM_KEY, "turn-1,s1"), "s2", "text", "x");
+    assertThat(cited).containsEntry(Derivation.DERIVED_FROM_KEY, "turn-1,s1,s2");
+    assertThat(SourceLayer.cite(Map.of(Derivation.DERIVED_FROM_KEY, "s2"), "s2", "t", "x"))
+        .containsEntry(Derivation.DERIVED_FROM_KEY, "s2");
   }
 
   @Test

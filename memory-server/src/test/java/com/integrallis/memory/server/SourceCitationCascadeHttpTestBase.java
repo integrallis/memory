@@ -158,13 +158,12 @@ abstract class SourceCitationCascadeHttpTestBase {
     return memory.engine().get(scope(user), id).orElseThrow();
   }
 
-  /** The fact's source id, after checking the fact cites it by {@code sourceId} alone. */
+  /** The fact's source id, also recorded in its derivation trail by extraction (#687). */
   String sourceOf(String user, String factId) {
     var fact = stored(user, factId);
     var sourceId = fact.metadata().get(SourceLayer.SOURCE_ID_KEY);
     assertThat(sourceId).isNotBlank();
-    // The citation is the source layer's own form, not derivedFrom: that is the case under test.
-    assertThat(fact.metadata()).doesNotContainKey(Derivation.DERIVED_FROM_KEY);
+    assertThat(fact.metadata()).containsEntry(Derivation.DERIVED_FROM_KEY, sourceId);
     assertThat(stored(user, sourceId).typeId()).isEqualTo(SourceLayer.TYPE_ID);
     return sourceId;
   }
