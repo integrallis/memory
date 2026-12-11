@@ -87,7 +87,9 @@ class AuthorStampingHttpTest {
               "partitions",
               List.of("ch-*"),
               "actsFor",
-              List.of("tom", "priya"),
+              List.of("tom", "priya", "revoked-author"),
+              "agents",
+              List.of("helper"),
               "capabilities",
               List.of("membership:admin"),
               "sources",
@@ -313,6 +315,68 @@ class AuthorStampingHttpTest {
     assertThat(current("ch-offsite-a", first)).as("applied where it did not").isFalse();
   }
 
+  @Test
+  void aCompositeApplyRechecksMembershipAfterItsPreview() throws Exception {
+    var channel = "ch-revoked";
+    var members =
+        send(
+            principals,
+            "PUT",
+            "/api/v1/partitions/" + channel + "/members",
+            body(
+                "kind",
+                "SHARED",
+                "entries",
+                Map.of(
+                    "slack-connector",
+                    "MEMBER",
+                    "offboarding",
+                    "MEMBER",
+                    "revoked-author",
+                    "MEMBER")),
+            SLACK.token());
+    assertThat(members.statusCode()).as(members.body()).isEqualTo(200);
+    var id = said(channel, "revoked-author", "The retreat is scheduled for next month.");
+    var preview =
+        send(
+            principals,
+            "POST",
+            "/api/v1/memories/forget/preview",
+            body("scopes", "*", "author", "revoked-author"),
+            OFFBOARDING.token());
+    assertThat(preview.statusCode()).as(preview.body()).isEqualTo(200);
+    assertThat(data(preview).path("total").asInt()).isEqualTo(1);
+    var revoked =
+        send(
+            principals,
+            "PUT",
+            "/api/v1/partitions/" + channel + "/members",
+            body(
+                "kind",
+                "SHARED",
+                "entries",
+                Map.of("slack-connector", "MEMBER", "revoked-author", "MEMBER")),
+            SLACK.token());
+    assertThat(revoked.statusCode()).as(revoked.body()).isEqualTo(200);
+    var apply =
+        send(
+            principals,
+            "POST",
+            "/api/v1/memories/forget/apply",
+            body(
+                "scopes",
+                "*",
+                "previewId",
+                data(preview).path("previewId").asString(),
+                "authority",
+                "HUMAN"),
+            OFFBOARDING.token());
+    assertThat(apply.statusCode()).as(apply.body()).isEqualTo(409);
+    assertThat(data(apply).path("applied").asInt()).isZero();
+    assertThat(data(apply).path("refused").asInt()).isEqualTo(1);
+    assertThat(current(channel, id)).isTrue();
+  }
+
   @AfterAll
   void stop() {
     for (var app : new ConfigurableApplicationContext[] {principals, token}) {
@@ -363,6 +427,33 @@ class AuthorStampingHttpTest {
     assertThat(stored.statusCode()).as(stored.body()).isEqualTo(200);
     assertThat(metadata(data(stored)).path("author").asString()).isEqualTo("tom");
     assertThat(metadata(data(stored)).path("writer").asString()).isEqualTo("slack-connector");
+  }
+
+  @Test
+  void aDelegatedAgentDoesNotAcquireTheActedForUsersAuthorRoles() throws Exception {
+    var answer =
+        send(
+            principals,
+            "POST",
+            "/api/v1/memories",
+            remember(
+                "The helper scheduled a reminder.",
+                "scope",
+                "ch-general",
+                "agentId",
+                "helper",
+                "actingFor",
+                "tom",
+                "source",
+                "slack"),
+            SLACK.token());
+    assertThat(answer.statusCode()).as(answer.body()).isEqualTo(201);
+    var stamped = metadata(data(answer));
+    assertThat(stamped.path("author").asString()).isEqualTo("helper");
+    assertThat(stamped.path("authorType").asString()).isEqualTo("AGENT");
+    assertThat(stamped.has("authorRoles"))
+        .as("Tom's roles belong to Tom, not the delegated agent: " + stamped)
+        .isFalse();
   }
 
   @Test

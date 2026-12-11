@@ -587,7 +587,7 @@ public final class RequestIdentity {
     // and none for an agent a user or service delegated to, which holds no entry of its own.
     var own = binding.principal().orElseThrow();
     java.util.Set<String> roles;
-    if (actingFor.isPresent()) {
+    if (actingFor.isPresent() && principal.type() != PrincipalType.AGENT) {
       roles = rolesOf(actingFor.get(), tenant);
     } else if (principal.id().equals(own)) {
       roles = binding.roles();
