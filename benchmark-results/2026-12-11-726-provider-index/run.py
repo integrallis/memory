@@ -67,11 +67,12 @@ def measure():
     host = {"platform": platform.platform(), "java": output("java", "-version"),
             "resource": "local workstation; no rented capacity", "model_weights": "none",
             "start_utc": datetime.now(timezone.utc).isoformat(),
-            "processes": output("ps", "-Ao", "pid,pcpu,comm"),
+            "active_processes": [line.strip() for line in output("ps", "-Ao", "pid,pcpu,comm").splitlines()[1:]
+                                 if float(line.split()[1]) >= 1.0 or line.rstrip().endswith("/java")],
             "disk": output("df", "-h", str(HERE))}
     if sys.platform == "darwin":
         host["hardware"] = output("sysctl", "hw.model", "hw.memsize", "hw.ncpu", "hw.physicalcpu",
-                                  "hw.logicalcpu", "machdep.cpu.brand_string", "hw.optional.neon")
+                                  "hw.logicalcpu", "machdep.cpu.brand_string", "hw.optional")
     else:
         host["hardware"] = output("lscpu")
     (RAW / "host.json").write_text(json.dumps(host, indent=2) + "\n")

@@ -1,0 +1,166 @@
+[
+    {
+        "jmhVersion" : "1.37",
+        "benchmark" : "com.integrallis.memory.langchain4j.ProviderIndexBench.reindexAll",
+        "mode" : "avgt",
+        "threads" : 1,
+        "forks" : 1,
+        "jvm" : "/Users/briansam-bodden/.sdkman/candidates/java/25.0.3-tem/bin/java",
+        "jvmArgs" : [
+            "-Xms512m",
+            "-Xmx512m"
+        ],
+        "jdkVersion" : "25.0.3",
+        "vmName" : "OpenJDK 64-Bit Server VM",
+        "vmVersion" : "25.0.3+9-LTS",
+        "warmupIterations" : 2,
+        "warmupTime" : "1 s",
+        "warmupBatchSize" : 1,
+        "measurementIterations" : 3,
+        "measurementTime" : "1 s",
+        "measurementBatchSize" : 1,
+        "params" : {
+            "count" : "128"
+        },
+        "primaryMetric" : {
+            "score" : 1116.2966359233221,
+            "scoreError" : 653.8448449996422,
+            "scoreConfidence" : [
+                462.45179092367994,
+                1770.1414809229643
+            ],
+            "scorePercentiles" : {
+                "0.0" : 1095.0870404371585,
+                "50.0" : 1096.1267620087335,
+                "90.0" : 1157.6761053240741,
+                "95.0" : 1157.6761053240741,
+                "99.0" : 1157.6761053240741,
+                "99.9" : 1157.6761053240741,
+                "99.99" : 1157.6761053240741,
+                "99.999" : 1157.6761053240741,
+                "99.9999" : 1157.6761053240741,
+                "100.0" : 1157.6761053240741
+            },
+            "scoreUnit" : "us/op",
+            "rawData" : [
+                [
+                    1157.6761053240741,
+                    1096.1267620087335,
+                    1095.0870404371585
+                ]
+            ]
+        },
+        "secondaryMetrics" : {
+        }
+    },
+    {
+        "jmhVersion" : "1.37",
+        "benchmark" : "com.integrallis.memory.langchain4j.ProviderIndexBench.reindexAll",
+        "mode" : "avgt",
+        "threads" : 1,
+        "forks" : 1,
+        "jvm" : "/Users/briansam-bodden/.sdkman/candidates/java/25.0.3-tem/bin/java",
+        "jvmArgs" : [
+            "-Xms512m",
+            "-Xmx512m"
+        ],
+        "jdkVersion" : "25.0.3",
+        "vmName" : "OpenJDK 64-Bit Server VM",
+        "vmVersion" : "25.0.3+9-LTS",
+        "warmupIterations" : 2,
+        "warmupTime" : "1 s",
+        "warmupBatchSize" : 1,
+        "measurementIterations" : 3,
+        "measurementTime" : "1 s",
+        "measurementBatchSize" : 1,
+        "params" : {
+            "count" : "512"
+        },
+        "primaryMetric" : {
+            "score" : 20691.565367035146,
+            "scoreError" : 7210.322655640245,
+            "scoreConfidence" : [
+                13481.242711394902,
+                27901.88802267539
+            ],
+            "scorePercentiles" : {
+                "0.0" : 20361.1054,
+                "50.0" : 20584.219346938775,
+                "90.0" : 21129.371354166666,
+                "95.0" : 21129.371354166666,
+                "99.0" : 21129.371354166666,
+                "99.9" : 21129.371354166666,
+                "99.99" : 21129.371354166666,
+                "99.999" : 21129.371354166666,
+                "99.9999" : 21129.371354166666,
+                "100.0" : 21129.371354166666
+            },
+            "scoreUnit" : "us/op",
+            "rawData" : [
+                [
+                    21129.371354166666,
+                    20584.219346938775,
+                    20361.1054
+                ]
+            ]
+        },
+        "secondaryMetrics" : {
+        }
+    },
+    {
+        "jmhVersion" : "1.37",
+        "benchmark" : "com.integrallis.memory.langchain4j.ProviderIndexBench.reindexAll",
+        "mode" : "avgt",
+        "threads" : 1,
+        "forks" : 1,
+        "jvm" : "/Users/briansam-bodden/.sdkman/candidates/java/25.0.3-tem/bin/java",
+        "jvmArgs" : [
+            "-Xms512m",
+            "-Xmx512m"
+        ],
+        "jdkVersion" : "25.0.3",
+        "vmName" : "OpenJDK 64-Bit Server VM",
+        "vmVersion" : "25.0.3+9-LTS",
+        "warmupIterations" : 2,
+        "warmupTime" : "1 s",
+        "warmupBatchSize" : 1,
+        "measurementIterations" : 3,
+        "measurementTime" : "1 s",
+        "measurementBatchSize" : 1,
+        "params" : {
+            "count" : "2048"
+        },
+        "primaryMetric" : {
+            "score" : 357072.3722222222,
+            "scoreError" : 265417.15433474013,
+            "scoreConfidence" : [
+                91655.21788748208,
+                622489.5265569624
+            ],
+            "scorePercentiles" : {
+                "0.0" : 340345.335,
+                "50.0" : 364090.1946666667,
+                "90.0" : 366781.587,
+                "95.0" : 366781.587,
+                "99.0" : 366781.587,
+                "99.9" : 366781.587,
+                "99.99" : 366781.587,
+                "99.999" : 366781.587,
+                "99.9999" : 366781.587,
+                "100.0" : 366781.587
+            },
+            "scoreUnit" : "us/op",
+            "rawData" : [
+                [
+                    366781.587,
+                    340345.335,
+                    364090.1946666667
+                ]
+            ]
+        },
+        "secondaryMetrics" : {
+        }
+    }
+]
+
+
