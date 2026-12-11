@@ -750,8 +750,8 @@ public final class McpHttpEndpoint extends HttpServlet {
   }
 
   /**
-   * Answers 400 with the JSON-RPC code alone when {@code body} is a request the SDK cannot read
-   * ({@link RequestCheck}), before the SDK's transport sees it.
+   * Answers 400 with a JSON-RPC code and fixed explanation when {@code body} is malformed or
+   * repeats tool identity fields ({@link RequestCheck}), before the SDK's transport sees it.
    */
   private static boolean refusedShape(byte[] body, HttpServletResponse response)
       throws IOException {
@@ -767,7 +767,7 @@ public final class McpHttpEndpoint extends HttpServlet {
         .getWriter()
         .write(
             ERROR_BODIES.writeValueAsString(
-                ErrorBodies.error(refused.get().id(), code, ErrorBodies.fixedMessage(code))));
+                ErrorBodies.error(refused.get().id(), code, refused.get().message())));
     return true;
   }
 

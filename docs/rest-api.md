@@ -147,7 +147,10 @@ its token names. The server token is not a credential in this mode, and setting
   - A route that takes no `userId` refuses both as unknown fields. Each of `userId`, `scope` and
     `actingFor` may appear once: a repeated query parameter, a repeated key at the top level of a
     JSON body, or a non-string body value beside `scope`, is 400, and the error names the field
-    that was repeated. Form-encoded fields are checked the same way.
+    that was repeated. Form-encoded fields are checked the same way. MCP `tools/call` checks
+    those keys in `params.arguments` before dispatch, including repeated identical values, and
+    responds with HTTP 400 and JSON-RPC `-32602` naming the repeated field. Nested application
+    metadata is not treated as caller identity.
   - Memory and session responses carry `scope` beside `userId`, with the same value.
 - **What request fields may do.** They narrow and never widen; a field that would widen is 403,
   before anything is read or written, and says nothing about what exists:
