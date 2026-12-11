@@ -1,0 +1,4 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+providers=128 pending=128 idle-retained=0
+providers=512 pending=512 idle-retained=0
+providers=2048 pending=2048 idle-retained=0

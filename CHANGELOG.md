@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- LangChain4j provider cleanup visits only that provider's indexed conversations (#726), avoiding
+  the shared-registry scan that made a sweep quadratic in busy providers. Claims and cleanup still
+  share the provider's index lock; settling its last invocation releases its index entries.
+
 - MCP over HTTP refuses repeated `userId`, `scope` or `actingFor` keys in a tool call's
   `params.arguments` before dispatch (#728), matching REST's refusal and explanation. Escaped
   field names and every request in a batch are checked; nested application metadata is unaffected.

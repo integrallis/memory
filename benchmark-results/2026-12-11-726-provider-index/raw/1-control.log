@@ -1,0 +1,121 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:<repo>/benchmark-results/2026-12-11-726-provider-index/dist/control/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# JMH version: 1.37
+# VM version: JDK 25.0.3, OpenJDK 64-Bit Server VM, 25.0.3+9-LTS
+# VM invoker: ~/.sdkman/candidates/java/25.0.3-tem/bin/java
+# VM options: -Xms512m -Xmx512m
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 3 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.memory.langchain4j.ProviderIndexBench.reindexAll
+# Parameters: (count = 128)
+
+# Run progress: 0.00% complete, ETA 00:00:15
+# Fork: 1 of 1
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:<repo>/benchmark-results/2026-12-11-726-provider-index/dist/control/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 1672.452 us/op
+# Warmup Iteration   2: 1189.117 us/op
+Iteration   1: 1157.676 us/op
+Iteration   2: 1096.127 us/op
+Iteration   3: 1095.087 us/op
+
+
+Result "com.integrallis.memory.langchain4j.ProviderIndexBench.reindexAll":
+  1116.297 ±(99.9%) 653.845 us/op [Average]
+  (min, avg, max) = (1095.087, 1116.297, 1157.676), stdev = 35.839
+  CI (99.9%): [462.452, 1770.141] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 25.0.3, OpenJDK 64-Bit Server VM, 25.0.3+9-LTS
+# VM invoker: ~/.sdkman/candidates/java/25.0.3-tem/bin/java
+# VM options: -Xms512m -Xmx512m
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 3 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.memory.langchain4j.ProviderIndexBench.reindexAll
+# Parameters: (count = 512)
+
+# Run progress: 33.33% complete, ETA 00:00:11
+# Fork: 1 of 1
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:<repo>/benchmark-results/2026-12-11-726-provider-index/dist/control/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 27531.219 us/op
+# Warmup Iteration   2: 22420.147 us/op
+Iteration   1: 21129.371 us/op
+Iteration   2: 20584.219 us/op
+Iteration   3: 20361.105 us/op
+
+
+Result "com.integrallis.memory.langchain4j.ProviderIndexBench.reindexAll":
+  20691.565 ±(99.9%) 7210.323 us/op [Average]
+  (min, avg, max) = (20361.105, 20691.565, 21129.371), stdev = 395.222
+  CI (99.9%): [13481.243, 27901.888] (assumes normal distribution)
+
+
+# JMH version: 1.37
+# VM version: JDK 25.0.3, OpenJDK 64-Bit Server VM, 25.0.3+9-LTS
+# VM invoker: ~/.sdkman/candidates/java/25.0.3-tem/bin/java
+# VM options: -Xms512m -Xmx512m
+# Blackhole mode: compiler (auto-detected, use -Djmh.blackhole.autoDetect=false to disable)
+# Warmup: 2 iterations, 1 s each
+# Measurement: 3 iterations, 1 s each
+# Timeout: 10 min per iteration
+# Threads: 1 thread, will synchronize iterations
+# Benchmark mode: Average time, time/op
+# Benchmark: com.integrallis.memory.langchain4j.ProviderIndexBench.reindexAll
+# Parameters: (count = 2048)
+
+# Run progress: 66.67% complete, ETA 00:00:05
+# Fork: 1 of 1
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.openjdk.jmh.util.Utils (file:<repo>/benchmark-results/2026-12-11-726-provider-index/dist/control/jmh-core-1.37.jar)
+WARNING: Please consider reporting this to the maintainers of class org.openjdk.jmh.util.Utils
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+# Warmup Iteration   1: 440808.045 us/op
+# Warmup Iteration   2: 346269.783 us/op
+Iteration   1: 366781.587 us/op
+Iteration   2: 340345.335 us/op
+Iteration   3: 364090.195 us/op
+
+
+Result "com.integrallis.memory.langchain4j.ProviderIndexBench.reindexAll":
+  357072.372 ±(99.9%) 265417.154 us/op [Average]
+  (min, avg, max) = (340345.335, 357072.372, 366781.587), stdev = 14548.410
+  CI (99.9%): [91655.218, 622489.527] (assumes normal distribution)
+
+
+# Run complete. Total time: 00:00:17
+
+REMEMBER: The numbers below are just data. To gain reusable insights, you need to follow up on
+why the numbers are the way they are. Use profilers (see -prof, -lprof), design factorial
+experiments, perform baseline and negative tests that provide experimental control, make sure
+the benchmarking environment is safe on JVM/OS/HW level, ask for reviews from the domain experts.
+Do not assume the numbers tell you what you want them to tell.
+
+NOTE: Current JVM experimentally supports Compiler Blackholes, and they are in use. Please exercise
+extra caution when trusting the results, look into the generated code to check the benchmark still
+works, and factor in a small probability of new VM bugs. Additionally, while comparisons between
+different JVMs are already problematic, the performance difference caused by different Blackhole
+modes can be very significant. Please make sure you use the consistent Blackhole mode for comparisons.
+
+Benchmark                      (count)  Mode  Cnt       Score        Error  Units
+ProviderIndexBench.reindexAll      128  avgt    3    1116.297 ±    653.845  us/op
+ProviderIndexBench.reindexAll      512  avgt    3   20691.565 ±   7210.323  us/op
+ProviderIndexBench.reindexAll     2048  avgt    3  357072.372 ± 265417.154  us/op
+
+Benchmark result is saved to <repo>/benchmark-results/2026-12-11-726-provider-index/raw/1-control.json
