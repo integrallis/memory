@@ -3396,6 +3396,10 @@ public final class Memory implements AutoCloseable {
    */
   static final String WITHHELD_REASON = "reason withheld: item names a record you cannot read";
 
+  /** Segment-wide decisions can discuss records outside the item's listed inputs (#724). */
+  static final String WITHHELD_SEGMENT_REASON =
+      "reason withheld: you cannot read every record in the segment";
+
   /**
    * A review item as {@code who} may be shown it (#685): the ids in its {@code derivedFrom} that
    * name a stored record the caller may not read are left out, as {@link
@@ -3405,7 +3409,9 @@ public final class Memory implements AutoCloseable {
    * before {@code namedIds} existed does not say what its evidence names, so its evidence is shown
    * as written only to a reader of every record in the segment, and replaced by {@link
    * #WITHHELD_LEGACY_EVIDENCE} for any other. A resolved item redacted either way shows its
-   * resolution's reason as {@link #WITHHELD_REASON} (#703).
+   * resolution's reason as {@link #WITHHELD_REASON} (#703). A segment-wide proposal or predicate
+   * decision requires full-segment visibility for its reason even when its listed inputs are all
+   * readable; otherwise it shows {@link #WITHHELD_SEGMENT_REASON} (#724).
    */
   private com.integrallis.memory.api.review.ReviewItem shownItem(
       Principal who,
@@ -3423,11 +3429,18 @@ public final class Memory implements AutoCloseable {
     var legacy = item.namedIds().isEmpty();
     var withheld =
         legacy ? !readsAll.getAsBoolean() : item.namedIds().get().stream().anyMatch(hidden);
-    if (derivedFrom.size() == item.derivedFrom().size() && !withheld) {
+    var segmentReason =
+        (item.kind() == com.integrallis.memory.api.review.ReviewItem.Kind.PROPOSAL
+                || item.kind()
+                    == com.integrallis.memory.api.review.ReviewItem.Kind.PREDICATE_CONSOLIDATION)
+            && item.resolution().filter(r -> !r.reason().isBlank()).isPresent()
+            && !readsAll.getAsBoolean();
+    if (derivedFrom.size() == item.derivedFrom().size() && !withheld && !segmentReason) {
       return item;
     }
     // The resolver's reason is its own words and may name what the item names (#703), so it is
-    // withheld from every reader the item is redacted for.
+    // withheld from every reader the item is redacted for. A segment-wide decision can discuss
+    // records outside the plan's listed inputs (#724); its reason needs full-segment visibility.
     var resolution =
         item.resolution()
             .map(
@@ -3435,7 +3448,11 @@ public final class Memory implements AutoCloseable {
                     r.reason().isBlank()
                         ? r
                         : new com.integrallis.memory.api.review.ReviewResolution(
-                            r.action(), r.by(), r.authority(), r.at(), WITHHELD_REASON));
+                            r.action(),
+                            r.by(),
+                            r.authority(),
+                            r.at(),
+                            segmentReason ? WITHHELD_SEGMENT_REASON : WITHHELD_REASON));
     return new com.integrallis.memory.api.review.ReviewItem(
         item.id(),
         item.segment(),
