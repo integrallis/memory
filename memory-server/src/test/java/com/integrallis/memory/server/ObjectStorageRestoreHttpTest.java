@@ -361,6 +361,6 @@ class ObjectStorageRestoreHttpTest {
                         "--memory.server.storage.backend=azure",
                         "--memory.server.storage.bucket=c")
                     .close())
-        .hasStackTraceContaining("vectors 0.1.37");
+        .hasStackTraceContaining("azure is not wired by this server");
   }
 }

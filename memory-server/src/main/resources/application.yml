@@ -79,7 +79,7 @@ memory:
       # sessions, attachments, erasure ledger and (index=vectors) the vector collection to the
       # bucket as generations committed by a conditional put of a manifest; data-dir, required,
       # is the working copy, and a server started with an empty data-dir restores the scope from
-      # the bucket alone. azure is refused by this build (vectors 0.1.37+ carries its backend).
+      # the bucket alone. azure is refused until this server wires its SDK/client.
       # Off because nothing here has been measured on it. Credentials are never a property: S3
       # reads the AWS SDK's default chain (AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY, a profile, an
       # instance role). /api/v1/config reports storage.* (locations, generation, restore time),
