@@ -89,8 +89,8 @@ class JournalDetailIdsConformanceTest {
   }
 
   /**
-   * #701: reverting the task restores both readings. The less-trusted late reading cannot
-   * supersede the original, and the refusal quotes original ids while its endpoints are versions.
+   * #701: reverting the task restores both readings. The less-trusted late reading cannot supersede
+   * the original, and the refusal quotes original ids while its endpoints are versions.
    */
   @Test
   void aRevertRefusalNamesBothOriginalRecordsAndTheirRestoredVersions() {
