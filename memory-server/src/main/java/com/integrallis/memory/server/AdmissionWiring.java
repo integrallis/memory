@@ -21,7 +21,6 @@ import com.integrallis.memory.api.admission.TypedDecisionGate;
 import com.integrallis.memory.api.extraction.ExtractionAttribution;
 import com.integrallis.memory.api.extraction.ExtractionPolicy;
 import com.integrallis.memory.api.extraction.ExtractionSalience;
-import com.integrallis.memory.core.InMemoryAdmissionQuota;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.inference.LocalDecisionGate;
 import java.util.Locale;
@@ -99,14 +98,14 @@ public final class AdmissionWiring {
 
   /**
    * The admission quota {@code memory.server.admission.quota.max-per-writer} names (#56): empty is
-   * none; N bounds how many records one write authority may admit into one segment, counted in
-   * memory from start.
+   * none; N bounds how many records one authenticated principal may admit into one segment, counted
+   * in memory from start. Asserted identity retains the segment owner's counter.
    */
   public static AdmissionQuota quota(String maxPerWriter) {
     if (maxPerWriter == null || maxPerWriter.isBlank()) {
       return AdmissionQuota.none();
     }
-    return new InMemoryAdmissionQuota(Long.parseLong(maxPerWriter.strip()));
+    return new CredentialAdmissionQuota(Long.parseLong(maxPerWriter.strip()));
   }
 
   /**

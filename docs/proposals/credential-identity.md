@@ -180,6 +180,13 @@ slice S1 below.
 Out of scope: a compromised operator host, a compromised identity provider, and a connector that
 lies within its allowlist (bounded and recorded, not prevented).
 
+Admission quotas (#725) count the authenticated principal's type and id within each partition.
+Multiple credential entries for that principal share a counter, so rotating keys or changing
+`actingFor`, `agentId`, source or authority does not reset it. One ingest service cannot consume
+another writer's allowance. Asserted identity and host work outside a request retain the
+segment-owner key. The existing quota switch remains off by default; counters reset on restart.
+Ingest-only exact duplicates consume quota like new text to avoid disclosing stored content.
+
 ## 3. Credential types
 
 All three resolve to one **binding**, defined in section 4.1. They differ only in where the binding

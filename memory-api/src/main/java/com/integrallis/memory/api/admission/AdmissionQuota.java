@@ -20,11 +20,10 @@ import com.integrallis.memory.api.model.MemoryScope;
 /**
  * Whether a writer has exceeded their admission quota for a segment (#56).
  *
- * <p>A writer is the principal a scope names ({@link #writerOf}): for now the user the segment
- * belongs to, whose agents share its count. Never the {@code WriteAuthority} a write claims, which
- * the caller chooses and could change to get round the bound (#456 review), and not yet the agent:
- * an {@code agentId} is not authenticated, so a caller rotating it would be a fresh writer each
- * time (#475 review). Agents get their own count once agent identity is bound to a credential.
+ * <p>The core supplies the conservative writer key {@link #writerOf}: the user the segment belongs
+ * to, whose asserted agents share its count. A server quota can instead use the authenticated
+ * request principal (#725). Never trust the {@code WriteAuthority} or an unbound {@code agentId} a
+ * write claims: callers could rotate those values to evade the bound (#456, #475).
  *
  * <p>A quota is a last-line defence against injection: even an authority that is allowed to write
  * by the {@link WritePolicy} can be bounded in how many records it may add, so an attacker that
@@ -78,9 +77,8 @@ public interface AdmissionQuota {
    * scope also names.
    */
   static String writerOf(MemoryScope scope) {
-    // TODO(#458 S1): key on agent:<id> once the agent identity is credential-bound. Until then an
-    // unauthenticated agentId is caller-chosen, and keying on it would let rotation reset the
-    // count.
+    // Library/asserted-identity fallback. The server's quota uses its credential binding instead;
+    // an agentId on a scope alone is caller-chosen and cannot establish a separate writer.
     return "user:" + scope.scopeId();
   }
 

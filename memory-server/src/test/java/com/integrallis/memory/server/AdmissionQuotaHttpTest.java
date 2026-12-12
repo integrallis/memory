@@ -43,10 +43,10 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * The per-writer admission quota (#56) through the server: {@code
- * memory.server.admission.quota.max-per-writer} bounds how many records one write authority admits
- * into one segment; the write past the bound is a 429, nothing is stored, the refusal is a REFUSED
- * journal line, and {@code /api/v1/config} names the quota. {@code SupersessionToggleTest} asserts
- * the default, {@code admissionQuota=none}.
+ * memory.server.admission.quota.max-per-writer} bounds how many records one asserted segment owner
+ * admits into one segment; the write past the bound is a 429, nothing is stored, the refusal is a
+ * REFUSED journal line, and {@code /api/v1/config} names the quota. {@code SupersessionToggleTest}
+ * asserts the default, {@code admissionQuota=none}.
  */
 @SpringBootTest(
     properties = {

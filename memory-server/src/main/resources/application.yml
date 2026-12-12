@@ -201,10 +201,12 @@ memory:
       repetition-counter: ${MEMORY_ADMISSION_REPETITION_COUNTER:false}
       quota:
         # #56: the most records one writer may write into one segment, counted in memory from start
-        # (a restart resets it). The writer is the user the segment belongs to: its agents share
-        # its count until agent identity is bound to a credential (#458), since an unauthenticated
-        # agentId could be rotated to reset it; never the authority a write claims. An exact
-        # duplicate, or an update that changes nothing, is neither refused nor counted. The write past it is a 429 (a PUT leaves the old version current) and a REFUSED
+        # (a restart resets it). With credentials the writer is their authenticated principal:
+        # keys for the same principal share a counter, unaffected by actingFor, agentId or authority
+        # (#725). Asserted identity and host work outside a request use the segment owner instead.
+        # Members' exact duplicates and no-op updates are neither refused nor counted. Ingest-only
+        # duplicates count like new text, so remaining capacity reveals nothing of stored content.
+        # The write past the limit is a 429 (a PUT leaves the old version current) and a REFUSED
         # journal line; a session promotion keeps what it refused staged, answering 429 when it
         # admitted nothing. /api/v1/config reports admissionQuota. Empty = none. Unmeasured: the
         # poisoning fixture has not been run against it.

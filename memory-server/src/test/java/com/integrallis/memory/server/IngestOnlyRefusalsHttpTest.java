@@ -153,10 +153,12 @@ class IngestOnlyRefusalsHttpTest {
     member(scope, "u-tom");
     var secret = "The merger code name is Bluebird.";
     assertThat(store(scope, secret, TOM).statusCode()).isEqualTo(201);
-    // The importer fills the partition owner's quota (two records) with its own writes.
+    // The importer has its own two-record quota, independent of the member's write (#725).
     assertThat(store(scope, "Imported: lunch moved to noon.", IMPORTER).statusCode())
         .isEqualTo(201);
-    var full = store(scope, "Imported: standup is cancelled.", IMPORTER);
+    assertThat(store(scope, "Imported: standup is cancelled.", IMPORTER).statusCode())
+        .isEqualTo(201);
+    var full = store(scope, "Imported: the office is closed.", IMPORTER);
     assertThat(full.statusCode()).as(full.body()).isEqualTo(429);
 
     var right = store(scope, secret, IMPORTER);
@@ -191,7 +193,10 @@ class IngestOnlyRefusalsHttpTest {
       var guessed = store(scope, guess, IMPORTER);
       assertThat(guessed.statusCode()).as(scope + ": " + guessed.body()).isEqualTo(201);
       var next = store(scope, "Imported: a line after the guess.", IMPORTER);
-      after.add(shape(guessed) + " | " + shape(next));
+      assertThat(next.statusCode()).as(next.body()).isEqualTo(201);
+      var full = store(scope, "Imported: one more line.", IMPORTER);
+      assertThat(full.statusCode()).as(full.body()).isEqualTo(429);
+      after.add(shape(guessed) + " | " + shape(next) + " | " + shape(full));
     }
     assertThat(after.get(0)).isEqualTo(after.get(1));
     assertThat(after.get(1)).contains("429");
