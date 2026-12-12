@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Admission quotas on REST and HTTP MCP count each authenticated principal separately in a
+  partition (#725), so an importer cannot exhaust another writer's allowance. Credentials naming
+  the same principal share a counter across key rotation and request attribution changes. Asserted
+  identity retains its segment-owner counter; ingest-only duplicates still consume quota.
+
 - Upgrade the published runtime chain to ModelJars 0.1.82, Models 0.5.24 and Vectors 0.1.46
   (#731). This includes Vectors' fix for entries disappearing during a local-backend listing;
   the CLI restore regression again writes through the real local-file object-store backend.

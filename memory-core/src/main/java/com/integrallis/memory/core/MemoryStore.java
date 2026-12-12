@@ -3838,8 +3838,8 @@ public final class MemoryStore implements AutoCloseable {
       governor.onAdmission(decision);
       return decision;
     }
-    // Per writer (#56, #456 review): the principal the scope names, never the role a write
-    // claims, so naming another authority does not get round it.
+    // Supply the conservative scope-owner key (#56, #456); the server's quota maps this to its
+    // authenticated request principal (#725). A write's claimed role never sets the counter.
     var writer = com.integrallis.memory.api.admission.AdmissionQuota.writerOf(candidate.scope());
     var quotaRefusal = quota.mayAdmit(writer, candidate.scope());
     if (quotaRefusal != null && !holdsExactly(candidate, settings, access)) {

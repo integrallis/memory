@@ -13,7 +13,7 @@ server:
     MEMORY_ADMISSION_QUOTA_MAX_PER_WRITER: "2"
     MEMORY_AUDIT_JOURNAL: "${dataDir}/journal.ndjson"
   config:
-    admissionQuota: "per-writer-per-segment max=2 counters=in-memory (reset on restart)"
+    admissionQuota: "per-writer-per-segment max=2 counters=in-memory (reset on restart) writer=credential-principal-or-segment-owner"
 steps:
   - remember: {userId: quinn, authority: AGENT, text: "Quinn's flight to Oslo leaves at 07:40."}
     expect: {status: 201}
