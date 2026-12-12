@@ -205,8 +205,9 @@ public final class Consolidation {
 
   /**
    * The id namespace of this tier's summaries: {@code sum-} for a tier over a whole segment, as
-   * before, and {@code sum-<agent>-} for a tier over one agent's records (review of #477), so tiers
-   * sharing a segment never contend for the same ids.
+   * before, and {@code sum-<agent>-} for a tier over one agent's records (review of #477). Agent
+   * names are sanitized, so a prefix can collide: allocation skips stored ids and ownership also
+   * checks the full agent identity.
    */
   private final String idPrefix;
 
@@ -429,10 +430,9 @@ public final class Consolidation {
     sweep(swept, records);
     var sections = new ArrayList<MemoryRecord>();
     var foreignSections = new ArrayList<MemoryRecord>();
-    keptSections.forEach(section -> (owns(section.id()) ? sections : foreignSections).add(section));
-    var arcs = new ArrayList<>(keptArcs.stream().filter(arc -> owns(arc.id())).toList());
-    var globals =
-        new ArrayList<>(keptGlobals.stream().filter(global -> owns(global.id())).toList());
+    keptSections.forEach(section -> (owns(section) ? sections : foreignSections).add(section));
+    var arcs = new ArrayList<>(keptArcs.stream().filter(this::owns).toList());
+    var globals = new ArrayList<>(keptGlobals.stream().filter(this::owns).toList());
     // A swept summary's sources are pending again, whoever wrote it: only kept sections count.
     var condensedSources = namedBy(sections);
     condensedSources.addAll(namedBy(foreignSections));
@@ -481,13 +481,16 @@ public final class Consolidation {
   }
 
   /**
-   * Whether {@code id} is in this tier's id namespace: {@code <prefix>s<n>}, {@code <prefix>a<n>}
-   * or {@code <prefix>g<arcs>-<sections>}, with an {@code r<n>} revision suffix ({@link #unusedId},
-   * {@link #freshGlobalId}). Matched whole, so the segment tier's {@code sum-} never claims an
-   * agent tier's {@code sum-<agent>-} ids.
+   * Whether a record belongs to this tier's agent and id namespace: {@code <prefix>s<n>}, {@code
+   * <prefix>a<n>} or {@code <prefix>g<arcs>-<sections>}, with an {@code r<n>} revision suffix
+   * ({@link #unusedId}, {@link #freshGlobalId}). Matched whole, so the segment tier's {@code sum-}
+   * never claims an agent tier's {@code sum-<agent>-} ids. The full agent id must also match:
+   * sanitization maps distinct names such as {@code alpha:beta} and {@code alpha_beta} to the same
+   * prefix (#633).
    */
-  private boolean owns(String id) {
-    return ownIds.matcher(id).matches();
+  private boolean owns(MemoryRecord record) {
+    return record.scope().agentId().equals(scope.agentId())
+        && ownIds.matcher(record.id()).matches();
   }
 
   /** The lane of a record's access group, made when the tier first meets that group (#630). */

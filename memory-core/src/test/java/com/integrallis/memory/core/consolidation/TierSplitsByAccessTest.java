@@ -41,6 +41,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Owner decision on #630: the tier condenses only records that share one access policy, at every
@@ -483,6 +485,41 @@ class TierSplitsByAccessTest {
     assertThat(tier().globalSummaryId())
         .as("a restarted tier files them in one lane too")
         .isEqualTo(current(Consolidation.GLOBAL_TYPE).getFirst().id());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"alpha:beta, alpha_beta", "α, _"})
+  void agentsWhoseSummaryPrefixesCollideKeepSeparateHierarchies(String first, String second) {
+    var firstScope = SCOPE.withAgent(first);
+    var secondScope = SCOPE.withAgent(second);
+    var firstTier = Consolidation.over(store, verbatim, EMBEDDER, firstScope, 2, 2, first);
+    tier = firstTier;
+    for (int i = 1; i <= 4; i++) {
+      episode("b" + i, AccessPolicy.defaults(), null, i);
+    }
+    var firstGlobal = firstTier.globalSummaryId();
+    assertThat(firstGlobal).isNotNull();
+
+    tier = Consolidation.over(store, verbatim, EMBEDDER, secondScope, 2, 2, second);
+    assertThat(tier.globalSummaryId())
+        .as("a colliding id prefix does not make the first agent's global ours")
+        .isNull();
+    for (int i = 1; i <= 4; i++) {
+      episode("a" + i, AccessPolicy.defaults(), null, 10 + i);
+    }
+    var secondGlobal = tier.globalSummaryId();
+    assertThat(secondGlobal).isNotNull().isNotEqualTo(firstGlobal);
+    assertThat(store.get(SCOPE, firstGlobal).orElseThrow().validity().isOpenValidity()).isTrue();
+    assertThat(leafIds(store.get(SCOPE, secondGlobal).orElseThrow()))
+        .containsExactlyInAnyOrder("a1", "a2", "a3", "a4");
+    assertThat(
+            Consolidation.over(store, verbatim, EMBEDDER, firstScope, 2, 2, first)
+                .globalSummaryId())
+        .isEqualTo(firstGlobal);
+    assertThat(
+            Consolidation.over(store, verbatim, EMBEDDER, secondScope, 2, 2, second)
+                .globalSummaryId())
+        .isEqualTo(secondGlobal);
   }
 
   @Test
