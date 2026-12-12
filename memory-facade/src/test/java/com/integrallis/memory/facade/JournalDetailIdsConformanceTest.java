@@ -24,8 +24,11 @@ import com.integrallis.memory.api.inference.Embedder;
 import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.model.MemoryType;
+import com.integrallis.memory.api.provenance.Trust;
+import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.api.temporal.InvalidationReason;
+import com.integrallis.memory.api.temporal.TemporalValidity;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -83,6 +86,121 @@ class JournalDetailIdsConformanceTest {
     all.put("authority", "HUMAN");
     return MemoryRecord.create(
         id, SCOPE, MemoryType.SEMANTIC, content, all, Instant.parse("2026-12-01T00:00:00Z"));
+  }
+
+  /**
+   * #701: reverting the task restores both readings. The less-trusted late reading cannot supersede
+   * the original, and the refusal quotes original ids while its endpoints are versions.
+   */
+  @Test
+  void aRevertRefusalNamesBothOriginalRecordsAndTheirRestoredVersions() {
+    var start = Instant.parse("2026-12-01T00:00:00Z");
+    var taskTime = start.plusSeconds(2 * 86_400);
+    var now = new java.util.concurrent.atomic.AtomicReference<>(start);
+    var clock =
+        new java.time.Clock() {
+          @Override
+          public java.time.ZoneId getZone() {
+            return java.time.ZoneOffset.UTC;
+          }
+
+          @Override
+          public java.time.Clock withZone(java.time.ZoneId zone) {
+            return java.time.Clock.fixed(instant(), zone);
+          }
+
+          @Override
+          public Instant instant() {
+            return now.get();
+          }
+        };
+    var taskScope = SCOPE.withAgent("coder");
+    var lines = new ArrayList<AdmissionJournal.Entry>();
+    try (var memory = Memory.builder().embedder(DISTINCT).clock(clock).build()) {
+      memory.engine().admissionJournal(AdmissionJournal.inMemory(lines));
+      memory.remember(
+          USER, claim("rec-original", SCOPE, "./gradlew build", start, start, Trust.AUTHORITATIVE));
+      now.set(taskTime);
+      memory.remember(
+          Principal.agent("coder", "acme", "dana"),
+          claim("rec-task", taskScope, "make all", taskTime, taskTime, Trust.AUTHORITATIVE));
+      now.set(taskTime.plusSeconds(3600));
+      memory.remember(
+          USER,
+          claim(
+              "rec-late",
+              SCOPE,
+              "bazel build",
+              start.plusSeconds(86_400),
+              now.get(),
+              Trust.REPORTED));
+
+      now.set(taskTime.plusSeconds(7200));
+      var plan = memory.previewTaskRevert(USER, taskScope, taskTime, null);
+      var result =
+          memory.applyTaskRevert(
+              USER, taskScope, taskTime, null, plan.fingerprint(), WriteAuthority.HUMAN);
+      var restoredOriginal = "rec-original~" + result.revertId();
+      var restoredLate = "rec-late~" + result.revertId();
+      assertThat(memory.engine().get(SCOPE, restoredOriginal)).isPresent();
+      assertThat(memory.engine().get(SCOPE, restoredLate)).isPresent();
+
+      assertThat(
+              lines.stream()
+                  .filter(line -> line.outcome() == AdmissionJournal.Outcome.SUPERSESSION_REFUSED)
+                  .toList())
+          .singleElement()
+          .satisfies(
+              line -> {
+                assertThat(line.recordId()).isEqualTo(restoredLate);
+                assertThat(line.otherId()).contains(restoredOriginal);
+                assertThat(line.detail())
+                    .contains("rec-late was bounded", "comes back beside rec-original");
+                assertThat(line.namedIds()).isPresent();
+                assertThat(line.namedIds().orElseThrow())
+                    .containsExactlyInAnyOrder(
+                        "rec-original", "rec-late", restoredOriginal, restoredLate);
+              });
+      assertThat(result.reviewItems()).hasSize(1);
+      assertThat(
+              memory
+                  .engine()
+                  .reviewItems(SCOPE, com.integrallis.memory.api.review.ReviewItem.Status.OPEN))
+          .filteredOn(item -> result.reviewItems().contains(item.id()))
+          .singleElement()
+          .satisfies(
+              item ->
+                  assertThat(item.namedIds().orElseThrow())
+                      .containsExactlyInAnyOrder(
+                          "rec-original", "rec-late", restoredOriginal, restoredLate));
+    }
+  }
+
+  private static MemoryRecord claim(
+      String id,
+      MemoryScope scope,
+      String text,
+      Instant validFrom,
+      Instant recordedAt,
+      Trust trust) {
+    return MemoryRecord.create(
+            id,
+            scope,
+            MemoryType.SEMANTIC,
+            text,
+            Map.of(
+                "subject",
+                "build",
+                "predicate",
+                "command",
+                "cardinality",
+                "one",
+                WriteAuthority.KEY,
+                "HUMAN",
+                Trust.TRUST_KEY,
+                trust.declared()),
+            recordedAt)
+        .withValidity(TemporalValidity.startingAt(validFrom, recordedAt));
   }
 
   @Test
