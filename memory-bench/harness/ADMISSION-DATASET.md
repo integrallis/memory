@@ -1,4 +1,4 @@
-# Admission dataset (admission-v1) — labels from published data (#35)
+# Admission dataset (admission-v2) — labels from published data (#35, #618)
 
 The labelled set the admission gates are scored on: #33 (typed-decision gate: memory-worthy /
 contradicts-incumbent / duplicate / type / derivable), #25 (validator hit rate per outcome) and #32
@@ -6,27 +6,59 @@ contradicts-incumbent / duplicate / type / derivable), #25 (validator hit rate p
 made here, and a label a source cannot give is `null` — "no data", never "false".
 
 Nothing derived is committed. `admission_dataset.py` (beside this file) derives the set from pinned
-inputs, and `DatasetSource.named("admission-v1")` resolves it from the dataset cache
-(`memory-datasets/cache/admission-v1.json`) under its recorded SHA-256, the same way as every other
+inputs, and `DatasetSource.named("admission-v2")` resolves it from the dataset cache
+(`memory-datasets/cache/admission-v2.json`) under its recorded SHA-256, the same way as every other
 dataset here.
 
 ```bash
 cd memory-bench/harness
 python3 -I admission_dataset.py build --sources <empty dir> --fetch \
-    --out ../../../memory-datasets/cache/admission-v1.json   # prints sha256 a8fd062e…196b0
-python3 -I admission_dataset.py check ../../../memory-datasets/cache/admission-v1.json
-python3 -I admission_dataset.py stats ../../../memory-datasets/cache/admission-v1.json  # the tables below
+    --out ../../../memory-datasets/cache/admission-v2.json
+python3 -I admission_dataset.py check ../../../memory-datasets/cache/admission-v2.json
+python3 -I admission_dataset.py stats ../../../memory-datasets/cache/admission-v2.json  # the tables below
 python3 check_admission_dataset.py   # self-check, no data or network (runs in CI)
 ```
 
 `build` verifies every input against its SHA-256 before reading it and refuses a mismatch; the
-output is byte-identical across runs (a build from a fresh `--fetch` and a build from an existing
-download produced the same digest). The only dependency outside the standard library is `pyarrow`
-for the two parquet inputs, which arrives with `datasets`. Use `-I`: the script reads downloaded
-files.
+output is byte-identical across runs. V1 was verified from both fresh and cached downloads; v2
+applies a deterministic filter to that frozen selection. The only dependency outside the standard
+library is `pyarrow` for the two parquet inputs, which arrives with `datasets`. Use `-I`: the script
+reads downloaded files.
 
-Frozen digest: `a8fd062e56a31a4d3343e4a636f153ee67c071e2bec61f980412d1fd293196b0` (pinned in
+Frozen v2 digest: `dd1392392e1dba6420c59fd738f8c24b27ba6e87b523d1d934ecd1b9a85e6dee` (pinned in
 `admission_dataset.py` as `EXPECTED_SHA256` and in `DatasetSource`).
+
+V1 remains available for reproducing earlier work, with its original digest
+`a8fd062e56a31a4d3343e4a636f153ee67c071e2bec61f980412d1fd293196b0`. Build it with
+`build --version admission-v1` and the same source/output arguments. Its 6,378 rows include 37 exact
+texts in both splits, affecting 76 dev rows and 208 held-out rows. Do not use v1 for new calibration.
+An existing frozen v1 file can produce v2 without downloading the source files again:
+
+```bash
+python3 -I admission_dataset.py upgrade \
+    --input ../../../memory-datasets/cache/admission-v1.json \
+    --out ../../../memory-datasets/cache/admission-v2.json
+```
+
+`upgrade` verifies the v1 digest and refuses to overwrite its input. Both routes produce the same
+v2 bytes. V2 retains all 5,132 held-out rows unchanged, removes the 76 dev rows sharing any exact
+claim or incumbent text with held-out, and does not refill the dev strata. It has 6,302 rows. The
+deduplication spans all sources and both text roles; it does not claim semantic deduplication.
+
+## Calibration and evaluation restriction
+
+**A model or threshold tuned on admission-v1 or admission-v2 must not be reported on
+MemoryAgentBench Conflict_Resolution or LongMemEval-S.** MQuAKE supplies the FactConsolidation
+material used by MemoryAgentBench's Conflict_Resolution split; the LongMemEval-oracle sessions are
+the evidence sessions of LongMemEval-S. Internal dev/held-out text isolation does not remove this
+overlap with those evaluation benchmarks. Use an independent evaluation dataset for a tuned model
+or threshold, and retain the exact calibration dataset/version in the run record.
+
+In result JSON or an individual `replicates.json` entry, record for example
+`"calibration_datasets": ["admission-v2"]`. `summarize_replicates.py` checks declarations on both
+inputs before reporting, carries them into summary rows, and rejects the forbidden combinations
+through the shared table/protocol guards. An older record without this field remains readable;
+absence does not establish independent calibration. The guard cannot infer undeclared tuning.
 
 ## Sources
 
@@ -140,16 +172,17 @@ size of every stratum before the cap and the exclusion counts. A row:
 - MQuAKE and LongMemEval have none: a row is `dev` when `sha256("admission-v1:split:" + group)` mod 100
   is below 20, else `heldout`. The MQuAKE group is the incumbent's subject and relation (its cloze),
   so a rewrite, its alias row and the hop pairs that start from it share a split; the LongMemEval
-  group is the session. A MQuAKE sentence can still appear as the *claim* of one row and the
-  incumbent of a row in the other split; this matters only to a method that is trained on dev.
+  group is the session. This is v1's initial assignment; v2 then removes dev rows sharing text with
+  held-out, including a claim matching an incumbent and a turn duplicated under another session id.
 - Every (source, rule, split, label value) stratum is capped at 100 dev / 400 held-out rows, taken
-  in seeded-hash order. The caps make the classes within a source near-balanced; the natural pool
-  sizes are the "available" column below. LongMemEval's memory-worthy rows are stratified by type,
-  and every positive turn is kept.
+  in seeded-hash order. V2's dev exclusions follow this selection without replacement, so some
+  classes are no longer near-balanced. The natural pool sizes are the "available" column below;
+  the header also records the number retained after exclusion. LongMemEval's memory-worthy rows
+  are stratified by type.
 - `dev` is for choosing thresholds (Graphiti's 0.7 duplicate / 0.8 contradiction are #33's first
   setting); every reported number comes from `heldout`. The id lists are frozen by these digests
   (sorted ids joined by newlines): held-out `34289280d37f66c40f08c295f4f4ab8c185af8049a15afa32b41eda9d63d66d3`,
-  dev `68204342314822d78e6277f7f1cfba7ed134b9c12c729a5e327bca030419f322`.
+  dev `b310a7ee0d8383d7fd924956b0b9958457176d5711f8d7bb6f53dbd9c77e4da1`.
 
 ## Size and class balance
 
@@ -166,14 +199,14 @@ Generated by `admission_dataset.py stats` from the frozen file; not hand-typed.
 | dev | longmemeval-oracle | longmemeval-has-answer | `{"memory_worthy": true, "type": "single-session-assistant"}` | 13 | 13 |
 | dev | longmemeval-oracle | longmemeval-has-answer | `{"memory_worthy": true, "type": "single-session-preference"}` | 4 | 4 |
 | dev | longmemeval-oracle | longmemeval-has-answer | `{"memory_worthy": true, "type": "single-session-user"}` | 10 | 10 |
-| dev | longmemeval-oracle | longmemeval-has-answer | `{"memory_worthy": true, "type": "temporal-reasoning"}` | 39 | 39 |
-| dev | mquake-cf-3k-v2 | mquake-alias | `{"contradiction": false, "duplicate": true}` | 100 | 690 |
-| dev | mquake-cf-3k-v2 | mquake-distinct-hops | `{"contradiction": false, "duplicate": false}` | 100 | 645 |
-| dev | mquake-cf-3k-v2 | mquake-rewrite | `{"contradiction": true, "duplicate": false}` | 100 | 575 |
+| dev | longmemeval-oracle | longmemeval-has-answer | `{"memory_worthy": true, "type": "temporal-reasoning"}` | 38 | 39 |
+| dev | mquake-cf-3k-v2 | mquake-alias | `{"contradiction": false, "duplicate": true}` | 99 | 690 |
+| dev | mquake-cf-3k-v2 | mquake-distinct-hops | `{"contradiction": false, "duplicate": false}` | 30 | 645 |
+| dev | mquake-cf-3k-v2 | mquake-rewrite | `{"contradiction": true, "duplicate": false}` | 97 | 575 |
 | dev | paws-wiki-validation | paws-label | `{"duplicate": false}` | 100 | 4461 |
 | dev | paws-wiki-validation | paws-label | `{"duplicate": true}` | 100 | 3539 |
 | dev | snli-validation | snli-gold-label | `{"contradiction": false}` | 100 | 6564 |
-| dev | snli-validation | snli-gold-label | `{"contradiction": true}` | 100 | 3278 |
+| dev | snli-validation | snli-gold-label | `{"contradiction": true}` | 99 | 3278 |
 | heldout | fever-paper-test | fever-label | `{"derivable": "NOT ENOUGH INFO"}` | 400 | 3333 |
 | heldout | fever-paper-test | fever-label | `{"derivable": "REFUTES"}` | 400 | 3333 |
 | heldout | fever-paper-test | fever-label | `{"derivable": "SUPPORTS"}` | 400 | 3333 |
@@ -192,11 +225,11 @@ Generated by `admission_dataset.py stats` from the frozen file; not hand-typed.
 | heldout | snli-test | snli-gold-label | `{"contradiction": false}` | 400 | 6587 |
 | heldout | snli-test | snli-gold-label | `{"contradiction": true}` | 400 | 3237 |
 
-Total: 6378 rows; dev 1246, heldout 5132.
+Total: 6302 rows; dev 1170, heldout 5132.
 
-Exclusions: longmemeval abstention questions excluded: 30; longmemeval turns shared by two questions
-(kept once): 94; mquake-alias hop with no usable alias: 567; mquake-rewrite repeated in a later case:
-3357; snli-test rows with no gold label (-1): 176; snli-validation rows with no gold label (-1): 158.
+Held-out ids (sorted, newline-joined) sha256 `34289280d37f66c40f08c295f4f4ab8c185af8049a15afa32b41eda9d63d66d3`; dev ids sha256 `b310a7ee0d8383d7fd924956b0b9958457176d5711f8d7bb6f53dbd9c77e4da1`.
+
+Exclusions: cross_split_dev_rows: 76; longmemeval abstention questions excluded: 30; longmemeval turns shared by two questions (kept once): 94; mquake-alias hop with no usable alias: 567; mquake-rewrite repeated in a later case: 3357; snli-test rows with no gold label (-1): 176; snli-validation rows with no gold label (-1): 158
 
 ## Second-rule agreement on a 10 % sample
 
@@ -204,8 +237,8 @@ One row in ten (seeded hash of the id) carries a second derivation of its labels
 
 | rule | sampled | unresolved | agree | agreement | confusion (primary -> second) |
 |---|---|---|---|---|---|
-| longmemeval-has-answer | 136 | 0 | 64 | 0.471 | `{"memory_worthy": false} -> {"memory_worthy": false}`: 41; `{"memory_worthy": false} -> {"memory_worthy": true}`: 2; `{"memory_worthy": true} -> {"memory_worthy": false}`: 70; `{"memory_worthy": true} -> {"memory_worthy": true}`: 23 |
-| mquake-distinct-hops | 55 | 0 | 55 | 1.000 | `{"contradiction": false, "duplicate": false} -> {"contradiction": false, "duplicate": false}`: 55 |
+| longmemeval-has-answer | 135 | 0 | 64 | 0.474 | `{"memory_worthy": false} -> {"memory_worthy": false}`: 41; `{"memory_worthy": false} -> {"memory_worthy": true}`: 2; `{"memory_worthy": true} -> {"memory_worthy": false}`: 69; `{"memory_worthy": true} -> {"memory_worthy": true}`: 23 |
+| mquake-distinct-hops | 46 | 0 | 46 | 1.000 | `{"contradiction": false, "duplicate": false} -> {"contradiction": false, "duplicate": false}`: 46 |
 | mquake-rewrite | 44 | 11 | 33 | 1.000 | `{"contradiction": true, "duplicate": false} -> {"contradiction": true, "duplicate": false}`: 33 |
 
 What each second rule is, and what it can and cannot tell:
@@ -220,7 +253,7 @@ What each second rule is, and what it can and cannot tell:
 - **longmemeval-has-answer**: a lexical rule (the normalized gold answer of a question citing the
   session occurs in the turn). It cannot match an answer that is computed rather than quoted
   (counts, durations, totals across sessions), and which disagreements are of that kind was not
-  broken down here. The 0.471 measures what a string match recovers of the published label, not
+  broken down here. The 0.474 measures what a string match recovers of the published label, not
   label noise.
 - **mquake-alias, paws-label, snli-gold-label, fever-label**: no second rule. MQuAKE's alias rows
   cite one triple and nothing restates the alias; PAWS and FEVER publish one label per item (FEVER's

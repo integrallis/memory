@@ -7,7 +7,8 @@ label in this set is a field a published dataset states; no label is a judgement
 label a source cannot give is null ("no data"), never false. Protocol, sources, licenses, rules,
 statistics and the held-out split: ADMISSION-DATASET.md beside this file.
 
-    python3 -I admission_dataset.py build --sources DIR [--fetch] --out FILE
+    python3 -I admission_dataset.py build --sources DIR [--fetch] --out FILE [--version admission-v1]
+    python3 -I admission_dataset.py upgrade --input FROZEN_V1 --out V2_FILE
     python3 -I admission_dataset.py check FILE [--expect SHA256]
     python3 -I admission_dataset.py stats FILE
 
@@ -25,7 +26,8 @@ import re
 import sys
 import urllib.request
 
-VERSION = "admission-v1"
+LEGACY_VERSION = "admission-v1"
+VERSION = "admission-v2"
 SEED = "admission-v1"
 LABELS = ("memory_worthy", "contradiction", "duplicate", "type", "derivable")
 DEV_CAP = 100  # rows per (source, rule, split, label stratum)
@@ -36,7 +38,9 @@ ROW_KEYS = ("id", "source", "rule", "split", "group", "native_id", "incumbent", 
             "published", "labels", "second_rule")
 
 # The SHA-256 of the set `build` writes from the pinned inputs below; `check` compares against it.
-EXPECTED_SHA256 = "a8fd062e56a31a4d3343e4a636f153ee67c071e2bec61f980412d1fd293196b0"
+LEGACY_SHA256 = "a8fd062e56a31a4d3343e4a636f153ee67c071e2bec61f980412d1fd293196b0"
+EXPECTED_SHA256 = "dd1392392e1dba6420c59fd738f8c24b27ba6e87b523d1d934ecd1b9a85e6dee"
+EVALUATION_RESTRICTIONS = ["MemoryAgentBench/Conflict_Resolution", "LongMemEval-S"]
 
 _MQUAKE = "https://raw.githubusercontent.com/princeton-nlp/MQuAKE/fb43dadc2d8cd19d08ce81c63d957b59deb3f3cd"
 _HF = "https://huggingface.co/datasets"
@@ -394,14 +398,14 @@ def select(rows):
     return chosen, pools
 
 
-def build_document(inputs):
+def build_document(inputs, version=VERSION):
     """inputs: source key -> parsed records. Returns (bytes, sha256)."""
     rows, notes = [], {}
     for key in SOURCES:
         rows.extend(DERIVE[SOURCES[key]["family"]](inputs[key], key, notes=notes))
     chosen, pools = select(rows)
     header = {
-        "dataset": VERSION, "seed": SEED, "labels": list(LABELS),
+        "dataset": LEGACY_VERSION, "seed": SEED, "labels": list(LABELS),
         "caps": {"dev": DEV_CAP, "heldout": HELDOUT_CAP, "per": "source, rule, split, label stratum"},
         "dev_percent_where_no_published_split": DEV_PERCENT,
         "second_rule_sample": f"1 in {SECOND_RULE_MODULUS} by seeded hash of the row id",
@@ -409,11 +413,50 @@ def build_document(inputs):
                     for k, v in SOURCES.items()},
         "rules": RULES, "pools": pools, "exclusions": dict(sorted(notes.items())),
     }
-    head = json.dumps(header, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    document = {"header": header, "rows": chosen}
+    if version == VERSION:
+        document = deduplicated(document)
+    elif version != LEGACY_VERSION:
+        raise ValueError(f"unknown dataset version: {version}")
+    return encode(document)
+
+
+def encode(document):
+    """Keep the frozen v1 serialization, including its trailing newline."""
+    head = json.dumps(document["header"], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     body = ",\n".join(json.dumps(r, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-                      for r in chosen)
+                      for r in document["rows"])
     data = ('{"header":' + head + ',\n"rows":[\n' + body + "\n]}\n").encode("utf-8")
     return data, hashlib.sha256(data).hexdigest()
+
+
+def deduplicated(legacy):
+    """V2 preserves held-out rows and drops dev rows sharing exact claim/incumbent text (#618).
+
+    Selection and labels remain unchanged. There is no refill after exclusion: the class-count
+    changes are explicit exclusions rather than a new sampling of the strata.
+    """
+    check(legacy)
+    if legacy["header"]["dataset"] != LEGACY_VERSION:
+        raise ValueError("deduplication requires admission-v1")
+    heldout = {r[key] for r in legacy["rows"] if r["split"] == "heldout"
+               for key in ("claim", "incumbent") if r[key]}
+    removed = [r for r in legacy["rows"] if r["split"] == "dev"
+               and any(r[key] in heldout for key in ("claim", "incumbent"))]
+    removed_ids = {r["id"] for r in removed}
+    rows = [r for r in legacy["rows"] if r["id"] not in removed_ids]
+    header = dict(legacy["header"], dataset=VERSION,
+                  derived_from={"dataset": LEGACY_VERSION, "sha256": encode(legacy)[1]},
+                  evaluation_restrictions=EVALUATION_RESTRICTIONS.copy(),
+                  text_isolation="exact claim/incumbent text across sources; heldout retained; no refill")
+    header["exclusions"] = dict(header["exclusions"], cross_split_dev_rows=len(removed))
+    # Preserve the original pool counts but state how many rows actually survive per stratum.
+    retained = {}
+    for row in rows:
+        key = "|".join(_stratum(row))
+        retained[key] = retained.get(key, 0) + 1
+    header["pools"] = {k: dict(v, retained=retained.get(k, 0)) for k, v in header["pools"].items()}
+    return {"header": header, "rows": rows}
 
 
 def check(doc):
@@ -424,10 +467,15 @@ def check(doc):
     if not isinstance(rows, list) or not rows:
         raise ValueError("no rows")
     header = doc.get("header") or {}
+    version = header.get("dataset")
+    if version not in (LEGACY_VERSION, VERSION):
+        raise ValueError(f"unknown dataset version: {version}")
+    if version == VERSION and header.get("evaluation_restrictions") != EVALUATION_RESTRICTIONS:
+        raise ValueError("missing or changed evaluation restrictions")
     for key, src in (header.get("sources") or {}).items():
         if key not in SOURCES or src.get("sha256") != SOURCES[key]["sha256"]:
             raise ValueError(f"header names unknown source or digest: {key}")
-    ids, group_split = set(), {}
+    ids, group_split, text_split = set(), {}, {}
     stats = {"rows": len(rows), "by_split": {}, "counts": {}, "second_rule": {}}
     for n, r in enumerate(rows):
         where = f"row {n} ({r.get('id')})"
@@ -453,6 +501,12 @@ def check(doc):
             raise ValueError(f"{where}: group {r['group']!r} in both splits")
         if not isinstance(r["claim"], str) or not r["claim"]:
             raise ValueError(f"{where}: empty claim")
+        if r["incumbent"] is not None and not isinstance(r["incumbent"], str):
+            raise ValueError(f"{where}: incumbent must be text or null")
+        if version == VERSION:
+            for text in (r["claim"], r["incumbent"]):
+                if text and text_split.setdefault(text, r["split"]) != r["split"]:
+                    raise ValueError(f"{where}: text in both splits")
         if not isinstance(r["published"], dict) or set(r["published"]) != {"field", "value"}:
             raise ValueError(f"{where}: published must name the field and its value")
         labels = r["labels"]
@@ -562,19 +616,32 @@ def main(argv):
     b.add_argument("--sources", required=True)
     b.add_argument("--fetch", action="store_true")
     b.add_argument("--out", required=True)
+    b.add_argument("--version", choices=(LEGACY_VERSION, VERSION), default=VERSION)
+    u = sub.add_parser("upgrade", help="derive v2 from the digest-verified frozen v1 file")
+    u.add_argument("--input", required=True)
+    u.add_argument("--out", required=True)
     c = sub.add_parser("check")
     c.add_argument("file")
-    c.add_argument("--expect", default=EXPECTED_SHA256)
+    c.add_argument("--expect", default=None)
     s = sub.add_parser("stats")
     s.add_argument("file")
     args = parser.parse_args(argv)
-    if args.command == "build":
-        inputs = {key: read(key, resolve(key, args.sources, args.fetch)) for key in SOURCES}
-        data, sha = build_document(inputs)
+    if args.command in ("build", "upgrade"):
+        if args.command == "build":
+            inputs = {key: read(key, resolve(key, args.sources, args.fetch)) for key in SOURCES}
+            data, sha = build_document(inputs, args.version)
+        else:
+            with open(args.input, "rb") as f:
+                legacy = f.read()
+            if hashlib.sha256(legacy).hexdigest() != LEGACY_SHA256:
+                raise ValueError("upgrade requires the frozen admission-v1 SHA-256 " + LEGACY_SHA256)
+            if os.path.realpath(args.input) in (os.path.realpath(args.out), os.path.realpath(args.out + ".partial")):
+                raise ValueError("upgrade must preserve the v1 input; choose another output path")
+            data, sha = encode(deduplicated(json.loads(legacy)))
+        stats = check(data)
         with open(args.out + ".partial", "wb") as f:
             f.write(data)
         os.replace(args.out + ".partial", args.out)
-        stats = check(data)
         print(json.dumps({"rows": stats["rows"], "by_split": stats["by_split"]}))
         print(f"sha256 {sha}  {os.path.basename(args.out)}")
         return 0
@@ -585,12 +652,15 @@ def main(argv):
         print(markdown(json.loads(data), stats))
         return 0
     sha = hashlib.sha256(data).hexdigest()
+    expected = args.expect
+    if expected is None:
+        expected = LEGACY_SHA256 if json.loads(data)["header"]["dataset"] == LEGACY_VERSION else EXPECTED_SHA256
     print(json.dumps(stats, indent=1, sort_keys=True))
     print(f"sha256 {sha}  {os.path.basename(args.file)}")
-    if args.expect and sha != args.expect:
-        print(f"FAIL: expected sha256 {args.expect}")
+    if expected and sha != expected:
+        print(f"FAIL: expected sha256 {expected}")
         return 1
-    if not args.expect:
+    if not expected:
         print("FAIL: no expected sha256 recorded")
         return 1
     return 0

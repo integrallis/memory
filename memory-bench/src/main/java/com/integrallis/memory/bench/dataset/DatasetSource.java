@@ -91,10 +91,13 @@ public record DatasetSource(String key, String vendoredPath, String url, String 
               "admission-v1",
               null,
               null,
-              "a8fd062e56a31a4d3343e4a636f153ee67c071e2bec61f980412d1fd293196b0"));
-
-  private static final String DERIVE_ADMISSION =
-      "python3 -I memory-bench/harness/admission_dataset.py build --sources <dir> --fetch --out ";
+              "a8fd062e56a31a4d3343e4a636f153ee67c071e2bec61f980412d1fd293196b0"),
+          "admission-v2",
+          new DatasetSource(
+              "admission-v2",
+              null,
+              null,
+              "dd1392392e1dba6420c59fd738f8c24b27ba6e87b523d1d934ecd1b9a85e6dee"));
 
   public static DatasetSource named(String key) {
     var source = CATALOGUE.get(key);
@@ -133,9 +136,17 @@ public record DatasetSource(String key, String vendoredPath, String url, String 
       return verified(cached);
     }
     if (url == null && vendoredPath == null) {
+      var instruction =
+          key.equals("admission-v1") || key.equals("admission-v2")
+              ? "Derive it with: python3 -I memory-bench/harness/admission_dataset.py build"
+                  + " --version "
+                  + key
+                  + " --sources <dir> --fetch --out "
+                  + cached
+              : "Supply the derived file with -Dmemory.bench.dataset." + key + "=<path>.";
       throw new IllegalStateException(
-          "dataset '%s' is derived, not downloaded, and is not at %s. Derive it with: %s%s"
-              .formatted(key, cached, DERIVE_ADMISSION, cached));
+          "dataset '%s' is derived, not downloaded, and is not at %s. %s"
+              .formatted(key, cached, instruction));
     }
     if (url == null) {
       throw new IllegalStateException(
