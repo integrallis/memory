@@ -216,7 +216,7 @@ class CredentialQuotaHttpTest {
                 McpSchema.CallToolRequest.builder("memory_store")
                     .arguments(Map.of("text", "Tom's MCP write " + i, "userId", scope))
                     .build());
-        assertThat(answer.isError()).as(answer.toString()).isFalse();
+        assertThat(answer.isError()).as(answer.toString()).isEqualTo(i == 1);
         var text = ((McpSchema.TextContent) answer.content().getFirst()).text();
         assertThat(text).startsWith(i == 0 ? "Stored memory " : "Not stored: quota exceeded");
       }
