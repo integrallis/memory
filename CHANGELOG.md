@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- LangChain4j can call the shared memory tool catalog through `MemoryToolProvider` (#45).
+  Specs retain the catalog's parameter contracts and caller binding; malformed or ambiguous JSON
+  is refused before dispatch. A Quarkus application fixture exercises generated AI services,
+  catalog tools and scoped history against the source checkout.
+
 - Invalidation events refresh host consolidation summaries and claim trunks after retiring their
   sources (#740). Trunks preserve superseded or corrected claims as dated history, omit retracted
   or forgotten claims, and retain unrelated current facts. Source records remain available.

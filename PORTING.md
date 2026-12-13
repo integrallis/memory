@@ -252,6 +252,24 @@ hook (≤150 chars)`) and the `name`/`description`/`type` front matter are prose
 descriptions only. Nothing ported; used as a test dependency in `memory-spring-ai`
 (`AutoMemoryToolsProjectionTest`), which reads that prose from the jar.
 
+## LangChain4j catalog tools and Quarkus — read 2026-12-13 (#45)
+
+Read `dev.langchain4j:langchain4j:1.6.0:sources`:
+`service/tool/ToolProvider.java`, `ToolProviderResult.java` and `ToolExecutor.java`.
+`provideTools` supplies a specification/executor map for each AI Service invocation;
+`executeWithContext` delegates to `execute` with the conversation id and returns text.
+`MemoryToolProvider` uses that common interface. Newer lines deprecate the result's map accessors;
+only the compatibility tests suppress those warnings, keeping the 1.6 floor executable.
+Memory tool specs are adapted, not copied, from `memory-mcp`; the host supplies caller binding.
+
+Read `io.quarkiverse.langchain4j:quarkus-langchain4j-core:2.0.0:sources`,
+`io/quarkiverse/langchain4j/RegisterAiService.java`, and its parent/BOM POMs on Maven Central.
+The parent pins Quarkus 4.0.0 and LangChain4j 1.24.0. `@RegisterAiService` discovers a CDI
+`ToolProvider` through `BeanIfExistsToolProviderSupplier`, and a `ChatMemoryStore` supplies the
+default chat memory provider's storage. The standalone `integration-tests/quarkus` build uses
+those hooks with the source checkout and a scripted model; it does not publish or resolve a
+previous Memory snapshot. The core adapter's existing compatibility matrix stays independent.
+
 ## LangChain4j 1.17.2 → 1.23.0 — read 2026-11-03 (#42)
 
 **Version read.** `langchain4j-core` `maven-metadata.xml` on Maven Central lists `1.23.0` as the

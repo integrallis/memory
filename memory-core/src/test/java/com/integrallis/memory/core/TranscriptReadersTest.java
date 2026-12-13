@@ -74,81 +74,98 @@ class TranscriptReadersTest {
   private record Reviewed(int calls, Kind kind, String reason, String mustContain) {}
 
   private static final Map<String, Reviewed> REVIEWED =
-      Map.of(
-          "memory-server/src/main/java/com/integrallis/memory/server/api/SessionController.java",
-          new Reviewed(
-              1,
-              Kind.SHOWS_FAILED_MARKED,
-              "the session response lists every turn with its `failed` and `hidden` flags",
-              "session.isHidden(m)"),
-          "memory-core/src/main/java/com/integrallis/memory/core/codec/WorkingMemoryCodec.java",
-          new Reviewed(
-              4,
-              Kind.STORES_THE_MARK,
-              "encodes the transcript; v2 carries the failed flag per message, v3 the turn id"
-                  + " when it is not derivable",
-              "isFailed()"),
-          "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
-          new Reviewed(
-              33,
-              Kind.SESSION_LIFECYCLE,
-              "append (and the turn it appended, keyed for its writer's trust, #651),"
-                  + " appendTurn, setSystemMessage (and the system turn it set, keyed for its"
-                  + " writer's trust, #658), hideTurns, showTurn and unmarkTurnFailed"
-                  + " (#349), save's secret redaction of every turn and staged memory it is given"
-                  + " (#463), compaction, replaceMessages, extraction's commit, marking and settling;"
-                  + " extraction is offered unpersistedMessages(), which excludes failed turns;"
-                  + " the per-turn erasure stamps (#317) pair every stored turn, failed or not,"
-                  + " with its stamp; promotion maps EXTRACTED_FROM digests back to turns (#278)",
-              "unpersistedMessages()"),
-          "memory-core/src/main/java/com/integrallis/memory/core/dreaming/StagedDream.java",
-          new Reviewed(
-              1,
-              Kind.DREAMING_TRANSCRIPT,
-              "bounds-checks a proposal span against a Transcript",
-              "transcript.messages()"),
-          "memory-core/src/main/java/com/integrallis/memory/core/dreaming/DreamStages.java",
-          new Reviewed(
-              5,
-              Kind.DREAMING_TRANSCRIPT,
-              "each stage reads transcript messages to match text against records, and statedAt dates an extracted fact at its source turn; not a working-memory transcript",
-              "transcript.messages()"),
-          "memory-core/src/main/java/com/integrallis/memory/core/dreaming/ProposalJson.java",
-          new Reviewed(
-              1,
-              Kind.DREAMING_TRANSCRIPT,
-              "writes a Transcript's message count into a proposal",
-              "transcript.messages()"),
-          "memory-bench/src/main/java/com/integrallis/memory/bench/reader/ModelJarsReader.java",
-          new Reviewed(
-              1,
-              Kind.NOT_A_TRANSCRIPT,
-              "an HTTP chat request's messages, not working memory",
-              "request.messages()"),
-          "memory-langchain4j/src/main/java/com/integrallis/memory/langchain4j/MemoryChatMemory.java",
-          new Reviewed(
-              6,
-              Kind.SESSION_LIFECYCLE,
-              "keeps what was stored for every turn still in the session, failed or hidden, marks"
-                  + " turns hidden (never removes them), copies the session with new data, and"
-                  + " inserts a replacement after the turn it replaces (#349), and reads the whole transcript"
-                  + " only to show the rejecting invocation its own rejected answer; the view LangChain4j"
-                  + " is shown reads contextMessages()",
-              "memory.contextMessages()"),
-          "memory-spring-ai-session/src/main/java/com/integrallis/memory/spring/ai/session/WorkingMemoryTurns.java",
-          new Reviewed(
-              1,
-              Kind.SESSION_LIFECYCLE,
-              "reads only the ids of the turns a session holds, failed and hidden turns included, so"
-                  + " that a Spring AI event is appended once (#445); no turn's text is read or"
-                  + " handed back",
-              "MemoryMessage::id"),
-          "demos/src/main/java/com/integrallis/memory/demos/WorkbenchScenarios.java",
-          new Reviewed(
-              1,
-              Kind.NOT_A_TRANSCRIPT,
-              "prints the turn count of a session the demo itself just built, with no failed turn",
-              "conversation.messages().size()"));
+      Map.ofEntries(
+          Map.entry(
+              "memory-server/src/main/java/com/integrallis/memory/server/api/SessionController.java",
+              new Reviewed(
+                  1,
+                  Kind.SHOWS_FAILED_MARKED,
+                  "the session response lists every turn with its `failed` and `hidden` flags",
+                  "session.isHidden(m)")),
+          Map.entry(
+              "memory-core/src/main/java/com/integrallis/memory/core/codec/WorkingMemoryCodec.java",
+              new Reviewed(
+                  4,
+                  Kind.STORES_THE_MARK,
+                  "encodes the transcript; v2 carries the failed flag per message, v3 the turn id"
+                      + " when it is not derivable",
+                  "isFailed()")),
+          Map.entry(
+              "memory-core/src/main/java/com/integrallis/memory/core/WorkingMemorySessions.java",
+              new Reviewed(
+                  33,
+                  Kind.SESSION_LIFECYCLE,
+                  "append (and the turn it appended, keyed for its writer's trust, #651),"
+                      + " appendTurn, setSystemMessage (and the system turn it set, keyed for its"
+                      + " writer's trust, #658), hideTurns, showTurn and unmarkTurnFailed"
+                      + " (#349), save's secret redaction of every turn and staged memory it is given"
+                      + " (#463), compaction, replaceMessages, extraction's commit, marking and settling;"
+                      + " extraction is offered unpersistedMessages(), which excludes failed turns;"
+                      + " the per-turn erasure stamps (#317) pair every stored turn, failed or not,"
+                      + " with its stamp; promotion maps EXTRACTED_FROM digests back to turns (#278)",
+                  "unpersistedMessages()")),
+          Map.entry(
+              "memory-core/src/main/java/com/integrallis/memory/core/dreaming/StagedDream.java",
+              new Reviewed(
+                  1,
+                  Kind.DREAMING_TRANSCRIPT,
+                  "bounds-checks a proposal span against a Transcript",
+                  "transcript.messages()")),
+          Map.entry(
+              "memory-core/src/main/java/com/integrallis/memory/core/dreaming/DreamStages.java",
+              new Reviewed(
+                  5,
+                  Kind.DREAMING_TRANSCRIPT,
+                  "each stage reads transcript messages to match text against records, and statedAt dates an extracted fact at its source turn; not a working-memory transcript",
+                  "transcript.messages()")),
+          Map.entry(
+              "memory-core/src/main/java/com/integrallis/memory/core/dreaming/ProposalJson.java",
+              new Reviewed(
+                  1,
+                  Kind.DREAMING_TRANSCRIPT,
+                  "writes a Transcript's message count into a proposal",
+                  "transcript.messages()")),
+          Map.entry(
+              "memory-bench/src/main/java/com/integrallis/memory/bench/reader/ModelJarsReader.java",
+              new Reviewed(
+                  1,
+                  Kind.NOT_A_TRANSCRIPT,
+                  "an HTTP chat request's messages, not working memory",
+                  "request.messages()")),
+          Map.entry(
+              "memory-langchain4j/src/main/java/com/integrallis/memory/langchain4j/MemoryChatMemory.java",
+              new Reviewed(
+                  6,
+                  Kind.SESSION_LIFECYCLE,
+                  "keeps what was stored for every turn still in the session, failed or hidden, marks"
+                      + " turns hidden (never removes them), copies the session with new data, and"
+                      + " inserts a replacement after the turn it replaces (#349), and reads the whole transcript"
+                      + " only to show the rejecting invocation its own rejected answer; the view LangChain4j"
+                      + " is shown reads contextMessages()",
+                  "memory.contextMessages()")),
+          Map.entry(
+              "memory-spring-ai-session/src/main/java/com/integrallis/memory/spring/ai/session/WorkingMemoryTurns.java",
+              new Reviewed(
+                  1,
+                  Kind.SESSION_LIFECYCLE,
+                  "reads only the ids of the turns a session holds, failed and hidden turns included, so"
+                      + " that a Spring AI event is appended once (#445); no turn's text is read or"
+                      + " handed back",
+                  "MemoryMessage::id")),
+          Map.entry(
+              "demos/src/main/java/com/integrallis/memory/demos/WorkbenchScenarios.java",
+              new Reviewed(
+                  1,
+                  Kind.NOT_A_TRANSCRIPT,
+                  "prints the turn count of a session the demo itself just built, with no failed turn",
+                  "conversation.messages().size()")),
+          Map.entry(
+              "integration-tests/quarkus/src/main/java/com/integrallis/memory/quarkus/MemoryBeans.java",
+              new Reviewed(
+                  1,
+                  Kind.NOT_A_TRANSCRIPT,
+                  "the scripted Quarkus model reads a LangChain4j ChatRequest, not a working-memory transcript",
+                  "request.messages()")));
 
   /** Readers that hand turns back as conversation and must keep reading contextMessages(). */
   private static final Set<String> CONTEXT_READERS =
