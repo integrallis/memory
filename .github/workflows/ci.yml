@@ -102,6 +102,27 @@ jobs:
     # also blocks publish. Why each cell is in it is in docs/framework-compatibility.md.
     uses: ./.github/workflows/framework-compat.yml
 
+  quarkus-smoke:
+    name: Quarkus LangChain4j catalog and history smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Boot Quarkus and exercise the generated AI service
+        run: integration-tests/quarkus/gradlew -p integration-tests/quarkus spotlessCheck test --max-workers=4 --no-daemon
+      - name: Retain Quarkus test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quarkus-smoke-results
+          path: integration-tests/quarkus/build/test-results/test/
+          retention-days: 30
+
   container-image:
     # #86. Builds the memory-server image with the same script a developer runs, then starts it and
     # checks it from the outside (memory-server/docker/smoke-test.sh): /api/v1/config answers 200,
@@ -263,7 +284,7 @@ jobs:
         run: python -m pip install -q "requests>=2.32" "tiktoken>=0.9" "datasets>=3.0" "openai>=1.60" "nltk>=3.9" "regex>=2024.1" "pytest>=8.0"
       - name: Every harness script compiles
         working-directory: memory-bench/harness
-        run: python -m py_compile *.py ../vps/*.py
+        run: python -m py_compile ./*.py ../vps/*.py
       - name: The public evidence page matches its regeneration from benchmark-results
         # docs/evidence.md is generated from committed raw results (#63): a hand-typed or stale number
         # on it is a difference, and so is a doc under docs/ gaining a hand-typed measurement beyond

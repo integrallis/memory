@@ -321,7 +321,7 @@ keyword, fuses, filters during retrieval, and returns what that principal may se
 | `memory-store-vectors` | A vector index over the Integrallis `vectors` library; the server's default index. |
 | `memory-inference` | In-process embedders, reranker, extractor and chat model over ModelJars. |
 | `memory-spring-ai` | Spring Boot auto-configuration, `ConversationCaptureAdvisor` and `MemoryRecallAdvisor`. |
-| `memory-langchain4j` | `ConversationCaptureListener`, `MemoryContentRetriever` and `MemoryChatMemoryStore`. |
+| `memory-langchain4j` | `ConversationCaptureListener`, `MemoryContentRetriever`, `MemoryChatMemoryStore` and the shared catalog's [MemoryToolProvider](docs/langchain4j-tools.md). |
 | `memory-mcp` | The memory tools and projection resources, framework-neutral. |
 | `memory-mcp-server` | Those tools served over stdio with the official MCP Java SDK; a runnable application. |
 | `memory-cli` | The `memory` command, embedded or against a server; a runnable application. |

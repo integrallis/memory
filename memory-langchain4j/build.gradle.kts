@@ -1,6 +1,6 @@
 // memory-langchain4j — LangChain4j adapters: a listener that captures each AI Service invocation
 // into working memory, a ContentRetriever over secured recall, and an optional ChatMemoryStore over
-// working-memory sessions.
+// working-memory sessions, plus a ToolProvider over memory-mcp's shared catalog.
 //
 // Same family pattern as memory-spring-ai: one artifact, compileOnly framework deps, application
 // owns the version, baseline overridable with -Plangchain4jVersion for the compat matrix.
@@ -14,8 +14,10 @@ val langchain4jVersion = providers.gradleProperty("langchain4jVersion").get()
 
 dependencies {
     api(project(":memory-api"))
+    api(project(":memory-mcp"))
     implementation(project(":memory-core"))
     implementation(project(":memory-security"))
+    implementation("tools.jackson.core:jackson-databind:3.1.4")
 
     compileOnly("dev.langchain4j:langchain4j-core:$langchain4jVersion")
     // ChatMemoryProvider, which MemoryChatMemoryProvider implements (#349), lives in the AI
