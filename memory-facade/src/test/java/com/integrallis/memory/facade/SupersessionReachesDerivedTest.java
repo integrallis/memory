@@ -697,6 +697,46 @@ class SupersessionReachesDerivedTest {
     }
   }
 
+  @Test
+  void anOkfImportReachesTheHostConsolidationGovernor() throws IOException {
+    var consolidation = memory.consolidation(TIER, JORDAN, VERBATIM, 2, 2);
+    tier.set(consolidation);
+
+    var report = memory.importOkf(SELF, JORDAN, okfBundle("initial", "The release is on Friday."));
+    consolidation.flush(LATER);
+
+    assertThat(report.items().getFirst().outcome())
+        .isEqualTo(com.integrallis.memory.core.okf.OkfImport.Outcome.ADMITTED);
+    assertThat(currentSummaries()).anyMatch(text -> text.contains("The release is on Friday."));
+  }
+
+  @Test
+  void aReimportRetiresTheReadingAlreadyCondensedByTheHostTier() throws IOException {
+    var first = memory.importOkf(SELF, JORDAN, okfBundle("first", "The release is on Friday."));
+    // A restarted host reconstructs pending sources from the persisted imported reading.
+    var consolidation = memory.consolidation(TIER, JORDAN, VERBATIM, 2, 2);
+    tier.set(consolidation);
+    consolidation.flush(LATER);
+    assertThat(currentSummaries()).anyMatch(text -> text.contains("The release is on Friday."));
+
+    var second =
+        memory.importOkf(SELF, JORDAN, okfBundle("changed", "The release moved to Monday."));
+    consolidation.flush(LATER);
+
+    assertThat(second.items().getFirst().outcome())
+        .isEqualTo(com.integrallis.memory.core.okf.OkfImport.Outcome.SUPERSEDED);
+    assertThat(
+            memory
+                .get(SELF, JORDAN, first.items().getFirst().recordId())
+                .orElseThrow()
+                .validity()
+                .isOpenValidity())
+        .isFalse();
+    assertThat(currentSummaries())
+        .noneMatch(text -> text.contains("The release is on Friday."))
+        .anyMatch(text -> text.contains("The release moved to Monday."));
+  }
+
   private Path okfBundle(String name, String body) throws IOException {
     var bundle = Files.createDirectories(dir.resolve(name));
     Files.writeString(
@@ -708,9 +748,9 @@ class SupersessionReachesDerivedTest {
    * #656 item 1, checked rather than assumed: an OKF concept carries a subject ({@code okf:<id>})
    * and a predicate but no object ({@code OkfImport}), and a trunk compacts only claims with all
    * three ({@code ClaimTrunk.compact}). So no trunk cites an imported reading, and a re-import's
-   * supersession has no trunk to re-derive. If imported concepts ever gain an object, this fails,
-   * and {@code Memory.importOkf} then needs to hand its supersessions to the trunks as {@code
-   * Memory.superseding} does for every other write.
+   * supersession has no trunk to re-derive. Import now notifies the governor and participates in
+   * {@code Memory.superseding} for its consolidation follow-ups too. If imported concepts ever gain
+   * an object, this assertion must be revisited with a trunk re-derivation regression.
    */
   @Test
   void noTrunkCitesAnImportedConceptSoAReImportHasNoTrunkToReDerive() throws IOException {
