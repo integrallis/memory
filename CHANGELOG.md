@@ -19,6 +19,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
   candidate requires a credentialed resolver ranked at least as high as its incumbent's author;
   refusals are journalled. Keeping or dismissing the candidate requires no additional role rank.
 
+- Credentialed deploy hooks can preview and apply an invalidation event across partitions (#461),
+  using `events:multi`. The server retains a bounded, expiring, caller-bound plan; apply rechecks
+  every partition's permissions and state before retiring any source claim, then refreshes derived
+  summaries and trunks. Permission and stale-state refusals close nothing; storage failures are
+  not a durable cross-partition transaction. See `docs/multi-partition-events.md`.
+
 - Admission dataset v2 removes dev rows sharing exact claim or incumbent text with held-out
   (#618), preserving the frozen v1 dataset and every held-out row. The reporting guards reject
   declared admission calibration on MemoryAgentBench Conflict_Resolution or LongMemEval-S;

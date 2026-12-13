@@ -135,6 +135,11 @@ class RetirePathConformanceTest {
         "SecuredMemoryStore#applyEvent -> MemoryStore#applyEvent",
         "caller: tenant, read-only attachment, acts-for and agent isolation checked first (#26)");
     paths.put(
+        "Memory#lambda$applyEvent$2 -> MemoryStore#applyEvent",
+        "caller: every partition and matching claim preflighted through SecuredMemoryStore.previewEvent"
+            + " and compared with its preview state under this same store write-lock hold (#461);"
+            + " no claim is retired until all checks pass");
+    paths.put(
         "Memory#retireAll -> MemoryStore#retireSelected",
         "caller: a forget's apply, after requireMayForget (the write policy) and the preview's"
             + " state hash");

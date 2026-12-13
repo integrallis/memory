@@ -1,33 +1,55 @@
 name: ent-17-one-deploy-event-reaches-every-segment
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-17; an event is applied to MemoryScope.of(tenant, userId) only (EventController.java:123, SecuredMemoryStore.java:745-753)"
+source: "#461; credential-identity.md section 8 and owner decision D4"
 story: >-
-  The deploy claim was posted in #atlas-eng and announced again in #atlas. One deploy event closes
-  it wherever the workspace holds it, not only in the channel the hook happened to name.
-# Synthetic functional fixture, not a benchmark. Whether a tenant-wide event should exist is an
-# owner decision as well as a gap: it is also a blast-radius question.
-expectedToFail:
-  issue: "#461"
-  step: 5
-  status: 200
-  failure: "body contains 'release-seven'"
-  reason: "an invalidation event closes claims in the one segment it names"
+  A deploy hook previews the stale deployment claims in two channels, checks the affected set,
+  then applies that exact preview. One event closes both copies, while the preview itself
+  changes nothing and a replay cannot close a newly arrived claim.
+# Synthetic functional fixture, not a benchmark. A credential explicitly carries events:multi.
+principals:
+  deploy: {id: deploy-hook, type: service, tenants: [acme], partitions: [ch-atlas*], capabilities: ["events:multi"], sources: [slack, ci], authorities: [HUMAN, HOOK]}
+  observer: {id: deploy-observer, type: service, tenants: [acme], partitions: [ch-atlas*], sources: [ci], authorities: [HOOK]}
 server:
   env:
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
     MEMORY_EVENTS_ENABLED: "true"
   config:
     embedder: gemma
     facts: "false"
     eventsEnabled: "true"
+    identity: credential
 steps:
   - remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The payments service deploys from the release-seven branch.", subject: payments service, predicate: deployed-from, object: release-seven}
+    save: {engineering: data.id}
   - remember: {scope: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Heads up: the payments service now deploys from the release-seven branch.", subject: payments service, predicate: deployed-from, object: release-seven}
-  - event: {scope: ch-atlas-eng, namespace: acme, source: ci, subject: payments service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK, reference: deploy-ent17}
+    save: {announcement: data.id}
+  - as: observer
+    request: {method: POST, path: /api/v1/events/preview, body: {scopes: [ch-atlas-eng, ch-atlas], namespace: acme, source: ci, subject: payments service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK}}
+    expect: {status: 403}
+  - request:
+      method: POST
+      path: /api/v1/events/preview
+      body: {scopes: [ch-atlas-eng, ch-atlas], namespace: acme, source: ci, subject: payments service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK, reference: deploy-ent17}
     expect:
-      fields: {message: "closed 1 claims"}
+      status: 200
+      fields: {data.total: "2"}
+      count: {data.partitions: 2}
+    save: {preview: data.previewId}
+  - get: {scope: ch-atlas-eng, namespace: acme, id: "${engineering}"}
+    expect:
+      fields: {data.validTo: <absent>}
+  - get: {scope: ch-atlas, namespace: acme, id: "${announcement}"}
+    expect:
+      fields: {data.validTo: <absent>}
+  - request: {method: POST, path: /api/v1/events/apply, body: {namespace: acme, previewId: "${preview}"}}
+    expect:
+      status: 200
+      fields: {data.total: "2"}
   - recall: {scope: ch-atlas-eng, namespace: acme, query: "Which branch does the payments service deploy from?", limit: 5}
     expect:
       excludes: ["release-seven"]
-  - note: "the same stale claim in #atlas"
-    recall: {scope: ch-atlas, namespace: acme, query: "Which branch does the payments service deploy from?", limit: 5}
+  - recall: {scope: ch-atlas, namespace: acme, query: "Which branch does the payments service deploy from?", limit: 5}
     expect:
       excludes: ["release-seven"]
+  - request: {method: POST, path: /api/v1/events/apply, body: {namespace: acme, previewId: "${preview}"}}
+    expect: {status: 409}

@@ -1288,6 +1288,10 @@ class AgentIsolationConformanceTest {
             "SecuredMemoryStore.applyEvent(Principal,MemoryScope,InvalidationEvent)",
             (x, who) -> unlessDenied(() -> x.memory.secured().applyEvent(who, JORDAN, event()))));
     f.add(
+        cell(
+            "SecuredMemoryStore.previewEvent(Principal,MemoryScope,InvalidationEvent)",
+            (x, who) -> unlessDenied(() -> x.memory.secured().previewEvent(who, JORDAN, event()))));
+    f.add(
         userCell(
             "SecuredMemoryStore.erase(Principal,MemoryScope,String,Instant,boolean)",
             (x, who) ->

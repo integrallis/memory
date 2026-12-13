@@ -258,6 +258,26 @@ class RoutePrincipalConformanceTest {
     allowed.put(
         "no-principal MemoryStore#segments()Ljava/util/List; at ForgetController#partitionsOf#1",
         partitionsOf);
+    var eventPartitions =
+        "multi-partition event preview (#461) enumerates tenant partition ids only; every selected"
+            + " partition passes RequestIdentity.principal and the secured event preview before any"
+            + " records are reported. Wildcard excludes inaccessible partitions without naming them";
+    allowed.put(
+        "no-principal Memory#engine()Lcore/MemoryStore; at MultiEventController#callers#1",
+        eventPartitions);
+    allowed.put(
+        "no-principal MemoryStore#segments()Ljava/util/List; at MultiEventController#callers#1",
+        eventPartitions);
+    allowed.put(
+        "no-principal Memory#previewEvent(Ljava/util/Map;Lapi/temporal/InvalidationEvent;)Lapi/temporal/EventPreview; at MultiEventController#preview#1",
+        "the map carries a RequestIdentity.principal for every selected partition (#461); the"
+            + " facade checks each through SecuredMemoryStore.previewEvent, including record WRITE"
+            + " permission, read-only attachments and agent isolation. No caller is omitted");
+    allowed.put(
+        "unchecked-twin Memory#applyEvent(Ljava/util/Map;Lapi/temporal/EventPreview;)Ljava/util/Map; at MultiEventController#apply#1",
+        "the map carries freshly resolved RequestIdentity principals for exactly the partitions"
+            + " of a host-retained, caller-bound preview (#461). The facade preflights every"
+            + " principal and state under one write lock before closing any claim");
     allowed.put(
         "no-principal Memory#engine()Lcore/MemoryStore; at MemoryApiController#quotaBeforeDuplicates#1",
         "quota accounting only, after principal-taking admission returned an exact duplicate;"
