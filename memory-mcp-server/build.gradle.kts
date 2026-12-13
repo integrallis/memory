@@ -1,6 +1,6 @@
 // memory-mcp-server — the memory-mcp tool catalog and projection resources bound to the official
-// MCP Java SDK (io.modelcontextprotocol.sdk:mcp, MIT) as a runnable server (#46). memory-mcp stays
-// SDK-free; the SDK enters here and nowhere below.
+// MCP Java SDK (io.modelcontextprotocol.sdk:mcp, MIT) as a runnable server (#46). memory-mcp also
+// uses the SDK for its legacy stdio entry point; neither binding introduces it into the core.
 //
 // Transports: stdio here (McpMemoryServerMain). The same McpMemoryServer also builds on the SDK's
 // Streamable HTTP transport; memory-server mounts it (HttpServletStreamableServerTransportProvider)

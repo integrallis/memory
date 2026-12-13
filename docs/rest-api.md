@@ -636,7 +636,9 @@ Every tool call passes the same checks as `POST /api/v1/memories/tools/{name}` (
 an argument the tool does not declare is refused naming it, a credential that may not write with
 the `AGENT_TOOL` authority may not call the catalog, and the `userId` and `agentId` a call names
 must be within the credential. Over MCP a refused call answers in the tool's channel (`isError`,
-with `Not permitted: ...` or `Cannot do that: ...`) where REST answers 403 or 400. A call naming a
+with `Not permitted: ...` or `Cannot do that: ...`) where REST answers 403 or 400. Rejected writes,
+including a stale erasure epoch, also set `isError: true` and retain their `Not stored: ...`
+explanation. A call naming a
 `userId` other than the connection's is refused the same way, and an agent credential always acts
 as its own agent. Resources are the connection's projection (`memory://<tenant>/<user>/<path>`),
 and the listing follows writes.

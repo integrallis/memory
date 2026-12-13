@@ -16,7 +16,6 @@
 package com.integrallis.memory.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.security.Principal;
@@ -100,16 +99,25 @@ class GuardedMemoryToolsTest {
         "alias");
   }
 
-  static MemoryToolSpec tool(GuardedMemoryTools tools, String name) {
-    return tools.specs().stream()
-        .filter(spec -> spec.name().equals(name))
-        .findFirst()
-        .orElseThrow();
+  private static com.integrallis.memory.facade.Memory hostMemory() {
+    return com.integrallis.memory.facade.Memory.builder()
+        .embedder(
+            new com.integrallis.memory.api.inference.Embedder() {
+              public float[] embed(String text) {
+                return new float[] {1, 0};
+              }
+
+              public int dimension() {
+                return 2;
+              }
+            })
+        .build();
   }
 
   @Test
-  void hostBindingSurvivesModelHintsAndCannotBeChangedThroughArguments() {
-    try (var documents = new InMemoryDocumentStore()) {
+  void hostBindingSurvivesModelHintsAndCannotBeChangedThroughArguments() throws Exception {
+    try (var documents = new InMemoryDocumentStore();
+        var memory = hostMemory()) {
       var journal = new GuardedJournal(documents, POLICIES, CONTRACT);
       var session =
           new GuardedMemorySession(
@@ -121,37 +129,6 @@ class GuardedMemoryToolsTest {
               "catalog",
               DB,
               StructuredCodec::encode);
-      assertThat(
-              tool(tools, "cantor_guarded_ingest")
-                  .call(Map.of("events", List.of(event("db-1", "db"), event("web-1", "web")))))
-          .contains("accepted");
-      var result =
-          StructuredCodec.decode(
-              tool(tools, "cantor_guarded_retrieve").call(Map.of("query", query())));
-      assertThat(result.get("hits")).isEqualTo(List.of("db-1"));
-      assertThat(tools.specs())
-          .extracting(MemoryToolSpec::name)
-          .doesNotContain("cantor_guarded_snapshot");
-      assertThat(tools.auditSpecs().getFirst().call(Map.of())).contains("web-1");
-      var forged = new LinkedHashMap<>(query());
-      forged.put("resource", WEB.asData());
-      assertThatThrownBy(() -> tool(tools, "cantor_guarded_retrieve").call(Map.of("query", forged)))
-          .isInstanceOf(IllegalArgumentException.class);
-      assertThatThrownBy(
-              () ->
-                  tool(tools, "cantor_guarded_retrieve")
-                      .call(Map.of("query", query(), "principal", "reviewer")))
-          .isInstanceOf(IllegalArgumentException.class);
-      var pending = event("pending", "db");
-      pending.remove("temporal_basis");
-      tool(tools, "cantor_guarded_ingest").call(Map.of("events", List.of(pending)));
-      assertThat(tool(tools, "cantor_guarded_retrieve").call(Map.of("query", query())))
-          .contains("needs_review");
-      var resolution = event("resolution", "db");
-      resolution.put("source", "reviewer");
-      resolution.put("pending_ids", List.of("pending"));
-      resolution.put("replacement_ids", List.of());
-      resolution.put("decision", "dismiss");
       var reviewer =
           new GuardedMemoryTools(
               session,
@@ -159,16 +136,57 @@ class GuardedMemoryToolsTest {
               "catalog",
               DB,
               StructuredCodec::encode);
-      assertThat(
-              tool(reviewer, "cantor_guarded_resolve")
-                  .call(Map.of("resolutions", List.of(resolution))))
-          .contains("accepted");
+      try (var client = new McpContractClient(memory, "tenant", "subject", tools.specs());
+          var audit = new McpContractClient(memory, "tenant", "subject", tools.auditSpecs());
+          var review = new McpContractClient(memory, "tenant", "subject", reviewer.specs())) {
+        assertThat(
+                client.success(
+                    "cantor_guarded_ingest",
+                    Map.of("events", List.of(event("db-1", "db"), event("web-1", "web")))))
+            .contains("accepted");
+        var result =
+            StructuredCodec.decode(
+                client.success("cantor_guarded_retrieve", Map.of("query", query())));
+        assertThat(result.get("hits")).isEqualTo(List.of("db-1"));
+        assertThat(client.client().listTools().tools())
+            .extracting(io.modelcontextprotocol.spec.McpSchema.Tool::name)
+            .doesNotContain("cantor_guarded_snapshot");
+        assertThat(audit.success("cantor_guarded_snapshot", Map.of())).contains("web-1");
+        var forged = new LinkedHashMap<>(query());
+        forged.put("resource", WEB.asData());
+        assertThat(client.failure("cantor_guarded_retrieve", Map.of("query", forged)))
+            .containsAnyOf(ToolAnswers.CANNOT, "input validation failed");
+        assertThat(
+                client.failure(
+                    "cantor_guarded_retrieve", Map.of("query", query(), "principal", "reviewer")))
+            .containsAnyOf(ToolAnswers.CANNOT, "input validation failed");
+        assertThat(
+                StructuredCodec.decode(
+                        client.success("cantor_guarded_retrieve", Map.of("query", query())))
+                    .get("hits"))
+            .isEqualTo(List.of("db-1"));
+        var pending = event("pending", "db");
+        pending.remove("temporal_basis");
+        client.success("cantor_guarded_ingest", Map.of("events", List.of(pending)));
+        assertThat(client.success("cantor_guarded_retrieve", Map.of("query", query())))
+            .contains("needs_review");
+        var resolution = event("resolution", "db");
+        resolution.put("source", "reviewer");
+        resolution.put("pending_ids", List.of("pending"));
+        resolution.put("replacement_ids", List.of());
+        resolution.put("decision", "dismiss");
+        assertThat(
+                review.success(
+                    "cantor_guarded_resolve", Map.of("resolutions", List.of(resolution))))
+            .contains("accepted");
+      }
     }
   }
 
   @Test
-  void malformedCallsCannotAppendAndWrongPrincipalCannotRead() {
-    try (var documents = new InMemoryDocumentStore()) {
+  void malformedCallsCannotAppendAndWrongPrincipalCannotRead() throws Exception {
+    try (var documents = new InMemoryDocumentStore();
+        var memory = hostMemory()) {
       var session =
           new GuardedMemorySession(
               MemoryScope.of("tenant", "subject"),
@@ -181,20 +199,6 @@ class GuardedMemoryToolsTest {
               "catalog",
               DB,
               StructuredCodec::encode);
-      for (Object bad :
-          List.of(
-              "text",
-              List.of(),
-              List.of("text"),
-              List.of(Map.of(1, true)),
-              java.util.Collections.nCopies(257, event("a", "db")))) {
-        assertThatThrownBy(() -> tool(tools, "cantor_guarded_ingest").call(Map.of("events", bad)))
-            .isInstanceOf(IllegalArgumentException.class);
-      }
-      assertThatThrownBy(() -> tools.auditSpecs().getFirst().call(Map.of("unexpected", true)))
-          .isInstanceOf(IllegalArgumentException.class);
-      assertThatThrownBy(() -> tool(tools, "cantor_guarded_retrieve").call(Map.of("query", "bad")))
-          .isInstanceOf(IllegalArgumentException.class);
       var stranger =
           new GuardedMemoryTools(
               session,
@@ -202,10 +206,29 @@ class GuardedMemoryToolsTest {
               "catalog",
               DB,
               StructuredCodec::encode);
-      assertThatThrownBy(() -> stranger.auditSpecs().getFirst().call(Map.of()))
-          .isInstanceOf(SecurityException.class);
-      assertThat(session.snapshot(Principal.agent("owner", "tenant", "subject")).get("operations"))
-          .isEqualTo(List.of());
+      try (var client = new McpContractClient(memory, "tenant", "subject", tools.specs());
+          var audit = new McpContractClient(memory, "tenant", "subject", tools.auditSpecs());
+          var denied = new McpContractClient(memory, "tenant", "subject", stranger.auditSpecs())) {
+        for (Object bad :
+            List.of(
+                "text",
+                List.of(),
+                List.of("text"),
+                List.of(Map.of(1, true)),
+                java.util.Collections.nCopies(257, event("a", "db")))) {
+          assertThat(client.failure("cantor_guarded_ingest", Map.of("events", bad)))
+              .containsAnyOf(ToolAnswers.CANNOT, "input validation failed");
+        }
+        assertThat(audit.failure("cantor_guarded_snapshot", Map.of("unexpected", true)))
+            .containsAnyOf(ToolAnswers.CANNOT, "input validation failed");
+        assertThat(client.failure("cantor_guarded_retrieve", Map.of("query", "bad")))
+            .containsAnyOf(ToolAnswers.CANNOT, "input validation failed");
+        assertThat(denied.failure("cantor_guarded_snapshot", Map.of()))
+            .isEqualTo(ToolAnswers.FAILED);
+        assertThat(
+                session.snapshot(Principal.agent("owner", "tenant", "subject")).get("operations"))
+            .isEqualTo(List.of());
+      }
     }
   }
 }

@@ -34,6 +34,18 @@ class McpUndeclaredArgumentsTest {
   }
 
   @Test
+  void aRejectedAdmissionIsAnErrorWithoutChangingItsExplanation() {
+    var answer = "Not stored: the admission policy refused this claim";
+    var result =
+        McpMemoryServer.callTool(
+            new MemoryToolSpec("memory_store", "store", List.of(), args -> answer),
+            Map.of(),
+            "jordan");
+    assertThat(result.isError()).isTrue();
+    assertThat(text(result)).isEqualTo(answer);
+  }
+
+  @Test
   void anUndeclaredArgumentReachesTheToolSoItCanBeRefused() throws Exception {
     var spec =
         new MemoryToolSpec(

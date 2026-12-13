@@ -18,6 +18,8 @@ package com.integrallis.memory.server;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.integrallis.memory.api.model.MemoryScope;
+import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
 import com.integrallis.memory.mcp.MemoryResources;
 import com.integrallis.memory.mcp.server.McpMemoryServerMain;
@@ -1035,6 +1037,39 @@ class McpHttpEndpointTest {
       total += ((Map<?, ?>) held.get(transport)).size();
     }
     return total;
+  }
+
+  @Test
+  void aWriteDerivedBeforeErasureIsAnHttpToolErrorWithItsExplanation() {
+    var scope = MemoryScope.of("acme", "epoch-probe");
+    var memory = asserted.getBean(Memory.class);
+    try (var client = connect(asserted, TOKEN, "?namespace=acme&userId=epoch-probe")) {
+      var stored =
+          call(
+              client,
+              "memory_store",
+              "text",
+              "The probe holds the vault key.",
+              "userId",
+              "epoch-probe");
+      assertThat(stored.isError()).as(text(stored)).isFalse();
+      var epoch = memory.engine().erasureEpoch(scope);
+      memory.erase(Principal.user("epoch-probe", "acme"), scope, "mcp-http-erasure");
+
+      var rejected =
+          call(
+              client,
+              "memory_store",
+              "text",
+              "Decided, because the probe holds the vault key.",
+              "userId",
+              "epoch-probe",
+              "readEpoch",
+              String.valueOf(epoch));
+      assertThat(rejected.isError()).as(text(rejected)).isTrue();
+      assertThat(text(rejected)).startsWith("Not stored: ").containsIgnoringCase("erased");
+      assertThat(memory.engine().records(scope)).isEmpty();
+    }
   }
 
   @Test
