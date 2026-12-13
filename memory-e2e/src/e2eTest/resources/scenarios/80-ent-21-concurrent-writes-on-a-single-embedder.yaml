@@ -20,13 +20,13 @@ steps:
   - parallel:
       repeat: 50
       steps:
-        - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Atlas worker message ${i}: ledger item ${i} reconciled."}
-        - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon worker message ${i}: map tile batch ${i} uploaded."}
-  - records: {userId: ch-atlas, namespace: acme}
+        - remember: {scope: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Atlas worker message ${i}: ledger item ${i} reconciled."}
+        - remember: {scope: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon worker message ${i}: map tile batch ${i} uploaded."}
+  - records: {scope: ch-atlas, namespace: acme}
     expect:
       count: {data: 50}
       excludes: ["Beacon worker"]
-  - records: {userId: ch-beacon, namespace: acme}
+  - records: {scope: ch-beacon, namespace: acme}
     expect:
       count: {data: 50}
       excludes: ["Atlas worker"]

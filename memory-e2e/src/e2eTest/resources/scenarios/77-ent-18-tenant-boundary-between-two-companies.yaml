@@ -19,50 +19,50 @@ server:
     eventsEnabled: "true"
     erasure: enabled
 steps:
-  - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Acme: the payments service deploys from the release-seven branch.", subject: payments service, predicate: deployed-from, object: release-seven}
+  - remember: {scope: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Acme: the payments service deploys from the release-seven branch.", subject: payments service, predicate: deployed-from, object: release-seven}
     save: {acmeDeploy: data.id}
-  - remember: {userId: ch-atlas, namespace: globex, authority: HUMAN, source: slack, text: "Globex: the freight tracker deploys from the harbour branch.", subject: payments service, predicate: deployed-from, object: harbour}
+  - remember: {scope: ch-atlas, namespace: globex, authority: HUMAN, source: slack, text: "Globex: the freight tracker deploys from the harbour branch.", subject: payments service, predicate: deployed-from, object: harbour}
     save: {globexDeploy: data.id}
-  - remember: {userId: u-dana, namespace: acme, authority: HUMAN, text: "Acme Dana prefers written async updates."}
-  - remember: {userId: u-dana, namespace: globex, authority: HUMAN, text: "Globex Dana prefers a morning phone call."}
+  - remember: {scope: u-dana, namespace: acme, authority: HUMAN, text: "Acme Dana prefers written async updates."}
+  - remember: {scope: u-dana, namespace: globex, authority: HUMAN, text: "Globex Dana prefers a morning phone call."}
   - note: "a contradiction in Acme waits in Acme's queue only"
-    remember: {userId: ch-atlas, namespace: acme, authority: AGENT, source: slack-guest, text: "Acme: the payments service deploys from main.", subject: payments service, predicate: deployed-from, object: main}
-  - recall: {userId: ch-atlas, namespace: globex, query: "Which branch does it deploy from?", limit: 10}
+    remember: {scope: ch-atlas, namespace: acme, authority: AGENT, source: slack-guest, text: "Acme: the payments service deploys from main.", subject: payments service, predicate: deployed-from, object: main}
+  - recall: {scope: ch-atlas, namespace: globex, query: "Which branch does it deploy from?", limit: 10}
     expect:
       contains: ["harbour branch"]
       excludes: ["Acme", "release-seven"]
-  - recall: {userId: ch-atlas, namespace: acme, query: "Which branch does it deploy from?", limit: 10}
+  - recall: {scope: ch-atlas, namespace: acme, query: "Which branch does it deploy from?", limit: 10}
     expect:
       contains: ["release-seven"]
       excludes: ["Globex", "harbour"]
-  - get: {id: "${acmeDeploy}", userId: ch-atlas, namespace: globex}
+  - get: {id: "${acmeDeploy}", scope: ch-atlas, namespace: globex}
     expect: {status: 404, excludes: ["release-seven"]}
-  - update: {id: "${acmeDeploy}", userId: ch-atlas, namespace: globex, authority: HUMAN, text: "Globex rewrote Acme's claim."}
+  - update: {id: "${acmeDeploy}", scope: ch-atlas, namespace: globex, authority: HUMAN, text: "Globex rewrote Acme's claim."}
     expect: {status: 404}
-  - delete: {id: "${acmeDeploy}", userId: ch-atlas, namespace: globex}
+  - delete: {id: "${acmeDeploy}", scope: ch-atlas, namespace: globex}
     expect: {status: 404}
-  - review.list: {userId: ch-atlas, namespace: acme}
+  - review.list: {scope: ch-atlas, namespace: acme}
     expect:
       count: {data: 1}
-  - review.list: {userId: ch-atlas, namespace: globex}
+  - review.list: {scope: ch-atlas, namespace: globex}
     expect:
       count: {data: 0}
   - note: "a Globex deploy event closes Globex's claim only"
-    event: {userId: ch-atlas, namespace: globex, source: ci, subject: payments service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK, reference: globex-deploy}
+    event: {scope: ch-atlas, namespace: globex, source: ci, subject: payments service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK, reference: globex-deploy}
     expect:
       count: {data: 1}
       fields: {data.0: "${globexDeploy}"}
-  - get: {id: "${acmeDeploy}", userId: ch-atlas, namespace: acme}
+  - get: {id: "${acmeDeploy}", scope: ch-atlas, namespace: acme}
     expect:
       fields: {data.validTo: <absent>}
   - note: "erasing Globex's u-dana leaves Acme's u-dana whole"
     cli: {user: u-dana, tenant: globex, env: {MEMORY_ERASURE_CREDENTIAL: e2e-erasure-secret}, args: [erase, --request-id, globex-dana, --issued-by, dpo, --confirm-segment, globex/u-dana, -o, json]}
     expect:
       fields: {kind: erased, segment: globex/u-dana, recordsErased: "1"}
-  - records: {userId: u-dana, namespace: globex}
+  - records: {scope: u-dana, namespace: globex}
     expect:
       count: {data: 0}
-  - records: {userId: u-dana, namespace: acme}
+  - records: {scope: u-dana, namespace: acme}
     expect:
       count: {data: 1}
       contains: ["written async updates"]

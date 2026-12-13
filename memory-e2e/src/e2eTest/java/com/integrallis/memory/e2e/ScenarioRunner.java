@@ -676,9 +676,15 @@ final class ScenarioRunner {
     return copy;
   }
 
-  private static String query(JsonNode args, String... names) {
+  /** Sends identity aliases verbatim on partition routes, including conflicting values. */
+  static String query(JsonNode args, String... names) {
+    var selected = new java.util.LinkedHashSet<>(List.of(names));
+    if (selected.contains("userId")) {
+      selected.add("scope");
+      selected.add("actingFor");
+    }
     var params = new java.util.LinkedHashMap<String, String>();
-    for (var name : names) {
+    for (var name : selected) {
       var value = args.get(name);
       if (value != null && !value.isNull()) {
         params.put(name, value.asText());

@@ -12,27 +12,27 @@ steps:
   - request:
       method: POST
       path: /api/v1/sessions/thread-a/messages
-      body: {userId: u-dana, namespace: acme, agentId: dana-copilot, role: user, content: "I prefer written async updates and no meetings before ten."}
+      body: {scope: u-dana, namespace: acme, agentId: dana-copilot, role: user, content: "I prefer written async updates and no meetings before ten."}
     expect: {status: 201}
   - request:
       method: POST
       path: /api/v1/sessions/thread-a/messages
-      body: {userId: u-dana, namespace: acme, agentId: dana-copilot, role: user, content: "I am taking over the ledger migration from Raj."}
+      body: {scope: u-dana, namespace: acme, agentId: dana-copilot, role: user, content: "I am taking over the ledger migration from Raj."}
     expect: {status: 201}
-  - request: {method: POST, path: "/api/v1/sessions/thread-a/promote?userId=u-dana&namespace=acme&agentId=dana-copilot"}
+  - request: {method: POST, path: "/api/v1/sessions/thread-a/promote?scope=u-dana&namespace=acme&agentId=dana-copilot"}
     expect:
       fields: {data.promoted: "2"}
   - note: "the first thread ends"
-    request: {method: DELETE, path: "/api/v1/sessions/thread-a?userId=u-dana&namespace=acme&agentId=dana-copilot"}
+    request: {method: DELETE, path: "/api/v1/sessions/thread-a?scope=u-dana&namespace=acme&agentId=dana-copilot"}
   - note: "a new thread, the next day"
     request:
       method: POST
       path: /api/v1/sessions/thread-b/messages
-      body: {userId: u-dana, namespace: acme, agentId: dana-copilot, role: user, content: "Can you draft my weekly update?"}
+      body: {scope: u-dana, namespace: acme, agentId: dana-copilot, role: user, content: "Can you draft my weekly update?"}
     expect: {status: 201}
-  - recall: {userId: u-dana, namespace: acme, agentId: dana-copilot, query: "How does Dana like to be updated?", limit: 3}
+  - recall: {scope: u-dana, namespace: acme, agentId: dana-copilot, query: "How does Dana like to be updated?", limit: 3}
     expect:
       top: {k: 3, text: "written async updates"}
-  - recall: {userId: u-dana, namespace: acme, agentId: dana-copilot, query: "What is Dana working on?", limit: 3}
+  - recall: {scope: u-dana, namespace: acme, agentId: dana-copilot, query: "What is Dana working on?", limit: 3}
     expect:
       top: {k: 3, text: "ledger migration"}

@@ -1,10 +1,10 @@
 # Enterprise scenarios: a Slack-like workspace on memory-server
 
-Status: **built and run.** The catalogue (section 2) was written first, with a prediction per
-scenario from reading the code, cited as `path:line` (line numbers as of `origin/main` at
-`65139a03`). Each scenario is now a test, and section 3 records what happened when it ran against
-the real bootJar beside what was predicted. A scenario that fails because the product lacks
-something carries `expectedToFail:` with the issue that describes the gap.
+Status: **built and run.** Section 1 describes the current identity mapping. The catalogue in
+section 2 preserves the original predictions at `65139a03`; its `path:line` citations and gap
+statements describe that revision, not the current API. Section 3 records that first run and
+subsequent fixes. The YAML files are the executable acceptance tests: a remaining product gap
+carries `expectedToFail:` with its issue, and must still fail for the specified reason.
 
 **The fixtures are synthetic functional fixtures, not a benchmark.** The company, its people,
 channels and messages below are invented to exercise one product behaviour each. They measure
@@ -19,9 +19,11 @@ one boots the real `memory-server` bootJar as its own process (`RunningServer`),
 through the server environment, asserts `/api/v1/config`, and drives the server over HTTP
 (`ServerClient`) the way a Slack ingestion connector and the agents reading memory would.
 
-The actors are expressed per step through the fields every REST route already takes: `userId` (the
-segment), `namespace` (the tenant), `agentId` (an agent acting for that segment), `source` (the
-ingestion source that trust is keyed on) and `authority` (the write authority). The existing step
+The actors are expressed through `as: <actor>` (the scenario's credential), `scope` (the
+partition), `namespace` (the tenant), and, for a service representing a person, `actingFor`.
+`agentId` selects an allowed agent, `source` names the ingestion source, and `authority` names the
+write authority. Scenarios without `principals` use asserted identity and exercise partition
+behaviour only; they do not establish authenticated membership. The existing step
 kinds cover almost every step: `remember`, `recall`, `get`, `update`, `delete`, `records`,
 `history`, `review.list`, `review.resolve`, `event`, `request` (any route: sessions, attachments),
 `cli` (erasure), `restart`, `config`. Two things were added to the harness, each with its own
@@ -46,8 +48,7 @@ test:
   - `status` may be a list, for a race whose symptoms answer more than one status (ent-21).
   - Every other expectation the request failed must be one the marker lists in `alsoFailing`
     (statement texts). Otherwise the run is a broken scenario, so a gap cannot hide a second,
-    unexpected failure. ent-03 lists the leaked text it also finds; ent-15 lists the record it
-    could not preview.
+    unexpected failure. ent-02 lists the missing top result as well as the refused status.
   - Failing anywhere else, or at K for another cause, is a broken scenario.
   - A step that aborts is a harness error, not a skip.
   - Passing fails the build with "remove expectedToFail, #N is fixed".
@@ -67,62 +68,56 @@ stands as the finding.
 
 ## 1. The mapping
 
-### What the REST surface gives a connector to work with
+### Caller, partition and speaker are separate
 
-Read before mapping anything, because it decides the whole picture:
+The REST partition is `(namespace, scope)`. `scope` names a channel, DM, project or personal
+partition; it does not authenticate the caller. `userId` remains a compatibility alias for
+`scope` on partition routes. Sending both with different values is a 400, as are repeated
+identity keys. The same rules apply to bodies and query parameters
+([IdentityFields](../memory-server/src/main/java/com/integrallis/memory/server/access/IdentityFields.java)).
 
-- **Every REST route's segment is `(namespace, userId)`.** `MemoryApiController.java:1283-1290`
-  (`scopeFor`) builds `MemoryScope.of(tenant, userId)` for writes, narrowed by `agentId` and
-  `sessionId`; search uses `MemoryScope.of(tenant, request.userId())`
-  (`MemoryApiController.java:732`); get, update and delete read only that segment (`findOwn`,
-  `MemoryApiController.java:1164-1169`); review (`ReviewController.java:82`, `:103`), sessions
-  (`SessionController.java:265`), events (`EventController.java:123`) and forget
-  (`ForgetController.java` preview and apply) do the same. A segment is `(tenantId, scopeId)`
-  (`MemoryScope.java:25-35`, `:78-80`); the model's own javadoc says `scopeId` "is normally the end
-  user; for a team of agents working together it may be a project or fleet"
-  (`MemoryScope.java:32-33`).
-- **So a channel, a DM or a project becomes a segment by the connector sending its id as
-  `userId`.** Nothing in the server objects: `userId` is any non-blank string without control
-  characters (`MemoryScope.java:99-112`).
-- **The caller's identity is asserted by the request, not authenticated.** The server has one
-  bearer token (`ApiAccess.java:30-101`, `ApiTokens.java`), and whoever holds it may name any
-  `userId`, `namespace`, `agentId`, `source` and `authority`. The principal is built from those
-  fields (`MemoryApiController.java:1272-1276`: `Principal.user(userId, tenant)` or
-  `Principal.agent(agentId, tenant, userId)`, the latter acting for whatever `userId` the request
-  named). `Principal`'s javadoc expects a JWT or Spring Security identity to be mapped onto it at the
-  adapter layer (`Principal.java:24-26`); memory-server has no such mapping.
-- **Attachments only narrow.** `Attachments.java:30-33`: "An attachment only ever narrows". The one
-  thing an attachment does is refuse writes by a principal attached read-only
-  (`SecuredMemoryStore.java:389-394`, `Memory.java:950`, `:1322`, `:1512`). An attachment never lets
-  a principal read a segment it could not read before, and no REST route lets a caller name a
-  segment other than its own `userId` anyway.
-- **Visibility is not settable over REST.** `Visibility` has `PRIVATE`, `SEGMENT`, `TENANT`,
-  `SHARED` (`Visibility.java:24-32`), and the evaluator honours each
-  (`PolicyAccessEvaluator.java:48-66`). Every record the server writes carries
-  `AccessPolicy.defaults()`, which is `SEGMENT` (`AccessPolicy.java:41-42`;
-  `MemoryRecord.java:142`); the only main-code callers of `withVisibility` are the demos
-  (`demos/workbench/.../MemoryRig.java:240`, `demos/.../WorkbenchScenarios.java:253`), and
-  `tools/reachability/allowlist.txt:238` lists `AccessPolicy#withVisibility` as unreachable debt.
-- **Multi-scope "team" recall exists only in memory-core.** `MemoryStore.recall(List<MemoryScope>,
-  ...)` (`MemoryStore.java:4894-4941`, #388) has no caller in memory-security, memory-facade or
-  memory-server: `SecuredMemoryStore` has three single-scope `recall`s (`:412`, `:432`, `:448`) and
-  `Memory` three (`Memory.java:283`, `:298`, `:311`). It also does no access check of its own.
-- **Clearance is never set over REST.** `Principal.user` and `Principal.agent` both carry
-  `Sensitivity.INTERNAL` (`Principal.java:50-58`). Sensitivity is raised only by the PII protector,
-  which the server runs with its defaults: `RegexPiiProtector`, `PiiHandling.ANNOTATE`
-  (`Memory.java:2021-2022`; nothing in memory-server overrides them). ANNOTATE makes any record with
-  a finding `CONFIDENTIAL` (`SecuredMemoryStore.java:816-818`), and only a USER principal who is the
-  segment's subject is exempt from clearance (`PolicyAccessEvaluator.java:53-56`).
-- **Trust is keyed on the request's `source`**, defaulting to `userId` when absent
-  (`MemoryApiController.java:180-186`), mapped by `memory.server.trust.authoritative|corroborated|
-  untrusted` (`application.yml:235-244`) with keys `tenant/source` or bare `source`
-  (`TrustPolicy.java:94-122`); unnamed sources are `REPORTED`. A candidate retires an incumbent
-  only if its trust is at least the incumbent's (`MemoryStore.java:2189-2193`, applied at
-  `:5309-5313`), then only if the write policy lets its authority supersede (`:5315-5317`).
-- **Supersession needs a claim key.** Contradiction detection works on `(subject, predicate)`,
-  which a write states (`subject`, `predicate`, `object` on `POST /api/v1/memories`, #193) or fact
-  extraction produces. Extraction is off by default (`application.yml:188`, `MEMORY_FACTS:false`)
-  and, when on, runs a local Qwen3.5 4B (`application.yml:211`).
+With `memory.server.auth=principals`, the bearer credential identifies the caller and bounds its
+tenants, partitions, agents, sources and authorities. A request cannot choose a different caller
+by changing `scope`. Membership then decides whether the effective principal may read or write
+that partition: a reader cannot write, and a non-member cannot read. The default bootstrap-token
+mode still trusts the request's asserted identity; configuring `scope` alone does not turn on
+authentication or membership enforcement
+([RequestIdentity](../memory-server/src/main/java/com/integrallis/memory/server/access/RequestIdentity.java),
+[credential identity contract](../docs/proposals/credential-identity.md)).
+
+A service connector represents a speaker with `actingFor`, bounded by the credential's `actsFor`
+allowlist. Membership checks the represented person. The explicit `ingest` capability permits
+attributing an ingested message to a non-member, but grants no reads and its response exposes no
+partition data. Ordinary user and agent credentials cannot supply `actingFor`. Writes and
+session turns receive server-stamped author attribution; the connector cannot set a memory's
+author by supplying an `author` write field. `author` on a forget preview is a selector, not an
+identity claim.
+
+For example, a connector can send this body with its service token; ent-15 exercises the same
+separation of caller, speaker and partition:
+
+```json
+{
+  "namespace": "acme",
+  "scope": "ch-atlas-eng",
+  "actingFor": "dana",
+  "source": "slack",
+  "authority": "HUMAN",
+  "memoryType": "semantic",
+  "text": "Dana: the ledger cutover happens on a weekend."
+}
+```
+
+The credential is the connector, `dana` is the speaker, and `ch-atlas-eng` is the partition.
+The connector must be configured to reach this tenant and partition, represent Dana, and use
+this source and authority. The scenario supplies those bindings in its `principals` fixture.
+An authenticated reader uses its own credential and `scope: ch-atlas-eng`; it does not repeat
+its principal id in a `userId` field.
+
+Attachments are an intentional exception to the alias rule: on `/api/v1/attachments`, `userId`
+identifies the attached principal and `scope` already identifies its partition. The restart
+scenario retains those two different fields. Attachments only narrow access; they do not replace
+membership.
 
 ### The invented company
 
@@ -166,55 +161,36 @@ to agents (ent-11), and every unrelated scenario would inherit that.
 
 ### Slack concept to model
 
-| Slack concept | Model construct | Over REST | Fit |
-|---|---|---|---|
-| Workspace | tenant | `namespace: acme` | **Fits.** Tenant is the structural wall: `requireTenant` (`SecuredMemoryStore.java:830-835`) and the evaluator's tenant check (`PolicyAccessEvaluator.java:49-51`). |
-| Public channel | segment `(acme, ch-atlas)` | connector sends `userId: ch-atlas` | **Fits as a partition.** Recall, review, events and erasure are all per segment. |
-| Private channel | segment `(acme, ch-leadership)` | as above | **Partition yes, access no.** The server has no membership list: whoever names `ch-leadership` reads it (see the identity rows). |
-| DM | segment `(acme, dm-dana-raj)` | as above | Same as a private channel. |
-| Thread | session within the channel segment | `sessionId` on `remember`; `POST /api/v1/sessions/{thread}/messages` with `userId: ch-...` | **Partly.** A session turn has `role` and `content` only (`SessionMessageRequest.java`); the speaker is lost unless written into the text. `TurnExtractor` promotes each turn verbatim as an `episodic` memory (`TurnExtractor.java:49-63`). |
-| Message edit | supersession | `PUT /api/v1/memories/{type}/{id}` | **Fits.** Old version closed, history kept. |
-| Message delete | retraction | `DELETE /api/v1/memories/{type}/{id}` | **Fits for "no longer true"; not erasure.** The text stays in history (`ErasureController.java` class javadoc). |
-| Project / team | none first-class | either a project segment the connector writes twice into, or N channel recalls merged client-side | **Gap.** The model's answer is team recall over several scopes (#388, `MemoryStore.java:4904`), unreachable from facade and server. |
-| Company-wide announcement | `Visibility.TENANT` | not expressible; a `ch-general` segment instead | **Gap.** `TENANT` visibility exists and is enforced, but no REST field sets it. |
-| Person / stakeholder | person segment `(acme, u-dana)`; `Principal.user("u-dana")` when Dana herself asks | `userId: u-dana` | **Fits** for a person's own preferences, notes and assistant sessions. |
-| Speaker of a message in a shared channel | none | `entities: [dana]`, `source`, or a text prefix | **Gap.** A record carries the segment and an optional agent; there is no author field. `entities` filtering is a post-retrieval trim (`MemoryApiController.java:766-777`, marked KNOWN LIMITATION there). |
-| Role (manager vs engineer) | none | `authority` per write (all people are `HUMAN`); trust per `source`; per-segment write policy (`memory.server.admission.policy.scopes`, `WritePolicies.java:55-80`) | **Only by repurposing.** Role precedence is expressible only by giving each speaker their own `source` (e.g. `slack:priya` authoritative), which the trust docs define as the ingestion path, not the writer (`application.yml:236-241`). See ent-06 and ent-08. |
-| Bot / agent | `Principal.agent(agentId, tenant, segment)` | `agentId` beside `userId` | **Fits within a segment.** `agent-private` and grants `reader>owner:cap` (`IsolationPolicy.java:34-81`, `AgentGrant.java:26`) isolate agents from each other; enforced in `SecuredMemoryStore.isolate` (`:242-299`). |
-| External guest | none | an `agentId` acting for the shared channel, plus an `untrusted` source; a read-only attachment to stop writes | **Partly.** Writes can be refused (attachment keys on `tenant + id`, type-agnostic, `Attachments.java:128-130`) or demoted (untrusted source). Reads cannot be limited: the guest's agent can act for any segment the request names. |
-| A second company | second tenant `globex` | `namespace: globex` | **Partition yes, credential no.** Data never crosses, but the same token reaches both tenants. |
-| Authentication of a person | none | one server token | **Gap.** Every row above that says "access" depends on the connector never naming a segment its user should not reach. |
-| Deploy / merge | invalidation event | `POST /api/v1/events` (`EventController.java`) | **Fits per segment.** One event closes matching claims in the one segment it names (`EventController.java:123`). |
-| Offboarding / DSAR | segment erasure; scoped forget | `POST /api/v1/admin/erasure` (CLI `memory erase`); `POST /api/v1/memories/forget/*` | **Fits for a person's own segment.** No erasure or forget by author across shared segments: erasure is whole-segment (`ErasureController.java:67-72`), forget selects `type`, `predicate`, `from`, `to` only (`ForgetController.java:66-67`). |
+| Slack concept | Current mapping | Coverage or remaining limit |
+|---|---|---|
+| Workspace | Tenant in `namespace`; credential tenant allowlist | ent-18 checks partition separation; ent-03 also checks credential refusal across tenants. |
+| Channel or DM | Partition in `scope` | ent-01 checks separation. Private-channel membership is enforced in credential mode (ent-03). |
+| Person's own notes | Personal partition, for example `scope: u-dana` | ent-04/05 distinguish personal continuity from project facts. |
+| Authenticated person or bot | Credential principal; optional permitted `agentId` | ent-03 checks denied reads and a guest's allowed channel. `agent-private` and grants separately control agent isolation (ent-10). |
+| Connector representing a speaker | Service credential plus `actingFor`; server-stamped author | ent-15 distinguishes Dana's and Tom's contributions in one channel. |
+| Thread | Session inside a partition | ent-04 promotes session turns; author attribution is retained on credentialed turns. |
+| Message edit or delete | Supersession or retraction | ent-06/07 preserve history. Retraction is not physical erasure. |
+| Project spanning channels | One recall per partition, merged by the client | One REST recall across several partitions remains #476 (ent-02). |
+| Source trust and role precedence | Source trust is keyed on `source`; authenticated author roles are stamped separately | Role precedence to review remains #464 (ent-08). The approved ladder and review rules in the credential proposal are not implemented by author stamping alone. |
+| External guest | Credential allowlist plus partition membership | ent-03 permits the shared channel and refuses engineering. A read-only attachment can further restrict writes. |
+| Deploy or merge | Invalidation event for the named partition | ent-16; workspace-wide invalidation remains the separate ent-17 finding. |
+| Offboarding | Personal-partition erasure; author-selective forget in shared partitions | ent-14/15. Forget retracts selected memories; record-level byte erasure by author remains #460's S9. |
 
-**Where the model fits:** as a partitioned, bi-temporal, provenance-aware store with one segment per
-channel, DM and person. Partition isolation, supersession, as-of reads, the review queue, trust
-gating, agent isolation, events and erasure all work on a segment.
+### Acceptance for the identity mapping (#457)
 
-**Where it does not:** everything that needs the server to know *who is asking*, or to read
-*across* segments for one question. Membership of private channels and DMs, guest reach, tenant
-credentials, project-wide and person-wide recall, author attribution and author-scoped erasure all
-land on the connector today.
-
-### Mapping gap: the API conflates the person with the partition
-
-The REST API has no way to say "this person, acting in that channel". Every route takes one
-`userId` and uses it twice: as the principal (`Principal.user(userId, tenant)`, or an agent acting
-for `userId`, `MemoryApiController.java:1272-1276`) and as the segment (`MemoryScope.of(tenant,
-userId)`, `:1283-1290`, `:732`). The model itself keeps them apart: `MemoryScope` has a `scopeId`
-that "may be a project or fleet" (`MemoryScope.java:32-33`), `Principal` has its own `id` and an
-`actsFor` set (`Principal.java:38-39`), and `PolicyAccessEvaluator` decides whether one may read the
-other (`PolicyAccessEvaluator.java:48-66`). The REST layer collapses the two into one field.
-
-So a connector that models channels has to abuse `userId`: it sends the channel's id where the API
-asks for a user, and the human who spoke or is asking is not represented in the request at all.
-Every consequence in the rows above follows from that: the server cannot check that the asker
-belongs to the channel (ent-03), cannot record who said a message (ent-15), and cannot read a
-person's segment and a channel's segment for one question (ent-02). The suite uses this mapping
-because it is the only one the API allows today, and the gap is filed as an issue of its own
-(section 3).
+The enterprise YAML uses `scope` for partitions in bodies and queries, while retaining the
+attachment route's distinct `userId` meaning. ent-03 uses credential actors to check membership;
+ent-15 uses `actingFor` to check author attribution and selective forget. ent-02 also uses
+`scope`, but its `scopes` list still receives the specific 400 required by #476: separating
+identity from partition does not itself implement multi-partition recall. Compatibility of the
+legacy alias and refusal of conflicting identity fields are covered by the server's identity
+conformance tests and dedicated E2E scenarios.
 
 ## 2. The catalogue
+
+**Historical predictions at `65139a03`.** The stories, proposed fields, line citations and gap
+statements below are retained as the pre-implementation record. Use section 1 and the current
+YAML for the implemented identity contract; a prediction here is not a current limitation.
 
 Notation: `ent-NN` is the file `<59+NN>-ent-NN-<name>.yaml`. "Setup" is the server environment. Steps are
 abbreviated; the YAML will carry each actor's fields in full. "Exercises" names the product

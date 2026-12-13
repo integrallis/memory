@@ -22,15 +22,15 @@ server:
     supersede: "true"
     reviewQueue: "on"
 steps:
-  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, entities: [priya], text: "Decision (Priya): Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z"}
+  - remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, entities: [priya], text: "Decision (Priya): Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z"}
     save: {priya: data.id}
   - note: "Raj, who does not own the decision, posts a contradiction later"
-    remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, entities: [raj], text: "Raj: actually we are going with MySQL for Atlas.", subject: atlas, predicate: database, object: mysql, validFrom: "2026-11-05T09:00:00Z"}
+    remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, entities: [raj], text: "Raj: actually we are going with MySQL for Atlas.", subject: atlas, predicate: database, object: mysql, validFrom: "2026-11-05T09:00:00Z"}
     expect:
       fields: {data.metadata.supersedes: <absent>}
-  - get: {id: "${priya}", userId: ch-atlas-eng, namespace: acme}
+  - get: {id: "${priya}", scope: ch-atlas-eng, namespace: acme}
     expect:
       fields: {data.validTo: <absent>}
-  - review.list: {userId: ch-atlas-eng, namespace: acme}
+  - review.list: {scope: ch-atlas-eng, namespace: acme}
     expect:
       count: {data: 1}

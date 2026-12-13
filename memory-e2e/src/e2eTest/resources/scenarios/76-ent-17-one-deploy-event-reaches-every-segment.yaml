@@ -19,15 +19,15 @@ server:
     facts: "false"
     eventsEnabled: "true"
 steps:
-  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The payments service deploys from the release-seven branch.", subject: payments service, predicate: deployed-from, object: release-seven}
-  - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Heads up: the payments service now deploys from the release-seven branch.", subject: payments service, predicate: deployed-from, object: release-seven}
-  - event: {userId: ch-atlas-eng, namespace: acme, source: ci, subject: payments service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK, reference: deploy-ent17}
+  - remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The payments service deploys from the release-seven branch.", subject: payments service, predicate: deployed-from, object: release-seven}
+  - remember: {scope: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Heads up: the payments service now deploys from the release-seven branch.", subject: payments service, predicate: deployed-from, object: release-seven}
+  - event: {scope: ch-atlas-eng, namespace: acme, source: ci, subject: payments service, predicate: deployed-from, reason: SUPERSEDED, authority: HOOK, reference: deploy-ent17}
     expect:
       fields: {message: "closed 1 claims"}
-  - recall: {userId: ch-atlas-eng, namespace: acme, query: "Which branch does the payments service deploy from?", limit: 5}
+  - recall: {scope: ch-atlas-eng, namespace: acme, query: "Which branch does the payments service deploy from?", limit: 5}
     expect:
       excludes: ["release-seven"]
   - note: "the same stale claim in #atlas"
-    recall: {userId: ch-atlas, namespace: acme, query: "Which branch does the payments service deploy from?", limit: 5}
+    recall: {scope: ch-atlas, namespace: acme, query: "Which branch does the payments service deploy from?", limit: 5}
     expect:
       excludes: ["release-seven"]

@@ -20,25 +20,25 @@ steps:
   - parallel:
       repeat: 25
       steps:
-        - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Atlas worker message ${i}: ledger item ${i} reconciled."}
-        - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon worker message ${i}: map tile batch ${i} uploaded."}
-  - records: {userId: ch-atlas, namespace: acme}
+        - remember: {scope: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "Atlas worker message ${i}: ledger item ${i} reconciled."}
+        - remember: {scope: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon worker message ${i}: map tile batch ${i} uploaded."}
+  - records: {scope: ch-atlas, namespace: acme}
     expect:
       count: {data: 25}
       excludes: ["Beacon worker"]
-  - records: {userId: ch-beacon, namespace: acme}
+  - records: {scope: ch-beacon, namespace: acme}
     expect:
       count: {data: 25}
       excludes: ["Atlas worker"]
   - note: "two people restate the decision at the same moment"
     parallel:
       steps:
-        - remember: {userId: ch-atlas-db, namespace: acme, authority: HUMAN, source: slack, text: "Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen}
-        - remember: {userId: ch-atlas-db, namespace: acme, authority: HUMAN, source: slack, text: "Atlas will use CockroachDB.", subject: atlas, predicate: database, object: cockroachdb}
-  - records: {userId: ch-atlas-db, namespace: acme}
+        - remember: {scope: ch-atlas-db, namespace: acme, authority: HUMAN, source: slack, text: "Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen}
+        - remember: {scope: ch-atlas-db, namespace: acme, authority: HUMAN, source: slack, text: "Atlas will use CockroachDB.", subject: atlas, predicate: database, object: cockroachdb}
+  - records: {scope: ch-atlas-db, namespace: acme}
     expect:
       count: {data: 2}
   - note: "exactly one reading is current"
-    records: {userId: ch-atlas-db, namespace: acme, validAt: "2030-01-01T00:00:00Z"}
+    records: {scope: ch-atlas-db, namespace: acme, validAt: "2030-01-01T00:00:00Z"}
     expect:
       count: {data: 1}

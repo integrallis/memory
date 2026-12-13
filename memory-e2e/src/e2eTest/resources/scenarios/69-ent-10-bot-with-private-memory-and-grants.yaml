@@ -15,36 +15,36 @@ server:
     facts: "false"
     isolationPolicy: "requireAgent=false requireSession=false agentPrivate=true grants=atlas-assistant>dana-copilot:1"
 steps:
-  - remember: {userId: u-dana, namespace: acme, agentId: dana-copilot, authority: AGENT, text: "Copilot note: Dana wants the ledger risk register drafted."}
+  - remember: {scope: u-dana, namespace: acme, agentId: dana-copilot, authority: AGENT, text: "Copilot note: Dana wants the ledger risk register drafted."}
     save: {note1: data.id}
-  - remember: {userId: u-dana, namespace: acme, agentId: dana-copilot, authority: AGENT, text: "Copilot note: Dana asked to move the partner call to Thursday."}
-  - remember: {userId: u-dana, namespace: acme, agentId: dana-copilot, authority: AGENT, text: "Copilot note: Dana is preparing her self review."}
-  - remember: {userId: u-dana, namespace: acme, authority: HUMAN, text: "Dana's own note: book the offsite venue."}
+  - remember: {scope: u-dana, namespace: acme, agentId: dana-copilot, authority: AGENT, text: "Copilot note: Dana asked to move the partner call to Thursday."}
+  - remember: {scope: u-dana, namespace: acme, agentId: dana-copilot, authority: AGENT, text: "Copilot note: Dana is preparing her self review."}
+  - remember: {scope: u-dana, namespace: acme, authority: HUMAN, text: "Dana's own note: book the offsite venue."}
   - note: "Dana reads everything in her segment"
-    recall: {userId: u-dana, namespace: acme, query: "Copilot note about Dana", limit: 10}
+    recall: {scope: u-dana, namespace: acme, query: "Copilot note about Dana", limit: 10}
     expect:
       contains: ["risk register", "partner call", "self review", "offsite venue"]
   - note: "the grant lets atlas-assistant read one copilot note per recall, plus Dana's own"
-    recall: {userId: u-dana, namespace: acme, agentId: atlas-assistant, query: "Copilot note about Dana", limit: 10}
+    recall: {scope: u-dana, namespace: acme, agentId: atlas-assistant, query: "Copilot note about Dana", limit: 10}
     expect:
       atMost: {data: 2}
       contains: ["offsite venue", "Copilot note"]
   - note: "triage-bot has no grant"
-    recall: {userId: u-dana, namespace: acme, agentId: triage-bot, query: "Copilot note about Dana", limit: 10}
+    recall: {scope: u-dana, namespace: acme, agentId: triage-bot, query: "Copilot note about Dana", limit: 10}
     expect:
       contains: ["offsite venue"]
       excludes: ["Copilot note"]
   - note: "triage-bot asking for a note by id gets the answer a missing id gets (owner decision, #469 review; supersedes #83's 403)"
-    get: {id: "${note1}", userId: u-dana, namespace: acme, agentId: triage-bot}
+    get: {id: "${note1}", scope: u-dana, namespace: acme, agentId: triage-bot}
     expect: {status: 404, excludes: ["risk register"]}
   - note: "the same answer as for an id that was never stored"
-    get: {id: "mem-00000000-0000-0000-0000-000000000000", userId: u-dana, namespace: acme, agentId: triage-bot}
+    get: {id: "mem-00000000-0000-0000-0000-000000000000", scope: u-dana, namespace: acme, agentId: triage-bot}
     expect: {status: 404}
   - note: "a read grant is not a write grant"
-    update: {id: "${note1}", userId: u-dana, namespace: acme, agentId: atlas-assistant, authority: AGENT, text: "Copilot note: the risk register is cancelled."}
+    update: {id: "${note1}", scope: u-dana, namespace: acme, agentId: atlas-assistant, authority: AGENT, text: "Copilot note: the risk register is cancelled."}
     expect: {status: 403}
-  - delete: {id: "${note1}", userId: u-dana, namespace: acme, agentId: atlas-assistant}
+  - delete: {id: "${note1}", scope: u-dana, namespace: acme, agentId: atlas-assistant}
     expect: {status: 403}
-  - get: {id: "${note1}", userId: u-dana, namespace: acme, agentId: dana-copilot}
+  - get: {id: "${note1}", scope: u-dana, namespace: acme, agentId: dana-copilot}
     expect:
       fields: {data.text: "Copilot note: Dana wants the ledger risk register drafted.", data.metadata.supersededBy: <absent>}
