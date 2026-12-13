@@ -20,9 +20,9 @@ import com.integrallis.memory.security.SecuredMemoryStore;
 /**
  * How a tool's answer says it did not do what was asked, shared by every MCP host of the catalog. A
  * refusal is text the agent can act on, never an exception: {@link #NOT_PERMITTED} when access is
- * denied, {@link #CANNOT} when the call cannot be carried out. A host marks such an answer as an
- * error result ({@link #isRefusal}), so a client reading {@code isError} never takes a denial for
- * success.
+ * denied, {@link #CANNOT} when the call cannot be carried out, and {@link #NOT_STORED} when a write
+ * is rejected. A host marks such an answer as an error result ({@link #isRefusal}), so a client
+ * reading {@code isError} never takes a denial for success.
  */
 public final class ToolAnswers {
 
@@ -32,13 +32,18 @@ public final class ToolAnswers {
   /** The prefix of a refusal for a call that cannot be carried out. */
   public static final String CANNOT = "Cannot do that: ";
 
+  /** A write rejected by admission or by its erasure-epoch precondition. */
+  public static final String NOT_STORED = "Not stored: ";
+
   private static final System.Logger log = System.getLogger(ToolAnswers.class.getName());
 
   private ToolAnswers() {}
 
   /** Whether a tool's answer is a refusal, which a host reports as an error result. */
   public static boolean isRefusal(String answer) {
-    return answer.startsWith(NOT_PERMITTED) || answer.startsWith(CANNOT);
+    return answer.startsWith(NOT_PERMITTED)
+        || answer.startsWith(CANNOT)
+        || answer.startsWith(NOT_STORED);
   }
 
   /** The refusal of a call the caller's access does not allow (#702). */

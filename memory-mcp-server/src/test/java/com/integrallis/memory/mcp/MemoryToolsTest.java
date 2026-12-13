@@ -22,14 +22,17 @@ import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.security.AccessMode;
 import com.integrallis.memory.api.security.Principal;
 import com.integrallis.memory.facade.Memory;
+import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * The tool surface's contract: the eight operations work end to end, a tool is another secured
- * caller rather than a way around security, and no failure escapes as an exception — an agent that
- * receives a stack trace learns nothing, while a sentence tells it what to do differently.
+ * The tool surface's contract over the pinned MCP SDK client and shipped server: operations work
+ * end to end, a tool is another secured caller rather than a way around security, and no failure
+ * escapes as an exception — an agent that receives a stack trace learns nothing, while a sentence
+ * tells it what to do differently.
  */
 class MemoryToolsTest {
 
@@ -49,21 +52,34 @@ class MemoryToolsTest {
       };
 
   private final Memory memory = Memory.builder().embedder(EMBEDDER).build();
-  private final MemoryTools tools = new MemoryTools(memory, "acme");
+  private McpContractClient transport;
+
+  @BeforeEach
+  void connect() throws Exception {
+    transport = new McpContractClient(memory, "acme", "jordan", java.util.List.of());
+  }
 
   @AfterEach
-  void tearDown() {
-    memory.close();
+  void tearDown() throws java.io.IOException {
+    try {
+      if (transport != null) transport.close();
+    } finally {
+      memory.close();
+    }
   }
 
   private String call(String tool, Map<String, Object> args) {
-    return tools.tool(tool).orElseThrow().call(args);
+    return transport.success(tool, args);
+  }
+
+  private String failure(String tool, Map<String, Object> args) {
+    return transport.failure(tool, args);
   }
 
   @Test
   void theThirteenToolsAreExposedWithUsableDescriptions() {
-    assertThat(tools.specs())
-        .extracting(MemoryToolSpec::name)
+    assertThat(transport.client().listTools().tools())
+        .extracting(McpSchema.Tool::name)
         .containsExactly(
             "memory_store",
             "memory_search",
@@ -79,7 +95,7 @@ class MemoryToolsTest {
             "task_status",
             "memory_types_list");
     // A description is what a model reads when deciding to call: it must say when, not just what.
-    assertThat(tools.specs())
+    assertThat(transport.client().listTools().tools())
         .allSatisfy(spec -> assertThat(spec.description().length()).isGreaterThan(40));
   }
 
@@ -153,9 +169,11 @@ class MemoryToolsTest {
 
     // Same tenant, different subject: the engine's access rules apply to tools exactly as they
     // apply to everything else, and the refusal comes back as text rather than an exception.
-    var asStranger = call("memory_search", Map.of("query", "private note", "userId", "mallory"));
+    var asStranger = failure("memory_search", Map.of("query", "private note", "userId", "mallory"));
 
-    assertThat(asStranger).isEqualTo("No memories found.");
+    assertThat(asStranger)
+        .isEqualTo("Not permitted: this server acts for user jordan, not mallory");
+    assertThat(asStranger).doesNotContain("private note");
   }
 
   @Test
@@ -197,12 +215,12 @@ class MemoryToolsTest {
         Principal.user("jordan", "acme"), MemoryScope.of("acme", "jordan"), AccessMode.READ_ONLY);
 
     assertThat(
-            call(
+            failure(
                 "working_memory_add",
                 Map.of("sessionId", "s-1", "userId", "jordan", "content", "injected")))
         .as("the fixed refusal (#702), not the principal and scope")
         .isEqualTo(ToolAnswers.READ_ONLY);
-    assertThat(call("working_memory_clear", session)).isEqualTo(ToolAnswers.READ_ONLY);
+    assertThat(failure("working_memory_clear", session)).isEqualTo(ToolAnswers.READ_ONLY);
     assertThat(call("working_memory_get", session))
         .contains("USER: hello")
         .doesNotContain("injected");
@@ -210,9 +228,9 @@ class MemoryToolsTest {
 
   @Test
   void missingArgumentsAnswerWithGuidanceNotAStackTrace() {
-    var noText = call("memory_store", Map.of("userId", "jordan"));
+    var noText = failure("memory_store", Map.of("userId", "jordan"));
 
-    assertThat(noText).isEqualTo("Cannot do that: text is required");
+    assertThat(noText).contains("required property", "text").doesNotContain("Exception", "\n\tat ");
   }
 
   @Test
@@ -224,15 +242,16 @@ class MemoryToolsTest {
   }
 
   @Test
-  void typesListNamesAConfiguredExpiry() {
+  void typesListNamesAConfiguredExpiry() throws Exception {
     try (var decaying =
-        Memory.builder()
-            .embedder(EMBEDDER)
-            .types(
-                com.integrallis.memory.core.types.TypeRegistry.withBuiltIns().withReferenceDecay())
-            .build()) {
-      var types =
-          new MemoryTools(decaying, "acme").tool("memory_types_list").orElseThrow().call(Map.of());
+            Memory.builder()
+                .embedder(EMBEDDER)
+                .types(
+                    com.integrallis.memory.core.types.TypeRegistry.withBuiltIns()
+                        .withReferenceDecay())
+                .build();
+        var configured = new McpContractClient(decaying, "acme", "jordan", java.util.List.of())) {
+      var types = configured.success("memory_types_list", Map.of());
 
       assertThat(types).contains("episodic: Episodic (expires after PT168H)");
     }
@@ -285,7 +304,7 @@ class MemoryToolsTest {
     memory.erase(
         com.integrallis.memory.api.security.Principal.user("jordan", "acme"), scope, "DSAR-340");
     var refused =
-        call(
+        failure(
             "memory_store",
             Map.of(
                 "userId",

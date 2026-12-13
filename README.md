@@ -262,6 +262,12 @@ write nothing (searches record no access time).
 The command line serves the same tools on an embedded store: `memory --store DIR --user jordan mcp`
 ([CLI](docs/cli/README.md#memory-mcp)).
 
+The HTTP endpoint is hosted by `memory-server`, behind its credential authentication
+([configuration](docs/rest-api.md#mcp-over-http)). Tool refusals carry `isError: true` and an
+explanation, including writes rejected after erasure; clients must check this flag before treating
+a tool call as successful. The tool and guarded-session contract suites run through the pinned SDK
+client and runnable stdio binding. Separate SDK client suites cover the HTTP endpoint and CLI.
+
 ## Benchmarks
 
 Accuracy of the same reader with this library's memory and with no memory at all (the floor), each

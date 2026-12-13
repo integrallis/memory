@@ -8,6 +8,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   sources (#740). Trunks preserve superseded or corrected claims as dated history, omit retracted
   or forgotten claims, and retain unrelated current facts. Source records remain available.
 
+- MCP writes rejected by admission or a stale erasure epoch return `isError: true`, preserving
+  their explanation across stdio and Streamable HTTP. The tool and guarded-session contract
+  suites now exercise the runnable MCP server through the pinned SDK client (#46).
+
 - Admission dataset v2 removes dev rows sharing exact claim or incumbent text with held-out
   (#618), preserving the frozen v1 dataset and every held-out row. The reporting guards reject
   declared admission calibration on MemoryAgentBench Conflict_Resolution or LongMemEval-S;

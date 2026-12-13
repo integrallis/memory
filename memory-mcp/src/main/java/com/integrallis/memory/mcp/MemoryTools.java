@@ -397,7 +397,8 @@ public final class MemoryTools {
                     ? memory.remember(principal(args), stamped)
                     : memory.remember(principal(args), stamped, Long.parseLong(readEpoch));
           } catch (com.integrallis.memory.core.MemoryStore.StaleErasureEpochException erased) {
-            return "Not stored: the user's memory was erased after it was read (erasure epoch "
+            return ToolAnswers.NOT_STORED
+                + "the user's memory was erased after it was read (erasure epoch "
                 + readEpoch
                 + "); nothing worked out from the erased data is kept. Read again and retry.";
           }
@@ -459,7 +460,7 @@ public final class MemoryTools {
                     + "): "
                     + pu.reason()
                     + ". Both are readable.";
-            case AdmissionDecision.Refused refused -> "Not stored: " + refused.reason();
+            case AdmissionDecision.Refused refused -> ToolAnswers.NOT_STORED + refused.reason();
           };
         });
   }
