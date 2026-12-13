@@ -1,36 +1,84 @@
 name: ent-08-role-precedence-under-a-plain-connector
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-08; trust is per source (MemoryApiController.java:180-186), authority per write; no stakeholder role"
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-08; #464; credential-identity.md sections 7.2 and 7.3; authenticated roles from the represented speaker"
 story: >-
   A connector that does what the trust documentation says: one source for the whole Slack
   integration and every person a HUMAN writer. Priya, the decision owner, decides Postgres sixteen;
   Raj later posts MySQL. The decision owner's decision is not silently retired by a non-owner's
   later message: it waits for review.
-# Synthetic functional fixture, not a benchmark. Needs an owner decision on how a role or decision
-# owner is expressed (ENTERPRISE-SCENARIOS.md ent-08).
-expectedToFail:
-  issue: "#464"
-  step: 2
-  status: 201
-  failure: "data.metadata.supersedes ="
-  reason: "no stakeholder role or decision owner; equal trust and HUMAN authority let a later message retire the decision (needs an owner decision)"
+# Synthetic functional fixture, not a benchmark. #464's approved role ladder routes a lower-role
+# contradiction to review even with the ordinary conflict queue off.
+principals:
+  slack: {id: slack-connector, type: service, tenants: [acme], partitions: [ch-atlas-eng], actsFor: [priya, raj], capabilities: ["membership:admin"], sources: [slack], authorities: [HUMAN]}
+  priya: {id: priya, type: user, tenants: [acme], partitions: [ch-atlas-eng], roles: [vp], authorities: [HUMAN]}
+  raj: {id: raj, type: user, tenants: [acme], partitions: [ch-atlas-eng], roles: [engineer], authorities: [HUMAN]}
 server:
   env:
-    MEMORY_REVIEW_QUEUE: "true"
+    MEMORY_AUTH: principals
+    MEMORY_PRINCIPALS_FILE: ${dataDir}/principals.json
+    MEMORY_REVIEW_QUEUE: "false"
+    SPRING_APPLICATION_JSON: '{"memory":{"server":{"roles":{"acme":{"ladder":"vp > lead > engineer"}}}}}'
   config:
     embedder: gemma
     facts: "false"
     supersede: "true"
-    reviewQueue: "on"
+    reviewQueue: "off"
+    identity: credential
 steps:
-  - remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, entities: [priya], text: "Decision (Priya): Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z"}
+  - config: {}
+    expect:
+      fields: {data.roleLadderTenants: "1"}
+  - request: {method: PUT, path: "/api/v1/partitions/ch-atlas-eng/members", body: {namespace: acme, kind: SHARED, entries: {priya: MEMBER, raj: MEMBER, slack-connector: MEMBER}}}
+    expect: {status: 200}
+  - remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, actingFor: priya, text: "Decision (Priya): Atlas will use Postgres sixteen.", subject: atlas, predicate: database, object: postgres sixteen, validFrom: "2026-11-04T09:00:00Z"}
     save: {priya: data.id}
   - note: "Raj, who does not own the decision, posts a contradiction later"
-    remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, entities: [raj], text: "Raj: actually we are going with MySQL for Atlas.", subject: atlas, predicate: database, object: mysql, validFrom: "2026-11-05T09:00:00Z"}
+    remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, actingFor: raj, text: "Raj: actually we are going with MySQL for Atlas.", subject: atlas, predicate: database, object: mysql, validFrom: "2026-11-05T09:00:00Z"}
     expect:
-      fields: {data.metadata.supersedes: <absent>}
+      fields: {data.metadata.supersedes: <absent>, data.metadata.author: raj, data.metadata.authorRoles: engineer}
+    save: {rajClaim: data.id}
   - get: {id: "${priya}", scope: ch-atlas-eng, namespace: acme}
     expect:
       fields: {data.validTo: <absent>}
   - review.list: {scope: ch-atlas-eng, namespace: acme}
     expect:
       count: {data: 1}
+    save: {item: data.0.id}
+  - as: raj
+    review.resolve: {id: "${item}", scope: ch-atlas-eng, namespace: acme, action: ACCEPT_CANDIDATE, authority: HUMAN}
+    expect: {status: 403, contains: ["role-precedence"]}
+  - note: the held conflict and its protection survive a server restart
+    restart: {}
+  - review.list: {scope: ch-atlas-eng, namespace: acme}
+    expect:
+      count: {data: 1}
+      fields: {data.0.id: "${item}", data.0.status: OPEN}
+  - as: raj
+    review.resolve: {id: "${item}", scope: ch-atlas-eng, namespace: acme, action: ACCEPT_CANDIDATE, authority: HUMAN}
+    expect: {status: 403}
+  - as: priya
+    review.resolve: {id: "${item}", scope: ch-atlas-eng, namespace: acme, action: ACCEPT_CANDIDATE, authority: HUMAN}
+    expect:
+      status: 200
+      fields: {data.status: RESOLVED, data.resolution.action: ACCEPT_CANDIDATE}
+  - get: {id: "${priya}", scope: ch-atlas-eng, namespace: acme}
+    expect:
+      fields: {data.metadata.supersededBy: "${rajClaim}"}
+  - get: {id: "${rajClaim}", scope: ch-atlas-eng, namespace: acme}
+    expect:
+      fields: {data.metadata.supersedes: "${priya}", data.metadata.review: <absent>}
+  - note: a later higher-role correction uses the normal supersession path
+    remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, actingFor: priya, text: "Priya: Atlas now uses Oracle.", subject: atlas, predicate: database, object: oracle, validFrom: "2026-11-06T09:00:00Z"}
+    save: {higher: data.id}
+    expect:
+      fields: {data.metadata.supersedes: "${rajClaim}"}
+  - note: without a ladder the same lower-role write follows ordinary supersession
+    restart: {env: {SPRING_APPLICATION_JSON: '{}'}}
+  - config: {}
+    expect:
+      fields: {data.roleLadderTenants: "0"}
+  - remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, actingFor: raj, text: "Raj: Atlas now uses SQLite.", subject: atlas, predicate: database, object: sqlite, validFrom: "2026-11-07T09:00:00Z"}
+    expect:
+      fields: {data.metadata.supersedes: "${higher}"}
+  - review.list: {scope: ch-atlas-eng, namespace: acme}
+    expect:
+      count: {data: 0}

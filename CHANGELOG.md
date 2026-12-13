@@ -12,6 +12,13 @@ Records what has changed in the codebase. Entries are factual and added as work 
   their explanation across stdio and Streamable HTTP. The tool and guarded-session contract
   suites now exercise the runnable MCP server through the pinned SDK client (#46).
 
+- Optional per-tenant author role ladders (`memory.server.roles.<tenant>.ladder`, highest first)
+  hold lower-role contradictions for review (#464), including when the ordinary review queue is
+  off. Roles come from authenticated authorship. Trust and authority still apply first; equal,
+  higher and unranked comparisons retain the existing supersession behavior. Accepting a held
+  candidate requires a credentialed resolver ranked at least as high as its incumbent's author;
+  refusals are journalled. Keeping or dismissing the candidate requires no additional role rank.
+
 - Admission dataset v2 removes dev rows sharing exact claim or incumbent text with held-out
   (#618), preserving the frozen v1 dataset and every held-out row. The reporting guards reject
   declared admission calibration on MemoryAgentBench Conflict_Resolution or LongMemEval-S;

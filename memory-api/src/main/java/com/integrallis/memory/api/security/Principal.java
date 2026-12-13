@@ -43,8 +43,9 @@ import java.util.Set;
  * @param authorRoles the roles a write by this principal is attributed with (#460,
  *     docs/proposals/credential-identity.md section 7.1 {@code authorRoles}): the roles of the
  *     author its writes record ({@link com.integrallis.memory.api.provenance.Authorship}), which
- *     for a service naming {@code onBehalfOf} are that user's, otherwise its own. Nothing in access
- *     decisions reads it; empty when the identity source gives none
+ *     for a service naming {@code onBehalfOf} are that user's, otherwise its own. Configured role
+ *     ladders use them in admission and conflict review (#464); they do not grant record access.
+ *     Empty when the identity source gives none
  * @param credentialed whether a credential established this principal (#460): a server resolved it
  *     from a token it issued, rather than a request or a host application naming it. A write by a
  *     principal that is not is recorded as {@code authorAsserted}, so it is never mistaken for one

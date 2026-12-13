@@ -836,6 +836,33 @@ public class MemoryServerConfig {
   }
 
   /**
+   * Tenant role ladders are parsed before constructing resources; malformed policy fails startup.
+   */
+  private static com.integrallis.memory.api.admission.RoleLadders configuredRoles(
+      org.springframework.core.env.Environment environment) {
+    var roleConfiguration =
+        org.springframework.boot.context.properties.bind.Binder.get(environment)
+            .bind(
+                "memory.server.roles",
+                org.springframework.boot.context.properties.bind.Bindable
+                    .<java.util.Map<String, java.util.Map<String, String>>>of(
+                        org.springframework.core.ResolvableType.forType(
+                            new org.springframework.core.ParameterizedTypeReference<
+                                java.util.Map<
+                                    String, java.util.Map<String, String>>>() {}.getType())))
+            .orElse(java.util.Map.of());
+    var ladders = new java.util.LinkedHashMap<String, String>();
+    roleConfiguration.forEach(
+        (tenant, setting) -> {
+          if (!setting.keySet().equals(java.util.Set.of("ladder"))) {
+            throw new IllegalArgumentException("memory.server.roles entries require only a ladder");
+          }
+          ladders.put(tenant, setting.get("ladder"));
+        });
+    return new com.integrallis.memory.api.admission.RoleLadders(ladders);
+  }
+
+  /**
    * The partition ACLs (#459 S3), held by the memory beside its attachments so they persist
    * wherever attachments do. The request gate and the membership routes take them from here; they
    * describe who may reach a partition and hold no memory.
@@ -848,6 +875,7 @@ public class MemoryServerConfig {
   @Bean(destroyMethod = "close")
   public Memory memory(
       Embedder embedder,
+      org.springframework.core.env.Environment environment,
       com.integrallis.memory.api.provenance.TrustPolicy trustPolicy,
       TypeRegistry types,
       RetrievalSettings retrieval,
@@ -925,6 +953,7 @@ public class MemoryServerConfig {
     var dataDir = directoryOwner.configured();
     // Off when no ObjectStorage configuration is in the context (a sliced test context).
     var objectStorage = objectStorages.getIfAvailable(ObjectStorage.Settings::none);
+    var roles = configuredRoles(environment);
     var builder =
         Memory.builder()
             .embedder(embedder)
@@ -1112,6 +1141,7 @@ public class MemoryServerConfig {
     var memory = builder.build();
     // Every policy setting, from the one profile (#36): the path the ablation test exercises.
     com.integrallis.memory.server.profile.ProfileApplier.afterBuild(memory, profile);
+    memory.engine().roleLadders(roles);
     memory.engine().admissionQuota(AdmissionWiring.quota(quotaMaxPerWriter));
     AdmissionWiring.installGate(
         memory,

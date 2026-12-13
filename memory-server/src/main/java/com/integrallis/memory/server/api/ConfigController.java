@@ -708,6 +708,7 @@ public class ConfigController {
     var writePolicies = memory.engine().writePolicies();
     config.put("admissionPolicy", "default: " + writePolicies.defaults().describe());
     config.put("admissionPolicyOverrides", String.valueOf(writePolicies.byScope().size()));
+    config.put("roleLadderTenants", String.valueOf(memory.engine().roleLadderTenants()));
     // OKF interchange (#19, #20) at /api/v1/okf: export always, import as IMPORT through admission,
     // so the default write policy decides whether it admits (a scope's own policy may differ).
     config.put(
