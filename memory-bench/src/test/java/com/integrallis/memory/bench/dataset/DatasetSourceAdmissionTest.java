@@ -23,6 +23,8 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The labelled admission set (#35) is derived, not downloaded: it resolves from the dataset cache
@@ -40,31 +42,46 @@ class DatasetSourceAdmissionTest {
     System.clearProperty(CACHE);
   }
 
-  @Test
-  void theAdmissionSetIsCataloguedWithADigestAndNoDownload() {
-    var source = DatasetSource.named("admission-v1");
+  @ParameterizedTest
+  @ValueSource(strings = {"admission-v1", "admission-v2"})
+  void theAdmissionSetIsCataloguedWithADigestAndNoDownload(String version) {
+    var source = DatasetSource.named(version);
 
     assertThat(source.sha256()).hasSize(64);
     assertThat(source.url()).isNull();
     assertThat(source.vendoredPath()).isNull();
   }
 
-  @Test
-  void anAbsentSetNamesTheScriptThatDerivesIt() {
+  @ParameterizedTest
+  @ValueSource(strings = {"admission-v1", "admission-v2"})
+  void anAbsentSetNamesTheScriptThatDerivesIt(String version) {
     System.setProperty(CACHE, cache.toString());
 
-    assertThatThrownBy(() -> DatasetSource.named("admission-v1").resolve())
+    assertThatThrownBy(() -> DatasetSource.named(version).resolve())
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("admission_dataset.py build")
-        .hasMessageContaining(cache.resolve("admission-v1.json").toString());
+        .hasMessageContaining("--version " + version)
+        .hasMessageContaining(cache.resolve(version + ".json").toString());
   }
 
   @Test
-  void aSetWithOtherBytesIsRefused() throws Exception {
+  void anUnrelatedDerivedDatasetDoesNotSuggestTheAdmissionBuilder() {
     System.setProperty(CACHE, cache.toString());
-    Files.writeString(cache.resolve("admission-v1.json"), "{\"rows\":[]}\n");
+    var source = new DatasetSource("another-derived-set", null, null, "a".repeat(64));
 
-    assertThatThrownBy(() -> DatasetSource.named("admission-v1").resolve())
+    assertThatThrownBy(source::resolve)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("memory.bench.dataset.another-derived-set")
+        .hasMessageNotContaining("admission_dataset.py");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"admission-v1", "admission-v2"})
+  void aSetWithOtherBytesIsRefused(String version) throws Exception {
+    System.setProperty(CACHE, cache.toString());
+    Files.writeString(cache.resolve(version + ".json"), "{\"rows\":[]}\n");
+
+    assertThatThrownBy(() -> DatasetSource.named(version).resolve())
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("does not have the expected contents");
   }

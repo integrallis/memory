@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Admission dataset v2 removes dev rows sharing exact claim or incumbent text with held-out
+  (#618), preserving the frozen v1 dataset and every held-out row. The reporting guards reject
+  declared admission calibration on MemoryAgentBench Conflict_Resolution or LongMemEval-S;
+  the dataset documentation records the shared source material and the evaluation restriction.
+
 - Admission quotas on REST and HTTP MCP count each authenticated principal separately in a
   partition (#725), so an importer cannot exhaust another writer's allowance. Credentials naming
   the same principal share a counter across key rotation and request attribution changes. Asserted

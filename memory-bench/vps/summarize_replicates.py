@@ -33,6 +33,7 @@ import glob
 import json
 import math
 import os
+import re
 import statistics
 import sys
 
@@ -212,11 +213,42 @@ def split_of(row):
     return None
 
 
+def require_clean_calibration(row, where):
+    """Reject declared admission calibration against its source evaluation material (#618).
+
+    Historical records without this declaration remain readable; absence is not evidence that
+    calibration was independent. New tuned runs name datasets in ``calibration_datasets``.
+    """
+    calibration = row.get("calibration_datasets", [])
+    if not isinstance(calibration, list) or any(not isinstance(x, str) or not x.strip() for x in calibration):
+        raise SystemExit(f"{where}: calibration_datasets must be a list of nonempty dataset names (#618)")
+    normalize = lambda value: re.sub(r"[^a-z0-9]", "", str(value).lower())
+    if not any(normalize(x).startswith(("admissionv1", "admissionv2")) for x in calibration):
+        return
+    dataset = row.get("dataset") or {}
+    names = ([dataset.get(k, "") for k in ("name", "file", "path")]
+             if isinstance(dataset, dict) else [dataset])
+    names.append(row.get("competency", ""))
+    names = [normalize(n) for n in names]
+    split = normalize(row.get("split") or (dataset.get("split") if isinstance(dataset, dict) else "") or "")
+    lme = any("longmemeval" in n for n in names)
+    conflict = any("conflictresolution" in n or "factconsolidation" in n for n in names)
+    explicit_s = any("longmemevals" in n for n in names)
+    other_split = split in ("m", "oracle") or any(
+        "longmemevalm" in n or "longmemevaloracle" in n for n in names)
+    if conflict or explicit_s or (lme and (split == "s" or not other_split)):
+        raise SystemExit(f"{where}: admission-calibrated models or thresholds must not be reported on "
+                         "MemoryAgentBench/Conflict_Resolution or LongMemEval-S (#618); "
+                         "their source material overlaps")
+
+
 def require_one_split(rows, where):
     """Refuses (``SystemExit``) to put rows from different LongMemEval splits in one table (#78). The
     oracle split is a control (evidence sessions only): it is reported in its own labelled table and is
     never averaged with, ranked beside or tabulated with a LongMemEval-S result. A row of another
     benchmark has no split; an unlabelled LongMemEval cell is S (:func:`split_of`)."""
+    for row in rows:
+        require_clean_calibration(row, where)
     splits = sorted({split_of(r) for r in rows if split_of(r)})
     if len(splits) > 1:
         names = ", ".join(f"{r.get('label') or r.get('arm') or r.get('source')} ({split_of(r)})"
@@ -255,6 +287,11 @@ def summarise_replicate(entry, base):
         out["note"] = f"{len(files)} results files; using the newest"
     path = files[-1]
     result = json.load(open(path, encoding="utf-8"))
+    # A declaration on either the raw result or its manifest entry cannot disappear when reduced
+    # to a reporting row. Do not add fields to older records: frozen summaries keep their bytes.
+    for record in (result, entry):
+        if "calibration_datasets" in record:
+            require_clean_calibration(dict(result, calibration_datasets=record["calibration_datasets"]), path)
     config = result.get("config") or {}
     server = result.get("server_config") or {}
     after = result.get("server_config_after") or {}
@@ -311,6 +348,10 @@ def summarise_replicate(entry, base):
     })
     if failures:
         out["reason"] = f"{failures} failed question(s); kept out of the mean"
+    if "calibration_datasets" in result or "calibration_datasets" in entry:
+        out.update(calibration_datasets=sorted(set(result.get("calibration_datasets", [])
+                                                   + entry.get("calibration_datasets", []))),
+                   competency=result.get("competency"), dataset=result.get("dataset"))
     return out
 
 
