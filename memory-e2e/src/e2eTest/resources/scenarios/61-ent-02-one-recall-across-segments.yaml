@@ -5,9 +5,9 @@ story: >-
   decision posted in #atlas-eng, in one recall over the project's channels that never brings in
   #beacon.
 # Synthetic functional fixture, not a benchmark. The request names the project's segments in one
-# search as `scopes`; no such field exists today (SearchRequest has one userId), so the exact shape
+# search as `scopes`; no such field exists today (SearchRequest accepts one scope), so the exact shape
 # is a placeholder the fix may change, and this scenario changes with it. Since #471 (in #477) the
-# search refuses the unknown field with a 400 naming it; before, it answered from userId alone.
+# search refuses the unknown field with a 400 naming it; before, it answered from the single partition alone.
 expectedToFail:
   issue: "#476"
   step: 4
@@ -15,17 +15,17 @@ expectedToFail:
   failure: "status 400, expected 200"
   bodyContains: "scopes"
   alsoFailing: ["is not in the top 2"]
-  reason: "no REST route reads more than one segment (#476, the REST slice of #388); since #471 the search refuses the scopes field by name instead of answering from userId alone"
+  reason: "no REST route reads more than one segment (#476, the REST slice of #388); since #471 the search refuses the scopes field by name instead of answering from the single partition alone"
 server:
   config:
     embedder: gemma
     facts: "false"
 steps:
-  - remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "Engineering decided the ledger cutover happens on a weekend."}
-  - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon decided the cutover to the new map tiles happens on a weekday."}
-  - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "The Atlas kickoff is in the big meeting room."}
+  - remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "Engineering decided the ledger cutover happens on a weekend."}
+  - remember: {scope: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon decided the cutover to the new map tiles happens on a weekday."}
+  - remember: {scope: ch-atlas, namespace: acme, authority: HUMAN, source: slack, text: "The Atlas kickoff is in the big meeting room."}
   - note: "one recall over the project's two channels"
-    recall: {userId: ch-atlas, namespace: acme, scopes: [ch-atlas, ch-atlas-eng], query: "What did engineering decide about the ledger cutover?", limit: 5}
+    recall: {scope: ch-atlas, namespace: acme, scopes: [ch-atlas, ch-atlas-eng], query: "What did engineering decide about the ledger cutover?", limit: 5}
     expect:
       top: {k: 2, text: "ledger cutover happens on a weekend"}
       excludes: ["map tiles"]

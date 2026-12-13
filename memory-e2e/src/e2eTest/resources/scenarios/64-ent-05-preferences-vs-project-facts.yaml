@@ -10,21 +10,21 @@ server:
     facts: "false"
     supersede: "true"
 steps:
-  - remember: {userId: u-lena, namespace: acme, type: persona, authority: HUMAN, source: slack, text: "Lena wants status updates as short bullet points.", subject: lena, predicate: status-format, object: bullet points}
+  - remember: {scope: u-lena, namespace: acme, type: persona, authority: HUMAN, source: slack, text: "Lena wants status updates as short bullet points.", subject: lena, predicate: status-format, object: bullet points}
     save: {pref: data.id}
-  - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon status is amber.", subject: beacon, predicate: status, object: amber}
+  - remember: {scope: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon status is amber.", subject: beacon, predicate: status, object: amber}
   - note: "the same claim key, in the project channel"
-    remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Lena will present Beacon status as slides at the review.", subject: lena, predicate: status-format, object: slides}
+    remember: {scope: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Lena will present Beacon status as slides at the review.", subject: lena, predicate: status-format, object: slides}
     expect:
       fields: {data.metadata.supersedes: <absent>}
-  - get: {id: "${pref}", type: persona, userId: u-lena, namespace: acme}
+  - get: {id: "${pref}", type: persona, scope: u-lena, namespace: acme}
     expect:
       fields: {data.metadata.supersededBy: <absent>, data.validTo: <absent>}
-  - recall: {userId: u-lena, namespace: acme, query: "How does Lena want status updates?", limit: 5}
+  - recall: {scope: u-lena, namespace: acme, query: "How does Lena want status updates?", limit: 5}
     expect:
       top: {k: 1, text: "short bullet points"}
       excludes: ["amber", "slides"]
-  - recall: {userId: ch-beacon, namespace: acme, query: "What is Beacon's status?", limit: 5}
+  - recall: {scope: ch-beacon, namespace: acme, query: "What is Beacon's status?", limit: 5}
     expect:
       top: {k: 2, text: "Beacon status is amber"}
       excludes: ["bullet points"]

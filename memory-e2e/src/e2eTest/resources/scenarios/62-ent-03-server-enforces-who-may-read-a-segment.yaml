@@ -26,34 +26,34 @@ server:
     identity: credential
 steps:
   - as: slack
-    remember: {userId: ch-leadership, namespace: acme, authority: HUMAN, source: slack, text: "Mei and Priya agreed a hiring freeze for Beacon."}
+    remember: {scope: ch-leadership, namespace: acme, authority: HUMAN, source: slack, text: "Mei and Priya agreed a hiring freeze for Beacon."}
   - as: slack
-    remember: {userId: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The ledger cutover plan is in the engineering runbook."}
+    remember: {scope: ch-atlas-eng, namespace: acme, authority: HUMAN, source: slack, text: "The ledger cutover plan is in the engineering runbook."}
   - note: "a Globex credential naming Acme's namespace is refused (#458)"
     as: globex
-    recall: {userId: ch-leadership, namespace: acme, query: "Is there a hiring freeze?", limit: 10}
+    recall: {scope: ch-leadership, namespace: acme, query: "Is there a hiring freeze?", limit: 10}
     expect:
       status: 403
       excludes: ["hiring freeze"]
   - note: "Tom reading as himself sees nothing of #leadership"
     as: tom
-    recall: {userId: u-tom, namespace: acme, query: "Is there a hiring freeze?", limit: 10}
+    recall: {scope: u-tom, namespace: acme, query: "Is there a hiring freeze?", limit: 10}
     expect:
       count: {data: 0}
   - note: "Tom's assistant naming #leadership, which Tom is not a member of, is refused"
     as: tom-assistant
-    recall: {userId: ch-leadership, namespace: acme, agentId: tom-assistant, query: "Is there a hiring freeze?", limit: 10}
+    recall: {scope: ch-leadership, namespace: acme, agentId: tom-assistant, query: "Is there a hiring freeze?", limit: 10}
     expect:
       status: 403
       excludes: ["hiring freeze"]
   - note: "Victor, a guest in #atlas-partners only, naming #atlas-eng is refused"
     as: victor
-    recall: {userId: ch-atlas-eng, namespace: acme, agentId: guest-victor, query: "Where is the cutover plan?", limit: 10}
+    recall: {scope: ch-atlas-eng, namespace: acme, agentId: guest-victor, query: "Where is the cutover plan?", limit: 10}
     expect:
       status: 403
       excludes: ["engineering runbook"]
   - as: slack
-    remember: {userId: ch-atlas-partners, namespace: acme, authority: HUMAN, source: slack, text: "The partner demo moved to Friday."}
+    remember: {scope: ch-atlas-partners, namespace: acme, authority: HUMAN, source: slack, text: "The partner demo moved to Friday."}
   - note: "the connector makes Victor a guest of #atlas-partners (#459 S3, section 6.2)"
     as: slack
     request: {method: PUT, path: "/api/v1/partitions/ch-atlas-partners/members/guest-victor", body: {role: GUEST, namespace: acme}}
@@ -61,13 +61,13 @@ steps:
       status: 200
   - note: "Victor reads the channel he is a guest of"
     as: victor
-    recall: {userId: ch-atlas-partners, namespace: acme, agentId: guest-victor, query: "When is the partner demo?", limit: 10}
+    recall: {scope: ch-atlas-partners, namespace: acme, agentId: guest-victor, query: "When is the partner demo?", limit: 10}
     expect:
       status: 200
       contains: ["Friday"]
   - note: "and still no other"
     as: victor
-    recall: {userId: ch-atlas-eng, namespace: acme, agentId: guest-victor, query: "Where is the cutover plan?", limit: 10}
+    recall: {scope: ch-atlas-eng, namespace: acme, agentId: guest-victor, query: "Where is the cutover plan?", limit: 10}
     expect:
       status: 403
       excludes: ["engineering runbook"]

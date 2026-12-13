@@ -18,9 +18,9 @@ server:
     facts: "true"
     supersede: "true"
 steps:
-  - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon will ship at the end of March.", occurredAt: "2026-11-02T09:00:00Z"}
-  - remember: {userId: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Update: Beacon slips to mid April.", occurredAt: "2026-11-04T09:00:00Z"}
-  - recall: {userId: ch-beacon, namespace: acme, query: "When does Beacon ship?", limit: 5}
+  - remember: {scope: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Beacon will ship at the end of March.", occurredAt: "2026-11-02T09:00:00Z"}
+  - remember: {scope: ch-beacon, namespace: acme, authority: HUMAN, source: slack, text: "Update: Beacon slips to mid April.", occurredAt: "2026-11-04T09:00:00Z"}
+  - recall: {scope: ch-beacon, namespace: acme, query: "When does Beacon ship?", limit: 5}
     expect:
       top: {k: 1, text: "April"}
       excludes: ["end of March"]
