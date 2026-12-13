@@ -28,6 +28,12 @@ on:
 permissions:
   contents: read
 
+# A rebase supersedes the PR's older native builds. Other events get a unique group so neither
+# an active nor a pending main, release or manual build is displaced by a later run.
+concurrency:
+  group: native-image-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     strategy:
@@ -181,7 +187,7 @@ jobs:
           jvm="built/memory-jvm/memory-cli.tar.gz"
           [ -f "$jvm" ] || { echo "::error::no JVM archive at $jvm"; exit 1; }
           cp "$jvm" "assets/memory-$TAG-jvm.tar.gz"
-          (cd assets && sha256sum * > checksums.txt && cat checksums.txt)
+          (cd assets && sha256sum -- * > checksums.txt && cat checksums.txt)
       - name: attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
