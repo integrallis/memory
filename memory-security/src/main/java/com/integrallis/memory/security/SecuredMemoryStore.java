@@ -2242,42 +2242,46 @@ public final class SecuredMemoryStore {
       Principal principal,
       MemoryScope scope,
       com.integrallis.memory.api.temporal.InvalidationEvent event) {
+    requireEventCaller(principal, scope);
+    return store.applyEvent(scope, event, principal.id(), eventGuard(principal, event));
+  }
+
+  /** An event dry run checks the same attachment, ownership and write permissions as apply. */
+  public List<String> previewEvent(
+      Principal principal,
+      MemoryScope scope,
+      com.integrallis.memory.api.temporal.InvalidationEvent event) {
+    requireEventCaller(principal, scope);
+    return store.previewEvent(scope, event, eventGuard(principal, event));
+  }
+
+  private void requireEventCaller(Principal principal, MemoryScope scope) {
     requireTenant(principal, scope);
     requireWritable(principal, scope);
     if (!principal.canActFor(scope.scopeId())) {
       throw new AccessDeniedException(principal, "apply an event to " + scope.segmentKey());
     }
-    // The event closes every matching claim in the segment (#83): refused whole when one of them
-    // is another agent's, rather than closing only some and reporting a partial success.
-    var isolatedAgent =
-        isolation.agentPrivate()
-            && principal.type() == com.integrallis.memory.api.security.PrincipalType.AGENT;
-    for (var record : isolatedAgent ? store.records(scope) : List.<MemoryRecord>of()) {
-      if (record.validity().isOpenValidity()
-          && event.subject().equals(record.metadata().get("subject"))
-          && event.matches(record.metadata().get("predicate"))) {
-        requireOwnsOrShared(principal, record.scope(), "close claim " + record.id() + " by event");
+  }
+
+  /** Runs under the store's write lock, for every matching claim before any is retired. */
+  private java.util.function.Consumer<MemoryRecord> eventGuard(
+      Principal principal, com.integrallis.memory.api.temporal.InvalidationEvent event) {
+    return record -> {
+      requireOwnsOrShared(principal, record.scope(), "close claim " + record.id() + " by event");
+      if (!evaluator.permits(principal, record, Permission.WRITE)) {
+        throw new AccessDeniedException(
+            principal,
+            "close "
+                + record.access().visibility().name().toLowerCase(java.util.Locale.ROOT)
+                + " "
+                + record.access().sensitivity().name().toLowerCase(java.util.Locale.ROOT)
+                + " claim "
+                + record.id()
+                + " by event "
+                + event.source()
+                + "; nothing was closed");
       }
-    }
-    return store.applyEvent(
-        scope,
-        event,
-        principal.id(),
-        record -> {
-          if (!evaluator.permits(principal, record, Permission.WRITE)) {
-            throw new AccessDeniedException(
-                principal,
-                "close "
-                    + record.access().visibility().name().toLowerCase(java.util.Locale.ROOT)
-                    + " "
-                    + record.access().sensitivity().name().toLowerCase(java.util.Locale.ROOT)
-                    + " claim "
-                    + record.id()
-                    + " by event "
-                    + event.source()
-                    + "; nothing was closed");
-          }
-        });
+    };
   }
 
   /**

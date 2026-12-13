@@ -110,6 +110,15 @@ class InvalidationEventsOffHttpTest {
   }
 
   @Test
+  void multiPartitionPreviewAndApplyAreAlsoDisabled() throws Exception {
+    for (var route : java.util.List.of("preview", "apply")) {
+      mvc.perform(
+              post("/api/v1/events/" + route).contentType(MediaType.APPLICATION_JSON).content("{}"))
+          .andExpect(status().isConflict());
+    }
+  }
+
+  @Test
   void withEventsOffTheEndpointRefusesAndTheClaimStaysOpen() throws Exception {
     claim("off-open", "status.open", "Issue 17 is open.");
 

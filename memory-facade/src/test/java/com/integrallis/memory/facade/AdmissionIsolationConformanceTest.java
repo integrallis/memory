@@ -513,6 +513,8 @@ class AdmissionIsolationConformanceTest {
           // The same checks answered as a boolean (#633); writes and compares nothing.
           "SecuredMemoryStore.mayAdmitDerived(EngineToken,Principal,MemoryRecord)",
           "SecuredMemoryStore.applyEvent(Principal,MemoryScope,InvalidationEvent)",
+          // Event dry run checks permissions without comparing or admitting any candidate (#461).
+          "SecuredMemoryStore.previewEvent(Principal,MemoryScope,InvalidationEvent)",
           "SecuredMemoryStore.attach(Principal,MemoryScope,AccessMode)",
           "SecuredMemoryStore.erase(Principal,MemoryScope,String,Instant,boolean)",
           "SecuredMemoryStore.get(Principal,MemoryScope,String)",

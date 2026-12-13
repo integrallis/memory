@@ -7255,14 +7255,7 @@ public final class MemoryStore implements AutoCloseable {
     Objects.requireNonNull(guard, "guard");
     var closed = new ArrayList<String>();
     synchronized (writeLock) {
-      var matching = new ArrayList<MemoryRecord>();
-      for (var record : segmentRecords(scope)) {
-        if (record.validity().isOpenValidity()
-            && event.subject().equals(record.metadata().get("subject"))
-            && event.matches(record.metadata().get("predicate"))) {
-          matching.add(record);
-        }
-      }
+      var matching = eventMatches(scope, event);
       matching.forEach(guard);
       var claim =
           InvalidationClaim.of(
@@ -7280,6 +7273,31 @@ public final class MemoryStore implements AutoCloseable {
     }
     cascadeRetiredSources();
     return closed;
+  }
+
+  /** Checks every matching claim under the write lock, without closing or journalling any. */
+  public List<String> previewEvent(
+      MemoryScope scope,
+      com.integrallis.memory.api.temporal.InvalidationEvent event,
+      java.util.function.Consumer<MemoryRecord> guard) {
+    Objects.requireNonNull(scope, "scope");
+    Objects.requireNonNull(event, "event");
+    Objects.requireNonNull(guard, "guard");
+    synchronized (writeLock) {
+      var matching = eventMatches(scope, event);
+      matching.forEach(guard);
+      return matching.stream().map(MemoryRecord::id).toList();
+    }
+  }
+
+  /** Called under the write lock by both event preview and apply. */
+  private List<MemoryRecord> eventMatches(
+      MemoryScope scope, com.integrallis.memory.api.temporal.InvalidationEvent event) {
+    return segmentRecords(scope).stream()
+        .filter(record -> record.validity().isOpenValidity())
+        .filter(record -> event.subject().equals(record.metadata().get("subject")))
+        .filter(record -> event.matches(record.metadata().get("predicate")))
+        .toList();
   }
 
   /** The journal lines of an applied invalidation event; called under the write lock. */

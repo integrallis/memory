@@ -168,6 +168,15 @@ class InvalidationEventHttpTest {
   }
 
   @Test
+  void multiPartitionEventsRefuseAssertedIdentityEvenWhenSingleEventsAreEnabled() throws Exception {
+    for (var route : java.util.List.of("preview", "apply")) {
+      mvc.perform(
+              post("/api/v1/events/" + route).contentType(MediaType.APPLICATION_JSON).content("{}"))
+          .andExpect(status().isForbidden());
+    }
+  }
+
+  @Test
   void aMergeEventClosesTheMatchingClaimOverHttp() throws Exception {
     claim("ev-open", "status.open", "Issue 17 is open: the cache key collides.");
     claim("ev-owner", "owner", "Riley owns issue 17.");

@@ -3847,6 +3847,111 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * Previews one event across partitions under the store's write lock. Every matching claim must be
+   * writable by its partition's caller. A successful preview changes no claim or journal entry.
+   */
+  public com.integrallis.memory.api.temporal.EventPreview previewEvent(
+      java.util.Map<MemoryScope, Principal> callers,
+      com.integrallis.memory.api.temporal.InvalidationEvent event) {
+    var selected = java.util.Map.copyOf(callers);
+    if (selected.isEmpty()) throw new IllegalArgumentException("an event needs a partition");
+    return engine.atomically(
+        selected.keySet().iterator().next(),
+        ignored -> {
+          var partitions =
+              new java.util.LinkedHashMap<
+                  MemoryScope, com.integrallis.memory.api.temporal.EventPreview.Partition>();
+          selected.forEach(
+              (scope, who) -> {
+                var ids = secured.previewEvent(who, scope, event);
+                partitions.put(
+                    scope,
+                    new com.integrallis.memory.api.temporal.EventPreview.Partition(
+                        ids, eventState(scope), engine.erasureEpoch(scope)));
+              });
+          return new com.integrallis.memory.api.temporal.EventPreview(event, partitions);
+        });
+  }
+
+  /**
+   * Applies a host-retained event plan. State and all permissions are checked under one write-lock
+   * hold before any partition is changed. A permission or stale-plan refusal closes nothing.
+   * Storage failures are not a cross-partition transaction; derived maintenance follows committed
+   * partitions even when a later storage operation fails.
+   */
+  public java.util.Map<MemoryScope, List<String>> applyEvent(
+      java.util.Map<MemoryScope, Principal> callers,
+      com.integrallis.memory.api.temporal.EventPreview preview) {
+    var selected = java.util.Map.copyOf(callers);
+    if (!selected.keySet().equals(preview.partitions().keySet())) {
+      throw new IllegalArgumentException("event apply must name exactly the previewed partitions");
+    }
+    var closed = new java.util.LinkedHashMap<MemoryScope, List<String>>();
+    try {
+      engine.atomically(
+          selected.keySet().iterator().next(),
+          ignored -> {
+            // No mutations until the last partition has passed both state and permission checks.
+            preview
+                .partitions()
+                .forEach(
+                    (scope, part) -> {
+                      var ids = secured.previewEvent(selected.get(scope), scope, preview.event());
+                      if (engine.erasureEpoch(scope) != part.erasureEpoch()
+                          || !eventState(scope).equals(part.state())
+                          || !new java.util.HashSet<>(ids)
+                              .equals(new java.util.HashSet<>(part.ids()))) {
+                        throw new com.integrallis.memory.api.temporal.StaleEventException();
+                      }
+                    });
+            // Valid time belongs to the event; transaction time belongs to this apply, not its
+            // preview.
+            var planned = preview.event();
+            var applied =
+                new com.integrallis.memory.api.temporal.InvalidationEvent(
+                    planned.source(),
+                    planned.subject(),
+                    planned.predicatePattern(),
+                    planned.reason(),
+                    planned.occurredAt(),
+                    clock.instant(),
+                    planned.authority(),
+                    planned.reference());
+            preview
+                .partitions()
+                .keySet()
+                .forEach(
+                    scope ->
+                        closed.put(
+                            scope,
+                            engine.applyEvent(
+                                scope,
+                                applied,
+                                selected.get(scope).id(),
+                                record -> {
+                                  /* Every match was authorized above under this same lock. */
+                                })));
+            return null;
+          });
+      return java.util.Map.copyOf(closed);
+    } finally {
+      closed.forEach(
+          (scope, ids) -> {
+            sourcesRemoved(selected.get(scope), scope, ids);
+            trunksSuperseded(selected.get(scope), scope, ids);
+          });
+    }
+  }
+
+  /** Called under the event's write-lock hold; read touches do not invalidate a preview. */
+  private String eventState(MemoryScope scope) {
+    var snapshot = engine.snapshot(scope);
+    return new com.integrallis.memory.core.dreaming.Generation(
+            scope, snapshot.records(), snapshot.journal())
+        .stateHash();
+  }
+
+  /**
    * The partition ACLs (#459 S3): who may reach each shared partition, and how. Kept in the
    * attachment store when one is configured, so a restart neither widens nor drops one; the
    * server's request gate consults them, the library's own calls do not.

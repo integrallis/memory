@@ -173,7 +173,7 @@ to agents (ent-11), and every unrelated scenario would inherit that.
 | Project spanning channels | One recall per partition, merged by the client | One REST recall across several partitions remains #476 (ent-02). |
 | Source trust and role precedence | Source trust is keyed on `source`; authenticated author roles are stamped separately | Optional `memory.server.roles.<tenant>.ladder` (highest first) sends lower-role contradictions to review, even with the ordinary queue off (#464, ent-08). Accepting them requires a resolver ranked at least as high as the incumbent's author. |
 | External guest | Credential allowlist plus partition membership | ent-03 permits the shared channel and refuses engineering. A read-only attachment can further restrict writes. |
-| Deploy or merge | Invalidation event for the named partition | ent-16; workspace-wide invalidation remains the separate ent-17 finding. |
+| Deploy or merge | Single-partition event, or credentialed multi-partition preview/apply with `events:multi` | ent-16 and ent-17; see [multi-partition events](../docs/multi-partition-events.md) for authorization, state checks and storage limits. |
 | Offboarding | Personal-partition erasure; author-selective forget in shared partitions | ent-14/15. Forget retracts selected memories; record-level byte erasure by author remains #460's S9. |
 
 ### Acceptance for the identity mapping (#457)
