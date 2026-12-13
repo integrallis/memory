@@ -86,16 +86,23 @@ public class ForgetController {
 
   /**
    * Composite dry runs awaiting an apply, by preview id (#460). Held in memory; a restart voids
-   * them, as it voids every dry run.
+   * them, as it voids every dry run. At most eight per principal/tenant and 128 overall, expiring
+   * after ten minutes; each composite retains at most 64 matching partitions (#744).
    */
-  private final java.util.Map<String, Composite> composites =
-      new java.util.concurrent.ConcurrentHashMap<>();
+  private final com.integrallis.memory.core.PreviewRegistry<Composite> composites =
+      new com.integrallis.memory.core.PreviewRegistry<>(
+          java.time.Clock.systemUTC(), java.time.Duration.ofMinutes(10), 128, 8);
 
   /**
    * A composite dry run: who took it (the credential's principal, or {@code *} under asserted
    * identity), in which tenant, and the per-partition dry runs it is made of.
    */
-  private record Composite(String caller, String tenant, List<ForgetPreview> partitions) {}
+  private record Composite(String caller, String tenant, List<PendingPartition> partitions) {}
+
+  /**
+   * Retain references only; the response's matched and derived-id lists need not stay in memory.
+   */
+  private record PendingPartition(MemoryScope scope, String previewId) {}
 
   /**
    * A forget by author across every partition the caller reaches (#460): one preview id over the
@@ -242,28 +249,54 @@ public class ForgetController {
             query,
             limit.map(ForgetController::limitOf).orElse(ForgetSelector.DEFAULT_QUERY_LIMIT),
             Optional.of(author));
+    var owner = new com.integrallis.memory.core.PreviewRegistry.Owner(tenant, callerOf(identity));
+    composites.checkCapacity(owner);
     var partitions = new java.util.ArrayList<ForgetPreview>();
+    var callers = new java.util.HashMap<String, com.integrallis.memory.api.security.Principal>();
     var total = 0;
-    for (var segment : partitionsOf(tenant)) {
-      com.integrallis.memory.api.security.Principal who;
-      try {
-        who = identity.principal(tenant, segment, null);
-      } catch (com.integrallis.memory.server.access.IdentityRefused unreachable) {
-        continue;
+    try {
+      for (var segment : partitionsOf(tenant)) {
+        com.integrallis.memory.api.security.Principal who;
+        try {
+          who = identity.principal(tenant, segment, null);
+        } catch (com.integrallis.memory.server.access.IdentityRefused unreachable) {
+          continue;
+        }
+        var preview = memory.forgetPreview(who, MemoryScope.of(tenant, segment), selector);
+        if (preview.total() > 0) {
+          callers.put(segment, who);
+          partitions.add(preview);
+          total += preview.total();
+          if (partitions.size() > 64) {
+            throw new IllegalArgumentException(
+                "author preview exceeds 64 matching partitions; narrow the selector");
+          }
+        } else {
+          memory.discardForgetPreview(who, preview.scope(), preview.previewId());
+        }
       }
-      var preview = memory.forgetPreview(who, MemoryScope.of(tenant, segment), selector);
-      if (preview.total() > 0) {
-        partitions.add(preview);
-        total += preview.total();
+      var previewId = COMPOSITE_PREFIX + java.util.UUID.randomUUID();
+      composites.put(
+          previewId,
+          owner,
+          new Composite(
+              callerOf(identity),
+              tenant,
+              partitions.stream()
+                  .map(p -> new PendingPartition(p.scope(), p.previewId()))
+                  .toList()));
+      var answer =
+          new CompositePreview(previewId, selector.describe(), List.copyOf(partitions), total);
+      return ResponseEntity.ok(
+          ApiResponse.success(
+              answer, total + " matched in " + partitions.size() + " partitions; nothing retired"));
+    } catch (RuntimeException failed) {
+      for (var partition : partitions) {
+        memory.discardForgetPreview(
+            callers.get(partition.scope().scopeId()), partition.scope(), partition.previewId());
       }
+      throw failed;
     }
-    var previewId = COMPOSITE_PREFIX + java.util.UUID.randomUUID();
-    composites.put(previewId, new Composite(callerOf(identity), tenant, List.copyOf(partitions)));
-    var answer =
-        new CompositePreview(previewId, selector.describe(), List.copyOf(partitions), total);
-    return ResponseEntity.ok(
-        ApiResponse.success(
-            answer, total + " matched in " + partitions.size() + " partitions; nothing retired"));
   }
 
   /**
@@ -294,11 +327,12 @@ public class ForgetController {
                 text(request, "authority")
                     .orElseThrow(
                         () -> new SecuredMemoryStore.MissingWriteAuthorityException("(forget)"))));
-    var composite = composites.get(previewId);
+    var owner = new com.integrallis.memory.core.PreviewRegistry.Owner(tenant, callerOf(identity));
+    var composite = composites.get(previewId, owner);
     if (composite == null
         || !composite.caller().equals(callerOf(identity))
         || !composite.tenant().equals(tenant)
-        || !composites.remove(previewId, composite)) {
+        || !composites.remove(previewId, owner, composite)) {
       throw new IllegalStateException(
           "no dry run " + previewId + " by this caller in this tenant: preview the forget first");
     }
@@ -410,6 +444,13 @@ public class ForgetController {
   public ResponseEntity<ApiResponse<Void>> stale(StaleForgetException e) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .eTag("\"" + e.currentState() + "\"")
+        .body(ApiResponse.error(e.getMessage()));
+  }
+
+  @ExceptionHandler(com.integrallis.memory.core.PreviewRegistry.CapacityExceededException.class)
+  public ResponseEntity<ApiResponse<Void>> full(
+      com.integrallis.memory.core.PreviewRegistry.CapacityExceededException e) {
+    return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
         .body(ApiResponse.error(e.getMessage()));
   }
 

@@ -25,6 +25,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   summaries and trunks. Permission and stale-state refusals close nothing; storage failures are
   not a durable cross-partition transaction. See `docs/multi-partition-events.md`.
 
+- Forget previews expire after ten minutes and have global and per-principal/tenant limits
+  (#744). Full registries return 429 without evicting another caller's plan. Composite author
+  previews discard empty and failed component plans and retain at most 64 matching partitions.
+
 - Admission dataset v2 removes dev rows sharing exact claim or incumbent text with held-out
   (#618), preserving the frozen v1 dataset and every held-out row. The reporting guards reject
   declared admission calibration on MemoryAgentBench Conflict_Resolution or LongMemEval-S;

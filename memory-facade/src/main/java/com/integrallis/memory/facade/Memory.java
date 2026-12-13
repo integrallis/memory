@@ -175,6 +175,9 @@ public final class Memory implements AutoCloseable {
             : new com.integrallis.memory.security.PartitionAcls(attachmentStore);
     this.engineToken = secured.claimEngineToken();
     this.clock = builder.clock;
+    this.pendingForgets =
+        new com.integrallis.memory.core.PreviewRegistry<>(
+            clock, java.time.Duration.ofMinutes(10), 1024, 128);
     // Dreaming's triggers (#30) are observed where the events happen: turns on the sessions
     // tier's one append path, admissions at the governor every admitting path reports to, session
     // ends in clearSession, and the schedule on the ticker. All off unless configured.
@@ -2849,9 +2852,10 @@ public final class Memory implements AutoCloseable {
     return sessions;
   }
 
-  /** Dry runs awaiting an apply, by preview id (#85). Held in memory; a restart voids them. */
-  private final java.util.Map<String, PendingForget> pendingForgets =
-      new java.util.concurrent.ConcurrentHashMap<>();
+  /**
+   * Dry runs expire after ten minutes; at most 128 per principal/tenant and 1024 overall (#744).
+   */
+  private final com.integrallis.memory.core.PreviewRegistry<PendingForget> pendingForgets;
 
   /** A dry run as an apply checks it: who took it, where, under which selector, at which state. */
   private record PendingForget(
@@ -2874,7 +2878,9 @@ public final class Memory implements AutoCloseable {
    * com.integrallis.memory.core.dreaming.Generation#stateHash()}) are read under one hold of the
    * store's write lock, so the preview describes one state, and the preview id that {@link
    * #forgetApply} must cite is bound to it. Journalled as a read-side {@code FORGET_PREVIEWED}
-   * line, which does not move the state it is bound to.
+   * line, which does not move the state it is bound to. Previews expire after ten minutes; the
+   * facade retains at most 128 per principal and tenant, and 1024 overall. Capacity is refused
+   * without evicting another caller's plan.
    */
   public com.integrallis.memory.api.erasure.ForgetPreview forgetPreview(
       Principal who,
@@ -2882,6 +2888,8 @@ public final class Memory implements AutoCloseable {
       com.integrallis.memory.api.erasure.ForgetSelector selector) {
     requireActsFor(who, scope, "preview a forget in");
     var segment = scope.segment();
+    var owner = new com.integrallis.memory.core.PreviewRegistry.Owner(scope.tenantId(), who.id());
+    pendingForgets.checkCapacity(owner);
     // A query (#85) selects what recall answers for it, as the caller, read without touching, so
     // the dry run moves no access count. Narrowed by type in retrieval when a type is named, as a
     // search narrows; the other conditions are applied below with the rest of the selector.
@@ -2941,6 +2949,7 @@ public final class Memory implements AutoCloseable {
     var derived = engine.derivedAffectedBy(segment, listed);
     pendingForgets.put(
         previewId,
+        owner,
         new PendingForget(
             who.id(),
             segment.segmentKey(),
@@ -2979,6 +2988,19 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * Discards the caller's pending dry run, for a cancelled composite or a partition with no match.
+   * A missing, expired, wrong-owner or wrong-segment id is a no-op; no record or journal changes.
+   */
+  public void discardForgetPreview(Principal who, MemoryScope scope, String previewId) {
+    requireActsFor(who, scope, "discard a forget preview in");
+    var owner = new com.integrallis.memory.core.PreviewRegistry.Owner(scope.tenantId(), who.id());
+    var pending = pendingForgets.get(previewId, owner);
+    if (pending != null && pending.segmentKey().equals(scope.segment().segmentKey())) {
+      pendingForgets.remove(previewId, owner, pending);
+    }
+  }
+
+  /**
    * Applies a dry run (#85): retires the given ids, which must all be ids that dry run listed, or
    * every listed id when {@code ids} is null, and certifies it. Retirement, not deletion: each
    * memory's validity is closed by a {@code FORGOTTEN} claim naming the caller as writer and the
@@ -3013,7 +3035,8 @@ public final class Memory implements AutoCloseable {
       throw new SecuredMemoryStore.ReadOnlyAttachmentException(who, scope);
     }
     var segment = scope.segment();
-    var pending = previewId == null ? null : pendingForgets.get(previewId);
+    var owner = new com.integrallis.memory.core.PreviewRegistry.Owner(scope.tenantId(), who.id());
+    var pending = previewId == null ? null : pendingForgets.get(previewId, owner);
     if (pending == null
         || !pending.principalId().equals(who.id())
         || !pending.segmentKey().equals(segment.segmentKey())) {
@@ -3048,7 +3071,7 @@ public final class Memory implements AutoCloseable {
       throw new IllegalArgumentException(
           "ids not in dry run " + previewId + ": " + outside + "; nothing was forgotten");
     }
-    if (!pendingForgets.remove(previewId, pending)) {
+    if (!pendingForgets.remove(previewId, owner, pending)) {
       throw new IllegalStateException(
           "dry run " + previewId + " was already applied: preview the forget again");
     }
