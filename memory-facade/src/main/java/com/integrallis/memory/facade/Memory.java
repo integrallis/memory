@@ -3748,6 +3748,9 @@ public final class Memory implements AutoCloseable {
    * for {@code who}: a concept's earlier readings, the records admission deduplicates against or
    * supersedes. Under agent privacy one agent's import therefore never closes, re-verifies or names
    * another agent's reading.
+   *
+   * <p>Admission and supersession decisions reach the host's governor after each concept releases
+   * the store lock, so host consolidation observes imports and corrected readings (#656).
    */
   public com.integrallis.memory.core.okf.OkfImport.Report importOkf(
       Principal who,
@@ -3784,15 +3787,21 @@ public final class Memory implements AutoCloseable {
         held.compareTo(com.integrallis.memory.api.provenance.Trust.REPORTED) < 0
             ? trust.and(held)
             : trust;
-    return com.integrallis.memory.core.okf.OkfImport.importBundle(
-        engine,
-        scope,
-        bundle,
-        embedder,
-        admission,
-        clock.instant(),
-        new com.integrallis.memory.core.okf.OkfImport.Access(
-            record -> secured.admissible(who, record), secured.viewOf(who), admitted));
+    return superseding(
+        who,
+        () ->
+            com.integrallis.memory.core.okf.OkfImport.importBundle(
+                engine,
+                scope,
+                bundle,
+                embedder,
+                admission,
+                clock.instant(),
+                new com.integrallis.memory.core.okf.OkfImport.Access(
+                    record -> secured.admissible(who, record),
+                    secured.viewOf(who),
+                    admitted,
+                    governor)));
   }
 
   /** A record's verification events, oldest first (#51), read as the caller. */

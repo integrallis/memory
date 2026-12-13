@@ -13,6 +13,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
   Distinct names that sanitize to the same prefix keep their own summary hierarchies, including
   when agent privacy is disabled; restarting a tier no longer adopts another agent's global.
 
+- OKF imports notify the host's admission governor after releasing each concept's store lock
+  (#656), so consolidation sees newly imported concepts and retires summaries of replaced
+  readings. Recovery also offers a settled pending import when no incumbent remains. Observer
+  failures are logged without changing the outcome of an already committed import.
+
 - Admission quotas on REST and HTTP MCP count each authenticated principal separately in a
   partition (#725), so an importer cannot exhaust another writer's allowance. Credentials naming
   the same principal share a counter across key rotation and request attribution changes. Asserted

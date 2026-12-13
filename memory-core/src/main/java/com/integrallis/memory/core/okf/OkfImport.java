@@ -225,11 +225,23 @@ public final class OkfImport {
    *     against or names a record outside the caller's reach
    * @param trust the trust the receiver gives this import: what every carried verification confers,
    *     and the record's own trust, never a level the bundle could declare
+   * @param governor receives admission and supersession decisions after each concept releases the
+   *     store's write lock; observer failures are logged without changing the committed import
+   *     outcome
    */
   public record Access(
       java.util.function.UnaryOperator<MemoryRecord> admissible,
       com.integrallis.memory.core.MemoryStore.CandidateAccess view,
-      Trust trust) {
+      Trust trust,
+      com.integrallis.memory.api.admission.MemoryGovernor governor) {
+
+    /** Import access without a host admission observer. */
+    public Access(
+        java.util.function.UnaryOperator<MemoryRecord> admissible,
+        com.integrallis.memory.core.MemoryStore.CandidateAccess view,
+        Trust trust) {
+      this(admissible, view, trust, decision -> {});
+    }
 
     /**
      * No checks, everything reachable, verifications conferring CORROBORATED: the package-private
@@ -248,6 +260,7 @@ public final class OkfImport {
       Objects.requireNonNull(admissible, "admissible");
       Objects.requireNonNull(view, "view");
       Objects.requireNonNull(trust, "trust");
+      Objects.requireNonNull(governor, "governor");
     }
   }
 
@@ -288,6 +301,7 @@ public final class OkfImport {
                         Outcome.FAILED,
                         "unreadable: " + reason)));
     for (var concept : loaded.concepts().values()) {
+      var decisions = new ArrayList<AdmissionDecision>();
       // One concept's failure (a malformed value, a failed write) is its own outcome and never
       // stops the others (#367).
       try {
@@ -314,7 +328,8 @@ public final class OkfImport {
                 () -> {
                   store.requireEpoch(scope, readEpoch);
                   return importOne(
-                      store, scope, concept, embedding, settings, now, readEpoch, access);
+                      store, scope, concept, embedding, settings, now, readEpoch, access,
+                      decisions);
                 });
         if (!imported.homeless().isEmpty()) {
           homeless.put(concept.id(), imported.homeless());
@@ -322,6 +337,17 @@ public final class OkfImport {
         items.add(imported.item());
       } catch (RuntimeException e) {
         items.add(new Item(concept.id(), "", Outcome.FAILED, OkfBundle.reasonOf(e)));
+      } finally {
+        // Includes retirements committed before a later operation failed. Never call a host's
+        // summarizer under the import's store lock, nor misreport its failure as a failed import.
+        for (var decision : decisions) {
+          try {
+            access.governor().onAdmission(decision);
+          } catch (RuntimeException observerFailed) {
+            System.getLogger(OkfImport.class.getName())
+                .log(System.Logger.Level.WARNING, "OKF admission observer failed", observerFailed);
+          }
+        }
       }
     }
     items.sort(java.util.Comparator.comparing(Item::conceptId));
@@ -349,7 +375,8 @@ public final class OkfImport {
       AdmissionSettings settings,
       Instant now,
       long readEpoch,
-      Access access) {
+      Access access,
+      List<AdmissionDecision> decisions) {
     // Only the readings this caller may touch (#454 review): under agent privacy another agent's
     // reading of the same concept is neither superseded, re-verified nor named.
     var all = touchable(store.history(scope, PREFIX + concept.id(), PREDICATE), access);
@@ -358,7 +385,8 @@ public final class OkfImport {
     // the same gated supersedeReading, and only that one: a reading a gate decision left current
     // carries no mark, and no later import reverses the gate (#367).
     var repaired =
-        completePending(access.view(), store, scope, current(all), settings, now, readEpoch);
+        completePending(
+            access.view(), store, scope, current(all), settings, now, readEpoch, decisions);
     if (!repaired.isEmpty()) {
       all = touchable(store.history(scope, PREFIX + concept.id(), PREDICATE), access);
     }
@@ -434,9 +462,14 @@ public final class OkfImport {
     // cleared once the supersession is settled, so a failed write between the two is recognisable.
     var decision =
         priors.isEmpty()
-            ? store.admit(record, embedding, settings, d -> {}, now, readEpoch, access.view())
+            ? store.admit(
+                record, embedding, settings, decisions::add, now, readEpoch, access.view())
             : store.admitForSupersession(
                 record, embedding, settings, now, readEpoch, access.view());
+    // A pending admission is not offered until the supersession decisions below settle it.
+    if (!priors.isEmpty() && !(decision instanceof AdmissionDecision.Admitted)) {
+      decisions.add(decision);
+    }
     switch (decision) {
       case AdmissionDecision.Refused refused -> {
         return new Imported(
@@ -465,12 +498,11 @@ public final class OkfImport {
         if (prior.id().equals(record.id()) || prior.id().equals(compared) || !open.orElse(false)) {
           continue;
         }
-        note(
+        var superseded =
             store.supersedeReading(
-                scope, prior.id(), record.id(), settings, now, readEpoch, access.view()),
-            closed,
-            refused,
-            bounded);
+                scope, prior.id(), record.id(), settings, now, readEpoch, access.view());
+        decisions.add(superseded);
+        note(superseded, closed, refused, bounded);
         if (!bounded.isEmpty()) {
           break;
         }
@@ -566,7 +598,8 @@ public final class OkfImport {
       List<MemoryRecord> priors,
       AdmissionSettings settings,
       Instant now,
-      long readEpoch) {
+      long readEpoch,
+      List<AdmissionDecision> decisions) {
     var closed = new ArrayList<String>();
     var refused = new ArrayList<String>();
     var bounded = new ArrayList<String>();
@@ -574,11 +607,10 @@ public final class OkfImport {
       if (prior.id().equals(supersedingId)) {
         continue;
       }
-      note(
-          store.supersedeReading(scope, prior.id(), supersedingId, settings, now, readEpoch, view),
-          closed,
-          refused,
-          bounded);
+      var superseded =
+          store.supersedeReading(scope, prior.id(), supersedingId, settings, now, readEpoch, view);
+      decisions.add(superseded);
+      note(superseded, closed, refused, bounded);
     }
     if (!refused.isEmpty()) {
       return new Superseded(Outcome.ADMITTED, String.join("; ", refused));
@@ -604,7 +636,8 @@ public final class OkfImport {
       List<MemoryRecord> current,
       AdmissionSettings settings,
       Instant now,
-      long readEpoch) {
+      long readEpoch,
+      List<AdmissionDecision> decisions) {
     var notes = new ArrayList<String>();
     for (var pending : current) {
       if (!pending.metadata().containsKey(MemoryStore.SUPERSESSION_PENDING_KEY)) {
@@ -616,8 +649,14 @@ public final class OkfImport {
               .filter(r -> !r.metadata().containsKey(MemoryStore.SUPERSESSION_PENDING_KEY))
               .toList();
       var outcome =
-          supersedeAll(view, store, scope, pending.id(), others, settings, now, readEpoch);
-      store.settleSupersession(scope, pending.id(), readEpoch);
+          supersedeAll(
+              view, store, scope, pending.id(), others, settings, now, readEpoch, decisions);
+      var settled = store.settleSupersession(scope, pending.id(), readEpoch);
+      // The previous attempt may have closed its last incumbent before failing to clear the mark.
+      // There is then no supersession decision above to offer the recovered current reading.
+      if (others.isEmpty()) {
+        settled.ifPresent(record -> decisions.add(new AdmissionDecision.Admitted(record)));
+      }
       notes.add(pending.id() + " " + (others.isEmpty() ? "settled" : outcome.detail()));
     }
     return notes.isEmpty() ? "" : "repaired: " + String.join(", ", notes) + "; ";
