@@ -1693,13 +1693,13 @@ public final class Memory implements AutoCloseable {
 
   /**
    * Hands memories this facade just retired (a deletion through {@link #invalidate}, a forget
-   * through {@link #forgetApply}) to what was derived from them (#267), under every derived-source
-   * policy: each consolidation tier built over the segment ({@link #consolidation}) re-derives the
-   * sections, arcs and global that condensed one, closing the old versions, and drops one still
-   * pending. Every trunk citing one that was removed ({@code RETRACTED} or {@code FORGOTTEN}) is
-   * retired and written again from its remaining claims under the same anchor ({@link
-   * ClaimTrunk#rederiveCiting}, E128 arm d), admitted as the caller like a rebuild's trunks. Called
-   * after the retirement, holding no lock of the store or the sessions.
+   * through {@link #forgetApply}, or an event through {@link #applyEvent}) to what was derived from
+   * them (#267), under every derived-source policy: each consolidation tier built over the segment
+   * ({@link #consolidation}) re-derives the sections, arcs and global that condensed one, closing
+   * the old versions, and drops one still pending. Every trunk citing one that was removed ({@code
+   * RETRACTED} or {@code FORGOTTEN}) is retired and written again from its remaining claims under
+   * the same anchor ({@link ClaimTrunk#rederiveCiting}, E128 arm d), admitted as the caller like a
+   * rebuild's trunks. Called after the retirement, holding no lock of the store or the sessions.
    */
   private void sourcesRemoved(Principal who, MemoryScope scope, List<String> ids) {
     if (ids.isEmpty()) {
@@ -3823,13 +3823,18 @@ public final class Memory implements AutoCloseable {
 
   /**
    * Applies an invalidation event (#26): the claims of its subject whose predicate matches its
-   * pattern are closed with its reason, never deleted, and journalled with the event as cause.
+   * pattern are closed with its reason, never deleted, and journalled with the event as cause. Host
+   * consolidation tiers and claim trunks are refreshed after retirement, outside the store lock.
    */
   public List<String> applyEvent(
       Principal who,
       MemoryScope scope,
       com.integrallis.memory.api.temporal.InvalidationEvent event) {
-    return secured.applyEvent(who, scope, event);
+    var retired = secured.applyEvent(who, scope, event);
+    sourcesRemoved(who, scope, retired);
+    // Events can remove a claim or close it into history. Each trunk path filters for its case.
+    trunksSuperseded(who, scope, retired);
+    return retired;
   }
 
   /**

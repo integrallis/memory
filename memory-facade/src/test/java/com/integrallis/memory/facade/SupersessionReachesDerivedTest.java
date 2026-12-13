@@ -25,6 +25,8 @@ import com.integrallis.memory.api.model.MemoryRecord;
 import com.integrallis.memory.api.model.MemoryScope;
 import com.integrallis.memory.api.provenance.WriteAuthority;
 import com.integrallis.memory.api.security.Principal;
+import com.integrallis.memory.api.temporal.InvalidationEvent;
+import com.integrallis.memory.api.temporal.InvalidationReason;
 import com.integrallis.memory.core.consolidation.Consolidation;
 import com.integrallis.memory.core.graph.ClaimGraph;
 import com.integrallis.memory.core.graph.ClaimTrunk;
@@ -45,6 +47,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * #267, the supersede path through the facade: a claim trunk or a consolidation tier written before
@@ -161,6 +165,62 @@ class SupersessionReachesDerivedTest {
         .anyMatch(text -> text.contains("Nadia of Kiev [current]"))
         .anyMatch(text -> text.contains("birth-place: Novgorod [current]"));
     assertThat(cited()).contains(replacementId, "birth");
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = InvalidationReason.class,
+      names = {"SUPERSEDED", "CORRECTED", "RETRACTED", "FORGOTTEN"})
+  void anEventLeavesNoTrunkNarratingTheRetiredClaimAsCurrent(InvalidationReason reason) {
+    family();
+
+    assertThat(memory.applyEvent(SELF, JORDAN, spouseEvent(reason))).containsExactly("spouse");
+
+    assertThat(currentTrunks())
+        .extracting(MemoryRecord::content)
+        .noneMatch(text -> text.contains("Olga of Kiev [current]"))
+        .anyMatch(text -> text.contains("birth-place: Novgorod [current]"));
+    if (ClaimTrunk.REMOVING_REASONS.contains(reason)) {
+      assertThat(currentTrunks())
+          .extracting(MemoryRecord::content)
+          .noneMatch(text -> text.contains("Olga of Kiev"));
+    } else {
+      assertThat(currentTrunks())
+          .extracting(MemoryRecord::content)
+          .anyMatch(text -> text.contains("Olga of Kiev [until " + LATER));
+    }
+    assertThat(memory.engine().get(JORDAN, "spouse").orElseThrow().validity().isOpenValidity())
+        .isFalse();
+  }
+
+  @Test
+  void anEventRemovesRetiredClaimsFromHostSummaries() {
+    var consolidation = memory.consolidation(TIER, JORDAN, VERBATIM, 2, 2);
+    tier.set(consolidation);
+    memory.remember(SELF, claim("spouse", "igor-of-kiev", "spouse", "Olga of Kiev", 1));
+    memory.remember(SELF, claim("birth", "igor-of-kiev", "birth-place", "Novgorod", 2));
+    consolidation.flush(LATER);
+    assertThat(currentSummaries()).anyMatch(text -> text.contains("Olga of Kiev"));
+
+    assertThat(memory.applyEvent(SELF, JORDAN, spouseEvent(InvalidationReason.SUPERSEDED)))
+        .containsExactly("spouse");
+    consolidation.flush(LATER);
+
+    assertThat(currentSummaries()).noneMatch(text -> text.contains("Olga of Kiev"));
+    assertThat(memory.engine().get(JORDAN, "birth").orElseThrow().validity().isOpenValidity())
+        .isTrue();
+  }
+
+  private static InvalidationEvent spouseEvent(InvalidationReason reason) {
+    return new InvalidationEvent(
+        "registry",
+        "igor-of-kiev",
+        "spouse",
+        reason,
+        LATER,
+        LATER,
+        WriteAuthority.HUMAN,
+        "registry-correction");
   }
 
   @Test
