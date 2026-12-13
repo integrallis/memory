@@ -4,6 +4,15 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- REST search accepts explicit ordered `scopes` for secured primary-first recall across named
+  partitions (#476). Every partition is authorized before retrieval; pagination keeps record
+  identity and appended current versions partition-local. See `docs/multi-scope-recall.md` for
+  bounds, ranking policy, supported routes and per-partition erasure headers.
+
+- Read responses capture erasure epochs before retrieval (#749), including direct GET, search,
+  explain, replay and context. An erasure during retrieval can no longer label old content with
+  the new epoch and let a subsequent derived write pass the stale-read fence.
+
 - LangChain4j can call the shared memory tool catalog through `MemoryToolProvider` (#45).
   Specs retain the catalog's parameter contracts and caller binding; malformed or ambiguous JSON
   is refused before dispatch. A Quarkus application fixture exercises generated AI services,

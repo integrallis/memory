@@ -1,21 +1,11 @@
 name: ent-02-one-recall-across-segments
-source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-02; team recall #388 (MemoryStore.java:4904) has no caller in Memory or SecuredMemoryStore"
+source: "memory-e2e/ENTERPRISE-SCENARIOS.md ent-02; secured primary-first team recall #476, credential-identity proposal section 9"
 story: >-
   In #atlas the assistant answers "what did engineering decide about the ledger cutover?" from a
   decision posted in #atlas-eng, in one recall over the project's channels that never brings in
   #beacon.
-# Synthetic functional fixture, not a benchmark. The request names the project's segments in one
-# search as `scopes`; no such field exists today (SearchRequest accepts one scope), so the exact shape
-# is a placeholder the fix may change, and this scenario changes with it. Since #471 (in #477) the
-# search refuses the unknown field with a 400 naming it; before, it answered from the single partition alone.
-expectedToFail:
-  issue: "#476"
-  step: 4
-  status: 400
-  failure: "status 400, expected 200"
-  bodyContains: "scopes"
-  alsoFailing: ["is not in the top 2"]
-  reason: "no REST route reads more than one segment (#476, the REST slice of #388); since #471 the search refuses the scopes field by name instead of answering from the single partition alone"
+# Synthetic functional fixture, not a ranking benchmark. Explicit scopes use primary-first
+# backfill. Credential membership, revocation and refusal-before-touch have real HTTP tests.
 server:
   config:
     embedder: gemma

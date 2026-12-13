@@ -48,7 +48,7 @@ test:
   - `status` may be a list, for a race whose symptoms answer more than one status (ent-21).
   - Every other expectation the request failed must be one the marker lists in `alsoFailing`
     (statement texts). Otherwise the run is a broken scenario, so a gap cannot hide a second,
-    unexpected failure. ent-02 lists the missing top result as well as the refused status.
+    unexpected failure. Historical ent-02 failures listed the missing top result and refused status.
   - Failing anywhere else, or at K for another cause, is a broken scenario.
   - A step that aborts is a harness error, not a skip.
   - Passing fails the build with "remove expectedToFail, #N is fixed".
@@ -170,7 +170,7 @@ to agents (ent-11), and every unrelated scenario would inherit that.
 | Connector representing a speaker | Service credential plus `actingFor`; server-stamped author | ent-15 distinguishes Dana's and Tom's contributions in one channel. |
 | Thread | Session inside a partition | ent-04 promotes session turns; author attribution is retained on credentialed turns. |
 | Message edit or delete | Supersession or retraction | ent-06/07 preserve history. Retraction is not physical erasure. |
-| Project spanning channels | One recall per partition, merged by the client | One REST recall across several partitions remains #476 (ent-02). |
+| Project spanning channels | One REST recall with an explicit ordered `scopes` list | Secured primary-first backfill (#476, ent-02); every named partition requires read permission. See [multi-scope recall](../docs/multi-scope-recall.md). |
 | Source trust and role precedence | Source trust is keyed on `source`; authenticated author roles are stamped separately | Optional `memory.server.roles.<tenant>.ladder` (highest first) sends lower-role contradictions to review, even with the ordinary queue off (#464, ent-08). Accepting them requires a resolver ranked at least as high as the incumbent's author. |
 | External guest | Credential allowlist plus partition membership | ent-03 permits the shared channel and refuses engineering. A read-only attachment can further restrict writes. |
 | Deploy or merge | Single-partition event, or credentialed multi-partition preview/apply with `events:multi` | ent-16 and ent-17; see [multi-partition events](../docs/multi-partition-events.md) for authorization, state checks and storage limits. |
@@ -180,9 +180,10 @@ to agents (ent-11), and every unrelated scenario would inherit that.
 
 The enterprise YAML uses `scope` for partitions in bodies and queries, while retaining the
 attachment route's distinct `userId` meaning. ent-03 uses credential actors to check membership;
-ent-15 uses `actingFor` to check author attribution and selective forget. ent-02 also uses
-`scope`, but its `scopes` list still receives the specific 400 required by #476: separating
-identity from partition does not itself implement multi-partition recall. Compatibility of the
+ent-15 uses `actingFor` to check author attribution and selective forget. ent-02 uses `scope` and
+an explicit `scopes` list to retrieve the project's channels in one request (#476).
+`MultiScopeRecallHttpTest` checks live membership, revocation and refusal before retrieval.
+Compatibility of the
 legacy alias and refusal of conflicting identity fields are covered by the server's identity
 conformance tests and dedicated E2E scenarios.
 
@@ -226,6 +227,9 @@ Existing scenarios this builds on: 03 (review), 04 (events), 07 (user and tenant
   for users.
 
 ### ent-02 one-recall-across-segments
+
+**Implemented by #476.** Explicit `scopes` now use secured primary-first backfill. The original
+prediction below records the missing behavior; the YAML's expected-failure marker is removed.
 
 - **Story.** In #atlas, the assistant answers "what did engineering decide about the ledger cutover?"
   from a decision posted in #atlas-eng, in one recall that never brings in #beacon. And Dana's
@@ -620,7 +624,7 @@ reports as a pass.
 | # | Scenario | Predicted | Measured | Issue | Failure at the named step |
 |---|---|---|---|---|---|
 | ent-01 | channel-scoped-recall | PASS | passed | | |
-| ent-02 | one-recall-across-segments | FAIL | fails as expected (status 400 since #471) | #476 (REST slice of #388) | step 4: `status 400, expected 200`, body naming `scopes`; until #477 it was a 200 answering from `userId` alone (`'ledger cutover happens on a weekend' is not in the top 2`) |
+| ent-02 | one-recall-across-segments | FAIL | failed as expected until #476; passes since | #476 (REST slice of #388) | was step 4: status 400 naming `scopes` (before #477, a 200 answering from `userId` alone); explicit ordered scopes now return the engineering decision and exclude Beacon, and the marker is removed |
 | ent-03 | server-enforces-who-may-read-a-segment | FAIL | fails as expected (status 200) | #459 (and #458) | step 4: `status 200, expected 403; body contains 'hiring freeze'` |
 | ent-04 | person-continuity-across-sessions | PASS | passed | | |
 | ent-05 | preferences-vs-project-facts | PASS | passed | | |
@@ -654,7 +658,8 @@ The mapping gap itself, the API conflating the person with the partition, is #45
 
 One incidental observation from ent-02: the search route accepted the unknown `scopes` field without
 an error and answered from `userId` alone. That was fixed by #477 (#471): every route now refuses a
-field it does not take, naming it, and ent-02's marker is pinned to that 400.
+field it does not take, naming it, and ent-02's marker was pinned to that 400. #476 subsequently
+implemented explicit `scopes` and removed that marker; misspelled fields are still refused.
 
 **After #477.** #477 serialised the embedder (#466) and stopped the PII patterns flagging versions
 and private hosts (#462). ent-21 and ent-11 now pass as plain scenarios with their markers removed;

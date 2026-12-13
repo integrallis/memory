@@ -126,21 +126,19 @@ class GraphNarrationHttpTest {
 
   private static JsonNode search(ConfigurableApplicationContext app, int limit, int offset)
       throws Exception {
-    return call(
-        app,
-        "/search",
-        Map.of(
-            "query",
-            QUERY,
-            "userId",
-            "graph-user",
-            "namespace",
-            "graph-test",
-            "limit",
-            limit,
-            "offset",
-            offset),
-        200);
+    return search(app, limit, offset, false);
+  }
+
+  private static JsonNode search(
+      ConfigurableApplicationContext app, int limit, int offset, boolean multi) throws Exception {
+    var request = new java.util.LinkedHashMap<String, Object>();
+    request.put("query", QUERY);
+    request.put("userId", "graph-user");
+    request.put("namespace", "graph-test");
+    request.put("limit", limit);
+    request.put("offset", offset);
+    if (multi) request.put("scopes", List.of("graph-user", "graph-extra"));
+    return call(app, "/search", request, 200);
   }
 
   private static List<String> ids(JsonNode data) {
@@ -149,26 +147,27 @@ class GraphNarrationHttpTest {
     return result;
   }
 
-  @Test
-  void fullPagesKeepTheWalkEvidenceWithinTheRequestedLimit() throws Exception {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void fullPagesKeepTheWalkEvidenceWithinTheRequestedLimit(boolean multi) throws Exception {
     try (var app = boot(3)) {
       store(app, "Aster is married to Bell.");
       store(app, "Bell lives in Cove.");
       for (int i = 0; i < 40; i++) store(app, "Aster writes unrelated note number " + i + ".");
       for (int limit : List.of(1, 2, 40)) {
-        var page = search(app, limit, 0);
+        var page = search(app, limit, 0, multi);
         assertThat(page.size()).isEqualTo(limit);
         assertThat(page.get(limit - 1).path("id").asString()).startsWith("walk:");
         assertThat(page.get(limit - 1).path("text").asString()).contains("Cove");
         assertThat(ids(page).stream().filter(id -> id.startsWith("walk:")).count()).isEqualTo(1);
       }
-      var first = search(app, 2, 0);
-      var offset = search(app, 2, 1);
+      var first = search(app, 2, 0, multi);
+      var offset = search(app, 2, 1, multi);
       assertThat(offset.size()).isEqualTo(2);
       assertThat(offset.get(1).path("id").asString()).startsWith("walk:");
       assertThat(offset.get(0).path("id").asString())
           .isNotEqualTo(first.get(0).path("id").asString());
-      assertThat(search(app, 2, 100).isEmpty()).isTrue();
+      assertThat(search(app, 2, 100, multi).isEmpty()).isTrue();
     }
   }
 

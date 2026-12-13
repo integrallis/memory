@@ -60,6 +60,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.json.JsonWriteFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The reference system's memory REST surface over this library's facade, ported endpoint-for-
@@ -82,9 +84,9 @@ import org.springframework.web.bind.annotation.RestController;
  *       that silently does nothing poisons any measurement made through it.
  * </ul>
  *
- * <p>Like the reference, this surface is unauthenticated: the caller-supplied {@code userId} is
- * trusted and mapped to a principal. The Spring Security adapter that makes authentication real is
- * the framework-integration milestone, not this one.
+ * <p>Identity comes from {@link RequestIdentity}: credential modes narrow tenant, partition and
+ * agent against the authenticated binding and live membership. Asserted mode trusts request
+ * identity only under the operator's configured trust boundary.
  */
 @RestController
 @RequestMapping("/api/v1/memories")
@@ -742,7 +744,12 @@ public class MemoryApiController {
     // Read as the principal the request names, in that principal's own segment (#175): another
     // user's or another tenant's id is a 404, and another agent's memory a 403 without a grant
     // (#83), exactly as search answers them.
-    var found = findOwn(requireUser(userId), namespaceOf(namespace), agentId, id, type);
+    var user = requireUser(userId);
+    var tenant = namespaceOf(namespace);
+    var who = principalFor(user, tenant, agentId);
+    var scope = MemoryScope.of(tenant, user);
+    var epoch = epochOf(scope);
+    var found = memory.get(who, scope, id).filter(record -> record.typeId().equals(type));
     // The content hash is the ETag (#24): a writer names it in If-Match to replace or retire
     // exactly the version it read.
     return found
@@ -750,7 +757,7 @@ public class MemoryApiController {
             record ->
                 ResponseEntity.ok()
                     .eTag(etagOf(record.contentHash()))
-                    .header(ERASURE_EPOCH_RESPONSE, epochOf(record.scope()))
+                    .header(ERASURE_EPOCH_RESPONSE, Long.toString(epoch))
                     .body(ApiResponse.success(toResponse(record))))
         .orElseGet(
             () ->
@@ -933,9 +940,12 @@ public class MemoryApiController {
   public ResponseEntity<ApiResponse<List<MemoryResponse>>> searchMemories(
       @Valid @RequestBody SearchRequest request) {
     var searched = search(request, false);
-    return ResponseEntity.ok()
-        .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
-        .body(ApiResponse.success(responses(searched)));
+    var response = ResponseEntity.ok();
+    response.header(ERASURE_EPOCH_RESPONSE, searched.primaryEpoch());
+    if (request.scopes() != null) {
+      response.header(ERASURE_EPOCHS_RESPONSE, EPOCH_JSON.writeValueAsString(searched.epochs()));
+    }
+    return response.body(ApiResponse.success(responses(searched)));
   }
 
   /**
@@ -994,7 +1004,7 @@ public class MemoryApiController {
     var searched = search(request, true);
     var page = responses(searched);
     return ResponseEntity.ok()
-        .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
+        .header(ERASURE_EPOCH_RESPONSE, searched.primaryEpoch())
         .body(ApiResponse.success(new Explained(page, ManifestView.of(searched.manifest()))));
   }
 
@@ -1007,6 +1017,9 @@ public class MemoryApiController {
   @PostMapping("/context")
   public ResponseEntity<ApiResponse<com.integrallis.memory.server.api.dto.ContextResponse>>
       packedContext(@Valid @RequestBody SearchRequest request) {
+    if (request.scopes() != null) {
+      throw new IllegalArgumentException("scopes is supported by /search, not /context");
+    }
     // #71's explain describes a search's results; a packed context has no place to report it, so
     // it is refused rather than accepted and dropped (review of #603).
     if (request.effectiveExplain()) {
@@ -1016,7 +1029,7 @@ public class MemoryApiController {
     var searched = search(request, false);
     var packed = memory.packContext(searched.who(), searched.page());
     return ResponseEntity.ok()
-        .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
+        .header(ERASURE_EPOCH_RESPONSE, searched.primaryEpoch())
         .body(
             ApiResponse.success(com.integrallis.memory.server.api.dto.ContextResponse.of(packed)));
   }
@@ -1064,7 +1077,7 @@ public class MemoryApiController {
         memory.compareReplay(
             searched.who(), searched.scope(), replay.manifest(), searched.manifest());
     return ResponseEntity.ok()
-        .header(ERASURE_EPOCH_RESPONSE, epochOf(searched.scope()))
+        .header(ERASURE_EPOCH_RESPONSE, searched.primaryEpoch())
         .body(
             ApiResponse.success(
                 new Replayed(
@@ -1084,7 +1097,14 @@ public class MemoryApiController {
       List<MemoryRecord> page,
       com.integrallis.memory.api.query.RecallManifest manifest,
       com.integrallis.memory.core.RecallTrace trace,
-      Instant believedAt) {}
+      Instant believedAt,
+      Map<String, Long> epochs) {
+    String primaryEpoch() {
+      return epochs.get(scope.scopeId()).toString();
+    }
+  }
+
+  private record PageRecordId(String segment, String id) {}
 
   /**
    * The page as responses: each with its {@code explain} (#71) when the request asked for it, so a
@@ -1119,6 +1139,22 @@ public class MemoryApiController {
     var tenant = namespaceOf(request.namespace());
     var scope = MemoryScope.of(tenant, request.userId());
     var who = principalFor(request.userId(), tenant, request.agentId());
+    if (request.scopes() != null && (explain || request.effectiveExplain())) {
+      throw new IllegalArgumentException(
+          "scopes does not support explain or replay; search one partition for those results");
+    }
+    // Resolve every named partition before recall can touch the primary, even if it would fill k.
+    var callers = request.scopes() == null ? null : recallCallers(request, tenant);
+    // Capture before retrieving: an erasure during recall must make a derived write stale,
+    // never relabel already-read content with the new epoch (#749).
+    var epochs = new java.util.LinkedHashMap<String, Long>();
+    if (callers == null) {
+      epochs.put(scope.scopeId(), epochOf(scope));
+    } else {
+      for (var selectedScope : callers.keySet()) {
+        epochs.put(selectedScope.scopeId(), epochOf(selectedScope));
+      }
+    }
 
     // A type may widen or narrow its own retrieval. Measured worth: k=40 over atomic claims is
     // +0.110 on multi-hop against the shipped k=10 (E75), and the right k differs by what a record
@@ -1126,6 +1162,9 @@ public class MemoryApiController {
     // inherits the request, so this changes nothing until a type asks for it.
     var searchPolicy = policyFor(request.memoryType());
     var limit = searchPolicy.retrieveNum().orElse(request.effectiveLimit());
+    if (callers != null && (long) request.effectiveOffset() + limit > 1000) {
+      throw new IllegalArgumentException("scopes search requires offset plus limit at most 1000");
+    }
     var fetch = request.effectiveOffset() + limit;
     // The type narrows retrieval rather than trimming its output. Filtering afterwards would ask
     // for a page of one type and answer with whatever of that type happened to out-rank everything
@@ -1163,7 +1202,11 @@ public class MemoryApiController {
     // the call is the one every search made before the field existed.
     var trace = request.effectiveExplain() ? new com.integrallis.memory.core.RecallTrace() : null;
     ArrayList<MemoryRecord> results;
-    if (explain) {
+    if (callers != null) {
+      results =
+          new ArrayList<>(
+              memory.recall(callers, request.query(), fetch, filter, request.effectiveTouch()));
+    } else if (explain) {
       var recalled =
           recorded != null
               ? (trace == null
@@ -1237,11 +1280,12 @@ public class MemoryApiController {
         selected.set(selected.size() - 1, last);
       }
     }
-    var onPage = new java.util.HashSet<String>();
-    selected.forEach(record -> onPage.add(record.id()));
+    var onPage = new java.util.HashSet<PageRecordId>();
+    selected.forEach(
+        record -> onPage.add(new PageRecordId(record.scope().segmentKey(), record.id())));
     for (var current : appended) {
       if (com.integrallis.memory.core.packing.ContextAssembler.appendedFor(current).stream()
-          .anyMatch(onPage::contains)) {
+          .anyMatch(id -> onPage.contains(new PageRecordId(current.scope().segmentKey(), id)))) {
         selected.add(current);
       }
     }
@@ -1272,7 +1316,25 @@ public class MemoryApiController {
     }
     // The valid-time instant the recall read at: a replay's is the recorded manifest's.
     var believedAt = manifest != null ? manifest.validAt() : filter.validAt().orElse(Instant.now());
-    return new Searched(who, scope, selected, manifest, trace, believedAt);
+    return new Searched(who, scope, selected, manifest, trace, believedAt, Map.copyOf(epochs));
+  }
+
+  private static java.util.SequencedMap<MemoryScope, Principal> recallCallers(
+      SearchRequest request, String tenant) {
+    var names = request.scopes();
+    if (names.isEmpty()
+        || names.size() > 64
+        || !request.userId().equals(names.getFirst())
+        || names.stream().anyMatch(name -> name == null || name.isBlank() || name.equals("*"))
+        || new java.util.HashSet<>(names).size() != names.size()) {
+      throw new IllegalArgumentException(
+          "scopes must name 1 to 64 distinct partitions, starting with scope/userId; wildcards are not supported");
+    }
+    var callers = new java.util.LinkedHashMap<MemoryScope, Principal>();
+    for (var name : names) {
+      callers.put(MemoryScope.of(tenant, name), principalFor(name, tenant, request.agentId()));
+    }
+    return callers;
   }
 
   // ------------------------------------------------------------------
@@ -1568,6 +1630,12 @@ public class MemoryApiController {
    */
   public static final String ERASURE_EPOCH_RESPONSE = "Memory-Erasure-Epoch";
 
+  /** JSON object of partition names to erasure epochs on an explicit scopes search. */
+  public static final String ERASURE_EPOCHS_RESPONSE = "Memory-Erasure-Epochs";
+
+  private static final JsonMapper EPOCH_JSON =
+      JsonMapper.builder().enable(JsonWriteFeature.ESCAPE_NON_ASCII).build();
+
   /**
    * The request header a derived write carries: the epoch the client read under. When the segment
    * has been erased since, the write is a 409 and nothing is written.
@@ -1575,8 +1643,8 @@ public class MemoryApiController {
   public static final String ERASURE_EPOCH_REQUEST = "If-Erasure-Epoch";
 
   /** The segment's current erasure epoch, as {@link #ERASURE_EPOCH_RESPONSE} carries it. */
-  private String epochOf(MemoryScope scope) {
-    return String.valueOf(memory.engine().erasureEpoch(scope.segment()));
+  private long epochOf(MemoryScope scope) {
+    return memory.engine().erasureEpoch(scope.segment());
   }
 
   private static WriteAuthority authorityOf(MemoryRequest request) {

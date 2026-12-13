@@ -20,7 +20,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.net.ServerSocket;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -29,14 +28,36 @@ import org.junit.jupiter.api.Test;
 /**
  * Ways an {@code expectedToFail} scenario, or a {@code parallel} step, could be satisfied for the
  * wrong reason, found in review of #465 and kept as tests: a gap must be pinned to its real cause,
- * and a harness failure must never count as the gap or as a pass. Each case reads the committed
- * scenario's own {@code expectedToFail}, so the field is checked as written.
+ * and a harness failure must never count as the gap or as a pass. Resolved gaps retain historical
+ * YAML fixtures here, so removing a scenario's marker does not remove the harness regression.
  */
 class ExpectedFailureLoopholeTest {
 
-  private static ExpectedFailure expectationOf(String file) throws Exception {
-    var url = ExpectedFailureLoopholeTest.class.getResource("/scenarios/" + file);
-    return Scenario.read(Path.of(url.toURI())).expectedToFail().orElseThrow();
+  /** ent-02's marker before #476 implemented secured multi-partition recall. */
+  private static ExpectedFailure multiScopeMarker() throws Exception {
+    var file = java.nio.file.Files.createTempFile("ent-02-scopes", ".yaml");
+    try {
+      java.nio.file.Files.writeString(
+          file,
+          """
+          name: ent-02
+          source: test
+          story: multi-partition recall before #476
+          expectedToFail:
+            issue: "#476"
+            step: 4
+            status: 400
+            failure: "status 400, expected 200"
+            bodyContains: "scopes"
+            alsoFailing: ["is not in the top 2"]
+            reason: no REST route reads more than one segment
+          steps:
+            - config: {}
+          """);
+      return Scenario.read(file).expectedToFail().orElseThrow();
+    } finally {
+      java.nio.file.Files.deleteIfExists(file);
+    }
   }
 
   /**
@@ -143,7 +164,7 @@ class ExpectedFailureLoopholeTest {
 
   @Test
   void aServerErrorDoesNotSatisfyANotInTheTopGap() throws Exception {
-    var expected = expectationOf("61-ent-02-one-recall-across-segments.yaml");
+    var expected = multiScopeMarker();
     var failure =
         new ScenarioRunner.StepFailure(
             4,
@@ -220,7 +241,7 @@ class ExpectedFailureLoopholeTest {
 
   @Test
   void anotherFailedAssertionBesideTheNamedOneIsNotIgnored() throws Exception {
-    var expected = expectationOf("61-ent-02-one-recall-across-segments.yaml");
+    var expected = multiScopeMarker();
     var cause =
         new ScenarioRunner.CheckFailed(
             new ScenarioRunner.Outcome(

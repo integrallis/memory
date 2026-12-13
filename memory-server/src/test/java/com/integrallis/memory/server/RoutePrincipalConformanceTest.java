@@ -248,6 +248,12 @@ class RoutePrincipalConformanceTest {
 
   private static Map<String, String> allowed() {
     var allowed = new TreeMap<String, String>();
+    allowed.put(
+        "unchecked-twin Memory#recall(Ljava/util/SequencedMap;Ljava/lang/String;ILapi/query/MemoryFilter;Z)Ljava/util/List; at MemoryApiController#search#1",
+        "explicit multi-partition recall (#476): recallCallers resolves every named partition's"
+            + " principal through RequestIdentity before any retrieval; the map overload delegates"
+            + " to SecuredMemoryStore and each queried partition's principal-taking recall. Real"
+            + " credential HTTP tests enforce membership, revocation and refusal before touch");
     var partitionsOf =
         "the forget across partitions (#460) lists the tenant's partition ids to visit; each is"
             + " gated through RequestIdentity.principal (allowlist, then membership) before anything"

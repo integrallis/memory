@@ -1453,6 +1453,91 @@ public final class SecuredMemoryStore {
         .withMetadata(right, String.join(",", rights));
   }
 
+  /**
+   * Primary-first backfill over host-authorized partitions in encounter order. The host binds a
+   * caller for every named partition; tenant checks run for the whole selection before any read.
+   * Each queried partition uses ordinary secured recall, including candidate filtering, clearance,
+   * validation and agent isolation. Only the primary partition writes access times back.
+   *
+   * <p>Scores are not compared across partitions. Current versions appended to historical results
+   * remain attached without consuming ranked slots. Overflow graph narration remains available for
+   * the REST page to reserve its last slot, as for a single partition. Record identity includes its
+   * segment.
+   */
+  public List<MemoryRecord> recall(
+      java.util.SequencedMap<MemoryScope, Principal> callers,
+      String queryText,
+      float[] query,
+      int k,
+      MemoryFilter filter,
+      Instant now,
+      boolean touch) {
+    var selected = new java.util.LinkedHashMap<>(callers);
+    if (selected.isEmpty() || k < 1)
+      throw new IllegalArgumentException("recall needs a partition and a positive limit");
+    var primary = Objects.requireNonNull(selected.firstEntry().getKey());
+    selected.forEach(
+        (scope, who) -> {
+          requireTenant(Objects.requireNonNull(who), Objects.requireNonNull(scope));
+          if (!primary.tenantId().equals(scope.tenantId()))
+            throw new IllegalArgumentException(
+                "multi-partition recall must stay within one tenant");
+        });
+    if (selected.size() == 1)
+      return recall(selected.get(primary), primary, queryText, query, k, filter, now, touch);
+    var ranked = new java.util.ArrayList<MemoryRecord>();
+    var appended = new java.util.ArrayList<MemoryRecord>();
+    var seen = new java.util.HashSet<RecalledId>();
+    MemoryRecord overflowNarration = null;
+    for (var entry : selected.entrySet()) {
+      if (ranked.size() >= k) break;
+      var partial =
+          recall(
+              entry.getValue(),
+              entry.getKey(),
+              queryText,
+              query,
+              k,
+              filter,
+              now,
+              touch && entry.getKey().equals(primary));
+      for (var record : partial) {
+        if (store.appendCurrentVersion()
+            && com.integrallis.memory.core.packing.ContextAssembler.appendedCurrentVersion(
+                record)) {
+          appended.add(record);
+        } else if (ranked.size() < k && seen.add(recalledId(record))) {
+          ranked.add(record);
+        } else if (record.id().startsWith("walk:")
+            && record
+                .metadata()
+                .containsKey(com.integrallis.memory.core.graph.ClaimTrunk.ANCHOR_KEY)
+            && record.metadata().containsKey("derivedFrom")) {
+          // Ordinary recall appends this evidence beyond k; the REST page reserves its last
+          // slot for it. Backfill must not lose that narration when ranked slots are full.
+          overflowNarration = record;
+        }
+      }
+    }
+    var rankedIds = java.util.Set.copyOf(seen);
+    if (overflowNarration != null && seen.add(recalledId(overflowNarration))) {
+      ranked.add(overflowNarration);
+    }
+    for (var record : appended) {
+      var keptSource =
+          com.integrallis.memory.core.packing.ContextAssembler.appendedFor(record).stream()
+              .anyMatch(id -> rankedIds.contains(new RecalledId(record.scope().segmentKey(), id)));
+      if (keptSource && seen.add(recalledId(record))) ranked.add(record);
+    }
+    return List.copyOf(ranked);
+  }
+
+  private record RecalledId(String segment, String id) {}
+
+  private static RecalledId recalledId(MemoryRecord record) {
+    return new RecalledId(record.scope().segmentKey(), record.id());
+  }
+
   /** Hybrid recall, filtered to what the principal may read. */
   public List<MemoryRecord> recall(
       Principal principal,
