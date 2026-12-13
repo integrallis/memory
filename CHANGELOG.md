@@ -9,6 +9,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
   declared admission calibration on MemoryAgentBench Conflict_Resolution or LongMemEval-S;
   the dataset documentation records the shared source material and the evaluation restriction.
 
+- Consolidation rebuild checks the full agent identity before adopting a stored summary (#633).
+  Distinct names that sanitize to the same prefix keep their own summary hierarchies, including
+  when agent privacy is disabled; restarting a tier no longer adopts another agent's global.
+
 - Admission quotas on REST and HTTP MCP count each authenticated principal separately in a
   partition (#725), so an importer cannot exhaust another writer's allowance. Credentials naming
   the same principal share a counter across key rotation and request attribution changes. Asserted

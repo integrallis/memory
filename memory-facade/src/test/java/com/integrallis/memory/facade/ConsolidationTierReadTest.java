@@ -127,6 +127,33 @@ class ConsolidationTierReadTest {
   }
 
   @Test
+  void collidingAgentPrefixesDoNotShareAConsolidationHierarchyWithoutAgentPrivacy() {
+    var first = Principal.agent("alpha:beta", "acme", "team");
+    var second = Principal.agent("alpha_beta", "acme", "team");
+    var firstScope = TEAM.withAgent(first.id());
+    for (int i = 1; i <= 4; i++) {
+      memory.remember(
+          first,
+          MemoryRecord.create(
+              "source-" + i,
+              firstScope,
+              "episodic",
+              "Delivery milestone " + i + " is complete.",
+              Map.of(WriteAuthority.KEY, WriteAuthority.AGENT.name()),
+              T0.plusSeconds(i)));
+    }
+    var firstTier = memory.consolidation(first, firstScope, recording, 2, 2);
+    firstTier.flush(T0.plusSeconds(10));
+    var firstGlobal = firstTier.globalSummaryId();
+    assertThat(firstGlobal).isNotNull();
+
+    var secondTier = memory.consolidation(second, TEAM.withAgent(second.id()), recording, 2, 2);
+    assertThat(secondTier.globalSummaryId()).isNull();
+    assertThat(memory.get(first, firstScope, firstGlobal).orElseThrow().validity().isOpenValidity())
+        .isTrue();
+  }
+
+  @Test
   void aTierBuiltOutsideTheScopesTenantIsRefused() {
     storeAsBeta("b1", "BETA audit starts in May.", 1);
 
