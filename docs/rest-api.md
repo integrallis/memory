@@ -230,6 +230,20 @@ its token names. The server token is not a credential in this mode, and setting
 | `POST /api/v1/memories/predicates/consolidation/review` | Queues that dry-run plan (`userId`, optional `signal`, `threshold`) as a `PREDICATE_CONSOLIDATION` review item (201). Nothing is applied until the item is accepted on `POST /api/v1/review/{id}/resolve`; an empty plan is 400. An agent may queue a plan, but only the user, or a reviewer credential with the operator role, accepts or dismisses one (403 otherwise, owner decision 2026-12-06), and the authority recorded is the principal's, `HUMAN`; a body naming another is 400. |
 | `POST /api/v1/memories/predicates/consolidation/{planId}/revert` | Undoes an applied plan (`userId`) by writing more history: the plan's versions are retired and the originals restored as new versions. A user's decision under the user's own authority (`HUMAN`): an agent is refused (403); a plan id no record in the segment carries is 404. |
 
+### Forget preview retention
+
+Forget previews expire after ten minutes and are lost on restart. Taking a preview does not
+reserve its underlying records: apply still checks ownership, permission and the previewed
+state. An expired preview returns 409; take a new preview before applying.
+
+The facade retains at most 128 partition previews per principal and tenant, and 1,024 overall.
+An author preview with `scopes: "*"` additionally has a limit of eight composite plans per
+principal and tenant, 128 overall, and 64 matching partitions per plan. Narrow the selector or
+preview individual partitions when it exceeds that last bound. A full registry returns 429
+without evicting a live plan; applying one or waiting for expiry frees capacity. Credentials for
+the same principal share its quota. Empty partitions and failed composite construction release
+their component previews.
+
 ### Agent types (#40)
 
 Registered by pointing `memory.server.types.verticals` at a TSV such as the shipped

@@ -1321,6 +1321,9 @@ class AgentIsolationConformanceTest {
           "Memory.attach(Principal,MemoryScope,AccessMode)",
           // The caller's own attachments (#489 review): names no segment's memories.
           "Memory.attachments(Principal)",
+          // #744: removes only the caller's own plan from a registry; no records are read or
+          // changed. Wrong-owner and wrong-tenant cancellation: ForgetPreviewRetentionTest.
+          "Memory.discardForgetPreview(Principal,MemoryScope,String)",
           "SecuredMemoryStore.attach(Principal,MemoryScope,AccessMode)",
           "SecuredMemoryStore.ownsOrShared(Principal,MemoryScope)",
           // Engine paths (review of #467): callable only with the facade's engine token, which no

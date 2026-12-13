@@ -449,6 +449,8 @@ class AdmissionIsolationConformanceTest {
           "Memory.extract(Principal,MemoryScope,MemoryExtractor)",
           "Memory.forgetApply(Principal,MemoryScope,String,List,WriteAuthority,String)",
           "Memory.forgetPreview(Principal,MemoryScope,ForgetSelector)",
+          // #744: drops only an owned pending plan; admits and retires no record.
+          "Memory.discardForgetPreview(Principal,MemoryScope,String)",
           "Memory.get(Principal,MemoryScope,String)",
           "Memory.history(Principal,MemoryScope,String,String)",
           "Memory.invalidate(Principal,MemoryScope,String,InvalidationReason)",
