@@ -56,6 +56,15 @@ class RoleLaddersTest {
   }
 
   @Test
+  void refusesRoleNamesThatCouldSplitIntoMorePrivilegedRolesWhenStamped() {
+    assertThatThrownBy(
+            () ->
+                com.integrallis.memory.api.security.Principal.user("visitor", "acme")
+                    .credentialed(java.util.Set.of("visitor,vp")))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void refusesAmbiguousOrEmptyLaddersInsteadOfSilentlyDisablingProtection() {
     for (var ladder : List.of("", "vp >", "> vp", "vp > vp", "vp,,lead", "vp >> engineer")) {
       assertThatThrownBy(() -> new RoleLadders(Map.of("acme", ladder)))

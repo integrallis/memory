@@ -101,6 +101,9 @@ public record CallerBinding(
     sources = Set.copyOf(sources);
     authorities = Set.copyOf(authorities);
     roles = Set.copyOf(roles);
+    if (roles.stream().anyMatch(role -> role.isBlank() || role.contains(","))) {
+      throw new IllegalArgumentException("author roles must be nonempty names without commas");
+    }
     groups = Set.copyOf(groups);
     Objects.requireNonNull(clearance, "clearance");
     if (!asserted && principal.isEmpty()) {

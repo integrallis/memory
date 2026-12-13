@@ -70,6 +70,11 @@ public record Principal(
     Objects.requireNonNull(onBehalfOf, "onBehalfOf");
     onBehalfOf.ifPresent(user -> requireText(user, "onBehalfOf"));
     authorRoles = Set.copyOf(authorRoles);
+    // Authorship stores these as comma-separated names. A single name containing a comma must
+    // never become several roles, potentially including a more privileged one, when read back.
+    if (authorRoles.stream().anyMatch(role -> role.isBlank() || role.contains(","))) {
+      throw new IllegalArgumentException("author roles must be nonempty names without commas");
+    }
   }
 
   /** A principal named, not credentialed, with no roles: the shape every principal had before. */

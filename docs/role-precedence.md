@@ -24,6 +24,10 @@ tenants without ladders have no rank. Empty roles or repeated roles in a configu
 startup rather than silently disabling the policy. `/api/v1/config` reports `roleLadderTenants`,
 the number of configured tenants, without disclosing their names.
 
+Role names in credentials and Java principals must be nonempty and contain no commas: commas
+separate stored roles. A single name such as `visitor,vp` is rejected rather than being read back
+as two roles and accidentally acquiring `vp` rank.
+
 Admission still checks valid time, trust and write authority. When both authors are ranked and
 the candidate is lower, it returns `RoleOutranked`, stores the candidate with `review=pending`,
 and leaves the incumbent valid. The conflict is queued even with `memory.server.review.enabled`
