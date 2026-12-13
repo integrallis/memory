@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Invalidation events refresh host consolidation summaries and claim trunks after retiring their
+  sources (#740). Trunks preserve superseded or corrected claims as dated history, omit retracted
+  or forgotten claims, and retain unrelated current facts. Source records remain available.
+
 - Admission dataset v2 removes dev rows sharing exact claim or incumbent text with held-out
   (#618), preserving the frozen v1 dataset and every held-out row. The reporting guards reject
   declared admission calibration on MemoryAgentBench Conflict_Resolution or LongMemEval-S;

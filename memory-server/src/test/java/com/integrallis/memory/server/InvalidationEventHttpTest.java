@@ -111,6 +111,63 @@ class InvalidationEventHttpTest {
   }
 
   @Test
+  void anEventRefreshesHostSummariesWithoutDeletingSourceHistory() throws Exception {
+    var scope = MemoryScope.of("default", "event-summary");
+    var owner = Principal.user("event-summary", "default");
+    var tier =
+        memory.consolidation(owner, scope, (texts, instruction) -> String.join("\n", texts), 2, 2);
+    var now = Instant.now();
+    for (var id : java.util.List.of("obsolete", "retained")) {
+      var decision =
+          memory.remember(
+              owner,
+              MemoryRecord.create(
+                  id,
+                  scope,
+                  "semantic",
+                  "Deployment " + id + " information.",
+                  Map.of("subject", "service", "predicate", id, "authority", "AGENT"),
+                  now.minusSeconds(60)));
+      tier.onAdmission(decision, now);
+    }
+    tier.flush(now);
+    assertThat(memory.engine().records(scope))
+        .anyMatch(r -> r.typeId().startsWith("summary.") && r.content().contains("obsolete"));
+
+    mvc.perform(
+            post("/api/v1/events")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "userId",
+                            "event-summary",
+                            "source",
+                            "ci",
+                            "subject",
+                            "service",
+                            "predicate",
+                            "obsolete",
+                            "reason",
+                            "corrected",
+                            "authority",
+                            "PIPELINE"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data", contains("obsolete")));
+    tier.flush(Instant.now());
+
+    assertThat(
+            memory.engine().records(scope).stream()
+                .filter(r -> r.typeId().startsWith("summary."))
+                .filter(r -> r.validity().isOpenValidity() && r.validity().isCurrentRecord()))
+        .noneMatch(r -> r.content().contains("obsolete"));
+    assertThat(memory.get(owner, scope, "obsolete").orElseThrow().validity().isOpenValidity())
+        .isFalse();
+    assertThat(memory.get(owner, scope, "retained").orElseThrow().validity().isOpenValidity())
+        .isTrue();
+  }
+
+  @Test
   void aMergeEventClosesTheMatchingClaimOverHttp() throws Exception {
     claim("ev-open", "status.open", "Issue 17 is open: the cache key collides.");
     claim("ev-owner", "owner", "Riley owns issue 17.");
