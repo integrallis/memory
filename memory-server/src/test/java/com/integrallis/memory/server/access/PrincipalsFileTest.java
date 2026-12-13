@@ -16,6 +16,7 @@
 package com.integrallis.memory.server.access;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import java.nio.file.Files;
@@ -129,6 +130,16 @@ class PrincipalsFileTest {
     assertThatIllegalStateException()
         .isThrownBy(() -> PrincipalsFile.open(temp.resolve("absent.json"), NOW))
         .withMessageContaining("does not exist");
+  }
+
+  @Test
+  void aRoleCannotSmuggleASecondRoleThroughTheAuthorshipDelimiter() throws Exception {
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                PrincipalsFile.open(
+                    file(entry("annKey000001", ", \"roles\": [\"visitor,vp\"]")), NOW))
+        .withMessageContaining("without commas");
   }
 
   @Test

@@ -3355,12 +3355,21 @@ public final class Memory implements AutoCloseable {
         }
       }
     }
-    return shownItem(
-        who,
-        scope,
-        engine.resolve(
-            scope, itemId, action, who.id(), authority, vouched, reason, clock.instant()),
-        readsAll(who, scope));
+    var resolved =
+        who.credentialed()
+            ? engine.resolve(
+                scope,
+                itemId,
+                action,
+                who.id(),
+                authority,
+                vouched,
+                who.authorRoles(),
+                reason,
+                clock.instant())
+            : engine.resolve(
+                scope, itemId, action, who.id(), authority, vouched, reason, clock.instant());
+    return shownItem(who, scope, resolved, readsAll(who, scope));
   }
 
   /**

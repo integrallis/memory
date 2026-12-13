@@ -3365,7 +3365,7 @@ public final class WorkingMemorySessions {
           byType.merge(promoted.typeId(), 1, Integer::sum);
         }
         // An assistant's claim held against a user's (#269 speaker-precedence): the same.
-        case AdmissionDecision.SpeakerPrecedenceHeld ignored -> {
+        case AdmissionDecision.SpeakerPrecedenceHeld _, AdmissionDecision.RoleOutranked _ -> {
           leftStanding++;
           byType.merge(promoted.typeId(), 1, Integer::sum);
         }

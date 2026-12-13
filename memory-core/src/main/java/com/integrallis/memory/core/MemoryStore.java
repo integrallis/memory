@@ -1325,6 +1325,18 @@ public final class MemoryStore implements AutoCloseable {
                   "speaker-precedence: an assistant claim may not override a user claim",
                   now,
                   List.of());
+          case AdmissionDecision.RoleOutranked r ->
+              entryFor(
+                  r.candidate(),
+                  AdmissionJournal.Outcome.SUPERSESSION_REFUSED,
+                  r.incumbentId(),
+                  "role-precedence: candidate rank "
+                      + r.candidateRank()
+                      + ", incumbent rank "
+                      + r.incumbentRank()
+                      + " (zero is highest)",
+                  now,
+                  List.of());
           case AdmissionDecision.PossibleUpdate p ->
               entryFor(
                   p.candidate(),
@@ -3636,6 +3648,19 @@ public final class MemoryStore implements AutoCloseable {
 
   private volatile boolean reviewQueue;
 
+  private volatile com.integrallis.memory.api.admission.RoleLadders roleLadders =
+      new com.integrallis.memory.api.admission.RoleLadders(java.util.Map.of());
+
+  /** Installs the operator's tenant role ladders; an empty map disables role precedence. */
+  public void roleLadders(com.integrallis.memory.api.admission.RoleLadders ladders) {
+    roleLadders = Objects.requireNonNull(ladders, "ladders");
+  }
+
+  /** Number of configured tenant ladders, without exposing tenant names or role policy. */
+  public int roleLadderTenants() {
+    return roleLadders.size();
+  }
+
   /** Installs the per-scope write policy (#22). */
   public void writePolicies(com.integrallis.memory.api.admission.WritePolicies value) {
     this.writePolicies = Objects.requireNonNull(value, "writePolicies");
@@ -3917,7 +3942,7 @@ public final class MemoryStore implements AutoCloseable {
         if (journal != null && !(decision instanceof AdmissionDecision.ExactDuplicate)) {
           reasserted = reassertedReadingOf(candidate, access);
         }
-        if (reviewQueue) {
+        if (reviewQueue || decision instanceof AdmissionDecision.RoleOutranked) {
           enqueueIfConflict(decision, now);
         }
         // #85: under the repetition counter an exact duplicate is counted on the memory it
@@ -4144,12 +4169,14 @@ public final class MemoryStore implements AutoCloseable {
 
   /**
    * The claim adjudication acts on (#456 review D3/D4): of the open-ended claims on the matched key
-   * whose text differs from the candidate's, the most trusted; ties to the one valid from latest,
-   * then recorded latest, then id. Cardinality excludes a many-valued pair unless {@code
-   * ignoreCardinality} (the gate has decided the pair contradicts). {@code excludeId}, when given,
-   * is a version about to be closed (an update's own predecessor). Most-trusted rather than latest:
-   * otherwise an attacker shields themselves by planting one untrusted claim and having every later
-   * claim compared with that instead of the authoritative record.
+   * whose text differs from the candidate's, the most trusted; for a ranked candidate, ties go to
+   * the highest-ranked author, then the one valid from latest, then recorded latest, then id.
+   * Without a ranked candidate, role ordering is omitted. Cardinality excludes a many-valued pair
+   * unless {@code ignoreCardinality} (the gate has decided the pair contradicts). {@code
+   * excludeId}, when given, is a version about to be closed (an update's own predecessor).
+   * Most-trusted rather than latest: otherwise an attacker shields themselves by planting one
+   * untrusted claim and having every later claim compared with that instead of the authoritative
+   * record.
    */
   private Optional<MemoryRecord> adjudicationIncumbent(
       MemoryRecord candidate,
@@ -4158,9 +4185,14 @@ public final class MemoryStore implements AutoCloseable {
       String matchedPredicate,
       boolean ignoreCardinality,
       String excludeId) {
+    var rankedCandidate = roleLadders.rank(candidate).isPresent();
     var order =
         Comparator.comparing(
                 (MemoryRecord r) -> com.integrallis.memory.api.provenance.Trust.of(r.metadata()))
+            // A pending lower-role claim cannot shield the owner from the next contradiction.
+            // Trust remains first; role precedence only breaks ties in a configured tenant.
+            .thenComparingInt(
+                r -> rankedCandidate ? -roleLadders.rank(r).orElse(Integer.MAX_VALUE) : 0)
             .thenComparing(r -> r.validity().validFrom())
             .thenComparing(r -> r.validity().recordedAt())
             .thenComparing(MemoryRecord::id);
@@ -5003,6 +5035,12 @@ public final class MemoryStore implements AutoCloseable {
             write(candidate, embedding, access);
             return new AdmissionDecision.SupersessionDenied(
                 candidate, incumbent.id(), writer.get());
+          }
+          var outranked = roleOutranked(candidate, incumbent);
+          if (outranked != null) {
+            if (refusedId != null) return refusedId;
+            write(candidate, embedding, access);
+            return outranked;
           }
           var superseding = candidate.withMetadata(SUPERSEDES_KEY, incumbent.id());
           var claim =
@@ -8096,6 +8134,15 @@ public final class MemoryStore implements AutoCloseable {
         incumbent = h.unseatedId();
         evidence = "speaker-precedence: an assistant claim may not override a user claim";
       }
+      case AdmissionDecision.RoleOutranked r -> {
+        incumbent = r.incumbentId();
+        evidence =
+            "role-precedence: candidate rank "
+                + r.candidateRank()
+                + ", incumbent rank "
+                + r.incumbentRank()
+                + " (zero is highest)";
+      }
       default -> {
         return;
       }
@@ -8418,7 +8465,25 @@ public final class MemoryStore implements AutoCloseable {
       com.integrallis.memory.api.provenance.Trust vouched,
       String reason,
       Instant now) {
+    return resolve(scope, itemId, action, by, authority, vouched, java.util.Set.of(), reason, now);
+  }
+
+  /**
+   * Resolves with roles established by the caller's credential, never roles supplied in a request.
+   * Accepting a lower-role candidate requires at least the incumbent author's rank (#464).
+   */
+  public com.integrallis.memory.api.review.ReviewItem resolve(
+      MemoryScope scope,
+      String itemId,
+      com.integrallis.memory.api.review.ReviewResolution.Action action,
+      String by,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      com.integrallis.memory.api.provenance.Trust vouched,
+      java.util.Set<String> resolverRoles,
+      String reason,
+      Instant now) {
     Objects.requireNonNull(vouched, "vouched");
+    Objects.requireNonNull(resolverRoles, "resolverRoles");
     var key = reviewKeyOf(scope, itemId);
     synchronized (writeLock) {
       var item =
@@ -8493,6 +8558,7 @@ public final class MemoryStore implements AutoCloseable {
       }
       requireMayResolve(scope, item, action, authority, cause, now);
       requireTrustMayResolve(scope, item, candidate, action, authority, vouched, cause, now);
+      requireRoleMayResolve(scope, item, candidate, action, authority, resolverRoles, cause, now);
       AdmissionJournal.Outcome outcome;
       String otherId = null;
       MemoryRecord journalled;
@@ -8657,6 +8723,53 @@ public final class MemoryStore implements AutoCloseable {
 
   private static String reviewKeyOf(MemoryScope scope, String itemId) {
     return REVIEW_KEY_PREFIX + scope.segmentKey() + KEY_SEPARATOR + itemId;
+  }
+
+  private AdmissionDecision.RoleOutranked roleOutranked(
+      MemoryRecord candidate, MemoryRecord incumbent) {
+    var ladders = roleLadders;
+    var lower = ladders.rank(candidate);
+    var higher = ladders.rank(incumbent);
+    return lower.isPresent() && higher.isPresent() && lower.getAsInt() > higher.getAsInt()
+        ? new AdmissionDecision.RoleOutranked(
+            candidate, incumbent.id(), lower.getAsInt(), higher.getAsInt())
+        : null;
+  }
+
+  private void requireRoleMayResolve(
+      MemoryScope scope,
+      com.integrallis.memory.api.review.ReviewItem item,
+      MemoryRecord candidate,
+      com.integrallis.memory.api.review.ReviewResolution.Action action,
+      com.integrallis.memory.api.provenance.WriteAuthority authority,
+      java.util.Set<String> resolverRoles,
+      String cause,
+      Instant now) {
+    if (action != com.integrallis.memory.api.review.ReviewResolution.Action.ACCEPT_CANDIDATE
+        || item.kind() != com.integrallis.memory.api.review.ReviewItem.Kind.CONFLICT
+        || item.incumbentId().isEmpty()) return;
+    var incumbent = get(scope, item.incumbentId().get());
+    if (incumbent.isEmpty()) return;
+    var outranked = roleOutranked(candidate, incumbent.get());
+    if (outranked == null) return;
+    var resolver = roleLadders.rank(scope.tenantId(), resolverRoles);
+    if (resolver.isPresent() && resolver.getAsInt() <= outranked.incumbentRank()) return;
+    var refusal =
+        "role-precedence: accepting this candidate needs resolver rank "
+            + outranked.incumbentRank()
+            + " or higher (zero is highest)";
+    journalConsolidation(
+        scope,
+        item.candidateId(),
+        null,
+        null,
+        AdmissionJournal.Outcome.REFUSED,
+        item.incumbentId().orElse(null),
+        cause + " refused: " + refusal,
+        authority,
+        now,
+        List.of());
+    throw new com.integrallis.memory.api.review.ResolutionRefusedException(refusal);
   }
 
   /** Every record in the candidate's segment, decoded. Admission is a segment-local question. */
@@ -10278,6 +10391,32 @@ public final class MemoryStore implements AutoCloseable {
     var writer = com.integrallis.memory.api.provenance.WriteAuthority.of(superseding.metadata());
     if (writer.isPresent() && !writePolicies.forScope(scope).maySupersede(writer.get())) {
       return new AdmissionDecision.SupersessionDenied(superseding, incumbentId, writer.get());
+    }
+    var outranked = roleOutranked(superseding, incumbent);
+    if (outranked != null) {
+      var alreadyQueued =
+          reviewItems(scope, com.integrallis.memory.api.review.ReviewItem.Status.OPEN).stream()
+              .anyMatch(
+                  i ->
+                      i.candidateId().equals(supersedingId)
+                          && i.incumbentId().filter(incumbentId::equals).isPresent());
+      if (!alreadyQueued) {
+        enqueueIfConflict(outranked, now);
+        commitIndexes();
+      }
+      // The candidate already exists: this is a refused operation, not another stored admission.
+      journalConsolidation(
+          scope,
+          supersedingId,
+          null,
+          null,
+          AdmissionJournal.Outcome.REFUSED,
+          incumbentId,
+          "role-precedence: explicit supersession refused",
+          writer.orElse(null),
+          now,
+          List.of());
+      return outranked;
     }
     // 4. Close the incumbent, with pointers at both ends as decide() writes them. The superseding
     // reading is rebuilt with its pointer before the claim is made, because its content hash

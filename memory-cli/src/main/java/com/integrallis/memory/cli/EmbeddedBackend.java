@@ -1177,6 +1177,7 @@ final class EmbeddedBackend implements Backend {
           case AdmissionDecision.ContradictsUntrusted unseated -> unseated.candidate();
           case AdmissionDecision.SupersessionDenied denied -> denied.candidate();
           case AdmissionDecision.SpeakerPrecedenceHeld held -> held.candidate();
+          case AdmissionDecision.RoleOutranked held -> held.candidate();
           case AdmissionDecision.ExactDuplicate duplicate ->
               memory
                   .get(principal(), segment(), duplicate.existingId())

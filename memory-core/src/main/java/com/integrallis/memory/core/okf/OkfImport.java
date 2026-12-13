@@ -547,6 +547,10 @@ public final class OkfImport {
         }
         return c.invalidatedId();
       }
+      case AdmissionDecision.RoleOutranked held -> {
+        refused.add("RoleOutranked: lower-role author may not override " + held.incumbentId());
+        return held.incumbentId();
+      }
       case AdmissionDecision.SpeakerPrecedenceHeld held -> {
         refused.add(
             "SpeakerPrecedenceHeld: an assistant claim may not override " + held.unseatedId());

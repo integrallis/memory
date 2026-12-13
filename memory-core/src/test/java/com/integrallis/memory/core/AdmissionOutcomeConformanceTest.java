@@ -246,6 +246,33 @@ class AdmissionOutcomeConformanceTest {
               WriteAuthority.HUMAN,
               T1),
           axis(12));
+      // RoleOutranked: authenticated author roles hold a lower-ranked contradiction for review.
+      store.roleLadders(
+          new com.integrallis.memory.api.admission.RoleLadders(Map.of("acme", "vp > engineer")));
+      step(
+          store,
+          seen,
+          defaults,
+          record(
+              SCOPE,
+              "r0",
+              "Ari prefers Postgres.",
+              claim("ari", "author", "owner", "authorRoles", "vp"),
+              WriteAuthority.HUMAN,
+              T0),
+          axis(13));
+      step(
+          store,
+          seen,
+          defaults,
+          record(
+              SCOPE,
+              "r1",
+              "Ari prefers MySQL.",
+              claim("ari", "author", "junior", "authorRoles", "engineer"),
+              WriteAuthority.HUMAN,
+              T1),
+          axis(14));
       // Refused: the scope's policy does not admit an agent
       step(
           store,
@@ -309,6 +336,7 @@ class AdmissionOutcomeConformanceTest {
           case AdmissionDecision.SupersessionDenied d -> d.unseatedId();
           case AdmissionDecision.PossibleUpdate p -> p.incumbentId();
           case AdmissionDecision.SpeakerPrecedenceHeld h -> h.unseatedId();
+          case AdmissionDecision.RoleOutranked r -> r.incumbentId();
         };
 
     assertThat(store.size())

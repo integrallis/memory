@@ -321,6 +321,7 @@ public class MemoryApiController {
           case AdmissionDecision.Admitted admitted -> admitted.candidate();
           case AdmissionDecision.SupersessionDenied denied -> denied.candidate();
           case AdmissionDecision.SpeakerPrecedenceHeld held -> held.candidate();
+          case AdmissionDecision.RoleOutranked held -> held.candidate();
           case AdmissionDecision.Refused refused ->
               throw new IllegalStateException("handled above");
           // Written, so the caller gets its record back — but nothing was retired, and the
@@ -369,6 +370,9 @@ public class MemoryApiController {
                   + ": this scope does not let "
                   + denied.deniedAuthority()
                   + " writes replace an existing memory";
+          case AdmissionDecision.RoleOutranked held ->
+              "Memory created for review; lower-role author did not supersede "
+                  + held.incumbentId();
           case AdmissionDecision.SpeakerPrecedenceHeld held ->
               "Memory created, but it did not supersede "
                   + held.unseatedId()
@@ -703,6 +707,9 @@ public class MemoryApiController {
       if (decision instanceof AdmissionDecision.ContradictsUntrusted blocked) {
         unseated.add(blocked.unseatedId());
       }
+      if (decision instanceof AdmissionDecision.RoleOutranked held) {
+        unseated.add(held.incumbentId());
+      }
       if (decision instanceof AdmissionDecision.SpeakerPrecedenceHeld held) {
         unseated.add(held.unseatedId());
       }
@@ -862,6 +869,7 @@ public class MemoryApiController {
           case AdmissionDecision.ContradictsUntrusted unseated -> unseated.candidate();
           case AdmissionDecision.SupersessionDenied denied -> denied.candidate();
           case AdmissionDecision.SpeakerPrecedenceHeld held -> held.candidate();
+          case AdmissionDecision.RoleOutranked held -> held.candidate();
           case AdmissionDecision.Refused refused -> replacement;
           case AdmissionDecision.PossibleUpdate pu -> pu.candidate();
         };

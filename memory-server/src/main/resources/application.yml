@@ -257,8 +257,16 @@ memory:
     review:
       # The review queue (#84): a conflict admission leaves standing (a claim not trusted, or not
       # authorised, to supersede the one it contradicts) becomes an open item and its candidate is
-      # not recalled until resolved via /api/v1/review. Off by default: behaviour then unchanged.
+      # not recalled until resolved via /api/v1/review. Off by default. A configured role ladder
+      # always queues lower-role contradictions, independently of this ordinary queue switch.
       enabled: ${MEMORY_REVIEW_QUEUE:false}
+    # Optional tenant ladders (#464), highest first, for example:
+    # roles:
+    #   acme:
+    #     ladder: "vp > lead > engineer"
+    # Roles come from authenticated author bindings, never a request field. No ladder means no
+    # role gate. Both authors must have a recognised role; source trust and authority still gate
+    # supersession first. /api/v1/config reports only roleLadderTenants, not tenant names.
     validation:
       # Validation on read (#25): recall checks each memory against its source of truth before it is
       # handed out -- refuted is withheld and journalled, unresolvable is handed out marked as such,

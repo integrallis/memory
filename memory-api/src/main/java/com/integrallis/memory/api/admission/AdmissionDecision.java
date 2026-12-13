@@ -179,4 +179,13 @@ public sealed interface AdmissionDecision {
    */
   record SpeakerPrecedenceHeld(MemoryRecord candidate, String unseatedId)
       implements AdmissionDecision {}
+
+  /**
+   * An authenticated lower-ranked author contradicted a higher-ranked author (#464). The candidate
+   * is stored for review even when the ordinary conflict queue is disabled. Rank zero is highest;
+   * neither trust nor authority is changed.
+   */
+  record RoleOutranked(
+      MemoryRecord candidate, String incumbentId, int candidateRank, int incumbentRank)
+      implements AdmissionDecision {}
 }

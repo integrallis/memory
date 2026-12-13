@@ -748,6 +748,7 @@ public final class Consolidation {
           case AdmissionDecision.ContradictsUntrusted untrusted -> false;
           case AdmissionDecision.SupersessionDenied denied -> false;
           case AdmissionDecision.SpeakerPrecedenceHeld held -> false;
+          case AdmissionDecision.RoleOutranked held -> false;
           case AdmissionDecision.PossibleUpdate p -> true;
           case AdmissionDecision.ExactDuplicate duplicate -> false;
           case AdmissionDecision.Refused refused -> false;

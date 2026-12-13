@@ -171,7 +171,7 @@ to agents (ent-11), and every unrelated scenario would inherit that.
 | Thread | Session inside a partition | ent-04 promotes session turns; author attribution is retained on credentialed turns. |
 | Message edit or delete | Supersession or retraction | ent-06/07 preserve history. Retraction is not physical erasure. |
 | Project spanning channels | One recall per partition, merged by the client | One REST recall across several partitions remains #476 (ent-02). |
-| Source trust and role precedence | Source trust is keyed on `source`; authenticated author roles are stamped separately | Role precedence to review remains #464 (ent-08). The approved ladder and review rules in the credential proposal are not implemented by author stamping alone. |
+| Source trust and role precedence | Source trust is keyed on `source`; authenticated author roles are stamped separately | Optional `memory.server.roles.<tenant>.ladder` (highest first) sends lower-role contradictions to review, even with the ordinary queue off (#464, ent-08). Accepting them requires a resolver ranked at least as high as the incumbent's author. |
 | External guest | Credential allowlist plus partition membership | ent-03 permits the shared channel and refuses engineering. A read-only attachment can further restrict writes. |
 | Deploy or merge | Invalidation event for the named partition | ent-16; workspace-wide invalidation remains the separate ent-17 finding. |
 | Offboarding | Personal-partition erasure; author-selective forget in shared partitions | ent-14/15. Forget retracts selected memories; record-level byte erasure by author remains #460's S9. |
@@ -185,6 +185,10 @@ ent-15 uses `actingFor` to check author attribution and selective forget. ent-02
 identity from partition does not itself implement multi-partition recall. Compatibility of the
 legacy alias and refusal of conflicting identity fields are covered by the server's identity
 conformance tests and dedicated E2E scenarios.
+
+The [author-role contract](../docs/role-precedence.md) covers #464's optional tenant ladders.
+ent-08 now uses authenticated connector attribution and checks review with the ordinary queue off,
+resolver rank, restart persistence, a higher-role correction and the ladder disabled.
 
 ## 2. The catalogue
 
