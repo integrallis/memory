@@ -162,12 +162,12 @@ class UnknownRequestFieldsHttpTest {
 
   @Test
   void aSearchWithAFieldItDoesNotKnowIsRefused() throws Exception {
-    // ent-02's request (#471): "scopes" was dropped and the answer came from userId alone.
+    // #476 supports "scopes"; a misspelled field must still be refused rather than ignored.
     send(
             "/api/v1/memories/search",
-            Map.of("userId", "uf-s", "query", "tea", "scopes", List.of("a")))
+            Map.of("userId", "uf-s", "query", "tea", "scopez", List.of("a")))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.error", containsString("scopes")));
+        .andExpect(jsonPath("$.error", containsString("scopez")));
     send("/api/v1/memories/search", Map.of("userId", "uf-s", "query", "tea", "limitt", 3))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error", containsString("limitt")));

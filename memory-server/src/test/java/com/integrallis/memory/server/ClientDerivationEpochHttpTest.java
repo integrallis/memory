@@ -34,6 +34,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
@@ -75,7 +76,7 @@ class ClientDerivationEpochHttpTest {
 
   @Autowired private MockMvc mvc;
   @Autowired private ObjectMapper json;
-  @Autowired private Memory memory;
+  @MockitoSpyBean private Memory memory;
 
   private String body(String user, String text) throws Exception {
     return json.writeValueAsString(
@@ -116,6 +117,42 @@ class ClientDerivationEpochHttpTest {
                             "dryRun",
                             false))))
         .andExpect(status().isOk());
+  }
+
+  @Test
+  void directReadRetainsTheEpochFromBeforeAnErasureDuringTheRead() throws Exception {
+    var user = "u-epoch-get-during-erasure";
+    var id = store(user, "The ledger had a Thursday cutover.");
+    var scope = MemoryScope.of("default", user);
+    var before = memory.engine().erasureEpoch(scope);
+    org.mockito.Mockito.doAnswer(
+            invocation -> {
+              var found = invocation.callRealMethod();
+              memory
+                  .engine()
+                  .erase(scope, "DSAR-get-during-read", java.time.Instant.now(), "test", true);
+              return found;
+            })
+        .when(memory)
+        .get(
+            org.mockito.ArgumentMatchers.any(com.integrallis.memory.api.security.Principal.class),
+            org.mockito.ArgumentMatchers.eq(scope),
+            org.mockito.ArgumentMatchers.eq(id));
+    var response =
+        mvc.perform(get("/api/v1/memories/semantic/" + id).param("userId", user))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse();
+    assertThat(response.getContentAsString()).contains("Thursday cutover");
+    assertThat(memory.engine().erasureEpoch(scope)).isGreaterThan(before);
+    assertThat(response.getHeader("Memory-Erasure-Epoch")).isEqualTo(Long.toString(before));
+    mvc.perform(
+            post("/api/v1/memories")
+                .header("If-Erasure-Epoch", response.getHeader("Memory-Erasure-Epoch"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body(user, "Derived from the erased ledger.")))
+        .andExpect(status().isConflict());
+    assertThat(memory.engine().records(scope)).isEmpty();
   }
 
   @Test

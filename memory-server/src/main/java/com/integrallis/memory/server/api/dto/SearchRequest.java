@@ -28,7 +28,8 @@ import java.util.List;
  * controller warn-logs each such field the first time a request sets it, because a switch that
  * silently does nothing poisons any measurement made through it. A field this record has no
  * component for is refused with a 400 naming it (#471): the reference ignored unknown properties,
- * and a search naming {@code scopes} was answered from {@code userId} alone.
+ * and once answered a search naming {@code scopes} from {@code userId} alone. Explicit ordered
+ * {@code scopes} are now supported by the search route (#476).
  */
 // Bound for the reference harnesses and not applied (#244): a body naming any of these is answered
 // with them in the Memory-Ignored-Fields header and the message.
@@ -73,7 +74,7 @@ public record SearchRequest(
     String validAt,
     String knownAt,
     // Whether recall records each read (#128). Absent means true, the behaviour every measurement
-    // was taken under; false makes the search a pure read.
+    // was taken under; false suppresses access write-back, not validation or isolation journals.
     Boolean touch,
     // The name the valid-time parameter had before #193. Bound only so that a request still sending
     // it is refused with the new names, rather than as an unknown field: this one was a working
@@ -82,7 +83,67 @@ public record SearchRequest(
     // Per-signal explanation (#71): when true, each result carries `explain`, every channel's rank
     // and score for it and its place in the fused order. Absent means false, and the response is
     // exactly what it was without the field.
-    Boolean explain) {
+    Boolean explain,
+    // Explicit ordered partitions (#476), starting with userId. Null keeps single-scope behavior.
+    List<String> scopes) {
+
+  /** Source-compatible single-partition constructor. */
+  public SearchRequest(
+      String query,
+      String userId,
+      String namespace,
+      String memoryType,
+      List<String> topics,
+      List<String> entities,
+      Integer limit,
+      Integer offset,
+      SearchMode mode,
+      Double textWeight,
+      Double vectorWeight,
+      Boolean includeHierarchicalContext,
+      Boolean includeRaptorLeaves,
+      Boolean includeRaptorSummaries,
+      Double raptorWeight,
+      Boolean globalContextMode,
+      Integer globalContextMaxLeaves,
+      Boolean enableReranking,
+      String agentId,
+      String validAt,
+      String knownAt,
+      Boolean touch,
+      String asOf,
+      Boolean explain) {
+    this(
+        query,
+        userId,
+        namespace,
+        memoryType,
+        topics,
+        entities,
+        limit,
+        offset,
+        mode,
+        textWeight,
+        vectorWeight,
+        includeHierarchicalContext,
+        includeRaptorLeaves,
+        includeRaptorSummaries,
+        raptorWeight,
+        globalContextMode,
+        globalContextMaxLeaves,
+        enableReranking,
+        agentId,
+        validAt,
+        knownAt,
+        touch,
+        asOf,
+        explain,
+        null);
+  }
+
+  public SearchRequest {
+    if (scopes != null) scopes = List.copyOf(scopes);
+  }
 
   public int effectiveLimit() {
     return limit == null || limit <= 0 ? 10 : limit;

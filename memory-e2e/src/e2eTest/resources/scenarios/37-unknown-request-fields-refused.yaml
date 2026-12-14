@@ -4,18 +4,19 @@ story: >-
   A client that misspells or invents a request field is told so, by name, instead of getting a
   confident answer to a question it did not ask.
 # Synthetic functional fixture, not a benchmark. Before #471 the search answered from userId alone
-# with "scopes" dropped, and the store answered 201 with "tags" dropped.
+# with "scopes" dropped, and the store answered 201 with "tags" dropped. Since #476 supports
+# "scopes", use the misspelling "scopez" to keep testing rejection of an unknown search field.
 server:
   config:
     embedder: gemma
     facts: "false"
 steps:
   - remember: {userId: ch-atlas, namespace: acme, authority: HUMAN, text: "The Atlas launch moved to Thursday."}
-  - note: ent-02's request, with a field search does not take
-    request: {method: POST, path: /api/v1/memories/search, body: {userId: ch-atlas, namespace: acme, query: "When is the Atlas launch?", scopes: [ch-atlas, ch-beacon]}}
+  - note: a misspelled search field is refused by name
+    request: {method: POST, path: /api/v1/memories/search, body: {userId: ch-atlas, namespace: acme, query: "When is the Atlas launch?", scopez: [ch-atlas, ch-beacon]}}
     expect:
       status: 400
-      contains: ["scopes"]
+      contains: ["scopez"]
   - note: a store with an unknown field is refused, and nothing is stored
     request: {method: POST, path: /api/v1/memories, body: {userId: ch-atlas, namespace: acme, memoryType: semantic, authority: HUMAN, text: "The Atlas budget is frozen.", tags: [budget]}}
     expect:

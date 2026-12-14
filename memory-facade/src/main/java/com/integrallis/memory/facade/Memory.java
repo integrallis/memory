@@ -535,6 +535,29 @@ public final class Memory implements AutoCloseable {
   }
 
   /**
+   * One recall over explicitly authorized partitions in encounter order: primary first, then
+   * supplementary partitions backfill remaining ranked slots. The host binds each partition's
+   * caller before invoking this method. Every result passes its partition's secured recall; no
+   * score comparison across partitions is implied. Only the primary writes access times back.
+   *
+   * @param callers ordered partition/caller bindings within one tenant
+   * @param query the query to embed once and apply to each selected partition
+   * @param k maximum ranked results; current versions and overflow graph narration may follow, as
+   *     in single-partition recall
+   * @param filter the filter applied during each partition's retrieval
+   * @param touch whether the primary partition records access times
+   * @return the secured results in primary-first order
+   */
+  public List<MemoryRecord> recall(
+      java.util.SequencedMap<MemoryScope, Principal> callers,
+      String query,
+      int k,
+      MemoryFilter filter,
+      boolean touch) {
+    return secured.recall(callers, query, embedder.embed(query), k, filter, clock.instant(), touch);
+  }
+
+  /**
    * What a recall served, and the manifest that says what it served and why each other candidate
    * was left out (#519).
    *
