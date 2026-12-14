@@ -201,6 +201,37 @@ with an ASCII hyphen. OKF's drift check compares a listing with its concept's de
 when the separator is `-`, `–` or `:` (`pkg/okf/validator.go`, `entryRegex`). An em dash there
 would make the check skip every line silently.
 
+### Measured index cost (#21)
+
+The table is generated from the [pinned LongMemEval-S measurement](../benchmark-results/2026-12-14-index-token-cost/README.md).
+Counts use the Qwen3 0.6B Q4_0 marker's raw tokenizer, independently checked with
+llama.cpp on the same bytes. They exclude chat-template and tool-schema overhead.
+Times are medians of five observations in each of two fresh JVMs on a shared
+Intel developer Mac. Fresh-directory render includes every record file and the
+journal; it does not mean cold OS caches or server request latency.
+
+<!-- BEGIN GENERATED projection-cost -->
+
+<!-- END GENERATED projection-cost -->
+
+**When search must back the index.** For a reader limited to 200 lines, an
+unlimited index cannot be loaded whole beyond 194 records: this format adds six
+navigation/front-matter lines. A byte-limited reader can hit its ceiling sooner;
+compare the rendered UTF-8 length with its budget. The measured 100-entry index
+fits both the existing cap's line and byte ceilings; the 1,000- and 10,000-entry
+indexes exceed both. For a token-limited reader, compare the full count with the
+tokens left after instructions, conversation, tools and reserved output. Reading
+only the first 200 lines omits records; it is not a substitute for search.
+
+At that boundary, enable `memory.server.projection.index-max-entries` to keep a
+bounded navigation view and use secured hybrid retrieval (including the vector
+tier) to reach records outside it. The byte/line limits can reduce the actual
+listing below the requested entry cap. These measurements establish size and
+render cost, not that vectors outperform lexical retrieval or that newest-first
+capping preserves recall. The projection is a **view, not a qualified retrieval
+path**; projection/hybrid parity and cap selection remain #135's work. No default
+is changed from this single-corpus measurement.
+
 ## `log.md`
 
 ```

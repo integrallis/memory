@@ -46,4 +46,22 @@ answer quality, projection/hybrid parity, or #135's record-selection policy.
 
 Stop without a performance conclusion if a replicate fails, hashes disagree,
 or another benchmark starts. Keep all attempted runs. Local execution has no
-provider spend and must finish within one hour; no VPS is provisioned.
+provider spend and cumulative instrument execution must finish within one hour;
+no VPS is provisioned. Editing and review time are outside that compute limit.
+
+## Instrument corrections before the reported runs
+
+`attempts.json` retains failed preflights and the rejected first timing run.
+The runtime task omitted the small reader's marker from its classpath. After
+fixing that, all six Java/llama.cpp counts agreed. The first timing run revealed
+two metadata bugs: JVM argument lists were not valid JSON, and the portable
+tree hash included `.~memory-rendered`, whose contents name the temporary
+directory. Regression tests fail on both defects before their fixes.
+
+The corrected serializer uses Jackson and redacts workstation paths through
+`DisplayPaths`. The portable tree hash excludes **only** `RenderState.FILE`;
+the timed operation and its file/byte counts still include that state. Thus a
+complete on-disk render has N+6 files, while its portable tree has N+5. No
+timed production behavior or decision threshold changed. Both reported forks
+are fresh runs after these corrections; rejected timings remain as text with
+home paths redacted. They are not used to select or average reported results.

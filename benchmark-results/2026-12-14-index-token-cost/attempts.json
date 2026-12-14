@@ -12,5 +12,12 @@
     "status": "failed before measurement",
     "reason": "indexTokenCost omitted localReaderModels from its runtime classpath, so the pinned Qwen3 0.6B marker was unavailable; no counts produced.",
     "resolution": "Include the existing localReaderModels configuration in indexTokenCost's classpath."
+  },
+  {
+    "attempt": 3,
+    "phase": "first render fork",
+    "status": "rejected metadata; not reported",
+    "reason": "Handwritten JSON serializer emitted unquoted JVM argument lists. Tree digest included path-bound local render-state file; identical projections in different directories cannot match.",
+    "resolution": "Regression tests for JSON metadata and portable tree hashes; use Jackson and exclude only RenderState.FILE from portable digest. File and byte counts still include state. Preserve rejected output as text, with home path redacted; rerun both forks."
   }
 ]

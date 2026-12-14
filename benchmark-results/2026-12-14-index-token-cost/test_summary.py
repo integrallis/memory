@@ -1,8 +1,17 @@
 """Reject incomplete or mismatched evidence before publishing a table."""
 import copy
+import importlib.util
+import pathlib
+import tempfile
 import unittest
 
 from summarize import derive
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location(
+    "campaign_guard", ROOT / "benchmark-results/2026-09-sota-campaign/regenerate_table.py")
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
 
 
 def fixture():
@@ -14,7 +23,7 @@ def fixture():
                            oracleTokens=n * 50,
                            oracleTokensFirst200Lines=min(n, 195) * 50))
         for run in runs:
-            run.append(dict(size=n, records=n, files=n + 5,
+            run.append(dict(size=n, records=n, files=n + 6,
                             memoryMdLines=n + 6, memoryMdBytes=n * 180,
                             memoryMdSha256="a" * 64, inputSha256="b" * 64,
                             treeSha256="c" * 64, warmups=2,
@@ -72,6 +81,31 @@ class EvidenceTest(unittest.TestCase):
         before = copy.deepcopy((tokens, runs))
         derive(tokens, runs)
         self.assertEqual(before, (tokens, runs))
+
+
+class DocumentationGuardTest(unittest.TestCase):
+    def test_tampered_missing_reversed_and_duplicate_blocks_fail(self):
+        table = "| 100 | 99.99 ms |\n"
+        valid = guard.PROJECTION_BEGIN + "\n\n" + table + "\n" + guard.PROJECTION_END
+        self.assertTrue(guard.projection_block_matches(valid, table))
+        for invalid in (valid.replace("99.99", "98.99"), "", valid + valid,
+                        guard.PROJECTION_END + valid + guard.PROJECTION_BEGIN):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(guard.projection_block_matches(invalid, table))
+
+    def test_only_registered_block_is_exempt_from_measurement_scan(self):
+        with tempfile.TemporaryDirectory() as folder:
+            doc = pathlib.Path(folder) / "projection.md"
+            doc.write_text(guard.PROJECTION_BEGIN + "\n| 100 | 99.99 ms |\n" +
+                           guard.PROJECTION_END + "\nUnregistered claim: 99.99 ms\n")
+            saved = guard.PROJECTION_DOC
+            try:
+                guard.PROJECTION_DOC = str(doc)
+                self.assertEqual([4], [n for n, _ in guard.measurement_lines(str(doc))])
+                guard.PROJECTION_DOC = str(doc) + ".different"
+                self.assertEqual([2, 4], [n for n, _ in guard.measurement_lines(str(doc))])
+            finally:
+                guard.PROJECTION_DOC = saved
 
 
 if __name__ == "__main__":

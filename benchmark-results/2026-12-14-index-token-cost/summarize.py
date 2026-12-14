@@ -50,7 +50,8 @@ def derive(tokens, runs):
             require(render["memoryMdSha256"] == token["sha256"], "different rendered index")
             require(render["memoryMdBytes"] == token["bytes"], "different byte count")
             require(render["memoryMdLines"] == token["lines"], "different line count")
-            require(render["records"] == size and render["files"] == size + 5,
+            # Five navigation/journal files plus the path-bound local render-state file.
+            require(render["records"] == size and render["files"] == size + 6,
                     "incomplete projection")
             require(render["warmups"] == 2, "wrong warmup count")
             for phase in ("cold", "warm", "tree"):

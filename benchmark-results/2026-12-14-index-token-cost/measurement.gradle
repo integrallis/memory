@@ -2,8 +2,9 @@
 gradle.projectsEvaluated {
     rootProject.project(':memory-bench').tasks.withType(JavaExec).configureEach {
         if (name in ['indexTokenCost', 'projectionRenderSweep']) {
-            jvmArgs '--add-modules=jdk.incubator.vector', '--enable-native-access=ALL-UNNAMED',
-                '-Xms512m', '-Xmx4g', '-Dmodels.purejava.maxContextLength=128'
+            minHeapSize = '512m'
+            maxHeapSize = '4g'
+            systemProperty 'models.purejava.maxContextLength', '128'
         }
     }
 }
