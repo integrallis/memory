@@ -164,6 +164,10 @@ public final class ProjectionRenderSweep {
         result.put("treeBytes", bytes);
         result.put("memoryMdBytes", memory.getBytes(StandardCharsets.UTF_8).length);
         result.put("memoryMdLines", memory.lines().count());
+        result.put(
+            "memoryMdSha256",
+            java.util.HexFormat.of()
+                .formatHex(sha256().digest(memory.getBytes(StandardCharsets.UTF_8))));
         result.put("logMdBytes", Files.size(last.resolve("log.md")));
         // Provenance: two runs over the same data must agree on both digests, or one of them did
         // not measure what the other did.
