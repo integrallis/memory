@@ -1,0 +1,16 @@
+[
+  {
+    "attempt": 1,
+    "phase": "token preflight",
+    "status": "failed before measurement",
+    "reason": "Gradle init script called project() on Gradle instead of rootProject; no Java instrument ran and no outputs were created.",
+    "resolution": "Qualify rootProject.project(':memory-bench'); protocol unchanged."
+  },
+  {
+    "attempt": 2,
+    "phase": "token preflight",
+    "status": "failed before measurement",
+    "reason": "indexTokenCost omitted localReaderModels from its runtime classpath, so the pinned Qwen3 0.6B marker was unavailable; no counts produced.",
+    "resolution": "Include the existing localReaderModels configuration in indexTokenCost's classpath."
+  }
+]

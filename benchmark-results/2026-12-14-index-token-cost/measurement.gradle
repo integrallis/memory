@@ -1,6 +1,6 @@
 // Explicit JavaExec configuration for both instruments; no product defaults change.
 gradle.projectsEvaluated {
-    project(':memory-bench').tasks.withType(JavaExec).configureEach {
+    rootProject.project(':memory-bench').tasks.withType(JavaExec).configureEach {
         if (name in ['indexTokenCost', 'projectionRenderSweep']) {
             jvmArgs '--add-modules=jdk.incubator.vector', '--enable-native-access=ALL-UNNAMED',
                 '-Xms512m', '-Xmx4g', '-Dmodels.purejava.maxContextLength=128'

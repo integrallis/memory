@@ -179,6 +179,9 @@ public final class ProjectionRenderSweep {
         result.put("warmups", WARMUPS);
         result.put("data", DisplayPaths.of(data));
         result.put("javaVersion", System.getProperty("java.version"));
+        result.put(
+            "jvmArguments",
+            java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments());
         result.put("os", System.getProperty("os.name") + " " + System.getProperty("os.version"));
         result.put("cpus", Runtime.getRuntime().availableProcessors());
         result.put("maxHeapBytes", Runtime.getRuntime().maxMemory());
