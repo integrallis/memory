@@ -45,6 +45,13 @@ AI's `conversation_search` tool, with the keyword matches the reference gives fo
 embedding-similar messages above a configured floor. Its recall against keyword-only search is not
 yet measured.
 
+Its bounded embedding cache treats session and event IDs as separate values. A session removal
+invalidates cache fills from searches that began before the removal, including when the session
+and event IDs are reused. Memory's repository reports the exact removed session; an expiry sweep
+through another delegate reports only a count, so a nonzero sweep clears the bounded cache.
+An in-flight search can finish over its original event snapshot, but its vectors are not retained
+after an observed removal (#755).
+
 Spring AI 2.1.0-RC1 / Boot 4.2.0-RC1 also passed the session/tool suite locally before advancing
 the CI cell to RC2, and the cell moved to GA on release.
 
