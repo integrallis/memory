@@ -65,7 +65,8 @@ import org.springframework.web.bind.annotation.RestController;
  * Resolving one decides the proposal: ACCEPT_CANDIDATE accepts it, KEEP_INCUMBENT or DISMISS
  * rejects it, KEEP_BOTH is 400. Acceptance answers as {@code /api/v1/dreaming} does: a segment that
  * moved since the proposal is 409 with the current state hash as the ETag, a proposal refused
- * before any write or applied only in part is 409, and in each refused case the item stays open.
+ * before any write is 409 and stays open. An incomplete commit is also 409, with completed changes
+ * in the response; it consumes the proposal and closes the item.
  *
  * <p>A predicate consolidation plan queued for review (#54, {@code POST
  * /api/v1/memories/predicates/consolidation/review}) is an item of kind {@code
@@ -220,13 +221,17 @@ public class ReviewController {
     return response.body(ApiResponse.error(e.getMessage()));
   }
 
-  /** A proposal refused before any write, or applied only in part; as on the dreaming paths. */
-  @ExceptionHandler({
-    ProposalReview.ProposalRefusedException.class,
-    ProposalReview.AcceptanceIncompleteException.class
-  })
-  public ResponseEntity<ApiResponse<Void>> refused(RuntimeException e) {
+  /** A proposal refused before any write stays open, as on the dreaming paths. */
+  @ExceptionHandler(ProposalReview.ProposalRefusedException.class)
+  public ResponseEntity<ApiResponse<Void>> refused(ProposalReview.ProposalRefusedException e) {
     return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(e.getMessage()));
+  }
+
+  /** The proposal is consumed; report completed changes without implying a rollback. */
+  @ExceptionHandler(ProposalReview.AcceptanceIncompleteException.class)
+  public ResponseEntity<ApiResponse<Map<String, Object>>> incomplete(
+      ProposalReview.AcceptanceIncompleteException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(ProposalResponses.incomplete(e));
   }
 
   @ExceptionHandler(NoSuchElementException.class)

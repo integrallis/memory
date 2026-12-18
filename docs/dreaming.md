@@ -266,11 +266,18 @@ A written record carries `authority=CONSOLIDATION` and `proposal=<id>`. After th
 `PROPOSAL_ACCEPTED` line names the proposal, who accepted it and what each change did
 (`docs/journal-format.md`).
 
-A write path can still refuse after the preflight, because the preflight cannot see the access
-evaluator's WRITE decision or the PII policy. In that case the changes already applied stay, since
-undoing them would mean deleting records. `AcceptanceIncompleteException` lists what landed, and the
-`PROPOSAL_ACCEPTED` line says the acceptance was partial. No test reaches this path, because no
-configuration under test refuses there.
+A write path can still fail after preflight, for example when storage refuses a write. Completed
+changes remain applied. Both acceptance routes return HTTP 409 with `success=false`, the error
+explanation, and `data.status="incomplete"`. `data.applied` lists completed changes in the same
+shape as a successful acceptance: `index`, `op`, optional `target` and `record`, and `outcome`.
+The list can be empty if the first change failed. It describes completed operations, not a
+transactional guarantee about side effects of the failing operation.
+
+The proposal is consumed and its review item closed; retrying the same proposal cannot resume it.
+The `PROPOSAL_ACCEPTED` journal line records the incomplete acceptance. Inspect the current state
+before proposing further changes. `PartialProposalResponseHttpTest` injects failures on the first
+and second writes through both REST routes and verifies the response, stored records and closed
+review item.
 
 **Rejection leaves no trace.** It stops keeping the proposal. It writes no record and no journal
 line. `ProposalReviewTest` compares every record's persisted bytes and every journal line before
@@ -313,7 +320,7 @@ make it stale.
 
 | action | what happens |
 |---|---|
-| ACCEPT_CANDIDATE | `ProposalReview.accept`: the same CAS, preflight refusals and journal lines; 409 when stale or refused, and the item stays open |
+| ACCEPT_CANDIDATE | `ProposalReview.accept`: the same CAS, preflight refusals and journal lines; 409 when stale or refused before writing (item stays open), or incomplete (completed changes returned, item closed) |
 | KEEP_INCUMBENT, DISMISS | `ProposalReview.reject`: nothing written, journal unchanged |
 | KEEP_BOTH | refused (400): it has no meaning for a proposal |
 

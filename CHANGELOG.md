@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Incomplete proposal acceptance returns completed changes in `data.applied` on both REST
+  acceptance routes (#448). The response remains HTTP 409 with `success=false`; the consumed
+  proposal and closed review item are distinguished from a preflight refusal that stays open.
+
 - REST search accepts explicit ordered `scopes` for secured primary-first recall across named
   partitions (#476). Every partition is authorized before retrieval; pagination keeps record
   identity and appended current versions partition-local. See `docs/multi-scope-recall.md` for
