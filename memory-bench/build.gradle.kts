@@ -40,6 +40,8 @@ dependencies {
     implementation(project(":memory-core"))
     implementation(project(":memory-store-embedded"))
     implementation(project(":memory-store-vectors"))
+    // The recall instrument must choose and report the algorithm it qualifies (#763).
+    implementation("com.integrallis:vectors-db:${providers.gradleProperty("vectorsVersion").get()}")
     implementation(project(":memory-inference"))
     // ErasureCost (#325) drives erasure through the facade, the route the server takes.
     implementation(project(":memory-facade"))

@@ -35,11 +35,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The gate the vectors index has to pass before it can be the default: how much exactness does it
- * cost?
+ * Compares an explicitly selected Vectors index with the brute-force control.
  *
  * <p><b>Why this measurement needs no labels.</b> {@code BruteForceVectorIndex} scores every
- * candidate, so its top-k <em>is</em> the correct top-k by construction. Recall of the approximate
+ * candidate, so its top-k <em>is</em> the correct top-k by construction. Recall of the selected
  * index against it is therefore a direct measurement of what the swap loses, with no judge, no gold
  * annotations and nothing to argue about. A downstream answer-quality comparison would be a weaker
  * instrument for this particular question: it would blend index error with reader error, and a
@@ -54,9 +53,16 @@ import java.util.Set;
  * loss with no speed gain is not a trade, it is a regression, and at these corpus sizes it is a
  * real possibility worth being able to see.
  *
+ * <p>{@code memory.bench.index=flat} is the default control. Select {@code hnsw} explicitly to
+ * measure an approximate graph (M=16, efConstruction=200, one build thread, no quantizer). Both use
+ * the Memory adapter's search policy: the default search list can grow when tied scores widen the
+ * candidate fetch. Configuration is printed before embedding and retained beside the observations.
+ * Neither arm changes the product default or proves the scale gate in #60.
+ *
  * <pre>{@code
- * ./gradlew :memory-bench:run -PmainClass=com.integrallis.memory.bench.IndexRecallGate \
- *     -Dmemory.bench.dataset=longmemeval -Dmemory.bench.limit=200 -Dmemory.bench.k=10
+ * ./gradlew :memory-bench:runIndexRecall \
+ *     -Dmemory.bench.dataset=longmemeval -Dmemory.bench.limit=200 -Dmemory.bench.k=10 \
+ *     -Dmemory.bench.index=hnsw
  * }</pre>
  */
 public final class IndexRecallGate {
@@ -64,7 +70,7 @@ public final class IndexRecallGate {
   /**
    * MiniLM by default, not the measured-best embedder — deliberately.
    *
-   * <p>This gate asks a geometric question: how much of the exact top-k does an approximate index
+   * <p>This gate asks a geometric question: how much of the exact top-k does the selected index
    * miss? Answering it needs a lot of vectors in one index, and embedding LongMemEval-S with
    * embeddinggemma took 30 minutes to reach 3% of the corpus — a seventeen-hour gate is a gate
    * nobody runs, and one nobody runs answers nothing. MiniLM is small and fast and produces a real
@@ -95,6 +101,8 @@ public final class IndexRecallGate {
   }
 
   public static void main(String[] args) {
+    var indexConfiguration =
+        RecallIndexConfiguration.parse(System.getProperty("memory.bench.index"));
     var datasetKey = System.getProperty("memory.bench.dataset", "longmemeval-s");
     var limit = Integer.getInteger("memory.bench.limit", 100);
     var k = Integer.getInteger("memory.bench.k", 10);
@@ -108,8 +116,7 @@ public final class IndexRecallGate {
     var workers = Integer.getInteger("memory.bench.embedderWorkers", 1);
     // Repeats rebuild the index and re-run every query. Embedding is not repeated: it is
     // deterministic and it is the expensive half, so the run pays for it once. What repeats
-    // actually probe is index construction -- a graph built under different thread interleavings
-    // is not the same graph -- which is the only place run-to-run variance can enter.
+    // probe index construction and search again; the selected algorithm is recorded explicitly.
     var repeats = Math.max(1, Integer.getInteger("memory.bench.repeats", 1));
 
     EvalSet evalSet;
@@ -140,6 +147,8 @@ public final class IndexRecallGate {
     }
 
     try (embedder) {
+      var configuration = indexConfiguration.describe(embedder.dimension(), k);
+      System.out.print(configuration);
       var queries = evalSet.queries();
       System.out.printf(
           "Index recall gate — dataset %s, %d queries, k=%d, model %d-d%n",
@@ -188,7 +197,7 @@ public final class IndexRecallGate {
       // One index over every document from every query, not one index per query.
       //
       // Per-query corpora on this dataset are a few hundred vectors, and an approximate index over
-      // a few hundred vectors is effectively exact -- the measurement would report a reassuring
+      // a few hundred vectors can be effectively exact -- the measurement would report a reassuring
       // 1.000 that says nothing about the regime the product runs in. A memory store holds
       // everything at once anyway, so pooling is both the harder test and the more honest one.
       var corpus = new LinkedHashMap<String, float[]>();
@@ -215,7 +224,7 @@ public final class IndexRecallGate {
       }
 
       // Retain each observation as it is produced, but never reuse scores from an earlier build
-      // (#761). Even identical settings may build a different approximate graph. Embedding still
+      // (#761). Changed settings or dependencies must not inherit old scores. Embedding still
       // resumes through its separate cache; cheap search observations belong to this invocation.
       var checkpointFile =
           checkpointFile(
@@ -225,6 +234,9 @@ public final class IndexRecallGate {
               k,
               Integer.getInteger("memory.bench.offset", 0));
       System.out.printf("Fresh recall observations: %s%n", checkpointFile.getFileName());
+      var configurationFile =
+          RecallIndexConfiguration.retainConfiguration(checkpointFile, configuration);
+      System.out.printf("Index configuration: %s%n", configurationFile.getFileName());
 
       var recallPerRepeat = new java.util.ArrayList<Double>(repeats);
       var perfectPerRepeat = new java.util.ArrayList<Integer>(repeats);
@@ -241,7 +253,9 @@ public final class IndexRecallGate {
         var inThisRepeat = 0;
 
         try (var brute = new BruteForceVectorIndex(embedder.dimension());
-            var ann = VectorCollectionIndex.inMemory(embedder.dimension())) {
+            var ann =
+                VectorCollectionIndex.over(
+                    indexConfiguration.open(embedder.dimension()), embedder.dimension())) {
           var buildStarted = Instant.now();
           for (var entry : corpus.entrySet()) {
             var record =
