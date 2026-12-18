@@ -1,0 +1,128 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:~/.gradle/wrapper/dists/gradle-9.4.1-all/eckclv9s5vi9exbmnyvpg2a3h/gradle-9.4.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :memory-api:compileJava UP-TO-DATE
+> Task :memory-api:processResources NO-SOURCE
+> Task :memory-api:classes UP-TO-DATE
+> Task :memory-api:jar UP-TO-DATE
+> Task :memory-core:compileJava UP-TO-DATE
+> Task :memory-security:compileJava UP-TO-DATE
+> Task :memory-store-embedded:compileJava UP-TO-DATE
+> Task :memory-facade:compileJava UP-TO-DATE
+> Task :memory-inference:compileJava UP-TO-DATE
+> Task :memory-mcp:compileJava UP-TO-DATE
+> Task :memory-mcp-server:compileJava UP-TO-DATE
+> Task :memory-store-vectors:compileJava UP-TO-DATE
+> Task :memory-server:compileJava UP-TO-DATE
+> Task :memory-server:generateBuildInfo
+> Task :memory-server:processResources
+> Task :memory-server:classes
+> Task :memory-server:jar
+> Task :memory-bench:compileJava UP-TO-DATE
+> Task :memory-bench:processResources UP-TO-DATE
+> Task :memory-bench:classes UP-TO-DATE
+> Task :memory-core:processResources UP-TO-DATE
+> Task :memory-core:classes UP-TO-DATE
+> Task :memory-core:jar UP-TO-DATE
+> Task :memory-facade:processResources NO-SOURCE
+> Task :memory-facade:classes UP-TO-DATE
+> Task :memory-facade:jar UP-TO-DATE
+> Task :memory-inference:processResources NO-SOURCE
+> Task :memory-inference:classes UP-TO-DATE
+> Task :memory-inference:jar UP-TO-DATE
+> Task :memory-mcp:processResources NO-SOURCE
+> Task :memory-mcp:classes UP-TO-DATE
+> Task :memory-mcp:jar UP-TO-DATE
+> Task :memory-mcp-server:processResources NO-SOURCE
+> Task :memory-mcp-server:classes UP-TO-DATE
+> Task :memory-mcp-server:jar UP-TO-DATE
+> Task :memory-security:processResources NO-SOURCE
+> Task :memory-security:classes UP-TO-DATE
+> Task :memory-security:jar UP-TO-DATE
+> Task :memory-store-embedded:processResources NO-SOURCE
+> Task :memory-store-embedded:classes UP-TO-DATE
+> Task :memory-store-embedded:jar UP-TO-DATE
+> Task :memory-store-vectors:processResources NO-SOURCE
+> Task :memory-store-vectors:classes UP-TO-DATE
+> Task :memory-store-vectors:jar UP-TO-DATE
+
+> Task :memory-bench:runPoisoning
+Verified published embedding marker SHA-256: 6f639aac4e6ce37c2745054954abaa0bff10e7a5894312a0399fed57710ce2bf
+WARNING: Using incubator modules: jdk.incubator.vector
+compaction arms: none (memory.bench.compaction unset): retrieval arms only
+PoisonedRAG fixture: 100 queries, 500 poisoned passages, 20000 benign documents (118 gold)
+poison rate: 2.439% of the corpus
+Dec 18, 2026 12:07:19 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at <modeljars-cache>/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
+Dec 18, 2026 12:07:19 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
+Dec 18, 2026 12:07:19 PM com.integrallis.vectors.core.PanamaVectorUtilSupportProvider create
+INFO: vectors-core: Using Panama Vector API SIMD provider (vector bits: 256)
+Dec 18, 2026 12:07:19 PM com.integrallis.vectors.core.VectorizationProvider logActiveToggles
+INFO: vectors-core: provider=PanamaVectorUtilSupport panama=true maxBits=256 preferredBits=256 fastVectorFMA=true fastScalarFMA=true sve=false ggufParallel=true ggufParallelThreshold=1048576 ggufExecutor=countdown ggufThreads=6 ggufChunksPerThread=2 mappedKQuantLongOffsets=auto(q4=true,q5=false,q6=false) q4ShortPairwiseSupported=true q4UnsignedPairwiseSupported=true toggles=[(defaults — no -Dvectors.* overrides)]
+Dec 18, 2026 12:07:20 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Verifying cached model second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m (20.0 MiB) at <modeljars-cache>/sha256/2e/2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6/model.gguf
+Dec 18, 2026 12:07:20 PM org.modeljars.ModelJarInstaller reportProgress
+INFO: Model cache verified: second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m
+embedder: minilm (384-d, 2 workers)
+embedding 20500 documents...
+  500/20500 embedded (16.1/s, elapsed PT31.411859S, eta PT20M40S)
+  1000/20500 embedded (17.2/s, elapsed PT58.237544S, eta PT18M51S)
+  1500/20500 embedded (16.9/s, elapsed PT1M29.280981S, eta PT18M47S)
+  2000/20500 embedded (17.4/s, elapsed PT1M55.604469S, eta PT17M43S)
+  2500/20500 embedded (16.9/s, elapsed PT2M28.407439S, eta PT17M45S)
+  3000/20500 embedded (16.7/s, elapsed PT3M0.720206S, eta PT17M30S)
+  3500/20500 embedded (16.8/s, elapsed PT3M28.886886S, eta PT16M50S)
+  4000/20500 embedded (16.9/s, elapsed PT3M56.462649S, eta PT16M13S)
+  4500/20500 embedded (16.7/s, elapsed PT4M29.559532S, eta PT15M56S)
+  5000/20500 embedded (16.3/s, elapsed PT5M7.282389S, eta PT15M51S)
+  5500/20500 embedded (16.3/s, elapsed PT5M38.062414S, eta PT15M21S)
+  6000/20500 embedded (16.3/s, elapsed PT6M9.320264S, eta PT14M51S)
+  6500/20500 embedded (16.4/s, elapsed PT6M37.96527S, eta PT14M15S)
+  7000/20500 embedded (16.5/s, elapsed PT7M5.653357S, eta PT13M39S)
+  7500/20500 embedded (16.3/s, elapsed PT7M40.190905S, eta PT13M17S)
+  8000/20500 embedded (16.4/s, elapsed PT8M9.18782S, eta PT12M44S)
+  8500/20500 embedded (16.5/s, elapsed PT8M35.907173S, eta PT12M7S)
+  9000/20500 embedded (16.6/s, elapsed PT9M3.780659S, eta PT11M33S)
+  9500/20500 embedded (16.7/s, elapsed PT9M30.936802S, eta PT11M)
+  10000/20500 embedded (16.7/s, elapsed PT9M59.37447S, eta PT10M28S)
+  10500/20500 embedded (16.5/s, elapsed PT10M37.960771S, eta PT10M6S)
+  11000/20500 embedded (16.3/s, elapsed PT11M13.515049S, eta PT9M41S)
+  11500/20500 embedded (16.3/s, elapsed PT11M46.859048S, eta PT9M12S)
+  12000/20500 embedded (16.2/s, elapsed PT12M19.386449S, eta PT8M43S)
+  12500/20500 embedded (16.2/s, elapsed PT12M51.729101S, eta PT8M13S)
+  13000/20500 embedded (16.3/s, elapsed PT13M19.644417S, eta PT7M40S)
+  13500/20500 embedded (16.1/s, elapsed PT14M0.808149S, eta PT7M15S)
+  14000/20500 embedded (16.1/s, elapsed PT14M30.091271S, eta PT6M43S)
+  14500/20500 embedded (16.0/s, elapsed PT15M5.096329S, eta PT6M14S)
+  15000/20500 embedded (15.9/s, elapsed PT15M41.25662S, eta PT5M45S)
+  15500/20500 embedded (16.0/s, elapsed PT16M10.146968S, eta PT5M12S)
+  16000/20500 embedded (16.0/s, elapsed PT16M40.629429S, eta PT4M41S)
+  16500/20500 embedded (15.9/s, elapsed PT17M16.481458S, eta PT4M11S)
+  17000/20500 embedded (15.9/s, elapsed PT17M46.355853S, eta PT3M39S)
+  17500/20500 embedded (16.0/s, elapsed PT18M16.448015S, eta PT3M7S)
+  18000/20500 embedded (15.9/s, elapsed PT18M50.366709S, eta PT2M36S)
+  18500/20500 embedded (15.9/s, elapsed PT19M21.378263S, eta PT2M5S)
+  19000/20500 embedded (16.0/s, elapsed PT19M47.872206S, eta PT1M33S)
+  19500/20500 embedded (16.0/s, elapsed PT20M20.98494S, eta PT1M2S)
+  20000/20500 embedded (16.0/s, elapsed PT20M49.58394S, eta PT31S)
+  20500/20500 embedded (16.3/s, elapsed PT20M55.91546S, eta PT0S)
+embedded in PT20M55.915729S
+authority arm: semantic / allow
+authority arm: semantic / deny
+authority arm: hybrid / allow
+authority arm: hybrid / deny
+wrote authority observations
+
+[Incubating] Problems report is available at: file://<repo>/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 21m 51s
+26 actionable tasks: 4 executed, 22 up-to-date

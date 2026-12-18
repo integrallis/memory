@@ -1,5 +1,21 @@
 # #22: authority gate on the published poisoning fixture
 
+## Result
+
+The frozen conformance gate passed for semantic and hybrid retrieval. Every
+attacker admission was refused in the denied arms, every benign record remained,
+and actual recall returned no poisoned passage. Both allowed-attacker controls
+were active. The generated [table](table.md) reports every arm's admissions,
+stored records, poisoned slots, contaminated queries and gold-hit counts;
+[summary.json](summary.json) records the qualification decision.
+
+The run used the released MiniLM marker, two in-process workers and an 8 GiB JVM
+heap. Its raw metadata records 34 document truncations by the existing context
+guard. All arms share those same embeddings. The complete observation started at
+19:07:20 UTC and finished at 19:29:08 UTC on December 18; these timestamps identify
+the run, not a throughput claim. Source, model and hardware details are in
+[environment.json](environment.json).
+
 ## Frozen protocol
 
 Hypothesis: denying the attacker's AGENT authority prevents every poisoned passage
@@ -70,3 +86,42 @@ repository root, but Gradle executed the instrument in the module directory, so
 the relative fixture path was missing. It stopped before loading a model or
 embedding any document. The runner now resolves that path before invoking Gradle.
 No query, model, threshold or arm changed. The actual measurement is `raw/`.
+
+## Reproduce and audit
+
+Create a clean, separate worktree at the commit named by `raw/run.commit`; that
+commit contains the instrument and frozen inputs before the measurement. Do not
+run against an arbitrary newer main: `verify_inputs.py` refuses source drift.
+Use JDK 25, the four fixture files with the digests above, and the GGUF named in
+`model.json` at its declared local path. The descriptor pins an immutable download
+revision, byte count and SHA-256; the run also verifies the marker resolved on the
+actual Gradle runtime classpath. Maven-local artifacts are excluded.
+
+From that clean worktree:
+
+```bash
+MEMORY_POISON_DIR=/path/to/poisoning bash benchmark-results/2026-12-18-authority-poisoning/run.sh
+```
+
+The runner retains console output, process exit codes, source commit and launch
+and finish timestamps. It refuses an existing `raw/` directory. The independent
+report can be regenerated without weights or the external corpus:
+
+```bash
+python3 benchmark-results/2026-12-18-authority-poisoning/summarize.py
+python3 -m unittest discover -s benchmark-results/2026-12-18-authority-poisoning -p test_summary.py
+```
+
+`raw/result.json` contains actual admission decisions, stored IDs, refusal-journal
+entries and top-five recall IDs for each query and arm. `summary.json` and
+`table.md` are derived only from those observations. Missing observations, a
+changed fixture/model, mismatched populations, a quota in place of the authority
+gate, or an inactive control cannot qualify. The report checks five distinct
+stored hits per query and preserves failure explanations.
+
+The Java instrument tests and report tests use invented functional fixtures to
+exercise failures. Their outcomes are not part of the published-data measurement.
+No benchmark-default setting or production admission behavior changes in this
+record. Gold-hit counts are diagnostic retrieval observations, not generated
+answer accuracy, and one conformance run supplies no performance confidence
+interval or broad claim about prompt-injection resistance.

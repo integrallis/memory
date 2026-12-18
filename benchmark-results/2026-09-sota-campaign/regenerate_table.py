@@ -316,6 +316,7 @@ def campaign_cells(runs):
 
 # Records with no cell on the page, and why. Text only: no number belongs here.
 UNCOVERED_REASON = {
+    "2026-12-18-authority-poisoning": "authority admission and actual-recall conformance on the published poisoning fixture; not reader accuracy or a performance claim",
     "2026-09-01-retrieval-ablation-vps": "retrieval recall/MRR sweeps in text logs; not a reader-scored arm",
     "2026-09-01-retrieval-floor-sweep.md": "superseded smoke-test sweep on the hand-written corpus",
     "2026-09-02-embedder-ladder": "retrieval recall/MRR in text logs; not a reader-scored arm",
