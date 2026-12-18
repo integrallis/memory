@@ -32,7 +32,8 @@
     "os": "Mac OS X 26.6.2",
     "freeDiskGiBAtResumption": 109,
     "accelerator": "none used",
-    "cpuFlags": "FPU VME DE PSE TSC MSR PAE MCE CX8 APIC SEP MTRR PGE MCA CMOV PAT PSE36 CLFSH DS ACPI MMX FXSR SSE SSE2 SS HTT TM PBE SSE3 PCLMULQDQ DTES64 MON DSCPL VMX EST TM2 SSSE3 CX16 TPR PDCM SSE4.1 SSE4.2 x2APIC MOVBE POPCNT AES PCID XSAVE OSXSAVE SEGLIM64 TSCTMR AVX1.0 RDRAND F16C FMA RDWRFSGS TSC_THREAD_OFFSET SGX BMI1 AVX2 SMEP BMI2 ERMS INVPCID FPU_CSDS MPX RDSEED ADX SMAP CLFSOPT IPT SGXLC MDCLEAR TSXFA IBRS STIBP L1DF ACAPMSR SSBD"
+    "cpuFlags": "FPU VME DE PSE TSC MSR PAE MCE CX8 APIC SEP MTRR PGE MCA CMOV PAT PSE36 CLFSH DS ACPI MMX FXSR SSE SSE2 SS HTT TM PBE SSE3 PCLMULQDQ DTES64 MON DSCPL VMX EST TM2 SSSE3 CX16 TPR PDCM SSE4.1 SSE4.2 x2APIC MOVBE POPCNT AES PCID XSAVE OSXSAVE SEGLIM64 TSCTMR AVX1.0 RDRAND F16C FMA RDWRFSGS TSC_THREAD_OFFSET SGX BMI1 AVX2 SMEP BMI2 ERMS INVPCID FPU_CSDS MPX RDSEED ADX SMAP CLFSOPT IPT SGXLC MDCLEAR TSXFA IBRS STIBP L1DF ACAPMSR SSBD",
+    "filesystem": "APFS on internal PCI-Express SSD; 4096-byte allocation blocks; data volume shares a 1000240963584-byte container"
   },
   "jvm": {
     "distribution": "Eclipse Temurin",
@@ -49,7 +50,7 @@
     "background": "shared desktop processes remain active; no competing benchmark/test process during reported forks",
     "counts": "raw tokenizer without chat template; first 200 lines joined exactly as IndexTokenCost does",
     "timings": "fresh-directory is not cold OS cache; index/count hashes must match; five samples per phase per JVM after two warmups for fresh-directory and tree; unchanged-directory follows the fresh render",
-    "excluded": "raw/rejected-metadata and raw/rejected-heap, reasons in attempts.json"
+    "excluded": "Rejected metadata, heap and token preflights retained under raw/; reasons in attempts.json and README.md. Only raw/tokens.json and raw/fork-{1,2} contribute to the generated table."
   },
   "sourceFilesSha256": {
     "memory-bench/src/main/java/com/integrallis/memory/bench/IndexTokenCost.java": "3766db044228d114ca8d6f50ad210e56aa7c3c11c9239bbe2d56654c6afe4232",
@@ -61,10 +62,22 @@
     "benchmark-results/2026-12-14-index-token-cost/capture_tokens.py": "7729eb36805b060a61f3993b7126ef35cd20d82f5095d2e58cffaa06cb3fb760"
   },
   "historicalTokenSourceCommit": "580dfb8db4c03454a617c5c4672ae8eed52e0824",
-  "tokenSourceCommit": "229b3235e18e582c57c85dd1106f17bfe530ae81",
+  "tokenSourceCommit": "07a957c0ddbf97b87a500d017318091b0af7399f",
   "tokenInitScriptSha256": "de1c1ef1364795c4174a168fe49ad760997990a05c0b6653cad722eecf755e43",
-  "tokenSourceNote": "Java source unchanged from tokenSourceCommit; final heap and published-artifact guard are identified by tokenInitScriptSha256. Token preflight is untimed; render timings follow completed validation.",
+  "tokenSourceNote": "Final token counts and both render forks use the Java sources and published-artifact init script in tokenSourceCommit. Token counting is untimed; render timings follow completed local validation.",
   "modelMarkerBytes": 13496,
   "modelMarkerResolution": "Resolved indexTokenCost.classpath with -PreleasedArtifactsOnly=true; descriptor copied from the exact public artifact. Weights and runtime route are independently recorded in raw/tokens.json.",
-  "renderSourceCommit": "0db55bf32e6362588c1407485db0da399a067baf"
+  "renderSourceCommit": "07a957c0ddbf97b87a500d017318091b0af7399f",
+  "renderForks": [
+    {
+      "fork": 1,
+      "jvmStartedAt": "2026-12-18T17:57:37.919Z",
+      "finishedAt": "2026-12-18T17:58:24.151426Z"
+    },
+    {
+      "fork": 2,
+      "jvmStartedAt": "2026-12-18T17:59:24.316Z",
+      "finishedAt": "2026-12-18T18:00:10.730404Z"
+    }
+  ]
 }

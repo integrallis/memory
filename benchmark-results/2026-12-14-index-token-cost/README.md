@@ -30,8 +30,8 @@ index hashes between timing and token-count instruments. Report each replicate's
 median separately; do not pool trials or select a faster replicate.
 
 This is a developer-host baseline on a shared Intel Mac, not a server throughput
-claim. Preflight found no running Java workload; desktop background processes
-are active. Do not run builds/tests concurrently with the timed Java processes.
+claim. Preflight found no active Java workload beyond an idle Gradle daemon; desktop
+background processes are active. Do not run builds/tests concurrently with the timed Java processes.
 Record CPU, memory, OS, JDK, filesystem, flags and hashes with the raw outputs.
 No candidate optimization, cross-machine comparison or default change is planned.
 
@@ -80,13 +80,13 @@ measurement_dataset="$MEMORY_DATASETS/cache/longmemeval-s.json"
 measurement_model="$HOME/.modeljars/cache/sha256/da/da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4/model.gguf"
 ./gradlew :memory-bench:indexTokenCost -I "$measurement_record/measurement.gradle" \
   --args="$measurement_output/tokens $measurement_dataset modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1" \
-  -PreleasedArtifactsOnly=true --console=plain --quiet --max-workers=4
+  -PreleasedArtifactsOnly=true --console=plain --quiet --max-workers=1
 python3 "$measurement_record/capture_tokens.py" "$measurement_output/tokens" \
   "$measurement_model" "$measurement_output/tokens.json"
 for measurement_fork in 1 2; do
   ./gradlew :memory-bench:projectionRenderSweep -I "$measurement_record/measurement.gradle" \
     --args="$measurement_output/fork-$measurement_fork $measurement_dataset" \
-    -PreleasedArtifactsOnly=true --console=plain --quiet --max-workers=4
+    -PreleasedArtifactsOnly=true --console=plain --quiet --max-workers=1
 done
 ```
 
@@ -114,7 +114,7 @@ The first corrected December 14 fork was complete, but audit of its saved
 JavaExec defaults overrode the init script. Those observations are preserved in
 `raw/rejected-heap`, excluded from the table. The init script now applies the
 heap in `doFirst`, and the report rejects a wrong heap. Both reported forks
-are to be collected after that correction, without overlapping local tests.
+were collected after that correction, without overlapping local tests.
 The token counts are deterministic, independently verified, and unaffected.
 
 The legacy `memory-bench/harness/index_tokens.py` now also refuses to join
@@ -135,3 +135,17 @@ requires `-PreleasedArtifactsOnly=true`, as release CI does; the init script
 refuses its absence. The local-marker token preflight remains in
 `raw/tokens-local-preflight.json`. Final token counts and both render forks use
 publicly released dependencies, so reproducing them needs no unpublished jar.
+
+## Result and decision
+
+[The generated table](table.md) reports both forks separately. Both forks completed
+on December 18 with the declared heap; every corpus, portable tree and index hash
+agreed, and all full-index and prefix token counts matched the independent oracle.
+The machine-readable observations and source/environment record accompany the table.
+
+The smallest measured index fits both reader ceilings; the larger two exceed them.
+Keep the existing opt-in cap as a navigation view and use secured hybrid search
+for records outside it. The fixed six-line overhead makes 194 records the largest
+possible whole index under a 200-line ceiling; bytes can force a smaller limit.
+This is not evidence that truncating to newest records preserves retrieval quality:
+that policy and projection/search parity remain #135. No default changes here.
