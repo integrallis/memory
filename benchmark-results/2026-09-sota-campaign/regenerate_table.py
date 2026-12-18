@@ -327,6 +327,7 @@ UNCOVERED_REASON = {
     "2026-10-31-w0.1-embedder-requal": "retrieval recall/MRR re-qualification; not a reader-scored arm",
     "2026-11-02-g9-judge-leniency": "judge-leniency deltas over E112's labels, not an arm",
     "2026-11-02-projection-render": "render timings, not an accuracy arm",
+    "2026-12-14-index-token-cost": "oracle-checked index token counts and developer-host render timings; not an accuracy arm",
     "2026-11-02-w1.10-mem0-oss": "stopped incomplete; the record reports no accuracy",
     "2026-11-02-w1.11-beam": "not run; no raw results committed",
     "2026-11-02-w1.5-long-session": "not run; no raw results committed",
@@ -586,11 +587,32 @@ NOT_A_MEASUREMENT = "<!-- not a measurement -->"
 # Hand-typed measurement lines allowed in docs/, per file. Every count reached 0 (#63); the file stays
 # so a count can only be raised by a reviewed change, and the guard fails when a file exceeds it.
 DOCS_BASELINE_FILE = os.path.join(HERE, "docs-hand-typed-baseline.json")
+PROJECTION_DOC = os.path.join(REPO_ROOT, "docs", "projection-format.md")
+PROJECTION_BEGIN = "<!-- BEGIN GENERATED projection-cost -->"
+PROJECTION_END = "<!-- END GENERATED projection-cost -->"
+
+
+def projection_block_matches(text, table):
+    """Only this registered block is exempt; its contents must match the generated table."""
+    if text.count(PROJECTION_BEGIN) != 1 or text.count(PROJECTION_END) != 1:
+        return False
+    start = text.index(PROJECTION_BEGIN) + len(PROJECTION_BEGIN)
+    end = text.index(PROJECTION_END)
+    return start < end and text[start:end] == "\n\n" + table + "\n"
 
 
 def measurement_lines(path):
     lines, fenced, generated = [], False, False
-    for i, line in enumerate(open(path, encoding="utf-8"), 1):
+    projection = os.path.realpath(path) == os.path.realpath(PROJECTION_DOC)
+    projection_generated = False
+    with open(path, encoding="utf-8") as source:
+        source_lines = source.readlines()
+    for i, line in enumerate(source_lines, 1):
+        if projection and line.strip() == PROJECTION_BEGIN:
+            projection_generated = True
+        if projection_generated:
+            projection_generated = line.strip() != PROJECTION_END
+            continue
         # The README's generated block is checked by regeneration, not by this scan.
         if line.startswith(README_BEGIN):
             generated = True
@@ -623,6 +645,15 @@ def docs_scan():
 
 def check():
     status = 0
+    with open(PROJECTION_DOC, encoding="utf-8") as doc:
+        projection_text = doc.read()
+    with open(os.path.join(RESULTS_DIR, "2026-12-14-index-token-cost", "table.md"),
+              encoding="utf-8") as table_file:
+        projection_table = table_file.read()
+    if not projection_block_matches(projection_text, projection_table):
+        status = 1
+        print("FAIL: docs/projection-format.md differs from its generated index-cost table. "
+              "Run: python3 benchmark-results/2026-12-14-index-token-cost/summarize.py")
     want = evidence_page()
     have = open(EVIDENCE_PAGE, encoding="utf-8").read() if os.path.exists(EVIDENCE_PAGE) else ""
     if have != want:

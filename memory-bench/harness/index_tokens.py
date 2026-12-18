@@ -5,6 +5,7 @@ Reads <dir>/MEMORY-<n>.md and <dir>/index-<n>.json (from IndexTokenCost, local t
 and the render-time summary of benchmark-results/2026-11-02-projection-render, and prints the
 markdown table docs/projection-format.md carries. Never edit that table by hand.
 """
+import hashlib
 import json
 import pathlib
 import statistics
@@ -25,6 +26,10 @@ for size in (100, 1000, 10000):
     colds = []
     for run in ("vps-cpx62-r1", "vps-cpx62-r2"):
         r = json.loads((render / run / f"render-{size}.json").read_text())
+        if r.get("memoryMdSha256") != hashlib.sha256(text.encode("utf-8")).hexdigest():
+            raise ValueError(
+                "render timing is not bound to these index bytes; rerun ProjectionRenderSweep "
+                "with index hashing (historical outputs without the digest cannot be joined)")
         colds.append(statistics.median(r["coldNanos"]) / 1e6)
     rows.append((size, local, counts, head_counts, colds))
     out = {"entries": size, "lines": local["lines"], "bytes": local["bytes"],

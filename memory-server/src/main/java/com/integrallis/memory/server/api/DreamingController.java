@@ -146,17 +146,7 @@ public class DreamingController {
     body.put("acceptedBy", accepted.acceptedBy());
     body.put("basis", accepted.basis().state().orElse(""));
     body.put("state", accepted.state());
-    var applied = new ArrayList<Map<String, Object>>();
-    for (var each : accepted.applied()) {
-      var line = new LinkedHashMap<String, Object>();
-      line.put("index", each.index());
-      line.put("op", each.operation().name());
-      each.target().ifPresent(t -> line.put("target", t));
-      each.recordId().ifPresent(r -> line.put("record", r));
-      line.put("outcome", each.outcome());
-      applied.add(line);
-    }
-    body.put("applied", applied);
+    body.put("applied", ProposalResponses.applied(accepted.applied()));
     return ResponseEntity.ok(ApiResponse.success(body, "accepted"));
   }
 
@@ -286,13 +276,17 @@ public class DreamingController {
         .body(ApiResponse.error(e.getMessage()));
   }
 
-  /** Refused before any write, or a write path refused a change after earlier ones landed. */
-  @ExceptionHandler({
-    ProposalReview.ProposalRefusedException.class,
-    ProposalReview.AcceptanceIncompleteException.class
-  })
-  public ResponseEntity<ApiResponse<Void>> refused(RuntimeException e) {
+  /** A refusal before any write leaves the proposal held. */
+  @ExceptionHandler(ProposalReview.ProposalRefusedException.class)
+  public ResponseEntity<ApiResponse<Void>> refused(ProposalReview.ProposalRefusedException e) {
     return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(e.getMessage()));
+  }
+
+  /** The proposal is consumed; report completed changes without implying a rollback. */
+  @ExceptionHandler(ProposalReview.AcceptanceIncompleteException.class)
+  public ResponseEntity<ApiResponse<Map<String, Object>>> incomplete(
+      ProposalReview.AcceptanceIncompleteException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(ProposalResponses.incomplete(e));
   }
 
   @ExceptionHandler(NoSuchElementException.class)

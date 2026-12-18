@@ -7,6 +7,12 @@
         {"run": ["python3", "-m", "unittest", "test_summary.py"]}
       ]
     },
+    "2026-12-14-index-token-cost": {
+      "steps": [
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]}
+      ]
+    },
     "2026-09-sota-campaign": {
       "steps": [{"run": ["python3", "regenerate_table.py", "--check"]}]
     },

@@ -1,0 +1,83 @@
+{
+  "protocolCommit": "a7878df7c800f5fc21d7f0885464d9733bfade8e",
+  "dataset": {
+    "name": "LongMemEval-S cleaned",
+    "url": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json",
+    "sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+    "selection": "ProjectionRenderSweep.turns: first 10000 distinct turns in dataset question/document insertion order; nested prefixes at 100, 1000, 10000"
+  },
+  "libraries": {
+    "vectors": "0.1.46",
+    "models": "0.5.24",
+    "modeljars": "0.1.82"
+  },
+  "modelMarkerSha256": "cd5dd5373031ec8a9f4582ae63e717d982cae1999c8276cf03633b514d9b02dd",
+  "oracle": {
+    "name": "llama.cpp llama-tokenize",
+    "version": "9960",
+    "revision": "a935fbffe1a3d31509c325c116454ab5d56b2eb8",
+    "compiler": "AppleClang 16.0.0.16000026",
+    "binarySha256": "d2dc0cea7f2fa6cad05d0fd3a20bf7317bc7486112d25d763cd905545c2e54a3",
+    "command": "llama-tokenize -m <pinned GGUF> -f <index or 200-line prefix> --ids --no-bos --no-escape --log-disable",
+    "outputHashes": "raw/tokens.json: oracleIdsSha256 and oracleHeadIdsSha256; hashes of exact stdout bytes; counts match Java"
+  },
+  "machine": {
+    "resource": "existing developer Mac; no provider resource provisioned",
+    "cpu": "Intel Core i7-9750H @ 2.60GHz",
+    "physicalCores": 6,
+    "logicalCpus": 12,
+    "memoryBytes": 34359738368,
+    "kernel": "Darwin 25.6.0",
+    "architecture": "x86_64",
+    "os": "Mac OS X 26.6.2",
+    "freeDiskGiBAtResumption": 109,
+    "accelerator": "none used",
+    "cpuFlags": "FPU VME DE PSE TSC MSR PAE MCE CX8 APIC SEP MTRR PGE MCA CMOV PAT PSE36 CLFSH DS ACPI MMX FXSR SSE SSE2 SS HTT TM PBE SSE3 PCLMULQDQ DTES64 MON DSCPL VMX EST TM2 SSSE3 CX16 TPR PDCM SSE4.1 SSE4.2 x2APIC MOVBE POPCNT AES PCID XSAVE OSXSAVE SEGLIM64 TSCTMR AVX1.0 RDRAND F16C FMA RDWRFSGS TSC_THREAD_OFFSET SGX BMI1 AVX2 SMEP BMI2 ERMS INVPCID FPU_CSDS MPX RDSEED ADX SMAP CLFSOPT IPT SGXLC MDCLEAR TSXFA IBRS STIBP L1DF ACAPMSR SSBD",
+    "filesystem": "APFS on internal PCI-Express SSD; 4096-byte allocation blocks; data volume shares a 1000240963584-byte container"
+  },
+  "jvm": {
+    "distribution": "Eclipse Temurin",
+    "version": "25.0.3+9-LTS",
+    "effectiveArguments": "Each raw/fork-*/render-*.json includes jvmArguments, maxHeapBytes, jvmStartedAt and finishedAt",
+    "callerThreads": 1,
+    "parallelBenchmarks": 0,
+    "vectorBits": 256,
+    "vectorsToggles": "defaults; no -Dvectors.* overrides",
+    "generationCalls": 0
+  },
+  "validity": {
+    "scope": "token cost and developer-host rendering baseline; no retrieval or server latency claim",
+    "background": "shared desktop processes remain active; no competing benchmark/test process during reported forks",
+    "counts": "raw tokenizer without chat template; first 200 lines joined exactly as IndexTokenCost does",
+    "timings": "fresh-directory is not cold OS cache; index/count hashes must match; five samples per phase per JVM after two warmups for fresh-directory and tree; unchanged-directory follows the fresh render",
+    "excluded": "Rejected metadata, heap and token preflights retained under raw/; reasons in attempts.json and README.md. Only raw/tokens.json and raw/fork-{1,2} contribute to the generated table."
+  },
+  "sourceFilesSha256": {
+    "memory-bench/src/main/java/com/integrallis/memory/bench/IndexTokenCost.java": "3766db044228d114ca8d6f50ad210e56aa7c3c11c9239bbe2d56654c6afe4232",
+    "memory-bench/src/main/java/com/integrallis/memory/bench/ProjectionRenderSweep.java": "5736c302afacf63accc0928ba330e69f5236147d2c8f4fca0b304b20f49f3d27",
+    "memory-core/src/main/java/com/integrallis/memory/core/projection/Projection.java": "ac592419016ab91d52bae76e4034d8fa860d98eb4235554764883718f401ac41",
+    "memory-core/src/main/java/com/integrallis/memory/core/projection/RenderState.java": "c096f28a958223b0e76d2315a043ccdac24a4fad86a7d96801a8c4eddd623950",
+    "gradle.properties": "c3b3edf7620050c1ccde7f6ddbe2e347fa91fceb442287351ce8edfb365b6df1",
+    "benchmark-results/2026-12-14-index-token-cost/measurement.gradle": "de1c1ef1364795c4174a168fe49ad760997990a05c0b6653cad722eecf755e43",
+    "benchmark-results/2026-12-14-index-token-cost/capture_tokens.py": "7729eb36805b060a61f3993b7126ef35cd20d82f5095d2e58cffaa06cb3fb760"
+  },
+  "historicalTokenSourceCommit": "580dfb8db4c03454a617c5c4672ae8eed52e0824",
+  "tokenSourceCommit": "07a957c0ddbf97b87a500d017318091b0af7399f",
+  "tokenInitScriptSha256": "de1c1ef1364795c4174a168fe49ad760997990a05c0b6653cad722eecf755e43",
+  "tokenSourceNote": "Final token counts and both render forks use the Java sources and published-artifact init script in tokenSourceCommit. Token counting is untimed; render timings follow completed local validation.",
+  "modelMarkerBytes": 13496,
+  "modelMarkerResolution": "Resolved indexTokenCost.classpath with -PreleasedArtifactsOnly=true; descriptor copied from the exact public artifact. Weights and runtime route are independently recorded in raw/tokens.json.",
+  "renderSourceCommit": "07a957c0ddbf97b87a500d017318091b0af7399f",
+  "renderForks": [
+    {
+      "fork": 1,
+      "jvmStartedAt": "2026-12-18T17:57:37.919Z",
+      "finishedAt": "2026-12-18T17:58:24.151426Z"
+    },
+    {
+      "fork": 2,
+      "jvmStartedAt": "2026-12-18T17:59:24.316Z",
+      "finishedAt": "2026-12-18T18:00:10.730404Z"
+    }
+  ]
+}

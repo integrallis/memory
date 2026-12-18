@@ -188,7 +188,6 @@ com.integrallis.memory.facade.Memory$Builder#piiHandling  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#piiProtector  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#sessionListener  debt-2026-12-02 #448
 com.integrallis.memory.facade.Memory$Builder#textIndex  debt-2026-12-02 #448
-com.integrallis.memory.facade.ProposalReview$AcceptanceIncompleteException#applied  debt-2026-12-02 #448
 com.integrallis.memory.inference.ChatModel#tokenCount  debt-2026-12-02 #448
 com.integrallis.memory.inference.LocalChatModel#isLocal  debt-2026-12-02 #448
 com.integrallis.memory.inference.LocalChatModel#lastUsage  debt-2026-12-02 #448

@@ -1,0 +1,37 @@
+[
+  {
+    "attempt": 1,
+    "phase": "token preflight",
+    "status": "failed before measurement",
+    "reason": "Gradle init script called project() on Gradle instead of rootProject; no Java instrument ran and no outputs were created.",
+    "resolution": "Qualify rootProject.project(':memory-bench'); protocol unchanged."
+  },
+  {
+    "attempt": 2,
+    "phase": "token preflight",
+    "status": "failed before measurement",
+    "reason": "indexTokenCost omitted localReaderModels from its runtime classpath, so the pinned Qwen3 0.6B marker was unavailable; no counts produced.",
+    "resolution": "Include the existing localReaderModels configuration in indexTokenCost's classpath."
+  },
+  {
+    "attempt": 3,
+    "phase": "first render fork",
+    "status": "rejected metadata; not reported",
+    "reason": "Handwritten JSON serializer emitted unquoted JVM argument lists. Tree digest included path-bound local render-state file; identical projections in different directories cannot match.",
+    "resolution": "Regression tests for JSON metadata and portable tree hashes; use Jackson and exclude only RenderState.FILE from portable digest. File and byte counts still include state. Preserve rejected output as text, with home path redacted; rerun both forks."
+  },
+  {
+    "attempt": 4,
+    "phase": "first corrected render fork",
+    "status": "rejected: wrong maximum heap",
+    "reason": "The saved metadata reports 8589934592 maximum-heap bytes. Lazy JavaExec project defaults overrode the init script maximumHeapSize=4g. The protocol requires 4 GiB.",
+    "resolution": "Set heap limits in doFirst after lazy task configuration; report validation now rejects any other heap. Preserve all three December 14 outputs under raw/rejected-heap. Run both reported forks after correction on December 18; the model token counts remain valid and unchanged."
+  },
+  {
+    "attempt": 5,
+    "phase": "fresh token preflight on December 18",
+    "status": "rejected configuration: 8 GiB heap; no render timing collected",
+    "reason": "Even doFirst maxHeapSize is overridden by the explicit -Xmx8g retained in JavaExec extra JVM arguments. Raw counts still match December 14.",
+    "resolution": "Remove heap flags from extra JVM arguments before setting heap properties on the task; repeat token preflight before any timing run."
+  }
+]

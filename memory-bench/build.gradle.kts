@@ -360,7 +360,7 @@ tasks.register<JavaExec>("indexTokenCost") {
     group = "application"
     description = "Renders MEMORY.md at three sizes and counts its tokens with a local tokenizer."
     mainClass.set("com.integrallis.memory.bench.IndexTokenCost")
-    classpath = sourceSets["main"].runtimeClasspath
+    classpath = sourceSets["main"].runtimeClasspath + localReaderModels
 }
 
 // #20: an OKF export of a real scope (LongMemEval-S turns) held to the OKF validator port.
