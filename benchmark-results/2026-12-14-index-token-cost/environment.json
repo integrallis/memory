@@ -57,11 +57,14 @@
     "memory-core/src/main/java/com/integrallis/memory/core/projection/Projection.java": "ac592419016ab91d52bae76e4034d8fa860d98eb4235554764883718f401ac41",
     "memory-core/src/main/java/com/integrallis/memory/core/projection/RenderState.java": "c096f28a958223b0e76d2315a043ccdac24a4fad86a7d96801a8c4eddd623950",
     "gradle.properties": "c3b3edf7620050c1ccde7f6ddbe2e347fa91fceb442287351ce8edfb365b6df1",
-    "benchmark-results/2026-12-14-index-token-cost/measurement.gradle": "8fe3f4b76aed981a62cc7765839b1d57e8dedcb2bd238e574fccea002f16d468",
+    "benchmark-results/2026-12-14-index-token-cost/measurement.gradle": "de1c1ef1364795c4174a168fe49ad760997990a05c0b6653cad722eecf755e43",
     "benchmark-results/2026-12-14-index-token-cost/capture_tokens.py": "7729eb36805b060a61f3993b7126ef35cd20d82f5095d2e58cffaa06cb3fb760"
   },
   "historicalTokenSourceCommit": "580dfb8db4c03454a617c5c4672ae8eed52e0824",
   "tokenSourceCommit": "229b3235e18e582c57c85dd1106f17bfe530ae81",
-  "tokenInitScriptSha256": "8fe3f4b76aed981a62cc7765839b1d57e8dedcb2bd238e574fccea002f16d468",
-  "tokenSourceNote": "Java source from tokenSourceCommit; init script had the heap-argument correction identified by tokenInitScriptSha256. Token preflight overlapped untimed local validation; render timings are collected only after validation completes."
+  "tokenInitScriptSha256": "de1c1ef1364795c4174a168fe49ad760997990a05c0b6653cad722eecf755e43",
+  "tokenSourceNote": "Java source unchanged from tokenSourceCommit; final heap and published-artifact guard are identified by tokenInitScriptSha256. Token preflight is untimed; render timings follow completed validation.",
+  "modelMarkerBytes": 13496,
+  "modelMarkerResolution": "Resolved indexTokenCost.classpath with -PreleasedArtifactsOnly=true; descriptor copied from the exact public artifact. Weights and runtime route are independently recorded in raw/tokens.json.",
+  "renderSourceCommit": "0db55bf32e6362588c1407485db0da399a067baf"
 }

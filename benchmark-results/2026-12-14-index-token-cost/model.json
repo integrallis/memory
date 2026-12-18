@@ -1,42 +1,42 @@
 {
-  "id": "qwen3_0_6b_q4_0",
-  "name": "Qwen3 0.6B GGUF Q4_0",
-  "description": "Small Apache-2.0 Qwen3 text-generation fixture used by the pure-Java models backend integration tests.",
-  "sourceId": "hf://ggml-org/Qwen3-0.6B-GGUF",
-  "sourceUri": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF",
-  "downloadUri": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/a41486f827d17edd055fe6b3b0ba3f8d427c0519/Qwen3-0.6B-Q4_0.gguf",
-  "revision": "a41486f827d17edd055fe6b3b0ba3f8d427c0519",
-  "markerCoordinate": "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
-  "modelVersion": "3.0.0",
-  "variant": "q4_0",
-  "format": "gguf",
-  "architecture": "qwen3",
-  "quantization": "Q4_0",
-  "localPath": "${user.home}/.jvllm/models/Qwen3-0.6B-Q4_0.gguf",
-  "sha256": "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4",
-  "sizeBytes": 428970080,
-  "license": "Apache-2.0",
-  "capabilities": [
-    "text-generation",
-    "chat"
-  ],
-  "backends": {
-    "pure-java": true,
-    "llama.cpp": true
-  },
-  "dimensions": {
-    "parameterCount": 751632384,
-    "contextLength": 40960,
-    "embeddingLength": 1024,
-    "blockCount": 28,
-    "attentionHeadCount": 16,
-    "keyValueHeadCount": 8,
-    "keyLength": 128,
-    "valueLength": 128,
-    "feedForwardLength": 3072,
-    "attentionBlockCount": 28
-  },
-  "domains": [
-    "general"
-  ]
+    "id": "qwen3_0_6b_q4_0",
+    "name": "Qwen3 0.6B GGUF Q4_0",
+    "description": "Small Apache-2.0 Qwen3 text-generation fixture used by the pure-Java models backend integration tests.",
+    "sourceId": "hf://ggml-org/Qwen3-0.6B-GGUF",
+    "sourceUri": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF",
+    "downloadUri": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/a41486f827d17edd055fe6b3b0ba3f8d427c0519/Qwen3-0.6B-Q4_0.gguf",
+    "revision": "a41486f827d17edd055fe6b3b0ba3f8d427c0519",
+    "markerCoordinate": "org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
+    "modelVersion": "3.0.0",
+    "variant": "q4_0",
+    "format": "gguf",
+    "architecture": "qwen3",
+    "quantization": "Q4_0",
+    "localPath": "${user.home}/.jvllm/models/Qwen3-0.6B-Q4_0.gguf",
+    "sha256": "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4",
+    "sizeBytes": 428970080,
+    "license": "Apache-2.0",
+    "capabilities": [
+        "text-generation",
+        "chat"
+    ],
+    "backends": {
+        "pure-java": true,
+        "llama.cpp": true
+    },
+    "dimensions": {
+        "parameterCount": 751632384,
+        "contextLength": 40960,
+        "embeddingLength": 1024,
+        "blockCount": 28,
+        "attentionHeadCount": 16,
+        "keyValueHeadCount": 8,
+        "keyLength": 128,
+        "valueLength": 128,
+        "feedForwardLength": 3072,
+        "attentionBlockCount": 28
+    },
+    "domains": [
+        "general"
+    ]
 }

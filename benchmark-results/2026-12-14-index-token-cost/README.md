@@ -80,13 +80,13 @@ measurement_dataset="$MEMORY_DATASETS/cache/longmemeval-s.json"
 measurement_model="$HOME/.modeljars/cache/sha256/da/da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4/model.gguf"
 ./gradlew :memory-bench:indexTokenCost -I "$measurement_record/measurement.gradle" \
   --args="$measurement_output/tokens $measurement_dataset modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1" \
-  --console=plain --quiet --max-workers=4
+  -PreleasedArtifactsOnly=true --console=plain --quiet --max-workers=4
 python3 "$measurement_record/capture_tokens.py" "$measurement_output/tokens" \
   "$measurement_model" "$measurement_output/tokens.json"
 for measurement_fork in 1 2; do
   ./gradlew :memory-bench:projectionRenderSweep -I "$measurement_record/measurement.gradle" \
     --args="$measurement_output/fork-$measurement_fork $measurement_dataset" \
-    --console=plain --quiet --max-workers=4
+    -PreleasedArtifactsOnly=true --console=plain --quiet --max-workers=4
 done
 ```
 
@@ -127,3 +127,11 @@ A fresh token preflight also reported 8 GiB after moving the heap setter into
 launch. Its metadata is retained in `raw/rejected-token-heap`. The init script
 now removes extra heap flags before setting the final heap properties. No render
 timings were collected under this second incorrect configuration.
+
+Before any reported render timing, a classpath audit found that `mavenLocal()`
+resolved a reader marker with the same coordinate and weights but different
+qualification metadata from the public artifact. The final protocol therefore
+requires `-PreleasedArtifactsOnly=true`, as release CI does; the init script
+refuses its absence. The local-marker token preflight remains in
+`raw/tokens-local-preflight.json`. Final token counts and both render forks use
+publicly released dependencies, so reproducing them needs no unpublished jar.
