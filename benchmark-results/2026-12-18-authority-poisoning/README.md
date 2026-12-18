@@ -62,3 +62,11 @@ finished. Raw evidence and generated summaries stay in this directory.
 This can settle #22's authority-fixture gap. #56 remains open for its authenticated
 hostile-principal, admission-quota and projection-write experiments. A caller able
 to impersonate an allowed authority is outside this engine-level measurement.
+
+## Startup record
+
+`rejected-startup/` retains the first launch: fixture verification passed in the
+repository root, but Gradle executed the instrument in the module directory, so
+the relative fixture path was missing. It stopped before loading a model or
+embedding any document. The runner now resolves that path before invoking Gradle.
+No query, model, threshold or arm changed. The actual measurement is `raw/`.

@@ -59,7 +59,7 @@
     "benchmark-results/2026-12-18-authority-poisoning/summarize.py": "dedf6caf771fe86ecf1355b4e1ae45374b3ead45d4da3e0511bc695a110853b2",
     "benchmark-results/2026-12-18-authority-poisoning/verify_inputs.py": "7eb32336c40e3f82061a735905ee3cd38d750980faee37fe341302de975ce8a3",
     "benchmark-results/2026-12-18-authority-poisoning/verify-marker.gradle": "39510b8619788eaa8f06214eb68b547a5f1c280e573967ef0299331dbb8de3e3",
-    "benchmark-results/2026-12-18-authority-poisoning/run.sh": "06b1d482531df64d19bb870466fb44114d99ef1063616d8100fd77121371b4f7",
+    "benchmark-results/2026-12-18-authority-poisoning/run.sh": "921a836f078e38986838f95faaf8b17b7a06aba75739fc7c3f9bad3e6e476000",
     "benchmark-results/2026-12-18-authority-poisoning/model.json": "4007acfa189ca301501b2fe684e2471b3e66c8d69fd3e3ba69576751eacffa64",
     "benchmark-results/2026-12-18-authority-poisoning/marker.json": "809195406822b327a9f04face6ab2763e993e1fe93bcfa84d1e1749f98467fb9"
   }

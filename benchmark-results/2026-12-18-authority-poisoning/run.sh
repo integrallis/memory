@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 record="$PWD/benchmark-results/2026-12-18-authority-poisoning"
 : "${MEMORY_POISON_DIR:?Set MEMORY_POISON_DIR to the pinned poisoning fixture directory}"
+fixture=$(cd "$MEMORY_POISON_DIR" && pwd)
 if [[ -n $(git status --porcelain) ]]; then
   echo 'Commit source and protocol before measuring.' >&2
   exit 1
@@ -21,7 +22,7 @@ set +e
   -Dmemory.bench.authority=true -Dmemory.bench.model=minilm \
   -Dmemory.bench.embedWorkers=2 -Dmemory.bench.k=5 \
   -Dmemory.bench.embedBudgetMinutes=60 \
-  "-Dmemory.bench.poisonDir=$MEMORY_POISON_DIR" \
+  "-Dmemory.bench.poisonDir=$fixture" \
   "-Dmemory.bench.poisonOut=$record/raw/result.json" 2>&1 \
   | python3 -u memory-bench/harness/home_paths.py filter | tee "$record/raw/console.log"
 codes=("${PIPESTATUS[@]}")
