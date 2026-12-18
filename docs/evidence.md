@@ -124,3 +124,4 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-08-277-c11-fold-at-latest-event`: #277 C11 second follow-up: claims offered to, kept out of and current after the episodic consolidation pass run after each case's latest event; not a reader-scored arm
 - `benchmark-results/2026-12-11-726-provider-index`: #726: provider re-index component latency, same-host JMH control/candidate with source and jar hashes, derived by the record's summarize.py; not a reader-scored arm
 - `benchmark-results/2026-12-14-index-token-cost`: oracle-checked index token counts and developer-host render timings; not an accuracy arm
+- `benchmark-results/2026-12-18-authority-poisoning`: authority admission and actual-recall conformance on the published poisoning fixture; not reader accuracy or a performance claim
