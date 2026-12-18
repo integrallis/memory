@@ -28,6 +28,8 @@ def main():
         raw = (source / f"MEMORY-{size}.md").read_bytes()
         head = "\n".join(raw.decode("utf-8").split("\n")[:200]).encode("utf-8")
         result = json.loads((source / f"index-{size}.json").read_text())
+        if result["artifactSha256"] != MODEL_SHA256 or result["maxHeapBytes"] != 4 * 1024**3:
+            raise ValueError("Java tokenizer used the wrong artifact or heap")
         if result["bytes"] != len(raw) or result["lines"] != raw.count(b"\n"):
             raise ValueError("Java counts do not describe these index bytes")
         result.update(sha256=digest(raw), first200LinesSha256=digest(head))

@@ -121,3 +121,9 @@ The legacy `memory-bench/harness/index_tokens.py` now also refuses to join
 token counts to timing files without an identical `memoryMdSha256`. Its older
 bench-box outputs predate that field and cannot be silently reused with new
 rendered indexes; the generated table here uses the recorded matched forks.
+
+A fresh token preflight also reported 8 GiB after moving the heap setter into
+`doFirst`: the explicit `-Xmx8g` in extra JVM arguments overrode the property at
+launch. Its metadata is retained in `raw/rejected-token-heap`. The init script
+now removes extra heap flags before setting the final heap properties. No render
+timings were collected under this second incorrect configuration.
