@@ -37,6 +37,8 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -170,8 +172,10 @@ class AdmissionSwitchesHttpTest {
     assertThat(second).isInstanceOf(AdmissionDecision.PossibleUpdate.class);
   }
 
-  @Test
-  void factsCarryTheirAttributionAndTheExtractorRunsTheSalientInstruction() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"AGENT", "HUMAN"})
+  void factsCarryTheirAttributionAndTheExtractorRunsTheSalientInstruction(String authority)
+      throws Exception {
     var user = "switches-" + UUID.randomUUID();
     var created =
         json.readTree(
@@ -181,11 +185,16 @@ class AdmissionSwitchesHttpTest {
                         .content(
                             json.writeValueAsString(
                                 Map.of(
-                                    "userId", user,
-                                    "memoryType", "semantic",
-                                    "text", "Ada works at Initech.",
-                                    "authority", "AGENT"))))
+                                    "userId",
+                                    user,
+                                    "memoryType",
+                                    "semantic",
+                                    "text",
+                                    "Ada works at Initech.",
+                                    "authority",
+                                    authority))))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.metadata.assertedBy").value("document"))
                 .andReturn()
                 .getResponse()
                 .getContentAsString());
@@ -193,6 +202,25 @@ class AdmissionSwitchesHttpTest {
     var scope = MemoryScope.of("default", user);
     assertThat(memory.get(who(scope), scope, id).orElseThrow().metadata())
         .containsEntry("assertedBy", "document");
+
+    // Duplicate extraction still returns the existing stored fact, including its engine stamp.
+    mvc.perform(
+            post("/api/v1/memories")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    json.writeValueAsString(
+                        Map.of(
+                            "userId",
+                            user,
+                            "memoryType",
+                            "semantic",
+                            "text",
+                            "Ada works at Initech.",
+                            "authority",
+                            authority))))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.id").value(id))
+        .andExpect(jsonPath("$.data.metadata.assertedBy").value("document"));
 
     var stub = LocalByDefaultTest.stubLocalModels().chat("stub");
     assertThat(factExtractor.promptHashes())

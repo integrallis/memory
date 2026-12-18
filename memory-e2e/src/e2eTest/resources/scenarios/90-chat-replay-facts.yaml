@@ -7,7 +7,8 @@ source: >-
   chatml-no-think) storing the first sentence below, as scenario 13 does with the live model.
 story: >-
   With the test-only chat replay switched on, the server turns my sentence into the same claim the
-  real local model produced when it was recorded, without loading the model's weights; a sentence
+  real local model produced when it was recorded, without loading the model's weights; attribution
+  reaches both the create response and the stored claim when enabled; a sentence
   nobody recorded is a loud failure rather than a silent whole-text store; and with replay
   switched off the server reports it off.
 server:
@@ -37,6 +38,7 @@ steps:
         data.metadata.subject: maria-okafor
         data.metadata.predicate: employer
         data.metadata.object: Initech
+        data.metadata.assertedBy: <absent>
   - config: {}
     expect:
       fields:
@@ -59,6 +61,25 @@ steps:
   - recall: {userId: erin, query: "Where does Grace Hopper work?", limit: 3}
     expect:
       excludes: ["Univac"]
+  - note: attribution stamps the create response and the stored fact, using the same recorded extraction (#751)
+    restart:
+      env:
+        MEMORY_FACTS_ATTRIBUTION: record
+  - config: {}
+    expect:
+      contains: ["extraction=salience=all attribution=record"]
+  - remember: {userId: frank, authority: HUMAN, text: "Maria Okafor works at Initech as a data engineer."}
+    save: {attributed: data.id}
+    expect:
+      status: 201
+      fields:
+        data.metadata.assertedBy: document
+        data.metadata.subject: maria-okafor
+  - get: {id: "${attributed}", userId: frank}
+    expect:
+      status: 200
+      fields:
+        data.metadata.assertedBy: document
   - note: replay off (and extraction off, so no 2.7 GB model is opened) over the same data
     restart:
       env:
@@ -76,3 +97,4 @@ steps:
       status: 201
       fields:
         data.metadata.subject: <absent>
+        data.metadata.assertedBy: <absent>
