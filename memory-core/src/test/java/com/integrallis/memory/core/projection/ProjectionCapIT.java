@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** #135: MEMORY.md is capped, overflow pages generated, every concept stays linked. */
 class ProjectionCapIT {
@@ -124,13 +126,14 @@ class ProjectionCapIT {
    * Short entries hit the line ceiling first: 300 one-word entries fit 25,000 bytes easily, so the
    * 200 lines are what holds MEMORY.md back, and the overflow line says how many it left out.
    */
-  @Test
-  void theLineCeilingBindsAndTheOverflowLineCountsWhatIsLeftOut() {
+  @ParameterizedTest
+  @ValueSource(ints = {300, Integer.MAX_VALUE})
+  void theLineCeilingBindsAndTheOverflowLineCountsWhatIsLeftOut(int cap) {
     var records = new java.util.ArrayList<MemoryRecord>();
     for (var i = 0; i < 300; i++) {
       records.add(r(String.format("n%03d", i), "x"));
     }
-    var tree = Projection.renderTree(records, Optional.empty(), ProjectionPolicy.capped(300));
+    var tree = Projection.renderTree(records, Optional.empty(), ProjectionPolicy.capped(cap));
     var memory = tree.get("MEMORY.md");
     assertThat(memory.chars().filter(c -> c == '\n').count())
         .isEqualTo(ProjectionPolicy.INDEX_MAX_LINES);
