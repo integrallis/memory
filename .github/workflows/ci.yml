@@ -156,7 +156,8 @@ jobs:
     # memory-server/build.gradle.kts, so a marker bump downloads afresh. The LongMemEval-S file (MIT)
     # is cached by its pinned SHA-256; it never enters the repository. A cold run downloads both.
     name: End-to-end scenarios against the running server
-    needs: build
+    # Independent checkout and Gradle task build the bootJar here; no build-job artifact is used.
+    # Run alongside unit/static checks so a long build does not delay scenario failures.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -220,7 +221,7 @@ jobs:
     # are downloaded; the embedder's are cached in this job's own entry (modeljars-agent-*), as the
     # build and e2e jobs keep theirs. Runs on pull requests and on every push to main.
     name: Agent-loop tests against the running server
-    needs: build
+    # This task also builds its own bootJar; it needs no output from the full build job.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
