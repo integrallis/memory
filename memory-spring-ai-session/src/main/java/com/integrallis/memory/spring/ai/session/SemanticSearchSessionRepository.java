@@ -72,7 +72,13 @@ public final class SemanticSearchSessionRepository implements SessionRepository 
   private final SessionRepository delegate;
   private final Embedder embedder;
   private final double minSimilarity;
-  private final Map<String, float[]> vectors;
+
+  private record CacheKey(String sessionId, String eventId) {}
+
+  private final Map<CacheKey, float[]> vectors;
+
+  /** Guarded by vectors; a removal invalidates fills from searches already in flight. */
+  private long cacheGeneration;
 
   private SemanticSearchSessionRepository(Builder builder) {
     this.delegate = Objects.requireNonNull(builder.delegate, "delegate");
@@ -90,7 +96,7 @@ public final class SemanticSearchSessionRepository implements SessionRepository 
               private static final long serialVersionUID = 1L;
 
               @Override
-              protected boolean removeEldestEntry(Map.Entry<String, float[]> eldest) {
+              protected boolean removeEldestEntry(Map.Entry<CacheKey, float[]> eldest) {
                 return size() > bound;
               }
             });
@@ -107,9 +113,9 @@ public final class SemanticSearchSessionRepository implements SessionRepository 
 
   /** Drops the cached embeddings of a session. */
   private void evict(String sessionId) {
-    var prefix = sessionId + '\u0000';
     synchronized (vectors) {
-      vectors.keySet().removeIf(key -> key.startsWith(prefix));
+      cacheGeneration++;
+      vectors.keySet().removeIf(key -> key.sessionId().equals(sessionId));
     }
   }
 
@@ -123,6 +129,10 @@ public final class SemanticSearchSessionRepository implements SessionRepository 
       throw new IllegalArgumentException("sessionId must not be null or empty");
     }
     Objects.requireNonNull(query, "query");
+    final long generation;
+    synchronized (vectors) {
+      generation = cacheGeneration;
+    }
     int limit = query.limit();
     var keyword = new ArrayList<SessionEvent>();
     var others = new ArrayList<SessionEvent>();
@@ -141,7 +151,7 @@ public final class SemanticSearchSessionRepository implements SessionRepository 
     var hits = new ArrayList<Hit>();
     for (int i = 0; i < others.size(); i++) {
       var event = others.get(i);
-      var similarity = cosine(target, vectorOf(sessionId, event));
+      var similarity = cosine(target, vectorOf(sessionId, event, generation));
       if (similarity >= minSimilarity) {
         hits.add(new Hit(event, i, similarity));
       }
@@ -174,16 +184,24 @@ public final class SemanticSearchSessionRepository implements SessionRepository 
     return text != null && !text.isBlank();
   }
 
-  private float[] vectorOf(String sessionId, SessionEvent event) {
-    var key = sessionId + '\u0000' + event.getId();
-    var cached = vectors.get(key);
-    if (cached != null) {
-      return cached;
+  private float[] vectorOf(String sessionId, SessionEvent event, long generation) {
+    var key = new CacheKey(sessionId, event.getId());
+    synchronized (vectors) {
+      if (generation == cacheGeneration) {
+        var cached = vectors.get(key);
+        if (cached != null) {
+          return cached;
+        }
+      }
     }
     var vector = embedder.embed(event.getMessage().getText());
-    vectors.put(key, vector);
-    // A removal that landed while this embedded has already evicted the session; the put must
-    // not outlive it (third review).
+    synchronized (vectors) {
+      if (generation == cacheGeneration) {
+        vectors.put(key, vector);
+      }
+    }
+    // Fallback for delegates without removal callbacks. Existence alone does not protect an
+    // erased-and-recreated ID; the generation fence handles removals we observe (#755).
     if (delegate.findById(sessionId) == null) {
       evict(sessionId);
     }
@@ -238,16 +256,13 @@ public final class SemanticSearchSessionRepository implements SessionRepository 
   @Override
   public int deleteExpiredSessions(Instant before) {
     var deleted = delegate.deleteExpiredSessions(before);
-    if (deleted > 0) {
-      // A repository that does not report removals: drop what belongs to sessions now gone.
-      var gone = new java.util.HashSet<String>();
+    if (deleted > 0 && !(delegate instanceof MemorySessionRepository)) {
+      // The delegate reports only a count. A now-present ID may already have been recreated,
+      // so querying existence cannot identify which old embeddings must leave (#755).
       synchronized (vectors) {
-        for (var key : vectors.keySet()) {
-          gone.add(key.substring(0, key.indexOf('\u0000')));
-        }
+        cacheGeneration++;
+        vectors.clear();
       }
-      gone.removeIf(id -> delegate.findById(id) != null);
-      gone.forEach(this::evict);
     }
     return deleted;
   }

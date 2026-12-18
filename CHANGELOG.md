@@ -4,6 +4,12 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Session semantic-search caches use structured session/event identities and fence cache fills
+  across observed removals (#755). IDs containing separators cannot collide or interfere with
+  another session's eviction, and an in-flight search cannot retain an erased event's embedding
+  when the session is recreated. Expiry through delegates without removal callbacks clears the
+  bounded cache because a deletion count cannot identify which IDs were recreated.
+
 - Incomplete proposal acceptance returns completed changes in `data.applied` on both REST
   acceptance routes (#448). The response remains HTTP 409 with `success=false`; the consumed
   proposal and closed review item are distinguished from a preflight refusal that stays open.
