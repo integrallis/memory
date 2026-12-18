@@ -1,0 +1,44 @@
+[
+  {
+    "entries": 100,
+    "lines": 106,
+    "bytes": 17381,
+    "tokenizer": "modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
+    "tokens": 6520,
+    "tokensFirst200Lines": 6520,
+    "sha256": "018aa21d36251f5b22cfdd364262bd3298a75f1b7c2c589b5a1c7cfae3df3cee",
+    "first200LinesSha256": "018aa21d36251f5b22cfdd364262bd3298a75f1b7c2c589b5a1c7cfae3df3cee",
+    "oracleTokens": 6520,
+    "oracleIdsSha256": "45830b32bea60465d19f164017409dc97b765fb5be891226fac521eb6d3610a7",
+    "oracleTokensFirst200Lines": 6520,
+    "oracleHeadIdsSha256": "45830b32bea60465d19f164017409dc97b765fb5be891226fac521eb6d3610a7"
+  },
+  {
+    "entries": 1000,
+    "lines": 1006,
+    "bytes": 183501,
+    "tokenizer": "modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
+    "tokens": 66354,
+    "tokensFirst200Lines": 13391,
+    "sha256": "08b392b927001425d35f177f52f66d3deba3a98184a425651357f4bd675b92f8",
+    "first200LinesSha256": "eb7b9afbc2aa575fe2a571320201a91d003feda25916e6ffd5a54c5fe139aefb",
+    "oracleTokens": 66354,
+    "oracleIdsSha256": "8f56fa8da97030a2b8028358eb616980dcdb69ceb173e2072572eec3897f6a18",
+    "oracleTokensFirst200Lines": 13391,
+    "oracleHeadIdsSha256": "696641c85a61e7d580633f6d9e4a04991c8d615bbd9979ef745caf22639f3677"
+  },
+  {
+    "entries": 10000,
+    "lines": 10006,
+    "bytes": 1828913,
+    "tokenizer": "modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
+    "tokens": 659871,
+    "tokensFirst200Lines": 13199,
+    "sha256": "0e6fe0c71bed59171ea36e6af9eaa8dd6ff36d489b186afc8f5ccf96eba4aed2",
+    "first200LinesSha256": "5a5ca33e83b3e201f17060eb8847a985c057a74945c6d967eb85dee8e425aca8",
+    "oracleTokens": 659871,
+    "oracleIdsSha256": "9cb053d5ca7bebc08a50d004ccc49f2befebea26c321ad32004c67be4810be13",
+    "oracleTokensFirst200Lines": 13199,
+    "oracleHeadIdsSha256": "ff9cb24e49f305cb695f717d41b5016524cd7040dffb5a06e099526e0208d438"
+  }
+]

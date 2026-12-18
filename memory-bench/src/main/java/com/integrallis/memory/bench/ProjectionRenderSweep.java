@@ -164,6 +164,10 @@ public final class ProjectionRenderSweep {
         result.put("treeBytes", bytes);
         result.put("memoryMdBytes", memory.getBytes(StandardCharsets.UTF_8).length);
         result.put("memoryMdLines", memory.lines().count());
+        result.put(
+            "memoryMdSha256",
+            java.util.HexFormat.of()
+                .formatHex(sha256().digest(memory.getBytes(StandardCharsets.UTF_8))));
         result.put("logMdBytes", Files.size(last.resolve("log.md")));
         // Provenance: two runs over the same data must agree on both digests, or one of them did
         // not measure what the other did.
@@ -175,9 +179,18 @@ public final class ProjectionRenderSweep {
         result.put("warmups", WARMUPS);
         result.put("data", DisplayPaths.of(data));
         result.put("javaVersion", System.getProperty("java.version"));
+        result.put(
+            "jvmArguments",
+            DisplayPaths.ofAll(
+                java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments()));
         result.put("os", System.getProperty("os.name") + " " + System.getProperty("os.version"));
         result.put("cpus", Runtime.getRuntime().availableProcessors());
         result.put("maxHeapBytes", Runtime.getRuntime().maxMemory());
+        result.put(
+            "jvmStartedAt",
+            Instant.ofEpochMilli(
+                    java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime())
+                .toString());
         result.put("finishedAt", Instant.now().toString());
         Files.writeString(out.resolve("render-" + size + ".json"), json(result) + "\n");
         System.out.printf(
@@ -226,10 +239,20 @@ public final class ProjectionRenderSweep {
     return java.util.HexFormat.of().formatHex(digest.digest());
   }
 
-  private static String treeDigest(Path root) throws IOException {
+  static String treeDigest(Path root) throws IOException {
     var digest = sha256();
     try (Stream<Path> walk = Files.walk(root)) {
-      for (var file : walk.filter(Files::isRegularFile).sorted().toList()) {
+      // #623 added local deletion evidence containing the temporary directory's absolute path.
+      // It contributes to render time/file bytes, but not to the portable projection digest.
+      for (var file :
+          walk.filter(Files::isRegularFile)
+              .filter(
+                  p ->
+                      !root.relativize(p)
+                          .toString()
+                          .equals(com.integrallis.memory.core.projection.RenderState.FILE))
+              .sorted()
+              .toList()) {
         digest.update(root.relativize(file).toString().getBytes(StandardCharsets.UTF_8));
         digest.update((byte) 0);
         digest.update(Files.readAllBytes(file));
@@ -250,23 +273,8 @@ public final class ProjectionRenderSweep {
     return nanos.stream().map(n -> String.format("%.1f", n / 1e6)).toList().toString();
   }
 
-  private static String json(Map<String, Object> map) {
-    var out = new StringBuilder("{");
-    var first = true;
-    for (var entry : map.entrySet()) {
-      if (!first) {
-        out.append(", ");
-      }
-      first = false;
-      out.append('"').append(entry.getKey()).append("\": ");
-      var value = entry.getValue();
-      if (value instanceof String s) {
-        out.append('"').append(s.replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
-      } else {
-        out.append(value);
-      }
-    }
-    return out.append('}').toString();
+  static String json(Map<String, Object> map) throws IOException {
+    return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(map);
   }
 
   private static void deleteTree(Path root) throws IOException {

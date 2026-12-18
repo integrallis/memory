@@ -1,0 +1,68 @@
+{
+  "tokenizer": "modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1",
+  "rows": [
+    {
+      "entries": 100,
+      "lines": 106,
+      "bytes": 17381,
+      "tokens": 6520,
+      "tokensFirst200Lines": 6520,
+      "exceedsLineCeiling": false,
+      "exceedsByteCeiling": false,
+      "coldMedianNanos": [
+        57246418,
+        79553572
+      ],
+      "warmMedianNanos": [
+        23318578,
+        25656915
+      ],
+      "treeMedianNanos": [
+        10142650,
+        13890549
+      ]
+    },
+    {
+      "entries": 1000,
+      "lines": 1006,
+      "bytes": 183501,
+      "tokens": 66354,
+      "tokensFirst200Lines": 13391,
+      "exceedsLineCeiling": true,
+      "exceedsByteCeiling": true,
+      "coldMedianNanos": [
+        390731591,
+        403035158
+      ],
+      "warmMedianNanos": [
+        77391290,
+        78190615
+      ],
+      "treeMedianNanos": [
+        26229000,
+        25948932
+      ]
+    },
+    {
+      "entries": 10000,
+      "lines": 10006,
+      "bytes": 1828913,
+      "tokens": 659871,
+      "tokensFirst200Lines": 13199,
+      "exceedsLineCeiling": true,
+      "exceedsByteCeiling": true,
+      "coldMedianNanos": [
+        3742903420,
+        3753750253
+      ],
+      "warmMedianNanos": [
+        825891730,
+        850688666
+      ],
+      "treeMedianNanos": [
+        287707594,
+        293208104
+      ]
+    }
+  ]
+}
