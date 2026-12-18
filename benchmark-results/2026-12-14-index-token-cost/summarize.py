@@ -5,6 +5,8 @@ import pathlib
 import re
 import statistics
 
+from capture_tokens import MODEL_SHA256
+
 HERE = pathlib.Path(__file__).resolve().parent
 SIZES = (100, 1000, 10000)
 BEGIN = "<!-- BEGIN GENERATED projection-cost -->"
@@ -27,9 +29,12 @@ def derive(tokens, runs):
     tokens = by_size(tokens, "entries")
     runs = [by_size(run, "size") for run in runs]
     require(len({t["tokenizer"] for t in tokens.values()}) == 1, "mixed tokenizers")
+    require(len({t["tokenizerRoute"] for t in tokens.values()}) == 1, "mixed tokenizer routes")
     rows = []
     for size in SIZES:
         token = tokens[size]
+        require(token["artifactSha256"] == MODEL_SHA256, "wrong tokenizer artifact")
+        require(token["maxHeapBytes"] == 4 * 1024**3, "wrong tokenizer maximum heap")
         require(re.fullmatch(r"[0-9a-f]{64}", token["sha256"]), "invalid index hash")
         for field in ("lines", "bytes", "tokens", "tokensFirst200Lines"):
             require(type(token[field]) is int and token[field] > 0, "invalid " + field)
@@ -54,6 +59,7 @@ def derive(tokens, runs):
             require(render["records"] == size and render["files"] == size + 6,
                     "incomplete projection")
             require(render["warmups"] == 2, "wrong warmup count")
+            require(render["maxHeapBytes"] == 4 * 1024**3, "wrong maximum heap")
             for phase in ("cold", "warm", "tree"):
                 values = render[phase + "Nanos"]
                 require(len(values) == 5 and all(type(n) is int and n > 0 for n in values),

@@ -19,5 +19,12 @@
     "status": "rejected metadata; not reported",
     "reason": "Handwritten JSON serializer emitted unquoted JVM argument lists. Tree digest included path-bound local render-state file; identical projections in different directories cannot match.",
     "resolution": "Regression tests for JSON metadata and portable tree hashes; use Jackson and exclude only RenderState.FILE from portable digest. File and byte counts still include state. Preserve rejected output as text, with home path redacted; rerun both forks."
+  },
+  {
+    "attempt": 4,
+    "phase": "first corrected render fork",
+    "status": "rejected: wrong maximum heap",
+    "reason": "The saved metadata reports 8589934592 maximum-heap bytes. Lazy JavaExec project defaults overrode the init script maximumHeapSize=4g. The protocol requires 4 GiB.",
+    "resolution": "Set heap limits in doFirst after lazy task configuration; report validation now rejects any other heap. Preserve all three December 14 outputs under raw/rejected-heap. Run both reported forks after correction on December 18; the model token counts remain valid and unchanged."
   }
 ]

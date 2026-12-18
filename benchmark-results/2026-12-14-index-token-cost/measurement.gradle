@@ -2,9 +2,12 @@
 gradle.projectsEvaluated {
     rootProject.project(':memory-bench').tasks.withType(JavaExec).configureEach {
         if (name in ['indexTokenCost', 'projectionRenderSweep']) {
-            minHeapSize = '512m'
-            maxHeapSize = '4g'
-            systemProperty 'models.purejava.maxContextLength', '128'
+            // Apply after the project's lazy JavaExec defaults, which otherwise reset the heap.
+            doFirst {
+                minHeapSize = '512m'
+                maxHeapSize = '4g'
+                systemProperty 'models.purejava.maxContextLength', '128'
+            }
         }
     }
 }

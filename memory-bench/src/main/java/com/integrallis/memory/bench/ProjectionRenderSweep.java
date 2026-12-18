@@ -186,6 +186,11 @@ public final class ProjectionRenderSweep {
         result.put("os", System.getProperty("os.name") + " " + System.getProperty("os.version"));
         result.put("cpus", Runtime.getRuntime().availableProcessors());
         result.put("maxHeapBytes", Runtime.getRuntime().maxMemory());
+        result.put(
+            "jvmStartedAt",
+            Instant.ofEpochMilli(
+                    java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime())
+                .toString());
         result.put("finishedAt", Instant.now().toString());
         Files.writeString(out.resolve("render-" + size + ".json"), json(result) + "\n");
         System.out.printf(

@@ -5,7 +5,7 @@ import pathlib
 import tempfile
 import unittest
 
-from summarize import derive
+from summarize import MODEL_SHA256, derive
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
@@ -19,6 +19,8 @@ def fixture():
     for n in (100, 1000, 10000):
         tokens.append(dict(entries=n, lines=n + 6, bytes=n * 180,
                            sha256="a" * 64, tokenizer="pinned-reader",
+                           tokenizerRoute="pinned-route", artifactSha256=MODEL_SHA256,
+                           maxHeapBytes=4 * 1024**3,
                            tokens=n * 50, tokensFirst200Lines=min(n, 195) * 50,
                            oracleTokens=n * 50,
                            oracleTokensFirst200Lines=min(n, 195) * 50))
@@ -26,7 +28,7 @@ def fixture():
             run.append(dict(size=n, records=n, files=n + 6,
                             memoryMdLines=n + 6, memoryMdBytes=n * 180,
                             memoryMdSha256="a" * 64, inputSha256="b" * 64,
-                            treeSha256="c" * 64, warmups=2,
+                            treeSha256="c" * 64, warmups=2, maxHeapBytes=4 * 1024**3,
                             coldNanos=[1, 2, 3, 4, 1000000],
                             warmNanos=[1, 2, 3, 4, 5], treeNanos=[1, 2, 3, 4, 5]))
     return tokens, runs
@@ -75,6 +77,20 @@ class EvidenceTest(unittest.TestCase):
         tokens[1]["tokenizer"] = "another-reader"
         with self.assertRaises(ValueError):
             derive(tokens, runs)
+
+    def test_refuses_a_run_with_the_wrong_heap(self):
+        tokens, runs = fixture()
+        runs[0][0]["maxHeapBytes"] = 8 * 1024**3
+        with self.assertRaises(ValueError):
+            derive(tokens, runs)
+
+    def test_refuses_wrong_tokenizer_artifact_heap_or_route(self):
+        for key, value in (("artifactSha256", "0" * 64), ("maxHeapBytes", 8 * 1024**3),
+                           ("tokenizerRoute", "another-route")):
+            tokens, runs = fixture()
+            tokens[1][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                derive(tokens, runs)
 
     def test_does_not_mutate_raw_results(self):
         tokens, runs = fixture()

@@ -326,6 +326,7 @@ UNCOVERED_REASON = {
     "2026-10-31-w0.1-embedder-requal": "retrieval recall/MRR re-qualification; not a reader-scored arm",
     "2026-11-02-g9-judge-leniency": "judge-leniency deltas over E112's labels, not an arm",
     "2026-11-02-projection-render": "render timings, not an accuracy arm",
+    "2026-12-14-index-token-cost": "oracle-checked index token counts and developer-host render timings; not an accuracy arm",
     "2026-11-02-w1.10-mem0-oss": "stopped incomplete; the record reports no accuracy",
     "2026-11-02-w1.11-beam": "not run; no raw results committed",
     "2026-11-02-w1.5-long-session": "not run; no raw results committed",

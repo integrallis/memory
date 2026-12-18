@@ -65,3 +65,59 @@ complete on-disk render has N+6 files, while its portable tree has N+5. No
 timed production behavior or decision threshold changed. Both reported forks
 are fresh runs after these corrections; rejected timings remain as text with
 home paths redacted. They are not used to select or average reported results.
+
+## Reproduce
+
+Run from the repository root with JDK 25, the dataset at the pinned digest,
+the pinned marker on Maven's classpath, cached model weights and llama.cpp b9960.
+`capture_tokens.py` checks the GGUF digest before invoking the oracle. It writes
+counts and output hashes, never dataset excerpts or token ID arrays, to the record.
+
+```bash
+measurement_record="$PWD/benchmark-results/2026-12-14-index-token-cost"
+measurement_output="$(mktemp -d)"
+measurement_dataset="$MEMORY_DATASETS/cache/longmemeval-s.json"
+measurement_model="$HOME/.modeljars/cache/sha256/da/da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4/model.gguf"
+./gradlew :memory-bench:indexTokenCost -I "$measurement_record/measurement.gradle" \
+  --args="$measurement_output/tokens $measurement_dataset modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1" \
+  --console=plain --quiet --max-workers=4
+python3 "$measurement_record/capture_tokens.py" "$measurement_output/tokens" \
+  "$measurement_model" "$measurement_output/tokens.json"
+for measurement_fork in 1 2; do
+  ./gradlew :memory-bench:projectionRenderSweep -I "$measurement_record/measurement.gradle" \
+    --args="$measurement_output/fork-$measurement_fork $measurement_dataset" \
+    --console=plain --quiet --max-workers=4
+done
+```
+
+Re-execution writes to a new directory: do not overwrite the historical timings.
+To regenerate the committed table and documentation from the committed metadata
+(no model, dataset or oracle installation required):
+
+```bash
+python3 benchmark-results/2026-12-14-index-token-cost/test_summary.py
+python3 benchmark-results/2026-12-14-index-token-cost/summarize.py
+python3 benchmark-results/regenerate_records.py --check --record 2026-12-14-index-token-cost
+```
+
+CI re-derives the table from raw observations and checks the documentation for
+drift. It does not rerun the external tokenizer oracle or reproduce timing.
+The report rejects missing sizes/forks/trials, mixed tokenizers, mismatched
+index/corpus/tree hashes and count disagreements. The public documentation's
+generated-block exemption is limited to this one registered block and separately
+checks its content against `table.md`; numbers outside it remain guarded.
+
+## Resumption on December 18
+
+The first corrected December 14 fork was complete, but audit of its saved
+`maxHeapBytes` found 8 GiB rather than the declared 4 GiB: the project's lazy
+JavaExec defaults overrode the init script. Those observations are preserved in
+`raw/rejected-heap`, excluded from the table. The init script now applies the
+heap in `doFirst`, and the report rejects a wrong heap. Both reported forks
+are to be collected after that correction, without overlapping local tests.
+The token counts are deterministic, independently verified, and unaffected.
+
+The legacy `memory-bench/harness/index_tokens.py` now also refuses to join
+token counts to timing files without an identical `memoryMdSha256`. Its older
+bench-box outputs predate that field and cannot be silently reused with new
+rendered indexes; the generated table here uses the recorded matched forks.
