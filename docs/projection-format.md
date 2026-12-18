@@ -192,9 +192,15 @@ projection and the directory a sync writes cap alike. The write path reads `MORE
 navigation, never as a memory, while the render it compares with writes that page or this machine's
 last render did; with the cap off, a `MORE-<i>.md` nobody's render wrote is refused and kept, as any
 file with a name a memory cannot have is. An OKF import skips `memory-more` concepts as it skips
-`memory-index`. Not yet checked: OKF `--strict`/drift and the six-tool
-`AutoMemoryTools` test against a capped projection, and which records a capped index should keep
-(#135's retrieval-parity measurement).
+`memory-index`. The root `index.md` lists every overflow page with its description so OKF's
+parent-listing and drift checks can follow the complete graph.
+
+Compatibility tests exercise a capped projection with closed history against both the Java
+validator and the pinned OKF v0.7.2 binary with `--strict --drift`, requiring no findings and
+checking that deleting an overflow page is detected. All six unmodified `AutoMemoryTools`
+operations also run through the facade's capped sync path, checking admission, supersession,
+retraction and the retained history. These are functional checks. Reader token-budget
+qualification and retrieval parity for the capped index's record selection remain open in #135.
 
 `index.md` and `history/index.md` list the same concepts as `- [<stem>](<stem>.md) - <description>`,
 with an ASCII hyphen. OKF's drift check compares a listing with its concept's description only

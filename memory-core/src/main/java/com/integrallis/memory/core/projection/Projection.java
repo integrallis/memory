@@ -340,19 +340,19 @@ public final class Projection {
     var keep = keptWithinCeilings(current, policy.maxMemories());
     var kept = current.subList(0, keep);
     var overflow = current.subList(keep, current.size());
-    int pages = (overflow.size() + policy.maxMemories() - 1) / policy.maxMemories();
+    int pages = Math.ceilDiv(overflow.size(), policy.maxMemories());
     var firstOverflow = Optional.of(MORE + "0.md");
     var index = memoryIndex(kept, firstOverflow, overflow.size());
     tree.put(MEMORY_INDEX, index);
     for (int i = 0; i < pages; i++) {
       var from = i * policy.maxMemories();
-      var to = Math.min((i + 1) * policy.maxMemories(), overflow.size());
+      var to = from + Math.min(policy.maxMemories(), overflow.size() - from);
       var pageRecords = overflow.subList(from, to);
       var prev = i > 0 ? Optional.of(MORE + (i - 1) + ".md") : Optional.<String>empty();
       var next = i + 1 < pages ? Optional.of(MORE + (i + 1) + ".md") : Optional.<String>empty();
       tree.put(MORE + i + ".md", morePage(pageRecords, i, prev, next));
     }
-    tree.put("index.md", rootIndex(current));
+    tree.put(INDEX, rootIndex(current, pages));
     return tree;
   }
 
@@ -404,7 +404,7 @@ public final class Projection {
   private static String morePage(
       List<MemoryRecord> records, int page, Optional<String> previous, Optional<String> next) {
     var out = new StringBuilder();
-    navigationFrontMatter(out, "memory-more", "MORE-" + page, "More memories (page " + page + ").");
+    navigationFrontMatter(out, "memory-more", "MORE-" + page, moreDescription(page));
     for (var record : records) {
       listing(out, record, " — ");
     }
@@ -489,6 +489,14 @@ public final class Projection {
   }
 
   private static String rootIndex(List<MemoryRecord> current) {
+    return rootIndex(current, 0);
+  }
+
+  private static String moreDescription(int page) {
+    return "More memories (page " + page + ").";
+  }
+
+  private static String rootIndex(List<MemoryRecord> current, int overflowPages) {
     var out = new StringBuilder();
     out.append("---\n")
         .append("okf_version: \"0.2\"\n")
@@ -498,6 +506,15 @@ public final class Projection {
         .append("---\n")
         .append("# Memory\n\n");
     out.append("- [MEMORY](MEMORY.md) - ").append(MEMORY_DESCRIPTION).append('\n');
+    for (var page = 0; page < overflowPages; page++) {
+      out.append("- [MORE-")
+          .append(page)
+          .append("](MORE-")
+          .append(page)
+          .append(".md) - ")
+          .append(moreDescription(page))
+          .append('\n');
+    }
     for (var record : current) {
       listing(out, record, " - ");
     }
