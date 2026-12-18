@@ -19,10 +19,16 @@ server:
     facts: "true"
 steps:
   - remember: {userId: erin, authority: HUMAN, text: "Maria Okafor works at Initech as a data engineer."}
+    save: {fact: data.id}
     expect:
       status: 201
       fields:
         data.metadata.subject: <present>
+        data.metadata.assertedBy: document
+  - get: {id: "${fact}", userId: erin}
+    expect:
+      status: 200
+      fields:
         data.metadata.assertedBy: document
   - config: {}
     expect:
