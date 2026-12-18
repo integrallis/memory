@@ -1,0 +1,31 @@
+// Verify the actual released tokenizer marker and constrain the fresh instrument JVM.
+gradle.projectsEvaluated {
+    def bench = rootProject.project(':memory-bench')
+    bench.tasks.named('cappedIndexBudget').configure {
+        doFirst { task ->
+            if (bench.findProperty('releasedArtifactsOnly') != 'true') {
+                throw new GradleException('Published artifacts required')
+            }
+            def marker = classpath.files.find {
+                it.name == 'ggml-org.qwen3-0.6b-gguf.q4_0-3.0.0-q4_0.1.jar'
+            }
+            if (marker == null) { throw new GradleException('Tokenizer marker missing') }
+            def sha = java.security.MessageDigest.getInstance('SHA-256').digest(marker.bytes).encodeHex().toString()
+            if (sha != 'cd5dd5373031ec8a9f4582ae63e717d982cae1999c8276cf03633b514d9b02dd' || marker.length() != 13496) {
+                throw new GradleException('Tokenizer marker differs from protocol')
+            }
+            def record = rootProject.file('benchmark-results/2026-12-18-capped-reader-budget')
+            new java.util.zip.ZipFile(marker).withCloseable { zip ->
+                def descriptor = zip.getInputStream(zip.getEntry('META-INF/modeljars/model.json')).bytes
+                if (!java.util.Arrays.equals(descriptor, new File(record, 'model.json').bytes)) {
+                    throw new GradleException('Tokenizer descriptor differs from protocol')
+                }
+            }
+            task.setJvmArgs(task.jvmArgs.findAll { !it.startsWith('-Xmx') && !it.startsWith('-Xms') })
+            task.setMinHeapSize('512m')
+            task.setMaxHeapSize('4g')
+            task.systemProperty 'models.purejava.maxContextLength', '128'
+            println('Verified published tokenizer marker SHA-256: ' + sha)
+        }
+    }
+}

@@ -363,6 +363,14 @@ tasks.register<JavaExec>("indexTokenCost") {
     classpath = sourceSets["main"].runtimeClasspath + localReaderModels
 }
 
+// #135: fixed entry caps and independent raw-token qualification at 10,000 records.
+tasks.register<JavaExec>("cappedIndexBudget") {
+    group = "application"
+    description = "Checks fixed capped-index configurations against explicit reader token budgets."
+    mainClass.set("com.integrallis.memory.bench.CappedIndexBudget")
+    classpath = sourceSets["main"].runtimeClasspath + localReaderModels
+}
+
 // #20: an OKF export of a real scope (LongMemEval-S turns) held to the OKF validator port.
 tasks.register<JavaExec>("okfExportCheck") {
     group = "application"

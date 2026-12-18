@@ -52,5 +52,6 @@ if inputs, hashes, heap, counts or graph coverage disagree. A budget failure is
 a reported result, not grounds for discarding the run.
 
 Record source commit before execution. Regenerate the committed summary solely
-from metadata and oracle output, with guards against mismatched arms, budgets,+missing oracle results or altered hashes. #135 remains open for selector parity
+from metadata and oracle output, with guards against mismatched arms, budgets,
+missing oracle results or altered hashes. #135 remains open for selector parity
 on published questions and for any reader-budget qualification this run fails.
