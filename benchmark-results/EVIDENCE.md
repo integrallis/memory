@@ -362,7 +362,20 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   +0.22 to +0.28 — missed, just below). Both arms are essentially unmoved from E63's 0.385/0.585,
   so recency is not doing this job. E62's second candidate is dead; see E67.
 
-- **2026-09-07, E88: what does riding vectors cost in exactness?** *(written as E85, briefly renumbered E87, settled as E88 on 2026-09-10. Both earlier ids were already taken by table rows — E85 the vocabulary fix, E87 the cardinality move. Recorded rather than silently corrected, because a reference to "E85" or "E87" written in that window may mean either row.)* The mandate is that memory rides
+- **2026-09-07, E88: what does riding vectors cost in exactness?**
+  **Audit qualification, 2026-12-18 (#763): E88 and E89 do not establish HNSW recall.**
+  Their publication commits (`7b5291ff38d9d3ef16f15c24db2f88e7cbd01fbc` and
+  `a593ca170b247a58a4759e1c8fdb4bbe4be52c4b`) pin Vectors 0.1.20 and construct
+  `VectorCollectionIndex.inMemory` without an index type. The Vectors 0.1.20 source
+  (`952582edf9c106d9abacabdb436b78523bd03fe2`) defaults to FLAT, with no quantizer.
+  Thus the recorded source configuration contradicts the approximate/HNSW interpretation below.
+  The original observations and narrative are retained as history, not as ANN qualification.
+  The entries do not identify the loaded jar hashes, so this source audit cannot reconstruct the
+  exact runtime artifacts. It also does not establish whether old score checkpoints were reused;
+  that requires the individual run logs. #60 remains open. Current runs select and record their
+  algorithm explicitly and do not reuse scores from prior index builds (#761, #763).
+
+  *(Written as E85, briefly renumbered E87, settled as E88 on 2026-09-10. Both earlier ids were already taken by table rows — E85 the vocabulary fix, E87 the cardinality move. Recorded rather than silently corrected, because a reference to "E85" or "E87" written in that window may mean either row.)* The mandate is that memory rides
   `vectors` rather than reimplementing it, and the server ran retrieval on `BruteForceVectorIndex`
   — an exact scan. Brute force scores every candidate, so its top-k *is* the correct top-k by
   construction, which makes this measurable with no judge and no labels: recall of the approximate
@@ -385,7 +398,10 @@ quietly reinterpreted. Struck through or corrected in place when the number arri
   → Reproduce: `./gradlew :memory-bench:runIndexRecall -Dmemory.bench.limit=25 -Dmemory.bench.k=10
   -Dmemory.bench.embedderWorkers=6 -Dvectors.gguf.threads=1`
 
-- **2026-09-08, E89: the decisive index gate, production embedder.** *(see the note on E88.)* E88 measured the vectors
+- **2026-09-08, E89: the decisive index gate, production embedder.**
+  **See E88's 2026-12-18 audit qualification: the HNSW interpretation is unsupported by the
+  recorded source configuration. The following is the original historical narrative.**
+  *(See the numbering note on E88.)* E88 measured the vectors
   index at 384-d MiniLM on 12,570 vectors and left four caveats, the sharpest being that ANN
   recall is a property of the embedding geometry and a 384-d number does not transfer to the
   768-d production space. This run closes that one. **Measured here**: LongMemEval-S, one

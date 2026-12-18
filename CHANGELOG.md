@@ -7,7 +7,8 @@ Records what has changed in the codebase. Entries are factual and added as work 
 - The index-recall harness explicitly selects FLAT (default control) or HNSW with
   `memory.bench.index` (#763). It checks and records the actual collection configuration and
   adapter-managed search policy before reporting recall. HNSW uses M=16, efConstruction=200,
-  one build thread and no quantizer. Product defaults and historical evidence are unchanged.
+  one build thread and no quantizer. Product defaults are unchanged. E88/E89 retain their original
+  observations with an audit note: their recorded source configuration does not establish HNSW.
 
 - The index-recall qualification harness measures every query against each newly built index
   (#761). Search scores no longer resume from a file shared by different models, corpus slices
