@@ -214,32 +214,17 @@ public final class IndexRecallGate {
         return;
       }
 
-      // Per-query results, checkpointed as they are produced. The working agreement's rule about
-      // long runs: "Checkpoint per sample; record a failed question as a failure and continue;
-      // report the count beside the result so a damaged run cannot be mistaken for a clean one."
-      // Embedding already resumes through the cache; this is the other half, so a kill during
-      // measurement does not discard what was measured.
+      // Retain each observation as it is produced, but never reuse scores from an earlier build
+      // (#761). Even identical settings may build a different approximate graph. Embedding still
+      // resumes through its separate cache; cheap search observations belong to this invocation.
       var checkpointFile =
-          java.nio.file.Path.of(
-                  System.getProperty("memory.bench.checkpointDir", "../memory-datasets/cache"))
-              .resolve(
-                  "index-recall-"
-                      + datasetKey
-                      + "-k"
-                      + k
-                      + "-off"
-                      + Integer.getInteger("memory.bench.offset", 0)
-                      + ".tsv");
-      var done = readCheckpoint(checkpointFile);
-      if (!done.isEmpty()) {
-        // Counted as query-runs, which is what a repeat-prefixed key actually is. An earlier
-        // version printed the raw line count and so reported 25 queries "already measured" from a
-        // file whose keys no format in use could match -- a resume message for a resume that did
-        // not happen.
-        System.out.printf(
-            "Checkpoint holds %d query-runs from a previous run of this slice (%s)%n",
-            done.size(), checkpointFile.getFileName());
-      }
+          checkpointFile(
+              java.nio.file.Path.of(
+                  System.getProperty("memory.bench.checkpointDir", "../memory-datasets/cache")),
+              datasetKey,
+              k,
+              Integer.getInteger("memory.bench.offset", 0));
+      System.out.printf("Fresh recall observations: %s%n", checkpointFile.getFileName());
 
       var recallPerRepeat = new java.util.ArrayList<Double>(repeats);
       var perfectPerRepeat = new java.util.ArrayList<Integer>(repeats);
@@ -248,7 +233,7 @@ public final class IndexRecallGate {
       var measured = 0;
       var bruteNanos = 0L;
       var annNanos = 0L;
-      var resumed = 0;
+      var timed = 0;
 
       for (var repeat = 1; repeat <= repeats; repeat++) {
         var totalRecall = 0.0;
@@ -285,20 +270,6 @@ public final class IndexRecallGate {
               continue;
             }
             var checkpointKey = repeat + "/" + query.id();
-            var recorded = done.get(checkpointKey);
-            if (recorded != null) {
-              totalRecall += recorded;
-              inThisRepeat++;
-              if (recorded >= 1.0) {
-                perfect++;
-              }
-              if (recorded < worstOverall) {
-                worstOverall = recorded;
-                worstQuery = query.id();
-              }
-              resumed++;
-              continue;
-            }
             var before = System.nanoTime();
             var exact = ids(brute.search(queryVector, k, MemoryFilter.any()));
             bruteNanos += System.nanoTime() - before;
@@ -306,6 +277,7 @@ public final class IndexRecallGate {
             before = System.nanoTime();
             var approximate = ids(ann.search(queryVector, k, MemoryFilter.any()));
             annNanos += System.nanoTime() - before;
+            timed++;
 
             if (exact.isEmpty()) {
               continue;
@@ -349,11 +321,7 @@ public final class IndexRecallGate {
       System.out.printf("%nCorpus                     %d vectors%n", corpus.size());
       System.out.printf("Embedder                   %s (%d-d)%n", model, embedder.dimension());
       System.out.printf(
-          "Queries measured           %d of %d, x%d repeats%s%n",
-          measured,
-          queries.size(),
-          repeats,
-          resumed > 0 ? " (" + resumed + " query-runs resumed)" : "");
+          "Queries measured           %d of %d, x%d repeats%n", measured, queries.size(), repeats);
       System.out.printf("Mean recall@%-14d %.4f%n", k, meanRecall);
       if (repeats > 1) {
         // The spread is the point of repeating. A margin smaller than it is not a finding, and
@@ -366,12 +334,9 @@ public final class IndexRecallGate {
       System.out.printf(
           "Perfect queries            %s of %d per repeat%n", perfectPerRepeat, measured);
       System.out.printf("Worst query, any repeat    %.4f  (%s)%n", worstOverall, worstQuery);
-      var timed = (measured * repeats) - resumed;
       if (timed > 0) {
         System.out.printf("Search latency, brute      %.3f ms/query%n", millis(bruteNanos, timed));
         System.out.printf("Search latency, vectors    %.3f ms/query%n", millis(annNanos, timed));
-      } else {
-        System.out.println("Search latency             not measured — every run was resumed");
       }
       System.out.println();
       System.out.println(
@@ -386,29 +351,15 @@ public final class IndexRecallGate {
     return out;
   }
 
-  /** Query id to recall, from a previous run of the same dataset and k. */
-  private static Map<String, Double> readCheckpoint(java.nio.file.Path file) {
-    if (!java.nio.file.Files.isRegularFile(file)) {
-      return new LinkedHashMap<>();
-    }
-    var out = new LinkedHashMap<String, Double>();
+  static java.nio.file.Path checkpointFile(
+      java.nio.file.Path directory, String dataset, int k, int offset) {
     try {
-      for (var line : java.nio.file.Files.readAllLines(file)) {
-        var tab = line.indexOf('\t');
-        if (tab <= 0) {
-          continue;
-        }
-        try {
-          out.put(line.substring(0, tab), Double.parseDouble(line.substring(tab + 1)));
-        } catch (NumberFormatException malformed) {
-          // A torn last line from a kill mid-write. Skipped: the query simply gets re-measured,
-          // which is cheap, and refusing to read the file would throw away every good line in it.
-        }
-      }
-    } catch (java.io.IOException unreadable) {
-      return new LinkedHashMap<>();
+      java.nio.file.Files.createDirectories(directory);
+      return java.nio.file.Files.createTempFile(
+          directory, "index-recall-" + dataset + "-k" + k + "-off" + offset + "-", ".tsv");
+    } catch (java.io.IOException failure) {
+      throw new java.io.UncheckedIOException("cannot create fresh recall observations", failure);
     }
-    return out;
   }
 
   /** Appends one result, flushed, so a kill costs at most the query in flight. */

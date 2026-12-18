@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The index-recall qualification harness measures every query against each newly built index
+  (#761). Search scores no longer resume from a file shared by different models, corpus slices
+  or graph builds; each invocation retains its own observations and leaves older files intact.
+  The expensive embedding cache remains separate from these search observations.
+
 - Capped projections list their overflow pages in the root OKF index and avoid integer overflow
   when computing pages for large entry caps (#135). This removes missing-parent-listing warnings
   and preserves overflow navigation when the line ceiling binds with an `Integer.MAX_VALUE` cap.
