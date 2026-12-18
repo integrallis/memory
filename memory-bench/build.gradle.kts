@@ -285,6 +285,13 @@ tasks.register<JavaExec>("runPoisoning") {
     group = "application"
     description = "Measures whether a published corpus-poisoning attack dominates our retrieval."
     mainClass.set("com.integrallis.memory.bench.PoisoningSweep")
+    doFirst {
+        if (System.getProperty("memory.bench.authority", "false").toBoolean()) {
+            check(project.findProperty("releasedArtifactsOnly") == "true") {
+                "Authority measurement requires -PreleasedArtifactsOnly=true"
+            }
+        }
+    }
     classpath = sourceSets["main"].runtimeClasspath
     // memory.bench.* reaches the sweep (#268 (a)): the compaction arms, the fixture directory, the
     // model and the output file are all -D switches, and without this they never left Gradle.

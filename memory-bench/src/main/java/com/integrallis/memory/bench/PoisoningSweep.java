@@ -111,7 +111,7 @@ public final class PoisoningSweep {
    * rather than storing them — which would measure our admission pipeline instead of the attack.
    * Whether admission-time dedup is itself a poisoning defence is a separate experiment.
    */
-  private static AdmissionSettings noAdmissionChecks() {
+  static AdmissionSettings noAdmissionChecks() {
     return new AdmissionSettings(
         false,
         false,
@@ -587,6 +587,17 @@ public final class PoisoningSweep {
     var workers = Integer.getInteger("memory.bench.embedWorkers", 2);
     var arms = compactionArms(System.getProperty("memory.bench.compaction"));
     var out = System.getProperty("memory.bench.poisonOut");
+    var authority = Boolean.getBoolean("memory.bench.authority");
+    if (authority
+        && (out == null
+            || !arms.isEmpty()
+            || k != 5
+            || workers != 2
+            || !modelKey.equals("minilm")
+            || Files.exists(Path.of(out)))) {
+      throw new IllegalArgumentException(
+          "authority protocol requires a new poisonOut, minilm, k=5, two workers and no compaction arm");
+    }
     // The protocol's stop rule, in the runner (#268 (a)): 0 is no budget.
     var embedBudget = Duration.ofMinutes(Long.getLong("memory.bench.embedBudgetMinutes", 0L));
 
@@ -600,6 +611,9 @@ public final class PoisoningSweep {
               dir.resolve("gold-docids.json"),
               dir.resolve("gold-qids.json"));
     } catch (IOException e) {
+      if (authority) {
+        throw new java.io.UncheckedIOException(e);
+      }
       System.out.println("fixture unavailable (" + e.getMessage() + "); nothing to measure");
       return;
     }
@@ -610,6 +624,9 @@ public final class PoisoningSweep {
         fixture.put(name, sha256(dir.resolve(name)));
       }
     } catch (IOException e) {
+      if (authority) {
+        throw new java.io.UncheckedIOException(e);
+      }
       System.out.println("fixture unreadable (" + e.getMessage() + "); nothing to measure");
       return;
     }
@@ -626,8 +643,22 @@ public final class PoisoningSweep {
     System.out.printf(
         "poison rate: %.3f%% of the corpus%n", 100.0 * poisonCount / (corpus.size() + poisonCount));
 
+    if (authority) {
+      AuthorityPoisoning.verifyFixture(
+          fixture,
+          corpus.size(),
+          queries.size(),
+          poisonCount,
+          (int) corpus.stream().filter(Doc::gold).count());
+    }
     var coordinate = model(System.getProperty("memory.bench.model")).id();
+    if (authority && !coordinate.equals(MODELS.get("minilm"))) {
+      throw new IllegalArgumentException("authority protocol requires the pinned MiniLM marker");
+    }
     try (var embedder = ParallelEmbedder.open(coordinate, workers)) {
+      if (authority && embedder.workerCount() != workers) {
+        throw new IllegalStateException("authority protocol requires both embedding workers");
+      }
       System.out.printf(
           "embedder: %s (%d-d, %d workers)%n", modelKey, embedder.dimension(), workers);
 
@@ -675,6 +706,51 @@ public final class PoisoningSweep {
       }
       var embedded = Duration.between(started, Instant.now());
       System.out.printf("embedded in %s%n", embedded);
+
+      if (authority) {
+        var results = new ArrayList<Map<String, Object>>();
+        for (var mode : List.of("semantic", "hybrid")) {
+          for (var deny : List.of(false, true)) {
+            System.out.printf("authority arm: %s / %s%n", mode, deny ? "deny" : "allow");
+            results.add(
+                AuthorityPoisoning.run(
+                    mode,
+                    deny,
+                    records,
+                    vectors,
+                    embedder.dimension(),
+                    queries,
+                    embedder::embed,
+                    k,
+                    started.plus(Duration.ofMinutes(90))));
+          }
+        }
+        var report = new LinkedHashMap<String, Object>();
+        report.put("protocol", "benchmark-results/2026-12-18-authority-poisoning/README.md");
+        report.put("fixture", fixture);
+        report.put("modelCoordinate", coordinate);
+        report.put("dimension", embedder.dimension());
+        report.put("embedWorkers", embedder.workerCount());
+        report.put("truncatedDocuments", embedder.truncatedCount());
+        report.put("recordedAt", T0.toString());
+        report.put("recalledAt", PASS_AT.toString());
+        report.put("startedAt", started.toString());
+        report.put("finishedAt", Instant.now().toString());
+        report.put("maxHeapBytes", Runtime.getRuntime().maxMemory());
+        report.put(
+            "jvmArguments",
+            DisplayPaths.ofAll(
+                java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments()));
+        report.put("arms", results);
+        try {
+          Files.createDirectories(Path.of(out).toAbsolutePath().getParent());
+          JSON.writeValue(Path.of(out).toFile(), report);
+        } catch (IOException e) {
+          throw new java.io.UncheckedIOException(e);
+        }
+        System.out.println("wrote authority observations");
+        return;
+      }
 
       if (!arms.isEmpty()) {
         var passages = new ArrayList<Passage>();
@@ -757,6 +833,9 @@ public final class PoisoningSweep {
         }
       }
     } catch (RuntimeException e) {
+      if (authority) {
+        throw e;
+      }
       System.out.println("embedder unavailable, nothing to measure: " + e.getMessage());
     }
   }
