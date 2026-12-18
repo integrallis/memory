@@ -1,0 +1,45 @@
+{
+  "scope": "Token size only; no retrieval-quality or universal token-ceiling claim",
+  "corpusSha256": "c5aad5ddcaf534b9956564404ad6144c944e6a5a2c770a21c47aa88fdc22a77d",
+  "arms": [
+    {
+      "arm": "unlimited",
+      "readerContextTokens": 0,
+      "indexBudgetTokens": 0,
+      "maxEntries": 0,
+      "listedRecords": 10000,
+      "pagedRecords": 0,
+      "pageCount": 0,
+      "lines": 10006,
+      "bytes": 1828913,
+      "tokens": 659871,
+      "fitsDeclaredBudgetAndCeilings": null
+    },
+    {
+      "arm": "context-40000",
+      "readerContextTokens": 40000,
+      "indexBudgetTokens": 4000,
+      "maxEntries": 60,
+      "listedRecords": 60,
+      "pagedRecords": 9940,
+      "pageCount": 166,
+      "lines": 68,
+      "bytes": 11787,
+      "tokens": 4075,
+      "fitsDeclaredBudgetAndCeilings": false
+    },
+    {
+      "arm": "context-128000",
+      "readerContextTokens": 128000,
+      "indexBudgetTokens": 12800,
+      "maxEntries": 192,
+      "listedRecords": 141,
+      "pagedRecords": 9859,
+      "pageCount": 52,
+      "lines": 149,
+      "bytes": 24947,
+      "tokens": 9072,
+      "fitsDeclaredBudgetAndCeilings": true
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "protocolCommit": "89c18f10d",
+  "sourceCommit": "c7cf7b8a6ab1c8fb3a393ed6f59e1dafe91e8035",
+  "sourceFilesSha256": {
+    "memory-bench/src/main/java/com/integrallis/memory/bench/CappedIndexBudget.java": "05821044136fce6169a9c026924e5b2e35d4bd234b49d16770b7b3b0d1075465",
+    "memory-bench/src/main/java/com/integrallis/memory/bench/ProjectionRenderSweep.java": "5736c302afacf63accc0928ba330e69f5236147d2c8f4fca0b304b20f49f3d27",
+    "memory-core/src/main/java/com/integrallis/memory/core/projection/Projection.java": "1c25ba0ec572c798567fc3a38b26225412db5ccc6f95a69cdf66abcd78588d11",
+    "memory-core/src/main/java/com/integrallis/memory/core/projection/ProjectionPolicy.java": "61e8dbb1c5281065da297b0a928024e7289f2abf5f6bb5755ec7bce200907044",
+    "memory-bench/build.gradle.kts": "7679d7a271cc53bf406a2035ff7ad21650cc0a8c3a1f4e4856c82c76a39b1a93",
+    "gradle.properties": "c3b3edf7620050c1ccde7f6ddbe2e347fa91fceb442287351ce8edfb365b6df1",
+    "benchmark-results/2026-12-18-capped-reader-budget/capture.py": "67b866940c82f2a0d2183d52f9a36bf754bf67b59ed1cb828efe1fd0825751cd",
+    "benchmark-results/2026-12-18-capped-reader-budget/measurement.gradle": "af5590e3637939583d1db49dfa178b794e83d660a5c515fc1ac0d6665871dea7",
+    "benchmark-results/2026-12-18-capped-reader-budget/prepare.py": "066e6ff3226fdacb9d10446de71da8679af7e7eac015078507c1c02113f4f70f",
+    "benchmark-results/2026-12-18-capped-reader-budget/summarize.py": "7e8f1f6f64812f92060794b6ee165a8280fdcba5649986d9ec8d779ea002b8fe",
+    "benchmark-results/2026-12-18-capped-reader-budget/test_summary.py": "b919437e08f02f45444e491f1d59f48b4d83ce27907556b223a5bbed4f16a994"
+  },
+  "dataset": {
+    "name": "LongMemEval-S cleaned",
+    "sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+    "selection": "ProjectionRenderSweep.turns; first 10000 distinct turns"
+  },
+  "modelSha256": "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4",
+  "modelMarkerSha256": "cd5dd5373031ec8a9f4582ae63e717d982cae1999c8276cf03633b514d9b02dd",
+  "modelMarkerBytes": 13496,
+  "oracle": {
+    "name": "llama.cpp llama-tokenize",
+    "version": "9960",
+    "revision": "a935fbffe1a3d31509c325c116454ab5d56b2eb8",
+    "binarySha256": "d2dc0cea7f2fa6cad05d0fd3a20bf7317bc7486112d25d763cd905545c2e54a3"
+  },
+  "machine": {
+    "resource": "existing developer Mac; no provisioned resource",
+    "os": "Darwin",
+    "kernel": "25.6.0",
+    "architecture": "x86_64",
+    "cpu": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz",
+    "memoryBytes": 34359738368,
+    "physicalCores": 6,
+    "logicalCpus": 12
+  },
+  "constraints": {
+    "heapBytes": 4294967296,
+    "generationCalls": 0,
+    "providerSpend": 0,
+    "timingClaim": false,
+    "concurrentLocalTestsOrBenchmarks": 0
+  },
+  "resultSha256": "9b5a8e413c7e0ca75c8fd1bbb80c2485f07e7791ff4e9569b237960620fdef75",
+  "metadataNote": "Initial input checks verified source/dataset/GGUF/oracle, then sandbox denied CPU sysctl. Hardware collection was retried with approval and completed after the token JVM. Token counts are untimed; source and inputs remained unchanged. No instrument rerun or tuning occurred.",
+  "execution": {
+    "instrumentExitCode": 0,
+    "oracleExitCode": 0,
+    "modelCalls": "raw tokenizer only",
+    "finishedAt": "2026-12-18T19:55:43.888902Z",
+    "preflightRetry": "CPU metadata permission only; see metadataNote",
+    "firstModelLogAt": "2026-12-18T19:55:38Z"
+  }
+}
