@@ -200,7 +200,11 @@ validator and the pinned OKF v0.7.2 binary with `--strict --drift`, requiring no
 checking that deleting an overflow page is detected. All six unmodified `AutoMemoryTools`
 operations also run through the facade's capped sync path, checking admission, supersession,
 retraction and the retained history. These are functional checks. Reader token-budget
-qualification and retrieval parity for the capped index's record selection remain open in #135.
+qualification and retrieval parity for the capped index's record selection are separate concerns.
+The [fixed-cap reader-budget measurement](../benchmark-results/2026-12-18-capped-reader-budget/README.md)
+shows that an entry cap estimated from average token cost can still exceed the reserved token
+allowance. Tokenize the actual formatted index for the reader: the entry, line and byte ceilings
+do not enforce a token ceiling. Selector parity remains open in #135.
 
 `index.md` and `history/index.md` list the same concepts as `- [<stem>](<stem>.md) - <description>`,
 with an ASCII hyphen. OKF's drift check compares a listing with its concept's description only

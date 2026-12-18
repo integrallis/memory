@@ -55,3 +55,58 @@ Record source commit before execution. Regenerate the committed summary solely
 from metadata and oracle output, with guards against mismatched arms, budgets,
 missing oracle results or altered hashes. #135 remains open for selector parity
 on published questions and for any reader-budget qualification this run fails.
+
+## Reproduce
+
+Create a clean worktree at `environment.json`'s `sourceCommit`. The protocol,
+instrument and input digests are pinned there; later source changes are a new
+measurement. With JDK 25, the released marker, cached GGUF and pinned oracle:
+
+```bash
+record="$PWD/benchmark-results/2026-12-18-capped-reader-budget"
+output="$(mktemp -d)"
+dataset="$MEMORY_DATASETS/cache/longmemeval-s.json"
+model="$HOME/.modeljars/cache/sha256/da/da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4/model.gguf"
+python3 "$record/prepare.py" "$output/metadata" "$dataset" "$model"
+./gradlew :memory-bench:cappedIndexBudget -I "$record/measurement.gradle" \
+  --args="$output/indexes $dataset modeljars:org.modeljars.huggingface:ggml-org.qwen3-0.6b-gguf.q4_0:3.0.0-q4_0.1" \
+  -PreleasedArtifactsOnly=true --console=plain --quiet --max-workers=1
+python3 "$record/capture.py" "$output/indexes" "$model" "$output/metadata/results.json"
+```
+
+Stop on a failed command. Use fresh paths; the scripts refuse to overwrite prior
+observations. The private output contains conversation excerpts in index files;
+retain only count/hash metadata in a public record. The experiment needs no
+network calls when the published artifacts and weights are already cached.
+
+Regenerate this committed report without models or data:
+
+```bash
+python3 benchmark-results/2026-12-18-capped-reader-budget/test_summary.py
+python3 benchmark-results/2026-12-18-capped-reader-budget/summarize.py
+python3 benchmark-results/regenerate_records.py --check --record 2026-12-18-capped-reader-budget
+```
+
+## Observations and decision
+
+[The generated table](table.md) retains both capped arms and the unlimited
+control. All independent token counts agree. The control reproduces #21's
+complete index hash and count, and each arm's index plus pages covers exactly
+the same 10,000 admitted records without duplicate record listings.
+
+The smaller arm **fails** its declared token allowance: the average cost per
+entry did not budget enough for the selected records and navigation overhead.
+The larger arm passes; its byte ceiling binds before the requested entry cap.
+No cap was retuned after observing the result, and no selector or default
+changed. The existing entry, line and byte bounds do not imply a hard token
+bound. Measure the actual formatted index with the reader's tokenizer before
+reserving a context allowance; automatic token-budget enforcement remains
+unimplemented. Retrieval parity for newest-record selection is still unmeasured.
+
+The instrument ran once on December 18. Before execution the initial preflight
+verified clean source, dataset, GGUF and oracle hashes, then the sandbox denied
+the CPU `sysctl` query. Hardware metadata collection was retried with approval
+and completed after the token JVM; `environment.json` records this ordering.
+No source or input changed, no local test overlapped, and no timing conclusion
+depends on the metadata collection. `raw/console.log` retains the actual
+instrument output, with the workstation's home directory redacted.

@@ -125,3 +125,4 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-11-726-provider-index`: #726: provider re-index component latency, same-host JMH control/candidate with source and jar hashes, derived by the record's summarize.py; not a reader-scored arm
 - `benchmark-results/2026-12-14-index-token-cost`: oracle-checked index token counts and developer-host render timings; not an accuracy arm
 - `benchmark-results/2026-12-18-authority-poisoning`: authority admission and actual-recall conformance on the published poisoning fixture; not reader accuracy or a performance claim
+- `benchmark-results/2026-12-18-capped-reader-budget`: fixed capped-index token-budget qualification with an independent tokenizer oracle; no reader-accuracy or latency claim

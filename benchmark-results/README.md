@@ -6,6 +6,7 @@ common outcome.
 
 | date | what | outcome |
 |---|---|---|
+| 2026-12-18 | [#135 capped reader budget](2026-12-18-capped-reader-budget/README.md) | The estimated entry cap exceeds the smaller declared token allowance; the larger allowance fits after the byte ceiling binds. Independent token counts agree, all records remain linked, and the unlimited control reproduces #21. No retuning or default change; selector parity remains unmeasured. |
 | 2026-12-18 | [#22 authority poisoning conformance](2026-12-18-authority-poisoning/README.md) | Denied attacker writes produce no poisoned stored records or actual recall hits in semantic and hybrid retrieval; both allowed controls are active. Complete admission, journal, storage and recall observations with an independent report. Engine conformance only; authentication and broader #56 defenses remain outside this result. |
 | 2026-12-18 | [#21 projection index cost](2026-12-14-index-token-cost/README.md) | Reader-token counts verified against llama.cpp at three corpus sizes; generated render-cost table and bounded-index guidance. Developer-host baseline, no retrieval-quality claim or default change. |
 | 2026-12-11 | [#726 provider re-index scaling](2026-12-11-726-provider-index/README.md) | Same-host JMH component control/candidate: at 2,048 busy providers a re-index pass falls from 354.75 ms to 0.451 ms. Candidate 512-to-2,048 growth is 5.138x, within the frozen 6x limit. All 303 adapter tests pass; this is index cleanup, not chat latency. |
