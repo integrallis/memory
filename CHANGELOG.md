@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- Capped projections list their overflow pages in the root OKF index and avoid integer overflow
+  when computing pages for large entry caps (#135). This removes missing-parent-listing warnings
+  and preserves overflow navigation when the line ceiling binds with an `Integer.MAX_VALUE` cap.
+  Independent OKF strict/drift checks and all six memory tools cover capped projections.
+
 - Session semantic-search caches use structured session/event identities and fence cache fills
   across observed removals (#755). IDs containing separators cannot collide or interfere with
   another session's eviction, and an in-flight search cannot retain an erased event's embedding
