@@ -16,10 +16,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same pull request supersedes the older run; pushes to main all run.
+# Verify the latest revision on each ref. Keeping an obsolete main run active delayed the latest
+# main while intermediate pending runs were cancelled anyway. Release/publish has its own workflow.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   build:
