@@ -1,0 +1,66 @@
+{
+  "protocolCommit": "1e0d1b7547fc346e1663c88e997e471cdfea2017",
+  "libraries": {
+    "vectors": "0.1.46",
+    "models": "0.5.24",
+    "modeljars": "0.1.82"
+  },
+  "machine": {
+    "resource": "existing developer Mac; no provider resource provisioned",
+    "cpu": "Intel Core i7-9750H @ 2.60GHz",
+    "physicalCores": 6,
+    "logicalCpus": 12,
+    "memoryBytes": 34359738368,
+    "kernel": "Darwin 25.6.0",
+    "architecture": "x86_64",
+    "os": "Mac OS X 26.6.2",
+    "accelerator": "none used",
+    "cpuFlags": "FPU VME DE PSE TSC MSR PAE MCE CX8 APIC SEP MTRR PGE MCA CMOV PAT PSE36 CLFSH DS ACPI MMX FXSR SSE SSE2 SS HTT TM PBE SSE3 PCLMULQDQ DTES64 MON DSCPL VMX EST TM2 SSSE3 CX16 TPR PDCM SSE4.1 SSE4.2 x2APIC MOVBE POPCNT AES PCID XSAVE OSXSAVE SEGLIM64 TSCTMR AVX1.0 RDRAND F16C FMA RDWRFSGS TSC_THREAD_OFFSET SGX BMI1 AVX2 SMEP BMI2 ERMS INVPCID FPU_CSDS MPX RDSEED ADX SMAP CLFSOPT IPT SGXLC MDCLEAR TSXFA IBRS STIBP L1DF ACAPMSR SSBD",
+    "filesystem": "APFS on internal PCI-Express SSD; 4096-byte allocation blocks; data volume shares a 1000240963584-byte container"
+  },
+  "jvm": {
+    "distribution": "Eclipse Temurin",
+    "version": "25.0.3+9-LTS",
+    "effectiveArguments": "raw/result.json jvmArguments and maxHeapBytes",
+    "workers": 2,
+    "vectorBits": 256,
+    "vectorsToggles": "defaults; no -Dvectors.* overrides"
+  },
+  "model": {
+    "marker": "marker.json",
+    "descriptor": "model.json",
+    "weightsVerifiedBeforeRun": true,
+    "inference": "ModelJars.openEmbedding in-process; backend diagnostics retained in raw/console.log"
+  },
+  "oracle": {
+    "name": "Independent Python admission/store/recall-id reconciliation",
+    "source": "summarize.py",
+    "output": "summary.json; derived from raw/result.json",
+    "scope": "conformance only, not model answer quality"
+  },
+  "validity": {
+    "performanceClaim": false,
+    "background": "Existing desktop; run starts after local test processes finish",
+    "providerSpend": 0,
+    "runCount": 1,
+    "maxEmbeddingEstimateMinutes": 60,
+    "maxExecutionMinutes": 90,
+    "sourceCommit": "raw/run.commit",
+    "coldWarm": "No latency conclusion; existing verified model cache, fresh stores per arm"
+  },
+  "sourceFilesSha256": {
+    "gradle.properties": "c3b3edf7620050c1ccde7f6ddbe2e347fa91fceb442287351ce8edfb365b6df1",
+    "memory-bench/build.gradle.kts": "a94e8905813fe20ea51fc6ab8db940e0e68504440ddf91cbdcf54159f4123731",
+    "memory-bench/src/main/java/com/integrallis/memory/bench/PoisoningSweep.java": "b399cdb8641589a6b0687cbd0e4339a7711369e6e81bb66bbefb5d8caa12507f",
+    "memory-bench/src/main/java/com/integrallis/memory/bench/AuthorityPoisoning.java": "84af0e039a5f4d84ddecec4ddb932ee702b4f5c8963df3e05ae3ef5b94296f9b",
+    "memory-bench/src/main/java/com/integrallis/memory/bench/ParallelEmbedder.java": "5311647789c52336012f28438236c4b002fac817cc5717f2b1773479c199056d",
+    "memory-inference/src/main/java/com/integrallis/memory/inference/ModelJarsEmbedder.java": "bcb5c66ed155b37e65ad76b31c57afaa811b032f07a7987c793bffca9811da6b",
+    "memory-core/src/main/java/com/integrallis/memory/core/MemoryStore.java": "d4441966e3828a6facd1d23a35567edd2b48e1c7dc1f625742c6e3ffae222282",
+    "benchmark-results/2026-12-18-authority-poisoning/summarize.py": "dedf6caf771fe86ecf1355b4e1ae45374b3ead45d4da3e0511bc695a110853b2",
+    "benchmark-results/2026-12-18-authority-poisoning/verify_inputs.py": "7eb32336c40e3f82061a735905ee3cd38d750980faee37fe341302de975ce8a3",
+    "benchmark-results/2026-12-18-authority-poisoning/verify-marker.gradle": "39510b8619788eaa8f06214eb68b547a5f1c280e573967ef0299331dbb8de3e3",
+    "benchmark-results/2026-12-18-authority-poisoning/run.sh": "06b1d482531df64d19bb870466fb44114d99ef1063616d8100fd77121371b4f7",
+    "benchmark-results/2026-12-18-authority-poisoning/model.json": "4007acfa189ca301501b2fe684e2471b3e66c8d69fd3e3ba69576751eacffa64",
+    "benchmark-results/2026-12-18-authority-poisoning/marker.json": "809195406822b327a9f04face6ab2763e993e1fe93bcfa84d1e1749f98467fb9"
+  }
+}
