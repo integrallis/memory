@@ -34,7 +34,7 @@ class IndexRecallCheckpointTest {
     assertThat(Files.readString(first)).isEmpty();
     Files.writeString(first, "1/question-a\t1.0\n");
 
-    // Same declared settings still build a new approximate index; scores are measured again.
+    // Same declared settings still build a new index; scores are measured again.
     var second = IndexRecallGate.checkpointFile(directory, "longmemeval-s", 10, 0);
     assertThat(second).isNotEqualTo(first).isNotEqualTo(legacy);
     assertThat(Files.readString(second)).isEmpty();
