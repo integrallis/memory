@@ -35,7 +35,8 @@ import java.util.Map;
 /**
  * #21: what {@code MEMORY.md} costs a reader at 100, 1,000 and 10,000 entries of LongMemEval-S, in
  * the local default model family's own tokens. The rendered index for each size is written beside
- * the counts, so other tokenizers ({@code harness/index_tokens.py}) count the same bytes.
+ * the counts, so the independent oracle ({@code
+ * benchmark-results/2026-12-14-index-token-cost/capture_tokens.py}) counts the same bytes.
  *
  * <p>Arguments: the output directory, the LongMemEval-S file, and the tokenizer's model id ({@code
  * modeljars:<coordinate>}).
@@ -88,20 +89,18 @@ public final class IndexTokenCost {
           var head =
               String.join(
                   "\n", java.util.Arrays.copyOf(lines, Math.min(LOADED_LINES, lines.length)));
-          var json =
-              "{\"entries\": "
-                  + size
-                  + ", \"lines\": "
-                  + index.lines().count()
-                  + ", \"bytes\": "
-                  + index.getBytes(StandardCharsets.UTF_8).length
-                  + ", \"tokenizer\": \""
-                  + tokenizer.id()
-                  + "\", \"tokens\": "
-                  + tokenizer.tokenCount(index)
-                  + ", \"tokensFirst200Lines\": "
-                  + tokenizer.tokenCount(head)
-                  + "}\n";
+          var result = new java.util.LinkedHashMap<String, Object>();
+          result.put("entries", size);
+          result.put("lines", index.lines().count());
+          result.put("bytes", index.getBytes(StandardCharsets.UTF_8).length);
+          result.put("tokenizer", tokenizer.id());
+          result.put("tokenizerRoute", tokenizer.route());
+          result.put("artifactSha256", tokenizer.provenance().artifactSha256());
+          result.put("tokens", tokenizer.tokenCount(index));
+          result.put("tokensFirst200Lines", tokenizer.tokenCount(head));
+          result.put("maxHeapBytes", Runtime.getRuntime().maxMemory());
+          result.put("finishedAt", java.time.Instant.now().toString());
+          var json = ProjectionRenderSweep.json(result) + "\n";
           Files.writeString(out.resolve("index-" + size + ".json"), json);
           System.out.print(json);
         }

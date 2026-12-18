@@ -25,6 +25,7 @@ steps:
         data.metadata.subject: <present>
         data.metadata.predicate: <present>
         data.metadata.object: <present>
+        data.metadata.assertedBy: <absent>
   - config: {}
     expect:
       fields:

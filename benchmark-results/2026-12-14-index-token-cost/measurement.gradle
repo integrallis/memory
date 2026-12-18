@@ -1,0 +1,20 @@
+// Explicit JavaExec configuration for both instruments; no product defaults change.
+gradle.projectsEvaluated {
+    rootProject.project(':memory-bench').tasks.withType(JavaExec).configureEach {
+        if (name in ['indexTokenCost', 'projectionRenderSweep']) {
+            // Apply after the project's lazy JavaExec defaults, which otherwise reset the heap.
+            doFirst { task ->
+                if (task.project.findProperty('releasedArtifactsOnly') != 'true') {
+                    throw new GradleException('Measurement requires -PreleasedArtifactsOnly=true')
+                }
+                // An explicit -Xmx8g in extra JVM arguments overrides maxHeapSize at launch.
+                task.setJvmArgs(task.jvmArgs.findAll {
+                    !it.startsWith('-Xmx') && !it.startsWith('-Xms')
+                })
+                task.setMinHeapSize('512m')
+                task.setMaxHeapSize('4g')
+                task.systemProperty 'models.purejava.maxContextLength', '128'
+            }
+        }
+    }
+}

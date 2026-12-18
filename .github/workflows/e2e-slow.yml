@@ -4,7 +4,8 @@ name: E2E slow scenarios
 # each) are left out of the PR and main e2e job so a cold cache does not turn it into a
 # multi-gigabyte download. This workflow runs them, and only them (-Pe2e.slow=only), every night
 # and on demand, against the bootJar of the commit it checks out. It also runs on a pull request
-# that changes this file, so an edit to it is exercised before it merges.
+# that changes this file or the extracted-fact response path and its scenarios, so the live-model
+# regression caught by #751 is exercised before those changes merge.
 #
 # The weights live in one cache entry, keyed by the marker coordinates memory-server declares, as
 # the e2e job's own entry is: a marker bump downloads afresh. That entry holds what the slow run
@@ -20,6 +21,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/e2e-slow.yml
+      - memory-server/src/main/java/com/integrallis/memory/server/api/MemoryApiController.java
+      - memory-e2e/src/e2eTest/resources/scenarios/13-local-fact-extraction.yaml
+      - memory-e2e/src/e2eTest/resources/scenarios/46-facts-salience-attribution.yaml
 
 permissions:
   contents: read

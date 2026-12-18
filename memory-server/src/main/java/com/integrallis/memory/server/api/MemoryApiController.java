@@ -700,8 +700,8 @@ public class MemoryApiController {
                   : memory.rememberExtracted(who, record, readEpoch));
       last =
           decision instanceof AdmissionDecision.ExactDuplicate duplicate
-              ? memory.get(who, scope, duplicate.existingId()).orElse(record)
-              : record;
+              ? memory.get(who, scope, duplicate.existingId()).orElse(decision.candidate())
+              : decision.candidate();
       // A fact that contradicted something it was not trusted to overturn is written and does not
       // take effect. Reporting the batch as an ordinary store would let an ingestion believe it
       // had corrected the record -- and this is the path real ingestion uses, so it matters more

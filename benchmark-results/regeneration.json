@@ -1,6 +1,12 @@
 {
   "about": "How each evidence record re-derives its committed outputs. Read by regenerate_records.py (#303); every record directory with a regenerator (regenerate*.sh, reproduce*.sh, regenerate*.py, summarize*.py) must appear here, and every such file must be run by a step or listed under not_run with its reason. A step runs in the record's directory inside a copy of the repository; afterwards every tracked file must be byte-identical and no file may be added. 'stdout' compares the step's output with a committed file; 'stdout_in' requires every non-blank output line to appear verbatim in a committed file. 'requires' names files under environment-variable roots: when they are absent the step is listed as requiring external data, with 'fetch' saying how to get them. 'requires_commits' names git commits the step asks about; 'no_public_source' marks an input no fetch can supply (listed, never a CI failure). 'status' labels a record that reports no number, with its reason.",
   "records": {
+    "2026-12-14-index-token-cost": {
+      "steps": [
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]}
+      ]
+    },
     "2026-09-sota-campaign": {
       "steps": [{"run": ["python3", "regenerate_table.py", "--check"]}]
     },
