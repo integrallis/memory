@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.jline.reader.Candidate;
@@ -113,7 +114,7 @@ final class ShellCommand extends SubCommand {
           line = reader.readLine(prompt);
         } catch (UserInterruptException e) {
           // Ctrl-C: discard the line, return to the prompt.
-          env.out().println("^C");
+          invocation.write(CliDocument.of("interrupted", Map.of("interrupted", true), "^C"));
           continue;
         } catch (EndOfFileException e) {
           // Ctrl-D: exit gracefully.
@@ -154,7 +155,7 @@ final class ShellCommand extends SubCommand {
           cancelled = interrupts.end();
         }
         if (cancelled) {
-          env.out().println("^C");
+          invocation.write(CliDocument.of("interrupted", Map.of("interrupted", true), "^C"));
           continue;
         }
         if (exitCode != ExitCode.OK.code()) {

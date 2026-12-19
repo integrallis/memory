@@ -536,8 +536,9 @@ class ShellCommandTest {
     }
   }
 
-  @Test
-  void ctrlCCancelsTheActiveRemoteCommandAndAllowsTheNextOne() throws Exception {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"human", "json"})
+  void ctrlCCancelsTheActiveRemoteCommandAndAllowsTheNextOne(String format) throws Exception {
     var terminal = new java.util.concurrent.atomic.AtomicReference<org.jline.terminal.Terminal>();
     var calls = new AtomicInteger();
     var nextCommand = new java.util.concurrent.CountDownLatch(1);
@@ -576,13 +577,27 @@ class ShellCommandTest {
       try {
         var url = "http://127.0.0.1:" + server.getAddress().getPort();
         var session =
-            shell(STUB_EMBEDDER, "config\nconfig\nexit\n", terminal::set, "--server", url);
+            shell(
+                STUB_EMBEDDER,
+                "config\nconfig\nexit\n",
+                terminal::set,
+                "--server",
+                url,
+                "--output",
+                format);
 
         assertThat(session.code()).isZero();
         assertThat(calls).hasValue(2);
         assertThat(firstUnblocked.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         assertThat(cancelledBeforeResponse).isTrue();
-        assertThat(session.out()).contains("^C", "0.0.1-shell", "goodbye");
+        assertThat(session.out()).contains("0.0.1-shell");
+        if (format.equals("human")) {
+          assertThat(session.out()).contains("^C", "goodbye");
+        } else {
+          assertThat(session.out())
+              .contains("\"kind\" : \"interrupted\"", "\"exited\" : true")
+              .doesNotContain("^C");
+        }
         assertThat(Thread.currentThread().isInterrupted()).isFalse();
       } finally {
         nextCommand.countDown();

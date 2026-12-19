@@ -725,6 +725,7 @@ than the shell's is refused as a usage error, and the shell carries on (start an
 that backend); `--output` may differ per line. Type `exit` or `quit` (or `Ctrl-D`) to leave;
 `Ctrl-C` discards the line being typed or interrupts the active command. Cancellation is cooperative:
 the prompt waits for the command to unwind, and already committed writes are not rolled back.
+The interruption notice uses the selected output format (`interrupted` in machine-readable output).
 Explicit `exit`/`quit` exits 0; at end of input, the shell returns the last failing line's code,
 or 0 when none failed. An unrecoverable error (1) stops the shell immediately. For scripts that
 need earlier recoverable failures reflected in the exit code, finish with end-of-input rather
