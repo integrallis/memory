@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The published poisoning fixture now exercises `Memory.syncProjection` for new and edited
+  files (#15). All allow/deny arms pass the registered FILE_EDIT policy, version-history,
+  refused-file preservation and actual-recall checks. Complete observations and the independent
+  report are in `benchmark-results/2026-12-19-projection-poisoning/`; product defaults are unchanged.
+
 - The shell completes local profile names and recently observed memory IDs, and names its held
   store/server in a prompt that omits URL secrets and terminal controls (#402). Ctrl-C interrupts
   the active command without starting the next one before it unwinds. Fatal errors stop the shell;
