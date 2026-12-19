@@ -4,6 +4,11 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- The shell completes local profile names and recently observed memory IDs, and names its held
+  store/server in a prompt that omits URL secrets and terminal controls (#402). Ctrl-C interrupts
+  the active command without starting the next one before it unwinds. Fatal errors stop the shell;
+  explicit `exit`/`quit` exits 0, while end-of-input preserves earlier recoverable failure codes.
+
 - The index-recall harness explicitly selects FLAT (default control) or HNSW with
   `memory.bench.index` (#763). It checks and records the actual collection configuration and
   adapter-managed search policy before reporting recall. HNSW uses M=16, efConstruction=200,
