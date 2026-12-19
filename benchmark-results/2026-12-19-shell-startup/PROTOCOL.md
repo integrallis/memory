@@ -11,7 +11,8 @@ Recorded before timing. This is an absolute readiness qualification, not an opti
   measured sessions. First-use and warmups are retained separately. No random sampling.
 - Workload: the real `MemoryCli.run(env, "shell")`, a fresh empty `MEMORY_HOME` per session,
   JLine `ExternalTerminal` (`xterm`, UTF-8), and `exit\n`. The embedder and reranker factories throw
-  if opened. No model, dataset, hosted inference or accelerator is used.
+  if opened, preserving the shipped factories' names and declared embedder identity. No model,
+  dataset, hosted inference or accelerator is used.
 - Primary timer: `System.nanoTime` immediately before invoking the CLI to the terminal's first
   `> ` prompt suffix. Validate that the captured prompt names `default/startup-user` and the held
   store. Also retain full invocation duration as a conservative cross-check: it must be greater

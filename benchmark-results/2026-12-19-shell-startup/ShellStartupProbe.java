@@ -78,14 +78,14 @@ public final class ShellStartupProbe {
       var home = root.resolve("session-" + iteration);
       Files.createDirectories(home);
       var opens = new AtomicInteger();
-      var embedders = new EmbedderSource("never-open", () -> {
+      var embedders = new EmbedderSource(EmbedderSource.DEFAULT_COORDINATE, () -> {
         opens.incrementAndGet();
         throw new AssertionError("Startup opened an embedder");
-      }, false);
-      var rerankers = new RerankerSource("never-open", () -> {
+      }, true, EmbedderSource.modelJars().identity());
+      var rerankers = new RerankerSource(RerankerSource.DEFAULT_MODEL, () -> {
         opens.incrementAndGet();
         throw new AssertionError("Startup opened a reranker");
-      }, false);
+      }, true);
       var out = new ByteArrayOutputStream();
       var err = new ByteArrayOutputStream();
       var screen = new Screen();
