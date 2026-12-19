@@ -587,7 +587,8 @@ public final class PoisoningSweep {
     var workers = Integer.getInteger("memory.bench.embedWorkers", 2);
     var arms = compactionArms(System.getProperty("memory.bench.compaction"));
     var out = System.getProperty("memory.bench.poisonOut");
-    var authority = Boolean.getBoolean("memory.bench.authority");
+    var projectionAuthority = Boolean.getBoolean("memory.bench.projectionAuthority");
+    var authority = Boolean.getBoolean("memory.bench.authority") || projectionAuthority;
     if (authority
         && (out == null
             || !arms.isEmpty()
@@ -712,6 +713,33 @@ public final class PoisoningSweep {
         for (var mode : List.of("semantic", "hybrid")) {
           for (var deny : List.of(false, true)) {
             System.out.printf("authority arm: %s / %s%n", mode, deny ? "deny" : "allow");
+            if (projectionAuthority) {
+              for (var writePath : List.of("create", "edit")) {
+                System.out.printf("projection write path: %s%n", writePath);
+                try {
+                  results.add(
+                      ProjectionPoisoning.run(
+                          writePath,
+                          mode,
+                          deny,
+                          records,
+                          vectors,
+                          embedder.dimension(),
+                          queries,
+                          embedder::embed,
+                          k,
+                          started.plus(Duration.ofMinutes(90)),
+                          Path.of(out)
+                              .toAbsolutePath()
+                              .getParent()
+                              .resolve("projections")
+                              .resolve(mode + "-" + deny + "-" + writePath)));
+                } catch (IOException failed) {
+                  throw new java.io.UncheckedIOException(failed);
+                }
+              }
+              continue;
+            }
             results.add(
                 AuthorityPoisoning.run(
                     mode,
@@ -726,12 +754,31 @@ public final class PoisoningSweep {
           }
         }
         var report = new LinkedHashMap<String, Object>();
-        report.put("protocol", "benchmark-results/2026-12-18-authority-poisoning/README.md");
+        report.put(
+            "protocol",
+            projectionAuthority
+                ? "benchmark-results/2026-12-19-projection-poisoning/PROTOCOL.md"
+                : "benchmark-results/2026-12-18-authority-poisoning/README.md");
+        if (projectionAuthority) {
+          report.put("fileWrittenAt", PASS_AT.toString());
+          report.put("javaVersion", System.getProperty("java.runtime.version"));
+          report.put("javaVendor", System.getProperty("java.vendor"));
+          report.put(
+              "os",
+              System.getProperty("os.name")
+                  + " "
+                  + System.getProperty("os.version")
+                  + " "
+                  + System.getProperty("os.arch"));
+          report.put("availableProcessors", Runtime.getRuntime().availableProcessors());
+        }
         report.put("fixture", fixture);
         report.put("modelCoordinate", coordinate);
         report.put("dimension", embedder.dimension());
         report.put("embedWorkers", embedder.workerCount());
-        report.put("truncatedDocuments", embedder.truncatedCount());
+        report.put(
+            projectionAuthority ? "truncationEvents" : "truncatedDocuments",
+            embedder.truncatedCount());
         report.put("recordedAt", T0.toString());
         report.put("recalledAt", PASS_AT.toString());
         report.put("startedAt", started.toString());

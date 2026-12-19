@@ -6,6 +6,7 @@ common outcome.
 
 | date | what | outcome |
 |---|---|---|
+| 2026-12-19 | [#15 projection poisoning conformance](2026-12-19-projection-poisoning/README.md) | All eight create/edit × allow/deny × semantic/hybrid arms pass. Denied files remain unchanged, benign records stay current and actual recall contains no poison; allowed controls admit and retrieve poison while preserving original bodies and edit history. Engine-policy conformance, not authentication, reader accuracy or performance. |
 | 2026-12-19 | [#402 shell startup protocol](2026-12-19-shell-startup/README.md) | Not measured: three busy-host preflights collected no observations. Shell behavior checks pass; the startup acceptance remains open. |
 | 2026-12-18 | [#135 capped reader budget](2026-12-18-capped-reader-budget/README.md) | The estimated entry cap exceeds the smaller declared token allowance; the larger allowance fits after the byte ceiling binds. Independent token counts agree, all records remain linked, and the unlimited control reproduces #21. No retuning or default change; selector parity remains unmeasured. |
 | 2026-12-18 | [#22 authority poisoning conformance](2026-12-18-authority-poisoning/README.md) | Denied attacker writes produce no poisoned stored records or actual recall hits in semantic and hybrid retrieval; both allowed controls are active. Complete admission, journal, storage and recall observations with an independent report. Engine conformance only; authentication and broader #56 defenses remain outside this result. |
@@ -35,12 +36,14 @@ common outcome.
 
 ## What is here and what is not
 
-These are **knob-tuning sweeps on small hand-labelled corpora**, run in-process and deterministically
-so a retrieval change can be checked in seconds. They are not comparable to published numbers from
-other systems and must never be presented as if they were.
+The index includes published-dataset evaluations, storage and retrieval conformance checks,
+performance experiments, and early exploratory sweeps. Each record states its data, protocol and
+limits. Invented functional fixtures check the instrument; they do not establish model quality.
 
-Comparable results come from running MemoryAgentBench through its own harness against a server
-adapter, which is a separate exercise with its own evidence.
+Compare systems only under a shared protocol, dataset, budget and scoring method. A conformance
+pass is not answer accuracy, and an observation on a busy developer machine does not qualify
+performance. The generated [evidence page](../docs/evidence.md) distinguishes scored evaluations
+from other records and links each claim to its inputs.
 
 
 ## Lab logs

@@ -1,5 +1,22 @@
 # Memory poisoning — threat model, measured evidence, and our own exposure
 
+## Current records
+
+- [Authority admission and actual recall](2026-12-18-authority-poisoning/README.md) checks the
+  complete published fixture with allowed/denied AGENT writes and active controls. It qualifies
+  engine-policy conformance, not authenticated principal enforcement or answer quality.
+- [Projection FILE_EDIT admission](2026-12-19-projection-poisoning/README.md) records the same
+  fixture through `Memory.syncProjection`, including new files, edited files, preserved refusals
+  and version history. Consult that record for the run's status and scope.
+
+The rest of this file is the historical September research note, not an audit of today's code
+or other products. Its paper figures were not reproduced here; its proposed experiments and
+statements about implementation state must be read at that date. The records above supersede
+its statement that our harness has no observations. Neither record settles the broader #56
+hostile-principal, occupancy-quota and utility questions.
+
+## Historical research note
+
 Researched 2026-09-04 from primary sources. Provenance labels are strict: **[measured here]** =
 our harness (nothing yet), **[paper]** = the authors' own measurement, unreplicated, **[claim]** =
 asserted without measurement.

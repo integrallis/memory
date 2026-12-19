@@ -1,0 +1,59 @@
+{
+    "id": "second_state_all_minilm_l6_v2_embedding_gguf_q4_k_m",
+    "name": "All-MiniLM-L6-v2-Embedding GGUF Q4_K_M",
+    "description": "Pinned GGUF embedding artifact for All-MiniLM-L6-v2-Embedding, verified by immutable revision, byte size, and SHA-256.",
+    "sourceId": "hf://second-state/All-MiniLM-L6-v2-Embedding-GGUF",
+    "sourceUri": "https://huggingface.co/second-state/All-MiniLM-L6-v2-Embedding-GGUF",
+    "downloadUri": "https://huggingface.co/second-state/All-MiniLM-L6-v2-Embedding-GGUF/resolve/544f204f2eaa2d71361ffc74d6df7170285b286a/all-MiniLM-L6-v2-Q4_K_M.gguf",
+    "revision": "544f204f2eaa2d71361ffc74d6df7170285b286a",
+    "markerCoordinate": "org.modeljars.huggingface:second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m:2.0.0-q4_k_m.2",
+    "modelVersion": "2.0.0",
+    "variant": "q4_k_m",
+    "format": "gguf",
+    "architecture": "bert",
+    "quantization": "Q4_K_M",
+    "localPath": "${user.home}/.jvllm/models/all-MiniLM-L6-v2-Q4_K_M.gguf",
+    "sha256": "2ec4cee28a27a9c973d5f5230930d6ef6e52694bd2bc71be26a9bef5b1d755e6",
+    "sizeBytes": 20999104,
+    "catalogPublishedAt": "2026-08-31T02:17:48Z",
+    "license": "Apache-2.0",
+    "capabilities": [
+        "text-embedding",
+        "semantic-search"
+    ],
+    "features": [
+        "pinned-revision",
+        "verified-sha256",
+        "q4-k-m",
+        "community-conversion"
+    ],
+    "backends": {
+        "pure-java": true,
+        "llama.cpp": true
+    },
+    "domains": [
+        "embeddings",
+        "retrieval"
+    ],
+    "dimensions": {
+        "parameterCount": 22565376,
+        "contextLength": 512,
+        "embeddingLength": 384,
+        "blockCount": 6,
+        "attentionHeadCount": 12,
+        "feedForwardLength": 1536,
+        "attentionBlockCount": 6
+    },
+    "ragQualifications": [
+        
+    ],
+    "rerankingQualifications": [
+        
+    ],
+    "toolQualifications": [
+        
+    ],
+    "speechQualifications": [
+        
+    ]
+}
