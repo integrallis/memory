@@ -6,6 +6,7 @@ common outcome.
 
 | date | what | outcome |
 |---|---|---|
+| 2026-12-19 | [#402 shell startup protocol](2026-12-19-shell-startup/README.md) | Not measured: three busy-host preflights collected no observations. Shell behavior checks pass; the startup acceptance remains open. |
 | 2026-12-18 | [#135 capped reader budget](2026-12-18-capped-reader-budget/README.md) | The estimated entry cap exceeds the smaller declared token allowance; the larger allowance fits after the byte ceiling binds. Independent token counts agree, all records remain linked, and the unlimited control reproduces #21. No retuning or default change; selector parity remains unmeasured. |
 | 2026-12-18 | [#22 authority poisoning conformance](2026-12-18-authority-poisoning/README.md) | Denied attacker writes produce no poisoned stored records or actual recall hits in semantic and hybrid retrieval; both allowed controls are active. Complete admission, journal, storage and recall observations with an independent report. Engine conformance only; authentication and broader #56 defenses remain outside this result. |
 | 2026-12-18 | [#21 projection index cost](2026-12-14-index-token-cost/README.md) | Reader-token counts verified against llama.cpp at three corpus sizes; generated render-cost table and bounded-index guidance. Developer-host baseline, no retrieval-quality claim or default change. |

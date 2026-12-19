@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.jline.reader.Candidate;
@@ -51,11 +52,12 @@ import picocli.CommandLine.Command;
  * argument. A line with an unclosed quote, or ending in a backslash, is a usage error and is not
  * run.
  *
- * <p>The shell exits 0 when every line it ran succeeded; otherwise it reports how many failed and
- * exits with the last failure's code, so a refused or mistyped line is not hidden from a script
- * that pipes lines into it. Tab completes command names, options and option values from that
- * parser. History is kept in {@code $MEMORY_HOME/shell-history}. The REPL loops until {@code exit},
- * {@code quit} or end of input ({@code Ctrl-D}); {@code Ctrl-C} discards the line being typed.
+ * <p>Explicit {@code exit}/{@code quit} exits 0. At end of input the shell reports failed lines and
+ * exits with the last failure's code; an unrecoverable error (1) stops it immediately. Tab
+ * completes commands, options, profiles and memory ids observed in this session. History is kept in
+ * {@code $MEMORY_HOME/shell-history}. {@code Ctrl-C} discards a line being typed or interrupts the
+ * active command. Cancellation is cooperative: the prompt waits for the command to unwind, and a
+ * write already committed is not undone.
  */
 @Command(
     name = "shell",
@@ -67,7 +69,8 @@ import picocli.CommandLine.Command;
           + " their defaults. Type 'exit' or 'quit' to leave.",
       "Words are split as a POSIX shell splits them: quotes group words and a backslash escapes"
           + " the next character, so quote a Windows path or double its backslashes.",
-      "Exits 0 when every line succeeded, else with the last failing line's code."
+      "Explicit exit/quit exits 0. End of input returns the last failure's code, or 0.",
+      "An unrecoverable error (1) stops the shell. Ctrl-C interrupts the active command."
     })
 final class ShellCommand extends SubCommand {
 
@@ -85,18 +88,20 @@ final class ShellCommand extends SubCommand {
     var settings = invocation.settings();
 
     try (var backend = Backend.open(invocation);
-        var terminal = TerminalBuilder.builder().system(true).dumb(true).build()) {
+        var terminal = TerminalBuilder.builder().system(true).dumb(true).build();
+        var interrupts = new ShellInterrupts(terminal)) {
       if (backend instanceof EmbeddedBackend embedded) {
         embedded.openForSession();
       }
-      var held = Optional.of(new HeldBackend(backend, settings, invocation.flags()));
+      var session = new HeldBackend(backend, settings, invocation.flags());
+      var held = Optional.of(session);
       var reader =
           LineReaderBuilder.builder()
               .terminal(terminal)
               // Set before the history attaches, so attaching loads the earlier sessions' lines.
               .variable(LineReader.HISTORY_FILE, historyFile)
               .history(new DefaultHistory())
-              .completer(new Completion(env))
+              .completer(new Completion(env, session.memoryIds()))
               // "!" is text in a memory, not a history event to expand.
               .option(LineReader.Option.DISABLE_EVENT_EXPANSION, true)
               .build();
@@ -109,7 +114,7 @@ final class ShellCommand extends SubCommand {
           line = reader.readLine(prompt);
         } catch (UserInterruptException e) {
           // Ctrl-C: discard the line, return to the prompt.
-          env.out().println("^C");
+          invocation.write(CliDocument.of("interrupted", Map.of("interrupted", true), "^C"));
           continue;
         } catch (EndOfFileException e) {
           // Ctrl-D: exit gracefully.
@@ -134,16 +139,31 @@ final class ShellCommand extends SubCommand {
         }
         var first = words.getFirst();
         if (words.size() == 1 && (first.equals("exit") || first.equals("quit"))) {
+          failed = 0;
           break;
         }
         if (words.size() == 1 && first.equals("help")) {
           printHelp(env);
           continue;
         }
-        var exitCode = MemoryCli.run(env, held, words.toArray(String[]::new));
+        int exitCode;
+        boolean cancelled;
+        interrupts.begin();
+        try {
+          exitCode = MemoryCli.run(env, held, words.toArray(String[]::new));
+        } finally {
+          cancelled = interrupts.end();
+        }
+        if (cancelled) {
+          invocation.write(CliDocument.of("interrupted", Map.of("interrupted", true), "^C"));
+          continue;
+        }
         if (exitCode != ExitCode.OK.code()) {
           failed++;
           lastFailure = exitCode;
+          if (exitCode == ExitCode.ERROR.code()) {
+            break;
+          }
         }
       }
 
@@ -243,20 +263,41 @@ final class ShellCommand extends SubCommand {
     return ExitCode.ERROR;
   }
 
-  /** Builds a prompt like "acme/jordan> ". */
-  private static String buildPrompt(Invocation invocation) {
+  /** Names the held identity and backend without URL credentials or terminal control characters. */
+  static String buildPrompt(Invocation invocation) {
     var settings = invocation.settings();
     var tenant = settings.values().get("tenant");
     var user = settings.values().get("user");
     var agent = settings.values().get("agent");
     var sb = new StringBuilder();
-    sb.append(Objects.requireNonNullElse(tenant, "default"));
-    sb.append("/").append(Objects.requireNonNullElse(user, "me"));
+    sb.append(printable(Objects.requireNonNullElse(tenant, "default")));
+    sb.append("/").append(printable(Objects.requireNonNullElse(user, "me")));
     if (agent != null && !agent.isBlank()) {
-      sb.append("(").append(agent).append(")");
+      sb.append("(").append(printable(agent)).append(")");
     }
+    sb.append(" @ ").append(settings.mode()).append(":");
+    var location =
+        settings
+            .store()
+            .map(Object::toString)
+            .orElseGet(
+                () -> {
+                  var server = settings.server().orElseThrow();
+                  return server.getScheme()
+                      + "://"
+                      + server.getHost()
+                      + (server.getPort() < 0 ? "" : ":" + server.getPort())
+                      + Objects.requireNonNullElse(server.getRawPath(), "");
+                });
+    sb.append(printable(location));
     sb.append("> ");
     return sb.toString();
+  }
+
+  private static String printable(String value) {
+    var out = new StringBuilder();
+    value.codePoints().forEach(c -> out.appendCodePoint(ShellMemoryIds.unsafe(c) ? '?' : c));
+    return out.toString();
   }
 
   /** Prints the commands, read from the parser, and the shell's own words. */
@@ -278,9 +319,15 @@ final class ShellCommand extends SubCommand {
   static final class Completion implements Completer {
 
     private final CliEnvironment env;
+    private final ShellMemoryIds memoryIds;
 
     Completion(CliEnvironment env) {
+      this(env, new ShellMemoryIds());
+    }
+
+    Completion(CliEnvironment env, ShellMemoryIds memoryIds) {
       this.env = Objects.requireNonNull(env, "env");
+      this.memoryIds = Objects.requireNonNull(memoryIds, "memoryIds");
     }
 
     @Override
@@ -290,10 +337,44 @@ final class ShellCommand extends SubCommand {
       }
       // A parser of its own: completing parses the words typed so far into its command objects.
       var spec = MemoryCli.commandLine(env).getCommandSpec();
+      var profiles = new Profiles(env.home()).names();
+      profileCandidates(spec, profiles);
+      for (var name : List.of("get", "history", "blame", "update", "retract")) {
+        positionalCandidates(spec.subcommands().get(name).getCommandSpec(), memoryIds.values());
+      }
+      var profileCommands = spec.subcommands().get("profile").getCommandSpec().subcommands();
+      for (var name : List.of("show", "use")) {
+        positionalCandidates(profileCommands.get(name).getCommandSpec(), profiles);
+      }
       var found = new ArrayList<CharSequence>();
       AutoComplete.complete(
           spec, line.words().toArray(String[]::new), line.wordIndex(), 0, line.cursor(), found);
       found.forEach(candidate -> candidates.add(new Candidate(candidate.toString())));
+    }
+
+    private static void positionalCandidates(
+        picocli.CommandLine.Model.CommandSpec spec, List<String> values) {
+      var original = spec.positionalParameters().getFirst();
+      spec.remove(original);
+      spec.addPositional(original.toBuilder().completionCandidates(values).build());
+    }
+
+    private static void profileCandidates(
+        picocli.CommandLine.Model.CommandSpec spec, List<String> profiles) {
+      // The completion parser already contains inherited options on each subcommand. Replace
+      // each locally so adding a candidate list cannot propagate duplicate inherited options.
+      var original = spec.findOption("--profile");
+      if (original != null) {
+        spec.remove(original);
+        spec.addOption(
+            original.toBuilder()
+                .scopeType(picocli.CommandLine.ScopeType.LOCAL)
+                .completionCandidates(profiles)
+                .build());
+      }
+      spec.subcommands()
+          .values()
+          .forEach(command -> profileCandidates(command.getCommandSpec(), profiles));
     }
   }
 }

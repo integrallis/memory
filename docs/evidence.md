@@ -126,3 +126,4 @@ Records in `benchmark-results/` that this page does not summarise, and why. A re
 - `benchmark-results/2026-12-14-index-token-cost`: oracle-checked index token counts and developer-host render timings; not an accuracy arm
 - `benchmark-results/2026-12-18-authority-poisoning`: authority admission and actual-recall conformance on the published poisoning fixture; not reader accuracy or a performance claim
 - `benchmark-results/2026-12-18-capped-reader-budget`: fixed capped-index token-budget qualification with an independent tokenizer oracle; no reader-accuracy or latency claim
+- `benchmark-results/2026-12-19-shell-startup`: unmeasured shell startup protocol: busy-host preflights collected no observations; the two-second acceptance remains open

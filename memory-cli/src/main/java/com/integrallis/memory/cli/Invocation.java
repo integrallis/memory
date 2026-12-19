@@ -124,5 +124,6 @@ final class Invocation {
    */
   void write(CliDocument document) {
     document.write(outputFormat(), env.out());
+    held.ifPresent(session -> session.memoryIds().observe(document));
   }
 }

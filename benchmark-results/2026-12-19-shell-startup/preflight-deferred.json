@@ -1,0 +1,9 @@
+{
+  "recordedDateUtc": "2026-12-19",
+  "observationsCollected": 0,
+  "attempts": [
+    {"source": "bbab96a88e51de1ddcabbf71b39af2889b0595d2", "busy": [{"process": "VS Code renderer", "cpuPercent": 69.7}]},
+    {"sourcePrefix": "d75e3b3a7", "busy": [{"process": "VS Code renderer", "cpuPercent": 112.4}, {"process": "VS Code plugin", "cpuPercent": 39.8}, {"process": "VideoToolbox decoder", "cpuPercent": 29.4}, {"process": "Codex app server", "cpuPercent": 68.0}]},
+    {"sourcePrefix": "d75e3b3a7", "quietPeriodSeconds": 30, "busy": [{"process": "VS Code renderer", "cpuPercent": 63.6}, {"process": "Codex app server", "cpuPercent": 71.2}]}
+  ]
+}
