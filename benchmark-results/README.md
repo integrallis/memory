@@ -34,12 +34,14 @@ common outcome.
 
 ## What is here and what is not
 
-These are **knob-tuning sweeps on small hand-labelled corpora**, run in-process and deterministically
-so a retrieval change can be checked in seconds. They are not comparable to published numbers from
-other systems and must never be presented as if they were.
+The index includes published-dataset evaluations, storage and retrieval conformance checks,
+performance experiments, and early exploratory sweeps. Each record states its data, protocol and
+limits. Invented functional fixtures check the instrument; they do not establish model quality.
 
-Comparable results come from running MemoryAgentBench through its own harness against a server
-adapter, which is a separate exercise with its own evidence.
+Compare systems only under a shared protocol, dataset, budget and scoring method. A conformance
+pass is not answer accuracy, and an observation on a busy developer machine does not qualify
+performance. The generated [evidence page](../docs/evidence.md) distinguishes scored evaluations
+from other records and links each claim to its inputs.
 
 
 ## Lab logs

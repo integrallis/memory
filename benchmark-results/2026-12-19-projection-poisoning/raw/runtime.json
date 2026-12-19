@@ -1,0 +1,537 @@
+[
+    {
+        "artifact": "annotations-2.55.16.jar",
+        "bytes": 15663,
+        "sha256": "c07ae0c1040d1f1cc9e691fd1db5ce44f3eda624af21e235176abc448dcfacb2"
+    },
+    {
+        "artifact": "apache5-client-2.55.16.jar",
+        "bytes": 81220,
+        "sha256": "b6c1a41f83f51b90c3a8fa967f9c332ad5aba007c125cb1f228daab40addb5aa"
+    },
+    {
+        "artifact": "apfloat-1.10.1.jar",
+        "bytes": 556428,
+        "sha256": "a1480f560f37355f6c0458c523bda46658da4cd3e23cc64e309fedcd7b0782ba"
+    },
+    {
+        "artifact": "arns-2.55.16.jar",
+        "bytes": 16900,
+        "sha256": "30b196e3082f840742c0936c13e9b4768e0920e9c44f36de4b0938902c99d391"
+    },
+    {
+        "artifact": "auth-2.55.16.jar",
+        "bytes": 241488,
+        "sha256": "097c500a29b76d7db688e2f400e6cb7ade51f61fdb39ecb3433a6bb1c2b717f3"
+    },
+    {
+        "artifact": "aws-core-2.55.16.jar",
+        "bytes": 204496,
+        "sha256": "00a7c8ce8418e276b8b336a2cbc51342915be87518dcc8864fd90164dc3c7936"
+    },
+    {
+        "artifact": "aws-query-protocol-2.55.16.jar",
+        "bytes": 70413,
+        "sha256": "ecbcfc70a94a13f5141073dac518220dac3f8ad79e1f0a801925cdf5aadf2f7e"
+    },
+    {
+        "artifact": "aws-xml-protocol-2.55.16.jar",
+        "bytes": 103572,
+        "sha256": "d6ccbfcf8d60720e66bea601e1f659d450f059bc61f35fe430e3fd5cbe8ed203"
+    },
+    {
+        "artifact": "backend-java-0.5.24.jar",
+        "bytes": 1322402,
+        "sha256": "8e6b03e10782caf03206fdebf9756bb26e4e99fa47d564db420dfd74e7e120f9"
+    },
+    {
+        "artifact": "backend-native-0.5.24.jar",
+        "bytes": 9012781,
+        "sha256": "22378983c8f2b7f539ba1363e921f1377ada8025d5a52a0991e3fa14a1844b8d"
+    },
+    {
+        "artifact": "bartowski.google-gemma-3-4b-it-gguf.q4_k_m-3.0.0-q4_k_m.2.jar",
+        "bytes": 9198,
+        "sha256": "5f6b086e1131e2d1e52c5d7207f48a9d5e7d9b70280e819b560eceb450bbf584"
+    },
+    {
+        "artifact": "bartowski.granite-embedding-107m-multilingual-gguf.q4_k_m-1.0.0-q4_k_m.2.jar",
+        "bytes": 5231,
+        "sha256": "fbb28eb8f634f213fc93e01fec6dfe834f766a44aac9e1adc5e11119fccf2375"
+    },
+    {
+        "artifact": "bartowski.granite-embedding-107m-multilingual-gguf.q8_0-1.0.0-q8_0.2.jar",
+        "bytes": 6308,
+        "sha256": "7f019a5d6f5f0568cc8277f523af5d490ff36eb9902e58ad86fd070cb3a8aeed"
+    },
+    {
+        "artifact": "checksums-2.55.16.jar",
+        "bytes": 73077,
+        "sha256": "90a855451ddba34c2b2441dfe8c2dce1aa35843f2e325335afef9126d1af9fea"
+    },
+    {
+        "artifact": "checksums-spi-2.55.16.jar",
+        "bytes": 8574,
+        "sha256": "60d28ac82d44cae937a92fc03e8b3e4eb4b8859c5a64d89be900d66c7f9f48c3"
+    },
+    {
+        "artifact": "crt-core-2.55.16.jar",
+        "bytes": 20015,
+        "sha256": "5d4636f8ffdf1646269ea6b882c0f8d2fd544090bf55fda4724fa8ae4a98c504"
+    },
+    {
+        "artifact": "cstr.ms-marco-minilm-l-6-v2-gguf.q4_k_imatrix_g7c_f7-2.0.0-q4_k_imatrix_g7c_f7.2.jar",
+        "bytes": 7191,
+        "sha256": "337d4a1b9736c5f65f19f99d8e57f665982f020cfe6d3ab12b9ea301b1fa10c9"
+    },
+    {
+        "artifact": "endpoints-spi-2.55.16.jar",
+        "bytes": 18605,
+        "sha256": "c58406f6cd8d0c349d4b296012123b675402a0648e552068c8aecdfe09906b87"
+    },
+    {
+        "artifact": "eventstream-1.0.1.jar",
+        "bytes": 30193,
+        "sha256": "0c37d8e696117f02c302191b8110b0d0eb20fa412fce34c3a269ec73c16ce822"
+    },
+    {
+        "artifact": "ggml-org.embeddinggemma-2-gguf.q8_0-2.0.0-q8_0.1.jar",
+        "bytes": 6335,
+        "sha256": "411094219973ede7c5905fe1ae6fb28984dc0e3a2a544e01624c768d72bd6d34"
+    },
+    {
+        "artifact": "ggml-org.embeddinggemma-300m-gguf.q8_0-3.0.0-q8_0.1.jar",
+        "bytes": 4709,
+        "sha256": "c8c2202b229ab69c245a79ceeedd85e1c59ce01f2d4e5b1493d5faa0b1344e17"
+    },
+    {
+        "artifact": "ggml-org.smollm3-3b-gguf.q4_k_m-3.0.0-q4_k_m.2.jar",
+        "bytes": 13543,
+        "sha256": "3b18a112b46935ef9daeff6a194a1036c8f36de23920c038d9e82580517d3cc8"
+    },
+    {
+        "artifact": "http-auth-2.55.16.jar",
+        "bytes": 18077,
+        "sha256": "a36c6382bdffd8fbafe0a69f314d6b66354118a7d2f6f586940bcf36a552598d"
+    },
+    {
+        "artifact": "http-auth-aws-2.55.16.jar",
+        "bytes": 180847,
+        "sha256": "3de9541e96c8f5c34c86b713e94fbd23ef23c06d6ff0490a02a8e460a4e47ec8"
+    },
+    {
+        "artifact": "http-auth-aws-eventstream-2.55.16.jar",
+        "bytes": 9287,
+        "sha256": "e679edbde1f178af7e3f356fd61ba40fadda9be83372343b3ddb4b8fc721f90d"
+    },
+    {
+        "artifact": "http-auth-spi-2.55.16.jar",
+        "bytes": 48925,
+        "sha256": "a87bb549340f4038ac60a23fecfd1e3c8bddb38cd4d6e48cd861afc4cb5809f7"
+    },
+    {
+        "artifact": "http-client-spi-2.55.16.jar",
+        "bytes": 93738,
+        "sha256": "4500deef1c1bb6f3d0a9c3163e5031e1fbe0e0786107c350fe1f73c2853d2e64"
+    },
+    {
+        "artifact": "httpclient5-5.6.5.jar",
+        "bytes": 1059031,
+        "sha256": "a10b555f7c85a720d1011a086d679d854b155816cde91a40198cc98c2b0867e8"
+    },
+    {
+        "artifact": "httpcore5-5.4.4.jar",
+        "bytes": 955270,
+        "sha256": "b08e3c3a440fec2029e89980134c7c787dd6796454641ad1eafb81478d7e8b0b"
+    },
+    {
+        "artifact": "httpcore5-h2-5.4.4.jar",
+        "bytes": 263674,
+        "sha256": "9a61441889f9b222ce99581977cc549b4dfca7ac9d2841582c1e57a31fa65b48"
+    },
+    {
+        "artifact": "ibm-granite.granite-4.1-3b-gguf.q4_k_m-4.1.0-q4_k_m.2.jar",
+        "bytes": 9120,
+        "sha256": "fb6aba90d2f06ad70282fd99eed356030e22b0f8a2620c13bab1492df92a3a11"
+    },
+    {
+        "artifact": "identity-spi-2.55.16.jar",
+        "bytes": 31705,
+        "sha256": "616999cea3fb1b79a759e11eabc66acbfaa52d325faf74129f8aaee23ab73a0f"
+    },
+    {
+        "artifact": "itu-1.14.0.jar",
+        "bytes": 57633,
+        "sha256": "5cf40ab0cc77828ab2b875b1f3ecd71c8295d7721933476abc2e08fddcea164a"
+    },
+    {
+        "artifact": "jackson-annotations-2.22.jar",
+        "bytes": 84211,
+        "sha256": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0"
+    },
+    {
+        "artifact": "jackson-core-2.22.3.jar",
+        "bytes": 594776,
+        "sha256": "8a501126a385b25841915d839508f8a66e2a0dbc8a6709d055ef3b3e852b094c"
+    },
+    {
+        "artifact": "jackson-core-3.1.4.jar",
+        "bytes": 598562,
+        "sha256": "3bda1cd6eff0a8d47bdfcaeae7c2bd5311d6c8ed494ef5f3e51029bb44aa9bdf"
+    },
+    {
+        "artifact": "jackson-databind-2.22.3.jar",
+        "bytes": 1709604,
+        "sha256": "556db5439e206114346043f68d200497dc96a0bca62a360a81784092ebd0e0a9"
+    },
+    {
+        "artifact": "jackson-databind-3.1.4.jar",
+        "bytes": 1940679,
+        "sha256": "14034bfdf392b6ebec1b4bb6c1de29d604f0aa97251259a19d5f19af8719bb20"
+    },
+    {
+        "artifact": "jackson-dataformat-yaml-3.1.4.jar",
+        "bytes": 62583,
+        "sha256": "f583bd16b6d39a0ec900e37948507616bb651caea58fb882560d7e63efbe56db"
+    },
+    {
+        "artifact": "jgrapht-core-1.5.2.jar",
+        "bytes": 1267450,
+        "sha256": "dfa596e9f0d0838f1b5e81dd0cd60e3a76c2c290ac25a0a029ffde58cf5e4c14"
+    },
+    {
+        "artifact": "jheaps-0.14.jar",
+        "bytes": 153258,
+        "sha256": "49a9898da3758659388f1333c53ccadb6fbd142a7d18aa7b1a33577090684279"
+    },
+    {
+        "artifact": "json-schema-validator-3.0.6.jar",
+        "bytes": 580897,
+        "sha256": "f6f727370bbc53de6d1321710b7e90288774042e69e3bb6992d6801048f56800"
+    },
+    {
+        "artifact": "json-utils-2.55.16.jar",
+        "bytes": 34007,
+        "sha256": "5c8e5d238cfbaad1230619dc430934b34f7a0a64f7cee610896e3147648a1fb7"
+    },
+    {
+        "artifact": "jtokkit-1.1.0.jar",
+        "bytes": 3246331,
+        "sha256": "1501ce0259ab897c6746ccfafa1d208acd404fb17e1ac62e157172f2678b1183"
+    },
+    {
+        "artifact": "mcp-2.1.0.jar",
+        "bytes": 2335,
+        "sha256": "34df64fbfa961786021ec3a6b1830c4fe92f64e34b9a41191ae2a7482db26fb1"
+    },
+    {
+        "artifact": "mcp-core-2.1.0.jar",
+        "bytes": 661893,
+        "sha256": "450eb2278a8bd8ba694064667f84d26a52e2d6845ec81dfb42885cd5e96a7f75"
+    },
+    {
+        "artifact": "mcp-json-jackson3-2.1.0.jar",
+        "bytes": 11994,
+        "sha256": "cb7a41816f457ab9db70e58b224d0d5a928608717c437a0255591f0d13358fdf"
+    },
+    {
+        "artifact": "memory-api-0.0.1-SNAPSHOT.jar",
+        "bytes": 295715,
+        "sha256": "1cfa3f0ec211b2f12259aa2e8fd0be5847fa092c833a97d56dbde18450f3b957"
+    },
+    {
+        "artifact": "memory-core-0.0.1-SNAPSHOT.jar",
+        "bytes": 782137,
+        "sha256": "de31af9c2a9bc651c33299b801569b2f8ab6e2568a4ee3fa57589ab8107acb2e"
+    },
+    {
+        "artifact": "memory-facade-0.0.1-SNAPSHOT.jar",
+        "bytes": 169398,
+        "sha256": "5503327f0dcc5bea86db90748a17ac4b0eee1ac2f970240d50500999f042a22e"
+    },
+    {
+        "artifact": "memory-inference-0.0.1-SNAPSHOT.jar",
+        "bytes": 47301,
+        "sha256": "77bb28de6a380b34804662ab3be16cbe213c052301ae0626d651047956ed0132"
+    },
+    {
+        "artifact": "memory-mcp-0.0.1-SNAPSHOT.jar",
+        "bytes": 44947,
+        "sha256": "01f9947ed2967ecd82050fcabe3ca7265ee8cf04bc9934f790412062a9a48039"
+    },
+    {
+        "artifact": "memory-mcp-server-0.0.1-SNAPSHOT.jar",
+        "bytes": 19340,
+        "sha256": "582a499adeac6c215d94dd5aa63c0d9541d3c764eba64f632d72a2aa884f7524"
+    },
+    {
+        "artifact": "memory-security-0.0.1-SNAPSHOT.jar",
+        "bytes": 81255,
+        "sha256": "c683475f505c17e5e39326b776f4acc26a0c3646705f4dd6a6f44a8854486de7"
+    },
+    {
+        "artifact": "memory-server-0.0.1-SNAPSHOT-plain.jar",
+        "bytes": 667484,
+        "sha256": "11ad036cf19b5c9add408da3e7fbc06166de6a03dbe0aeda5ad564824f420b61"
+    },
+    {
+        "artifact": "memory-store-embedded-0.0.1-SNAPSHOT.jar",
+        "bytes": 43845,
+        "sha256": "01f5d235405314cbef9b3ce93f9b3b8b9407d4a25aa3e05172dad13ec5959ed3"
+    },
+    {
+        "artifact": "memory-store-vectors-0.0.1-SNAPSHOT.jar",
+        "bytes": 99675,
+        "sha256": "1b7aab7d48f080911e636f515c638d2671f8aa74f1cad09bad01ecf35935bfca"
+    },
+    {
+        "artifact": "metrics-spi-2.55.16.jar",
+        "bytes": 28040,
+        "sha256": "16e883dfc702aad49d2b082d1d467ec41247dda88eff97e512071dd2e8c75737"
+    },
+    {
+        "artifact": "mixedbread-ai.mxbai-rerank-xsmall-v1.f16-1.0.0-f16.1.jar",
+        "bytes": 7859,
+        "sha256": "b15083c36b4e2532df76d2728c28f7aebecb8c5ec5aa6050580517a7e130dd5f"
+    },
+    {
+        "artifact": "modeljars-0.1.82.jar",
+        "bytes": 141999,
+        "sha256": "1dd65a6529566eb846870d77c97ae6a49129f211da88af4ee6d9f4e415e35ad8"
+    },
+    {
+        "artifact": "modeljars-core-0.1.82.jar",
+        "bytes": 239962,
+        "sha256": "0d1cec6df3060ff013d4b4c4564971ccaa31934af58df494fe16edab6a60b27d"
+    },
+    {
+        "artifact": "models-0.5.24.jar",
+        "bytes": 902,
+        "sha256": "c9942261bd9cfddf6ed1d62f739ea728178254f122f714939d57a64412c00b9d"
+    },
+    {
+        "artifact": "models-api-0.5.24.jar",
+        "bytes": 92976,
+        "sha256": "6e8936458fc5a230f4d7d364a8fec4dbaa3a2cce05ced852de2cb2dca1bc7492"
+    },
+    {
+        "artifact": "models-audio-0.5.24.jar",
+        "bytes": 8376058,
+        "sha256": "02422e52a78443970f86992041a2395f752eaf68081e87889259160e5f0b8c3c"
+    },
+    {
+        "artifact": "models-backend-onnx-0.5.24.jar",
+        "bytes": 104035,
+        "sha256": "8b7b51d8d657d1530a9339883bbdcae93cb488d7b69d46e3dccc08e0b0fa29ea"
+    },
+    {
+        "artifact": "models-decisions-0.5.24.jar",
+        "bytes": 71899,
+        "sha256": "08372af90241ad611bda86c9586e5079bc9f146c8a7c039689b3dcb6c247b9a1"
+    },
+    {
+        "artifact": "models-router-0.5.24.jar",
+        "bytes": 872561,
+        "sha256": "2b81458a354dc4d4880f731c04bdbae9bbfdd36ef6175bbe2d396dad5f591bcd"
+    },
+    {
+        "artifact": "models-runtime-0.5.24.jar",
+        "bytes": 317383,
+        "sha256": "fd0538fd7ee3fdf71c8eecb560b3725bd77e48c8d6084a28e5b9160054870784"
+    },
+    {
+        "artifact": "netty-buffer-4.1.138.Final.jar",
+        "bytes": 365379,
+        "sha256": "5bef3ea2b9e80c5e8d03151ca1609bd75fd1e264863bf3e2f8d538392c0f2c38"
+    },
+    {
+        "artifact": "netty-codec-4.1.138.Final.jar",
+        "bytes": 360280,
+        "sha256": "21b9b7717da9ed7034c7a9ef4fcea4a08825e8f52d775da4d898364edf99327f"
+    },
+    {
+        "artifact": "netty-codec-http-4.1.138.Final.jar",
+        "bytes": 694763,
+        "sha256": "7d9000e53c8e37504be42b8dd7b646a7d1c73ad2cf801527fe3c6301880fe06f"
+    },
+    {
+        "artifact": "netty-codec-http2-4.1.138.Final.jar",
+        "bytes": 507477,
+        "sha256": "c7521231535c252903d9e424e162f789b5b55b0b0799628ea466a9b3daf49dae"
+    },
+    {
+        "artifact": "netty-common-4.1.138.Final.jar",
+        "bytes": 740310,
+        "sha256": "b4ebb8fa44cd5790731928a83fd0f25a530e41c407c093bef4a0196db30b693f"
+    },
+    {
+        "artifact": "netty-handler-4.1.138.Final.jar",
+        "bytes": 588803,
+        "sha256": "a79fb814e029db17da82baea25a0340172af2c59f107fd20b394c1fa28680f21"
+    },
+    {
+        "artifact": "netty-nio-client-2.55.16.jar",
+        "bytes": 308075,
+        "sha256": "ad31d4ce6c744f87644f48d2cd44332d36295698995b596477cf70cf5be2ccc2"
+    },
+    {
+        "artifact": "netty-resolver-4.1.138.Final.jar",
+        "bytes": 37904,
+        "sha256": "50c338a0e5c9997513e738f0fcb47d579a9e8852d317ba367f5d141e210187c0"
+    },
+    {
+        "artifact": "netty-transport-4.1.138.Final.jar",
+        "bytes": 522089,
+        "sha256": "6c064c1cae4d410b920abfc07959a49db1b4778a9547614373e97d31cab0cad6"
+    },
+    {
+        "artifact": "netty-transport-classes-epoll-4.1.138.Final.jar",
+        "bytes": 147750,
+        "sha256": "a3caf181f3af1665a7cd8b5d409ffe425308da49bf9297482df3942411a7707c"
+    },
+    {
+        "artifact": "netty-transport-native-unix-common-4.1.138.Final.jar",
+        "bytes": 44328,
+        "sha256": "8d1ada8f185d6f6da4cd79f9daeef39f1db49908cfec8bc2a1fb602458aa2341"
+    },
+    {
+        "artifact": "profiles-2.55.16.jar",
+        "bytes": 53688,
+        "sha256": "ee36d4577b74129a68b5eab54790cd054c552502458a568e0c00dd1e2bfed98b"
+    },
+    {
+        "artifact": "protocol-core-2.55.16.jar",
+        "bytes": 45157,
+        "sha256": "08936edd4ba8b63303871859a22915903ada4f5384f96042352e1a1ccdf855d8"
+    },
+    {
+        "artifact": "qwen.qwen3-1.7b-gguf.q8_0-3.0.0-q8_0.2.jar",
+        "bytes": 12297,
+        "sha256": "8f027ab263e715d5e55de6c585d1ed533e9f3db8144e914a4d2d8274b934a9e3"
+    },
+    {
+        "artifact": "qwen.qwen3-8b-gguf.q4_k_m-3.0.0-q4_k_m.3.jar",
+        "bytes": 10507,
+        "sha256": "0f3d9d7b3bea80a5bbb9ad89d6a12e48463b27b813924ad721fc1f4700e855bf"
+    },
+    {
+        "artifact": "qwen.qwen3-embedding-0.6b-gguf.q8_0-3.0.0-q8_0.2.jar",
+        "bytes": 4654,
+        "sha256": "220b3abbc797a057766b6ae4476a21eebc2ac1b2c9efbb7753b1bb9f3448bc74"
+    },
+    {
+        "artifact": "reactive-streams-1.0.4.jar",
+        "bytes": 11640,
+        "sha256": "f75ca597789b3dac58f61857b9ac2e1034a68fa672db35055a8fb4509e325f28"
+    },
+    {
+        "artifact": "reactor-core-3.7.0.jar",
+        "bytes": 1876501,
+        "sha256": "14aebad4882def1f88389656cf9b46177f6b090bb00a0707025d76aeacaaead2"
+    },
+    {
+        "artifact": "regions-2.55.16.jar",
+        "bytes": 960282,
+        "sha256": "63e93bc5e56d88996ee5bf76e39899107bc63943fe7303a1a2ad04bed867b85a"
+    },
+    {
+        "artifact": "retries-2.55.16.jar",
+        "bytes": 74670,
+        "sha256": "93c6ac2f85387302e93190b830cf0a02cbe6805e7c945585837763b52017975d"
+    },
+    {
+        "artifact": "retries-spi-2.55.16.jar",
+        "bytes": 33124,
+        "sha256": "c347321df6b677f3438edd7256a7be1cb70c9de260e84c20d7e3b58dfa8c3cc9"
+    },
+    {
+        "artifact": "s3-2.55.16.jar",
+        "bytes": 4374366,
+        "sha256": "1bb114c87e2ef854e54e99596af75baab58c2acc22f20666957f4216c3171c05"
+    },
+    {
+        "artifact": "sdk-core-2.55.16.jar",
+        "bytes": 1107580,
+        "sha256": "55dfa8991db93e8f3bfde509faa88571d28a35ed352c1fa65934bbba54ff7b74"
+    },
+    {
+        "artifact": "second-state.all-minilm-l6-v2-embedding-gguf.q4_k_m-2.0.0-q4_k_m.2.jar",
+        "bytes": 5948,
+        "sha256": "6f639aac4e6ce37c2745054954abaa0bff10e7a5894312a0399fed57710ce2bf"
+    },
+    {
+        "artifact": "second-state.all-minilm-l6-v2-embedding-gguf.q5_0-2.0.0-q5_0.2.jar",
+        "bytes": 6326,
+        "sha256": "6e5adacf593393aedeb36a3144e0ead4b132374769e606c3971fe7a3ca087df8"
+    },
+    {
+        "artifact": "slf4j-api-2.0.20.jar",
+        "bytes": 70255,
+        "sha256": "7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439"
+    },
+    {
+        "artifact": "snakeyaml-engine-3.0.1.jar",
+        "bytes": 299438,
+        "sha256": "0b638c8806112215e02e58e95cbd9e9a69d4bd540991f47553d053919994cc94"
+    },
+    {
+        "artifact": "third-party-jackson-core-2.55.16.jar",
+        "bytes": 582983,
+        "sha256": "e01683c61329b3a66f70e92a98c48aa5bffbc6b36107dc1d914de0ca458e5a90"
+    },
+    {
+        "artifact": "unsloth.qwen3.5-2b-gguf.q4_k_m-3.5.0-q4_k_m.2.jar",
+        "bytes": 9041,
+        "sha256": "09936dfc8645f632595acdc694f92d6ca8660c180addd18a2bce604ebcfb5fad"
+    },
+    {
+        "artifact": "unsloth.qwen3.5-4b-gguf.q4_k_m-3.5.0-q4_k_m.2.jar",
+        "bytes": 9062,
+        "sha256": "f11fc0203164562e61232aafa96fe642b547ad9c175c29f9543f03baa30321aa"
+    },
+    {
+        "artifact": "utils-2.55.16.jar",
+        "bytes": 253357,
+        "sha256": "c936b679f4a70f54a2fe47c50988a5d263e6b7466b9e4b94427cfeaa88dd780c"
+    },
+    {
+        "artifact": "utils-lite-2.55.16.jar",
+        "bytes": 8814,
+        "sha256": "c2b8a45ee2be612aa2e687b3261bfdd950ca82b97b53777b4895368319109567"
+    },
+    {
+        "artifact": "vectors-core-0.1.46.jar",
+        "bytes": 339251,
+        "sha256": "52c22c961ffbd11a6b7c552104163cedb49c429c9be3cbe402e4dafc5c5a6265"
+    },
+    {
+        "artifact": "vectors-db-0.1.46.jar",
+        "bytes": 356754,
+        "sha256": "09a001f48d1e828ff1fb567e839524612de5b19b8de00176e1dd0d1c4ceb903f"
+    },
+    {
+        "artifact": "vectors-hnsw-0.1.46.jar",
+        "bytes": 73369,
+        "sha256": "b40633ddec3faa6aef9dd58923da246a9b35baaf0e90907b226b23662086a307"
+    },
+    {
+        "artifact": "vectors-ivf-0.1.46.jar",
+        "bytes": 62828,
+        "sha256": "879f8afbae7e570c2da4b36254ed0126d6e5eb9537d33df908f5ddf6e3ed8217"
+    },
+    {
+        "artifact": "vectors-quantization-0.1.46.jar",
+        "bytes": 118731,
+        "sha256": "70ba9e3692c40d359e1b7775478683ad6994a83a846d0887ff06f9598cb60c56"
+    },
+    {
+        "artifact": "vectors-storage-0.1.46.jar",
+        "bytes": 94329,
+        "sha256": "f017b40b68c9dd62b3aa67bfb88847f89037ba3fd3c1d60f91609f20176ec4ae"
+    },
+    {
+        "artifact": "vectors-vamana-0.1.46.jar",
+        "bytes": 40644,
+        "sha256": "58d36c49f01ff46bdd9b6efb0b305546319637fd99b1c538f865be0714a80909"
+    }
+]

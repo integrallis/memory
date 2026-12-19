@@ -13,6 +13,12 @@
         {"run": ["python3", "-m", "unittest", "test_summary.py"]}
       ]
     },
+    "2026-12-19-projection-poisoning": {
+      "steps": [
+        {"run": ["python3", "test_summary.py"]},
+        {"run": ["python3", "summarize.py"]}
+      ]
+    },
     "2026-12-14-index-token-cost": {
       "steps": [
         {"run": ["python3", "test_summary.py"]},
