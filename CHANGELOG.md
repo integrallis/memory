@@ -4,6 +4,10 @@ Records what has changed in the codebase. Entries are factual and added as work 
 
 ## Unreleased
 
+- File-citation validation checks resolved paths against the resolved configured root (#767).
+  Escaping symlinks and malformed or unreadable paths return `UNRESOLVABLE`; internal links still
+  work. Reading the resolved file refuses a final symlink substituted after the check.
+
 - The published poisoning fixture now exercises `Memory.syncProjection` for new and edited
   files (#15). All allow/deny arms pass the registered FILE_EDIT policy, version-history,
   refused-file preservation and actual-recall checks. Complete observations and the independent

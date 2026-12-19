@@ -98,6 +98,56 @@ class ReferenceValidatorsTest {
   }
 
   @Test
+  void aFileSymlinkCannotConfirmTextOutsideTheRoot(@TempDir Path directory) throws Exception {
+    var root = Files.createDirectory(directory.resolve("repo"));
+    var outside = Files.writeString(directory.resolve("outside.txt"), "external text\n");
+    Files.createSymbolicLink(root.resolve("linked.txt"), outside);
+
+    assertThat(
+            new FileCitationValidator(root)
+                .validate(cited("linked.txt", "1", "external text"), T0)
+                .outcome())
+        .isEqualTo(Validation.Outcome.UNRESOLVABLE);
+  }
+
+  @Test
+  void aDirectorySymlinkCannotConfirmTextOutsideTheRoot(@TempDir Path directory) throws Exception {
+    var root = Files.createDirectory(directory.resolve("repo"));
+    var outside = Files.createDirectory(directory.resolve("outside"));
+    Files.writeString(outside.resolve("file.txt"), "external text\n");
+    Files.createSymbolicLink(root.resolve("linked"), outside);
+
+    assertThat(
+            new FileCitationValidator(root)
+                .validate(cited("linked/file.txt", "1", "external text"), T0)
+                .outcome())
+        .isEqualTo(Validation.Outcome.UNRESOLVABLE);
+  }
+
+  @Test
+  void linksWithinTheConfiguredRootStillResolve(@TempDir Path directory) throws Exception {
+    var root = Files.createDirectory(directory.resolve("repo"));
+    var source = Files.writeString(root.resolve("source.txt"), "cited text\n");
+    Files.createSymbolicLink(root.resolve("linked.txt"), source);
+    var configured = Files.createSymbolicLink(directory.resolve("configured"), root);
+
+    assertThat(
+            new FileCitationValidator(configured)
+                .validate(cited("linked.txt", "1", "cited text"), T0)
+                .outcome())
+        .isEqualTo(Validation.Outcome.CONFIRMED);
+  }
+
+  @Test
+  void anInvalidPathIsUnresolvableInsteadOfAbortingRecall(@TempDir Path root) {
+    assertThat(
+            new FileCitationValidator(root)
+                .validate(cited("invalid\u0000path", "1", "text"), T0)
+                .outcome())
+        .isEqualTo(Validation.Outcome.UNRESOLVABLE);
+  }
+
+  @Test
   void aKeyValueValidatorConfirmsRefutesOrCannotResolveAClaim() {
     var systemOfRecord = Map.of("jordan.manager", "Riley");
     var validator =

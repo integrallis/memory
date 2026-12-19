@@ -150,6 +150,14 @@ forget. `memory.server.retrieval.deepening`, `memory.server.retrieval.intent-gat
 by the REST server, and the MCP server (`memory-mcp-server`) is a separate process that reads no
 profile.
 
+## File citations
+
+The `file-citation` validator resolves its configured root and each cited file before reading.
+Links that resolve inside the root work; targets outside it and malformed or unreadable paths
+are `UNRESOLVABLE`. An unresolved citation is still returned with that status, rather than
+being confirmed or refuted from an outside file's contents. The host must control the configured
+root and its parent directories; this path check does not isolate concurrent filesystem changes.
+
 ## Tests
 
 - `ShippedProfilesTest` (memory-server) loads each profile by name, checks it against the values
