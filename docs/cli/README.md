@@ -712,7 +712,10 @@ exits busy (7) until the shell exits; the embedder loads once, on first use.
 
 JLine 3 provides history (saved to `$MEMORY_HOME/shell-history`, and loaded by the next shell),
 line editing, and tab-completion of commands, options and option values, generated from the same
-parser as the single-shot commands. A line is split into words as a shell would: single and double
+parser as the single-shot commands. Profile names complete from the local profiles directory.
+Memory IDs complete from successful results in this session (at most 256 recent IDs); completion
+does not query a backend, and executing a completed command still checks access. Successful
+`forget apply` clears these hints. A line is split into words as a shell would: single and double
 quotes group words (`remember "the deploy key rotates on Fridays"`), `""` is an empty argument,
 and a backslash escapes the next character, so quote a Windows path or double its backslashes. A
 line with an unclosed quote is a usage error and is not run. Each line takes the global options
@@ -720,8 +723,13 @@ the shell was started with as its defaults. A line whose `--store`, `--server`, 
 `--tenant`, `--user`, `--agent` or `--insecure-token` would select another backend or principal
 than the shell's is refused as a usage error, and the shell carries on (start another shell for
 that backend); `--output` may differ per line. Type `exit` or `quit` (or `Ctrl-D`) to leave;
-`Ctrl-C` discards the line being typed. The shell exits 0 when every line succeeded, otherwise
-with the last failing line's exit code. The prompt shows `tenant/user(agent)> `.
+`Ctrl-C` discards the line being typed or interrupts the active command. Cancellation is cooperative:
+the prompt waits for the command to unwind, and already committed writes are not rolled back.
+Explicit `exit`/`quit` exits 0; at end of input, the shell returns the last failing line's code,
+or 0 when none failed. An unrecoverable error (1) stops the shell immediately. For scripts that
+need earlier recoverable failures reflected in the exit code, finish with end-of-input rather
+than `exit`/`quit`. The prompt shows `tenant/user(agent) @ embedded:/store/path> ` or the remote
+server URL; it omits URL credentials, query and fragment, and replaces terminal control characters.
 
 ### `memory schema`
 

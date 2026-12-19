@@ -100,6 +100,16 @@ class ShellCommandTest {
   @SuppressWarnings("deprecation") // setTerminalOverride: JLine's hook for a nested application
   private Session shell(EmbedderSource embedders, String typed, String... globalOptions)
       throws IOException {
+    return shell(embedders, typed, terminal -> {}, globalOptions);
+  }
+
+  @SuppressWarnings("deprecation") // setTerminalOverride: JLine's hook for a nested application
+  private Session shell(
+      EmbedderSource embedders,
+      String typed,
+      java.util.function.Consumer<org.jline.terminal.Terminal> ready,
+      String... globalOptions)
+      throws IOException {
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
     var screen = new ByteArrayOutputStream();
@@ -112,6 +122,7 @@ class ShellCommandTest {
             screen,
             StandardCharsets.UTF_8)) {
       TerminalBuilder.setTerminalOverride(terminal);
+      ready.accept(terminal);
       try {
         var args = new java.util.ArrayList<String>(List.of(globalOptions));
         args.add("shell");
@@ -170,6 +181,17 @@ class ShellCommandTest {
 
     assertThat(session.code()).isZero();
     assertThat(session.out()).doesNotContain("never-run");
+  }
+
+  @Test
+  void explicitExitAndQuitSucceedAfterRecoverableErrors() throws IOException {
+    for (var exit : List.of("exit", "quit")) {
+      var session = shell("unknown-command\n" + exit + "\nremember never-run\n");
+
+      assertThat(session.code()).as(exit).isZero();
+      assertThat(session.err()).contains("unknown-command");
+      assertThat(session.out()).contains("goodbye").doesNotContain("never-run");
+    }
   }
 
   @Test
@@ -426,5 +448,139 @@ class ShellCommandTest {
     assertThat(second.err()).isEmpty();
     assertThat(second.screen()).contains("recall alpha");
     assertThat(second.out()).contains("1. ").contains("current  semantic  alpha");
+  }
+
+  @Test
+  void completesMemoryIdsFromSuccessfulResultsInThisSession() throws IOException {
+    var seeded = once("remember", "alpha", "-o", "json");
+    var id =
+        tools.jackson.databind.json.JsonMapper.builder()
+            .build()
+            .readTree(seeded.out())
+            .path("memory")
+            .path("id")
+            .asString();
+    var session = shell("list\nget " + id.substring(0, 8) + "\t\nexit\n");
+
+    assertThat(session.err()).isEmpty();
+    assertThat(session.code()).isZero();
+    assertThat(session.screen()).contains("get " + id);
+    assertThat(session.out()).contains("content", "alpha");
+  }
+
+  @Test
+  void completesExistingProfileNamesForFlagsAndProfileCommands() throws IOException {
+    assertThat(once("profile", "create", "work-local").code()).isZero();
+    var session =
+        shell("profile show work-\t\n--profile work-\tconfig\nconfig --profile work-\t\nexit\n");
+
+    assertThat(session.err()).isEmpty();
+    assertThat(session.code()).isZero();
+    assertThat(session.screen())
+        .contains(
+            "profile show work-local",
+            "--profile work-local config",
+            "config --profile work-local");
+  }
+
+  @Test
+  void promptNamesTheHeldStore() throws IOException {
+    var session = shell("exit\n");
+
+    assertThat(session.screen())
+        .contains("default/test-user", "embedded:", home.resolve("store").toString());
+  }
+
+  @Test
+  void promptOmitsUrlSecretsAndEscapesTerminalControls() {
+    var parser =
+        MemoryCli.commandLine(env(new ByteArrayOutputStream(), new ByteArrayOutputStream()));
+    parser.parseArgs(
+        "--server",
+        "https://alice:password@example.org/api?token=secret#fragment",
+        "--tenant",
+        "tenant\u001b[31m\n\u202e",
+        "shell");
+    var invocation = ((MemoryCommand) parser.getCommandSpec().userObject()).invocation();
+
+    assertThat(ShellCommand.buildPrompt(invocation))
+        .contains("tenant?[31m??", "remote:https://example.org/api")
+        .doesNotContain(
+            "alice", "password", "token", "secret", "fragment", "\u001b", "\n", "\u202e");
+  }
+
+  @Test
+  void anUnrecoverableBackendErrorStopsBeforeTheNextCommand() throws IOException {
+    var calls = new AtomicInteger();
+    var server =
+        com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          calls.incrementAndGet();
+          var bytes = "unavailable".getBytes(StandardCharsets.UTF_8);
+          exchange.sendResponseHeaders(500, bytes.length);
+          exchange.getResponseBody().write(bytes);
+          exchange.close();
+        });
+    server.start();
+    try {
+      var url = "http://127.0.0.1:" + server.getAddress().getPort();
+      var session = shell(STUB_EMBEDDER, "get first\nget second\nexit\n", "--server", url);
+
+      assertThat(session.code()).isEqualTo(1);
+      assertThat(calls).hasValue(1);
+      assertThat(session.screen()).contains("remote:" + url);
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void ctrlCCancelsTheActiveRemoteCommandAndAllowsTheNextOne() throws IOException {
+    var terminal = new java.util.concurrent.atomic.AtomicReference<org.jline.terminal.Terminal>();
+    var calls = new AtomicInteger();
+    var nextCommand = new java.util.concurrent.CountDownLatch(1);
+    var server =
+        com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      server.setExecutor(workers);
+      server.createContext(
+          "/",
+          exchange -> {
+            var first = calls.incrementAndGet() == 1;
+            if (first) {
+              terminal.get().raise(org.jline.terminal.Terminal.Signal.INT);
+              try {
+                nextCommand.await(5, java.util.concurrent.TimeUnit.SECONDS);
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+              }
+            } else {
+              nextCommand.countDown();
+            }
+            var bytes =
+                "{\"success\":true,\"data\":{\"build\":\"0.0.1-shell\",\"persistence\":\"off\"}}"
+                    .getBytes(StandardCharsets.UTF_8);
+            try (exchange) {
+              exchange.sendResponseHeaders(first ? 500 : 200, bytes.length);
+              exchange.getResponseBody().write(bytes);
+            }
+          });
+      server.start();
+      try {
+        var url = "http://127.0.0.1:" + server.getAddress().getPort();
+        var session =
+            shell(STUB_EMBEDDER, "config\nconfig\nexit\n", terminal::set, "--server", url);
+
+        assertThat(session.code()).isZero();
+        assertThat(calls).hasValue(2);
+        assertThat(session.out()).contains("^C", "0.0.1-shell", "goodbye");
+        assertThat(Thread.currentThread().isInterrupted()).isFalse();
+      } finally {
+        nextCommand.countDown();
+        server.stop(0);
+      }
+    }
   }
 }

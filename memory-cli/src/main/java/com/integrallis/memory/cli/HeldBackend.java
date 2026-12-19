@@ -35,13 +35,20 @@ import java.util.Objects;
  * @param backend the open backend; the shell closes it when it exits
  * @param settings the settings the shell resolved and opened it with
  * @param flags the global options the shell was started with
+ * @param memoryIds completion hints belonging only to this session
  */
-record HeldBackend(Backend backend, Settings settings, Settings.Flags flags) {
+record HeldBackend(
+    Backend backend, Settings settings, Settings.Flags flags, ShellMemoryIds memoryIds) {
+
+  HeldBackend(Backend backend, Settings settings, Settings.Flags flags) {
+    this(backend, settings, flags, new ShellMemoryIds());
+  }
 
   HeldBackend {
     Objects.requireNonNull(backend, "backend");
     Objects.requireNonNull(settings, "settings");
     Objects.requireNonNull(flags, "flags");
+    Objects.requireNonNull(memoryIds, "memoryIds");
   }
 
   /**
