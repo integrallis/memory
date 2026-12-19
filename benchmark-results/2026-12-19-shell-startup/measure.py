@@ -33,7 +33,7 @@ if __name__ == "__main__":
     if (RECORD / "observations.jsonl").exists():
         raise SystemExit("Refusing to overwrite a measurement")
     java_home = Path(os.environ["JAVA_HOME"])
-    lib = REPO / "memory-cli/build/install/memory-cli/lib"
+    lib = REPO / "memory-cli/build/install/memory/lib"
     jars = sorted(lib.glob("*.jar"))
     if not jars:
         raise SystemExit("Build the qualified installDist first")

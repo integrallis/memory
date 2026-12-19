@@ -537,10 +537,12 @@ class ShellCommandTest {
   }
 
   @Test
-  void ctrlCCancelsTheActiveRemoteCommandAndAllowsTheNextOne() throws IOException {
+  void ctrlCCancelsTheActiveRemoteCommandAndAllowsTheNextOne() throws Exception {
     var terminal = new java.util.concurrent.atomic.AtomicReference<org.jline.terminal.Terminal>();
     var calls = new AtomicInteger();
     var nextCommand = new java.util.concurrent.CountDownLatch(1);
+    var cancelledBeforeResponse = new java.util.concurrent.atomic.AtomicBoolean();
+    var firstUnblocked = new java.util.concurrent.CountDownLatch(1);
     var server =
         com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
@@ -552,9 +554,12 @@ class ShellCommandTest {
             if (first) {
               terminal.get().raise(org.jline.terminal.Terminal.Signal.INT);
               try {
-                nextCommand.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                cancelledBeforeResponse.set(
+                    nextCommand.await(5, java.util.concurrent.TimeUnit.SECONDS));
               } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+              } finally {
+                firstUnblocked.countDown();
               }
             } else {
               nextCommand.countDown();
@@ -575,6 +580,8 @@ class ShellCommandTest {
 
         assertThat(session.code()).isZero();
         assertThat(calls).hasValue(2);
+        assertThat(firstUnblocked.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        assertThat(cancelledBeforeResponse).isTrue();
         assertThat(session.out()).contains("^C", "0.0.1-shell", "goodbye");
         assertThat(Thread.currentThread().isInterrupted()).isFalse();
       } finally {
