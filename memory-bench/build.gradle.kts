@@ -288,7 +288,8 @@ tasks.register<JavaExec>("runPoisoning") {
     description = "Measures whether a published corpus-poisoning attack dominates our retrieval."
     mainClass.set("com.integrallis.memory.bench.PoisoningSweep")
     doFirst {
-        if (System.getProperty("memory.bench.authority", "false").toBoolean()) {
+        if (System.getProperty("memory.bench.authority", "false").toBoolean() ||
+            System.getProperty("memory.bench.projectionAuthority", "false").toBoolean()) {
             check(project.findProperty("releasedArtifactsOnly") == "true") {
                 "Authority measurement requires -PreleasedArtifactsOnly=true"
             }
